@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     for (const option of ["-region", "+region"]) {
@@ -28,8 +28,8 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-            }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            }) : mode === "sync" ? runMagickCliSync(argv, files)
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
             const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
             if (pixels) {

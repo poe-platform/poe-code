@@ -6,8 +6,8 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli } from "./index.js";
 
 it.each([
-  ["packages/pdf-ast/src/fixtures/jpeg-rgb-direct.jpg", "1x1,1x1,1x1"],
-  ["docs/banners/poe-code.jpg", "2x2,1x1,1x1"]
+  ["packages/safe-bash-command-imagemagick/src/fixtures/pdf-ast/jpeg-rgb-direct.jpg", "1x1,1x1,1x1"],
+  [new URL("./fixtures/poe-code.jpg", import.meta.url), "2x2,1x1,1x1"]
 ])("identifies source JPEG sampling for %s", async (path, sampling) => {
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());

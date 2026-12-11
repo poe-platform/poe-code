@@ -56,10 +56,10 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             ...(depth === 16 ? { data16: Uint16Array.from(data, value => value * 257 + 1) } : {}) }, { format: "png" }).data;
         files.set("/input.png", input);
         await writeFuseFile(filesystem, "/input.png", input);
-        expect((await run(["/input.png", "-background", background, "-vignette", "0x1+3+2", "/plain.png"])).exitCode).toBe(0);
+        expect((await run(["/input.png", "-background", background, "-vignette", "0x1+3+2", depth === 16 ? "PNG64:/plain.png" : "/plain.png"])).exitCode).toBe(0);
         const plain = await read("/plain.png");
         for (const [index, mask] of ["R", "G", "B", "A", "RG", "RGB", "RGBA"].entries()) {
-            const result = await run(["/input.png", "-background", background, "-channel", mask, "-vignette", "0x1+3+2", "/masked.png"]);
+            const result = await run(["/input.png", "-background", background, "-channel", mask, "-vignette", "0x1+3+2", depth === 16 ? "PNG64:/masked.png" : "/masked.png"]);
             expect(result.exitCode, result.stderr).toBe(0);
             const masked = await read("/masked.png");
             const actual = depth === 16 ? masked.data16! : masked.data;
@@ -72,7 +72,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             }
             expect(createHash("sha256").update(bytes).digest("hex"), mask).toBe(hashes[index]);
         }
-        expect((await run(["/input.png", "-background", background, "-channel", "R", "+channel", "-vignette", "0x1+3+2", "/reset.png"])).exitCode).toBe(0);
+        expect((await run(["/input.png", "-background", background, "-channel", "R", "+channel", "-vignette", "0x1+3+2", depth === 16 ? "PNG64:/reset.png" : "/reset.png"])).exitCode).toBe(0);
         expect((await read("/reset.png")).data).toEqual(plain.data);
     });
 }

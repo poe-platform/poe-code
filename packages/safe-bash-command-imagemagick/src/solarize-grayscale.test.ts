@@ -12,7 +12,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             ...(depth === 16 ? { data16: Uint16Array.from(samples, value => value * 257) } : {}),
             format: "png", space: depth === 16 ? "grey16" : "b-w", channels: alpha ? 2 : 1,
             depth: depth === 16 ? "ushort" : "uchar", density: 72, hasAlpha: alpha
-        }, { format: "png" }).data;
+        }, { format: "png", pngBitDepth: depth }).data;
         expect(input[25]).toBe(alpha ? 4 : 0);
         const argv = ["gray.png", ...operations, output];
         const files = new Map<string, Uint8Array>([["gray.png", input]]);
@@ -36,7 +36,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         for (const alpha of [false, true]) {
             it.each(["R", "G", "B"])(`${mode}: preserves color and alpha from ${depth}-bit grayscale (alpha=${alpha}) solarize %s`, async channel => {
                 // Native Q16: gray.png -channel R/G/B -solarize 40% +channel PNG:out.png
-                const output = await convert(depth, alpha, ["-channel", channel, "-solarize", "40%", "+channel"], "PNG:out.png");
+                const output = await convert(depth, alpha, ["-channel", channel, "-solarize", "40%", "+channel"], depth === 16 ? "PNG64:out.png" : "PNG:out.png");
                 if (typeof output === "string") throw new Error("expected image");
                 // Native loads opaque 8-bit grayscale PNG as a palette and solarizes every RGB entry.
                 const palette = depth === 8 && !alpha;

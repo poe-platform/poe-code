@@ -7,7 +7,7 @@ import { readImageMetadata } from "@poe-code/image-ast/portable";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ExifTool t/images/FLIR.jpg at 3d7a0538324e9b04aa8930201b007009491321d2.
-const input = readFileSync(new URL("../../image-ast/src/fixtures/jpeg-flir.jpg", import.meta.url));
+const input = readFileSync(new URL("./fixtures/image-ast/jpeg-flir.jpg", import.meta.url));
 const profile = Uint8Array.from(input.subarray(3190, 7089));
 
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {

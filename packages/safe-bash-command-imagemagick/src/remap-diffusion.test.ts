@@ -32,7 +32,7 @@ for (const depth of [8, 16] as const) for (const mode of ["command", "retained",
         onTestFinished(() => fs.destroy());
         await writeFuseFile(fs, "/in.png", input);
         await writeFuseFile(fs, "/palette.png", palette);
-        const argv = ["in.png", ...options, "-remap", "palette.png", "out.png"];
+        const argv = ["in.png", ...options, "-remap", "palette.png", "PNG64:out.png"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
             command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,

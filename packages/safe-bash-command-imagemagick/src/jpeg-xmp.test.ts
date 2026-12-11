@@ -5,7 +5,7 @@ import { decodeImage, encodeImage, readImageMetadata } from "@poe-code/image-ast
 
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
-const jpeg = new Uint8Array(readFileSync(new URL("../../image-ast/src/fixtures/jpeg-xmp-cmyk.jpg", import.meta.url)));
+const jpeg = new Uint8Array(readFileSync(new URL("./fixtures/image-ast/jpeg-xmp-cmyk.jpg", import.meta.url)));
 const xmp = jpeg.slice(12556, 18674);
 const image = { ...decodeImage(jpeg), xmp };
 const png = encodeImage(image, { format: "png" }).data;

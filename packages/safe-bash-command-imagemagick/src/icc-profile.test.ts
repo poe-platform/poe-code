@@ -90,7 +90,7 @@ for (const mode of ["buffered", "retained"]) {
     onTestFinished(() => fs.destroy());
     for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const result = await runConvertCli(["/input", ...options, "/output.png"], mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-    expect(result.exitCode).toBe(1);
+    expect(result.exitCode).toBe(options.length === 1 ? 11 : 1);
     expect(mode === "buffered" ? files.get("/output.png") : await readFuseFile(fs, "/output.png")).toEqual(Uint8Array.of(42));
   });
 }

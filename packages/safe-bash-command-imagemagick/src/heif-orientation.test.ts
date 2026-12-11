@@ -5,7 +5,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { heifFixtures } from "@poe-code/image-ast/heif-fixtures";
 import { runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
-const rotated = readFileSync(new URL("../../image-ast/src/fixtures/avif/rot1mir1.avif", import.meta.url));
+const rotated = readFileSync(new URL("./fixtures/image-ast/avif/rot1mir1.avif", import.meta.url));
 for (const mode of ["sync", "buffered", "retained"] as const) {
   for (const command of ["identify", "magick"] as const) for (const ping of [false, true]) {
     it(`identifies displayed AVIF geometry (${command}, ${mode}, ping=${ping})`, async () => {

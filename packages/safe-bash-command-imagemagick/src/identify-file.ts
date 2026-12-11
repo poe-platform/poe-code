@@ -1,5 +1,5 @@
 import {statFusePath} from "@poe-code/safe-fs/runtime-core";
-import { magickInput } from "./stored-stack.js";
+import { magickInput, type MagickFormatContext } from "./stored-stack.js";
 import { readApng } from "./apng-input.js";
 import type { rawRasterInput } from "./raw-rgb.js";
 import { storedHistogram, identifyHistogramColorLimit } from "./text-output.js";
@@ -13,6 +13,23 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { FsError } from "@poe-code/safe-fs/contracts";
 import { resolvePath } from "safe-bash-contracts/path";
 import type { ByteSink } from "safe-bash-contracts/io";
+/** PNG ping imports international text while omitting legacy text chunks. */
+export function* pngPingTextKeys(size: number): Generator<{ position: number; length: number }, string[], Uint8Array> {
+    const keys: string[] = [];
+    for (let position = 8; position + 12 <= size;) {
+        const header = yield { position, length: 8 };
+        const length = new DataView(header.buffer, header.byteOffset, header.byteLength).getUint32(0);
+        if (position + length + 12 > size) throw new Error("Invalid PNG chunk length");
+        if (String.fromCharCode(...header.subarray(4)) === "iTXt") {
+            const keyword = yield { position: position + 8, length: Math.min(length, 80) };
+            const end = keyword.indexOf(0);
+            if (end > 0) keys.push(String.fromCharCode(...keyword.subarray(0, end)));
+        }
+        position += length + 12;
+    }
+    return keys;
+}
+
 export interface IdentifyFileInput extends ImageFileInput {
     readonly stdout?: ByteSink;
     readonly stderr?: ByteSink;
@@ -110,6 +127,12 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                 if (transformed) {
                                     const { paletteSize: ignoredPaletteSize, ...raster }: ImageMetadata = transformed;
                                     metadata = Object.assign({ ...raster, ...(transformed.isPalette && metadata.paletteSize !== undefined ? { paletteSize: metadata.paletteSize } : {}), format: metadata.format, ...(metadata.pages === undefined ? {} : { pages: metadata.pages }) }, { [magickInput]: { originalWidth: metadata.width, originalHeight: metadata.height } });
+                                }
+                                if (metadata.format === "png") {
+                                    const steps = pngPingTextKeys(size);
+                                    let next = steps.next();
+                                    while (!next.done) next = steps.next(await checked.read(next.value.position, next.value.length, io));
+                                    Object.assign(metadata, { [magickInput]: { ...(metadata as ImageMetadata & { [magickInput]?: MagickFormatContext })[magickInput], pngPingTextKeys: next.value } });
                                 }
                                 if (custom)
                                     return { metadata, size, formatted: await custom(metadata, size, async () => ({ image: transformed ?? apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage })) };

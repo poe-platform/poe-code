@@ -6,7 +6,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
-const original = readFileSync(new URL("../../image-ast/src/fixtures/tiff/custom-dir-exif-gps.tiff", import.meta.url));
+const original = readFileSync(new URL("./fixtures/image-ast/tiff/custom-dir-exif-gps.tiff", import.meta.url));
 const format = "%[exif:DateTimeOriginal]|%[exif:LensModel]|%[exif:GPSDateStamp]|%[exif:GPSLatitudeRef]";
 const expected = "N13-String-13_ttttt|N75-String-75_ttttttttttttttttttttttttttttt|2012:11:04|N";
 for (const type of [13, 4]) for (const mode of ["sync", "buffered", "retained"] as const) {

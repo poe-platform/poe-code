@@ -17,7 +17,7 @@ it.each(["buffered", "retained", "sync"] as const)("converts colored vignette ba
         const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
         onTestFinished(() => filesystem.destroy());
         await writeFuseFile(filesystem, "/input.png", input);
-        const args = ["/input.png", "-background", "red", "-vignette", "0x1+3+2", "/output.png"];
+        const args = ["/input.png", "-background", "red", "-vignette", "0x1+3+2", "PNG64:/output.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
             : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);

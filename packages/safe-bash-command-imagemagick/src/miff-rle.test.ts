@@ -10,7 +10,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const files = new Map<string, Uint8Array>();
             const fs = createMemoryFuseFileSystem();
             onTestFinished(() => fs.destroy());
-            const args = ["xc:#12345680", "xc:#abcdef00", "+append", "-compress", "RLE", ...(write ? ["-write", "out.miff", "+compress", "plain.miff"] : ["out.miff"])];
+            const args = ["xc:#12345680", "xc:#abcdef00", "+append", "-depth", "8", "-compress", "RLE", ...(write ? ["-write", "out.miff", "+compress", "plain.miff"] : ["out.miff"])];
             const result = mode === "command" ? await createMagickCommand().execute({
                 command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }

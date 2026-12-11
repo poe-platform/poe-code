@@ -24,7 +24,7 @@ it(`preserves lookup precision: ${operation}, ${selected}, inverted=${inverted},
     const files = new Map([["base.png", base], ["lut.png", lut]]), fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
     for (const [path, data] of files) await writeFuseFile(fs, `/${path}`, data);
-    expect(await runConvertCli(["base.png", "lut.png", "-channel", selected, operation, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["base.png", "lut.png", "-channel", selected, operation, "PNG64:out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     expect(Array.from(output.data16 ?? Uint16Array.from(output.data, value => value * 257)))
@@ -41,7 +41,7 @@ it(`preserves 16-bit lookup entries for an 8-bit source: ${operation}, retained=
     const files = new Map([["base.png", base], ["lut.png", lut]]), fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
     for (const [path, data] of files) await writeFuseFile(fs, `/${path}`, data);
-    expect(await runConvertCli(["base.png", "lut.png", "-channel", "R", operation, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["base.png", "lut.png", "-channel", "R", operation, "PNG64:out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     expect(Array.from(output.data16 ?? Uint16Array.from(output.data, value => value * 257))).toEqual([0x1234, 0x8080, 0xc0c0, 0xffff]);

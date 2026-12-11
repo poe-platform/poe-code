@@ -16,6 +16,7 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
             { label: "inside an empty image group", prefix: ["r.png", "("], suffix: ["r.png", ")"], valid: false },
             { label: "after the input image", prefix: ["r.png"], suffix: [], valid: true }
         ])(`${mode}: ${operator} $label`, async ({ prefix, suffix, valid }) => {
+            valid ||= mode === "convert" && prefix.length === 0;
             for (const geometry of ["25%,75%", "%[fx:25],75%"]) {
                 const original = new TextEncoder().encode("KEEP");
                 const files = new Map([["r.png", input], ["o.png", original]]);

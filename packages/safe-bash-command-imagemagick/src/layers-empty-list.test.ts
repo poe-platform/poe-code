@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 const methods = ["TrimBounds", "Coalesce", "Dispose", "CompareAny", "CompareOverlay", "CompareClear", "OptimizeTransparency", "RemoveDups", "RemoveZero", "OptimizePlus", "OptimizeFrame", "Optimize"];
 
@@ -22,8 +22,8 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} },
         stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-      }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+      }) : mode === "sync" ? runMagickCliSync(args, files)
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
       expect(result.exitCode).toBe(ordering === "valid" ? 0 : 1);
       if (ordering !== "valid") expect("stderr" in result ? result.stderr : stderr).toContain("no images found for operation '-layers'");
       const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out") : files.get("out");

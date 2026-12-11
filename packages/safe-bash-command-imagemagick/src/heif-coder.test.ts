@@ -5,7 +5,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
-const avif = readFileSync(new URL("../../image-ast/src/fixtures/avif/mini.avif", import.meta.url));
+const avif = readFileSync(new URL("./fixtures/image-ast/avif/mini.avif", import.meta.url));
 // mini-classic.avif is mini.avif re-encoded by native ImageMagick 7.1.2-32.
 const classic = readFileSync(new URL("./fixtures/mini-classic.avif", import.meta.url));
 for (const mode of ["command", "sync", "buffered", "retained"] as const) {

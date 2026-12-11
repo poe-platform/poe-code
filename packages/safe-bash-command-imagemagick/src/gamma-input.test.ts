@@ -1,10 +1,11 @@
+// Legacy convert defers leading operators; convert-option-order.test.ts covers that contract.
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
-for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as const) {
+for (const mode of ["buffered", "sync", "retained", "magick"] as const) {
     it.each(["-gamma", "+gamma"])(`${mode}: requires a current image for %s and preserves output on failure`, async option => {
         for (const placement of ["before", "deleted", "after"] as const) {
             const original = new TextEncoder().encode("KEEP");
@@ -17,7 +18,7 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
                 ...(placement === "deleted" ? [input, "+delete"] : []), option, "2", input
             ]), "-depth", "8", "rgba:out"];
             let stdout = "", stderr = "";
-            const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
+            const result = mode === "magick" ? { ...await createMagickCommand().execute({
                 command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

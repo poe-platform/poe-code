@@ -8,7 +8,7 @@ import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js"
 
 // GhostPDL aa5e4d93b223eb4193e3d846a53cf0182aa8752e, libpng/contrib/testpngs.
 // SHA256: 5b7b3179a4ad997f1d12ae020cb28536d89e71086118bd93e5774cd2de14e236.
-const source = new Uint8Array(readFileSync(new URL("../../image-ast/src/fixtures/gray-16-1.8-tRNS.png", import.meta.url)));
+const source = new Uint8Array(readFileSync(new URL("./fixtures/image-ast/gray-16-1.8-tRNS.png", import.meta.url)));
 const image = decodeImage(source);
 
 for (const mode of ["command", "retained", "buffered", "sync"] as const)

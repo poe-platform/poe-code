@@ -3,7 +3,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 import fixtures from "./smush-fixtures.json" with { type: "json" };
 
 for (const mode of ["public", "sync", "buffered", "retained"] as const) {
@@ -22,8 +22,8 @@ for (const mode of ["public", "sync", "buffered", "retained"] as const) {
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { expect(chunk.byteLength).toBe(0); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-            }) : mode === "sync" ? runConvertCliSync(argumentValues.args, files)
-                : await runConvertCli(argumentValues.args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            }) : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
+                : await runMagickCli(argumentValues.args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             expect(result.exitCode).toBe(1);
             expect("stderr" in result ? result.stderr : stderr).toContain(`no images found for operation '${operation}'`);
             expect(mode === "sync" || mode === "buffered" ? files.get("/out.png") : await readFuseFile(fs, "/out.png")).toEqual(sentinel);
@@ -49,7 +49,7 @@ for (const mode of ["public", "sync"] as const) {
         const argumentValues = createCommandArguments([...args, "png:-"]);
         let bytes: Uint8Array;
         if (mode === "sync") {
-            const result = runConvertCliSync(argumentValues.args, new Map());
+            const result = runMagickCliSync(argumentValues.args, new Map());
             expect(result.exitCode).toBe(0);
             bytes = result.stdoutBytes!;
         } else {

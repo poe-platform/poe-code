@@ -36,7 +36,7 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
                 : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             const output = mode === "buffered" || mode === "sync" ? files.get("out.png")! : await readFuseFile(fs, "/out.png");
             expect.soft(result.stdout).toBe("");
-            if (placement === "after input") {
+            if (placement === "after input" || mode === "convert" && placement === "before input") {
                 expect(result.exitCode, result.stderr).toBe(0);
                 expect(result.stderr).toBe("");
                 const image = decodeImage(output);

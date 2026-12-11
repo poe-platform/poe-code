@@ -9,7 +9,7 @@ import { decodeImage, encodeImage } from "@poe-code/image-ast";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // GhostPDL aa5e4d93b223eb4193e3d846a53cf0182aa8752e, tiff/test/images/rgb-3c-16b.tiff.
-const tiff = new Uint8Array(readFileSync(new URL("../../image-ast/src/fixtures/tiff/rgb-3c-16b.tiff", import.meta.url)));
+const tiff = new Uint8Array(readFileSync(new URL("./fixtures/image-ast/tiff/rgb-3c-16b.tiff", import.meta.url)));
 const source = decodeImage(tiff);
 const expected = Uint8Array.from(source.data16!.filter((_, i) => i % 4 !== 3), value => Math.round(value / 257));
 

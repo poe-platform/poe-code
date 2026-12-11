@@ -40,7 +40,8 @@ it.each([
     const original = decodeImage(input).data;
     expect(output.data).toEqual(Uint8Array.from(original, (value, index) => {
         const pixel = Math.floor(index / 4), channel = index % 4;
-        if (channel === 3) return value;
+        // Native PNG24 retains a transparent color key after negating this Hald output.
+        if (channel === 3) return operation === "-hald-clut" && negate && pixel === 0 ? 0 : value;
         const mapped = selected.includes(pixel) ? Buffer.from(pixels[pixel]!, "hex")[channel]! : value;
         return negate ? 255 - mapped : mapped;
     }));

@@ -5,7 +5,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const fixture of ["float64-predictor2-be", "float64-uncompressed"]) for (const mode of ["sync", "file"] as const) it(`preserves floating TIFF statistics and contrast via ${mode} (${fixture})`, async () => {
-    const original = readFileSync(new URL(`../../image-ast/src/fixtures/tiff/${fixture}.tif`, import.meta.url));
+    const original = readFileSync(new URL(`./fixtures/image-ast/tiff/${fixture}.tif`, import.meta.url));
     const args = ["/in.tif", "-format", "%[fx:minima],%[fx:maxima],%[fx:mean],%[quantum:format]", "info:"];
     const files = new Map([["/in.tif", original]]), filesystem = createMemoryFuseFileSystem();
     onTestFinished(() => filesystem.destroy());

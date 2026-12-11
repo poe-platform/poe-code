@@ -1,11 +1,12 @@
+// Legacy convert defers leading operators; convert-option-order.test.ts covers that contract.
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: contrast needs an image at the operator's position.
-for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as const) {
+for (const mode of ["buffered", "sync", "retained", "magick"] as const) {
     for (const option of ["-contrast", "+contrast"]) {
         it.each([
             ["before input", [option, "xc:#345caa"], false],
@@ -18,8 +19,8 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
             const args = [...operation, "-depth", "8", "rgb:-"];
             const stdout: number[] = [];
             let stderr = "";
-            const result = mode === "magick" || mode === "convert" ? {
-                ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
+            const result = mode === "magick" ? {
+                ...await createMagickCommand().execute({
                     command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout.push(...bytes); } },

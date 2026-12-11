@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCliSync, runMagickCli } from "./index.js";
+import { createMagickCommand, runMagickCliSync, runMagickCli } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     for (const option of ["-raise", "+raise"]) {
@@ -19,7 +19,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
                     command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-                }) : mode === "sync" ? runConvertCliSync(args, files)
+                }) : mode === "sync" ? runMagickCliSync(args, files)
                     : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
                 expect(result.exitCode).toBe(beforeInput ? 1 : 0);
                 if (beforeInput) expect("stderr" in result ? result.stderr : stderr).toContain(`no images found for operation '${option}'`);

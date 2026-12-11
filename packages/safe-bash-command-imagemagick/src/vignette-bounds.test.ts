@@ -24,7 +24,7 @@ for (const depth of [8, 16]) {
                     files.set("/output.png", input);
                     await writeFuseFile(filesystem, "/output.png", input);
                 }
-                const args = ["/input.png", "-vignette", geometry, "/output.png"];
+                const args = ["/input.png", "-vignette", geometry, depth === 16 ? "PNG64:/output.png" : "/output.png"];
                 const result = mode === "sync" ? runMagickCliSync(args, files)
                     : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
                 expect(result.exitCode, geometry + result.stderr).toBe(invalid ? 1 : 0);

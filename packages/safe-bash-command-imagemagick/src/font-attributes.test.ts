@@ -36,7 +36,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const result = mode === "sync" ? runMagickCliSync(args, files)
             : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).not.toBe(0);
-        expect(result.stderr).toContain(`missing argument for ${option}`);
+        expect(result.stderr).toContain(`missing argument '${option}'`);
         expect(new TextDecoder().decode(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!)).toBe("KEEP");
     });
 }

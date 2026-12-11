@@ -47,7 +47,7 @@ for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>();
         const result = runConvertCli(["xc:red", "-sampling-factor", factor, "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
         if (retained) {
-            await expect(result).rejects.toThrow("Invalid JPEG sampling factor");
+            expect(await result).toMatchObject({ exitCode: 1, stderr: expect.stringContaining("Invalid JPEG sampling factor") });
             await expect(readFuseFile(fs, "/out.jpg")).rejects.toThrow();
         } else {
             expect(await result).toMatchObject({ exitCode: 1, stderr: expect.stringContaining("Invalid JPEG sampling factor") });

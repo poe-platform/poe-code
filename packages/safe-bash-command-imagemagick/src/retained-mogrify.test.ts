@@ -61,7 +61,7 @@ it("preserves unexpected filesystem errors", async () => {
     onTestFinished(() => fs.destroy());
     const failure = new Error("remote stat failed");
     const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "getattr") return () => { throw failure; };
+        if (key === "lookup") return () => { throw failure; };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });

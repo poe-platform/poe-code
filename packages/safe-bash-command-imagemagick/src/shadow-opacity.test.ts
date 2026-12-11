@@ -10,12 +10,12 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const data = Uint8Array.of(96, 160, 128, 128, 96, 160, 128, 0, 96, 160, 128, 255);
             const input = encodeImage({ width: 3, height: 1, data,
                 ...(depth === "ushort" ? { data16: Uint16Array.from(data, value => value * 257) } : {}),
-                format: "png", space: "srgb", channels: 4, depth, density: 72, hasAlpha: true }, { format: "png" }).data;
+                format: "png", space: "srgb", channels: 4, depth, density: 72, hasAlpha: true }, { format: "png", pngBitDepth: depth === "ushort" ? 16 : 8 }).data;
             expect(decodeImage(input).depth).toBe(depth);
             const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
             onTestFinished(() => filesystem.destroy());
             await writeFuseFile(filesystem, "/input.png", input);
-            const args = ["/input.png", "-background", "blue", "-shadow", `${opacity}x0+0+0`, "/out.png"];
+            const args = ["/input.png", "-background", "blue", "-shadow", `${opacity}x0+0+0`, depth === "ushort" ? "PNG64:/out.png" : "/out.png"];
             const result = mode === "sync" ? runMagickCliSync(args, files)
                 : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);

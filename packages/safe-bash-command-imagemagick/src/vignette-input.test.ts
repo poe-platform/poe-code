@@ -1,11 +1,12 @@
+// Legacy convert defers leading operators; convert-option-order.test.ts covers that contract.
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
-it.each(["buffered", "sync", "retained", "magick", "convert"] as const)("requires a current image for vignette and preserves the destination on failure (%s)", async mode => {
+it.each(["buffered", "sync", "retained", "magick"] as const)("requires a current image for vignette and preserves the destination on failure (%s)", async mode => {
     const original = new TextEncoder().encode("KEEP");
     const input = ["-size", "6x4", "xc:#3876b4"];
     for (const position of ["before", "deleted", "group", "valid"] as const) {
@@ -19,7 +20,7 @@ it.each(["buffered", "sync", "retained", "magick", "convert"] as const)("require
             : position === "deleted" ? [...input, "+delete", "-vignette", "0x1", ...input]
             : [...input, "-background", "#d29153", "-vignette", "0x1+1+1"], "-depth", "8", "rgba:out"];
         let stdout = "", stderr = "";
-        const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
+        const result = mode === "magick" ? { ...await createMagickCommand().execute({
             command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

@@ -4,7 +4,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
-const fixtures: { name: string; base64: string; width: number; height: number; rgba: number[] }[] = JSON.parse(readFileSync(new URL("../../image-ast/src/fixtures/tiff/logluv.json", import.meta.url), "utf8"));
+const fixtures: { name: string; base64: string; width: number; height: number; rgba: number[] }[] = JSON.parse(readFileSync(new URL("./fixtures/image-ast/tiff/logluv.json", import.meta.url), "utf8"));
 
 async function command(args: string[], filesystem: FuseFileSystem) {
     let stdout = "", stderr = "";

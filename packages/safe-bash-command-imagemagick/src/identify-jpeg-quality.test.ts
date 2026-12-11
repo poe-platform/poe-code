@@ -27,10 +27,10 @@ it.each(["png", "ppm", "gif", "jpeg"] as const)("distinguishes stored %s quality
 
 describe.each([false, true])("JPEG tables moved after frame: %s", moveTables => {
 it.each([
-  ["packages/pdf-ast/src/fixtures/jpeg-rgb-direct.jpg", "91"],
-  ["docs/banners/poe-code.jpg", "85"],
-  ["packages/pdf-ast/src/fixtures/jpeg-L-0-0-17.jpg", "91"],
-  ["packages/pdf-ast/src/fixtures/jpeg-L-1-0-17.jpg", "91"]
+  ["packages/safe-bash-command-imagemagick/src/fixtures/pdf-ast/jpeg-rgb-direct.jpg", "91"],
+  [new URL("./fixtures/poe-code.jpg", import.meta.url), "85"],
+  ["packages/safe-bash-command-imagemagick/src/fixtures/pdf-ast/jpeg-L-0-0-17.jpg", "91"],
+  ["packages/safe-bash-command-imagemagick/src/fixtures/pdf-ast/jpeg-L-1-0-17.jpg", "91"]
 ])("identifies source JPEG quality for %s", async (path, quality) => {
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());

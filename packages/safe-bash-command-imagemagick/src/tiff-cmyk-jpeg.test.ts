@@ -6,7 +6,7 @@ import { decodeImage } from "@poe-code/image-ast/portable";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
-const directory = "packages/image-ast/src/fixtures/cmyk-jpeg-tiff/";
+const directory = "packages/safe-bash-command-imagemagick/src/fixtures/image-ast/cmyk-jpeg-tiff/";
 const lossless = decodeImage(readFileSync(directory + "lossless.tif"));
 const small = decodeImage(readFileSync(directory + "small.png"));
 

@@ -8,7 +8,7 @@ import { readImageMetadata } from "@poe-code/image-ast/portable";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
 // Generated with ImageMagick: magick -size 16x16 xc:#4080c0 valid.heic
-const original = readFileSync(new URL("../../image-ast/src/fixtures/heif/clean-aperture.heic", import.meta.url));
+const original = readFileSync(new URL("./fixtures/image-ast/heif/clean-aperture.heic", import.meta.url));
 for (const mode of ["command", "sync", "buffered", "retained"] as const) {
   for (const ping of [false, true]) for (const formatted of [false, true]) {
     if (formatted && !ping) continue;

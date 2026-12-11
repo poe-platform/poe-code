@@ -3,7 +3,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     it.each([
@@ -34,8 +34,8 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
+        }) : mode === "sync" ? runMagickCliSync(argv, files)
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         const output = mode === "sync" || mode === "buffered" ? files.get("/output.png")! : await readFuseFile(filesystem, "/output.png");
         if (error) {
             expect(result.exitCode).toBe(1);

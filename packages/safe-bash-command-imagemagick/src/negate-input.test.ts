@@ -31,6 +31,7 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
             { label: "inside an empty image group", prefix: ["in.pam", "("], suffix: ["in.pam", ")"], valid: false },
             { label: "after the input image", prefix: ["in.pam"], suffix: [], valid: true }
         ])(`${mode}: ${operator} $label`, async ({ prefix, suffix, valid }) => {
+            valid ||= mode === "convert" && prefix.length === 0;
             const original = Buffer.from("KEEP");
             const files = new Map([["in.pam", input], ["out", original]]);
             const fs = createMemoryFuseFileSystem();

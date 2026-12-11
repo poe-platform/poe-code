@@ -8,7 +8,7 @@ import { createMagickCommand, runConvertCli } from "./index.js";
 
 // libpng/contrib/testpngs/palette-8-tRNS.png from ArtifexSoftware/ghostpdl
 // aa5e4d93b223eb4193e3d846a53cf0182aa8752e; 256 colors, 255 tRNS entries.
-const input = readFileSync(new URL("../../image-ast/src/fixtures/palette-8-tRNS.png", import.meta.url));
+const input = readFileSync(new URL("./fixtures/image-ast/palette-8-tRNS.png", import.meta.url));
 const image = decodeImage(input);
 
 for (const retained of [false, true]) {

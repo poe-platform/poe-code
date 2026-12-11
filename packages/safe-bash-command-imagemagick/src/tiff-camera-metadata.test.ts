@@ -6,7 +6,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../image-ast/src/fixtures/tiff/ExifTool.tif", import.meta.url));
+const input = readFileSync(new URL("./fixtures/image-ast/tiff/ExifTool.tif", import.meta.url));
 const format = "%[tiff:make]|%[tiff:model]|%[tiff:software]|%[tiff:timestamp]|%[tiff:endian]|%c";
 const expected = "Canon|Canon EOS DIGITAL REBEL|GraphicConverter|2004:02:20 08:07:49|msb|The picture caption";
 const properties = {

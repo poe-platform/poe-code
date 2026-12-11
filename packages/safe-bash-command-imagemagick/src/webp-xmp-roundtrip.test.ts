@@ -8,7 +8,7 @@ import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js"
 
 // Pillow 9990410f002fe8e8667511e53f7454d71cb8fbda, Tests/images/flower2.webp.
 // SHA256: 94d4f2deeb5d8b04d4aaf1173a34647e6743ecc7076987f7eb98522522b78846.
-const original = new Uint8Array(readFileSync(new URL("../../image-ast/src/fixtures/webp-xmp-flower.webp", import.meta.url)));
+const original = new Uint8Array(readFileSync(new URL("./fixtures/image-ast/webp-xmp-flower.webp", import.meta.url)));
 const xmpOffset = 18076;
 const xmp = original.slice(xmpOffset + 8, xmpOffset + 8 + 3467);
 const edited = original.slice();

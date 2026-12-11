@@ -7,7 +7,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, runConvertCli } from "./index.js";
 
 it.each([0, 1])("decodes CMYK JPEG against independent Pillow pixels (progressive=%s)", async (progressive) => {
-  const base = `packages/pdf-ast/src/fixtures/jpeg-CMYK-${progressive}-0-17`;
+  const base = `packages/safe-bash-command-imagemagick/src/fixtures/pdf-ast/jpeg-CMYK-${progressive}-0-17`;
   const bytes = readFileSync(`${base}.jpg`);
   const expected = new Uint8Array(readFileSync(`${base}.rgba`));
   const fs = createMemoryFuseFileSystem();

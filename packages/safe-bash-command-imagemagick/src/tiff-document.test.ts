@@ -5,7 +5,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../image-ast/src/fixtures/tiff/16bit.MM.cropped.tif", import.meta.url));
+const input = readFileSync(new URL("./fixtures/image-ast/tiff/16bit.MM.cropped.tif", import.meta.url));
 // Native ImageMagick identifies DocumentName and retains it as PNG text.
 const document = "12bit.MM.cropped.tif";
 const format = "%[tiff:document]|%w|%h|%z|%[tiff:endian]|%[tiff:rows-per-strip]";

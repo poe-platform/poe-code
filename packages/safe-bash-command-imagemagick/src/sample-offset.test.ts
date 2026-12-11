@@ -83,7 +83,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const pixels = Array.from({ length: width * height }, (_, i) => (i + 1) * (width === 6 ? 10 : 1));
         let input = await sharp(Uint8Array.from(pixels.flatMap(v => [v, v, v])), { raw: { width, height, channels: 3 } }).png().toBuffer();
         if (highDepth) {
-            input = encodeImage({ ...decodeImage(input), data16: Uint16Array.from(pixels.flatMap(v => [v * 257 + 1, v * 257 + 1, v * 257 + 1, 65535])) }, { format: "png" }).data;
+            input = encodeImage({ ...decodeImage(input), depth: "ushort", bitsPerSample: 16, data16: Uint16Array.from(pixels.flatMap(v => [v * 257 + 1, v * 257 + 1, v * 257 + 1, 65535])) }, { format: "png" }).data;
         }
         const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
         onTestFinished(() => filesystem.destroy());

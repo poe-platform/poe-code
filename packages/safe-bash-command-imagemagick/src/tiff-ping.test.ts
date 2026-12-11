@@ -4,7 +4,7 @@ import { onTestFinished, expect, it } from "vitest";
 
 import { runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../image-ast/src/fixtures/tiff/g4-multi.tiff", import.meta.url));
+const input = readFileSync(new URL("./fixtures/image-ast/tiff/g4-multi.tiff", import.meta.url));
 for (const mode of ["sync", "buffered", "retained"] as const) {
   for (const selected of [false, true]) {
     it(`reads exact Group4 page metadata (${mode}, selected=${selected})`, async () => {

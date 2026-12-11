@@ -5,7 +5,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
-const original = readFileSync(new URL("../../image-ast/src/fixtures/tiff/g4-multi.tiff", import.meta.url));
+const original = readFileSync(new URL("./fixtures/image-ast/tiff/g4-multi.tiff", import.meta.url));
 const invalid = new Uint8Array(original);
 new DataView(invalid.buffer).setUint32(278, invalid.length + 100, true);
 

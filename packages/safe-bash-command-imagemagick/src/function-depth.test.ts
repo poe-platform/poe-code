@@ -12,7 +12,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             data16: Uint16Array.from(samples),
             format: "png", space: "srgb", channels: 4, depth: "ushort", density: 72, hasAlpha: true
         }, { format: "png" }).data;
-        const argv = ["in.png", ...operations, "out.png"];
+        const argv = ["in.png", ...operations, "PNG64:out.png"];
         const files = new Map<string, Uint8Array>([["in.png", input]]);
         const fs = createMemoryFuseFileSystem();
         onTestFinished(() => fs.destroy());

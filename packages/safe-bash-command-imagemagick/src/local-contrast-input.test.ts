@@ -1,15 +1,16 @@
+// Legacy convert defers leading operators; convert-option-order.test.ts covers that contract.
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 const input = new Uint8Array(Buffer.concat([
     Buffer.from("P6\n3 2\n255\n"),
     Buffer.from("ff000000ff000000ff40a0209020a0101220", "hex")
 ]));
 
-for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as const) {
+for (const mode of ["buffered", "sync", "retained", "magick"] as const) {
     it.each([
         { args: ["-local-contrast", "10x20", "/in.ppm"], empty: true },
         { args: ["/in.ppm", "(", "-local-contrast", "10x20", "/in.ppm", ")"], empty: true },
@@ -26,15 +27,15 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         const argv = [...args, "/out.ppm"];
         let stdout = "", stderr = "";
         const argumentValues = createCommandArguments(argv);
-        const result = mode === "magick" || mode === "convert" ? {
-            ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
+        const result = mode === "magick" ? {
+            ...await createMagickCommand().execute({
                 command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }), stdout, stderr
-        } : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        } : mode === "sync" ? runMagickCliSync(argv, files)
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         const output = mode === "buffered" || mode === "sync" ? files.get("/out.ppm") : await readFuseFile(fs, "/out.ppm");
         expect.soft(result.exitCode).toBe(empty ? 1 : 0);
         expect.soft(result.stdout).toBe("");

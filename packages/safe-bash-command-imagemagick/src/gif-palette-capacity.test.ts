@@ -31,7 +31,7 @@ for (const mode of ["retained", "async", "sync"] as const) {
 }
 
 // The reported libpng fixture, with only tRNS removed for the opaque control.
-const input = readFileSync(new URL("../../image-ast/src/fixtures/palette-8-tRNS.png", import.meta.url));
+const input = readFileSync(new URL("./fixtures/image-ast/palette-8-tRNS.png", import.meta.url));
 const chunks = [input.subarray(0, 8)];
 for (let at = 8; at < input.length;) {
   const end = at + input.readUInt32BE(at) + 12;

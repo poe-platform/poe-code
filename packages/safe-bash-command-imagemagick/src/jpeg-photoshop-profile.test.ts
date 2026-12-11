@@ -7,7 +7,7 @@ import { readImageMetadata } from "@poe-code/image-ast/portable";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Pillow Tests/images/rgb.jpg at 9990410f002fe8e8667511e53f7454d71cb8fbda.
-const input = readFileSync(new URL("../../image-ast/src/fixtures/jpeg-photoshop.jpg", import.meta.url));
+const input = readFileSync(new URL("./fixtures/image-ast/jpeg-photoshop.jpg", import.meta.url));
 const resources = Uint8Array.from(input.subarray(2010, 5136));
 function photoshop(bytes: Uint8Array): Uint8Array | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

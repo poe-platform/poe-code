@@ -35,7 +35,7 @@ for (const fixture of fixtures) for (const mode of ["sync", "command"] as const)
         const files = new Map([["in.miff", bytes]]);
         await writeFuseFile(filesystem, "/in.miff", bytes);
         let stderr = "";
-        const args = ["in.miff", "out.png"];
+        const args = ["in.miff", "PNG64:out.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
             command: "magick", args, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),

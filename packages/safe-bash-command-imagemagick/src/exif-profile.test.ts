@@ -55,7 +55,9 @@ for (const little of [false, true]) for (const input of ["jpeg", "png"] as const
       if (operation === "strip" || operation.startsWith("remove")) {
         expect(native.stdout.split("|").slice(0, 4)).toEqual(["", "", "", ""]);
       } else {
-        expect(native.stdout).toBe(`AuditMake|AuditCam|QA Português|2024:03:07 01:02:03|${operation === "orient" ? "TopLeft|2x3" : "RightTop|3x2"}`);
+        expect(Buffer.from(bytes).includes(Buffer.from("QA Português"))).toBe(true);
+        // Native EXIF display sanitizes UTF-8 bytes in an ASCII-tagged field.
+        expect(native.stdout).toBe(`AuditMake|AuditCam|QA Portugu..s|2024:03:07 01:02:03|${operation === "orient" ? "TopLeft|2x3" : "RightTop|3x2"}`);
       }
     });
   }

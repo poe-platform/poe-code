@@ -18,7 +18,7 @@ const inputs = [
     const chunk = makeChunk(type === "compressed iTXt" ? "iTXt" : type, payload);
     return { name: `${type} (${length} bytes)`, comment, input: new Uint8Array(Buffer.concat([pixel.subarray(0, 33), chunk, pixel.subarray(33)])) };
   })),
-  { name: "Photoshop profiles", comment: undefined, input: new Uint8Array(readFileSync(new URL("../../image-ast/src/fixtures/png-photoshop/native.png", import.meta.url))) }
+  { name: "Photoshop profiles", comment: undefined, input: new Uint8Array(readFileSync(new URL("./fixtures/image-ast/png-photoshop/native.png", import.meta.url))) }
 ];
 
 it.each(inputs)("identifies and converts large PNG metadata: $name", async ({ name, input, comment }) => {

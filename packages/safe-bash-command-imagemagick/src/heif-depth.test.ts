@@ -8,7 +8,7 @@ import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./ind
 for (const depth of [8, 10, 12]) {
   for (const mode of ["command", "sync", "buffered", "retained"] as const) {
     it(`identifies ${depth}-bit HEIC precision (${mode})`, async () => {
-      const bytes = readFileSync(new URL(`../../image-ast/src/fixtures/heif/depth${depth}.heic`, import.meta.url));
+      const bytes = readFileSync(new URL(`./fixtures/image-ast/heif/depth${depth}.heic`, import.meta.url));
       const files = new Map([["/input.heic", bytes]]), filesystem = createMemoryFuseFileSystem();
       onTestFinished(() => filesystem.destroy());
       await writeFuseFile(filesystem, "/input.heic", bytes);

@@ -17,7 +17,7 @@ it(`matches native zero-dimension raise: ${geometry}, ${raised}, ${depth}-bit, $
     const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
     onTestFinished(() => filesystem.destroy());
     await writeFuseFile(filesystem, "/input.png", input);
-    const args = ["/input.png", raised ? "-raise" : "+raise", geometry, "/out.png"];
+    const args = ["/input.png", raised ? "-raise" : "+raise", geometry, depth === 16 ? "PNG64:/out.png" : "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
         : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);

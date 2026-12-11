@@ -3,7 +3,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "sync", "command"] as const) {
     // Native ImageMagick Q16 samples, including both endpoints of the ratio mapping.
@@ -23,12 +23,12 @@ for (const mode of ["buffered", "sync", "command"] as const) {
         const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
         onTestFinished(() => fs.destroy());
         await writeFuseFile(fs, "/in.png", input);
-        const argv = ["/in.png", operator, endpoints, "/out.png"];
+        const argv = ["/in.png", operator, endpoints, "PNG64:/out.png"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args,
             argumentValues: args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
-            : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);
+            : mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
         expect(output.depth).toBe("ushort");

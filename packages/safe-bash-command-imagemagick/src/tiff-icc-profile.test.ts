@@ -5,7 +5,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../image-ast/src/fixtures/tiff/hopper.iccprofile.tif", import.meta.url));
+const input = readFileSync(new URL("./fixtures/image-ast/tiff/hopper.iccprofile.tif", import.meta.url));
 const profile = Uint8Array.from(input.subarray(204, 3348));
 const pixels = Uint8Array.from({ length: 128 * 128 * 4 }, (_, i) => i % 4 === 3 ? 255 : input[3348 + Math.floor(i / 4) * 3 + i % 4]!);
 

@@ -5,7 +5,7 @@ import { readImageMetadata } from "@poe-code/image-ast/portable";
 
 import { runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
-const avif = readFileSync(new URL("../../image-ast/src/fixtures/avif/icc_profile.avif", import.meta.url));
+const avif = readFileSync(new URL("./fixtures/image-ast/avif/icc_profile.avif", import.meta.url));
 for (const mode of ["sync", "buffered", "retained"] as const) {
   for (const command of ["identify", "magick"] as const) for (const ping of [false, true]) {
     it(`requires ping for embedded AVIF ICC without decoding (${command}, ${mode}, ping=${ping})`, async () => {
@@ -29,7 +29,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
 for (const mode of ["sync", "buffered", "retained"] as const) {
   it(`retains the same ICC in TIFF metadata-only inspection (${mode})`, async () => {
     const icc = avif.subarray(244, 3388);
-    const tiff = readFileSync(new URL("../../image-ast/src/fixtures/avif/icc_profile.tif", import.meta.url));
+    const tiff = readFileSync(new URL("./fixtures/image-ast/avif/icc_profile.tif", import.meta.url));
     expect(new Uint8Array(readImageMetadata(tiff).icc!)).toEqual(new Uint8Array(icc));
     const files = new Map([["/control.tif", tiff]]), filesystem = createMemoryFuseFileSystem();
     onTestFinished(() => filesystem.destroy());
@@ -42,7 +42,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
 
 for (const mode of ["sync", "retained"] as const) {
   it.each(["offset", "count", "type"])(`ignores an invalid TIFF ICC %s (${mode})`, async field => {
-    const tiff = readFileSync(new URL("../../image-ast/src/fixtures/avif/icc_profile.tif", import.meta.url));
+    const tiff = readFileSync(new URL("./fixtures/image-ast/avif/icc_profile.tif", import.meta.url));
     const view = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength), little = tiff[0] === 73;
     const directory = view.getUint32(4, little), count = view.getUint16(directory, little);
     let found = false;

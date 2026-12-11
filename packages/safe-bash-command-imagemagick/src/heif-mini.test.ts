@@ -5,7 +5,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
-const avif = readFileSync(new URL("../../image-ast/src/fixtures/avif/mini.avif", import.meta.url));
+const avif = readFileSync(new URL("./fixtures/image-ast/avif/mini.avif", import.meta.url));
 for (const mode of ["command", "sync", "buffered", "retained"] as const) {
   for (const command of ["identify", "magick"] as const) for (const ping of [false, true]) for (const subject of ["Mini Test", "Mini Edit"]) {
     it(`requires ping for compact AVIF ICC and XMP without decoding (${command}, ${mode}, ping=${ping}, ${subject})`, async () => {

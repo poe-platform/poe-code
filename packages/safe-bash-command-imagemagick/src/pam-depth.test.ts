@@ -19,7 +19,7 @@ for (const mode of ["buffered", "sync", "command"] as const) for (const hasAlpha
             rgb = "018c08ca17d368409c49dcf7";
             rgba = "018c08ca17d3808068409c49dcf70000";
         }
-        const input = encodeImage({ width: 2, height: 1, data: new Uint8Array([18, 52, 86, 128, 171, 205, 239, 0]), hasAlpha, space: "srgb", format: "png", channels: hasAlpha ? 4 : 3, depth: "uchar", density: 72 }, { format: "png", pngColorType: hasAlpha ? 6 : 2, pngBitDepth: sourceDepth }).data;
+        const input = encodeImage({ width: 2, height: 1, data: new Uint8Array([18, 52, 86, 128, 171, 205, 239, 0]), hasAlpha, space: "srgb", format: "png", channels: hasAlpha ? 4 : 3, depth: "uchar", density: 72 }, { format: "png", forceOpaque: !hasAlpha, pngColorType: hasAlpha ? 6 : 2, pngBitDepth: sourceDepth }).data;
         const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
         onTestFinished(() => fs.destroy());
         await writeFuseFile(fs, "/in.png", input);

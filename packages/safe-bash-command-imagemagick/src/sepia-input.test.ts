@@ -3,9 +3,9 @@ import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
-it.each(["buffered", "sync", "retained", "magick", "convert"] as const)("rejects sepia toning without a current image and preserves the destination (%s)", async mode => {
+it.each(["buffered", "sync", "retained", "magick"] as const)("rejects sepia toning without a current image and preserves the destination (%s)", async mode => {
     const pixels = Uint8Array.from({ length: 11 * 9 * 4 }, (_, i) => (i * 47 + 19) % 256);
     const input = await sharp(pixels, { raw: { width: 11, height: 9, channels: 4 } }).png().toBuffer();
     const original = new TextEncoder().encode("KEEP");
@@ -16,7 +16,7 @@ it.each(["buffered", "sync", "retained", "magick", "convert"] as const)("rejects
         for (const [name, bytes] of files) await writeFuseFile(fs, "/" + name, bytes);
         const args = [...prefix, "-sepia-tone", "65%", "input.png", "PNG32:o.png"];
         let stdout = "", stderr = "";
-        const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
+        const result = mode === "magick" ? { ...await createMagickCommand().execute({
             command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

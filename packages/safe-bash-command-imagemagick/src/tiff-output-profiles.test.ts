@@ -9,7 +9,7 @@ import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js"
 
 // Pillow Tests/images/invalid-exif-without-x-resolution.jpg at
 // 9990410f002fe8e8667511e53f7454d71cb8fbda.
-const input = new Uint8Array(readFileSync(new URL("../../image-ast/src/fixtures/tiff/profiles.jpg", import.meta.url)));
+const input = new Uint8Array(readFileSync(new URL("./fixtures/image-ast/tiff/profiles.jpg", import.meta.url)));
 const metadata = readImageMetadata(input);
 function profiles(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), little = bytes[0] === 73;

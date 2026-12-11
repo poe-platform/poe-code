@@ -8,7 +8,7 @@ import { createMagickCommand, createConvertCommand, runMagickCli, runMagickCliSy
 
 for (const mode of ["magick", "convert", "buffered", "retained", "sync"] as const) {
   it(`uses the deblocked WebP encoder for the radial gradient (${mode})`, async () => {
-    const input = readFileSync(new URL("../../image-ast/src/fixtures/webp/radial-gradient.png", import.meta.url));
+    const input = readFileSync(new URL("./fixtures/image-ast/webp/radial-gradient.png", import.meta.url));
     const source = decodeImage(input);
     const expected = encodeImage(source, { format: "webp", quality: 75, lossless: false }).data;
     const filesystem = createMemoryFuseFileSystem();

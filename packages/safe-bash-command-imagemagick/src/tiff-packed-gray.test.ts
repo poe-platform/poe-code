@@ -7,7 +7,7 @@ import {runConvertCli, runIdentifyCli} from "./index.js";
 
 for (const retained of [false, true]) {
     it(`identifies and converts packed grayscale TIFF, retained=${retained}`, async () => {
-        const input = readFileSync(new URL("../../image-ast/src/fixtures/tiff/hopper2I.tif", import.meta.url));
+        const input = readFileSync(new URL("./fixtures/image-ast/tiff/hopper2I.tif", import.meta.url));
         const filesystem = createMemoryFuseFileSystem();
         onTestFinished(() => filesystem.destroy());
         const files = new Map<string, Uint8Array>([["/in.tif", input]]);

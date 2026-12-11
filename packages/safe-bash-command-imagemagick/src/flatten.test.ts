@@ -3,7 +3,7 @@ import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     for (const operation of [["-flatten"], ["-layers", "flatten"], ["-mosaic"], ["-layers", "merge"], ["-layers", "mosaic"]]) {
@@ -19,8 +19,8 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
                 args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } } })
-                : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : mode === "sync" ? runMagickCliSync(args, files)
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode).toBe(1);
             expect("stderr" in result ? result.stderr : stderr).toContain(`no images found for operation '${operation[0]}'`);
             expect(mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("out")).toEqual(keep);
@@ -35,8 +35,8 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-            : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : mode === "sync" ? runMagickCliSync(args, files)
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect(mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("out")).toEqual(Uint8Array.of(0x28, 0x68, 0x70, 0xff));
     });
@@ -58,8 +58,8 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
                 for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
                 const inputs = reverse ? ["blue.png", "red.png"] : ["red.png", "blue.png"];
                 const args = [...inputs, "-background", "white", ...operation, "out.png"];
-                const result = mode === "sync" ? runConvertCliSync(args, files)
-                    : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                const result = mode === "sync" ? runMagickCliSync(args, files)
+                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
                 const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
                 const flatten = operation.includes("-flatten") || operation.includes("flatten");
@@ -94,8 +94,8 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
                 args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-                : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : mode === "sync" ? runMagickCliSync(args, files)
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const image = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
             expect([image.width, image.height]).toEqual([width, height]);

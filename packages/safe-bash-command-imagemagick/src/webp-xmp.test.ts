@@ -8,7 +8,7 @@ import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Pillow flower2.webp at 9990410f002fe8e8667511e53f7454d71cb8fbda.
-const webp = new Uint8Array(readFileSync(new URL("../../image-ast/src/fixtures/webp-xmp.webp", import.meta.url)));
+const webp = new Uint8Array(readFileSync(new URL("./fixtures/image-ast/webp-xmp.webp", import.meta.url)));
 function chunks(bytes: Uint8Array) {
   const result = new Map<string, Uint8Array>();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

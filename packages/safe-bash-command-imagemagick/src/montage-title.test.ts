@@ -8,7 +8,7 @@ import { runMontageCli, runMontageCliSync } from "./index.js";
 
 const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
 const font = existsSync("/System/Library/Fonts/Supplemental/Arial.ttf")
-  ? "/System/Library/Fonts/Supplemental/Arial.ttf" : "DejaVu-Sans";
+  ? "/System/Library/Fonts/Supplemental/Arial.ttf" : "Liberation-Sans";
 
 for (const mode of ["buffered", "retained", "sync"] as const)
 it.each([

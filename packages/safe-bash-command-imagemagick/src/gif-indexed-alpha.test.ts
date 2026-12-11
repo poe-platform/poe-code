@@ -8,7 +8,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
 const nativeSharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
-const input = readFileSync(new URL("../../image-ast/src/fixtures/palette-8-tRNS.png", import.meta.url));
+const input = readFileSync(new URL("./fixtures/image-ast/palette-8-tRNS.png", import.meta.url));
 const source = decodeImage(input);
 
 it.each(["buffered", "retained", "command", "sdk-sync", "sdk-async"])("preserves indexed PNG partial alpha in GIF (%s)", async mode => {
@@ -37,7 +37,7 @@ it.each(["buffered", "retained", "command", "sdk-sync", "sdk-async"])("preserves
     expect(pixels[x * 4 + 3]).toBe(x === 253 ? 0 : 255);
     if (x !== 253) expect(pixels.subarray(x * 4, x * 4 + 3)).toEqual(Buffer.from(source.data.subarray(x * 4, x * 4 + 3)));
   }
-  expect(input).toEqual(readFileSync(new URL("../../image-ast/src/fixtures/palette-8-tRNS.png", import.meta.url)));
+  expect(input).toEqual(readFileSync(new URL("./fixtures/image-ast/palette-8-tRNS.png", import.meta.url)));
 });
 
 it.each([false, true])("keeps explicit alpha thresholding before GIF conversion (retained=%s)", async retained => {

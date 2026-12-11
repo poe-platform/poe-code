@@ -41,7 +41,7 @@ for (const sync of [false, true]) {
 
 for (const sync of [false, true]) for (const hasAlpha of [false, true]) {
     it(`writes Gray PAM with hidden samples, sync=${sync}, alpha=${hasAlpha}`, async () => {
-        const input = encodeImage({ width: 2, height: 1, data: new Uint8Array([18, 52, 86, 128, 171, 205, 239, 0]), hasAlpha, space: "srgb", format: "png", channels: hasAlpha ? 4 : 3, depth: "uchar", density: 72 }, { format: "png", pngColorType: hasAlpha ? 6 : 2 }).data;
+        const input = encodeImage({ width: 2, height: 1, data: new Uint8Array([18, 52, 86, 128, 171, 205, 239, 0]), hasAlpha, space: "srgb", format: "png", channels: hasAlpha ? 4 : 3, depth: "uchar", density: 72 }, { format: "png", forceOpaque: !hasAlpha, pngColorType: hasAlpha ? 6 : 2 }).data;
         const files = new Map([["in.png", input]]);
         const filesystem = createMemoryFuseFileSystem();
         onTestFinished(() => filesystem.destroy());

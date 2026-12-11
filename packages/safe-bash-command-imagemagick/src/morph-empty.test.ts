@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["command", "map", "sync", "filesystem"] as const)
 for (const count of ["0", "1"])
@@ -21,7 +21,7 @@ it(`requires an image at morph (${mode}, count=${count}, ${list})`, async () => 
         command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr.push(new TextDecoder().decode(chunk)); } },
-    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+    }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(list === "single" ? 0 : 1);
     if (list !== "single") expect(mode === "command" ? stderr.join("") : ("stderr" in result ? result.stderr : "")).toContain("no images found for operation '-morph'");
     const output = mode === "map" || mode === "sync" ? files.get("/out") : await readFuseFile(fs, "/out");

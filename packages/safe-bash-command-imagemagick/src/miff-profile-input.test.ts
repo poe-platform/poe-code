@@ -5,7 +5,7 @@ import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
-const native = new Uint8Array(readFileSync(new URL("../../image-ast/src/fixtures/miff/exif-xmp.miff", import.meta.url)));
+const native = new Uint8Array(readFileSync(new URL("./fixtures/image-ast/miff/exif-xmp.miff", import.meta.url)));
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
     it(`identifies and converts native MIFF profiles (${mode})`, async () => {

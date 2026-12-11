@@ -6,8 +6,8 @@ import { decodeImage } from "@poe-code/image-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, runConvertCli } from "./index.js";
 
-const jpeg = new Uint8Array(readFileSync(new URL("../../pdf-ast/src/fixtures/jpeg-rgb-direct.jpg", import.meta.url)));
-const expected = new Uint8Array(readFileSync(new URL("../../pdf-ast/src/fixtures/jpeg-rgb-direct.rgba", import.meta.url)));
+const jpeg = new Uint8Array(readFileSync(new URL("./fixtures/pdf-ast/jpeg-rgb-direct.jpg", import.meta.url)));
+const expected = new Uint8Array(readFileSync(new URL("./fixtures/pdf-ast/jpeg-rgb-direct.rgba", import.meta.url)));
 
 it("preserves direct RGB samples through public convert", async () => {
     const fs = createMemoryFuseFileSystem();

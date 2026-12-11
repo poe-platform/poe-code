@@ -172,7 +172,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                             // Count frames without validating rasters before the selected decoders run.
                             metadata = await readImageMetadataFromSource(checked, signal, { page: 0 }, storage);
                             // Netpbm stops at an explicit page; scan its headers to count the sequence.
-                            if (["pbm", "pgm", "ppm", "pam"].includes(metadata.format ?? "")) {
+                            if (["pbm", "pgm", "ppm", "pam", "pfm", "phm"].includes(metadata.format ?? "")) {
                                 metadata = await readImageMetadataFromSource(checked, signal, {}, storage);
                             }
                         }

@@ -4,7 +4,7 @@ import { onTestFinished, expect, it } from "vitest";
 
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
-const native = readFileSync(new URL("../../image-ast/src/fixtures/miff/exif-xmp.miff", import.meta.url));
+const native = readFileSync(new URL("./fixtures/image-ast/miff/exif-xmp.miff", import.meta.url));
 const artist = Buffer.from(native.toString("latin1").replace("exif:Artist=me", "exif:Artist=us").replace("me\0", "us\0"), "latin1");
 const profiled = Buffer.concat([native, artist]);
 const stripped = Buffer.concat(["me", "us"].map(name => Buffer.concat([

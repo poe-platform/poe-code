@@ -44,7 +44,7 @@ it.each(["sync", "buffered", "retained"] as const)("rejects ICO dimensions above
         onTestFinished(() => filesystem.destroy());
         await writeFuseFile(filesystem, "/large.ico", original);
         const args = ["-size", dimensions, "xc:red", "large.ico"];
-        if (mode === "retained") await expect(runConvertCli(args, { filesystem:filesystem, cwd: "/" })).rejects.toThrow("ICO dimensions");
+        if (mode === "retained") expect(await runConvertCli(args, { filesystem:filesystem, cwd: "/" })).toMatchObject({ exitCode: 1, stderr: expect.stringContaining("ICO dimensions") });
         else expect((mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files)).exitCode).toBe(1);
         expect(mode === "retained" ? await readFuseFile(filesystem, "/large.ico") : files.get("large.ico")).toEqual(original);
     }

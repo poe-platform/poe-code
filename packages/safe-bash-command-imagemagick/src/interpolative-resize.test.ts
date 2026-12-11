@@ -38,7 +38,7 @@ for (const retained of [false, true]) {
         onTestFinished(() => filesystem.destroy());
         for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
         const result = await runConvertCli(["/input.png", "-interpolative-resize", ...options, "/out.png"], retained ? { filesystem:filesystem, cwd: "/" } : files);
-        expect(result.exitCode).toBe(1);
+        expect(result.exitCode).toBe(options.length === 0 ? 11 : 1);
         expect(Buffer.from(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!)).toEqual(existing);
     });
     it.each(["5x3!", "100%", "8x5>"])(`keeps pixels and page for unchanged geometry %s, retained=${retained}`, async geometry => {

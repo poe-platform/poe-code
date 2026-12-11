@@ -5,7 +5,7 @@ import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
-const image = decodeImage(readFileSync(new URL("../../image-ast/src/fixtures/palette-8-tRNS.png", import.meta.url)));
+const image = decodeImage(readFileSync(new URL("./fixtures/image-ast/palette-8-tRNS.png", import.meta.url)));
 const data = new Uint8Array(image.data.length + 4);
 data.set([1, 2, 3, 255]);
 data.set(image.data.map((value, i) => i % 4 === 3 ? 255 : value), 4);

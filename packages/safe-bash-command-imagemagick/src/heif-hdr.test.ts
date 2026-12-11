@@ -4,7 +4,7 @@ import { onTestFinished, expect, it } from "vitest";
 
 import { runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
-const avif = readFileSync(new URL("../../image-ast/src/fixtures/avif/cicp-car-small.avif", import.meta.url));
+const avif = readFileSync(new URL("./fixtures/image-ast/avif/cicp-car-small.avif", import.meta.url));
 for (const mode of ["sync", "buffered", "retained"] as const) {
   for (const command of ["identify", "magick"] as const) {
     it(`identifies AVIF HDR signaling without decoding (${command}, ${mode})`, async () => {

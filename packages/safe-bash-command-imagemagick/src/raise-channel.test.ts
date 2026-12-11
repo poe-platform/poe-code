@@ -19,7 +19,7 @@ it(`honors ${selection} channels for ${option}, ${depth}-bit, ${mode}`, async ()
     await writeFuseFile(filesystem, "/input.png", input);
     const channelArgs = selection === "reset" ? ["-channel", "A", "+channel"] : ["-channel", selection];
     // The trailing reset must not change the mask captured by retained execution.
-    const args = ["/input.png", ...channelArgs, option, "2", "+channel", "/out.png"];
+    const args = ["/input.png", ...channelArgs, option, "2", "+channel", depth === 16 ? "PNG64:/out.png" : "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
         : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);

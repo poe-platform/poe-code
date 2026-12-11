@@ -5,7 +5,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
-const original = readFileSync(new URL("../../image-ast/src/fixtures/tiff/ExifTool.tif", import.meta.url));
+const original = readFileSync(new URL("./fixtures/image-ast/tiff/ExifTool.tif", import.meta.url));
 // Append an IFD with tag 700 while keeping the original ICC/IPTC and pixel offsets.
 function fixture(creator: string) {
   const xmp = new TextEncoder().encode(`<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmp:CreatorTool="${creator}" dc:rights="QA TIFF rights"/></rdf:RDF></x:xmpmeta>`);

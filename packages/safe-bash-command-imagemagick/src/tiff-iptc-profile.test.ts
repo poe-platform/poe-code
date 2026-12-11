@@ -6,7 +6,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../image-ast/src/fixtures/tiff/ExifTool.tif", import.meta.url));
+const input = readFileSync(new URL("./fixtures/image-ast/tiff/ExifTool.tif", import.meta.url));
 const iptc = Uint8Array.from(input.subarray(388, 672));
 
 // Independent JPEG/Photoshop resource reader: verify serialized IIM, not our decoder's model.

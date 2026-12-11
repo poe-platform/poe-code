@@ -149,7 +149,7 @@ export type {CompareFileInput} from "./compare-file.js";
 export interface ConvertFileInput extends CompareFileInput { readonly stderr?: ByteSink; }
 import { compareOperatorPixelSteps } from "./compare-operator.js";
 import {compareImageSteps,formatMetricNum,formatSignificantMetric} from "./compare-kernel.js";
-import {withIdentifyFiles,identifyDisplayMetadata,type IdentifyFileInput,type IdentifyFileReader,type IdentifyInspection,type IdentifyRaster} from "./identify-file.js";
+import {withIdentifyFiles,identifyDisplayMetadata,pngPingTextKeys,type IdentifyFileInput,type IdentifyFileReader,type IdentifyInspection,type IdentifyRaster} from "./identify-file.js";
 export type {IdentifyFileInput} from "./identify-file.js";
 import { FsError } from "safe-bash-contracts/errors";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -1958,10 +1958,10 @@ function* formatMagickPropertyStringSteps<Step=never>(
   const tiffMetadataOnly = context.ping && meta.format === "tiff";
   const tiffZeroExtrema = meta.space === "b-w" || meta.space === "grey16" || meta.space === "cmyk";
   if (pngMetadataOnly) {
-    // Native PNG ping exposes coder metadata and file dates, but does not
-    // import text properties. Keep the full-read metadata intact for conversion.
+    // Native PNG ping imports iTXt properties but omits tEXt/zTXt.
+    // Keep the full-read metadata intact for conversion.
     meta = { ...meta, properties: Object.fromEntries(Object.entries(meta.properties ?? {})
-      .filter(([key]) => key.startsWith("png:") || key.startsWith("date:"))) };
+      .filter(([key]) => key.startsWith("png:") || key.startsWith("date:") || context.pngPingTextKeys?.includes(key))) };
   }
   const isPalette = meta.isPalette && !(pngMetadataOnly && meta.hasAlpha);
   const pngColor = meta.properties?.["png:IHDR.color-type-orig"];
@@ -10062,6 +10062,15 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 meta = inlineImage = Object.assign({ ...raster, ...(inlineImage.isPalette && meta.paletteSize !== undefined ? { paletteSize: meta.paletteSize } : {}), format: meta.format, ...(meta.pages === undefined ? {} : { pages: meta.pages }) }, { [magickInput]: { ...(inlineImage as MagickImage)[magickInput], originalWidth: meta.width, originalHeight: meta.height } });
             }
             if (meta.format === "gif" && pageIdx !== undefined && pageIdx >= (meta.pages ?? 1)) throw new Error(`invalid image index ${pageIdx}`);
+            if (ping && meta.format === "png" && bytes && !inspected) {
+                const steps = pngPingTextKeys(bytes.length);
+                let next = steps.next();
+                while (!next.done) {
+                    yield;
+                    next = steps.next(bytes.subarray(next.value.position, next.value.position + next.value.length));
+                }
+                Object.assign(meta, { [magickInput]: { ...(meta as MagickImage)[magickInput], pngPingTextKeys: next.value } });
+            }
             if (density !== undefined) meta = applyMagickDensity(meta, density);
             validateCoder(meta);
             if (pageIdx === undefined && ["tiff", "gif", "apng", "ico", "cur", "miff", "pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "txt"].includes(meta.format) && (meta.pages ?? 1) > 1) {
@@ -14017,7 +14026,7 @@ function updateMagickProperty(properties: ImageMetadata["properties"], key: stri
         value = compose;
     }
     const updated = Object.fromEntries(Object.entries(properties ?? {}).filter(([name]) => name.toLowerCase() !== normalized));
-    if (value !== undefined) updated[key] = value;
+    if (value !== undefined) updated[normalized === "comment" ? normalized : key] = value;
     return updated;
 }
 
@@ -22232,6 +22241,7 @@ const flagsWithOneArg = new Set([
     "-threshold",
     "-range-threshold",
     "-random-threshold",
+    "-auto-threshold",
     "+noise", "-noise",
     "-color-threshold",
     "-black-threshold",

@@ -5,11 +5,11 @@ import { onTestFinished, expect, it } from "vitest";
 
 import { decodeImage } from "@poe-code/image-ast";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
-const fixture: { base64: string; nativeRgbaSha256: string } = JSON.parse(readFileSync(new URL("../../image-ast/src/fixtures/tiff/ojpeg-wang.json", import.meta.url), "utf8"));
+const fixture: { base64: string; nativeRgbaSha256: string } = JSON.parse(readFileSync(new URL("./fixtures/image-ast/tiff/ojpeg-wang.json", import.meta.url), "utf8"));
 
-const hp: { base64: string; nativeRgbaSha256: string } = JSON.parse(readFileSync(new URL("../../image-ast/src/fixtures/tiff/ojpeg-hp.json", import.meta.url), "utf8"));
+const hp: { base64: string; nativeRgbaSha256: string } = JSON.parse(readFileSync(new URL("./fixtures/image-ast/tiff/ojpeg-hp.json", import.meta.url), "utf8"));
 
-const tile: { base64: string; nativeRgbaSha256: string; nativeTransforms: string[] } = JSON.parse(readFileSync(new URL("../../image-ast/src/fixtures/tiff/ojpeg-tile.json", import.meta.url), "utf8"));
+const tile: { base64: string; nativeRgbaSha256: string; nativeTransforms: string[] } = JSON.parse(readFileSync(new URL("./fixtures/image-ast/tiff/ojpeg-tile.json", import.meta.url), "utf8"));
 
 for(const [sample,width,height,density] of [[fixture,392,575,300],[hp,160,160,100],[tile,234,213,75]] as const)
 for(const mode of ["sync","async","command"] as const){

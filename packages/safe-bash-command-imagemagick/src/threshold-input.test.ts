@@ -4,7 +4,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 const input = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAGElEQVR4nGNkYGBQtHbGREyi3JpYET0kABiDD81mogaEAAAAAElFTkSuQmCC", "base64"));
 // Decoded RGBA hashes from ImageMagick 7.1.2-35 Q16-HDRI, MAGICK_THREAD_LIMIT=1.
@@ -30,11 +30,11 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-            }), stdout, stderr } : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            }), stdout, stderr } : mode === "sync" ? runMagickCliSync(argv, files)
+                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
             expect.soft(result.stdout).toBe("");
-            if (placement === "after input") {
+            if (placement === "after input" || mode === "convert" && placement === "before input") {
                 expect(result.exitCode, result.stderr).toBe(0);
                 expect(result.stderr).toBe("");
                 const image = decodeImage(output);

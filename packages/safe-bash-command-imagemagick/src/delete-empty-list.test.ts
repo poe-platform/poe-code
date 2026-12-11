@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["public", "sync", "buffered", "retained"] as const) {
     for (const operation of ["+delete", "-delete"]) {
@@ -24,8 +24,8 @@ for (const mode of ["public", "sync", "buffered", "retained"] as const) {
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { expect(chunk.byteLength).toBe(0); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-            }) : mode === "sync" ? runConvertCliSync(argumentValues.args, files)
-                : await runConvertCli(argumentValues.args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            }) : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
+                : await runMagickCli(argumentValues.args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             const valid = scenario === "nonempty";
             expect.soft(result.exitCode).toBe(valid ? 0 : 1);
             const diagnostic = "stderr" in result ? result.stderr : stderr;

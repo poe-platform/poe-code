@@ -7,7 +7,7 @@ import { decodeImage } from "@poe-code/image-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../image-ast/src/fixtures/png_rgb_romm_16bit.png", import.meta.url));
+const input = readFileSync(new URL("./fixtures/image-ast/png_rgb_romm_16bit.png", import.meta.url));
 const profile = decodeImage(input).icc!;
 
 for (const mode of ["sync", "buffered", "stored", "command"] as const) {

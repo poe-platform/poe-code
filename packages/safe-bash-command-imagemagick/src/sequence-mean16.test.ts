@@ -26,7 +26,7 @@ it(`retains sequence Mean quantum precision (${mode}, resized=${resized}, mixed=
     }
     for (const keepFirst of [false, true]) {
         const inputs = keepFirst ? ["/in0.png"] : reverse ? ["/in1.png", "/in0.png"] : ["/in0.png", "/in1.png"];
-        const args = [...inputs, "-evaluate-sequence", "Mean", "/out.png"];
+        const args = [...inputs, "-evaluate-sequence", "Mean", "PNG64:/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem, cwd: "/" });
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "filesystem" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
@@ -47,7 +47,7 @@ it("preserves the native PNG48 reproduction through the public magick command", 
         "89504e470d0a1a0a0000000d4948445200000001000000011002000000c0e78f9d0000000f4944415408d76348709ea0324115000787020d33c5fa2d0000000049454e44ae426082"
     ];
     for (const [index, hex] of inputs.entries()) await writeFuseFile(fs, `/deep${index}.png`, Buffer.from(hex, "hex"));
-    const args = createCommandArguments(["/deep0.png", "/deep1.png", "-evaluate-sequence", "Mean", "/out.png"]);
+    const args = createCommandArguments(["/deep0.png", "/deep1.png", "-evaluate-sequence", "Mean", "PNG64:/out.png"]);
     const result = await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
         cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });

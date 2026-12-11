@@ -40,7 +40,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         onTestFinished(() => filesystem.destroy());
         await writeFuseFile(filesystem, "/input.png", input);
         const files = new Map([["input.png", input]]);
-        const args = ["input.png", ...(channels ? ["-channel", channels] : []), operator, threshold, "out.png"];
+        const args = ["input.png", ...(channels ? ["-channel", channels] : []), operator, threshold, "PNG64:out.png"];
         if (mode === "command") {
             const argumentValues = createCommandArguments(args);
             let stderr = "";

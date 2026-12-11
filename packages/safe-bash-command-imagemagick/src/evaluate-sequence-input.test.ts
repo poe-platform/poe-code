@@ -1,11 +1,12 @@
+// Legacy convert defers leading operators; convert-option-order.test.ts covers that contract.
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
-for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as const) {
+for (const mode of ["buffered", "sync", "retained", "magick"] as const) {
     it.each([
         { label: "before the first image", prefix: [], suffix: ["i.png"], valid: false },
         { label: "after deleting all images", prefix: ["i.png", "+delete"], suffix: ["i.png"], valid: false },
@@ -24,7 +25,7 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         for (const [name, bytes] of files) await writeFuseFile(fs, "/" + name, bytes);
         const args = [...prefix, "-evaluate-sequence", "Mean", ...suffix, "PNG64:o.png"];
         let stdout = "", stderr = "";
-        const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
+        const result = mode === "magick" ? { ...await createMagickCommand().execute({
             command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

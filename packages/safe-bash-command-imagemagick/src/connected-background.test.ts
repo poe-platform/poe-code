@@ -29,7 +29,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
    const files = new Map([["input.png", bytes]]), fs = createMemoryFuseFileSystem();
    onTestFinished(() => fs.destroy());
    await writeFuseFile(fs, "/input.png", bytes);
-   const args = ["input.png", "-define", `connected-components:background-id=${background}`, ...(reset ? ["+define", "connected-components:background-id"] : []), "-define", "connected-components:area-threshold=3", "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"];
+   const args = ["input.png", "-define", `connected-components:background-id=${background}`, ...(reset ? ["+define", "connected-components:background-id"] : []), "-define", "connected-components:area-threshold=3", "-define", "connected-components:verbose=true", "-connected-components", "4", "PNG64:out.png"];
    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
    expect(result.stderr).toBe("");
    expect(result.exitCode).toBe(0);

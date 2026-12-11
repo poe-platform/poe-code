@@ -1,11 +1,12 @@
+// Legacy convert defers leading operators; convert-option-order.test.ts covers that contract.
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
 
 import { createCommandArguments } from "safe-bash-contracts";
-import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
-for (const mode of ["buffered", "retained", "sync", "magick", "convert"] as const) {
+for (const mode of ["buffered", "retained", "sync", "magick"] as const) {
     it.each(["before input", "after delete", "empty group", "after input"])(`requires a current image for Hough lines (%s, ${mode})`, async placement => {
         const { data } = encodeImage({
             width: 3, height: 2, data: Uint8Array.from({ length: 24 }, (_, index) => index % 4 === 3 ? 255 : 0),
@@ -21,13 +22,13 @@ for (const mode of ["buffered", "retained", "sync", "magick", "convert"] as cons
             : ["/input.tiff", ...operation];
         args.push("-format", "%wx%h", "info:");
         let stdout = "", stderr = "";
-        const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
+        const result = mode === "magick" ? { ...await createMagickCommand().execute({
             command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files)
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         const valid = placement === "after input";
         expect.soft(result.exitCode).toBe(valid ? 0 : 1);
         expect.soft(result.stdout).toBe(valid ? "3x2" : "");

@@ -8,7 +8,7 @@ import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js"
 
 // Pillow Tests/images/photoshop-200dpi.jpg, revision 9990410f002fe8e8667511e53f7454d71cb8fbda.
 // Native ImageMagick: 200x200 DPI, or 200x100 after editing only ResolutionInfo's Y value.
-const original = new Uint8Array(readFileSync(new URL("../../image-ast/src/fixtures/photoshop-200dpi.jpg", import.meta.url)));
+const original = new Uint8Array(readFileSync(new URL("./fixtures/image-ast/photoshop-200dpi.jpg", import.meta.url)));
 function input(exif: boolean, photoshop: boolean, y: number, sourceX = 200) {
   const parts = [original.slice(0, 2)];
   let at = 2;

@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   it.each([
@@ -45,8 +45,8 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       ? { ...await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args,
         cwd: "/", env: {}, fs:fs, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(chunk) { chunks.push(chunk.slice()); } }, stderr: { async write() {} } }), stdoutBytes: Buffer.concat(chunks), stdout: "" }
-      : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : mode === "sync" ? runMagickCliSync(args, files)
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const output = result.stdoutBytes ?? new TextEncoder().encode(result.stdout);
     if (typeof expected === "string") {

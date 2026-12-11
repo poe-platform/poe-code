@@ -9,7 +9,7 @@ import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js"
 for (const mode of ["sync", "buffered", "command"]) for (const hasAlpha of [false, true]) {
     for (const [type, raster] of [["Bilevel", "00ff"], ["Grayscale", "2fc8"], ["GrayscaleAlpha", hasAlpha ? "2f80c800" : "2fffc8ff"]]) {
         it(`coerces colored pixels to ${type}, mode=${mode}, alpha=${hasAlpha}`, async () => {
-            const input = encodeImage({ width: 2, height: 1, data: new Uint8Array([18, 52, 86, 128, 171, 205, 239, 0]), hasAlpha, space: "srgb", format: "png", channels: hasAlpha ? 4 : 3, depth: "uchar", density: 72 }, { format: "png", pngColorType: hasAlpha ? 6 : 2 }).data;
+            const input = encodeImage({ width: 2, height: 1, data: new Uint8Array([18, 52, 86, hasAlpha ? 128 : 255, 171, 205, 239, hasAlpha ? 0 : 255]), hasAlpha, space: "srgb", format: "png", channels: hasAlpha ? 4 : 3, depth: "uchar", density: 72 }, { format: "png", pngColorType: hasAlpha ? 6 : 2 }).data;
             const files = new Map([["in.png", input]]);
             const filesystem = createMemoryFuseFileSystem();
             onTestFinished(() => filesystem.destroy());
@@ -35,5 +35,5 @@ for (const mode of ["sync", "buffered", "command"]) for (const hasAlpha of [fals
 it.each([{ value: [] }, { value: ["TrueColorTypo"] }])("rejects unsupported or missing image types: $value", ({ value }) => {
     const result = runMagickCliSync(["xc:red", "-type", ...value, "out.pam"], new Map());
     expect(result.exitCode).not.toBe(0);
-    expect(result.stderr).toContain("unsupported image type");
+    expect(result.stderr).toContain(value.length ? "unsupported image type" : "missing argument");
 });

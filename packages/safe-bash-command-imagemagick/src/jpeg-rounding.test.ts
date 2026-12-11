@@ -8,8 +8,8 @@ import { createConvertCommand, runConvertCli } from "./index.js";
 
 // Pillow/libjpeg oracle; ImageMagick 7.1.2-32 produces the same 884 bytes.
 for (const variant of ["0", "1"]) {
-    const jpeg = new Uint8Array(readFileSync(new URL(`../../pdf-ast/src/fixtures/jpeg-RGB-${variant}-0-17.jpg`, import.meta.url)));
-    const expected = new Uint8Array(readFileSync(new URL("../../pdf-ast/src/fixtures/jpeg-RGB-0-0-17.rgba", import.meta.url)));
+    const jpeg = new Uint8Array(readFileSync(new URL(`./fixtures/pdf-ast/jpeg-RGB-${variant}-0-17.jpg`, import.meta.url)));
+    const expected = new Uint8Array(readFileSync(new URL("./fixtures/pdf-ast/jpeg-RGB-0-0-17.rgba", import.meta.url)));
 
     it(`matches native RGB JPEG pixels through public convert (${variant})`, async () => {
         const fs = createMemoryFuseFileSystem();

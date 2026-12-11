@@ -87,6 +87,23 @@ function quoteSheet(name: string): string {
   return simple && !cellName ? name : "'" + name.split("\\").join("\\\\").split("'").join("\\'") + "'";
 }
 export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> = {
+  ...Object.fromEntries(["WRAPCOLS", "WRAPROWS"].map(name => [name, ((args, host) => {
+    const vector = args[0]!, { height, width } = dimensions(vector);
+    if (height !== 1 && width !== 1 || vector.kind === "range" && vector.sheets.length !== 1) return error("#VALUE!");
+    const count = Math.trunc(numberArg(args, 1, host));
+    if (count < 1) return error("#NUM!");
+    const length = height * width, columns = name === "WRAPCOLS";
+    const rows = columns ? count : Math.ceil(length / count), cols = columns ? Math.ceil(length / count) : count;
+    if (rows * cols > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+    const pad = args[2] === undefined ? error("#N/A") : host.scalar(args[2]);
+    return admitMatrix(Array.from({ length: rows }, (_, row) => Array.from({ length: cols }, (_, column) => {
+      host.tick();
+      const index = columns ? column * count + row : row * count + column;
+      if (index >= length) return pad;
+      const value = entry(vector, height === 1 ? 0 : index, height === 1 ? index : 0, host);
+      return value.kind === "blank" ? numericResult(0) : value;
+    })), host);
+  }) satisfies FunctionImplementation])),
   SEQUENCE: (args, host) => {
     if (!args.length) return error("#N/A");
     const height = Math.floor(numberArg(args, 0, host, 1)), width = Math.floor(numberArg(args, 1, host, 1));

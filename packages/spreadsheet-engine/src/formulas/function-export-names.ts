@@ -67,6 +67,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "ANCHORARRAY": "_xlfn.ANCHORARRAY",
   "MUNIT": "_xlfn.MUNIT",
   "UNIQUE": "_xlfn.UNIQUE",
+  "WRAPCOLS": "_xlfn.WRAPCOLS",
+  "WRAPROWS": "_xlfn.WRAPROWS",
   "SEQUENCE": "_xlfn.SEQUENCE",
   "TEXTSPLIT": "_xlfn.TEXTSPLIT",
   "FORMULATEXT": "_xlfn.FORMULATEXT",

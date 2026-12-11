@@ -501,15 +501,19 @@ export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
   AREAS: (args, host) => {
     if (args.length !== 1) return error("#VALUE!");
     let source = args[0]!; while (source.kind === "parentheses") source = source.child;
-    if (source.kind === "binary" && source.op === "union") {
-      const count = (node: typeof source): number => {
-        const child = (value: Parameters<SpecialForm>[0][number]): number => value.kind === "binary" && value.op === "union" ? count(value) : 1;
-        return child(node.left) + child(node.right);
-      };
-      return numericResult(count(source));
-    }
     const value = host.evaluate(source, true);
-    return value.kind === "range" ? numericResult(1) : source.kind === "literal" && value.kind === "error" ? value : error("#VALUE!");
+    if (source.kind === "literal" && value.kind === "error") return value;
+    let count = 0;
+    const pending: Value[] = [value];
+    while (pending.length) {
+      host.tick();
+      const area = pending.pop()!;
+      if (area.kind === "set") {
+        for (const child of area.values) pending.push(child);
+      } else if (area.kind === "range") count++;
+      else return error("#VALUE!");
+    }
+    return numericResult(count);
   },
   ...Object.fromEntries(["INDEX", "EXCEL.INDEX"].map(functionName => [functionName, ((args, host) => {
     if (!args.length || args.length > 4) return error("#VALUE!");

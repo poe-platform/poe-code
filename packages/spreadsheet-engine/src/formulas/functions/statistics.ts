@@ -64,6 +64,8 @@ export function statisticalAggregate(name: string, values: readonly Value[], hos
 export const statisticsSpecialForms: Readonly<Record<string, SpecialForm>> = Object.fromEntries(aggregates.map(name => [name, (nodes, host) => statisticalAggregate(name, nodes.map(node => host.evaluate(node, true, false, true)), host)]));
 
 function orderStatistic(name: string, args: readonly (Value | undefined)[], host: FunctionHost): Value {
+  const excel = name.startsWith('EXCEL.');
+  if (excel) name = name.slice(6);
   const rank = name === 'RANK' || name === 'RANK.AVG';
   let sample = args[rank ? 1 : 0]!;
   if ((name === 'SMALL' || name === 'LARGE') && (sample.kind === 'string' || sample.kind === 'boolean')) {
@@ -79,7 +81,10 @@ function orderStatistic(name: string, args: readonly (Value | undefined)[], host
     return numericResult(1 + below + (name === 'RANK.AVG' && ties > 1 ? (ties - 1) / 2 : 0));
   }
   if (name === 'LARGE' || name === 'SMALL') {
-    const k = Math.ceil(x); return k < 1 || k > n ? error('#NUM!') : numericResult(xs[name === 'SMALL' ? k - 1 : n - k]!);
+    // Excel checks the unrounded rank; native SMALL and LARGE both round up.
+    if (excel && (x < 1 || x > n)) return error('#NUM!');
+    const k = excel && name === 'SMALL' ? Math.trunc(x) : Math.ceil(x);
+    return k < 1 || k > n ? error('#NUM!') : numericResult(xs[name === 'SMALL' ? k - 1 : n - k]!);
   }
   if (name.startsWith('QUARTILE') || name.startsWith('PERCENTILE')) return numericResult(quantile(xs, name.startsWith('QUARTILE') ? fakeFloor(x) / 4 : x, name.endsWith('.EXC')));
   if (name === 'SSMEDIAN') {
@@ -122,7 +127,7 @@ function pairedStatistic(name: string, args: readonly (Value | undefined)[], hos
   return numericResult(name === 'SLOPE' ? slope : name === 'INTERCEPT' ? intercept : forecast ? intercept + slope * numberArg(args,0,host) : name === 'STEYX' ? n < 3 ? NaN : Math.sqrt(Math.max(0, yy - xy * slope) / (n - 2)) : name === 'RSQ' ? xy * xy / xx / yy : xy / Math.sqrt(xx) / Math.sqrt(yy));
 }
 export const statisticsFunctions: Readonly<Record<string, FunctionImplementation>> = {
-  ...Object.fromEntries(['LARGE','SMALL','PERCENTILE','PERCENTILE.EXC','QUARTILE','QUARTILE.EXC','PERCENTRANK','PERCENTRANK.EXC','RANK','RANK.AVG','SSMEDIAN','TRIMMEAN'].map(name => [name, (args,host) => orderStatistic(name,args,host)])),
+  ...Object.fromEntries(['LARGE','SMALL','EXCEL.LARGE','EXCEL.SMALL','PERCENTILE','PERCENTILE.EXC','QUARTILE','QUARTILE.EXC','PERCENTRANK','PERCENTRANK.EXC','RANK','RANK.AVG','SSMEDIAN','TRIMMEAN'].map(name => [name, (args,host) => orderStatistic(name,args,host)])),
   ...Object.fromEntries(['CORREL','PEARSON','COVAR','COVARIANCE.S','SLOPE','INTERCEPT','FORECAST','STEYX','EXCEL.STEYX','RSQ'].map(name => [name, (args,host) => pairedStatistic(name,args,host)])),
   STANDARDIZE: (a,h) => { const sd = numberArg(a,2,h); return sd <= 0 ? error('#NUM!') : numericResult((numberArg(a,0,h) - numberArg(a,1,h)) / sd); },
   FISHER: (a,h) => { const x = numberArg(a,0,h); return Math.abs(x) >= 1 ? error('#NUM!') : numericResult(Math.atanh(x)); },

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { CapabilityContext } from "../contracts.js";
 import { defaultSsconvertLimits } from "../engine.js";
 import { recalculateWorkbook } from "./evaluator.js";
+import { excelGrammar, gnumericGrammar } from "./conventions.js";
+import { parseExpression } from "./parser.js";
+import { serializeExpression } from "./serialization.js";
 
 const context: CapabilityContext = {
   signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
@@ -32,4 +35,38 @@ describe.each(["SMALL", "LARGE"])("%s scalar coercion", name => {
       typeof expected === "number" ? { kind: "number", value: expected } : { kind: "error", value: expected }
     );
   });
+});
+
+describe.each(["SMALL", "LARGE"])("%s Excel ranks", name => {
+  // Microsoft 365 oracle: IronCalc SMALL_LARGE_issue_1815.xlsx, B8:B59.
+  it.each([
+    ["0", "#NUM!", "#NUM!"], ["0.5", "#NUM!", "#NUM!"],
+    ["0.999", "#NUM!", "#NUM!"], ["1", 1, 8], ["1.2", 1, 5],
+    ["1.5", 1, 5], ["1.9", 1, 5], ["2", 3, 5], ["2.5", 3, 3],
+    ["3.999", 5, 1], ["4", 8, 1], ["4.0001", "#NUM!", "#NUM!"],
+    ["4.5", "#NUM!", "#NUM!"], ["-3.2", "#NUM!", "#NUM!"],
+    ["TRUE", 1, 8], ["FALSE", "#NUM!", "#NUM!"], ['"2"', 3, 5],
+    ['"abc"', "#VALUE!", "#VALUE!"], ["", "#NUM!", "#NUM!"],
+    ["1/0", "#DIV/0!", "#DIV/0!"], ["NA()", "#N/A", "#N/A"]
+  ] as const)("validates and rounds rank %s", (rank, small, large) => {
+    const parsed = parseExpression(`=${name}({1,3,5,8},${rank})`, {
+      grammar: excelGrammar, position: { sheet: "s", row: 0, column: 0 }
+    });
+    if (!parsed.ok) throw new Error("Invalid test formula");
+    const formula = serializeExpression(parsed.document, gnumericGrammar, false);
+    const result = recalculateWorkbook({ sheets: [{ id: "s", name: "Checks", cells: [
+      { row: 0, column: 0, formula, value: { kind: "blank" } }
+    ] }] }, context, true).sheets[0]!.cells[0]!.value;
+    const expected = name === "SMALL" ? small : large;
+    expect(result).toEqual(typeof expected === "number"
+      ? { kind: "number", value: expected } : { kind: "error", value: expected });
+  });
+});
+
+it.each([["SMALL", 3], ["LARGE", 5]] as const)("preserves native %s fractional rounding", (name, expected) => {
+  // Gnumeric 1.12.61 plugins/fn-stat/functions.c: gnm_kth rounds ranks >= 1 up.
+  const result = recalculateWorkbook({ sheets: [{ id: "s", name: "Checks", cells: [
+    { row: 0, column: 0, formula: `=${name}({1,3,5,8},1.9)`, value: { kind: "blank" } }
+  ] }] }, context, true).sheets[0]!.cells[0]!.value;
+  expect(result).toEqual({ kind: "number", value: expected });
 });

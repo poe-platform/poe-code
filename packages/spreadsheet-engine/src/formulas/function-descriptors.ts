@@ -87,6 +87,8 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   "EXCEL.COUNT": statisticsFunctionDescriptors.COUNT!,
   "EXCEL.STEYX": statisticsFunctionDescriptors.STEYX!,
   "EXCEL.CONVERT": numericFunctionDescriptors.CONVERT,
+  "EXCEL.SMALL": statisticsFunctionDescriptors.SMALL!,
+  "EXCEL.LARGE": statisticsFunctionDescriptors.LARGE!,
   "EXCEL.BESSELI": numericFunctionDescriptors.BESSELI,
   "EXCEL.BESSELJ": numericFunctionDescriptors.BESSELJ,
   "EXCEL.BESSELK": numericFunctionDescriptors.BESSELK,

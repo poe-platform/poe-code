@@ -153,11 +153,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-database"
   },
-  "CELL": {
-    "signature": "s|r",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-info"
-  },
+  ...Object.fromEntries(["CELL", "EXCEL.CELL"].map(name => [name, {
+    signature: "s|r", flags: "GNM_FUNC_SIMPLE", group: "fn-info"
+  }])),
   "ERROR.TYPE": {
     "signature": "E",
     "flags": "GNM_FUNC_SIMPLE",

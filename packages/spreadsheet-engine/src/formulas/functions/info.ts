@@ -46,7 +46,7 @@ function metadata(name: string, args: readonly (Value | undefined)[], host: Func
   } : {});
   return str(name === "EXPRESSION" ? formula.slice((parsed.document.grammar.prefixes[0] ?? "=").length) : formula);
 }
-function cellInformation(type: string, range: Reference, host: FunctionHost): Value {
+function cellInformation(type: string, range: Reference, host: FunctionHost, excel: boolean): Value {
   const sheet = range.sheets[0]!;
   const cell = host.cell(sheet, range.firstRow, range.firstColumn);
   if (["address", "coord"].includes(type)) {
@@ -56,7 +56,10 @@ function cellInformation(type: string, range: Reference, host: FunctionHost): Va
   if (["col", "column"].includes(type)) return numericResult(range.firstColumn + 1);
   if (type === "row") return numericResult(range.firstRow + 1);
   if (type === "sheetname") return str(sheet.name);
-  if (["contents", "value"].includes(type)) return host.read(sheet, range.firstRow, range.firstColumn);
+  if (["contents", "value"].includes(type)) {
+    const value = host.read(sheet, range.firstRow, range.firstColumn);
+    return excel && value.kind === "blank" ? numericResult(0) : value;
+  }
   if (["color", "parentheses"].includes(type)) return numericResult(0);
   if (type === "filename") {
     // URI ownership is retained by the loader, not inferred from an ambient cwd.
@@ -146,7 +149,7 @@ export const infoFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return error("Unknown info_type");
   },
   ...Object.fromEntries(["EXPRESSION", "GET.FORMULA", "FORMULATEXT", "GET.LINK", "ISFORMULA"].map(name => [name, ((args, host) => metadata(name, args, host)) satisfies FunctionImplementation])),
-  CELL: (args, host) => {
+  ...Object.fromEntries(["CELL", "EXCEL.CELL"].map(name => [name, ((args, host) => {
     const type = asciiKeyword(textArg(args, 0, host));
     // Validate omitted-reference calls without inventing an active selection.
     if (args[1] === undefined) return error([
@@ -154,8 +157,8 @@ export const infoFunctions: Readonly<Record<string, FunctionImplementation>> = {
       "color", "parentheses", "filename", "locked", "protect", "type", "datatype",
       "formulatype", "prefix", "prefixcharacter", "format", "width", "columnwidth"
     ].includes(type) ? "#N/A" : "#VALUE!");
-    return args[1].kind === "range" ? cellInformation(type, args[1], host) : error("#VALUE!");
-  }
+    return args[1].kind === "range" ? cellInformation(type, args[1], host, name === "EXCEL.CELL") : error("#VALUE!");
+  }) satisfies FunctionImplementation]))
 };
 export const infoSpecialForms: Readonly<Record<string, SpecialForm>> = {
   ISREF: (args, host) => args.length !== 1 ? error("Invalid number of arguments") : bool(host.evaluate(args[0]!, true).kind === "range")

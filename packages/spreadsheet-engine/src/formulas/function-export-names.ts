@@ -18,6 +18,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "ODF.QUOTIENT": "QUOTIENT",
   "EXCEL.ADDRESS": "ADDRESS",
   "ADDRESS": "_xlfngnumeric.ADDRESS",
+  "EXCEL.CELL": "CELL",
+  "CELL": "_xlfngnumeric.CELL",
   "EXCEL.COUNT": "COUNT",
   "COUNT": "_xlfngnumeric.COUNT",
   "EXCEL.POWER": "POWER",

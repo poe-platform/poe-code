@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
 import { createContext, runInContext } from "node:vm";
-import * as filesystem from "@poe-code/safe-fs/core";
+import * as filesystem from "@poe-platform/safe-fs/core";
 import type { ByteSource } from "../../../../src/contracts/index.js";
 
 test("checksum browser graph has no Node crypto dependency", async () => {
@@ -12,15 +12,16 @@ test("checksum browser graph has no Node crypto dependency", async () => {
   const result = await build({
     entryPoints: [fileURLToPath(new URL("../../../../src/commands/bytes/checksums/index.ts", import.meta.url))],
     bundle: true, write: false, metafile: true, platform: "browser", format: "cjs", target: "es2022",
-    conditions: ["browser"], external: ["@poe-code/safe-fs"],
-    alias: { "node:path": platform, "node:stream/web": platform }, inject: [platform], logLevel: "silent",
+    conditions: ["browser"], external: ["@poe-platform/safe-fs"],
+    alias: { "@poe-code/safe-fs": "@poe-platform/safe-fs", "node:path": platform, "node:stream/web": platform }, inject: [platform], logLevel: "silent",
   });
+  assert.deepEqual(Object.keys(result.metafile!.inputs).filter(path => path.split("/").includes("safe-fs")), []);
   const external = Object.values(result.metafile!.outputs).flatMap(output => output.imports).filter(imported => imported.external);
-  assert.deepEqual([...new Set(external.map(imported => imported.path))].sort(), ["@poe-code/safe-fs/contracts", "@poe-code/safe-fs/core", "@poe-code/safe-fs/runtime-core"]);
+  assert.deepEqual([...new Set(external.map(imported => imported.path))].sort(), ["@poe-platform/safe-fs/contracts", "@poe-platform/safe-fs/core", "@poe-platform/safe-fs/runtime-core"]);
   const sandbox = createContext({
     TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, TransformStream, AbortController, AbortSignal, WebAssembly, atob,
     setTimeout, clearTimeout,
-    require(name: string) { assert.ok(["@poe-code/safe-fs/contracts", "@poe-code/safe-fs/core", "@poe-code/safe-fs/runtime-core"].includes(name)); return filesystem; },
+    require(name: string) { assert.ok(["@poe-platform/safe-fs/contracts", "@poe-platform/safe-fs/core", "@poe-platform/safe-fs/runtime-core"].includes(name)); return filesystem; },
   });
   const checksums = runInContext(`(function(){ const module = { exports: {} }; ${result.outputFiles![0]!.text}; return module.exports; })()`, sandbox) as typeof import("../../../../src/commands/bytes/checksums/index.js");
   assert.equal(runInContext("typeof process + ':' + typeof Buffer + ':' + typeof crypto", sandbox), "undefined:undefined:undefined");

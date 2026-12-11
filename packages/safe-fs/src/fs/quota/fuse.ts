@@ -48,8 +48,9 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
   const owned = scopeFuseFileSystem(backing, () => {}, new AbortController().signal);
   const references = new Map<FuseInode, number>();
   const handles = new Map<FuseFileHandle, FuseInode>();
-  const privateHandles = new Map<FuseFileHandle, { baseline: FuseStat; generation: object; size: bigint; dirty: boolean; synchronized: boolean;
+  const privateHandles = new Map<FuseFileHandle, { baseline: FuseStat; generation: object; size: bigint; synchronized: boolean;
     identity?: Awaited<ReturnType<typeof resolveFuseIdentity>> }>();
+  const dirtyHandles = new Set<FuseFileHandle>();
   const privateGroups = new Map<object | undefined, Map<object | string | undefined, typeof privateHandles>>();
   const forgetPrivate = (fh: FuseFileHandle) => {
     const held = privateHandles.get(fh);
@@ -60,6 +61,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     if (!group.size) nodes.delete(held.identity?.node);
     if (!nodes.size) privateGroups.delete(held.identity?.domain);
     privateHandles.delete(fh);
+    dirtyHandles.delete(fh);
   };
   const releases = new Map<FuseFileHandle, Promise<void>>();
   const forgets = new Set<Promise<void>>();
@@ -196,7 +198,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       if (growth) total += growth * (await aliases(ino, false, true) || 1n);
       if (!await matchesRevision(ino, undefined, held.baseline.revision, controls)) {
         total += await retainVersion(ino, held.baseline, held.generation);
-      } else if (held.dirty) {
+      } else if (dirtyHandles.has(fh)) {
         for (const [other, pinned] of privateHandles) {
           if (fh === other || pinned.generation !== held.generation) continue;
           const otherIno = handles.get(other)!;
@@ -257,8 +259,8 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       return;
     }
     const privateHandle = fh === undefined ? undefined : privateHandles.get(fh);
-    const previous = privateHandle && { size: privateHandle.size, dirty: privateHandle.dirty };
-    if (privateHandle) { privateHandle.size = next; privateHandle.dirty = true; }
+    const previous = privateHandle && { size: privateHandle.size, dirty: dirtyHandles.has(fh!) };
+    if (privateHandle) { privateHandle.size = next; dirtyHandles.add(fh!); }
     let state: Awaited<ReturnType<typeof scan>> | undefined;
     try {
       state = await scan(controls);
@@ -288,7 +290,10 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       }
       assertTotal(total);
     } catch (error) {
-      if (privateHandle && previous) Object.assign(privateHandle, previous);
+      if (privateHandle && previous) {
+        privateHandle.size = previous.size;
+        if (!previous.dirty) dirtyHandles.delete(fh!);
+      }
       throw error;
     } finally { await state?.release(); }
   };
@@ -386,7 +391,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     const baseline = await owned.getattr(ino, fh, controls);
     checkSize(baseline.size);
     const identity = await resolveFuseIdentity(owned, ino, controls);
-    const held = { baseline, generation: await generation(ino, fh, identity, controls), size: baseline.size, dirty: false, synchronized, identity };
+    const held = { baseline, generation: await generation(ino, fh, identity, controls), size: baseline.size, synchronized, identity };
     privateHandles.set(fh, held);
     let nodes = privateGroups.get(identity?.domain);
     if (!nodes) privateGroups.set(identity?.domain, nodes = new Map());
@@ -398,8 +403,8 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       const state = await scan(controls);
       try { assertTotal(state.total); } finally { await state.release(); }
     }
-    for (const [other, held] of privateHandles) {
-      if (other !== fh && held.dirty
+    for (const other of dirtyHandles) {
+      if (other !== fh
         && await compareFuseInodes(owned, ino, owned, handles.get(other)!, controls) !== false) {
         const state = await scan(controls);
         try { assertTotal(state.total); } finally { await state.release(); }
@@ -409,13 +414,13 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
   };
   const observe = async (ino: FuseInode, fh: FuseFileHandle, published: boolean, attempted?: bigint) => {
     const held = privateHandles.get(fh); if (!held) return;
-    if (attempted !== undefined) { held.size = attempted; held.dirty = true; }
+    if (attempted !== undefined) { held.size = attempted; dirtyHandles.add(fh); }
     try {
       const attr = await owned.getattr(ino, fh);
       checkSize(attr.size);
       held.size = attr.size;
-      if (published && attr.revision !== undefined) { held.generation = await generation(ino, fh, held.identity); held.baseline = attr; held.dirty = false; }
-      else if (attr.revision !== undefined && await matchesRevision(ino, fh, held.baseline.revision)) held.dirty = false;
+      if (published && attr.revision !== undefined) { held.generation = await generation(ino, fh, held.identity); held.baseline = attr; dirtyHandles.delete(fh); }
+      else if (attr.revision !== undefined && await matchesRevision(ino, fh, held.baseline.revision)) dirtyHandles.delete(fh);
     } catch { /* Keep admitted storage reserved when a poisoned handle cannot report metadata. */ }
   };
   const core: FuseFileSystem = {
@@ -425,7 +430,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     destroy() {
       if (destruction) return destruction;
       closed = true;
-      return destruction = mutate(async () => { try { await owned.destroy(); } finally { references.clear(); handles.clear(); privateHandles.clear(); privateGroups.clear(); } });
+      return destruction = mutate(async () => { try { await owned.destroy(); } finally { references.clear(); handles.clear(); privateHandles.clear(); privateGroups.clear(); dirtyHandles.clear(); } });
     },
     async lookup(parent, name, controls = {}) { check(controls); return retain(await owned.lookup(parent, name, controls)); },
     async forget(ino, count) {

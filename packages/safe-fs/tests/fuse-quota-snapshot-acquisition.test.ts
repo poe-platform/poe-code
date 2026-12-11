@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import type { FuseFileHandle, FuseInode } from '../src/contracts/fuse.js';
 import { createMemoryFuseFileSystem } from '../src/fs/memory/index.js';
 import { createOverlayFuseFileSystem } from '../src/fs/overlay/fuse.js';
@@ -109,5 +109,41 @@ for (const cancelled of [false, true]) {
       assert.deepEqual(await quota.read(ino, fh, 0n, 2), bytes('ab'));
       await quota.release(ino, fh); await quota.forget(ino, 1);
     } finally { raw.getattr = getattr; await quota.destroy(); await raw.destroy(); }
+  });
+}
+
+for (const count of [32, 256]) {
+  test(`quota acquires ${count} clean snapshots without revisiting all private handles`, async () => {
+    const raw = createMemoryFuseFileSystem();
+    const quota = createQuotaFuseFileSystem(raw, { maxBytes: 1 });
+    const handles: FuseFileHandle[] = [];
+    await writeFuseFile(raw, '/file', bytes('x'));
+    const { ino } = await quota.lookup(quota.root, bytes('file'));
+    const iterate = Map.prototype[Symbol.iterator];
+    let visits = 0;
+    const spy = vi.spyOn(Map.prototype, Symbol.iterator).mockImplementation(function (this: Map<unknown, unknown>) {
+      const iterator = iterate.call(this);
+      const next = iterator.next.bind(iterator);
+      iterator.next = () => {
+        const entry = next();
+        if (!entry.done) {
+          const held = entry.value[1];
+          if (held && typeof held === 'object' && 'baseline' in held && 'generation' in held) visits++;
+        }
+        return entry;
+      };
+      return iterator;
+    });
+    try {
+      for (let index = 0; index < count; index++) handles.push(await quota.openSnapshot!(ino));
+      spy.mockRestore();
+      assert.ok(visits <= count * 8, `${visits} private handle visits for ${count} clean snapshots`);
+      for (const fh of handles) assert.deepEqual(await quota.read(ino, fh, 0n, 1), bytes('x'));
+    } finally {
+      spy.mockRestore();
+      for (const fh of handles) await quota.release(ino, fh);
+      await quota.forget(ino, 1);
+      await quota.destroy(); await raw.destroy();
+    }
   });
 }

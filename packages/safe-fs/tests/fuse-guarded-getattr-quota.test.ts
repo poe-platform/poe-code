@@ -60,3 +60,20 @@ test("quota retains baseline equivalence when both private handles become dirty"
     await fs.release(file.ino, second, { discard: true });
   } finally { await fs.destroy(); }
 });
+
+test("quota admits new private readers against dirty images and removes discarded writers", async () => {
+  const { fs: published } = await objectPublicationFixture(true);
+  const fs = createQuotaFuseFileSystem(freshReceipts(published), { maxBytes: 8, maxOpenFiles: 2 });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    const writer = await fs.open(file.ino, { access: "readwrite" });
+    await fs.write!(file.ino, writer, 0n, bytes("modified"));
+    await assert.rejects(fs.open(file.ino), { code: "ENOSPC" });
+    assert.deepEqual(await fs.read(file.ino, writer, 0n, 8), bytes("modified"));
+    await fs.release(file.ino, writer, { discard: true });
+    const reader = await fs.open(file.ino);
+    assert.deepEqual(await fs.read(file.ino, reader, 0n, 8), bytes("original"));
+    await fs.release(file.ino, reader);
+    await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); }
+});

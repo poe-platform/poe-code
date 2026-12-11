@@ -1,3 +1,5 @@
+// Frozen Node 22.22.0 oracle: the guest implements Node 22; newer hosts change edge cases.
+import node22 from "./fixtures/buffer-search-node22.json" with { type: "json" };
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
@@ -51,7 +53,7 @@ function probe(full = true) {
   return rows;
 }
 
-for(const profile of ['quickjs','safejs'])test('Buffer byte and string searches match Node in '+profile,async()=>{
+for(const profile of ['quickjs','safejs'] as const)test('Buffer byte and string searches match Node in '+profile,async()=>{
   let command=createNodeCommand({limits:{operations:10000}});
   if(profile==='safejs') {
     const {Budget,run,declareHostOperation,makeFsModule}=await import('@poe-code/safe-js');
@@ -65,7 +67,7 @@ for(const profile of ['quickjs','safejs'])test('Buffer byte and string searches 
       stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}},
     });
     assert.equal(result.exitCode,0,stderr);
-    const actual=JSON.parse(stdout),expected=probe(profile === 'quickjs');assert.equal(actual.length,expected.length);
+    const actual=JSON.parse(stdout),expected=node22[profile];assert.equal(actual.length,expected.length);
     for(let index=0;index<expected.length;index++)assert.deepEqual(actual[index],expected[index],'case '+index);
   } finally {await fs.destroy();}
 });

@@ -1,3 +1,5 @@
+// Frozen Node 22.22.0 oracle: the guest implements Node 22; newer hosts change edge cases.
+import node22 from "./fixtures/buffer-numbers-node22.json" with { type: "json" };
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
@@ -87,7 +89,7 @@ test('floating-point Buffer methods match native Node bytes, coercions and share
   }
   const result=await run(`console.log(JSON.stringify((${probe.toString()})()));`);
   assert.equal(result.exitCode,0,result.stderr);
-  const actual=JSON.parse(result.stdout),expected=probe();
+  const actual=JSON.parse(result.stdout),expected=node22;
   assert.equal(actual.length,expected.length);
   for(let i=0;i<expected.length;i++)assert.deepEqual(actual[i],expected[i]);
 });

@@ -141,7 +141,7 @@ for (const [entrypoint, factory] of Object.entries({ embedded: createNodeCommand
             console.log('finished');
           `],
           fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''),
-          checkBudget() { if (started && performance.now() - started >= 25) throw reason; },
+          ...{ checkBudget() { if (started && performance.now() - started >= 25) throw reason; } },
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); started ||= performance.now(); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }));

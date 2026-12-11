@@ -89,7 +89,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     let budgetFailure: { reason: unknown } | undefined;
     const checkBudget = () => {
       if (budgetFailure) throw budgetFailure.reason;
-      try { context.checkBudget?.(); }
+      try { if ('checkBudget' in context && typeof context.checkBudget === 'function') context.checkBudget(); }
       catch (reason) { budgetFailure = { reason }; throw reason; }
     };
     const loadedLibraries = new Map<string, Awaited<ReturnType<NodeLibrary[string]>>>();

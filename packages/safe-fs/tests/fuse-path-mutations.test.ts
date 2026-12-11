@@ -29,6 +29,27 @@ test("direct FUSE path mutations preserve symlink and retained inode semantics",
     await assert.rejects(statFusePath(memory, "/a"), code("ENOENT"));
     await fs.destroy();
 });
+test("rename to a missing trailing-slash destination requires a directory source", async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+        await writeFuseFile(fs, "/file", bytes("unchanged"));
+        await mkdirFusePath(fs, "/directory");
+        await symlinkFusePath(fs, "/directory", "/link");
+        for (const source of ["/file", "/link"]) {
+            for (const destination of ["/missing/", "/missing//"]) {
+                await assert.rejects(renameFusePath(fs, source, destination), {
+                    code: "ENOTDIR", syscall: "rename", path: source, dest: destination
+                });
+            }
+        }
+        await assert.rejects(renameFusePath(fs, "/file", "/absent/missing/"), code("ENOENT"));
+        assert.deepEqual(await readFuseFile(fs, "/file"), bytes("unchanged"));
+        assert.equal(await readlinkFusePath(fs, "/link"), "/directory");
+        await assert.rejects(statFusePath(fs, "/missing"), code("ENOENT"));
+        await renameFusePath(fs, "/directory", "/missing/");
+        assert.equal((await statFusePath(fs, "/missing")).type, "directory");
+    } finally { await fs.destroy(); }
+});
 test("recursive mkdir returns the first created byte path and reports existing trees without a creation", async () => {
     const memory = createMemoryFuseFileSystem(), fs = memory;
     const first = await mkdirFusePath(fs, "/a/b/c", { recursive: true });

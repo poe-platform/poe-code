@@ -345,7 +345,8 @@ describe("range-backed PDF object reader", () => {
     const before = [...f.live];
     await f.reader.get(3);
     const after = [...f.live];
-    expect(after).toHaveLength(before.length);
+    expect(before).toHaveLength(3); // Xref, body and spilled two-member header.
+    expect(after).toHaveLength(2); // Xref and body; the single-member header fits.
     expect(after.filter(entry => before.includes(entry))).toHaveLength(1); // Caller-owned xref only.
     expect((await f.reader.get(1))?.value).toMatchObject({ entries: [] });
     await f.close();
@@ -365,8 +366,34 @@ describe("range-backed PDF object reader", () => {
       for (let pass = 0; pass < 3; pass++) for (let member = 1; member <= 8; member++) {
         expect((await f.reader.get(member))?.value).toMatchObject({ kind: "dict", entries: [] });
       }
-      expect(create).toHaveBeenCalledTimes(16); // One decoded body and header per stream.
+      expect(create).toHaveBeenCalledTimes(8); // Bodies spill; each header fits its parser window.
     } finally { create.mockRestore(); await f.close(); }
+  });
+
+  it.each([16, 32])("keeps %i small object-stream headers within the existing parser window budget", async count => {
+    const fs = createMemoryFuseFileSystem(), storage = { fs, directory: "/" };
+    let text = "";
+    const entries: PdfXRefEntry[] = [];
+    for (let member = 1; member <= count; member++) {
+      const container = count + member;
+      const header = `${member} 0 `;
+      entries.push(plain(container, text.length), { objectNumber: member, type: "compressed", objectStreamNumber: container, indexInStream: 0 });
+      text += objectStream(header + "<<>>", 1, header.length).replace("10 0 obj", `${container} 0 obj`) + "\n";
+    }
+    await writeFuseFile(fs, "/input", encode(text));
+    const source = await PdfFileSource.open(fs, "/input");
+    const index = await PdfObjectIndex.build(entries, storage);
+    const reader = new PdfObjectReader(source, index, storage, { chunkBytes: 64, cacheBytes: 64, objectStreamCacheEntries: 1 });
+    const live = trackAnonymousFiles(fs), create = vi.spyOn(fs, "createAnonymous");
+    try {
+      for (let member = 1; member <= count; member++) expect((await reader.get(member))?.value).toMatchObject({ kind: "dict", entries: [] });
+      // The body still spills. A header that fits its existing parser window
+      // must not acquire a second inode merely to write and read those bytes.
+      expect(create).toHaveBeenCalledTimes(count);
+      expect(live.size).toBe(1);
+    } finally { await reader.close(); await index.close(); await source.close(); }
+    expect(live.size).toBe(0);
+    await fs.destroy();
   });
 
   it("cleans partial header writes while preserving the storage error", async () => {

@@ -31,7 +31,7 @@ export interface PdfObjectReaderOptions extends Omit<ParseCosRangeOptions, "reso
 }
 interface ObjectStream {
   readonly data: PdfFileSource;
-  readonly header: PdfFileSource;
+  readonly header: PdfFileSource | Uint8Array;
   readonly count: number;
   readonly first: number;
 }
@@ -257,17 +257,18 @@ export class PdfObjectReader {
     return window.bytes.slice(position - window.start, position - window.start + length);
   }
 
-  private async headerRow(source: PdfFileSource, ordinal: number): Promise<{ number: number; offset: number }> {
-    const bytes = await this.readObjectStream(source, ordinal * 16, 16, this.options.signal);
+  private async headerRow(source: PdfFileSource | Uint8Array, ordinal: number): Promise<{ number: number; offset: number }> {
+    const bytes = source instanceof Uint8Array ? source.subarray(ordinal * 16, ordinal * 16 + 16)
+      : await this.readObjectStream(source, ordinal * 16, 16, this.options.signal);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     return { number: view.getFloat64(0), offset: view.getFloat64(8) };
   }
 
   private async release(stream: ObjectStream): Promise<void> {
-    this.windows.delete(stream.header);
+    if (stream.header instanceof PdfFileSource) this.windows.delete(stream.header);
     this.windows.delete(stream.data);
-    const results = await Promise.allSettled([stream.header.close(), stream.data.close()]);
-    this.stagedBytes -= stream.header.size + stream.data.size;
+    const results = await Promise.allSettled([stream.header instanceof Uint8Array ? undefined : stream.header.close(), stream.data.close()]);
+    this.stagedBytes -= (stream.header instanceof Uint8Array ? stream.header.length : stream.header.size) + stream.data.size;
     for (const result of results) if (result.status === "rejected") throw result.reason;
   }
 
@@ -294,7 +295,7 @@ export class PdfObjectReader {
     const available = this.stagingLimit - this.stagedBytes - reservedHeader;
     const maxDecodedBytes = Math.min(available, maximum(this.options.maxDecodedBytes, "maxDecodedBytes"));
     let data: PdfFileSource | undefined;
-    let header: PdfFileSource | undefined;
+    let header: PdfFileSource | Uint8Array | undefined;
     try {
       const span = object.stream;
       const input = () => this.source.stream(span.start, span.end - span.start, this.options.signal);
@@ -326,13 +327,19 @@ export class PdfObjectReader {
         if (written) yield bytes.subarray(0, written);
         if (await lexer.nextToken()) throw new PdfError("E_PARSE", "Extra object stream header entries");
       }
-      header = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, rows(), { ...this.options, maxInputBytes: reservedHeader });
+      if (reservedHeader <= source.chunkBytes) {
+        // This replaces the header's existing parser window, without increasing
+        // its resident byte bound. Large header tapes still use caller storage.
+        header = new Uint8Array(reservedHeader);
+        let offset = 0;
+        for await (const bytes of rows()) { header.set(bytes, offset); offset += bytes.length; }
+      } else header = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, rows(), { ...this.options, maxInputBytes: reservedHeader });
       const result = { data, header, count, first };
-      this.stagedBytes += data.size + header.size;
+      this.stagedBytes += data.size + reservedHeader;
       this.streams.set(number, result);
       return result;
     } catch (error) {
-      for (const source of [header, data]) { try { await source?.close(); } catch { /* Preserve the decoding/storage error. */ } }
+      for (const source of [header, data]) { try { if (!(source instanceof Uint8Array)) await source?.close(); } catch { /* Preserve the decoding/storage error. */ } }
       throw error;
     }
   }

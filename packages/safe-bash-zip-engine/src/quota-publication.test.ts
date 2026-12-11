@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem, createMountFuseFileSystem, createQuotaFuseFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, createQuotaFuseFileSystem, createS3FuseFileSystem, createS3Transport, MockS3Client } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { collectBytes, toByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
 import { settings } from "safe-bash-io-engine/commands/archive/internal";
@@ -91,3 +91,35 @@ for (const mounted of [false, true]) for (const failure of ["total", "file", "ha
     await fs.destroy();
   });
 }
+
+
+for (const outcome of ["complete", "source-error", "abort"] as const) test(`S3 publication without anonymous storage: ${outcome}`, async () => {
+  const fs = createS3FuseFileSystem({ bucket: "test", transport: createS3Transport(new MockS3Client({ buckets: ["test"] }), { conditionalPut: true, streamingRead: true, streamingWrite: true }) });
+  const controller = new AbortController();
+  const scope = new ZipScope(context(fs, controller.signal), settings({}));
+  const failure = new Error("stop archive source");
+  let retired = false;
+  try {
+    await writeFuseFile(fs, "/out.zip", bytes("old"));
+    const entry = await makeZipEntry("note.txt", bytes("hello"), { modified: new Date(2026, 0, 1), mode: 0o100644, directory: false, symlink: false }, scope.limits, controller.signal, 0);
+    const source = (async function* () {
+      try {
+        for await (const chunk of streamZipArchive({ entries: [entry], comment: new Uint8Array() }, scope.limits, controller.signal)) {
+          yield chunk;
+          if (outcome === "source-error") throw failure;
+          if (outcome === "abort") controller.abort(failure);
+        }
+      } finally { retired = true; }
+    })();
+    const publication = publishZip(scope, { output: "/out.zip", parent: "/", parentName: "/", parentStat: (await scope.stat("/"))!, existing: await scope.stat("/out.zip"), source });
+    if (outcome === "complete") {
+      await publication;
+      const archive = await readZipArchive(await readFuseFile(fs, "/out.zip"), scope.limits, controller.signal);
+      assert.deepEqual(await collectBytes(decodeZipEntry(archive.entries[0]!, scope.limits, controller.signal), {}), bytes("hello"));
+    } else {
+      await assert.rejects(publication, error => error === failure);
+      assert.deepEqual(await readFuseFile(fs, "/out.zip"), bytes("old"));
+    }
+    assert.equal(retired, true);
+  } finally { await scope.close(); await fs.destroy(); }
+});

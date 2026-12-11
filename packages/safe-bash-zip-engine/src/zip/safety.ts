@@ -228,10 +228,10 @@ export async function publishZip(scope: ZipScope, prepared: ZipPublication): Pro
       finally { if (receipt) await fs.forget(receipt.ino, 1); }
     } finally { await parent.forget(); }
   };
-  // Lazy encoders allocate and write scratch through the same filesystem.
-  // Finish that work before publish holds the quota mutation queue; only
-  // bounded reads from the sealed spool run inside atomic publication.
-  if (prepared.source || prepared.validate || prepared.stagingParent) {
+  // Where anonymous scratch is available, finish lazy encoder writes before
+  // publish holds the quota mutation queue. Backends without scratch stream
+  // directly to atomic publication unless validation or explicit staging needs it.
+  if (prepared.source && prepared.parentStat.attr.anonymousFiles === true || prepared.validate || prepared.stagingParent) {
     await stageZip(scope, { ...prepared, parent: prepared.stagingParent ?? prepared.parent,
       parentStat: prepared.stagingParentStat ?? prepared.parentStat }, async file => {
       await prepared.validate?.(file);

@@ -12,6 +12,8 @@ export interface FuseAtomicInspection {
 }
 export const fuseAtomicInspections = new WeakMap<FuseFileSystem, FuseAtomicInspection>();
 
+export type FuseCensusDirectories = ReadonlyMap<string, FuseCensusDirectories>;
+
 /** Accounting is independent of mutation guards: an overlay can account a view
  * without promising synchronous publication of that view. */
 export interface FuseCensus {
@@ -22,6 +24,8 @@ export interface FuseCensus {
   aliases: number;
   overlayPages: number;
   pages: number;
+  /** Fresh directory names relative to the root, excluding files and symlinks. */
+  directories?: FuseCensusDirectories;
   /** One ordinary scan operation, including every enclosing caller scope. */
   charge?: () => void;
 }

@@ -7,8 +7,33 @@ import { mkdirFusePath, removeFusePath, setattrFusePath } from "../src/fs/fuse-p
 import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
 import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
+import { PythonFileSystem } from "../src/python/filesystem.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
+
+for (const path of ["/work", "/seed/work"]) {
+  test(`quota overlay admissions stay linear with a lower directory at ${path}`, async () => {
+    const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    await mkdirFusePath(lower, path, { recursive: true });
+    const view = createOverlayFuseFileSystem({ upper, lower });
+    const lookup = view.lookup;
+    let lookups = 0;
+    Object.defineProperty(view, "lookup", { configurable: true, get() { lookups++; return lookup; } });
+    const quota = createQuotaFuseFileSystem(view, { maxBytes: 128 * 128, maxFileBytes: 128, maxOpenFiles: 64 });
+    const py = new PythonFileSystem(quota, { cwd: path }), data = new Uint8Array(128).fill(7);
+    try {
+      for (let index = 0; index < 128; index++) {
+        const fd = await py.dispatch({ op: "open", args: [path + "/file" + index, 66] });
+        assert.equal(await py.dispatch({ op: "write", args: [fd, data, 0] }), data.length);
+        await py.dispatch({ op: "close", args: [fd] });
+        if (index === 63) lookups = 0;
+      }
+      assert.ok(lookups <= 64 * 12, `64 admissions dispatched ${lookups} lookups`);
+      assert.deepEqual(await readFuseFile(quota, path + "/file127"), data);
+      await assert.rejects(writeFuseFile(quota, path + "/overflow", bytes("x")), { code: "ENOSPC" });
+    } finally { await py.close(); await quota.destroy(); await view.destroy(); await upper.destroy(); await lower.destroy(); }
+  });
+}
 
 test("quota memory admissions do not dispatch a lookup for every existing file", async () => {
   const raw = createMemoryFuseFileSystem();
@@ -122,9 +147,12 @@ test("quota falls back to the decorated traversal and preserves its refusal", as
   finally { await quota.destroy(); await raw.destroy(); }
 });
 
-for (const composition of ["scope", "mount", "overlay"] as const) {
+for (const composition of ["scope", "mount", "overlay", "seeded overlay"] as const) {
   test(`quota ${composition} census avoids repeated asynchronous namespace traversal`, async () => {
     const raw = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    if (composition === "seeded overlay") {
+      await mkdirFusePath(raw, "/work"); await mkdirFusePath(lower, "/work");
+    }
     for (let index = 0; index < 64; index++) await writeFuseFile(raw, "/file" + index, bytes("a"));
     const view = composition === "scope" ? scopeFuseFileSystem(raw, () => {}, new AbortController().signal)
       : composition === "mount" ? createMountFuseFileSystem([{ path: "/", core: raw, readOnly: false }])
@@ -151,10 +179,13 @@ for (const composition of ["scope", "mount", "overlay"] as const) {
   });
 }
 
-for (const composition of ["nested scopes", "scoped mount", "mounted scope", "scoped overlay"] as const) {
+for (const composition of ["nested scopes", "scoped mount", "mounted scope", "scoped overlay", "seeded overlay"] as const) {
   for (const count of [4, 256]) test(`quota ${composition} preserves charges for ${count} names and aliases`, async () => {
     const charges = async (decorated: boolean) => {
       const raw = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+      if (composition === "seeded overlay") {
+        await mkdirFusePath(raw, "/work"); await mkdirFusePath(lower, "/work");
+      }
       for (let index = 0; index < count; index++) await writeFuseFile(raw, "/file" + index, bytes("a"));
       const entry = await raw.lookup(raw.root, bytes("file0"));
       const alias = await raw.link!(entry.ino, raw.root, bytes("alias"));
@@ -189,33 +220,43 @@ for (const composition of ["nested scopes", "scoped mount", "mounted scope", "sc
   });
 }
 
-for (const failure of ["budget", "scope cancellation", "call cancellation", "scan limit"] as const) {
-  test(`quota census preserves ${failure} and leaves data unchanged`, async () => {
-    const raw = createMemoryFuseFileSystem(), scopeAbort = new AbortController(), callAbort = new AbortController();
-    for (let index = 0; index < 4; index++) await writeFuseFile(raw, "/file" + index, bytes("a"));
-    const reason = new Error(failure);
-    let remaining = Infinity;
-    const scoped = scopeFuseFileSystem(raw, () => {
-      if (--remaining === 0) {
-        if (failure === "scope cancellation") scopeAbort.abort(reason);
-        else if (failure === "call cancellation") callAbort.abort(reason);
-        else throw reason;
-      }
-    }, scopeAbort.signal);
-    const quota = createQuotaFuseFileSystem(scoped, { maxBytes: 8, ...(failure === "scan limit" ? { maxScanEntries: 3 } : {}) });
-    const file = await openFuseFile(quota, "/file0", { flag: "r", access: "readwrite" });
-    try {
-      remaining = failure === "scan limit" ? Infinity : 5;
-      await assert.rejects(quota.write!(file.ino, file.fh, 0n, bytes("b"), { signal: callAbort.signal }),
-        failure === "scan limit" ? { code: "EFBIG" } : error => error === reason);
-      assert.deepEqual(await readFuseFile(raw, "/file0"), bytes("a"));
-    } finally { await file.release(); await quota.destroy(); await scoped.destroy(); await raw.destroy(); }
-  });
+for (const composition of ["memory", "seeded overlay"] as const) {
+  for (const failure of ["budget", "scope cancellation", "call cancellation", "scan limit", "depth limit"] as const) {
+    test(`quota ${composition} census preserves ${failure} and leaves data unchanged`, async () => {
+      const raw = createMemoryFuseFileSystem(), scopeAbort = new AbortController(), callAbort = new AbortController();
+      const lower = createMemoryFuseFileSystem();
+      await mkdirFusePath(raw, "/work"); await mkdirFusePath(lower, "/work");
+      const view = composition === "memory" ? raw : createOverlayFuseFileSystem({ upper: raw, lower });
+      for (let index = 0; index < 4; index++) await writeFuseFile(raw, "/file" + index, bytes("a"));
+      const reason = new Error(failure);
+      let remaining = Infinity;
+      const scoped = scopeFuseFileSystem(view, () => {
+        if (--remaining === 0) {
+          if (failure === "scope cancellation") scopeAbort.abort(reason);
+          else if (failure === "call cancellation") callAbort.abort(reason);
+          else throw reason;
+        }
+      }, scopeAbort.signal);
+      const quota = createQuotaFuseFileSystem(scoped, { maxBytes: 8,
+        ...(failure === "scan limit" ? { maxScanEntries: 3 } : {}),
+        ...(failure === "depth limit" ? { maxScanDepth: 0 } : {}) });
+      const file = await openFuseFile(quota, "/file0", { flag: "r", access: "readwrite" });
+      try {
+        remaining = failure === "scan limit" || failure === "depth limit" ? Infinity : 5;
+        await assert.rejects(quota.write!(file.ino, file.fh, 0n, bytes("b"), { signal: callAbort.signal }),
+          failure === "scan limit" || failure === "depth limit" ? { code: "EFBIG" } : error => error === reason);
+        assert.deepEqual(await readFuseFile(raw, "/file0"), bytes("a"));
+      } finally { await file.release(); await quota.destroy(); await scoped.destroy(); await view.destroy(); await raw.destroy(); await lower.destroy(); }
+    });
+  }
 }
 
-for (const composition of ["scope", "mount", "overlay"] as const) {
+for (const composition of ["scope", "mount", "overlay", "seeded overlay"] as const) {
   test(`quota ${composition} census charges hardlinks and retained unlinked bytes`, async () => {
     const raw = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    if (composition === "seeded overlay") {
+      await mkdirFusePath(raw, "/work"); await mkdirFusePath(lower, "/work");
+    }
     await writeFuseFile(raw, "/file", bytes("abc"));
     const entry = await raw.lookup(raw.root, bytes("file"));
     const alias = await raw.link!(entry.ino, raw.root, bytes("alias"));
@@ -239,6 +280,9 @@ for (const composition of ["scope", "mount", "overlay"] as const) {
   });
   test(`quota ${composition} refuses decorated traversal after a successful census`, async () => {
     const raw = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    if (composition === "seeded overlay") {
+      await mkdirFusePath(raw, "/work"); await mkdirFusePath(lower, "/work");
+    }
     await writeFuseFile(raw, "/file", bytes("a"));
     const view = composition === "scope" ? scopeFuseFileSystem(raw, () => {}, new AbortController().signal)
       : composition === "mount" ? createMountFuseFileSystem([{ path: "/", core: raw, readOnly: false }])
@@ -257,6 +301,7 @@ for (const composition of ["scope", "mount", "overlay"] as const) {
 
 test("overlay census observes lower additions, whiteouts, and retained lower handles", async () => {
   const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+  await mkdirFusePath(upper, "/work"); await mkdirFusePath(lower, "/work");
   await writeFuseFile(upper, "/file", bytes("a"));
   const view = createOverlayFuseFileSystem({ upper, lower }), quota = createQuotaFuseFileSystem(view, { maxBytes: 4 });
   const file = await openFuseFile(quota, "/file", { flag: "r", access: "readwrite" });
@@ -275,6 +320,42 @@ test("overlay census observes lower additions, whiteouts, and retained lower han
     assert.deepEqual(await readFuseFile(upper, "/file"), bytes("c"));
   } finally { await file.release(); await quota.destroy(); await view.destroy(); await upper.destroy(); await lower.destroy(); }
 });
+
+test("seeded overlay census observes lower file growth and unmatched directory paths", async () => {
+  const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+  await mkdirFusePath(lower, "/work");
+  const view = createOverlayFuseFileSystem({ upper, lower }), quota = createQuotaFuseFileSystem(view, { maxBytes: 4 });
+  try {
+    await writeFuseFile(quota, "/work/file", bytes("a"));
+    await writeFuseFile(lower, "/work/external", new Uint8Array());
+    await writeFuseFile(quota, "/work/file", bytes("b"), { flag: "a" });
+    await writeFuseFile(lower, "/work/external", bytes("abc"));
+    await assert.rejects(writeFuseFile(quota, "/work/file", bytes("c"), { flag: "a" }), { code: "ENOSPC" });
+    await removeFusePath(lower, "/work/external");
+    await mkdirFusePath(upper, "/other/nested", { recursive: true });
+    await mkdirFusePath(lower, "/work/nested");
+    await writeFuseFile(lower, "/work/nested/external", bytes("abc"));
+    await assert.rejects(writeFuseFile(quota, "/work/file", bytes("c"), { flag: "a" }), { code: "ENOSPC" });
+    await removeFusePath(lower, "/work/nested", { recursive: true });
+    await writeFuseFile(quota, "/work/file", bytes("c"), { flag: "a" });
+    assert.deepEqual(await readFuseFile(quota, "/work/file"), bytes("abc"));
+  } finally { await quota.destroy(); await view.destroy(); await upper.destroy(); await lower.destroy(); }
+});
+
+for (const layer of ["upper", "lower"] as const) {
+  test(`seeded overlay census falls back when ${layer} traversal is decorated`, async () => {
+    const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    await mkdirFusePath(lower, "/work");
+    const view = createOverlayFuseFileSystem({ upper, lower }), quota = createQuotaFuseFileSystem(view, { maxBytes: 4 });
+    const reason = new Error("refused traversal");
+    try {
+      await writeFuseFile(quota, "/work/file", bytes("a"));
+      (layer === "upper" ? upper : lower).readdir = async () => { throw reason; };
+      await assert.rejects(writeFuseFile(quota, "/work/file", bytes("b"), { flag: "a" }), error => error === reason);
+      assert.deepEqual(await readFuseFile(quota, "/work/file"), bytes("a"));
+    } finally { await quota.destroy(); await view.destroy(); await upper.destroy(); await lower.destroy(); }
+  });
+}
 
 test("quota accounts aliased mounts and shadowed backing entries through the ordinary scan", async () => {
   const root = createMemoryFuseFileSystem(), mounted = createMemoryFuseFileSystem();

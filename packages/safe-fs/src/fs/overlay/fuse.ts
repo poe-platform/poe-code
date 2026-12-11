@@ -1515,11 +1515,11 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   });
   registerFuseCensus(core, (inodes, limits, controls, admission) => {
     controls.signal?.throwIfAborted();
-    // An empty lower namespace needs no merge or whiteout accounting. Verify
-    // emptiness on every admission so external lower writes restore the scan.
+    // A lower tree containing only directories already present in upper adds
+    // no names or bytes to its census. Prove this afresh on every admission.
     if (mutating || [...files.values()].some(held => held.side !== selected(held.node))) return undefined;
     const low = fuseQuotaCensuses.get(lower)?.([], limits, controls);
-    if (!low || low.names || low.charge) return undefined;
+    if (!low || low.charge) return undefined;
     const mapped = new Map<FuseInode, FuseInode>();
     const backingInodes = new Set<FuseInode>();
     for (const ino of inodes) {
@@ -1532,6 +1532,21 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       admission && { ...admission, target: mapped.get(admission.target)!,
         metadata: new Map([...admission.metadata].map(([ino, count]) => [mapped.get(ino)!, count])) });
     if (!current || current.charge) return undefined;
+    if (low.names) {
+      if (!low.directories || !current.directories) return undefined;
+      const pending = [{ low: low.directories, up: current.directories }];
+      let directories = 0;
+      while (pending.length) {
+        const { low, up } = pending.pop()!;
+        for (const [name, children] of low) {
+          const matching = up.get(name);
+          if (!matching) return undefined;
+          directories++;
+          pending.push({ low: children, up: matching });
+        }
+      }
+      if (directories !== low.names) return undefined;
+    }
     // Overlay tokens identify paths, whereas memory tokens identify hardlinks.
     // Each visible alias therefore contributes a separate comparison dispatch.
     return { ...current, operations: current.operations + current.overlayPages - current.pages

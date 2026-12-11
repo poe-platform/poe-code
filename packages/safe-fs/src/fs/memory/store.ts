@@ -2,7 +2,7 @@ import { registerFuseIdentity } from "../fuse-identity.js";
 
 import type { FuseBatchFile, FusePublicationBackup, FuseEntry, FuseRevision, FuseStat, FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseTreeCleanup, FuseModeRestore } from "../../contracts/fuse.js";
 
-import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensus, registerFuseCensus } from "../fuse-atomic.js";
+import { type FuseCensusDirectories, fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensus, registerFuseCensus } from "../fuse-atomic.js";
 
 import { BytePath, fileOffset } from "../../contracts/object.js";
 
@@ -1411,9 +1411,10 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
       let total = 0n, remaining = limits.maxEntries;
       let names = 0, operations = 0, pages = 0, overlayPages = 0, fileNames = 0;
       const files = new Set<MemoryNode>(), directoryNodes = new Set<MemoryNode>();
-      const stack: Array<{ node: DirectoryNode; entries: MapIterator<[string, MemoryNode]> }> = [];
+      const censusDirectories = new Map<string, FuseCensusDirectories>();
+      const stack: Array<{ node: DirectoryNode; entries: MapIterator<[string, MemoryNode]>; directories: Map<string, FuseCensusDirectories> }> = [];
       const ancestors = new Set<MemoryNode>();
-      const enter = (node: DirectoryNode) => {
+      const enter = (node: DirectoryNode, directories: Map<string, FuseCensusDirectories>) => {
         if (ancestors.has(node)) return fail("ELOOP", "opendir");
         if (stack.length > limits.maxDepth) return fail("EFBIG", "opendir");
         if (!Number.isSafeInteger(node.entries._generation)) return fail("ENOSPC", "opendir");
@@ -1426,12 +1427,12 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
           + (children.size > 0 && children.size % 256 === 0 && last + 1 < children._next ? 1 : 0);
         pages += count; overlayPages += Math.floor(children.size / 256) + 1;
         operations += 1 + count; directoryNodes.add(node);
-        stack.push({ node, entries: node.entries.entries() });
+        stack.push({ node, entries: node.entries.entries(), directories });
         ancestors.add(node);
         const entry = nodes.get(node); if (entry) entry.count++;
       };
       try {
-        enter(this.root);
+        enter(this.root, censusDirectories);
         while (stack.length) {
           options.signal?.throwIfAborted();
           const directory = stack[stack.length - 1]!, next = directory.entries.next();
@@ -1441,8 +1442,12 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
           }
           if (--remaining < 0) return fail("EFBIG", "readdir");
           names++; operations++;
-          const [, node] = next.value;
-          if (node.type === "directory") enter(node);
+          const [name, node] = next.value;
+          if (node.type === "directory") {
+            const children = new Map<string, FuseCensusDirectories>();
+            directory.directories.set(name, children);
+            enter(node, children);
+          }
           else {
             fileNames++; files.add(node);
             total += size(node);
@@ -1458,7 +1463,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         }
         if (admission) operations += admission.directory ? directoryNodes.size
           : files.size - (files.has(inode(admission.target, "getattr").node) ? 1 : 0);
-        return { total, entries, operations, names, aliases, pages, overlayPages };
+        return { total, entries, operations, names, aliases, pages, overlayPages, directories: censusDirectories };
       } catch (error) {
         // Let the ordinary scan charge caller scopes up to a resource refusal.
         // Decorated traversal errors occur outside this trusted observation.

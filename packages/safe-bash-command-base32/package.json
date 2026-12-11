@@ -36,6 +36,6 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-base-encoding-engine": "npm:@poe-platform/safe-bash-base-encoding-engine@0.0.1",
-    "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.1"
+    "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.2"
   }
 }

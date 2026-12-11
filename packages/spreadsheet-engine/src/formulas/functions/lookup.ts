@@ -153,9 +153,10 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
   SHEETS: (args, host) => numericResult(args[0] === undefined ? host.book.sheets.length : args[0].kind === "range" ? args[0].sheets.length : 1),
   SHEET: (args, host) => {
     const value = args[0];
+    if (value !== undefined && value.kind !== "range" && (value.kind !== "string" || value.value === "")) return error("#N/A");
     if (value?.kind === "range" && value.sheets.length !== 1) return error("#NUM!");
     const sheet = value === undefined ? host.book.sheets.find(sheet => sheet.id === host.position.sheet) : value.kind === "range" ? value.sheets[0] : value.kind === "string" ? host.book.sheets.find(sheet => foldSheetName(sheet.name) === foldSheetName(value.value)) : undefined;
-    return sheet ? numericResult(host.book.sheets.indexOf(sheet) + 1) : error(value?.kind === "string" || value?.kind === "range" ? "#NUM!" : "#VALUE!");
+    return sheet ? numericResult(host.book.sheets.indexOf(sheet) + 1) : error("#NUM!");
   },
   ...Object.fromEntries(["HLOOKUP", "VLOOKUP"].map(name => [name, ((args, host) => {
     const seek = scalarArg(args, 0, host), table = args[1]!, offset = Math.trunc(numberArg(args, 2, host)), vertical = name === "VLOOKUP", dims = dimensions(table);

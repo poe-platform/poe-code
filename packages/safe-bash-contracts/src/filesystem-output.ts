@@ -119,7 +119,10 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
       ino: retained.ino,
       attr: retained.attr,
       ...(retained.cleanup ? { cleanup: retained.cleanup } : {}),
-      getattr: (options = {}) => forward(options, controls => retained.getattr({ ...options, ...controls })),
+      getattr: (options = {}) => forward(options, controls => {
+        const expected = options.expected;
+        return retained.getattr({ ...controls, ...(expected === undefined ? {} : { expected }) });
+      }),
       fileInfo: (options = {}) => forward(options, retained.fileInfo),
       ...(retained.probeRead ? { probeRead: (options: FsOptions = {}) => forward(options, retained.probeRead!) } : {}),
       seekEnd: (options = {}) => forward(options, retained.seekEnd),

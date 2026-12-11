@@ -191,6 +191,7 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
             if (font.superscript) inlines = [{t: "Superscript", c: inlines}];
             else if (font.subscript) inlines = [{t: "Subscript", c: inlines}];
             if (font.strike) inlines = [{t: "Strikeout", c: inlines}];
+            if (font.small_caps) inlines = [{t: "SmallCaps", c: inlines}];
             if (font.bold ?? styleFont?.bold) inlines = [{t: "Strong", c: inlines}];
             if (font.italic ?? styleFont?.italic) inlines = [{t: "Emph", c: inlines}];
             content.push(...inlines);

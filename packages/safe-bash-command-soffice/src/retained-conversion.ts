@@ -1,3 +1,4 @@
+import { retainOdtRtf } from "./retained-odt-rtf.js";
 import { OdtDocxParts } from "./retained-odt-docx-parts.js";
 import { isWordPackage } from "./docx-parts.js";
 import { isBinaryWordInput } from "./binary-word.js";
@@ -99,6 +100,13 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         try { output = await retainSpreadsheetConversion(storage, source, context, format, stem, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1), plainTableConversion(input) ? input.toLowerCase().endsWith(".md") ? "markdown" : "text" : input.toLowerCase().endsWith(".csv") ? "csv" : "xlsx"); }
         catch (error) {
           signal.throwIfAborted(); stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
+          messages.length = 0; break;
+        }
+      } else if (format === "rtf" && input.toLowerCase().endsWith(".odt")) {
+        try { output = await retainOdtRtf(storage, source, context); }
+        catch (error) {
+          signal.throwIfAborted();
+          stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
           messages.length = 0; break;
         }
       } else if (format === "rtf") {

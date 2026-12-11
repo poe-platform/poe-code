@@ -1,0 +1,59 @@
+import type { PagedStorage } from "@poe-code/safe-fs/storage";
+import { yieldTurn } from "safe-bash-contracts/yield";
+import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
+import { retainOdtText } from "./retained-odt.js";
+import { RetainedSpans } from "./retained-spans.js";
+import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
+
+/** Stream Writer paragraphs and run properties from the existing bounded ODT reader. */
+export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext): Promise<SofficeSnapshot> {
+  const { signal } = context, document = new RetainedOfficeBlocks(storage, signal);
+  await retainOdtText(storage, source, context, {blocks: document});
+  const output = new RetainedSpans(storage, signal), encoder = new TextEncoder(), snapshot = document.snapshot();
+  const append = async (value: string) => {
+    const bytes = encoder.encode(value);
+    for (let offset = 0; offset < bytes.length; offset += 16384) {
+      signal.throwIfAborted();
+      const part = bytes.subarray(offset, offset + 16384);
+      await output.add({position: await storage.append(part), size: part.length});
+    }
+  };
+  const escaped = async (value: string) => {
+    let text = "";
+    for (let at = 0; at < value.length; at++) {
+      const code = value.charCodeAt(at), char = value[at]!;
+      text += "\\{}".includes(char) ? "\\" + char : char === "\n" ? "\\line " : char === "\t" ? "\\tab " : code >= 32 && code < 127 ? char : `\\u${code > 32767 ? code - 65536 : code}?`;
+    }
+    await append(text);
+  };
+  const text = async (block: number, start: number, length = Infinity) => {
+    const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    for await (const bytes of document.streamBlock(snapshot, block, {start, length})) {
+      await escaped(decoder.decode(bytes, {stream: true}));
+      await yieldTurn(signal);
+    }
+    await escaped(decoder.decode());
+  };
+  await append("{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\n");
+  for (let block = 0; block < snapshot.count; block++) {
+    signal.throwIfAborted();
+    if (await document.image(snapshot, block) || await document.table(snapshot, block)) throw new Error("Unsupported ODT-to-RTF image or table");
+    const pageBreak = await document.pageBreak(snapshot, block);
+    if (pageBreak) { await append("\\page\n"); continue; }
+    const alignment = await document.alignment(snapshot, block);
+    await append(`{\\pard\\plain\\f0\\fs22\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : "ql"} `);
+    let position = 0;
+    for await (const run of document.styles(snapshot, block)) {
+      const start = Math.max(position, run.start), end = run.start + run.length;
+      if (end <= start) continue;
+      await text(block, position, start - position);
+      await append(`{\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 11) * 2)}\\f${run.fontFamily === "Times-Roman" ? 1 : run.fontFamily === "Courier" ? 2 : 0} `);
+      await text(block, start, end - start);
+      await append("}"); position = end;
+    }
+    await text(block, position);
+    await append("\\par}\n");
+  }
+  await append("}\n");
+  return output.finish();
+}

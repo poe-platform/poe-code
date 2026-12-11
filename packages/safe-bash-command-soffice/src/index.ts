@@ -1993,6 +1993,7 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
       if ((!filter || filters.includes(filter)) &&
           (["pdf", "docx", "html", "txt", "md"].includes(format) ||
           (["rtf", "odt"].includes(format) && isWordPackage(lower)) ||
+          (format === "rtf" && lower.endsWith(".odt")) ||
           (format === "ods" && lower.endsWith(".xlsx")) ||
           (["csv", "xlsx"].includes(format) && !isWordPackage(lower) && ![".odt", ".odp", ".rtf", ".pptx"].some(extension => lower.endsWith(extension))) ||
           (format === "png" && lower.endsWith(".pdf")))) continue;
@@ -2072,7 +2073,7 @@ function* runSofficeSteps(
         : undefined;
     const filterOpts = secondColon >= 0 ? convertSpec.slice(secondColon + 1) : undefined;
     const targetExt = (targetExtRaw ?? "pdf").toLowerCase();
-    if (targetExt === "rtf") return { exitCode: 1, stdout: "", stderr: "Error: DOCX-to-RTF conversion requires the asynchronous runSofficeCli API\n" };
+    if (targetExt === "rtf") return { exitCode: 1, stdout: "", stderr: "Error: RTF conversion requires the asynchronous runSofficeCli API\n" };
     if (targetExt === "odt") return { exitCode: 1, stdout: "", stderr: "Error: DOCX-to-ODT conversion requires the asynchronous runSofficeCli API\n" };
     let stdout = "";
 

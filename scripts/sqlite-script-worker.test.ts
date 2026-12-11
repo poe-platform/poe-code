@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 it.each(["success", "cancel", "read-error"])("retains SQLite scripts on external Worker storage (%s)", async mode => {
   const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
     export { createSqlite3Command } from "safe-bash-command-sqlite3";
+    export { PagedStorage, defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
     export { createCommandArguments } from "safe-bash-contracts/command";
     export { createMemoryFuseFileSystem, mkdirFusePath } from "@poe-code/safe-fs/core";
     export { createR2PagedFixture } from "./scripts/pandoc-r2-storage.fixture.mjs";
@@ -20,6 +21,8 @@ it.each(["success", "cancel", "read-error"])("retains SQLite scripts on external
       let output=0,diagnostic='',returned=false,admitted=0,allocation=0;
       const Native=globalThis.Uint8Array;
       globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=Reflect.construct(target,args);allocation=Math.max(allocation,value.byteLength);if(value.byteLength>65536)throw new Error('Unbounded allocation');return value;}});
+      const allocate=api.PagedStorage.prototype.allocate;
+      api.PagedStorage.prototype.allocate=function(length){if(length===0){if(this.maxPages*this.pageBytes!==api.defaultStorageCacheBytes)throw new Error('Input cache must inherit shared default');this.maxPages=2;}return allocate.call(this,length);};
       const payload='é😀'.repeat(600),line=new TextEncoder().encode('.print "'+payload+'"\\r\\n');
       const source={async *[Symbol.asyncIterator](){try{for(let index=0;index<400;index++){admitted+=line.length;yield line;}if(mode==='cancel')controller.abort(reason);if(mode==='read-error')throw reason;}finally{returned=true;}}};
       let result,cancelled=false;

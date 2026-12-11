@@ -1,11 +1,24 @@
 import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { afterEach, beforeEach, mock } from "node:test";
+import { defaultStorageCacheBytes, PagedStorage } from "@poe-code/safe-fs/storage";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, type ByteSource } from "safe-bash-contracts";
 import { createSqlite3Command } from "./index.js";
 
 const encoder = new TextEncoder();
+beforeEach(() => {
+  const allocate = PagedStorage.prototype.allocate;
+  mock.method(PagedStorage.prototype, "allocate", function(this: PagedStorage, length: number) {
+    if (length === 0) {
+      assert.equal(Reflect.get(this, "maxPages") * Reflect.get(this, "pageBytes"), defaultStorageCacheBytes);
+      // Keep eviction and failure cleanup exercised with a deliberately small budget.
+      Reflect.set(this, "maxPages", 2);
+    }
+    return allocate.call(this, length);
+  });
+});
+afterEach(() => mock.restoreAll());
 for (const mode of ["read", "init", "stdin"] as const) {
   test(`sqlite3 stages ${mode} scripts with bounded caller-backed transfers`, async () => {
     const fs = createMemoryFuseFileSystem();

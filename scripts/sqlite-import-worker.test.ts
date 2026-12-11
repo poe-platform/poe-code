@@ -6,7 +6,8 @@ import { expect, it } from "vitest";
 it.each(["success", "tail", "negative-skip", "cancel", "read-error", "engine-error"])("imports CSV through external Worker backing (%s)", async mode => {
   const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
     export { createSqlite3Command } from "safe-bash-command-sqlite3";
-    export { createCommandArguments } from "safe-bash-contracts/command";
+    export { PagedStorage, defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
+ export { createCommandArguments } from "safe-bash-contracts/command";
     export { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
     export { createR2PagedFixture } from "./scripts/pandoc-r2-storage.fixture.mjs";
   ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "cjs", write: false, metafile: true, logLevel: "silent" });
@@ -14,6 +15,8 @@ it.each(["success", "tail", "negative-skip", "cancel", "read-error", "engine-err
   const runtime = new Miniflare({ modules: true, compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], script: `
     const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
     export default {async fetch(request,env){
+  const allocate=api.PagedStorage.prototype.allocate;
+  api.PagedStorage.prototype.allocate=function(length){if(length===0){if(this.maxPages*this.pageBytes!==api.defaultStorageCacheBytes)throw new Error('Input cache must inherit shared default');this.maxPages=2;}return allocate.call(this,length);};
       const mode=new URL(request.url).pathname.slice(1),namespace=api.createMemoryFuseFileSystem();
       await api.mkdirFusePath(namespace,'/spill');await api.writeFuseFile(namespace,'/input',new Uint8Array());
       const {fs:backing,events}=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController(),reason=new Error('interrupted');

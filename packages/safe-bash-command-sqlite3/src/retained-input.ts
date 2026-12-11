@@ -3,7 +3,7 @@ import type { ByteSource, CommandContext } from "safe-bash-contracts";
 
 /** Complete admission before execution, with replayable bytes in caller storage. */
 export async function retainInput(source: ByteSource, context: CommandContext, account: (bytes: number) => void) {
-  const storage = new PagedStorage(context, 4), start = storage.allocate(0);
+  const storage = new PagedStorage(context), start = storage.allocate(0);
   let size = 0;
   try {
     for await (const bytes of source) {

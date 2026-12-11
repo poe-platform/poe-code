@@ -27,13 +27,13 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@poe-code/pdf-ast": "*",
-    "safe-bash-contracts": "*",
-    "safe-bash-command-pdftoppm": "*",
-    "safe-bash-command-pdfimages": "*",
-    "safe-bash-command-pdfunite": "*",
-    "safe-bash-command-pdfseparate": "*",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.1",
+    "safe-bash-command-pdfimages": "npm:@poe-platform/safe-bash-command-pdfimages@0.0.1",
+    "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.1",
+    "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   },
   "sideEffects": false
 }

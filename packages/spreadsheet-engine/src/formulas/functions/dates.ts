@@ -210,9 +210,17 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const first = gregorian(date.getUTCFullYear(), 1, 1), offset = (first.getUTCDay() - start + 7) % 7;
     return numericResult(1 + Math.floor(((date.getTime() - first.getTime()) / DAY + offset) / 7));
   },
-  DAYS: (a, h) => { const to = serialDate(Math.floor(numberArg(a, 0, h)), h), from = serialDate(Math.floor(numberArg(a, 1, h)), h); return from && to ? numericResult(dayCount(from, to, 1)) : error("#VALUE!"); },
+  DAYS: (a, h) => {
+    const end = numberArg(a, 0, h), start = numberArg(a, 1, h), limit = dateSerial(gregorian(10000, 1, 1), h);
+    if (start < 0 || end < 0 || start >= limit || end >= limit) return error("#NUM!");
+    const to = serialDate(Math.floor(end), h), from = serialDate(Math.floor(start), h);
+    return from && to ? numericResult(dayCount(from, to, 1)) : error("#VALUE!");
+  },
   DAYS360: (a, h) => {
-    const from = serialDate(numberArg(a, 0, h), h), to = serialDate(numberArg(a, 1, h), h), method = Math.floor(numberArg(a, 2, h));
+    const start = numberArg(a, 0, h), end = numberArg(a, 1, h), method = Math.floor(numberArg(a, 2, h));
+    const limit = dateSerial(gregorian(10000, 1, 1), h);
+    if (start < 0 || end < 0 || start >= limit || end >= limit) return error("#NUM!");
+    const from = serialDate(start, h), to = serialDate(end, h);
     return from && to ? numericResult(dayCount(from, to, method === 0 ? 0 : method === 2 ? 6 : 4)) : error("#VALUE!");
   },
   YEARFRAC: (a, h) => {

@@ -151,4 +151,30 @@ describe("publishBundleOutputs", () => {
     expect(volume.readFileSync("/repo/dist/index.js", "utf8")).toBe("dist/index.js");
     expect(volume.existsSync("/repo/dist/chunks/chunk-DEAD.js")).toBe(false);
   });
+
+  it.each([false, true])("anchors nested outputs to the working directory (symlink=%s)", async (symlink) => {
+    const volume = Volume.fromJSON({ "/repo/src/index.ts": "source", "/outside/keep": "protected" });
+    if (symlink) {
+      volume.mkdirSync("/repo/dist");
+      volume.symlinkSync("/outside", "/repo/dist/shared");
+    }
+    const before = volume.toJSON();
+    const filename = "dist/shared/safe-fs/index.js";
+    const result = {
+      metafile: { outputs: { [filename]: { entryPoint: "src/index.ts", imports: [] } } },
+      outputFiles: [{ path: "/repo/" + filename, contents: new TextEncoder().encode("published") }]
+    };
+    const publication = publishBundleOutputs(result, {
+      outdir: "/repo/dist/shared/safe-fs", entryPoints: ["src/index.ts"], workingDirectory: "/repo"
+    }, createFsFromVolume(volume).promises);
+
+    if (symlink) {
+      await expect(publication).rejects.toThrow("inside the package");
+      expect(volume.toJSON()).toEqual(before);
+    } else {
+      await publication;
+      expect(volume.readFileSync("/repo/" + filename, "utf8")).toBe("published");
+      expect(volume.readFileSync("/outside/keep", "utf8")).toBe("protected");
+    }
+  });
 });

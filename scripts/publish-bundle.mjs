@@ -9,7 +9,7 @@ export async function publishBundleOutputs(
   files = fileSystem
 ) {
   const outputDirectory = path.resolve(workingDirectory, outdir);
-  const packageDirectory = path.dirname(outputDirectory);
+  const packageDirectory = path.resolve(workingDirectory);
   const unreachable = new Set(
     findUnreachableBundleOutputs(result.metafile, entryPoints, workingDirectory).map((filename) =>
       path.resolve(workingDirectory, filename)

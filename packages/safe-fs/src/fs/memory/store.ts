@@ -1242,7 +1242,20 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
             // A growth allocation coexists with the old buffer until commit.
             // Unshared spare capacity needs no additional retained bytes.
             if (!file || growth > 0n && (file.allocation.shared || length > file.allocation.data.byteLength)) {
-              this.ledger.check(length, 0, "access", "");
+              const copy = options.copyUp;
+              if (copy) {
+                if (node.type !== "directory" || !Array.isArray(copy.names) || copy.names.length === 0
+                  || typeof copy.size !== "bigint" || copy.size < 0n || copy.size > size
+                  || !Number.isSafeInteger(copy.chunks) || copy.chunks < 0 || (copy.size === 0n) !== (copy.chunks === 0)) return fail("EINVAL", "access");
+                const names = copy.names.map(name => component(name, "access"));
+                const nameBytes = names.reduce((sum, name) => sum + name.length * 2, 0);
+                const copied = Number(copy.size);
+                // Publication may retain source chunks alongside their joined
+                // buffer. Growth retains the copied buffer until resize commits.
+                const publication = copy.chunks > 1 ? nameBytes + copied * 2 : nameBytes + copied;
+                const resize = nameBytes + copied + (length > copied ? length : 0);
+                this.ledger.check(Math.max(publication, resize), names.length * 2 + 1, "access", "");
+              } else this.ledger.check(length, 0, "access", "");
             }
           }
         }

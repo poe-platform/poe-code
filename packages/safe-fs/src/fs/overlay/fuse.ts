@@ -538,8 +538,23 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
             // consume the upper provider's file limit or the copy-up budget.
             while (size === undefined || offset < size) {
               const length = size !== undefined && size - offset < 65536n ? Number(size - offset) : 65536;
-              const bytes = await source.core.read(source.ino, fh, offset, length, options);
+              let bytes = await source.core.read(source.ino, fh, offset, length, options);
               if (!bytes.length) break;
+              // Keep truncate publication's admitted chunk count even when a
+              // provider returns short reads. Allocate only for fragmented reads.
+              const remaining = before.size - offset;
+              const wanted = remaining < BigInt(length) ? Number(remaining) : length;
+              if (size !== undefined && bytes.length < wanted) {
+                const joined = new Uint8Array(wanted);
+                joined.set(bytes);
+                let filled = bytes.length;
+                while (filled < wanted) {
+                  const next = await source.core.read(source.ino, fh, offset + BigInt(filled), wanted - filled, options);
+                  if (!next.length) break;
+                  joined.set(next, filled); filled += next.length;
+                }
+                bytes = joined.subarray(0, filled);
+              }
               offset += BigInt(bytes.length);
               if (maxBufferBytes !== Infinity && offset > BigInt(maxBufferBytes)) fail("EFBIG");
               yield bytes;
@@ -935,9 +950,12 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           if (before.type !== "file") fail(before.type === "directory" ? "EISDIR" : "EINVAL");
           // Admit the complete prospective file before copying any ancestor.
           // Rejected copy-up must not change even the upper parent's timestamps.
-          let destination = entry.parent!;
-          while (!destination.upper) destination = destination.parent!;
-          await upper.access(destination.upper.ino, 2, { ...options, appendBytes: changes.size });
+          let destination = entry;
+          const names: Uint8Array[] = [];
+          while (!destination.upper) { names.push(destination.name); destination = destination.parent!; }
+          const copiedSize = before.size < changes.size ? before.size : changes.size;
+          await upper.access(destination.upper.ino, 2, { ...options, appendBytes: changes.size,
+            copyUp: { names: names.reverse(), size: copiedSize, chunks: Number((copiedSize + 65535n) / 65536n) } });
         }
         if (expected?.side.core === lower && (!check || !fuseAtomicInspections.has(upper))) fail("ENOTSUP");
         const ancestorGuard = (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];

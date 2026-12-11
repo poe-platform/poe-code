@@ -325,8 +325,10 @@ export interface FuseFileSystem {
    * so copying providers can reject unsupported destinations before publication. */
   /** For write access, appendBytes admits additional bytes on a regular file,
    * or the full size of a prospective child on a directory, against configured
-   * quotas before copy-up. The subsequent write still checks live capacity. */
-  access(ino: FuseInode, mask: number, options?: FsOptions & Pick<FuseOpenOptions, "synchronization" | "writeOperation"> & { readonly appendBytes?: bigint }): Promise<void>;
+   * quotas before copy-up. copyUp describes the missing path components (leaf
+   * last) and surviving source bytes/chunk count, so providers can also admit namespace and
+   * temporary publication/resize storage. The subsequent write still checks live capacity. */
+  access(ino: FuseInode, mask: number, options?: FsOptions & Pick<FuseOpenOptions, "synchronization" | "writeOperation"> & { readonly appendBytes?: bigint; readonly copyUp?: { readonly names: readonly Uint8Array[]; readonly size: bigint; readonly chunks: number } }): Promise<void>;
   /** Observe the selected retained inode or handle image. An expected receipt is
    * compared by its owning backend in this observation: stale receipts reject
    * EAGAIN and unavailable exact comparison rejects ENOTSUP. This is read-only;

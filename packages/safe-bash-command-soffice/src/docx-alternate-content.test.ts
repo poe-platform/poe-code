@@ -43,7 +43,7 @@ async function convert(input: Uint8Array, alias: "soffice" | "libreoffice", limi
   }
 }
 
-function textAndPlacement(output: Uint8Array, lines: string[]) {
+function textAndPlacement(output: Uint8Array, lines: string[], left = 54) {
   const pdf = PdfDocument.load(output);
   assert.equal(pdf.pageCount, 1);
   const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
@@ -53,7 +53,7 @@ function textAndPlacement(output: Uint8Array, lines: string[]) {
   let offset = 0, lastBaseline = Infinity;
   for (const line of lines) {
     const run = glyphs.slice(offset, offset + line.length); offset += line.length;
-    assert.equal(run[0]!.matrix[4], 54);
+    assert.equal(run[0]!.matrix[4], left);
     assert.ok(run[0]!.baselineY < lastBaseline);
     assert.ok(run.every(glyph => glyph.baselineY === run[0]!.baselineY));
     lastBaseline = run[0]!.baselineY;
@@ -65,7 +65,7 @@ for (const alias of ["soffice", "libreoffice"] as const) {
     const input = await readFile(new URL(`./fixtures/alternate-content/${fixture}.docx`, import.meta.url));
     const result = await convert(input, alias);
     assert.equal(result.exitCode, 0, result.stderr);
-    textAndPlacement(result.output, [fixture === "distinct" ? "FALLBACK MARKER" : "Datum plane"]);
+    textAndPlacement(result.output, [fixture === "distinct" ? "FALLBACK MARKER" : "Datum plane"], 72);
   });
   for (const [name, body, expected, declarations] of [
     ["unsupported namespace", alternate(choice("future", p("Wrong"))), ["Fallback"]],

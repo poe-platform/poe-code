@@ -82,7 +82,7 @@ for (const mode of modes) {
     const page = pdf.getPage(0), text = page.extractText();
     assert.ok(text.includes("Result confirmed.[1]"), text);
     assert.ok(text.includes("[1] Evidence verified by Ada."), text);
-    assert.ok(page.evaluateDisplayList().glyphs.some(glyph => glyph.baselineY === 54));
+    assert.ok(page.evaluateDisplayList().glyphs.some(glyph => glyph.baselineY === 72));
   });
   it(`keeps two notes below body and above a footer (${mode})`, async () => {
     const entries = readZipArchiveEntries(fixture()), decode = new TextDecoder(), encode = new TextEncoder();

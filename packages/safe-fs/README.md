@@ -127,7 +127,7 @@ Backends that buffer writes without atomic comparison report `fileInfo().publica
 | `createOverlayFuseFileSystem({ upper, lower })` | Native copy-up and whiteouts while preserving lower bytes |
 | `createQuotaFuseFileSystem(core, limits)` | Logical-byte, file-size, handle, and traversal limits, including retained unlinked storage |
 
-The Node bridge offers a promises-shaped subset including `cp` and `mkdtemp`. The portable `createFsBridge` requires a caller-supplied text codec and returns `Uint8Array`. Both use the native core and refuse unsupported behavior without host fallback.
+The Node bridge offers a promises-shaped subset including `cp` and `mkdtemp`. Buffer pathnames must be valid UTF-8; non-UTF-8 paths fail with `ENOTSUP` before filesystem traversal or mutation. Use the raw `BytePath` APIs for arbitrary pathname bytes on providers that support them. The portable `createFsBridge` requires a caller-supplied text codec and returns `Uint8Array`. Both use the native core and refuse unsupported behavior without host fallback.
 
 ## Write an adapter
 

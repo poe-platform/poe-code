@@ -1,9 +1,10 @@
-import { Buffer } from "node:buffer";
+import { Buffer, isUtf8 } from "node:buffer";
 import { randomBytes } from "node:crypto";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import type * as FsPromises from "node:fs/promises";
 import type { FuseFileSystem } from "../contracts/fuse.js";
+import { FsError } from "../contracts/errors.js";
 import { FileSystemBridge } from "../bridge/filesystem.js";
 
 export type NodeFsImplementation = Pick<typeof FsPromises,
@@ -42,7 +43,11 @@ export function createNodeFsBridge(fs: FuseFileSystem, options: NodeFsBridgeOpti
     },
     copyBytes: Buffer.from,
     pathValue(value) {
-      return value instanceof URL ? fileURLToPath(value) : Buffer.isBuffer(value) ? value.toString("utf8") : value;
+      if (Buffer.isBuffer(value)) {
+        if (!isUtf8(value)) throw new FsError("ENOTSUP", { message: "Node bridge paths must be UTF-8" });
+        return value.toString("utf8");
+      }
+      return value instanceof URL ? fileURLToPath(value) : value;
     },
     randomSuffix() { return randomBytes(6).toString("hex").slice(0, 6); },
     paths: posix

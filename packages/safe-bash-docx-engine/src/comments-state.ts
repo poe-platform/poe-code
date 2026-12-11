@@ -105,9 +105,10 @@ export async function openComments(input: Uint8Array, context: ArchiveContext) {
     const starts = owned.filter(m => m.node.localName === "commentRangeStart");
     const ends = owned.filter(m => m.node.localName === "commentRangeEnd");
     const refs = owned.filter(m => m.node.localName === "commentReference");
+    const point = starts.length === 0 && ends.length === 0 && refs.length === 1;
     const issues: string[] = [];
     if (!owned.length) issues.push("deleted-anchor");
-    else if (starts.length !== 1 || ends.length !== 1 || refs.length !== 1 || starts[0]!.part !== ends[0]!.part || starts[0]!.part !== refs[0]!.part || starts[0]!.container !== ends[0]!.container || starts[0]!.container !== refs[0]!.container || starts[0]!.order >= ends[0]!.order || ends[0]!.order >= refs[0]!.order) issues.push("inconsistent-range");
+    else if (!point && (starts.length !== 1 || ends.length !== 1 || refs.length !== 1 || starts[0]!.part !== ends[0]!.part || starts[0]!.part !== refs[0]!.part || starts[0]!.container !== ends[0]!.container || starts[0]!.container !== refs[0]!.container || starts[0]!.order >= ends[0]!.order || ends[0]!.order >= refs[0]!.order)) issues.push("inconsistent-range");
     if (owned.some(m => !m.safe)) issues.push("unsafe-anchor");
     return { id, node, editor: editor!, part: part!, markers: owned, start: starts[0], end: ends[0], reference: refs[0], issues,
       location: locations.find(l => l.value.part === part && l.value.story === part + "#comment:" + commentAttribute(node, "id")) };

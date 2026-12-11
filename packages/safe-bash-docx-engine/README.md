@@ -27,7 +27,9 @@ their helper and `Length`; RGB colors support `instanceof RGBColor`.
 
 [Usage](../../docs/docx/usage.md) covers imports, explicit Safe Bash registration,
 selection, mutation, and publication. Generated `help` and `schema` describe
-operation arguments. The [test index](../../docs/docx/acceptance-matrix.md) links
+operation arguments. Classic comments anchored by a single reference support reading,
+text updates, and removal, including removal with `--all`; incomplete ranges are rejected.
+The [test index](../../docs/docx/acceptance-matrix.md) links
 to maintained regressions; the [specification](../../docs/specs/docx.md) describes
 the proposed contract.
 

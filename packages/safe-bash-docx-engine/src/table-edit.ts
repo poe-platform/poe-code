@@ -15,7 +15,7 @@ import { replaceCellContent } from "./cell-content.js";
 import { editDocumentParagraphs } from "./paragraph-edit.js";
 import { assertDocumentEditable, publishDocumentArchive, type PublicationContext, type PublicationInput } from "./publication.js";
 import { runElementOpen } from "./run-properties.js";
-import { storedBooleanValue } from "./stored-lexical.js";
+import { storedBooleanValue, storedIntegerIdentity } from "./stored-lexical.js";
 import { tableContainerWidth } from "./table-insertion.js";
 import { editMergedTable, mergedTableGrid } from "./table-merge.js";
 import { resolveDocxSelection } from "./simple-selection.js";
@@ -207,7 +207,13 @@ export async function editDocumentTables(input: Uint8Array, request: TableEditRe
       if (!adding && count === 1) throw new InvalidValueError("Structural removal must retain at least one row and column.");
       budget.table(rows.length + (rowOperation ? adding ? 1 : -1 : 0), columns.length + (rowOperation ? 0 : adding ? 1 : -1));
       const widths = columns.map(column => Number(attr(column, "w")));
-      if (adding && widths.some(value => !Number.isSafeInteger(value) || value <= 0)) throw new UnsupportedEditError("Insertion requires stored positive grid widths.");
+      // An explicitly sized, unmerged column does not consume existing grid widths.
+      const allowUnspecifiedWidths = !rowOperation && opts.width !== undefined && logical.owners.every(owner => owner.rowSpan === 1 && owner.columnSpan === 1);
+      if (adding && widths.some((value, index) => {
+        if (Number.isSafeInteger(value) && value > 0) return false;
+        const stored = attr(columns[index], "w");
+        return !allowUnspecifiedWidths || stored !== undefined && storedIntegerIdentity(stored) !== "0";
+      })) throw new UnsupportedEditError("Insertion requires stored positive grid widths.");
       const emptyCell = (width: number, span = 1, continuation = false) => element(w, "tc", {}, undefined, element(w, "tcPr", {}, undefined, element(w, "tcW", { w: String(width), type: "dxa" }) + (span > 1 ? element(w, "gridSpan", { val: String(span) }) : "") + (continuation ? element(w, "vMerge", { val: "continue" }) : "")) + element(w, "p", {}));
       const insert = (parent: XmlElement, values: readonly XmlElement[], markup: string) => {
         const next = values[position - 1];

@@ -12,7 +12,9 @@ test("file input reads the direct inode core and releases a retained file on ear
   const core = backing;
   let releases = 0;
   const cleanups: (() => void | Promise<void>)[] = [];
-  const fs = { ...core, async release(...args: Parameters<typeof core.release>) {
+  const fs = { ...core,
+    async getattr(...args: Parameters<typeof core.getattr>) { return { ...await core.getattr(...args), preferredIoBlockSize: 4194304n }; },
+    async release(...args: Parameters<typeof core.release>) {
     releases++; await core.release(...args);
   } };
   const context: CommandContext = {
@@ -99,7 +101,7 @@ for (const oversized of [false, true]) test(`native input validates intrinsic by
   await writeFuseFile(backing, "/file", Uint8Array.of(1));
   const core = backing;
   let reads = 0, releases = 0;
-  const chunk = new Uint8Array(oversized ? 4 * 1024 * 1024 + 1 : 3).fill(7);
+  const chunk = new Uint8Array(oversized ? 65537 : 3).fill(7);
   Object.defineProperties(chunk, { length: { value: 0 }, byteLength: { value: 0 } });
   const context: CommandContext = {
     fs: { ...core,
@@ -133,7 +135,7 @@ test("file input keeps short reads until actual EOF", async () => {
   try {
     assert.deepEqual(await collectBytes(input(context, "file"), { signal: context.signal }), bytes);
     assert.equal(sizes.length, 14);
-    assert.ok(sizes.every(size => size === 4 * 1024 * 1024));
+    assert.ok(sizes.every(size => size === 65536));
   } finally { await backing.destroy(); }
 });
 
@@ -144,6 +146,7 @@ test("file input yields to timer cancellation after a bounded large read", async
   let reads = 0, releases = 0;
   const context: CommandContext = {
     fs: { ...backing,
+      async getattr(...args) { return { ...await backing.getattr(...args), preferredIoBlockSize: 4194304n }; },
       async read(...args) { reads++; return backing.read(...args); },
       async release(...args) { releases++; await backing.release(...args); },
     },
@@ -156,4 +159,27 @@ test("file input yields to timer cancellation after a bounded large read", async
     assert.equal(reads, 1);
     assert.equal(releases, 1);
   } finally { clearTimeout(timer); await backing.destroy(); }
+});
+
+for (const [hint, seekable, expected] of [
+  [undefined, true, 65536], [4096n, true, 65536], [0n, true, 65536],
+  [-1n, true, 65536], [4194304n, true, 4194304], [2n ** 64n, true, 8388608],
+  [4194304n, false, 65536], [4194304n, undefined, 65536],
+] as const) test(`file input bounds transfer hint ${hint} with seekable=${seekable}`, async () => {
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", Uint8Array.of(7));
+  const sizes: number[] = [];
+  const context: CommandContext = {
+    fs: { ...backing,
+      async getattr(...args) { return { ...await backing.getattr(...args), ...(hint === undefined ? {} : { preferredIoBlockSize: hint }) }; },
+      async fileInfo() { if (seekable === undefined) throw new FsError("ENOTSUP"); return { seekable }; },
+      async read(...args) { sizes.push(args[3]); return backing.read(...args); },
+    },
+    command: "test", args: [], cwd: "/", env: {}, signal: new AbortController().signal,
+    stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+  };
+  try {
+    assert.deepEqual(await collectBytes(input(context, "file"), { signal: context.signal }), Uint8Array.of(7));
+    assert.deepEqual(sizes, [expected, expected]);
+  } finally { await backing.destroy(); }
 });

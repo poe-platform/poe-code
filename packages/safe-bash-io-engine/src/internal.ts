@@ -303,15 +303,18 @@ export function input(context: CommandContext, name = "-"): ByteSource {
           } }), descriptorCleanup: "caller" },
           pathOf(context, name), { flag: "r", access: "read" }).then(descriptor => { file = descriptor; });
         await acquisition;
+        const hint = file!.attr.type === "file" ? file!.attr.preferredIoBlockSize : undefined;
+        const chunkSize = typeof hint === "bigint" && hint > 65536n && (await file!.fileInfo())?.seekable === true
+          ? Number(hint < 8388608n ? hint : 8388608n) : 65536;
         while (!finished) {
           if (bytesSinceYield >= 4 * 1024 * 1024) {
             await yieldTurn(context.signal);
             bytesSinceYield = 0;
           }
-          const chunk = await file!.read(offset, 4 * 1024 * 1024);
+          const chunk = await file!.read(offset, chunkSize);
           if (inputArrayType.call(chunk) !== "Uint8Array") throw new FsError("EIO", { syscall: "read" });
           const length = inputByteLength.call(chunk) as number;
-          if (length > 4 * 1024 * 1024) throw new FsError("EIO", { syscall: "read" });
+          if (length > chunkSize) throw new FsError("EIO", { syscall: "read" });
           if (!length) break;
           total += length;
           bytesSinceYield += length;

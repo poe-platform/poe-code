@@ -23,6 +23,8 @@ export interface NodeLimits {
   operations: number;
   /** Optional wall-clock deadline in milliseconds. Omitted means no deadline. */
   timeoutMs?: number;
+  /** Optional cumulative active milliseconds, excluding trusted host calls and module loading. Omitted means no limit. */
+  cpuTimeMs?: number;
 }
 export type NodeLibrary = Readonly<Record<string, () => Promise<{ source: string; names: readonly string[] }>>>;
 export interface NodeCommandsOptions {
@@ -50,7 +52,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
   }
   const limits = { ...defaults, ...options.limits };
   for (const [key, value] of Object.entries(limits)) {
-    if ((!Object.hasOwn(defaults, key) && key !== 'timeoutMs') || !Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid node limit: ${key}`);
+    if ((!Object.hasOwn(defaults, key) && key !== 'timeoutMs' && key !== 'cpuTimeMs') || !Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid node limit: ${key}`);
   }
   return { name: 'node', description: 'Execute JavaScript in QuickJS-NG with safe-fs and safe-bash', async execute(context) {
     const controller = new AbortController();
@@ -86,6 +88,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     let inputBytes = 0;
     let cwd = context.cwd;
     let limitFailure: Error | undefined;
+    let cpuTime = 0;
+    let cpuStarted: number | undefined;
     let budgetFailure: { reason: unknown } | undefined;
     const checkBudget = () => {
       if (budgetFailure) throw budgetFailure.reason;
@@ -111,7 +115,14 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       loadedLibraries.set(name, library);
       return library;
     };
-    const check = () => { checkBudget(); signal.throwIfAborted(); if (closeRequested || (deadline !== undefined && Date.now() > deadline)) throw new Error('Node execution deadline exceeded'); if (limitFailure) throw limitFailure; };
+    const check = () => {
+      checkBudget(); signal.throwIfAborted();
+      if (closeRequested || (deadline !== undefined && Date.now() > deadline)) throw new Error('Node execution deadline exceeded');
+      if (limits.cpuTimeMs !== undefined && cpuStarted !== undefined && cpuTime + performance.now() - cpuStarted >= limits.cpuTimeMs) {
+        limitFailure ??= new Error('Node active execution time limit exceeded');
+      }
+      if (limitFailure) throw limitFailure;
+    };
     const bound = (size: number, max: number, name: string) => { if (size > max) { limitFailure = new Error(`Node ${name} limit exceeded`); throw limitFailure; } };
     const path = (value: unknown) => {
       if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path');
@@ -243,8 +254,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         // QuickJS resolves module edges while compiling. Syntax checks must not
         // read or execute dependencies; export linkage is checked only on run.
         vm.runtime.setModuleLoader(() => '');
+        if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
         vm.unwrapResult(await vm.evalCodeAsync(source, filename, { compileOnly: true,
           ...(inputType === 'module' || filename.endsWith('.mjs') ? { type: 'module' } : {}) })).dispose();
+        check();
         return { exitCode: 0 };
       }
       const schedule = vm.newFunction('__schedule', (callback, delay) => {
@@ -317,8 +330,11 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       });
       vm.setProp(vm.global, '__hashUpdate', updateHash); updateHash.dispose();
       const host = contextVm.newAsyncifiedFunction('__host', async (operation, payload) => {
+        check();
+        // Asyncify suspends the guest until this trusted callback settles.
+        if (cpuStarted !== undefined) { cpuTime += performance.now() - cpuStarted; cpuStarted = undefined; }
         try {
-          check(); bound(++operations, limits.operations, 'operations');
+          bound(++operations, limits.operations, 'operations');
           const op = contextVm.getString(operation);
           const values: unknown[] = JSON.parse(contextVm.getString(payload));
           let value: unknown = null;
@@ -648,11 +664,14 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         } catch (error) {
           const failure = error as { message?: string; code?: string; name?: string };
           return contextVm.newString(JSON.stringify({ error: { message: failure?.message ?? String(error), code: failure?.code, name: failure?.name } }));
+        } finally {
+          if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
         }
       });
       vm.setProp(vm.global, '__host', host); host.dispose();
       const configuration = JSON.stringify({ cwd: context.cwd, env, argv: ['/virtual/bin/node', ...(filename === '[eval]' ? [] : [filename]), ...args], filename });
       const { default: platformSource } = await import('#node-platform');
+      if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
       const setup = await vm.evalCodeAsync(`${bootstrap}(${configuration}, ${JSON.stringify(platformSource)});`, 'safe-bash-node');
       const setupValue = vm.unwrapResult(setup);
       const builtinExports = vm.dump(setupValue) as Record<string, string[]>;
@@ -660,19 +679,24 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       setupComplete = true;
       vm.runtime.setModuleLoader(async name => {
         check(); bound(++operations, limits.operations, 'operations');
-        if (name.startsWith('builtin:')) {
-          const builtin = name.slice('builtin:'.length);
-          return commonJsModuleSource(builtin, builtinExports[builtin]);
+        if (cpuStarted !== undefined) { cpuTime += performance.now() - cpuStarted; cpuStarted = undefined; }
+        try {
+          if (name.startsWith('builtin:')) {
+            const builtin = name.slice('builtin:'.length);
+            return commonJsModuleSource(builtin, builtinExports[builtin]);
+          }
+          if (name.startsWith('/')) {
+            if (name.endsWith('.cjs') || name.endsWith('.json')) return commonJsModuleSource(name);
+            return decoder.decode(await read(name, true));
+          }
+          const library = await loadLibrary(name);
+          const source = commonJsModuleSource(name, library.names);
+          sourceBytes += encoder.encode(source).length;
+          bound(sourceBytes, limits.sourceBytes, 'source');
+          return source;
+        } finally {
+          if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
         }
-        if (name.startsWith('/')) {
-          if (name.endsWith('.cjs') || name.endsWith('.json')) return commonJsModuleSource(name);
-          return decoder.decode(await read(name, true));
-        }
-        const library = await loadLibrary(name);
-        const source = commonJsModuleSource(name, library.names);
-        sourceBytes += encoder.encode(source).length;
-        bound(sourceBytes, limits.sourceBytes, 'source');
-        return source;
       }, (base, name) => {
         check();
         if (name.startsWith('/') || name.startsWith('./') || name.startsWith('../')) return resolvePath(base.startsWith('/') ? dirname(base) : context.cwd, name);

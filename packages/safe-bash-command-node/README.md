@@ -112,9 +112,24 @@ Configure execution limits through `nodeCommands({ limits })`:
 | `outputBytes` | 1 MiB |
 | `operations` | 1,000 |
 | `timeoutMs` | No deadline |
+| `cpuTimeMs` | No active execution limit |
 
-Set `timeoutMs` to a positive integer to opt into a wall-clock deadline. Caller
-cancellation still applies when no timeout is set. Hash and HMAC byte updates
+Set `timeoutMs` to a positive integer to opt into a wall-clock deadline, including
+filesystem waits. Set `cpuTimeMs` to a positive integer to limit cumulative active
+execution time. Its monotonic clock starts with guest compilation/bootstrap and
+pauses while the guest is suspended in trusted host calls or module loading.
+It resumes with the remaining budget; repeated reads cannot reset it. Guest
+timers and job queues still count. This measures elapsed active time, not OS CPU
+usage. For example, allow 30 seconds of active execution and two hours overall
+for a filesystem that may wait for remote rate limits:
+
+```ts
+nodeCommands({ limits: { cpuTimeMs: 30_000, timeoutMs: 7_200_000, operations: 1_000 } });
+```
+
+Neither limit changes the memory, output or operation caps. Caller cancellation
+and the wall-clock deadline remain active during host waits. Caller cancellation
+still applies when no timeout is set. Hash and HMAC byte updates
 transfer at most 64 KiB at a time, check the owning shell budget between chunks,
 and yield to host cancellation callbacks every 1 MiB. Each `update()` uses one
 operation regardless of its byte length. These are cooperative boundaries: guest

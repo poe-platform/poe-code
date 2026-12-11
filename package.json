@@ -50,7 +50,6 @@
     "packages/safe-bash-e2e",
     "packages/safe-bash-playground",
     "packages/safe-bash-rust",
-    "packages/safe-playwright-cloudflare",
     "packages/superintendent",
     "packages/task-list-rust",
     "packages/terminal-name",

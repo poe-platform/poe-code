@@ -233,6 +233,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
   "ODF.PDURATION": (a, h) => { const r = numberArg(a, 0, h), pv = numberArg(a, 1, h), fv = numberArg(a, 2, h); return r <= 0 || pv <= 0 || fv <= 0 ? error("Err:502") : numericResult(Math.log(fv / pv) / Math.log1p(r)); },
   G_DURATION: (a, h) => { const r = numberArg(a, 0, h), pv = numberArg(a, 1, h), fv = numberArg(a, 2, h); return r <= 0 || fv === 0 || pv === 0 ? error("#DIV/0!") : fv / pv < 0 ? error("#VALUE!") : numericResult(Math.log(fv / pv) / Math.log1p(r)); },
   ...Object.fromEntries(["EFFECT", "NOMINAL"].map(name => [name, ((a, h) => {
+    if (a.some(value => value !== undefined && h.scalar(value).kind === "boolean")) return error("#VALUE!");
     const r = numberArg(a, 0, h), n = Math.floor(numberArg(a, 1, h)); return r <= 0 || n < 1 ? error("#NUM!") : numericResult(name === "EFFECT" ? growthDelta(r / n, n) : growthDelta(r, 1 / n) * n);
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["DOLLARDE", "DOLLARFR"].map(name => [name, ((a, h) => {

@@ -768,7 +768,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             if(source){tableStyles=await open(source);styleParts.push(tableStyles);}
             tableStylesRead=true;
           }
-          const first=presentation?.cells.snapshot().count??0,firstCell=presentation?.cellParagraphs.count??0,firstRow=presentation?.rowHeights.count??0;presentation?.cells.beginTable();
+          const first=presentation?.cells.snapshot().count??0,firstCell=presentation?.cellLayouts.count??0,firstRow=presentation?.rowHeights.count??0;presentation?.cells.beginTable();
           const firstColumn=presentation?.columnWidths.count??0;let gridWidth=0;
           if(presentation)for await(const grid of index.elements(table.open+1,table.end,['tblGrid'])){
             for await(const column of index.elements(grid.open+1,grid.end,['gridCol'],true)){
@@ -785,11 +785,32 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             // PDF cells own their text; flattened rows are only for text/markup exports.
             const cells=presentation?undefined:new RetainedSpans(storage,signal);let cellCount=0;
             for await(const cell of index.elements(row.open+1,row.end,['tc'])){
-              if(cellCount)await cells?.add(tab);
-              const firstRun=presentation?.runs.count??0,value=await text(index,cell,undefined,presentation,bold?.(rowIndex,cellCount));
-              cellCount++;
-              await cells?.add(value);await presentation?.cells.cell(value);
-              if(presentation)await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,0,-1]);
+              if(cellCount++)await cells?.add(tab);
+              if(presentation){
+                const first=presentation.cellParagraphs.count,values=new RetainedSpans(storage,signal);
+                const paragraphs=index.elements(cell.open+1,cell.end,['p']);
+                for await(const paragraph of paragraphs){
+                  const firstRun=presentation.runs.count,value=await text(index,paragraph,cell,presentation,bold?.(rowIndex,cellCount-1));
+                  await values.add(value);
+                  await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,await textStyles?.defaultProperty('alignment',index,paragraph,cell)??0,-1]);
+                }
+                if(presentation.cellParagraphs.count===first){
+                  const firstRun=presentation.runs.count,value=await text(index,cell,undefined,presentation,bold?.(rowIndex,cellCount-1));
+                  await values.add(value);
+                  await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,0,-1]);
+                }
+                let left=6,right=6;
+                for await(const properties of index.elements(cell.open+1,cell.end,['tcPr'],true)){
+                  for(const name of ['marL','marR']){
+                    const range=await index.attribute(properties,name),value=range?await numeric(index,range):undefined;
+                    if(value!==undefined && Number.isFinite(value) && value>=0){
+                      if(name==='marL')left=value/12700;else right=value/12700;
+                    }
+                  }
+                }
+                await presentation.cellLayouts.add([first,presentation.cellParagraphs.count-first,left,right]);
+                await presentation.cells.cell(await values.finish());
+              }else await cells?.add(await text(index,cell));
             }
             if(presentation && cellCount) {
               const height=await index.attribute(row,'h'),emu=height?await numeric(index,height):undefined;

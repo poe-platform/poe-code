@@ -360,14 +360,15 @@ export class FileSystemBridge<Binary extends Uint8Array> {
 
   async rmdir(path: unknown, value?: unknown): Promise<void> {
     const options = optionsRecord(value, ["recursive", "maxRetries", "retryDelay"]);
-    const stat = await this.lstat(path);
-    if (!stat.isDirectory()) throw fsError("ENOTDIR", "rmdir", this.#path(path));
     if (!booleanValue(options.recursive)) {
-      if ((await this.readdir(path)).length > 0) throw fsError("ENOTEMPTY", "rmdir", this.#path(path));
       if (options.maxRetries !== undefined && options.maxRetries !== 0) unsupported("rmdir retries");
       if (options.retryDelay !== undefined) unsupported("rmdir retryDelay");
       await this.#call([path], (signal, resolved, fs) => rmdirFusePath(fs, resolved[0]!, signal), undefined, [0]);
-    } else await this.rm(path, options);
+    } else {
+      const stat = await this.lstat(path);
+      if (!stat.isDirectory()) throw fsError("ENOTDIR", "rmdir", this.#path(path));
+      await this.rm(path, options);
+    }
   }
 
   async rename(source: unknown, destination: unknown): Promise<void> {

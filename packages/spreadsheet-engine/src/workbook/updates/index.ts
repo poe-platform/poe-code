@@ -1,10 +1,16 @@
 import { SsconvertError, type CapabilityContext } from "../../contracts.js";
-import { DEFAULT_SHEET_SIZE, snapshotWorkbook, type Cell, type CellRange, type Workbook } from "@poe-code/spreadsheet-ast";
+import { DEFAULT_SHEET_SIZE, type Cell, type CellRange, type Workbook } from "@poe-code/spreadsheet-ast";
 import { parseFormula, relocateFormula } from "./formula.js";
 import { inferText } from "./inference.js";
 import { dirtyWorkbook } from "./recalculation.js";
 
 export function setCellText(book: Workbook, range: CellRange, text: string, context: CapabilityContext): Workbook {
+  const updated = enterCellText(book, range, text, context);
+  return dirtyWorkbook(updated, [range], context);
+}
+
+/** Conversion batches own admission and dependency invalidation after text entry. */
+export function enterCellText(book: Workbook, range: CellRange, text: string, context: CapabilityContext): Workbook {
   context.signal.throwIfAborted();
   const sheet = book.sheets.find(sheet => sheet.id === range.sheet)!;
   const size = sheet.size ?? DEFAULT_SHEET_SIZE;
@@ -67,6 +73,5 @@ export function setCellText(book: Workbook, range: CellRange, text: string, cont
       }
     }
   }
-  const updated = snapshotWorkbook({ ...book, ...(names.length ? { names } : {}), sheets: book.sheets.map(s => s.id === sheet.id ? { ...s, cells } : s) }, context.limits);
-  return dirtyWorkbook(updated, [range], context);
+  return { ...book, ...(names.length ? { names } : {}), sheets: book.sheets.map(s => s.id === sheet.id ? { ...s, cells } : s) };
 }

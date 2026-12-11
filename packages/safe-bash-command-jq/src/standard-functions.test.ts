@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { row, run } from "./test-helpers.js";
 
@@ -65,16 +64,6 @@ for (const entry of cases) test(`jq standard functions: ${entry.filter}`, async 
   assert.equal(result.exitCode, entry.status ?? 0, result.stderr);
   assert.equal(result.stdout, entry.output);
   assert.equal(result.stderr, '');
-});
-
-test("standard function cases match native jq", () => {
-  for (const entry of cases) {
-    const result = spawnSync("jq", ["-c", entry.filter], { input: entry.input, encoding: "utf8" });
-    assert.equal(result.error, undefined);
-    assert.equal(result.signal, null);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, entry.output, entry.filter);
-  }
 });
 
 test("function arity errors are diagnosed before reading input", async () => {

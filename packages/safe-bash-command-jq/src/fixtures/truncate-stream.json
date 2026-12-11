@@ -1,0 +1,122 @@
+{
+  "version": "jq-1.7",
+  "cases": [
+    {
+      "args": [
+        "-cn",
+        "--stream",
+        "0|truncate_stream(inputs)"
+      ],
+      "input": "{\"a\":1}\n",
+      "stdout": "[[\"a\"],1]\n[[\"a\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "--stream",
+        "0|truncate_stream(inputs)"
+      ],
+      "input": "{\"a\":[1,{\"b\":[true,null,{},[]]}],\"c\":2}\n[[],{\"x\":3},4]\nnull\n{}\n[]",
+      "stdout": "[[\"a\",0],1]\n[[\"a\",1,\"b\",0],true]\n[[\"a\",1,\"b\",1],null]\n[[\"a\",1,\"b\",2],{}]\n[[\"a\",1,\"b\",3],[]]\n[[\"a\",1,\"b\",3]]\n[[\"a\",1,\"b\"]]\n[[\"a\",1]]\n[[\"c\"],2]\n[[\"c\"]]\n[[0],[]]\n[[1,\"x\"],3]\n[[1,\"x\"]]\n[[2],4]\n[[2]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "--stream",
+        "1|truncate_stream(inputs)"
+      ],
+      "input": "{\"a\":[1,{\"b\":[true,null,{},[]]}],\"c\":2}\n[[],{\"x\":3},4]\nnull\n{}\n[]",
+      "stdout": "[[0],1]\n[[1,\"b\",0],true]\n[[1,\"b\",1],null]\n[[1,\"b\",2],{}]\n[[1,\"b\",3],[]]\n[[1,\"b\",3]]\n[[1,\"b\"]]\n[[1]]\n[[\"x\"],3]\n[[\"x\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "--stream",
+        "2|truncate_stream(inputs)"
+      ],
+      "input": "{\"a\":[1,{\"b\":[true,null,{},[]]}],\"c\":2}\n[[],{\"x\":3},4]\nnull\n{}\n[]",
+      "stdout": "[[\"b\",0],true]\n[[\"b\",1],null]\n[[\"b\",2],{}]\n[[\"b\",3],[]]\n[[\"b\",3]]\n[[\"b\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "--stream",
+        "3|truncate_stream(inputs)"
+      ],
+      "input": "{\"a\":[1,{\"b\":[true,null,{},[]]}],\"c\":2}\n[[],{\"x\":3},4]\nnull\n{}\n[]",
+      "stdout": "[[0],true]\n[[1],null]\n[[2],{}]\n[[3],[]]\n[[3]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "--stream",
+        "10|truncate_stream(inputs)"
+      ],
+      "input": "{\"a\":[1,{\"b\":[true,null,{},[]]}],\"c\":2}\n[[],{\"x\":3},4]\nnull\n{}\n[]",
+      "stdout": "",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "1|truncate_stream(([[\"a\"],1],[[\"a\",\"b\"],2],[[\"a\",\"b\"]],[[\"a\"]]))"
+      ],
+      "input": "",
+      "stdout": "[[\"b\"],2]\n[[\"b\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "2|truncate_stream(([[0,1,2],.]))"
+      ],
+      "input": "",
+      "stdout": "[[2],null]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "0|truncate_stream(empty)"
+      ],
+      "input": "",
+      "stdout": "",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "first(0|truncate_stream(([[\"a\"],1],error(\"unreachable\"))))"
+      ],
+      "input": "",
+      "stdout": "[[\"a\"],1]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "--stream",
+        "fromstream(1|truncate_stream(inputs))"
+      ],
+      "input": "{\"a\":[1,{\"b\":[true,null,{},[]]}],\"c\":2}\n[[],{\"x\":3},4]\nnull\n{}\n[]",
+      "stdout": "[1,{\"b\":[true,null,{},[]]}]\n{\"x\":3}\n",
+      "stderr": "",
+      "status": 0
+    }
+  ]
+}

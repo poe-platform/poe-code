@@ -1,0 +1,75 @@
+{
+  "version": "jq-1.7",
+  "cases": [
+    {
+      "args": [
+        "-cn",
+        "[1,2]|tostream"
+      ],
+      "input": "",
+      "stdout": "[[0],1]\n[[1],2]\n[[1]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "{\"a\":[1,{\"b\":[true,null,{},[]]}],\"c\":2}|tostream"
+      ],
+      "input": "",
+      "stdout": "[[\"a\",0],1]\n[[\"a\",1,\"b\",0],true]\n[[\"a\",1,\"b\",1],null]\n[[\"a\",1,\"b\",2],{}]\n[[\"a\",1,\"b\",3],[]]\n[[\"a\",1,\"b\",3]]\n[[\"a\",1,\"b\"]]\n[[\"a\",1]]\n[[\"c\"],2]\n[[\"c\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "[{\"a\":[1,2]},[],{}]|tostream"
+      ],
+      "input": "",
+      "stdout": "[[0,\"a\",0],1]\n[[0,\"a\",1],2]\n[[0,\"a\",1]]\n[[0,\"a\"]]\n[[1],[]]\n[[2],{}]\n[[2]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "(null,false,true,42,\"text\",{},[])|tostream"
+      ],
+      "input": "",
+      "stdout": "[[],null]\n[[],false]\n[[],true]\n[[],42]\n[[],\"text\"]\n[[],{}]\n[[],[]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "{\"2\":1,\"1\":2,\"__proto__\":3,\"\":4}|tostream"
+      ],
+      "input": "",
+      "stdout": "[[\"2\"],1]\n[[\"1\"],2]\n[[\"__proto__\"],3]\n[[\"\"],4]\n[[\"\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "fromstream(({\"a\":[1,{},[]]},null,[])|tostream)"
+      ],
+      "input": "",
+      "stdout": "{\"a\":[1,{},[]]}\nnull\n[]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "first([range(100)]|tostream)"
+      ],
+      "input": "",
+      "stdout": "[[0],0]\n",
+      "stderr": "",
+      "status": 0
+    }
+  ]
+}

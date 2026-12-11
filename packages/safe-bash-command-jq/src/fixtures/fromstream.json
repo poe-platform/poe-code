@@ -1,0 +1,77 @@
+{
+  "version": "jq-1.7",
+  "cases": [
+    {
+      "args": [
+        "-cn",
+        "--stream",
+        "fromstream(inputs)"
+      ],
+      "input": "{\"a\":1}\n",
+      "stdout": "{\"a\":1}\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "--stream",
+        "fromstream(inputs)"
+      ],
+      "input": "{\"a\":[1,{\"b\":[true,null,{},[]]}],\"c\":2}\n[[],{\"x\":3},4]\nnull\nfalse\n42\n\"text\"\n{}\n[]",
+      "stdout": "{\"a\":[1,{\"b\":[true,null,{},[]]}],\"c\":2}\n[[],{\"x\":3},4]\nnull\nfalse\n42\n\"text\"\n{}\n[]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "fromstream(.[])"
+      ],
+      "input": "[[[\"a\",0],1],[[\"a\",1,\"b\"],2],[[\"a\",1,\"b\"]],[[\"a\",1]],[[\"a\"]]]",
+      "stdout": "{\"a\":[1,{\"b\":2}]}\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "fromstream(([[\"a\"],1],[[\"a\"]],[[],2],[[0],3],[[0]]))"
+      ],
+      "input": "",
+      "stdout": "{\"a\":1}\n2\n[3]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "fromstream(([[\"a\"],1]))"
+      ],
+      "input": "",
+      "stdout": "",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "fromstream(empty)"
+      ],
+      "input": "",
+      "stdout": "",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-cn",
+        "first(fromstream(([[],1],error(\"unreachable\"))))"
+      ],
+      "input": "",
+      "stdout": "1\n",
+      "stderr": "",
+      "status": 0
+    }
+  ]
+}

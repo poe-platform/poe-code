@@ -1,0 +1,948 @@
+{
+  "version": "jq-1.7",
+  "cases": [
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "\u001e1",
+      "stdout": "",
+      "stderr": "jq: ignoring parse error: Potentially truncated top-level numeric value at EOF at line 1, column 2\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--slurp",
+        "."
+      ],
+      "input": "\u001e1",
+      "stdout": "\u001e[]\n",
+      "stderr": "jq: ignoring parse error: Potentially truncated top-level numeric value at EOF at line 1, column 2\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e1",
+      "stdout": "\u001e[[],1]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e1",
+      "stdout": "\u001e[[],1]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "\u001e1\u001e2\n",
+      "stdout": "\u001e2\n",
+      "stderr": "jq: ignoring parse error: Potentially truncated top-level numeric value at line 1, column 3\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--slurp",
+        "."
+      ],
+      "input": "\u001e1\u001e2\n",
+      "stdout": "\u001e[2]\n",
+      "stderr": "jq: ignoring parse error: Potentially truncated top-level numeric value at line 1, column 3\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e1\u001e2\n",
+      "stdout": "\u001e[[],1]\n\u001e[[],2]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e1\u001e2\n",
+      "stdout": "\u001e[[],1]\n\u001e[[],2]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "\u001e1\n\u001e2\n",
+      "stdout": "\u001e1\n\u001e2\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--slurp",
+        "."
+      ],
+      "input": "\u001e1\n\u001e2\n",
+      "stdout": "\u001e[1,2]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e1\n\u001e2\n",
+      "stdout": "\u001e[[],1]\n\u001e[[],2]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e1\n\u001e2\n",
+      "stdout": "\u001e[[],1]\n\u001e[[],2]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e3",
+      "stdout": "\u001e{}\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--slurp",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e3",
+      "stdout": "\u001e[{}]\n",
+      "stderr": "jq: ignoring parse error: Potentially truncated top-level numeric value at EOF at line 2, column 2\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e3",
+      "stdout": "\u001e[[],{}]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e3",
+      "stdout": "\u001e[[],{}]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e3\n",
+      "stdout": "\u001e{}\n\u001e3\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--slurp",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e3\n",
+      "stdout": "\u001e[{},3]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e3\n",
+      "stdout": "\u001e[[],{}]\n\u001e[[],3]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e3\n",
+      "stdout": "\u001e[[],{}]\n\u001e[[],3]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "\u001e{}\u001e3",
+      "stdout": "\u001e{}\n",
+      "stderr": "jq: ignoring parse error: Potentially truncated top-level numeric value at EOF at line 1, column 5\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--slurp",
+        "."
+      ],
+      "input": "\u001e{}\u001e3",
+      "stdout": "\u001e[{}]\n",
+      "stderr": "jq: ignoring parse error: Potentially truncated top-level numeric value at EOF at line 1, column 5\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{}\u001e3",
+      "stdout": "\u001e[[],{}]\n\u001e[[],3]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{}\u001e3",
+      "stdout": "\u001e[[],{}]\n\u001e[[],3]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "\u001e{}\n \u001e3",
+      "stdout": "\u001e{}\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--slurp",
+        "."
+      ],
+      "input": "\u001e{}\n \u001e3",
+      "stdout": "\u001e[{}]\n",
+      "stderr": "jq: ignoring parse error: Potentially truncated top-level numeric value at EOF at line 2, column 3\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{}\n \u001e3",
+      "stdout": "\u001e[[],{}]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{}\n \u001e3",
+      "stdout": "\u001e[[],{}]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e3\u001e4",
+      "stdout": "\u001e{}\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--slurp",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e3\u001e4",
+      "stdout": "\u001e[{}]\n",
+      "stderr": "jq: ignoring parse error: Potentially truncated top-level numeric value at line 2, column 3\njq: ignoring parse error: Potentially truncated top-level numeric value at EOF at line 2, column 4\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e3\u001e4",
+      "stdout": "\u001e[[],{}]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e3\u001e4",
+      "stdout": "\u001e[[],{}]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e{}",
+      "stdout": "\u001e{}\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--slurp",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e{}",
+      "stdout": "\u001e[{},{}]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e{}",
+      "stdout": "\u001e[[],{}]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{}\n\u001e{}",
+      "stdout": "\u001e[[],{}]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "\u001e{}\n3",
+      "stdout": "\u001e{}\n",
+      "stderr": "jq: ignoring parse error: Potentially truncated top-level numeric value at EOF at line 2, column 1\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--slurp",
+        "."
+      ],
+      "input": "\u001e{}\n3",
+      "stdout": "\u001e[{}]\n",
+      "stderr": "jq: ignoring parse error: Potentially truncated top-level numeric value at EOF at line 2, column 1\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{}\n3",
+      "stdout": "\u001e[[],{}]\n\u001e[[],3]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{}\n3",
+      "stdout": "\u001e[[],{}]\n\u001e[[],3]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "\u001e{\n  \"name\": \"fixture\"\n}\n\u001e3",
+      "stdout": "\u001e{\"name\":\"fixture\"}\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--slurp",
+        "."
+      ],
+      "input": "\u001e{\n  \"name\": \"fixture\"\n}\n\u001e3",
+      "stdout": "\u001e[{\"name\":\"fixture\"}]\n",
+      "stderr": "jq: ignoring parse error: Potentially truncated top-level numeric value at EOF at line 4, column 2\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{\n  \"name\": \"fixture\"\n}\n\u001e3",
+      "stdout": "\u001e[[\"name\"],\"fixture\"]\n\u001e[[\"name\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "--stream",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{\n  \"name\": \"fixture\"\n}\n\u001e3",
+      "stdout": "\u001e[[\"name\"],\"fixture\"]\n\u001e[[\"name\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "{}",
+      "stdout": "",
+      "stderr": "jq: ignoring parse error: Unfinished abandoned text at EOF at line 1, column 2\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "{}\n",
+      "stdout": "",
+      "stderr": "jq: ignoring parse error: Unfinished abandoned text at EOF at line 2, column 0\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "",
+      "stdout": "",
+      "stderr": "jq: ignoring parse error: Unfinished abandoned text at EOF at line 1, column 0\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": " \t\n",
+      "stdout": "",
+      "stderr": "jq: ignoring parse error: Unfinished abandoned text at EOF at line 2, column 0\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "\u001e{}\n",
+      "stdout": "\u001e{}\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "ignored\u001e{}\n",
+      "stdout": "\u001e{}\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "-c",
+        "--seq",
+        "."
+      ],
+      "input": "\u001e{bad}\n",
+      "stdout": "",
+      "stderr": "jq: ignoring parse error: Invalid numeric literal at line 1, column 6 (need RS to resync)\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "-n",
+        "[inputs|.name]"
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-zip\"}\n\u001e{\"bad\":]\n\u001e{\"ok\":true}\n",
+      "stdout": "",
+      "stderr": "jq: error (at <stdin>:2): Unmatched ']' at line 2, column 9 (need RS to resync)\n",
+      "status": 5
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "-n",
+        "try [inputs|.name] catch ."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-zip\"}\n\u001e{\"bad\":]\n\u001e{\"ok\":true}\n",
+      "stdout": "\u001e\"Unmatched ']' at line 2, column 9 (need RS to resync)\"\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "-n",
+        "input, try input catch ."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-zip\"}\n\u001e{\"bad\":]\n\u001e{\"ok\":true}\n",
+      "stdout": "\u001e{\"name\":\"safe-bash-command-zip\"}\n\u001e\"Unmatched ']' at line 2, column 9 (need RS to resync)\"\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        ".name"
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-zip\"}\n\u001e{\"bad\":]\n\u001e{\"ok\":true}\n",
+      "stdout": "\u001e\"safe-bash-command-zip\"\n\u001enull\n",
+      "stderr": "jq: ignoring parse error: Unmatched ']' at line 2, column 9 (need RS to resync)\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "if false then inputs else .name end"
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-zip\"}\n\u001e{\"bad\":]\n\u001e{\"ok\":true}\n",
+      "stdout": "\u001e\"safe-bash-command-zip\"\n\u001enull\n",
+      "stderr": "jq: ignoring parse error: Unmatched ']' at line 2, column 9 (need RS to resync)\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "type"
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[\u001e{\"ok\":true}\n",
+      "stdout": "\u001e\"object\"\n\u001e\"object\"\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 3\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 3\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[\"Truncated value at line 2, column 3\",[0]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "type"
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[1,\u001e{\"ok\":true}\n",
+      "stdout": "\u001e\"object\"\n\u001e\"object\"\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 5\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[1,\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[[0],1]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 5\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[1,\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[[0],1]\n\u001e[\"Truncated value at line 2, column 5\",[1]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "type"
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[1\u001e{\"ok\":true}\n",
+      "stdout": "\u001e\"object\"\n\u001e\"object\"\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 4\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[1\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 4\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[1\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[\"Truncated value at line 2, column 4\",[0]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "type"
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[1 \u001e{\"ok\":true}\n",
+      "stdout": "\u001e\"object\"\n\u001e\"object\"\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[1 \u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 5\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[1 \u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[\"Truncated value at line 2, column 5\",[0]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "type"
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[[\u001e{\"ok\":true}\n",
+      "stdout": "\u001e\"object\"\n\u001e\"object\"\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 4\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[[\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 4\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e[[\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[\"Truncated value at line 2, column 4\",[0,0]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "type"
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e{\u001e{\"ok\":true}\n",
+      "stdout": "\u001e\"object\"\n\u001e\"object\"\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 3\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e{\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 3\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e{\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[\"Truncated value at line 2, column 3\",[null]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "type"
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e{\"a\":\u001e{\"ok\":true}\n",
+      "stdout": "\u001e\"object\"\n\u001e\"object\"\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 7\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e{\"a\":\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 7\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e{\"a\":\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[\"Truncated value at line 2, column 7\",[\"a\"]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "type"
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e{\"a\":1,\u001e{\"ok\":true}\n",
+      "stdout": "\u001e\"object\"\n\u001e\"object\"\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 9\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e{\"a\":1,\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[[\"a\"],1]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "jq: ignoring parse error: Truncated value at line 2, column 9\n",
+      "status": 0
+    },
+    {
+      "args": [
+        "--seq",
+        "-c",
+        "--stream-errors",
+        "."
+      ],
+      "input": "\u001e{\"name\":\"safe-bash-command-jq\"}\n\u001e{\"a\":1,\u001e{\"ok\":true}\n",
+      "stdout": "\u001e[[\"name\"],\"safe-bash-command-jq\"]\n\u001e[[\"name\"]]\n\u001e[[\"a\"],1]\n\u001e[\"Truncated value at line 2, column 9\",[null]]\n\u001e[[\"ok\"],true]\n\u001e[[\"ok\"]]\n",
+      "stderr": "",
+      "status": 0
+    }
+  ]
+}

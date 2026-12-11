@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem, createMountFuseFileSystem, mkdirFusePath, openFuseFile, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
-import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { createQuotaFuseFileSystem, type FuseQuotaOptions } from "@poe-code/safe-fs/fs/quota";
 import type { FuseFileHandle } from "@poe-code/safe-fs/contracts";
 import { PdfDocument, extractDocumentImages } from "@poe-code/pdf-ast";
@@ -76,7 +75,7 @@ for (const factory of [createSofficeCommand, createLibreofficeCommand]) {
 for (const mode of ["stage-write", "stage-flush", "source-read", "source-eof", "sink", "cancel-stage", "cancel-publish", "timeout", "stdout", "bytes", "handles"] as const) {
   for (const existing of [false, true]) it(`preserves source and destination on ${mode} (existing=${existing})`, async () => {
     const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-    const original = new Uint8Array(defaultStorageCacheBytes + 16384).fill(65);
+    const original = new Uint8Array(4 * 1024 * 1024 + 16384).fill(65);
     await writeFuseFile(backing, "/input.txt", original);
     await mkdirFusePath(backing, "/out");
     if (existing) await writeFuseFile(backing, "/out/input.txt", saved);
@@ -191,7 +190,7 @@ it("keeps small output working without anonymous storage", async () => {
 
 for (const fail of [false, true]) for (const existing of [false, true]) it(`streams spilled output across mounts with short I/O (failure=${fail}, existing=${existing})`, async () => {
   const backing = createMemoryFuseFileSystem(), destination = createMemoryFuseFileSystem(), failure = new Error("mounted sink failure");
-  const original = new Uint8Array(defaultStorageCacheBytes + 16384).fill(65);
+  const original = new Uint8Array(4 * 1024 * 1024 + 16384).fill(65);
   const output = { ...destination,
     async publish(...args: Parameters<NonNullable<typeof destination.publish>>) {
       const source = (async function* () {

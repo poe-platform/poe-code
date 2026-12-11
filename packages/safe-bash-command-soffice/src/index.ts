@@ -1822,7 +1822,7 @@ function* runSofficeSteps(
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem);
         } else if (targetExt === "docx") {
-          outBytes = buildDocxFromBlocks(blocks);
+          outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks);
         } else {
           outBytes = renderBlocksToText(blocks, isWordPackage(lowerIn) && targetExt === "txt" ? "\n" : "\n\n");
           if (isWordPackage(lowerIn) && targetExt === "txt") {

@@ -129,7 +129,10 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
           messages.length = 0; break;
         }
-        if (format === "docx" || document) {
+        // Parsing above validates the archive before reusing its retained bytes.
+        // Rebuilding a same-format save would discard parts outside the body.
+        if (format === "docx" && input.toLowerCase().endsWith(".docx")) output = source;
+        else if (format === "docx" || document) {
           let archive;
           try { archive = document ? await retainTextPdf(storage, document, document.snapshot(), stem, context, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1)) : await retainOfficeXml(storage, (async function* () {
             for (let offset = 0; offset < text.size; offset += 16384) {

@@ -35,7 +35,8 @@ paragraphs and spans retain inherited bold and italic formatting, including expl
 normal overrides, nested spans, and table-cell text. Authored font sizes survive
 DOCX export, including mixed-size spans, inherited defaults, and half-point sizes. Font families
 retain their original names through paragraph defaults, named style inheritance,
-font-face declarations, and nested inline overrides.
+font-face declarations, and nested inline overrides. Body total-page fields remain editable
+`NUMPAGES` fields, retaining their cached text and recalculating when opened in Word or LibreOffice.
 Default-page footer text stays in a separate DOCX footer and repeats across body pages.
 Decimal lists remain editable lists in DOCX, preserving independent list starts,
 style-defined starting numbers, and explicit item restarts without adding numbers to the text.

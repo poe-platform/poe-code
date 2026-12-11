@@ -161,7 +161,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   }
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["draw:frame", "text:a", "text:page-number", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["draw:frame", "text:a", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const docxRuns = async (end: string) => {
     let hyperlink = false, pageField = false;
@@ -171,7 +171,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (next.done) return;
       const token = next.value;
       if (token.kind === "end-name" && await name(token) === end) return;
-      if (token.kind === "start-name" && await name(token) === "text:page-number") {
+      if (token.kind === "start-name" && ["text:page-number", "text:page-count"].includes(await name(token))) {
+        const total = await name(token) === "text:page-count";
         let attribute = "", selection = "current", adjustment = "0", format = "1", empty = false;
         for (;;) {
           signal.throwIfAborted();
@@ -189,13 +190,13 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             if (attribute === "style:num-format") format = value;
           }
         }
-        pageField = selection === "current" && Number(adjustment) === 0;
+        pageField = total || selection === "current" && Number(adjustment) === 0;
         if (pageField) {
           const numbering = format === "i" ? "roman" : format === "I" ? "ROMAN" : format === "a" ? "alphabetic" : format === "A" ? "ALPHABETIC" : "";
-          await markup(`<w:fldSimple w:instr=" PAGE${numbering ? ` \\* ${numbering}` : ""} " w:dirty="true">`);
+          await markup(`<w:fldSimple w:instr=" ${total ? "NUMPAGES" : "PAGE"}${numbering ? ` \\* ${numbering}` : ""} " w:dirty="true">`);
           if (empty) { await markup("<w:r><w:t></w:t></w:r></w:fldSimple>"); pageField = false; }
         }
-      } else if (token.kind === "end-name" && await name(token) === "text:page-number") {
+      } else if (token.kind === "end-name" && ["text:page-number", "text:page-count"].includes(await name(token))) {
         if (pageField) await markup("</w:fldSimple>");
         pageField = false;
       } else if (token.kind === "start-name" && await name(token) === "text:a") {

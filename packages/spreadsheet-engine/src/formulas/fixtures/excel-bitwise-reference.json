@@ -1,0 +1,822 @@
+[
+  {
+    "cell": "C2",
+    "formula": "=_xlfn.BITAND(0,0)",
+    "expected": 0
+  },
+  {
+    "cell": "D2",
+    "formula": "=_xlfn.BITOR(0,0)",
+    "expected": 0
+  },
+  {
+    "cell": "E2",
+    "formula": "=_xlfn.BITXOR(0,0)",
+    "expected": 0
+  },
+  {
+    "cell": "J2",
+    "formula": "=_xlfn.BITLSHIFT(0,1)",
+    "expected": 0
+  },
+  {
+    "cell": "K2",
+    "formula": "=_xlfn.BITRSHIFT(0,1)",
+    "expected": 0
+  },
+  {
+    "cell": "C3",
+    "formula": "=_xlfn.BITAND(1,2)",
+    "expected": 0
+  },
+  {
+    "cell": "D3",
+    "formula": "=_xlfn.BITOR(1,2)",
+    "expected": 3
+  },
+  {
+    "cell": "E3",
+    "formula": "=_xlfn.BITXOR(1,2)",
+    "expected": 3
+  },
+  {
+    "cell": "J3",
+    "formula": "=_xlfn.BITLSHIFT(1,2)",
+    "expected": 4
+  },
+  {
+    "cell": "K3",
+    "formula": "=_xlfn.BITRSHIFT(1,2)",
+    "expected": 0
+  },
+  {
+    "cell": "C4",
+    "formula": "=_xlfn.BITAND(100,101)",
+    "expected": 100
+  },
+  {
+    "cell": "D4",
+    "formula": "=_xlfn.BITOR(100,101)",
+    "expected": 101
+  },
+  {
+    "cell": "E4",
+    "formula": "=_xlfn.BITXOR(100,101)",
+    "expected": 1
+  },
+  {
+    "cell": "J4",
+    "formula": "=_xlfn.BITLSHIFT(100,4)",
+    "expected": 1600
+  },
+  {
+    "cell": "K4",
+    "formula": "=_xlfn.BITRSHIFT(100,4)",
+    "expected": 6
+  },
+  {
+    "cell": "C5",
+    "formula": "=_xlfn.BITAND(123123123,65662)",
+    "expected": 50
+  },
+  {
+    "cell": "D5",
+    "formula": "=_xlfn.BITOR(123123123,65662)",
+    "expected": 123188735
+  },
+  {
+    "cell": "E5",
+    "formula": "=_xlfn.BITXOR(123123123,65662)",
+    "expected": 123188685
+  },
+  {
+    "cell": "J5",
+    "formula": "=_xlfn.BITLSHIFT(123123123,6)",
+    "expected": 7879879872
+  },
+  {
+    "cell": "K5",
+    "formula": "=_xlfn.BITRSHIFT(123123123,6)",
+    "expected": 1923798
+  },
+  {
+    "cell": "C6",
+    "formula": "=_xlfn.BITAND(-34,2)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "D6",
+    "formula": "=_xlfn.BITOR(-34,2)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "E6",
+    "formula": "=_xlfn.BITXOR(-34,2)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "J6",
+    "formula": "=_xlfn.BITLSHIFT(-34,2)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "K6",
+    "formula": "=_xlfn.BITRSHIFT(-34,2)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "C7",
+    "formula": "=_xlfn.BITAND(12,-34)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "D7",
+    "formula": "=_xlfn.BITOR(12,-34)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "E7",
+    "formula": "=_xlfn.BITXOR(12,-34)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "J7",
+    "formula": "=_xlfn.BITLSHIFT(12,100)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "K7",
+    "formula": "=_xlfn.BITRSHIFT(12,100)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "C8",
+    "formula": "=_xlfn.BITAND(12.5,3)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "D8",
+    "formula": "=_xlfn.BITOR(12.5,3)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "E8",
+    "formula": "=_xlfn.BITXOR(12.5,3)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "J8",
+    "formula": "=_xlfn.BITLSHIFT(12.5,0)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "K8",
+    "formula": "=_xlfn.BITRSHIFT(12.5,0)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "C9",
+    "formula": "=_xlfn.BITAND(3,12.5)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "D9",
+    "formula": "=_xlfn.BITOR(3,12.5)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "E9",
+    "formula": "=_xlfn.BITXOR(3,12.5)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "J9",
+    "formula": "=_xlfn.BITLSHIFT(3,0)",
+    "expected": 3
+  },
+  {
+    "cell": "K9",
+    "formula": "=_xlfn.BITRSHIFT(3,0)",
+    "expected": 3
+  },
+  {
+    "cell": "A10",
+    "formula": "=2^48-1",
+    "expected": 281474976710655
+  },
+  {
+    "cell": "C10",
+    "formula": "=_xlfn.BITAND(281474976710655,1)",
+    "expected": 1
+  },
+  {
+    "cell": "D10",
+    "formula": "=_xlfn.BITOR(281474976710655,1)",
+    "expected": 281474976710655
+  },
+  {
+    "cell": "E10",
+    "formula": "=_xlfn.BITXOR(281474976710655,1)",
+    "expected": 281474976710654
+  },
+  {
+    "cell": "H10",
+    "formula": "=2^48-1",
+    "expected": 281474976710655
+  },
+  {
+    "cell": "J10",
+    "formula": "=_xlfn.BITLSHIFT(281474976710655,0)",
+    "expected": 281474976710655
+  },
+  {
+    "cell": "K10",
+    "formula": "=_xlfn.BITRSHIFT(281474976710655,0)",
+    "expected": 281474976710655
+  },
+  {
+    "cell": "A11",
+    "formula": "=2^48",
+    "expected": 281474976710656
+  },
+  {
+    "cell": "C11",
+    "formula": "=_xlfn.BITAND(281474976710656,3)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "D11",
+    "formula": "=_xlfn.BITOR(281474976710656,3)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "E11",
+    "formula": "=_xlfn.BITXOR(281474976710656,3)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "H11",
+    "formula": "=2^48",
+    "expected": 281474976710656
+  },
+  {
+    "cell": "J11",
+    "formula": "=_xlfn.BITLSHIFT(281474976710656,0)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "K11",
+    "formula": "=_xlfn.BITRSHIFT(281474976710656,0)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "C12",
+    "formula": "=_xlfn.BITAND(512345,12312)",
+    "expected": 4120
+  },
+  {
+    "cell": "D12",
+    "formula": "=_xlfn.BITOR(512345,12312)",
+    "expected": 520537
+  },
+  {
+    "cell": "E12",
+    "formula": "=_xlfn.BITXOR(512345,12312)",
+    "expected": 516417
+  },
+  {
+    "cell": "J12",
+    "formula": "=_xlfn.BITLSHIFT(512345,3)",
+    "expected": 4098760
+  },
+  {
+    "cell": "K12",
+    "formula": "=_xlfn.BITRSHIFT(512345,3)",
+    "expected": 64043
+  },
+  {
+    "cell": "C13",
+    "formula": "=_xlfn.BITAND(TRUE,4)",
+    "expected": 0
+  },
+  {
+    "cell": "D13",
+    "formula": "=_xlfn.BITOR(TRUE,4)",
+    "expected": 5
+  },
+  {
+    "cell": "E13",
+    "formula": "=_xlfn.BITXOR(TRUE,4)",
+    "expected": 5
+  },
+  {
+    "cell": "J13",
+    "formula": "=_xlfn.BITLSHIFT(TRUE,0)",
+    "expected": 1
+  },
+  {
+    "cell": "K13",
+    "formula": "=_xlfn.BITRSHIFT(TRUE,0)",
+    "expected": 1
+  },
+  {
+    "cell": "C14",
+    "formula": "=_xlfn.BITAND(1,4)",
+    "expected": 0
+  },
+  {
+    "cell": "D14",
+    "formula": "=_xlfn.BITOR(1,4)",
+    "expected": 5
+  },
+  {
+    "cell": "E14",
+    "formula": "=_xlfn.BITXOR(1,4)",
+    "expected": 5
+  },
+  {
+    "cell": "J14",
+    "formula": "=_xlfn.BITLSHIFT(1,2)",
+    "expected": 4
+  },
+  {
+    "cell": "K14",
+    "formula": "=_xlfn.BITRSHIFT(1,2)",
+    "expected": 0
+  },
+  {
+    "cell": "C15",
+    "formula": "=_xlfn.BITAND(TRUE,TRUE)",
+    "expected": 1
+  },
+  {
+    "cell": "D15",
+    "formula": "=_xlfn.BITOR(TRUE,TRUE)",
+    "expected": 1
+  },
+  {
+    "cell": "E15",
+    "formula": "=_xlfn.BITXOR(TRUE,TRUE)",
+    "expected": 0
+  },
+  {
+    "cell": "J15",
+    "formula": "=_xlfn.BITLSHIFT(TRUE,0)",
+    "expected": 1
+  },
+  {
+    "cell": "K15",
+    "formula": "=_xlfn.BITRSHIFT(TRUE,0)",
+    "expected": 1
+  },
+  {
+    "cell": "C16",
+    "formula": "=_xlfn.BITAND(TRUE,FALSE)",
+    "expected": 0
+  },
+  {
+    "cell": "D16",
+    "formula": "=_xlfn.BITOR(TRUE,FALSE)",
+    "expected": 1
+  },
+  {
+    "cell": "E16",
+    "formula": "=_xlfn.BITXOR(TRUE,FALSE)",
+    "expected": 1
+  },
+  {
+    "cell": "J16",
+    "formula": "=_xlfn.BITLSHIFT(TRUE,0)",
+    "expected": 1
+  },
+  {
+    "cell": "K16",
+    "formula": "=_xlfn.BITRSHIFT(TRUE,0)",
+    "expected": 1
+  },
+  {
+    "cell": "C17",
+    "formula": "=_xlfn.BITAND(\"123\",456)",
+    "expected": 72
+  },
+  {
+    "cell": "D17",
+    "formula": "=_xlfn.BITOR(\"123\",456)",
+    "expected": 507
+  },
+  {
+    "cell": "E17",
+    "formula": "=_xlfn.BITXOR(\"123\",456)",
+    "expected": 435
+  },
+  {
+    "cell": "J17",
+    "formula": "=_xlfn.BITLSHIFT(\"123\",2)",
+    "expected": 492
+  },
+  {
+    "cell": "K17",
+    "formula": "=_xlfn.BITRSHIFT(\"123\",2)",
+    "expected": 30
+  },
+  {
+    "cell": "A18",
+    "formula": "=1/0",
+    "expected": "#DIV/0!"
+  },
+  {
+    "cell": "C18",
+    "formula": "=_xlfn.BITAND(#DIV/0!,1)",
+    "expected": "#DIV/0!"
+  },
+  {
+    "cell": "D18",
+    "formula": "=_xlfn.BITOR(#DIV/0!,1)",
+    "expected": "#DIV/0!"
+  },
+  {
+    "cell": "E18",
+    "formula": "=_xlfn.BITXOR(#DIV/0!,1)",
+    "expected": "#DIV/0!"
+  },
+  {
+    "cell": "H18",
+    "formula": "=1/0",
+    "expected": "#DIV/0!"
+  },
+  {
+    "cell": "J18",
+    "formula": "=_xlfn.BITLSHIFT(#DIV/0!,1)",
+    "expected": "#DIV/0!"
+  },
+  {
+    "cell": "K18",
+    "formula": "=_xlfn.BITRSHIFT(#DIV/0!,1)",
+    "expected": "#DIV/0!"
+  },
+  {
+    "cell": "C19",
+    "formula": "=_xlfn.BITAND(0.1,2)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "D19",
+    "formula": "=_xlfn.BITOR(0.1,2)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "E19",
+    "formula": "=_xlfn.BITXOR(0.1,2)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "J19",
+    "formula": "=_xlfn.BITLSHIFT(0.1,1)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "K19",
+    "formula": "=_xlfn.BITRSHIFT(0.1,1)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "C20",
+    "formula": "=_xlfn.BITAND(3,0.1)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "D20",
+    "formula": "=_xlfn.BITOR(3,0.1)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "E20",
+    "formula": "=_xlfn.BITXOR(3,0.1)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "J20",
+    "formula": "=_xlfn.BITLSHIFT(3,1)",
+    "expected": 6
+  },
+  {
+    "cell": "K20",
+    "formula": "=_xlfn.BITRSHIFT(3,1)",
+    "expected": 1
+  },
+  {
+    "cell": "C21",
+    "formula": "=_xlfn.BITAND(1,5)",
+    "expected": 1
+  },
+  {
+    "cell": "D21",
+    "formula": "=_xlfn.BITOR(1,5)",
+    "expected": 5
+  },
+  {
+    "cell": "E21",
+    "formula": "=_xlfn.BITXOR(1,5)",
+    "expected": 4
+  },
+  {
+    "cell": "J21",
+    "formula": "=_xlfn.BITLSHIFT(12,1)",
+    "expected": 24
+  },
+  {
+    "cell": "K21",
+    "formula": "=_xlfn.BITRSHIFT(12,1)",
+    "expected": 6
+  },
+  {
+    "cell": "C22",
+    "formula": "=_xlfn.BITAND(13,25)",
+    "expected": 9
+  },
+  {
+    "cell": "D22",
+    "formula": "=_xlfn.BITOR(13,25)",
+    "expected": 29
+  },
+  {
+    "cell": "E22",
+    "formula": "=_xlfn.BITXOR(13,25)",
+    "expected": 20
+  },
+  {
+    "cell": "J22",
+    "formula": "=_xlfn.BITLSHIFT(12,2)",
+    "expected": 48
+  },
+  {
+    "cell": "K22",
+    "formula": "=_xlfn.BITRSHIFT(12,2)",
+    "expected": 3
+  },
+  {
+    "cell": "C23",
+    "formula": "=_xlfn.BITAND(13,10)",
+    "expected": 8
+  },
+  {
+    "cell": "D23",
+    "formula": "=_xlfn.BITOR(13,10)",
+    "expected": 15
+  },
+  {
+    "cell": "E23",
+    "formula": "=_xlfn.BITXOR(13,10)",
+    "expected": 7
+  },
+  {
+    "cell": "J23",
+    "formula": "=_xlfn.BITLSHIFT(12,3)",
+    "expected": 96
+  },
+  {
+    "cell": "K23",
+    "formula": "=_xlfn.BITRSHIFT(12,3)",
+    "expected": 1
+  },
+  {
+    "cell": "J24",
+    "formula": "=_xlfn.BITLSHIFT(12,4)",
+    "expected": 192
+  },
+  {
+    "cell": "K24",
+    "formula": "=_xlfn.BITRSHIFT(12,4)",
+    "expected": 0
+  },
+  {
+    "cell": "J25",
+    "formula": "=_xlfn.BITLSHIFT(12,5)",
+    "expected": 384
+  },
+  {
+    "cell": "K25",
+    "formula": "=_xlfn.BITRSHIFT(12,5)",
+    "expected": 0
+  },
+  {
+    "cell": "J26",
+    "formula": "=_xlfn.BITLSHIFT(12,6)",
+    "expected": 768
+  },
+  {
+    "cell": "K26",
+    "formula": "=_xlfn.BITRSHIFT(12,6)",
+    "expected": 0
+  },
+  {
+    "cell": "J27",
+    "formula": "=_xlfn.BITLSHIFT(12,7)",
+    "expected": 1536
+  },
+  {
+    "cell": "K27",
+    "formula": "=_xlfn.BITRSHIFT(12,7)",
+    "expected": 0
+  },
+  {
+    "cell": "J28",
+    "formula": "=_xlfn.BITLSHIFT(12,8)",
+    "expected": 3072
+  },
+  {
+    "cell": "K28",
+    "formula": "=_xlfn.BITRSHIFT(12,8)",
+    "expected": 0
+  },
+  {
+    "cell": "J29",
+    "formula": "=_xlfn.BITLSHIFT(12,9)",
+    "expected": 6144
+  },
+  {
+    "cell": "K29",
+    "formula": "=_xlfn.BITRSHIFT(12,9)",
+    "expected": 0
+  },
+  {
+    "cell": "J30",
+    "formula": "=_xlfn.BITLSHIFT(12,10)",
+    "expected": 12288
+  },
+  {
+    "cell": "K30",
+    "formula": "=_xlfn.BITRSHIFT(12,10)",
+    "expected": 0
+  },
+  {
+    "cell": "J31",
+    "formula": "=_xlfn.BITLSHIFT(12,11)",
+    "expected": 24576
+  },
+  {
+    "cell": "K31",
+    "formula": "=_xlfn.BITRSHIFT(12,11)",
+    "expected": 0
+  },
+  {
+    "cell": "J32",
+    "formula": "=_xlfn.BITLSHIFT(12,12)",
+    "expected": 49152
+  },
+  {
+    "cell": "K32",
+    "formula": "=_xlfn.BITRSHIFT(12,12)",
+    "expected": 0
+  },
+  {
+    "cell": "J33",
+    "formula": "=_xlfn.BITLSHIFT(12,13)",
+    "expected": 98304
+  },
+  {
+    "cell": "K33",
+    "formula": "=_xlfn.BITRSHIFT(12,13)",
+    "expected": 0
+  },
+  {
+    "cell": "J34",
+    "formula": "=_xlfn.BITLSHIFT(12,40)",
+    "expected": 13194139533312
+  },
+  {
+    "cell": "K34",
+    "formula": "=_xlfn.BITRSHIFT(12,40)",
+    "expected": 0
+  },
+  {
+    "cell": "J35",
+    "formula": "=_xlfn.BITLSHIFT(12,44)",
+    "expected": 211106232532992
+  },
+  {
+    "cell": "K35",
+    "formula": "=_xlfn.BITRSHIFT(12,44)",
+    "expected": 0
+  },
+  {
+    "cell": "J36",
+    "formula": "=_xlfn.BITLSHIFT(12,54)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "K36",
+    "formula": "=_xlfn.BITRSHIFT(12,54)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "J37",
+    "formula": "=_xlfn.BITLSHIFT(12,-1)",
+    "expected": 6
+  },
+  {
+    "cell": "K37",
+    "formula": "=_xlfn.BITRSHIFT(12,-1)",
+    "expected": 24
+  },
+  {
+    "cell": "J38",
+    "formula": "=_xlfn.BITLSHIFT(12,-2)",
+    "expected": 3
+  },
+  {
+    "cell": "K38",
+    "formula": "=_xlfn.BITRSHIFT(12,-2)",
+    "expected": 48
+  },
+  {
+    "cell": "J39",
+    "formula": "=_xlfn.BITLSHIFT(12,-53)",
+    "expected": 0
+  },
+  {
+    "cell": "J40",
+    "formula": "=_xlfn.BITLSHIFT(12,-54)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "K40",
+    "formula": "=_xlfn.BITRSHIFT(12,-54)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "J41",
+    "formula": "=_xlfn.BITLSHIFT(12,34.67)",
+    "expected": 206158430208
+  },
+  {
+    "cell": "K41",
+    "formula": "=_xlfn.BITRSHIFT(12,34.67)",
+    "expected": 0
+  },
+  {
+    "cell": "J42",
+    "formula": "=_xlfn.BITLSHIFT(12.6,12)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "K42",
+    "formula": "=_xlfn.BITRSHIFT(12.6,12)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "J43",
+    "formula": "=_xlfn.BITLSHIFT(4,2)",
+    "expected": 16
+  },
+  {
+    "cell": "K43",
+    "formula": "=_xlfn.BITRSHIFT(4,2)",
+    "expected": 1
+  },
+  {
+    "cell": "J44",
+    "formula": "=_xlfn.BITLSHIFT(13,7)",
+    "expected": 1664
+  },
+  {
+    "cell": "K44",
+    "formula": "=_xlfn.BITRSHIFT(13,7)",
+    "expected": 0
+  },
+  {
+    "cell": "J45",
+    "formula": "=_xlfn.BITLSHIFT(145,-3)",
+    "expected": 18
+  },
+  {
+    "cell": "K45",
+    "formula": "=_xlfn.BITRSHIFT(145,-3)",
+    "expected": 1160
+  },
+  {
+    "cell": "J46",
+    "formula": "=_xlfn.BITLSHIFT(12,44)",
+    "expected": 211106232532992
+  },
+  {
+    "cell": "K46",
+    "formula": "=_xlfn.BITRSHIFT(12,44)",
+    "expected": 0
+  },
+  {
+    "cell": "J47",
+    "formula": "=_xlfn.BITLSHIFT(12,45)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "K47",
+    "formula": "=_xlfn.BITRSHIFT(12,45)",
+    "expected": 0
+  },
+  {
+    "cell": "K48",
+    "formula": "=_xlfn.BITRSHIFT(12,50)",
+    "expected": 0
+  }
+]

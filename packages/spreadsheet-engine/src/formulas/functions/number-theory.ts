@@ -4,6 +4,7 @@ import { fakeFloor } from "./floating-point.js";
 import type { FunctionHost, FunctionImplementation, SpecialForm } from "./types.js";
 
 const bitMaximum = 2 ** 52;
+const excelBitMaximum = 2 ** 48 - 1;
 
 function modularPower(base: bigint, exponent: bigint, modulus: bigint, host: FunctionHost): bigint {
   let result = 1n;
@@ -54,6 +55,20 @@ const multiplicative: Readonly<Record<string, (p: bigint, exponent: number) => b
   NT_MU: (_p, exponent) => exponent > 1 ? 0n : -1n
 };
 export const numberTheoryFunctions: Readonly<Record<string, FunctionImplementation>> = {
+  ...Object.fromEntries(["BITAND", "BITOR", "BITXOR"].map(name => ["EXCEL." + name, ((args, host) => {
+    const x = numberArg(args, 0, host), y = numberArg(args, 1, host);
+    if (!Number.isInteger(x) || x < 0 || x > excelBitMaximum ||
+      !Number.isInteger(y) || y < 0 || y > excelBitMaximum) return error("#NUM!");
+    const left = BigInt(x), right = BigInt(y);
+    return numericResult(Number(name === "BITAND" ? left & right : name === "BITOR" ? left | right : left ^ right));
+  }) satisfies FunctionImplementation])),
+  ...Object.fromEntries(["BITLSHIFT", "BITRSHIFT"].map(name => ["EXCEL." + name, ((args, host) => {
+    const x = numberArg(args, 0, host), shift = numberArg(args, 1, host);
+    if (!Number.isInteger(x) || x < 0 || x > excelBitMaximum || Math.abs(shift) > 53) return error("#NUM!");
+    const signed = Math.trunc(name === "BITLSHIFT" ? shift : -shift);
+    const result = Number(BigInt(x) << BigInt(signed));
+    return result > excelBitMaximum ? error("#NUM!") : numericResult(result);
+  }) satisfies FunctionImplementation])),
   ...Object.fromEntries(Object.entries(multiplicative).map(([name, term]) => [name, ((args, host) => {
     const n = Math.floor(numberArg(args, 0, host));
     if (n < 1 || n > bitMaximum) return error("#NUM!");

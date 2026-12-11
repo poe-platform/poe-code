@@ -2,6 +2,11 @@ import { excelStatisticsImports, odfStatisticsImports } from "./statistics-expor
 import type { FormulaGrammar } from "./ast.js";
 import { odfFunctionNames, excelNumericFunctionNames } from "./function-export-names.js";
 
+const excelBitwiseImports = Object.freeze({
+  BITAND: "EXCEL.BITAND", BITOR: "EXCEL.BITOR", BITXOR: "EXCEL.BITXOR",
+  BITLSHIFT: "EXCEL.BITLSHIFT", BITRSHIFT: "EXCEL.BITRSHIFT"
+});
+
 /** Fixed C-locale conventions from Gnumeric 1.12.61, not host locale guesses. */
 export const gnumericGrammar: FormulaGrammar = Object.freeze({
   id: "gnumeric", address: "a1", arguments: ",", arrayColumn: ",", arrayRow: ";",
@@ -11,8 +16,8 @@ export const gnumericGrammar: FormulaGrammar = Object.freeze({
 });
 export const excelGrammar: FormulaGrammar = Object.freeze({ ...gnumericGrammar,
   id: "excel", stringEscape: "double", singleQuotedStrings: false, quotedErrors: false, functionPrefixes: Object.freeze(["_XLFN.", "_XLFNODF.", "_XLFNGNUMERIC."]),
-  functionPrefixAliases: Object.freeze({ "_XLFN.": Object.freeze({ ...excelStatisticsImports, PDURATION: "ODF.PDURATION", "_XLWS.FILTER": "EXCEL.FILTER", "_XLWS.SORT": "EXCEL.SORT", "ERF.PRECISE": "ERF", "ERFC.PRECISE": "ERFC", "GAMMALN.PRECISE": "GAMMALN" }) }),
-  functionAliases: Object.freeze({ MMULT: "EXCEL.MMULT", BESSELI: "EXCEL.BESSELI", BESSELJ: "EXCEL.BESSELJ", BESSELK: "EXCEL.BESSELK", BESSELY: "EXCEL.BESSELY" }),
+  functionPrefixAliases: Object.freeze({ "_XLFN.": Object.freeze({ ...excelStatisticsImports, ...excelBitwiseImports, PDURATION: "ODF.PDURATION", "_XLWS.FILTER": "EXCEL.FILTER", "_XLWS.SORT": "EXCEL.SORT", "ERF.PRECISE": "ERF", "ERFC.PRECISE": "ERFC", "GAMMALN.PRECISE": "GAMMALN" }) }),
+  functionAliases: Object.freeze({ ...excelBitwiseImports, MMULT: "EXCEL.MMULT", BESSELI: "EXCEL.BESSELI", BESSELJ: "EXCEL.BESSELJ", BESSELK: "EXCEL.BESSELK", BESSELY: "EXCEL.BESSELY" }),
   functionExportAliases: excelNumericFunctionNames, excelNumericHandlers: true
 });
 export const odfGrammar: FormulaGrammar = Object.freeze({ ...gnumericGrammar,

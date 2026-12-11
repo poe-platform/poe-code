@@ -47,9 +47,10 @@ for (const x of [undefined, "minMax", "maxMin"]) for (const y of [undefined, "mi
       const twos = display.glyphs.filter(glyph => glyph.unicode === "2");
       assert.equal(twos.length, 2);
       close(twos[0]!.matrix[5] + 18 * 0.3, bottom + (y === "maxMin" ? 0.8 : 0.2) * (top - bottom));
-      close(twos[1]!.matrix[5] + 18 * 1.3, y === "maxMin" ? top : bottom);
+      close(twos[1]!.matrix[5] - 18 * (y === "maxMin" ? 0.6 : -1.3), y === "maxMin" ? top : bottom);
       const axes = display.paths.filter(path => path.strokeColor?.r === 0)
-        .flatMap(path => path.segments.filter(segment => segment.kind === "move" || segment.kind === "line"));
+        .map(path => path.segments.filter(segment => segment.kind === "move" || segment.kind === "line"))
+        .filter(points => points.length === 2 && Math.hypot(points[1]!.x - points[0]!.x, points[1]!.y - points[0]!.y) > 100).flat();
       assert.equal(axes.length, 4);
       close(axes[0]!.x, x === "maxMin" ? right : left);
       close(axes[1]!.x, x === "maxMin" ? right : left);

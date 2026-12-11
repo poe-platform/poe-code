@@ -440,20 +440,36 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       || (logBase === undefined && !Number.isFinite(high - low)) || !Number.isFinite(axis.toView(low)) || !Number.isFinite(axis.toView(high)))
       throw new Error("Invalid PPTX chart scale");
     const crosses = valueAxis && await property(valueAxis, "crosses"), crossesAt = await axisNumber(valueAxis, "crossesAt");
-    const crossing = axis.toView(Math.max(low, Math.min(high, crossesAt ?? (crosses === "min" ? low : crosses === "max" ? high : 0))));
-    return { axis, low, high, step, first, logBase, intervals, crossing };
+    const majorTickMark = valueAxis && await property(valueAxis, "majorTickMark");
+    return { axis, low, high, step, first, logBase, intervals, crosses, crossesAt, majorTickMark };
   };
-  const renderAxis = async ({ axis, high, step, first, logBase, intervals }: Awaited<ReturnType<typeof mapAxis>>, across: boolean, crossing: number) => {
+  const renderAxis = async ({ axis, high, step, first, logBase, intervals, crosses, crossesAt, majorTickMark }: Awaited<ReturnType<typeof mapAxis>>,
+    across: boolean, perpendicular?: Awaited<ReturnType<typeof mapAxis>>) => {
+    let crossing = across ? bottom : left, side = -1;
+    if (perpendicular) {
+      // An axis owns its crossing setting, expressed on the perpendicular scale.
+      const { axis: other, low, high } = perpendicular;
+      crossing = other.toView(Math.max(low, Math.min(high, crossesAt ?? (crosses === "min" ? low : crosses === "max" ? high : 0))));
+      side = (crossesAt === undefined && crosses === "max" ? 1 : -1) * (other.toView(low) > other.toView(high) ? -1 : 1);
+    }
     for (let tick = 0, count = Math.floor(intervals + Number.EPSILON * Math.max(1, Math.abs(intervals)) * 4); tick <= count; tick++) {
       await yieldTurn(signal);
       const increment = first + tick * step, value = Math.min(high, logBase === undefined ? increment : logBase ** increment), y = axis.toView(value);
+      if (perpendicular && ["in", "out", "cross"].includes(majorTickMark ?? "")) {
+        // LibreOffice's major ticks extend 1.5mm from the axis.
+        const length = side * 1.5 * 72 / 25.4;
+        const start = crossing - (majorTickMark === "out" ? 0 : length), end = crossing + (majorTickMark === "in" ? 0 : length);
+        await pdf.append(across
+          ? `0 0 0 RG\n0.5 w\n${n(y)} ${n(start)} m ${n(y)} ${n(end)} l S\n`
+          : `0 0 0 RG\n0.5 w\n${n(start)} ${n(y)} m ${n(end)} ${n(y)} l S\n`);
+      }
       if (across) {
         await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(y)} ${n(bottom)} m ${n(y)} ${n(bottom + height)} l S\n`);
-        await label(axisLabel(value), y, crossing - fontSize * 1.3, fontSize, true);
+        await label(axisLabel(value), y, crossing + fontSize * (side < 0 ? -1.3 : 0.6), fontSize, true);
         continue;
       }
       await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(left)} ${n(y)} m ${n(left + width)} ${n(y)} l S\n`);
-      await label(axisLabel(value), crossing - (left - frame.x - padding), y - fontSize * 0.3);
+      await label(axisLabel(value), crossing + (side < 0 ? -(left - frame.x - padding) : fontSize * 0.4), y - fontSize * 0.3);
     }
     if (scatter) await pdf.append(across
       ? `0 0 0 RG\n0.5 w\n${n(left)} ${n(crossing)} m ${n(left + width)} ${n(crossing)} l S\n`
@@ -478,8 +494,12 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   }
   const yScale = await mapAxis(valueAxis, minimum, maximum, positiveMinimum, horizontal);
   const xScale = scatter ? await mapAxis(xAxis, xMinimum, xMaximum, xPositiveMinimum, true) : undefined;
-  await renderAxis(yScale, horizontal, xScale?.crossing ?? (horizontal ? bottom : left));
-  if (xScale) await renderAxis(xScale, true, yScale.crossing);
+  // Crossing axes can place adjacent labels beyond the frame's old margins.
+  // Keep the plot geometry and data clip unchanged while exposing those labels.
+  if (scatter) await pdf.append("Q\nq\n");
+  await renderAxis(yScale, horizontal, xScale);
+  if (xScale) await renderAxis(xScale, true, yScale);
+  if (scatter) await pdf.append(`Q\nq\n${n(frame.x)} ${n(frame.y)} ${n(frame.width)} ${n(frame.height)} re W n\n`);
   const { axis, low, high } = yScale, xMap = xScale?.axis;
   const gap = Number(await property(data, "gapWidth") ?? 150);
   if (!Number.isFinite(gap) || gap < 0 || gap > 500) throw new Error("Invalid PPTX chart gap width");

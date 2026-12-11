@@ -6,14 +6,17 @@ The `browser` and `workerd` export conditions select portable backends without N
 
 The `storage` subpath exposes `PagedStorage` and `IntegerTable` for temporary
 working data. Supply `{fs, cwd, env, signal}` and an optional page-cache count
-(default 64 pages of 16 KiB). `fs` is an inode filesystem; scratch data uses
+(defaults to `defaultStorageCacheBytes`, currently 4 MiB, in 16 KiB pages). `fs` is an inode filesystem; scratch data uses
 anonymous retained read/write handles in the storage domain of `env.TMPDIR` or
 `cwd`, with cleanup through `close()`. Providers must support `createAnonymous`;
 there is no host fallback. Use an
 external backend for large data because memory filesystems retain spilled bytes.
 To bound aggregate pages across multiple live stores, pass the same
 `new PagedStorageCache(16)` as the third argument to each `PagedStorage` constructor.
-This shares a 256 KiB resident-page budget; `cache.residentBytes` reports current
+Omit the count with `new PagedStorageCache()` to share the default byte budget,
+or use `new PagedStorageCache(undefined, 65536)` for the same budget in 64 KiB
+pages. Capacity rounds down to whole pages and allocates lazily.
+The explicit 16-page example shares a 256 KiB resident-page budget; `cache.residentBytes` reports current
 page retention. Eviction uses each store's filesystem, and each store still owns
 its `close()` cleanup. Use `new PagedStorageCache(16, 65536)` to coalesce scratch
 I/O into 64 KiB pages within a 1 MiB budget, for example with object-backed files.

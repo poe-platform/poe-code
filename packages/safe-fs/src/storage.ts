@@ -10,6 +10,9 @@ export interface PagedStorageContext {
   readonly registerCleanup?: (cleanup: () => Promise<void>) => void;
 }
 
+/** Per-cache resident byte budget; shared caches apply it across their stores. */
+export const defaultStorageCacheBytes = 4 * 1024 * 1024;
+
 const defaultPageBytes = 16 * 1024;
 type Page = { bytes: Uint8Array; dirty: boolean };
 
@@ -18,10 +21,12 @@ type Page = { bytes: Uint8Array; dirty: boolean };
 export class PagedStorageCache {
   private readonly pages = new Map<Page, () => Promise<void>>();
   private active: Promise<unknown> = Promise.resolve();
+  private readonly maxPages: number;
 
-  constructor(private readonly maxPages: number, readonly pageBytes = defaultPageBytes) {
+  constructor(maxPages?: number, readonly pageBytes = defaultPageBytes) {
     if (!Number.isSafeInteger(pageBytes) || pageBytes < defaultPageBytes || pageBytes > 1024 * 1024 || pageBytes % defaultPageBytes !== 0) throw new RangeError("Invalid storage page size");
-    if (!Number.isSafeInteger(maxPages) || maxPages < 1) throw new RangeError("Invalid storage page cache size");
+    this.maxPages = maxPages === undefined ? Math.floor(defaultStorageCacheBytes / this.pageBytes) : maxPages;
+    if (!Number.isSafeInteger(this.maxPages) || this.maxPages < 1) throw new RangeError("Invalid storage page cache size");
   }
 
   get residentBytes(): number { return this.pages.size * this.pageBytes; }
@@ -55,12 +60,13 @@ export class PagedStorageCache {
   forget(page: Page): void { this.pages.delete(page); }
 }
 
-/** A bounded page cache backed only by the caller filesystem. The default is
- * one MiB; callers own close() on every outcome. Memory filesystems still retain
+/** A bounded page cache backed only by the caller filesystem. Callers own
+ * close() on every outcome. Memory filesystems still retain
  * spilled data in RAM, so large workloads require an external backing provider. */
 export class PagedStorage {
   private readonly pages = new Map<number, Page>();
   private readonly pageBytes: number;
+  private readonly maxPages: number;
   private readonly controller = new AbortController();
   private readonly signal: AbortSignal;
   private descriptor: FuseCreatedEntry | undefined;
@@ -69,9 +75,10 @@ export class PagedStorage {
   private active: Promise<unknown> = Promise.resolve();
   private closing: Promise<void> | undefined;
 
-  constructor(private readonly context: PagedStorageContext, private readonly maxPages = 64, private readonly cache?: PagedStorageCache) {
-    if (!Number.isSafeInteger(maxPages) || maxPages < 1) throw new RangeError("Invalid storage page cache size");
+  constructor(private readonly context: PagedStorageContext, maxPages?: number, private readonly cache?: PagedStorageCache) {
     this.pageBytes = cache?.pageBytes ?? defaultPageBytes;
+    this.maxPages = maxPages === undefined ? Math.floor(defaultStorageCacheBytes / this.pageBytes) : maxPages;
+    if (!Number.isSafeInteger(this.maxPages) || this.maxPages < 1) throw new RangeError("Invalid storage page cache size");
     this.signal = AbortSignal.any([context.signal, this.controller.signal]);
     context.registerCleanup?.(() => this.close());
   }

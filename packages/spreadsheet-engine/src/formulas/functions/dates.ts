@@ -108,6 +108,13 @@ function zonedDate(now: number, host: FunctionHost): LocalDate {
   const time = whole + ((part("hour") * 60 + part("minute")) * 60 + part("second")) * 1000 + instant.getUTCMilliseconds();
   return { year, month, day, time };
 }
+function isoWeekDate(serial: number, host: Pick<FunctionHost, "book">): Date | undefined {
+  // Excel's 1900 weekdays include February 29, so serials 0..60 use
+  // the continuous weekday calendar starting on Saturday, December 30.
+  const day = Math.floor(serial + 0.5 / 86400);
+  return host.book.dateSystem !== "1904" && day >= 0 && day <= 60
+    ? new Date((day - 25569) * DAY) : serialDate(serial, host);
+}
 function isoWeek(date: Date): number {
   const thursday = new Date(date); thursday.setUTCDate(date.getUTCDate() + 3 - (date.getUTCDay() + 6) % 7);
   return 1 + Math.floor((thursday.getTime() - gregorian(thursday.getUTCFullYear(), 1, 1).getTime()) / DAY / 7);
@@ -209,7 +216,12 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     // Excel counts serial 60 as a leap day; serial 0 is Saturday (1900) or Friday (1904).
     return numericResult(((day - start + (mac ? 5 : 6)) % 7 + 7) % 7 + (method === 3 ? 0 : 1));
   },
-  ISOWEEKNUM: (a, h) => { const date = serialDate(numberArg(a, 0, h), h); return date ? numericResult(isoWeek(date)) : error("#VALUE!"); },
+  ISOWEEKNUM: (a, h) => {
+    const serial = numberArg(a, 0, h);
+    if (serial < 0) return error("#NUM!");
+    const date = isoWeekDate(serial, h);
+    return date ? numericResult(isoWeek(date)) : error("#VALUE!");
+  },
   ISOYEAR: (a, h) => {
     const date = serialDate(numberArg(a, 0, h), h);
     if (!date) return error("#VALUE!");
@@ -222,9 +234,13 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (serial < 0) return error("#NUM!");
     if (scalarArg(a, 1, h).kind === "boolean") return error("#VALUE!");
     const date = serialDate(serial, h), method = Math.floor(numberArg(a, 1, h, 1));
-    if (!date || Number.isNaN(method)) return error("#VALUE!");
+    if (Number.isNaN(method)) return error("#VALUE!");
+    if (method === 21 || method === 150) {
+      const isoDate = isoWeekDate(serial, h);
+      return isoDate ? numericResult(isoWeek(isoDate)) : error("#VALUE!");
+    }
+    if (!date) return error("#VALUE!");
     if (![1, 2, 11, 12, 13, 14, 15, 16, 17, 21, 150].includes(method)) return error("#NUM!");
-    if (method === 21 || method === 150) return numericResult(isoWeek(date));
     const start = method === 1 || method === 17 ? 0 : method === 2 ? 1 : method - 10;
     const first = gregorian(date.getUTCFullYear(), 1, 1), offset = (first.getUTCDay() - start + 7) % 7;
     return numericResult(1 + Math.floor(((date.getTime() - first.getTime()) / DAY + offset) / 7));

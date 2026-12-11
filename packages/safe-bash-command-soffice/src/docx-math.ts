@@ -393,7 +393,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       for (const property of node.children.filter(child => child.localName === node.localName + "Pr")) {
         for (const setting of property.children) {
           const value = setting.attributes.find(attr => attr.localName === "val")?.value;
-          if (!(fraction && setting.localName === "type" && (value === "bar" || value === "lin") && !setting.children.length)) unsupported(`${node.localName} properties`);
+          if (!(fraction && setting.localName === "type" && (value === "bar" || value === "lin" || value === "noBar") && !setting.children.length)) unsupported(`${node.localName} properties`);
           fractionType = value;
         }
       }
@@ -405,11 +405,16 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         place(visit({localName: "t", text: "/", children: [], attributes: []}, size), box.width + size * 0.075, 0);
         place(visit(children[1]!, size, normal), box.width + size * 0.075, 0);
       } else if (fraction) {
-        const numerator = visit(children[0]!, size * 0.85), denominator = visit(children[1]!, size * 0.85);
-        const width = Math.max(numerator.width, denominator.width) + size * 0.3, axis = size * 0.3;
-        place(numerator, (width - numerator.width) / 2, axis + size * 0.15 + numerator.descent);
-        place(denominator, (width - denominator.width) / 2, axis - size * 0.15 - denominator.ascent);
-        box.width = width; box.bars.push({x: 0, y: axis, width});
+        // LibreOffice's noBar stack keeps full-size operands and a 0.05-em gap.
+        // Reserve complete operand bounds, including nested math, in both layouts.
+        const noBar = fractionType === "noBar", operandSize = noBar ? size : size * 0.85;
+        const numerator = visit(children[0]!, operandSize), denominator = visit(children[1]!, operandSize);
+        const width = Math.max(numerator.width, denominator.width) + (noBar ? 0 : size * 0.3), axis = size * 0.3;
+        const gap = size * (noBar ? 0.025 : 0.15);
+        place(numerator, (width - numerator.width) / 2, axis + gap + numerator.descent);
+        place(denominator, (width - denominator.width) / 2, axis - gap - denominator.ascent);
+        box.width = width;
+        if (!noBar) box.bars.push({x: 0, y: axis, width});
       } else {
         const base = visit(children[0]!, size);
         place(base, 0, 0);

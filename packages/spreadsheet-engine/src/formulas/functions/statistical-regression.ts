@@ -67,7 +67,7 @@ function regression(name:string,args:readonly (Value | undefined)[],host:Functio
   if (predict) {
     const targets = args[2] ? host.matrix(args[2]) : xMatrix;
     const at = (row:readonly CellValue[]) => { if (row.some(c => c.kind !== 'number')) return error('#N/A'); const y = model.coefficients[0]! + sum(row.map((c,j) => (c.kind === 'number' ? c.value : NaN) * model.coefficients[j + 1]!),host.tick); return numericResult(exponential ? Math.exp(y) : y); };
-    if (!vertical && !horizontal) { if (p !== 1) return error('#NUM!'); return admitMatrix(collect(targets,host).map(c => [at([c])]),host); }
+    if (p === 1) return admitMatrix(targets.rows.map(row => row.map(c => at([c]))),host);
     if (vertical) { if (targets.rows[0]?.length !== p) return error('#NUM!'); return admitMatrix(targets.rows.map(row => [at(row)]),host); }
     if (targets.rows.length !== p) return error('#NUM!'); return admitMatrix([Array.from({length:targets.rows[0]!.length},(_,i) => at(targets.rows.map(row => row[i]!)))],host);
   }

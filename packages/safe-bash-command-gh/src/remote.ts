@@ -100,6 +100,18 @@ export async function handleRemoteCommand(
     ...["merged", "name-only", "patch", "required", "watch", "log", "log-failed", "exit-status", "verbose", "all", "exclude-drafts", "exclude-pre-releases", "yaml", "edit-last", "delete-last", "create-if-none", "force", "public", "private", "approve", "request-changes", "comment", "squash", "rebase", "merge", "auto", "delete-branch", "clobber"].map(long => ({ long, type: "boolean" as const })),
     { short: "b", long: command === "run" ? "branch" : "body", type: "string" },
     { short: "F", long: "body-file", type: "string" },
+    ...(["pr", "issue"].includes(command) && ["create", "edit"].includes(sub) ? [
+      { short: "a", long: "assignee", type: "string[]" as const }, { short: "r", long: "reviewer", type: "string[]" as const }, { short: "m", long: "milestone", type: "string" as const },
+      { long: "remove-milestone", type: "boolean" as const }, ...["add-label", "remove-label", "add-assignee", "remove-assignee", "add-reviewer", "remove-reviewer"].map(long => ({ long, type: "string[]" as const })),
+    ] : []),
+    ...(["pr", "issue"].includes(command) && ["close", "reopen"].includes(sub) ? [{ short: "c", long: "comment", type: "string" as const }, { short: "r", long: "reason", type: "string" as const }] : []),
+    ...(command === "pr" && ["merge", "close"].includes(sub) ? [{ short: "d", long: "delete-branch", type: "boolean" as const }] : []),
+    ...(["pr", "issue"].includes(command) && sub === "lock" ? [{ short: "r", long: "reason", type: "string" as const }] : []),
+    ...(command === "pr" && sub === "merge" ? [
+      { short: "m", long: "merge", type: "boolean" as const }, { short: "s", long: "squash", type: "boolean" as const }, { short: "r", long: "rebase", type: "boolean" as const }, { short: "t", long: "subject", type: "string" as const },
+      { long: "disable-auto", type: "boolean" as const },
+    ] : []),
+    ...(command === "pr" && sub === "review" ? [{ short: "a", long: "approve", type: "boolean" as const }, { short: "r", long: "request-changes", type: "boolean" as const }, { short: "c", long: "comment", type: "boolean" as const }] : []),
     ...(command === "pr" && sub === "checks" ? [{ short: "i", long: "interval", type: "string" as const }, { long: "fail-fast", type: "boolean" as const }] : []),
     ...(command === "run" ? [{ short: "w", long: "workflow", type: "string" as const }, { short: "s", long: "status", type: "string" as const }, { short: "u", long: "user", type: "string" as const }, { short: "e", long: "event", type: "string" as const }, { short: "j", long: "job", type: "string" as const }] : []),
     ...(["create", "edit"].includes(sub) ? [{ short: "t", long: "title", type: "string" as const }] : []),
@@ -118,8 +130,8 @@ export async function handleRemoteCommand(
   const bool = (name: string) => getBoolFlag(parsed, name);
   const operations: Record<string, Record<string, string>> = {
     repo: { view: "", list: "limit visibility public private internal fork source archived no-archived language topic", edit: "description homepage default-branch enable-issues enable-wiki enable-projects enable-discussions delete-branch-on-merge allow-squash-merge allow-rebase-merge allow-merge-commit visibility enable-auto-merge enable-merge-commit enable-squash-merge enable-rebase-merge template add-topic remove-topic", delete: "", archive: "", unarchive: "", rename: "" },
-    pr: { create: "title body body-file head base draft", view: "comments", list: "limit state base head label author assignee search draft app", diff: "name-only patch color", checks: "required watch fail-fast interval", comment: "body body-file", close: "", reopen: "", lock: "reason", unlock: "", review: "approve request-changes comment body body-file", merge: "squash rebase merge match-head-commit subject body body-file", edit: "title body body-file base" },
-    issue: { view: "comments", list: "limit state label author assignee search", comment: "body body-file", create: "title body body-file label assignee", edit: "title body body-file", close: "reason", reopen: "", lock: "reason", unlock: "" },
+    pr: { create: "title body body-file head base draft", view: "comments", list: "limit state base head label author assignee search draft app", diff: "name-only patch color", checks: "required watch fail-fast interval", comment: "body body-file edit-last delete-last create-if-none", close: "comment delete-branch", reopen: "comment", lock: "reason", unlock: "", review: "approve request-changes comment body body-file", merge: "squash rebase merge auto disable-auto match-head-commit subject body body-file delete-branch", edit: "title body body-file base add-label remove-label add-assignee remove-assignee add-reviewer remove-reviewer milestone remove-milestone" },
+    issue: { view: "comments", list: "limit state label author assignee search", comment: "body body-file edit-last delete-last create-if-none", create: "title body body-file label assignee", edit: "title body body-file add-label remove-label add-assignee remove-assignee milestone remove-milestone", close: "reason comment", reopen: "comment", lock: "reason", unlock: "" },
     search: { code: "limit owner language filename extension match", issues: "limit state author assignee label owner match visibility updated created sort order", prs: "limit state author assignee label owner match visibility updated created sort order draft merged base head", repos: "limit owner language visibility updated created sort order", commits: "limit author owner sort order" },
     release: { view: "", list: "limit exclude-drafts exclude-pre-releases", create: "title notes body body-file draft prerelease target", edit: "title notes target tag draft prerelease latest", delete: "" },
     run: { view: "log log-failed job verbose exit-status", list: "limit branch status user event workflow commit created", cancel: "", rerun: "failed", delete: "" },
@@ -223,7 +235,8 @@ export async function handleRemoteCommand(
   const mutate = async (path: string, method: string, body?: unknown) => {
     const response = await request(path, method, body);
     if (response.body.length) {
-      const data = object(JSON.parse(decodeUtf8(response.body)));
+      const value: unknown = JSON.parse(decodeUtf8(response.body));
+      const data = Array.isArray(value) || value === null ? {} : object(value);
       if (data.merged === false) throw new Error(String(data.message ?? "pull request was not merged"));
       if (data.html_url) await writeOut(`${data.html_url}\n`);
     }
@@ -306,6 +319,7 @@ export async function handleRemoteCommand(
         patch.visibility = flag("visibility");
       }
     }
+    if (!Object.keys(patch).length && !parsed.flags.has("add-topic") && !parsed.flags.has("remove-topic")) throw new Error("at least one edit flag is required");
     if (Object.keys(patch).length) await mutate(repoPath, "PATCH", patch);
     if (parsed.flags.has("add-topic") || parsed.flags.has("remove-topic")) {
       const data = await get(`${repoPath}/topics`);
@@ -404,20 +418,84 @@ export async function handleRemoteCommand(
         });
       }
     }
-    if (sub === "comment") { const body = await bodyText(); if (body === undefined) throw new Error("comment body required"); return mutate(`${issuePath}/comments`, "POST", { body }); }
+    if (sub === "comment") {
+      if (bool("edit-last") && bool("delete-last")) throw new Error("--edit-last and --delete-last cannot be combined");
+      if (bool("create-if-none") && !bool("edit-last")) throw new Error("--create-if-none requires --edit-last");
+      const body = await bodyText();
+      if (!bool("delete-last") && body === undefined) throw new Error("comment body required");
+      if (bool("edit-last") || bool("delete-last")) {
+        const viewer = await get("user");
+        const comments = await list(`${issuePath}/comments`, undefined, limits.maxItems + 1);
+        if (comments.length > limits.maxItems) throw new Error("comment selection exceeds maxItems");
+        const own = comments.filter(comment => optionalObject(comment.user).login === viewer.login).at(-1);
+        if (own) return mutate(`${repoPath}/issues/comments/${own.id}`, bool("delete-last") ? "DELETE" : "PATCH", bool("delete-last") ? undefined : { body });
+        if (!bool("create-if-none")) throw new Error("no comment by the authenticated user was found");
+      }
+      return mutate(`${issuePath}/comments`, "POST", { body });
+    }
+    let deleteBranchPath: string | undefined;
+    if (bool("delete-branch")) {
+      if (bool("auto") || bool("disable-auto")) throw new Error("branch cleanup requires an immediate merge or close");
+      raw ??= await get(itemPath);
+      const head = object(raw.head);
+      const headRepo = object(head.repo);
+      if (headRepo.full_name !== repoName) throw new Error("cannot delete a fork branch through this repository");
+      if (head.ref === headRepo.default_branch) throw new Error("cannot delete the default branch");
+      if (typeof head.ref !== "string" || !head.ref) throw new Error("head branch missing");
+      deleteBranchPath = `${repoPath}/git/refs/heads/${encodeURIComponent(head.ref)}`;
+    }
     if (sub === "close" || sub === "reopen") {
-      if (flag("comment")) unsupported(`${command} ${sub} --comment`);
-      return mutate(itemPath, "PATCH", { state: sub === "close" ? "closed" : "open", ...(!isPr && flag("reason") ? { state_reason: flag("reason") } : {}) });
+      if (flag("comment") !== undefined) await mutate(`${issuePath}/comments`, "POST", { body: flag("comment") });
+      await mutate(itemPath, "PATCH", { state: sub === "close" ? "closed" : "open", ...(!isPr && flag("reason") ? { state_reason: flag("reason") } : {}) });
+      if (deleteBranchPath) await mutate(deleteBranchPath, "DELETE");
+      return 0;
     }
     if (sub === "lock" || sub === "unlock") return mutate(`${issuePath}/lock`, sub === "lock" ? "PUT" : "DELETE", sub === "lock" && flag("reason") ? { lock_reason: flag("reason") } : undefined);
     if (sub === "review") return mutate(`${itemPath}/reviews`, "POST", { event: bool("approve") ? "APPROVE" : bool("request-changes") ? "REQUEST_CHANGES" : "COMMENT", body: await bodyText() });
-    if (sub === "merge") return mutate(`${itemPath}/merge`, "PUT", { merge_method: bool("squash") ? "squash" : bool("rebase") ? "rebase" : "merge", sha: flag("match-head-commit"), commit_title: flag("subject"), commit_message: await bodyText() });
+    if (sub === "merge") {
+      if (["squash", "rebase", "merge"].filter(bool).length > 1 || bool("auto") && bool("disable-auto")) throw new Error("conflicting merge options");
+      const method = bool("squash") ? "squash" : bool("rebase") ? "rebase" : "merge";
+      const body = await bodyText();
+      if (bool("auto") || bool("disable-auto")) {
+        raw ??= await get(itemPath);
+        if (flag("match-head-commit") && optionalObject(raw.head).sha !== flag("match-head-commit")) throw new Error("head commit does not match --match-head-commit");
+        if (typeof raw.node_id !== "string") throw new Error("pull request node ID missing");
+        const name = bool("auto") ? "enablePullRequestAutoMerge" : "disablePullRequestAutoMerge";
+        const input = { pullRequestId: raw.node_id, ...(bool("auto") ? { mergeMethod: method.toUpperCase(), commitHeadline: flag("subject"), commitBody: body } : {}) };
+        const result = object(JSON.parse(decodeUtf8((await request(host === "github.com" ? "https://api.github.com/graphql" : `https://${host}/api/graphql`, "POST", { query: `mutation($input:${name[0]!.toUpperCase()}${name.slice(1)}Input!){${name}(input:$input){pullRequest{id}}}`, variables: { input } })).body)));
+        if (Array.isArray(result.errors) && result.errors.length) throw new Error(`GraphQL: ${result.errors.map(error => object(error).message).join("; ")}`);
+        if (!optionalObject(optionalObject(optionalObject(result.data)[name]).pullRequest).id) throw new Error("GitHub response omitted the merged pull request");
+        return 0;
+      }
+      await mutate(`${itemPath}/merge`, "PUT", { merge_method: method, sha: flag("match-head-commit"), commit_title: flag("subject"), commit_message: body });
+      if (deleteBranchPath) await mutate(deleteBranchPath, "DELETE");
+      return 0;
+    }
     const patch: Data = {};
     if (flag("title") !== undefined) patch.title = flag("title");
     const body = await bodyText(); if (body !== undefined) patch.body = body;
     if (flag("base") !== undefined && isPr) patch.base = flag("base");
-    for (const name of ["add-label", "remove-label", "add-assignee", "remove-assignee", "add-reviewer", "remove-reviewer", "milestone", "add-project", "remove-project"]) if (parsed.flags.has(name)) unsupported(`${command} edit --${name}`);
-    return mutate(itemPath, "PATCH", patch);
+    if (flag("milestone") && bool("remove-milestone")) throw new Error("conflicting milestone options");
+    if (!Object.keys(patch).length && !["milestone", "remove-milestone", "add-label", "remove-label", "add-assignee", "remove-assignee", "add-reviewer", "remove-reviewer"].some(name => parsed.flags.has(name))) throw new Error("at least one edit flag is required");
+    if (Object.keys(patch).length) await mutate(itemPath, "PATCH", patch);
+    if (flag("milestone") || bool("remove-milestone")) {
+      const milestone = bool("remove-milestone") ? null : (await list(`${repoPath}/milestones?state=all`, undefined, limits.maxItems)).find(item => item.title === flag("milestone"));
+      if (milestone === undefined) throw new Error(`milestone ${flag("milestone")} not found`);
+      await mutate(issuePath, "PATCH", { milestone: milestone?.number ?? null });
+    }
+    const labels = getStringArrayFlag(parsed, "add-label");
+    if (labels.length) await mutate(`${issuePath}/labels`, "POST", { labels });
+    for (const label of getStringArrayFlag(parsed, "remove-label")) await mutate(`${issuePath}/labels/${encodeURIComponent(label)}`, "DELETE");
+    for (const [flagName, method] of [["add-assignee", "POST"], ["remove-assignee", "DELETE"]] as const) {
+      let assignees = getStringArrayFlag(parsed, flagName);
+      if (assignees.includes("@me")) { const viewer = await get("user"); assignees = assignees.map(value => value === "@me" ? String(viewer.login) : value); }
+      if (assignees.length) await mutate(`${issuePath}/assignees`, method, { assignees });
+    }
+    for (const [flagName, method] of [["add-reviewer", "POST"], ["remove-reviewer", "DELETE"]] as const) {
+      const reviewers = getStringArrayFlag(parsed, flagName);
+      if (reviewers.length) await mutate(`${itemPath}/requested_reviewers`, method, { reviewers: reviewers.filter(value => !value.includes("/")), team_reviewers: reviewers.filter(value => value.includes("/")).map(value => value.split("/").at(-1)) });
+    }
+    return 0;
   }
   if (command === "release") {
     const path = `${repoPath}/releases`;

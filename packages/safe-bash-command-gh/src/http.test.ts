@@ -409,3 +409,77 @@ test("HTTP check watches stop at request budgets and abort pending waits", async
   controller.abort();
   await assert.rejects(pending, { name: 'AbortError' });
 });
+
+test("HTTP issue edits use label/assignee endpoints and resolve real milestones", async () => {
+  const h = harness(request => {
+    if (request.method === 'GET') return json([{ number: 4, title: 'Release' }]);
+    if (new URL(request.url).pathname.endsWith('/labels')) return json([{ name: 'bug' }]);
+    return { status: 204, headers: {}, body: new Uint8Array() };
+  });
+  const result = await h.run(['issue', 'edit', '123', '-R', 'owner/repo', '--add-label', 'bug', '--remove-label', 'old', '--add-assignee', 'alice', '--remove-assignee', 'bob', '--milestone', 'Release']);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const writes = h.requests.filter(request => request.method !== 'GET').map(request => ({ path: new URL(request.url).pathname, method: request.method, body: request.body.length ? JSON.parse(new TextDecoder().decode(request.body)) : null }));
+  assert.deepEqual(writes, [
+    { path: '/repos/owner/repo/issues/123', method: 'PATCH', body: { milestone: 4 } },
+    { path: '/repos/owner/repo/issues/123/labels', method: 'POST', body: { labels: ['bug'] } },
+    { path: '/repos/owner/repo/issues/123/labels/old', method: 'DELETE', body: null },
+    { path: '/repos/owner/repo/issues/123/assignees', method: 'POST', body: { assignees: ['alice'] } },
+    { path: '/repos/owner/repo/issues/123/assignees', method: 'DELETE', body: { assignees: ['bob'] } },
+  ]);
+});
+
+test("HTTP comment edit/delete selects the authenticated user's latest comment", async () => {
+  const h = harness(request => {
+    const path = new URL(request.url).pathname;
+    if (path === '/user') return json({ login: 'alice' });
+    if (request.method === 'GET') return json([{ id: 1, user: { login: 'alice' }, created_at: '2026-01-01' }, { id: 2, user: { login: 'bob' }, created_at: '2026-01-02' }, { id: 3, user: { login: 'alice' }, created_at: '2026-01-03' }]);
+    assert.equal(path, '/repos/owner/repo/issues/comments/3');
+    return { status: 204, headers: {}, body: new Uint8Array() };
+  });
+  for (const args of [['--edit-last', '-b', 'Updated'], ['--delete-last', '--yes']]) {
+    const result = await h.run(['issue', 'comment', '123', '-R', 'owner/repo', ...args]);
+    assert.equal(result.exitCode, 0, result.stderr);
+  }
+  assert.deepEqual(h.requests.filter(request => request.method !== 'GET').map(request => request.method), ['PATCH', 'DELETE']);
+});
+
+test("HTTP auto-merge uses server node IDs and never merges immediately", async () => {
+  const h = harness(request => {
+    if (request.method === 'GET') return json(pull);
+    const body = JSON.parse(new TextDecoder().decode(request.body));
+    assert.ok(body.query.includes('enablePullRequestAutoMerge'));
+    assert.deepEqual(body.variables.input, { pullRequestId: 'PR_live', mergeMethod: 'SQUASH' });
+    return json({ data: { enablePullRequestAutoMerge: { pullRequest: { id: 'PR_live' } } } });
+  });
+  const result = await h.run(['pr', 'merge', '123', '-R', 'owner/repo', '--auto', '--squash']);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(h.requests.length, 2);
+});
+
+test("HTTP close comments and branch deletion change the intended remote objects", async () => {
+  const h = harness(request => request.method === 'GET' ? json(pull) : { status: 204, headers: {}, body: new Uint8Array() });
+  const result = await h.run(['pr', 'close', '123', '-R', 'owner/repo', '-c', 'Closing', '-d']);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(h.requests.filter(request => request.method !== 'GET').map(request => [request.method, new URL(request.url).pathname]), [
+    ['POST', '/repos/owner/repo/issues/123/comments'], ['PATCH', '/repos/owner/repo/pulls/123'], ['DELETE', '/repos/owner/repo/git/refs/heads/feature'],
+  ]);
+});
+
+test("HTTP branch cleanup refuses cross-repository and default branches before mutation", async () => {
+  for (const headRepo of [{ ...repo, full_name: 'fork/repo' }, { ...repo, default_branch: 'feature' }]) {
+    const h = harness(() => json({ ...pull, head: { ...pull.head, repo: headRepo } }));
+    const result = await h.run(['pr', 'merge', '123', '-R', 'owner/repo', '--delete-branch']);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /default branch|fork branch/u);
+    assert.equal(h.requests.some(request => request.method !== 'GET'), false);
+  }
+});
+
+test("HTTP empty edits and conflicting metadata fail without simulated success", async () => {
+  const h = harness(() => { throw new Error('unexpected request'); });
+  for (const args of [['issue', 'edit', '123'], ['repo', 'edit'], ['pr', 'edit', '123', '--milestone', 'Release', '--remove-milestone', '--title', 'Changed']]) {
+    const result = await h.run([...args, '-R', 'owner/repo']);
+    assert.equal(result.exitCode, 1);
+    assert.equal(h.requests.length, 0);
+  }
+});

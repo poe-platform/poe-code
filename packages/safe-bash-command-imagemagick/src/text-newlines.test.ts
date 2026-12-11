@@ -25,6 +25,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             { text: "a\\nb", decoded: "a\nb", width: 9, height: 31, lines: 2 },
             { text: "a\\n\\nb", decoded: "a\n\nb", width: 9, height: 46, lines: 3 },
             { text: "a\\n", decoded: "a\n", width: 9, height: 31, lines: 2 },
+            { text: "a\\n\\n", decoded: "a\n\n", width: 9, height: 46, lines: 3 },
         ])(`${mode}: ${kind} decodes $text before measuring and rendering`, async ({ text, decoded, width, height, lines }) => {
             const options = kind === "caption" ? ["-size", "100x"] : [];
             const actual = await render([...options, `${kind}:${text}`]);

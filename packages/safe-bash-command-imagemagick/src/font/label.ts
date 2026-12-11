@@ -11,6 +11,7 @@ export function measureFontLabel(bytes: Uint8Array, text: string, width: number,
     try {
         runtime.HEAPU8.set(bytes, pointer);
         const lines = text.split("\n");
+        const multiline = lines.filter(line => line.length > 0).length > 1;
         const measure = (size: number) => {
             runtime._font_close();
             if (runtime._font_open(pointer, bytes.length, size, density, density)) throw new Error("unable to read font");
@@ -25,10 +26,10 @@ export function measureFontLabel(bytes: Uint8Array, text: string, width: number,
                     const address = runtime._font_glyph(char.codePointAt(0)!);
                     if (!address) throw new Error("unable to render font glyph");
                     const at = address / 4, values = runtime.HEAP32, id = values[at + 7]!;
-                    lastAdvance = spacing?.kerning || lines.length > 1 ? values[at + 6]! / 64 : Math.round(values[at + 10]! / 1024) / 64;
+                    lastAdvance = spacing?.kerning || multiline ? values[at + 6]! / 64 : Math.round(values[at + 10]! / 1024) / 64;
                     lastBound = values[at + 9]! / 64;
                     left = Math.min(left, values[at + 8]! / 64);
-                    advance += runtime._font_kerning(previous, id, spacing?.kerning || lines.length > 1 ? 0 : 1) / 64 + (char === " " && spacing?.interwordSpacing ? spacing.interwordSpacing : lastAdvance) + (previous ? spacing?.kerning ?? 0 : 0);
+                    advance += runtime._font_kerning(previous, id, spacing?.kerning || multiline ? 0 : 1) / 64 + (char === " " && spacing?.interwordSpacing ? spacing.interwordSpacing : lastAdvance) + (previous ? spacing?.kerning ?? 0 : 0);
                     previous = id;
                 }
                 const extent = Math.ceil(advance + Math.max(0, lastBound - lastAdvance));

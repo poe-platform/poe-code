@@ -110,6 +110,12 @@ export const engineeringFunctions: Readonly<Record<string, FunctionImplementatio
     }
     return numericResult(Number(result));
   },
-  DELTA: (args, host) => numericResult(Number(numberArg(args, 0, host) === numberArg(args, 1, host))),
-  GESTEP: (args, host) => numericResult(Number(numberArg(args, 0, host) >= numberArg(args, 1, host)))
+  DELTA: (args, host) => {
+    if (args.some(value => value?.kind === "boolean")) return error("#VALUE!");
+    return numericResult(Number(numberArg(args, 0, host) === numberArg(args, 1, host)));
+  },
+  GESTEP: (args, host) => {
+    if (args.some(value => value?.kind === "boolean")) return error("#VALUE!");
+    return numericResult(Number(numberArg(args, 0, host) >= numberArg(args, 1, host)));
+  }
 };

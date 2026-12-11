@@ -7,6 +7,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "NEGBINOM.DIST": "_xlfn.NEGBINOM.DIST",
   "ORG.OPENOFFICE.STYLE": "_xlfn.ORG.OPENOFFICE.STYLE",
   "ODF.QUOTIENT": "QUOTIENT",
+  "EXCEL.ADDRESS": "ADDRESS",
+  "ADDRESS": "_xlfngnumeric.ADDRESS",
   "EXCEL.COUNT": "COUNT",
   "COUNT": "_xlfngnumeric.COUNT",
   "EXCEL.MMULT": "MMULT",

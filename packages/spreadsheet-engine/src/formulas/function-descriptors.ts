@@ -294,11 +294,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_UNITLESS",
     "group": "fn-logical"
   },
-  "ADDRESS": {
-    "signature": "ff|fbs",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-lookup"
-  },
+  ...Object.fromEntries(["ADDRESS", "EXCEL.ADDRESS"].map(name => [name, {
+    signature: "ff|fbs",
+    flags: "GNM_FUNC_SIMPLE",
+    group: "fn-lookup"
+  }])),
   "AREAS": {
     "signature": null,
     "flags": "GNM_FUNC_SIMPLE",

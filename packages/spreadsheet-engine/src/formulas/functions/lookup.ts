@@ -99,9 +99,10 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
       return numericResult(start + (row * width + column) * step);
     })), host);
   },
-  ADDRESS: (args, host) => {
+  ...Object.fromEntries(["ADDRESS", "EXCEL.ADDRESS"].map(functionName => [functionName, ((args, host) => {
     const row = Math.trunc(numberArg(args, 0, host)), column = Math.trunc(numberArg(args, 1, host)), mode = Math.trunc(numberArg(args, 2, host, 1));
-    if (mode < 1 || mode > 8) return error("#VALUE!");
+    // Native Gnumeric accepts modes 5..8; Excel only accepts 1..4.
+    if (mode < 1 || mode > (functionName === "EXCEL.ADDRESS" ? 4 : 8)) return error("#VALUE!");
     const relativeRow = [3, 4, 7, 8].includes(mode), relativeColumn = [2, 4, 6, 8].includes(mode), a1 = args[3] === undefined || asBoolean(scalarArg(args, 3, host));
     const name = args[4] === undefined ? undefined : textArg(args, 4, host), current = host.book.sheets.find(sheet => sheet.id === host.position.sheet)!;
     const target = name === undefined ? current : host.book.sheets.find(sheet => foldSheetName(sheet.name) === foldSheetName(name)) ?? current;
@@ -112,7 +113,7 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
     const ref = a1 ? (relativeColumn ? "" : "$") + address.slice(0, split) + (relativeRow ? "" : "$") + address.slice(split)
       : "R" + (relativeRow ? row === 0 ? "" : `[${row}]` : row) + "C" + (relativeColumn ? column === 0 ? "" : `[${column}]` : column);
     return str((name === undefined ? "" : quoteSheet(name) + "!") + ref);
-  },
+  }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["ROW", "COLUMN"].map(name => [name, ((args, host) => {
     const value = args[0], vertical = name === "ROW";
     let first = (vertical ? host.position.row : host.position.column) + 1, count = 1;

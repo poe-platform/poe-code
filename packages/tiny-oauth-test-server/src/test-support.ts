@@ -231,6 +231,7 @@ async function fetchInMemory(server: http.Server, url: URL, init: RequestInit): 
   response.headerValues = new Headers();
   response.headersSent = false;
   response.writableEnded = false;
+  response.writableLength = 0;
   response.destroyed = false;
   const setResponseHeader = (name: string, value: number | string | readonly string[]) => {
     response.headerValues.delete(name);

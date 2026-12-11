@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { it } from "node:test";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { renderRtf } from "safe-bash-command-unrtf";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
+function document(footer: string, body = '<text:p>BODY marker</text:p>', header = "") {
+  return createStoredZipArchive({
+    "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="Next" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style></office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`),
+    "styles.xml": encode(`<office:document-styles ${ns}><office:automatic-styles><style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="0.75in"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Layout">${header}${footer}</style:master-page></office:master-styles></office:document-styles>`)
+  });
+}
+async function visible(rtf: string) {
+  let text = "";
+  for await (const bytes of renderRtf(toByteSource(rtf), {format: "text", signal: new AbortController().signal})) text += new TextDecoder().decode(bytes);
+  return text.split("\n").map(line => line.trim()).filter(Boolean);
+}
+async function inspect(output: Uint8Array, body: string[], footer?: string[]) {
+  const rtf = new TextDecoder().decode(output);
+  assert.deepEqual(await visible(rtf), body, "footer must not enter the body");
+  const start = rtf.indexOf("{\\footer");
+  if (!footer) { assert.equal(start, -1); return; }
+  assert.ok(start >= 0, "ordinary RTF footer destination is present");
+  let depth = 0, end = start;
+  for (; end < rtf.length; end++) {
+    if (rtf[end] === "\\") { end++; continue; }
+    if (rtf[end] === "{") depth++;
+    if (rtf[end] === "}" && --depth === 0) break;
+  }
+  assert.equal(depth, 0);
+  assert.deepEqual(await visible("{\\rtf1\\uc1{\\fonttbl{\\f0 Arial;}} " + rtf.slice(start + "{\\footer".length, end) + "}"), footer);
+  assert.equal(rtf.indexOf("{\\footer", end), -1, "one repeating footer story");
+}
+async function convert(input: Uint8Array, route: "command" | "file") {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.odt", input);
+  await mkdirFusePath(fs, "/output");
+  await writeFuseFile(fs, "/output/input.rtf", encode("previous output"));
+  const args = ["--headless", "--convert-to", "rtf", "--outdir", "/output", "/input.odt"];
+  let diagnostic = "";
+  const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
+  const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+  assert.equal(result.exitCode, 0, diagnostic);
+  assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
+  return readFuseFile(fs, "/output/input.rtf");
+}
+for (const route of ["command", "file"] as const) {
+  it(`preserves the supplied ODT footer as a separate RTF story (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL("./fixtures/odt-docx-footer.odt", import.meta.url)));
+    await inspect(await convert(input, route), ["BODY marker"], ["FOOTER marker"]);
+  });
+  it(`retains one repeating footer across an explicit two-page body (${route})`, async () => {
+    const input = document('<style:footer><text:p>FOOTER marker</text:p></style:footer>', '<text:p>First page</text:p><text:p text:style-name="Next">Second page</text:p>');
+    const output = await convert(input, route);
+    await inspect(output, ["First page", "Second page"], ["FOOTER marker"]);
+    assert.equal(new TextDecoder().decode(output).split("\\page\n").length - 1, 1);
+  });
+  it(`preserves footer paragraphs, entities and Unicode independently of the header (${route})`, async () => {
+    const input = document('<style:footer><text:p>Footer {back\\slash} &amp; &lt;é&gt; <text:span>世界</text:span></text:p><text:p>Second line</text:p></style:footer>', '<text:p>BODY marker</text:p>', '<style:header><text:p>HEADER marker</text:p></style:header>');
+    await inspect(await convert(input, route), ["BODY marker"], ["Footer {back\\slash} & <é> 世界", "Second line"]);
+  });
+  for (const footer of ["", '<style:footer style:display="false"><text:p>Hidden footer</text:p></style:footer>']) {
+    it(`omits absent or hidden footers (${route}, ${footer ? "hidden" : "absent"})`, async () => {
+      await inspect(await convert(document(footer), route), ["BODY marker"]);
+    });
+  }
+}
+for (const mode of ["cancel publication", "output limit"] as const) it(`preserves footer source and existing destination on ${mode}`, async () => {
+  const input = document('<style:footer><text:p>FOOTER marker</text:p></style:footer>'), previous = encode("previous output");
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  await writeFuseFile(fs, "/input.odt", input);
+  await writeFuseFile(fs, "/input.rtf", previous);
+  let publishing = false;
+  const operation = runSofficeFileCli(["--convert-to", "rtf", "/input.odt"], {
+    filesystem: mode === "cancel publication" ? {...fs, async publish(...args) { publishing = true; controller.abort(); return fs.publish!(...args); }} : fs,
+    signal: controller.signal, limits: mode === "output limit" ? {maxOutputBytes: 10} : {},
+    stdout: {async write() {}}, stderr: {async write() {}}
+  });
+  await assert.rejects(operation);
+  assert.equal(publishing, mode === "cancel publication");
+  assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
+  assert.deepEqual(await readFuseFile(fs, "/input.rtf"), previous);
+});

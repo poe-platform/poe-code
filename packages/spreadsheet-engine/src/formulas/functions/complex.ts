@@ -279,6 +279,7 @@ function isSpace(code: number): boolean {
   return code >= 9 && code <= 13 || code === 32 || code === 160 || code === 5760 || code >= 8192 && code <= 8202 || code === 8232 || code === 8233 || code === 8239 || code === 8287 || code === 12288;
 }
 export function parse(value: CellValue, host: FunctionHost): Complex | undefined {
+  if (value.kind === "blank") return c(0);
   if (value.kind === "number" || value.kind === "boolean") return c(Number(value.value));
   if (value.kind !== "string") return undefined;
   const text = value.value; let offset = 0;
@@ -354,7 +355,6 @@ export const complexSpecialForms: Readonly<Record<string, SpecialForm>> = Object
   let acc = c(name === "IMSUM" ? 0 : 1, 0, "j"), unit = "j";
   for (const node of nodes) for (const cell of collect(host.evaluate(node, true, false, true), host)) {
     if (cell.kind === "error") return cell;
-    if (cell.kind === "blank") continue;
     const z = parse(cell, host); if (!z) return error("#NUM!");
     if (cell.kind === "string") unit = z.unit;
     acc = name === "IMSUM" ? add(acc, z) : multiply(acc, z);

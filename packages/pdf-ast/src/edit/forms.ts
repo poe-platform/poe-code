@@ -1218,6 +1218,8 @@ export function flattenDocumentFormFields(doc: ParsedCosDocument): void {
         bakedDicts.add(annotDict);
         const parentDict = doc.resolveDict(dictGet(annotDict, "Parent"));
         if (parentDict) bakedDicts.add(parentDict);
+        const flags = doc.resolve(dictGet(annotDict, "F"));
+        if (flags?.kind === "number" && (flags.value & 3) !== 0) continue;
         const rectArr = doc.resolveArray(dictGet(annotDict, "Rect"));
         const x1 = rectArr && rectArr.items[0] && doc.resolve(rectArr.items[0])?.kind === "number" ? (doc.resolve(rectArr.items[0]) as { value: number }).value : 50;
         const y1 = rectArr && rectArr.items[1] && doc.resolve(rectArr.items[1])?.kind === "number" ? (doc.resolve(rectArr.items[1]) as { value: number }).value : 700;
@@ -1337,6 +1339,8 @@ export function flattenDocumentFormFields(doc: ParsedCosDocument): void {
   // Also bake any AcroForm fields that were not attached to a page Annots array
   for (const { dict } of allFields) {
     if (bakedDicts.has(dict)) continue;
+    const flags = doc.resolve(dictGet(dict, "F"));
+    if (flags?.kind === "number" && (flags.value & 3) !== 0) continue;
     const rectArr = doc.resolveArray(dictGet(dict, "Rect"));
     const x1 = rectArr && rectArr.items[0] && doc.resolve(rectArr.items[0])?.kind === "number" ? (doc.resolve(rectArr.items[0]) as { value: number }).value : 50;
     const y1 = rectArr && rectArr.items[1] && doc.resolve(rectArr.items[1])?.kind === "number" ? (doc.resolve(rectArr.items[1]) as { value: number }).value : 700;

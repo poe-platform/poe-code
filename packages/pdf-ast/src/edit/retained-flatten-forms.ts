@@ -114,6 +114,7 @@ export async function flattenRetainedForms(document:PdfRetainedDocument,store:Pd
     const subtype=await resolve(dictGet(annotation.value,"Subtype"));
     if(!(subtype?.kind==="name"&&subtype.decoded==="Widget")&&!dictGet(annotation.value,"FT")&&!dictGet(annotation.value,"T")){survivors.push(annotations.value.items[i]!);continue;}
     await baked.set(BigInt(await identity(annotation.location)),1n);const parent=await locate(child(annotation.location,"Parent"));if(parent?.value.kind==="dict")await baked.set(BigInt(await identity(parent.location)),1n);
+    if((await number(dictGet(annotation.value,"F"),0)&3)!==0)continue;
     const rect=await resolve(dictGet(annotation.value,"Rect")),items=rect?.kind==="array"?rect.items:[];
     const x=await number(items[0],50),y=await number(items[1],700),ownState=await resolve(dictGet(annotation.value,"AS"));
     const value=ownState??await resolve(dictGet(annotation.value,"V")??(parent?.value.kind==="dict"?dictGet(parent.value,"V")??dictGet(parent.value,"AS"):undefined));
@@ -140,6 +141,7 @@ export async function flattenRetainedForms(document:PdfRetainedDocument,store:Pd
   if(!firstPage)return;
   for(let i=0;i<fieldCount;i++){
    await checkpoint();const location=(await readStoredRecord<Location>(backing,Number(await fields.get(BigInt(i))),signal)).value,field=await locate(location);if(field?.value.kind!=="dict"||await baked.get(BigInt(await identity(field.location))))continue;
+   if((await number(dictGet(field.value,"F"),0)&3)!==0)continue;
    const rect=await resolve(dictGet(field.value,"Rect")),items=rect?.kind==="array"?rect.items:[],x=await number(items[0],50),y=await number(items[1],700),value=await resolve(dictGet(field.value,"V")??dictGet(field.value,"AS"));
    await draw(firstPage,await textValue(value,false),x+2,y+4);
   }

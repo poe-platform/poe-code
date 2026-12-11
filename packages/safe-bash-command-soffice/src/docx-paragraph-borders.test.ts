@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+const border = (size = 24, space = 4, color = "FF0000", style = "single") => `<w:pBdr><w:bottom w:val="${style}" w:sz="${size}" w:space="${space}" w:color="${color}"/></w:pBdr>`;
+const paragraph = (text: string, properties = "") => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const document = (body: string, height = 15840) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="${height}"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)});
+
+for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const) {
+  async function convert(input: Uint8Array) {
+    const original = input.slice(), previous = Uint8Array.of(1, 2, 3);
+    const files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
+    const args = ["--convert-to", "pdf", "/doc.docx"];
+    let stderr = "";
+    const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
+    try {
+      const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "bytes" ? await runSofficeCli(args, files)
+        : mode === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+        : await (mode === "soffice" ? createSofficeCommand() : createLibreofficeCommand()).execute({command: mode, cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+      const output = mode === "sync" || mode === "bytes" ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf");
+      assert.deepEqual(files.get("/doc.docx"), original);
+      assert.deepEqual(await readFuseFile(fs, "/doc.docx"), original);
+      if (result.exitCode) assert.deepEqual(output, previous);
+      return {output, exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr};
+    } finally { await fs.destroy(); }
+  }
+
+  it(`preserves the native paragraph border, text coordinates and sizes (${mode})`, async () => {
+    for (const variant of ["input", "control"]) {
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/paragraph-bottom-border/${variant}.docx`, import.meta.url)));
+      const result = await convert(input);
+      assert.equal(result.exitCode, 0, result.stderr);
+      const pdf = PdfDocument.load(result.output), page = pdf.getPage(0), display = page.evaluateDisplayList();
+      assert.equal(pdf.pageCount, 1);
+      assert.deepEqual([page.width, page.height], [612, 792]);
+      assert.equal(display.glyphs.map(g => g.unicode).join(""), "AbCdEfAfter paragraph");
+      assert.ok(display.glyphs.slice(0, 6).every(g => g.fontSize === 20));
+      assert.ok(display.glyphs.slice(6).every(g => g.fontSize === 11));
+      assert.equal(display.glyphs[0]!.matrix[4], 72);
+      assert.equal(display.glyphs[6]!.matrix[4], 72);
+      // LibreOffice 24.2.7.2: baselines 701.45 and 670.05, red rule
+      // x=72..540, y=690..693 (PDF coordinates). Allow the existing font
+      // metric differences, while checking appearance independently of text.
+      assert.ok(Math.abs(display.glyphs[0]!.baselineY - 701.45) < 2);
+      assert.equal(display.paths.length, variant === "input" ? 1 : 0);
+      if (variant === "input") {
+        assert.ok(Math.abs(display.glyphs[6]!.baselineY - 670.05) < 2);
+        const path = display.paths[0]!;
+        assert.equal(path.strokeWidth, 3);
+        assert.deepEqual([path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b], [1, 0, 0]);
+        const [start, end] = path.segments.slice(-2);
+        assert.ok(start?.kind === "move" && end?.kind === "line");
+        assert.equal(start.x, 72); assert.equal(end.x, 540);
+        assert.equal(start.y, end.y);
+        assert.ok(Math.abs(start.y - 691.5) <= 2);
+      }
+    }
+  });
+
+  it(`uses the last line and paragraph width, with absent/none controls (${mode})`, async () => {
+    for (const style of ["single", "none", "nil", "absent"]) {
+      const input = document(paragraph("First</w:t><w:br/><w:t>Last", '<w:ind w:left="720" w:firstLine="360"/>' + (style === "absent" ? "" : border(12, 9, "008000", style))) + paragraph("After"));
+      const result = await convert(input);
+      assert.equal(result.exitCode, 0, result.stderr);
+      const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+      assert.equal(display.paths.length, style === "single" ? 1 : 0);
+      if (style !== "single") continue;
+      const path = display.paths[0]!, last = display.glyphs.find(g => g.unicode === "L")!;
+      assert.equal(path.strokeWidth, 1.5);
+      assert.ok(Math.abs(path.strokeColor!.g - 128 / 255) < 0.00001);
+      assert.deepEqual(path.segments.slice(-2), [
+        {kind: "move", x: 108, y: last.baselineY - 2.75 - 9 - 0.75},
+        {kind: "line", x: 540, y: last.baselineY - 2.75 - 9 - 0.75}
+      ]);
+    }
+  });
+
+  it(`keeps the final line and border on the same page (${mode})`, async () => {
+    const filler = paragraph("Filler</w:t><w:br/><w:t>Filler</w:t><w:br/><w:t>Filler");
+    const control = await convert(document(filler + paragraph("Target") + paragraph("After"), 4500));
+    assert.equal(control.exitCode, 0, control.stderr);
+    assert.ok(PdfDocument.load(control.output).getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join("").endsWith("Target"));
+    const result = await convert(document(filler + paragraph("Target", border()) + paragraph("After"), 4500));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output);
+    assert.equal(pdf.pageCount, 2);
+    assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 0);
+    const display = pdf.getPage(1).evaluateDisplayList();
+    assert.equal(display.paths.length, 1);
+    assert.equal(display.glyphs.map(g => g.unicode).join(""), "TargetAfter");
+  });
+
+  it(`draws an empty paragraph border without formatting the next paragraph (${mode})`, async () => {
+    const result = await convert(document(paragraph("", border(4, 0, "auto")) + paragraph("After")));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+    assert.equal(display.paths.length, 1);
+    assert.equal(display.paths[0]!.strokeWidth, 0.5);
+    assert.deepEqual([display.paths[0]!.strokeColor!.r, display.paths[0]!.strokeColor!.g, display.paths[0]!.strokeColor!.b], [0, 0, 0]);
+    assert.equal(display.glyphs.map(g => g.unicode).join(""), "After");
+  });
+
+  for (const properties of [border(1), border(24, 32), border(24, 4, "broken"), border(24, 4, "FF0000", "double"), border().replace('w:space="4"', `w:space="${"0".repeat(65)}"`)])
+    it(`rejects invalid paragraph borders atomically (${mode}, ${properties})`, async () => {
+      const result = await convert(document(paragraph("Target", properties)));
+      assert.notEqual(result.exitCode, 0);
+      assert.match(result.stderr, /border/);
+    });
+
+  it(`rejects a border that cannot fit with its final line (${mode})`, async () => {
+    const result = await convert(document(paragraph("Target", border(96, 31)), 4000));
+    assert.notEqual(result.exitCode, 0);
+    assert.match(result.stderr, /paragraph border/);
+  });
+}
+
+for (const failure of ["cancel", "input limit", "output limit"] as const) it(`preserves paragraph border source and destination on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), input = document(paragraph("Target", border())), previous = Uint8Array.of(1, 2, 3);
+  await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
+  const reason = new Error("cancel paragraph border publication");
+  const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
+  try {
+    await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {},
+      fs: {...fs, async publish(...args) {controller.abort(reason); return fs.publish!(...args);}},
+      ...createCommandArguments(["--convert-to", "pdf", "/doc.docx"]), signal: controller.signal,
+      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),
+      error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
+    assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
+  } finally { await fs.destroy(); }
+});

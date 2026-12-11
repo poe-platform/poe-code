@@ -55,6 +55,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const pageBreak = await text.pageBreak?.(snapshot, block);
     if (pageBreak) { if (!measuring && (pageBreak === "always" || y !== layout.top || column)) await finishPage(); continue; }
     const spacing = await text.paragraphSpacing?.(snapshot, block);
+    const bottomBorder = await text.bottomBorder?.(snapshot, block);
     const image = await text.image?.(snapshot, block);
     // Floating pictures do not consume paragraph space.
     if (!measuring && !image?.pagePosition) {
@@ -296,10 +297,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if ((extraAbove || extraBelow) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
       const advance = spacingRule?.rule === "exact" ? spacingRule.line / 20 : ((heading ? 24 : 15) + extraAbove + extraBelow) * lineSpacing;
       if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
-      const lineNeeded = spacingRule?.rule === "exact" ? extraAbove + descent : advance + (heading ? 2 : 1);
+      const border = end === count ? bottomBorder : undefined;
+      const borderHeight = border ? border.space + border.width : 0;
+      const lineNeeded = (spacingRule?.rule === "exact" ? extraAbove + descent : advance + (heading ? 2 : 1)) + borderHeight;
+      if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
       if (measuring) {
         if (keepLines || keepNext && nextNeeded || firstLine) measuredNeed = Math.max(measuredNeed, measuredHeight + lineNeeded);
-        measuredHeight += advance;
+        measuredHeight += advance + borderHeight;
         first = end < count && await words.get(BigInt(end * 8 + 2)) === 0n ? end + 1 : end;
         firstLine = false;
         await yieldTurn(signal);
@@ -423,7 +427,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       await finishLink();
       if (first === end) await pdf.append("() Tj\n");
-      await pdf.append("ET\nQ\n"); y -= advance - extraAbove; first = end < count && await words.get(BigInt(end * 8 + 2)) === 0n ? end + 1 : end;
+      await pdf.append("ET\nQ\n");
+      if (border) {
+        const borderY = y - descent - border.space - border.width / 2;
+        await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${columnLeft() + contentWidth} ${borderY} l\nS\nQ\n`);
+      }
+      y -= advance - extraAbove + borderHeight; first = end < count && await words.get(BigInt(end * 8 + 2)) === 0n ? end + 1 : end;
       firstLine = false;
       await yieldTurn(signal);
       // A consumed boundary still starts a line, even at the end of the block.

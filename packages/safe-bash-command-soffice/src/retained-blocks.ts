@@ -1,4 +1,5 @@
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
+import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxPageBorders } from "./docx-page-borders.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
@@ -18,6 +19,7 @@ export interface RetainedTextBlocks {
   keepNext?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   paragraphFill?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
+  bottomBorder?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxParagraphBorder | undefined>;
   tabStops?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxTabStop[]>;
   indent?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined>;
   lineSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxLineSpacing | undefined>;

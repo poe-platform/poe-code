@@ -1,4 +1,5 @@
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
+import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTabAlignments, type DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxPageBorders } from "./docx-page-borders.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
@@ -25,6 +26,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   hasKeepNext = false;
   private readonly fills: IntegerTable;
   private readonly spacing: IntegerTable;
+  private readonly paragraphBorders: IntegerTable;
   private readonly tableWidths: IntegerTable;
   private readonly rows: IntegerTable;
   private readonly tableBorders: IntegerTable;
@@ -44,6 +46,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.keeps = new IntegerTable(storage);
     this.spacing = new IntegerTable(storage);
     this.fills = new IntegerTable(storage);
+    this.paragraphBorders = new IntegerTable(storage);
     this.blocks = new IntegerTable(storage); this.rows = new IntegerTable(storage); this.cells = new IntegerTable(storage);
   }
   snapshot(): RetainedTextSnapshot { return { firstPage: 0, firstBlock: 0, count: this.count }; }
@@ -68,6 +71,16 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const key = (snapshot.firstBlock + index) * 2;
     const before = await this.spacing.get(BigInt(key)), after = await this.spacing.get(BigInt(key + 1));
     return {before: before ? Number(before - 1n) / 20 : undefined, after: after ? Number(after - 1n) / 20 : undefined};
+  }
+  async setBottomBorder(index: number, border: DocxParagraphBorder): Promise<void> {
+    await this.paragraphBorders.set(BigInt(index * 3), BigInt(border.width * 8));
+    await this.paragraphBorders.set(BigInt(index * 3 + 1), BigInt(parseInt(border.color, 16)));
+    await this.paragraphBorders.set(BigInt(index * 3 + 2), BigInt(border.space));
+  }
+  async bottomBorder(snapshot: RetainedTextSnapshot, index: number): Promise<DocxParagraphBorder | undefined> {
+    const key = (snapshot.firstBlock + index) * 3, width = Number(await this.paragraphBorders.get(BigInt(key))) / 8;
+    if (!width) return undefined;
+    return {width, color: Number(await this.paragraphBorders.get(BigInt(key + 1))).toString(16).padStart(6, "0"), space: Number(await this.paragraphBorders.get(BigInt(key + 2)))};
   }
   async addFootnotes(lines: string[]): Promise<void> {
     if (!lines.length) return;

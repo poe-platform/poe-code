@@ -1,4 +1,5 @@
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
+import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
@@ -15,6 +16,7 @@ export interface DocBlock {
   paragraphFill?: string | undefined;
   spaceBefore?: number;
   spaceAfter?: number;
+  bottomBorder?: DocxParagraphBorder;
   footnotes?: string[];
   lineSpacing?: DocxLineSpacing | undefined;
   keepLines?: boolean;

@@ -1,4 +1,5 @@
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
+import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, validateDocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
@@ -275,8 +276,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[87] = Number(underline);
           bytes[88] = Number(highlight);
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
-          if (color) bytes.set(encoder.encode(color), 80);
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n));
+          if (color) bytes.set(encoder.encode(color), 80);
           const position = storage.allocate(96); await storage.write(position, bytes); await styles.add({position, size: 96});
         }
       }
@@ -798,9 +799,26 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       } else {
         let keepNext = false;
+        let bottomBorder: DocxParagraphBorder | undefined;
         let spaceBefore: number | undefined, spaceAfter: number | undefined;
         if (documentBlocks) {
-          for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
+          for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"], true)) {
+            for await (const borders of xml.elements(properties.open + 1, properties.end, ["pBdr"], true)) {
+              for await (const bottom of xml.elements(borders.open + 1, borders.end, ["bottom"], true)) {
+                const values: (string | undefined)[] = [];
+                for (const name of ["val", "sz", "color", "space"]) {
+                  const range = await xml.attribute(bottom, name);
+                  if (range && range.length > 64) throw new Error("Invalid DOCX paragraph border attribute");
+                  let value: string | undefined;
+                  if (range) {
+                    value = "";
+                    for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+                  }
+                  values.push(value);
+                }
+                bottomBorder = docxParagraphBorder(values[0], values[1], values[2], values[3]);
+              }
+            }
             for await (const keep of xml.elements(properties.open + 1, properties.end, ["keepNext"], true)) {
               const range = await xml.attribute(keep, "val");
               let value = "";
@@ -1018,6 +1036,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks) await documentBlocks.setLineSpacing(firstBlock!, documentBlocks.snapshot().count, lineSpacing);
         if (documentBlocks) await documentBlocks.setParagraphFill(firstBlock!, documentBlocks.snapshot().count, paragraphFill);
         if (documentBlocks) await documentBlocks.setParagraphSpacing(firstBlock!, documentBlocks.snapshot().count - 1, spaceBefore, spaceAfter);
+        if (documentBlocks && bottomBorder) await documentBlocks.setBottomBorder(documentBlocks.snapshot().count - 1, bottomBorder);
       }
     }
     if (resolvedNotes !== referenceCount) throw new Error("Unsupported DOCX footnote reference location");

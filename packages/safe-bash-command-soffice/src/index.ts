@@ -1,4 +1,5 @@
 import { docxPageEdges, docxPageBorder, docxPageBorderLines, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
+import { docxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTableBorder, docxTableEdges, docxTableBorderLines, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
@@ -10,8 +11,8 @@ import { addDocxTabStop, nextDocxTab, docxTabLeader, type DocxTabStop } from "./
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxRunUnderline } from "./docx-underline.js";
-import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxSmallCaps } from "./docx-small-caps.js";
+import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
 import { docxMathBox } from "./docx-math.js";
 import { docxRunHighlight } from "./docx-highlight.js";
@@ -325,6 +326,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "paragraph") : undefined;
       const spaceBefore = docxParagraphSpacing(spacing && attribute(spacing, "before"));
       const spaceAfter = docxParagraphSpacing(spacing && attribute(spacing, "after"));
+      const bottom = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pBdr")?.children.find(child => child.localName === "bottom") : undefined;
+      const bottomBorder = bottom ? docxParagraphBorder(attribute(bottom, "val"), attribute(bottom, "sz"), attribute(bottom, "color"), attribute(bottom, "space")) : undefined;
       const indentation = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "ind");
       let indent = pdf && indentation ? docxIndent(attribute(indentation, "left"), attribute(indentation, "firstLine"), attribute(indentation, "hanging")) : undefined;
       const lineSpacing = spacing ? docxLineSpacing(attribute(spacing, "line"), attribute(spacing, "lineRule")) : undefined;
@@ -430,6 +433,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       if (blocks.length > firstBlock) {
         if (spaceBefore !== undefined) blocks[firstBlock]!.spaceBefore = spaceBefore;
         if (spaceAfter !== undefined) blocks.at(-1)!.spaceAfter = spaceAfter;
+        if (bottomBorder) blocks.at(-1)!.bottomBorder = bottomBorder;
       }
     } else pending.push(...[...element.children].reverse());
   }
@@ -870,10 +874,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
         const advance = spacingRule?.rule === "exact" ? spacingRule.line / 20 : ((heading ? 24 : 15) + extraAbove + extraBelow) * lineSpacing;
         if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
-        const lineNeeded = spacingRule?.rule === "exact" ? extraAbove + descent : advance + (heading ? 2 : 1);
+        const border = lineIndex === lines.length - 1 ? block.bottomBorder : undefined;
+        const borderHeight = border ? border.space + border.width : 0;
+        const lineNeeded = (spacingRule?.rule === "exact" ? extraAbove + descent : advance + (heading ? 2 : 1)) + borderHeight;
+        if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
         if (measuring) {
           if (block.keepLines || block.keepNext && keeps.has(blockIndex + 1) || lineIndex === 0) measuredNeed = Math.max(measuredNeed, measuredHeight + lineNeeded);
-          measuredHeight += advance;
+          measuredHeight += advance + borderHeight;
           offset = end;
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           if (++work % 32 === 0) yield undefined;
@@ -965,7 +972,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           finishLink();
         }
-        y -= advance - extraAbove;
+        if (border) {
+          const borderY = y - descent - border.space - border.width / 2;
+          page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: left() + layout.contentWidth, y1: borderY, y2: borderY, strokeWidth: border.width,
+            stroke: rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255)});
+        }
+        y -= advance - extraAbove + borderHeight;
       }
       if (measuring) {
         const next = keeps.get(blockIndex + 1);

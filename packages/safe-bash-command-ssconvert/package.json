@@ -112,7 +112,7 @@
     "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.4",
     "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.3",
     "@poe-code/spreadsheet-format-xls": "npm:@poe-platform/spreadsheet-format-xls@0.0.2",
-    "@poe-code/spreadsheet-format-spreadsheetml": "npm:@poe-platform/spreadsheet-format-spreadsheetml@0.0.2",
+    "@poe-code/spreadsheet-format-spreadsheetml": "npm:@poe-platform/spreadsheet-format-spreadsheetml@0.0.3",
     "@poe-code/spreadsheet-format-html": "npm:@poe-platform/spreadsheet-format-html@0.0.3",
     "@poe-code/spreadsheet-format-dbf": "npm:@poe-platform/spreadsheet-format-dbf@0.0.3",
     "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.5",

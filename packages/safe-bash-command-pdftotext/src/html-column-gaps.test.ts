@@ -33,17 +33,17 @@ for (const route of ["retained", "async", "sync"]) for (const xml of [false, tru
         const flowingArgs = ["-f", "2", "-l", "2", "-i", "/input.pdf", "-"];
         const flowing = await (route === "async" ? runPdftohtmlCli : runPdftohtmlCliSync)(flowingArgs, files);
         assert.equal(flowing.exitCode, 0);
-        // The source has one space before each numeric cell; its geometric
-        // column gap must not add another separator in flowing output.
-        assert.ok(flowing.stdout.includes(" This 11 <br/>"));
-        assert.ok(flowing.stdout.includes(" That 2 <br/>"));
+        // Native pdftohtml keeps these widely separated cells on consecutive
+        // lines; the column gap must not become extra spaces within a row.
+        assert.ok(flowing.stdout.includes("This <br/>\n11 <br/>"));
+        assert.ok(flowing.stdout.includes("That <br/>\n2 <br/>"));
       }
     }
     for (const [text, left, top] of [["Name", 227, 583], ["Value", 283, 583], ["This", 227, 601], ["11", 304, 601], ["That", 227, 619], ["2", 312, 619]] as const) {
       const position = xml ? `top="${top}" left="${left}"` : `top:${top}px;left:${left}px;`;
-      const element = output.split("\n").find(line => line.includes(position));
-      assert.ok(element, `Missing ${text} at ${position}`);
-      assert.equal(element.slice(element.indexOf(">") + 1, element.lastIndexOf("<")).trim(), text);
+      const texts = output.split("\n").filter(line => line.includes(position))
+        .map(element => element.slice(element.indexOf(">") + 1, element.lastIndexOf("<")).trim()).filter(Boolean);
+      assert.deepEqual(texts, [text], `Visible text at ${position}`);
     }
   });
 }

@@ -1,3 +1,4 @@
+import { DocxRunFonts, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
@@ -96,6 +97,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const docXmlBytes = entries.get("word/document.xml");
   if (!docXmlBytes) return { blocks: [], width: 612, height: 792 };
   const relTargets = new Map<string, string>(), hyperlinks = new Map<string, string>();
+  let fontTheme: Uint8Array | undefined;
   const relBytes = entries.get("word/_rels/document.xml.rels");
   if (relBytes) {
     const relXml = new TextDecoder().decode(relBytes);
@@ -109,6 +111,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       while (target[first] === "/") first++;
       const rawTarget = target.slice(first);
       relTargets.set(id, rawTarget.startsWith("../") ? rawTarget.slice(3) : rawTarget.startsWith("word/") ? rawTarget : `word/${rawTarget}`);
+      if (pdf && attribute("Type")?.endsWith("/theme")) {
+        if (attribute("TargetMode") === "External" || fontTheme) throw new Error("Unsupported DOCX run font theme relationship");
+        fontTheme = entries.get(relTargets.get(id)!);
+      }
     }
   }
   const headingStyleIds = new Set<string>(["title", "subtitle"]);
@@ -140,6 +146,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       }
     }
   }
+  const fonts = pdf ? new DocxRunFonts(stylesBytes ? parseXml(new TextDecoder().decode(stylesBytes)) : undefined, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined) : undefined;
   const source = new TextDecoder().decode(docXmlBytes);
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
   const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.namespace !== "http://www.w3.org/2000/xmlns/" && attr.localName === name)?.value;
@@ -202,6 +209,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       if (pdf) for (const highlight of pptxElements(element, "highlight")) {
         if (docxRunHighlight(attribute(highlight, "val"))) throw new Error("Unsupported DOCX run highlight in table");
       }
+      if (fonts) for (const paragraph of pptxElements(element, "p"))
+        for (const run of pptxElements(paragraph, "r")) {
+          const family = fonts.resolve(paragraph, run);
+          if (family && family !== "Helvetica") throw new Error("Unsupported DOCX run font in table");
+        }
       const tableRows = [...pptxElements(element, "tr")];
       const rows = tableRows.map(row => [...pptxElements(row, "tc")].map(cell => [...pptxElements(cell, "t")].map(text => text.text).join("").trim()));
       let headerRows = 0;
@@ -237,13 +249,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         }
         text = ""; styles = []; footnotes = [];
       };
-      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, strike: false, underline: false, color: undefined as string | undefined, highlight: false, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, fontFamily: undefined as DocxFontFamily | undefined, strike: false, underline: false, color: undefined as string | undefined, highlight: false, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         const {run} = current;
-        let {bold, italic, strike, underline, color, highlight, verticalAlign, size, uri} = current;
+        let {bold, italic, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri} = current;
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
+          fontFamily = fonts?.resolve(element, run);
           ({bold, italic} = styleFonts(element, run)); strike = false; underline = false; color = undefined; highlight = false; verticalAlign = undefined; size = undefined;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
@@ -271,7 +284,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           if (math.display) flush();
         }
         else if (run.localName === "t") {
-          if (pdf && (bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri)) styles.push({start: text.length, end: text.length + run.text.length, bold, italic, strike, underline, color, highlight, verticalAlign, size, uri});
+          if (pdf && (fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri)) styles.push({start: text.length, end: text.length + run.text.length, bold, italic, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri});
           text += run.text;
         }
         else if (pdf && run.localName === "footnoteReference") {
@@ -311,7 +324,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             }
           }
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, strike, underline, color, highlight, verticalAlign, size, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri})));
       }
       flush();
       if (pdf && blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing});
@@ -644,7 +657,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const lineSpacing = (block.lineSpacing ?? 240) / 240;
       const text = block.text ?? "", styles = block.styles ?? [];
       const alignment = block.alignment, unitScale = alignment ? 1_000_000 : 1000;
-      const columns = stories?.columnGap !== undefined, sized = !!stories || alignment !== undefined || styles.some(style => style.size !== undefined);
+      const columns = stories?.columnGap !== undefined, sized = !!stories || alignment !== undefined || styles.some(style => style.size !== undefined || style.fontFamily !== undefined);
       const maximum = columns || sized ? Math.floor(layout.contentWidth * unitScale) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
       const lineWidths: number[] = [];
       const lineIndent = (first: boolean) => (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
@@ -668,12 +681,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
           if (!char.trim()) {
             finishWord();
-            if (sized && !whitespace) space = Math.ceil(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic) * unitScale);
+            if (sized && !whitespace) space = Math.ceil(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale);
             whitespace = true;
             if (char === "\n") { lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
           } else {
             whitespace = false;
-            const next = math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? Math.ceil(docxRunWidth(char, paintSize, heading || !!active?.bold, !!active?.italic) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            const next = math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? Math.ceil(docxRunWidth(char, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
             if ((columns || sized) && word && wordUnits + next > maximum) {
               finishWord(); lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0;
@@ -729,7 +742,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
               const spaceSize = sized ? (active?.size ?? size) * (active?.verticalAlign ? 0.65 : 1) : size;
-              if (sized) font = doc.embedStandardFont(heading || active?.bold ? active?.italic ? "Helvetica-BoldOblique" : "Helvetica-Bold" : active?.italic ? "Helvetica-Oblique" : "Helvetica");
+              if (sized) font = doc.embedStandardFont(docxFontName(active?.fontFamily, heading || active?.bold, active?.italic));
               if (active?.highlight) page.drawRect({x, y: y - spaceSize * 0.25, width: font.widthOfTextAtSize(" ", spaceSize), height: spaceSize * 1.25, fill: rgb(1, 1, 0)});
               page.drawText(" ", {x, y, size: spaceSize, font, color});
               const advance = font.widthOfTextAtSize(" ", spaceSize);
@@ -745,7 +758,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const active = style && style.start <= offset ? style : undefined;
               const end = Math.min(limit, active ? active.end : style?.start ?? limit);
               const bold = heading || active?.bold, italic = active?.italic, runSize = active?.size ?? size;
-              font = doc.embedStandardFont(bold ? italic ? "Helvetica-BoldOblique" : "Helvetica-Bold" : italic ? "Helvetica-Oblique" : "Helvetica");
+              font = doc.embedStandardFont(docxFontName(active?.fontFamily, bold, italic));
               if (link?.uri !== active?.uri) finishLink();
               if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
               const part = text.slice(offset, end);

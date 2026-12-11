@@ -1,3 +1,5 @@
+import { retainDocxFonts } from "./retained-docx-fonts.js";
+import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxRunUnderline } from "./docx-underline.js";
@@ -61,6 +63,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       return indexed;
     } catch (error) { await xml.close().catch(() => {}); throw error; }
   };
+  let fontTheme: SofficeSnapshot | undefined;
   let numbering: SofficeSnapshot | undefined;
   let document: SofficeSnapshot | undefined, rels: SofficeSnapshot | undefined, styles: SofficeSnapshot | undefined;
   const codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
@@ -86,11 +89,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const id = await xml.attribute(element, "Id"), target = await xml.attribute(element, "Target");
         if (!id?.length || !target?.length) continue;
         const key = await retain(xml.xml.read(id)), raw = await retain(xml.xml.read(target));
+        let theme = false;
         if (documentBlocks) {
           const mode = await xml.attribute(element, "TargetMode"), type = await xml.attribute(element, "Type");
           let modeText = "", typeText = "";
           if (mode?.length === 8) for await (const bytes of xml.xml.read(mode)) modeText += new TextDecoder().decode(bytes);
           if (type && type.length < 128) for await (const bytes of xml.xml.read(type)) typeText += new TextDecoder().decode(bytes);
+          theme = typeText.endsWith("/theme");
+          if (theme && (modeText === "External" || fontTheme)) throw new Error("Unsupported DOCX run font theme relationship");
           if (modeText === "External" && typeText.endsWith("/hyperlink"))
             await hyperlinks.set(await retain(xml.xml.value(id, true)), await retain(xml.xml.value(target, true)));
         }
@@ -101,6 +107,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const normalized = prefix.startsWith("../") ? { position: tail.position + 3, size: tail.size - 3 }
           : prefix.startsWith("word/") ? tail : await retain((async function* () { yield encoder.encode("word/"); yield* read(tail); })());
         await relationships.set(key, normalized);
+        if (theme) fontTheme = await names.get(normalized);
       }
       failed = false;
     } finally { await xml.xml.close().catch(error => { if (!failed) throw error; }); }
@@ -186,6 +193,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return {bold, italic, strike, underline, color, highlight, verticalAlign, size};
   };
+  let fonts: Awaited<ReturnType<typeof retainDocxFonts>>;
   let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
   let segmentNotes: string[] = [], referenceCount = 0, resolvedNotes = 0;
   let resolveNote: ((reference: OfficeElement) => Promise<SofficeSnapshot>) | undefined;
@@ -194,6 +202,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
     const owners = xml.elements(linkScope.open + 1, linkScope.end, ["r"])[Symbol.asyncIterator]();
+    let fontFamily: DocxFontFamily | undefined;
     let owner = preserveStyles ? await owners.next() : undefined, bold = false, italic = false, strike = false, underline = false, styledOwner = -1, length = 0;
     let size: number | undefined;
     let color: string | undefined;
@@ -222,6 +231,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const current = owner && !owner.done && owner.value.first < run.first ? owner.value : undefined;
         if ((current?.first ?? -1) !== styledOwner) {
           bold = false; italic = false; strike = false; underline = false; color = undefined; highlight = false; verticalAlign = undefined; size = undefined; styledOwner = current?.first ?? -1;
+          fontFamily = current && fonts ? docxFontFamilies[Number(await fonts.get(BigInt(current.first))) - 1] : undefined;
           if (current) ({bold, italic, strike, underline, color, highlight, verticalAlign, size} = await runStyle(current));
         }
         if (inherited & 8n) { bold = Boolean(inherited & 2n); italic = Boolean(inherited & 4n); }
@@ -232,13 +242,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const id = linked && await xml.attribute(linked, "id");
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
         }
-        if (bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math) {
+        if (fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math) {
           const equation = math ? await literal(JSON.stringify(math)) : undefined;
           const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
           bytes[86] = Number(strike);
           bytes[87] = Number(underline);
           bytes[88] = Number(highlight);
+          bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           if (color) bytes.set(encoder.encode(color), 80);
           const position = storage.allocate(96); await storage.write(position, bytes); await styles.add({position, size: 96});
         }
@@ -514,24 +525,33 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         await output.add(await literal(`</li>\n</${list.ordered ? "ol" : "ul"}>\n`));
       }
     };
-    if (documentBlocks && !styles) runProperties = await retainDocxRunProperties(xml, undefined, storage, context);
-    if ((markup || documentBlocks) && document && styles) {
-      const owner = await open(styles); let styleFailed = true;
-      try {
-        if (documentBlocks) runProperties = await retainDocxRunProperties(xml, owner, storage, context);
-        for await (const style of owner.elements(0, owner.count, ["style"])) {
-          const id = await owner.attribute(style, "styleId"); if (!id?.length) continue;
-          const key = await retainLower(storage, owner.xml.read(id), signal), idKind = await classify(key);
-          if (idKind.normal) continue;
-          const name = await attributeIn(owner, style, "name"), nameKind = name ? await classify(await retainLower(storage, owner.xml.read(name), signal)) : undefined;
-          const size = await fontSize(owner, style); let bold = false;
-          for await (const ignoredElement of owner.elements(style.open + 1, style.end, ["b"], true, true)) { bold = true; break; }
-          if (idKind.heading || idKind.title || nameKind?.heading || nameKind?.section || nameKind?.title || nameKind?.subtitle || size >= 26 || bold && size >= 24)
-            await headingStyles.set(key, { position: 0, size: 0 });
-        }
-        styleFailed = false;
-      } finally { await owner.xml.close().catch(error => { if (!styleFailed) throw error; }); }
-    }
+    const theme = documentBlocks && fontTheme ? await open(fontTheme) : undefined;
+    try {
+      if (documentBlocks && !styles) {
+        runProperties = await retainDocxRunProperties(xml, undefined, storage, context);
+        fonts = await retainDocxFonts(xml, undefined, storage, context, theme);
+      }
+      if ((markup || documentBlocks) && document && styles) {
+        const owner = await open(styles); let styleFailed = true;
+        try {
+          if (documentBlocks) {
+            runProperties = await retainDocxRunProperties(xml, owner, storage, context);
+            fonts = await retainDocxFonts(xml, owner, storage, context, theme);
+          }
+          for await (const style of owner.elements(0, owner.count, ["style"])) {
+            const id = await owner.attribute(style, "styleId"); if (!id?.length) continue;
+            const key = await retainLower(storage, owner.xml.read(id), signal), idKind = await classify(key);
+            if (idKind.normal) continue;
+            const name = await attributeIn(owner, style, "name"), nameKind = name ? await classify(await retainLower(storage, owner.xml.read(name), signal)) : undefined;
+            const size = await fontSize(owner, style); let bold = false;
+            for await (const ignoredElement of owner.elements(style.open + 1, style.end, ["b"], true, true)) { bold = true; break; }
+            if (idKind.heading || idKind.title || nameKind?.heading || nameKind?.section || nameKind?.title || nameKind?.subtitle || size >= 26 || bold && size >= 24)
+              await headingStyles.set(key, { position: 0, size: 0 });
+          }
+          styleFailed = false;
+        } finally { await owner.xml.close().catch(error => { if (!styleFailed) throw error; }); }
+      }
+    } finally { await theme?.xml.close(); }
     const heading = async (block: OfficeElement) => {
       if (!markup && !documentBlocks) return false;
       const style = await attributeIn(xml, block, "pstyle", true);
@@ -558,6 +578,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     for await (const block of blocks()) {
       if (await xml.name(block.name) === "tbl") {
         if (documentBlocks) for await (const run of xml.elements(block.open + 1, block.end, ["r"])) {
+          if (fonts && Number(await fonts.get(BigInt(run.first))) > 1) throw new Error("Unsupported DOCX run font in table");
           if ((await runStyle(run)).highlight) throw new Error("Unsupported DOCX run highlight in table");
         }
         await closeLists();

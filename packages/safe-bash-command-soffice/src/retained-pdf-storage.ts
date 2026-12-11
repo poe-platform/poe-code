@@ -1,3 +1,4 @@
+import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
 import { pdfPageIndices } from "./pdf-filter.js";
 import { docxImageRotationMatrix } from "./docx-image-rotation.js";
@@ -44,6 +45,7 @@ export class RetainedPdf {
   private readonly pageAnnotations: IntegerTable;
   private readonly unicodeCharacters: IntegerTable;
   private readonly unicodeMappings: ByteChain;
+  private readonly standardFonts = new Set<ReturnType<typeof docxFontName>>();
   private imageCount = 0;
   private pageImageFirst = 0;
   private pageCount = 0;
@@ -57,10 +59,12 @@ export class RetainedPdf {
     this.unicodeMappings = new ByteChain(storage, this.signal);
   }
   async append(value: string | Uint8Array): Promise<void> { await this.page.append(typeof value === "string" ? this.encoder.encode(value) : value); }
-  async text(value: string, heading: boolean, size: number, italic = false): Promise<number> {
-    // Keep Helvetica's metrics for WinAnsi runs; predefined CJK fonts use UTF-16
+  async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily): Promise<number> {
+    // Keep the selected face's metrics for WinAnsi runs; predefined CJK fonts use UTF-16
     // character codes and let PDF viewers supply the corresponding CID font.
-    const font = italic ? heading ? "BoldItalic" : "Italic" : heading ? "Heading" : "Body";
+    const name = docxFontName(family, heading, italic);
+    const font = family && family !== "Helvetica" ? name : italic ? heading ? "BoldItalic" : "Italic" : heading ? "Heading" : "Body";
+    if (family && family !== "Helvetica") this.standardFonts.add(name);
     await this.append(`/${font} ${size} Tf\n`);
     let run = "", unicode = false, width = 0;
     const flush = async () => {
@@ -90,7 +94,7 @@ export class RetainedPdf {
           await this.unicodeMappings.append(this.encoder.encode(`1 beginbfchar\n<${hex}> <${hex}>\nendbfchar\n`));
         }
       }
-      width += next ? size : measureStandard14TextWidth(character, heading ? italic ? "Helvetica-BoldOblique" : "Helvetica-Bold" : italic ? "Helvetica-Oblique" : "Helvetica", size);
+      width += next ? size : measureStandard14TextWidth(character, name, size);
       unicode = next; run += character;
     }
     await flush();
@@ -135,7 +139,7 @@ export class RetainedPdf {
     await this.append(`${formatPdfNumber(width)} 0 0 ${formatPdfNumber(height)} ${formatPdfNumber(x)} ${formatPdfNumber(y)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
   }
   async save(options: {title?: string; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
-    const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations} = this;
+    const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, standardFonts} = this;
     const unicode = unicodeMappings.size > 0;
     const {title, creator, filterOptions, width = 612, height = 792} = options;
   let selectedPages: number[] | undefined;
@@ -165,7 +169,8 @@ export class RetainedPdf {
     yield encoder.encode("] >>");
   }
   const italicFont = 6 + outputPages * 2 + imageCount * 2;
-  const unicodeFont = italicFont + 2;
+  const unicodeFont = italicFont + 2 + standardFonts.size;
+  const fontResources = [...standardFonts].map((name, index) => `/${name} ${italicFont + 2 + index} 0 R `).join("");
   let kidsLength = 0; for await (const bytes of kids()) kidsLength += bytes.length;
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
     yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2) }));
@@ -175,7 +180,7 @@ export class RetainedPdf {
     for (let index = 0; index < outputPages; index++) {
       const first = Number(await pageImages.get(BigInt((selectedPages?.[index] ?? index) * 2))), count = Number(await pageImages.get(BigInt((selectedPages?.[index] ?? index) * 2 + 1)));
       async function* pageBody() {
-        yield encoder.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /Body 4 0 R /Heading 5 0 R /Italic ${italicFont} 0 R /BoldItalic ${italicFont + 1} 0 R ${unicode ? `/Unicode ${unicodeFont} 0 R ` : ""}>> /XObject << `);
+        yield encoder.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /Body 4 0 R /Heading 5 0 R /Italic ${italicFont} 0 R /BoldItalic ${italicFont + 1} 0 R ${fontResources}${unicode ? `/Unicode ${unicodeFont} 0 R ` : ""}>> /XObject << `);
         for (let image = first; image < first + count; image++) yield encoder.encode(`/Image${image} ${6 + outputPages * 2 + image * 2} 0 R `);
         yield encoder.encode(`>> >> /Contents ${7 + index * 2} 0 R`);
         const annotations = Number(await pageAnnotations.get(BigInt(selectedPages?.[index] ?? index)));
@@ -202,6 +207,7 @@ export class RetainedPdf {
     }
     for (const [index, name] of (["Helvetica-Oblique", "Helvetica-BoldOblique"] as const).entries())
       yield object(italicFont + index, createStandard14FontDict(name));
+    for (const [index, name] of [...standardFonts].entries()) yield object(italicFont + 2 + index, createStandard14FontDict(name));
     if (unicode) {
       yield object(unicodeFont, cosDict({Type: cosName("Font"), Subtype: cosName("Type0"), BaseFont: cosName("HeiseiMin-W3"), Encoding: cosName("UniJIS-UTF16-H"), DescendantFonts: cosArray([cosRef(unicodeFont + 1)]), ToUnicode: cosRef(unicodeFont + 3)}));
       yield object(unicodeFont + 1, cosDict({Type: cosName("Font"), Subtype: cosName("CIDFontType0"), BaseFont: cosName("HeiseiMin-W3"), CIDSystemInfo: cosDict({Registry: cosString("Adobe"), Ordering: cosString("Japan1"), Supplement: cosNumber(6)}), FontDescriptor: cosRef(unicodeFont + 2), DW: cosNumber(1000)}));

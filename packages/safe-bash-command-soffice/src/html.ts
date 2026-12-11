@@ -1,3 +1,4 @@
+import type { DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import type { RetainedImage } from "./retained-blocks.js";
@@ -15,7 +16,7 @@ export interface DocBlock {
   text?: string;
   alignment?: "center" | "right" | undefined;
   preformatted?: boolean;
-  styles?: { start: number; end: number; bold: boolean; italic: boolean; strike?: boolean; underline?: boolean | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; math?: DocxMathBox | undefined }[];
+  styles?: { start: number; end: number; bold: boolean; italic: boolean; fontFamily?: DocxFontFamily | undefined; strike?: boolean; underline?: boolean | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; math?: DocxMathBox | undefined }[];
   rows?: string[][];
   headerRows?: number;
   imageBytes?: Uint8Array;

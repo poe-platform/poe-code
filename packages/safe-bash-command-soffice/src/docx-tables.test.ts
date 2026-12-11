@@ -25,7 +25,8 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
       const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
       assert.equal(pdf.pageCount, fixture === "overflow" ? 2 : 1);
       const pages = Array.from({ length: pdf.pageCount }, (_, i) => pdf.getPage(i).evaluateDisplayList());
-      const geometry = pages.map(page => ({ glyphs: page.glyphs.map(g => [g.unicode, g.matrix[4], g.baselineY, g.fontSize, g.fontName]), paths: page.paths }));
+      // Font switches split PDF draw calls; compare coordinates below a visible pixel.
+      const geometry = pages.map(page => ({ glyphs: page.glyphs.map(g => [g.unicode, Number(g.matrix[4].toFixed(5)), Number(g.baselineY.toFixed(5)), g.fontSize, g.fontName]), paths: page.paths }));
       if (reference) assert.deepEqual(geometry, reference);
       reference = geometry;
       const glyphs = pages.flatMap(page => page.glyphs);

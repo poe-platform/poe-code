@@ -1,0 +1,79 @@
+import type { XmlElement } from "@poe-code/safe-fs/xml";
+
+export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman"] as const;
+export type DocxFontFamily = typeof docxFontFamilies[number];
+
+/** Standard PDF faces provide portable substitutes without host font access. */
+export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string, hAnsiTheme?: string, theme?: {major?: string | undefined; minor?: string | undefined}): DocxFontFamily | undefined {
+  const themed = (name: string | undefined, fallback: string | undefined) => {
+    if (name === undefined) return fallback;
+    const selected = name === "majorHAnsi" || name === "majorAscii" ? theme?.major : name === "minorHAnsi" || name === "minorAscii" ? theme?.minor : undefined;
+    if (!selected) throw new Error("Unsupported DOCX run font: unresolved Latin theme selection");
+    return selected;
+  };
+  ascii = themed(asciiTheme, ascii); hAnsi = themed(hAnsiTheme, hAnsi);
+  const family = (name: string): DocxFontFamily => {
+    switch (name.trim().toLowerCase()) {
+      case "arial": case "aptos": case "aptos display": case "calibri": case "calibri light": case "helvetica": case "liberation sans": return "Helvetica";
+      case "courier new": case "courier": case "liberation mono": return "Courier";
+      case "times new roman": case "times": case "times-roman": case "liberation serif": return "Times-Roman";
+      default: throw new Error("Unsupported DOCX run font family");
+    }
+  };
+  const first = ascii === undefined ? undefined : family(ascii), second = hAnsi === undefined ? undefined : family(hAnsi);
+  if (first && second && first !== second) throw new Error("Unsupported DOCX run font: mixed ASCII and hAnsi families");
+  return first ?? second;
+}
+
+export function docxFontName(family: DocxFontFamily = "Helvetica", bold = false, italic = false) {
+  if (family === "Times-Roman") return bold ? italic ? "Times-BoldItalic" : "Times-Bold" : italic ? "Times-Italic" : "Times-Roman";
+  if (family === "Courier") return bold ? italic ? "Courier-BoldOblique" : "Courier-Bold" : italic ? "Courier-Oblique" : "Courier";
+  return bold ? italic ? "Helvetica-BoldOblique" : "Helvetica-Bold" : italic ? "Helvetica-Oblique" : "Helvetica";
+}
+
+/** Resolve the same document/style/direct precedence as the retained reader. */
+export class DocxRunFonts {
+  private readonly styles = new Map<string, XmlElement>();
+  private readonly defaults: DocxFontFamily | undefined;
+  private paragraph: XmlElement | undefined;
+  private character: XmlElement | undefined;
+  private readonly theme: {major?: string | undefined; minor?: string | undefined} = {};
+  constructor(root?: XmlElement, theme?: XmlElement) {
+    const scheme = theme?.children.find(node => node.localName === "themeElements")?.children.find(node => node.localName === "fontScheme");
+    for (const name of ["major", "minor"] as const) this.theme[name] = scheme?.children.find(node => node.localName === name + "Font")?.children.find(node => node.localName === "latin")?.attributes.find(attr => attr.localName === "typeface")?.value;
+    this.defaults = this.properties(root?.children.find(node => node.localName === "docDefaults")?.children.find(node => node.localName === "rPrDefault"));
+    for (const style of root?.children ?? []) {
+      if (style.localName !== "style") continue;
+      const attribute = (name: string) => style.attributes.find(attr => attr.localName === name)?.value;
+      const id = attribute("styleId");
+      if (id) this.styles.set(id, style);
+      if (["1", "true", "on"].includes(attribute("default") ?? "")) {
+        if (attribute("type") === "paragraph") this.paragraph = style;
+        if (attribute("type") === "character") this.character = style;
+      }
+    }
+  }
+  private properties(node?: XmlElement): DocxFontFamily | undefined {
+    const fonts = node?.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "rFonts");
+    if (!fonts) return undefined;
+    const attribute = (name: string) => fonts.attributes.find(attr => attr.localName === name)?.value;
+    return docxRunFont(attribute("ascii"), attribute("hAnsi"), attribute("asciiTheme"), attribute("hAnsiTheme"), this.theme);
+  }
+  private inherit(style: XmlElement | undefined): DocxFontFamily | undefined {
+    let family: DocxFontFamily | undefined;
+    for (let count = 0; style; count++) {
+      if (count >= this.styles.size) throw new Error("Invalid DOCX style inheritance cycle");
+      family ??= this.properties(style);
+      const parent = style.children.find(child => child.localName === "basedOn")?.attributes.find(attr => attr.localName === "val")?.value;
+      style = parent ? this.styles.get(parent) : undefined;
+    }
+    return family;
+  }
+  resolve(paragraph: XmlElement, run: XmlElement): DocxFontFamily | undefined {
+    const selector = (node: XmlElement, properties: string, name: string) => node.children.find(child => child.localName === properties)?.children.find(child => child.localName === name)?.attributes.find(attr => attr.localName === "val")?.value;
+    const paragraphId = selector(paragraph, "pPr", "pStyle"), runId = selector(run, "rPr", "rStyle");
+    const paragraphFont = this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph) ?? this.defaults;
+    const runFont = this.inherit(runId ? this.styles.get(runId) ?? this.character : this.character) ?? paragraphFont;
+    return this.properties(run) ?? runFont;
+  }
+}

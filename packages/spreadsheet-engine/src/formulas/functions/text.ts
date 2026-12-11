@@ -354,8 +354,19 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
       }
       source += c;
     }
+    source = source.trimEnd();
+    let end = source.length;
+    while (source[end - 1] === "%") { host.tick(); end--; }
+    const percentCount = source.length - end;
+    source = source.slice(0, end);
+    if (source.includes("%")) return error("#VALUE!");
+    if (percentCount && source === "") return numericResult(0);
     // Explicit numeric separators must not fall back to calendar or locale parsing.
-    const n = matchNumber(source, host, separator, grouping, false); return n === undefined ? error("#VALUE!") : typeof n === "boolean" ? bool(n) : numericResult(n);
+    let n = matchNumber(source, host, separator, grouping, false);
+    if (n === undefined) return error("#VALUE!");
+    if (typeof n === "boolean") return percentCount ? error("#VALUE!") : bool(n);
+    for (let i = 0; i < percentCount; i++) { host.tick(); n /= 100; }
+    return numericResult(n);
   },
   ...Object.fromEntries(["FIXED", "DOLLAR"].map(name => [name, ((args, host) => {
     const n = numberArg(args, 0, host), decimals = Math.trunc(numberArg(args, 1, host, 2));

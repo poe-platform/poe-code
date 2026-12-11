@@ -87,6 +87,7 @@ it("UNIQUE keeps empty and numeric zero rows distinct", () => {
       return value;
     },
     evaluate() { throw new Error("Unexpected evaluation"); },
+    storedRangeValues() { throw new Error("Unexpected reference"); },
     cell: () => undefined, fetchCell() { throw new Error("Unexpected fetch"); }, read: () => ({ kind: "blank" }), indirect: () => e("#REF!"), tick() {}
   };
   expect(lookupFunctions.UNIQUE!([matrix], host)).toEqual(matrix);

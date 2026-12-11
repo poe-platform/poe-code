@@ -15,7 +15,7 @@ const released = [
   ],
   [
     "DATEVALUE",
-    "f",
+    "s", // Excel-compatible DATEVALUE accepts date text, not numeric serials.
     "fn-date"
   ],
   [

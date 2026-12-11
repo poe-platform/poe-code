@@ -14,7 +14,7 @@ import { createXlsxCellStorage } from "./cell-storage.js";
 import { createWorksheetIndexes, type XlsxSharedFormula } from "./worksheet-indexes.js";
 import { createWorksheetStorage } from "./worksheet-storage.js";
 import { createSharedStringStorage } from "./shared-string-storage.js";
-import { readXlsxCellMetadata, writeXlsxCellMetadata, xlsxRichValueParts } from "./xlsx-cell-metadata.js";
+import { readXlsxCellMetadata, readXlsxRichErrors, writeXlsxCellMetadata, xlsxRichValueParts } from "./xlsx-cell-metadata.js";
 import { writeXlsxTheme } from "./xlsx-theme.js";
 import { writeXlsxWorkbookProtection } from "./xlsx-workbook-protection.js";
 import type { Codec, WorkbookSource } from "@poe-code/spreadsheet-engine/codecs/types";
@@ -542,6 +542,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
           data: readXlsxCellMetadata(await opc.document(relation.target)) });
       }
     }
+    const richErrors = readXlsxRichErrors(workbookRecords, amount => opc.charge(amount ?? 1));
     const differentialStyles = child(styleRoot, "dxfs");
     if (differentialStyles) workbookRecords.push(record(differentialStyles, workbookRelations.find(relation => relation.type === relationships + "/styles")!.target));
     const tableStyles = child(styleRoot, "tableStyles");
@@ -758,7 +759,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
                 }
               }
               else if (type === "b") value = { kind: "boolean", value: raw[0] !== "0" };
-              else if (type === "e") value = { kind: "error", value: raw };
+              else if (type === "e") value = { kind: "error", value: richErrors.get(attr(node, "vm") ?? "") ?? raw };
               else if (type === "d") value = { kind: "number", value: isoDateSerial(raw, date1904) };
               else {
                 if (type && type !== "n") await context.diagnostic?.({ code: "xlsx-cell-type", severity: "warning",
@@ -890,7 +891,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
                 style: { ...(previous ? {} : cellStyles[0]?.style), ...retained.style, ...style?.style,
                   ...(stringStyle ? { xlsxCellStyle: styleId! } : {}),
                   ...(cellMetadata && attr(node, "cm") !== undefined ? { xlsxCellMetadata: attr(node, "cm")! } : {}),
-                  ...(cellMetadata && attr(node, "vm") !== undefined ? { xlsxValueMetadata: attr(node, "vm")!, xlsxMetadataValue: value } : {}) }
+                  ...(cellMetadata && attr(node, "vm") !== undefined ? { xlsxValueMetadata: attr(node, "vm")!, xlsxMetadataValue: value, ...(type === "e" && value.kind === "error" && value.value !== raw ? { xlsxMetadataRawError: raw! } : {}) } : {}) }
               } : {}) };
             if (index === undefined) { await cellIndexes.set(key, cells.size); await cells.set(cells.size, cell); }
             else await cells.set(index, cell);
@@ -1571,6 +1572,13 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
                   const inherited = rowStyle ?? (styleRecord(column?.style) ? styles.register({ style: column!.style! }) : columnDefaultStyle);
                   style = styles.register(cell, inherited);
                 }
+                // Value metadata belongs to the imported value, not its formatting.
+                // Editing that cell must not attach the old rich error to its replacement.
+                const importedValue = cell.style?.xlsxMetadataValue;
+                const sameValue = importedValue && typeof importedValue === "object" && "kind" in importedValue &&
+                  importedValue.kind === value.kind && (value.kind === "blank" || importedValue.value === value.value);
+                const rawError = cellMetadata && sameValue && typeof cell.style?.xlsxMetadataRawError === "string"
+                  ? cell.style.xlsxMetadataRawError : value.kind === "error" ? value.value : "";
                 const stringKey = value.kind === "string" ? JSON.stringify([value.value, cell.richText ?? []]) : "";
                 let type: string | undefined, body = "";
                 charge(sheet.formulaGroups?.length ?? 0);
@@ -1609,13 +1617,8 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
                   } else { type = "inlineStr"; body += xml("is", {}, writeRichString(value.value, cell.richText, xml, charge)); }
                 } else if (value.kind !== "blank") {
                   type = value.kind === "boolean" ? "b" : value.kind === "error" ? "e" : undefined;
-                  body += xml("v", {}, value.kind === "boolean" ? value.value ? "1" : "0" : value.kind === "number" ? gnumericNumber(value.value) : escapeXlsx(standardErrors.has(value.value) ? value.value : "#" + quoteFormulaString(value.value, '"', gnumericGrammar)));
+                  body += xml("v", {}, value.kind === "boolean" ? value.value ? "1" : "0" : value.kind === "number" ? gnumericNumber(value.value) : escapeXlsx(standardErrors.has(rawError) ? rawError : "#" + quoteFormulaString(rawError, '"', gnumericGrammar)));
                 }
-                // Value metadata belongs to the imported value, not its formatting.
-                // Editing that cell must not attach the old rich error to its replacement.
-                const importedValue = cell.style?.xlsxMetadataValue;
-                const sameValue = importedValue && typeof importedValue === "object" && "kind" in importedValue &&
-                  importedValue.kind === value.kind && (value.kind === "blank" || importedValue.value === value.value);
                 yield xml("c", { r: formatA1(cell.row, cell.column), s: style, t: type,
                   vm: cellMetadata && sameValue && typeof cell.style?.xlsxValueMetadata === "string" ? cell.style.xlsxValueMetadata : undefined,
                   cm: cellMetadata && typeof cell.style?.xlsxCellMetadata === "string" ? cell.style.xlsxCellMetadata : undefined }, body);

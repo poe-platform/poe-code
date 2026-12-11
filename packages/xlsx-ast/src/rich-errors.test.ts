@@ -85,6 +85,7 @@ it.each([[8, "#SPILL!"], [2, "#VALUE!"]] as const)("preserves rich error type %s
   parts.set("xl/richData/rdrichvalue.xml", new TextEncoder().encode(
     new TextDecoder().decode(parts.get("xl/richData/rdrichvalue.xml")).split("<v>13</v>").join(`<v>${type}</v>`)));
   const book = await readXlsx(createStoredZipArchive(Object.fromEntries(parts)), context);
+  expect(book.sheets[0]!.cells.find(cell => cell.column === 4)!.value).toEqual({ kind: "error", value: error });
   const source = { metadata: { ...book, sheets: book.sheets.map(sheet => ({ ...sheet, cells: [] })) },
     async *cells(id: string) { yield* book.sheets.find(sheet => sheet.id === id)!.cells; } };
   const chunks: Uint8Array[] = [];
@@ -129,4 +130,47 @@ it("preserves unknown ordinary value metadata and its cell reference", async () 
   expect(parseXml(new TextDecoder().decode(saved.get("xl/metadata.xml"))).children).toEqual(parseXml(new TextDecoder().decode(parts.get("xl/metadata.xml"))).children);
   const cells = child(parseXml(new TextDecoder().decode(saved.get("xl/worksheets/sheet1.xml"))), "sheetData").children.flatMap(n => n.children);
   expect(attribute(cells.find(n => attribute(n, "r") === "E1")!, "vm")).toBe("1");
+});
+
+// Excel-authored IronCalc INFORMATION/ERROR.TYPE.xlsx, same revision/license as
+// rich-error-constant.xlsx. Includes shared formulas, legacy errors and non-errors.
+const errorTypeFixture = await readFile(new URL("./fixtures/error-type.xlsx", import.meta.url));
+
+it("imports semantic CALC and SPILL identities from value metadata", async () => {
+  const book = await readXlsx(errorTypeFixture, context);
+  for (const [row, value] of [[7, "#CALC!"], [13, "#SPILL!"], [2, "#VALUE!"]] as const) {
+    expect(book.sheets[0]!.cells.find(cell => cell.row === row && cell.column === 0)!.value)
+      .toEqual({ kind: "error", value });
+  }
+});
+
+it.each(["2006", "2008"] as const)("recalculates modern ERROR.TYPE values and preserves live formulas and metadata (%s)", async edition => {
+  const input = await readXlsx(errorTypeFixture, context);
+  const reference = inspect(errorTypeFixture);
+  const expected = input.sheets[0]!.cells.filter(cell => cell.column === 1 && cell.formula);
+  let book = input;
+  for (let pass = 0; pass < 2; pass++) {
+    const calculated = recalculateWorkbook(book, context, true);
+    for (const cell of expected) expect(calculated.sheets[0]!.cells.find(c => c.row === cell.row && c.column === 1))
+      .toMatchObject({ formula: cell.formula, value: cell.value });
+    const bytes = await createXlsxWriter(edition)(calculated, [], context);
+    const output = inspect(bytes);
+    expect(output.error("A8")).toBe("#CALC!");
+    expect(output.error("A14")).toBe("#SPILL!");
+    expect(output.error("A3")).toBe("#VALUE!");
+    for (const key of ["metadata", "rich", "structures", "types"] as const)
+      expect(output[key].children).toEqual(reference[key].children);
+    book = await readXlsx(bytes, context);
+    for (const cell of input.sheets[0]!.cells) expect(book.sheets[0]!.cells.find(c => c.row === cell.row && c.column === cell.column))
+      .toMatchObject({ value: cell.value, ...(cell.formula ? { formula: cell.formula, cachedResult: cell.value } : {}) });
+  }
+  book = { ...book, sheets: book.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell =>
+    cell.row === 7 && cell.column === 0 ? { ...cell, value: { kind: "error" as const, value: "#VALUE!" } } : cell) })) };
+  const bytes = await createXlsxWriter(edition)(recalculateWorkbook(book, context, true), [], context);
+  const output = inspect(bytes);
+  expect(output.error("A8")).toBe("#VALUE!");
+  expect(attribute(output.cells.find(cell => attribute(cell, "r") === "A8")!, "vm")).toBeUndefined();
+  const dependent = output.cells.find(cell => attribute(cell, "r") === "B8")!;
+  expect(child(dependent, "f").text).toBe("ERROR.TYPE(A8)");
+  expect(child(dependent, "v").text).toBe("3");
 });

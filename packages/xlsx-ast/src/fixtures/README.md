@@ -69,3 +69,8 @@ Source: https://github.com/apache/poi/blob/trunk/test-data/spreadsheet/WithEmbed
 `xml-mapped-order.xlsx` is the repository's original XML-mapped order fixture,
 shared with the Rust spreadsheet tests. It binds InvoiceNumber to worksheet A1
 through an embedded schema and map ID.
+
+`error-type.xlsx` is the Excel-authored IronCalc `INFORMATION/ERROR.TYPE.xlsx`
+from revision `cbb40012a4e3a69a989058ce0e24e17438668522`
+([Apache-2.0 license](rich-error-constant.LICENSE)). Its cached results independently
+verify CALC → 14, SPILL → 9, all legacy error codes, and non-error controls.

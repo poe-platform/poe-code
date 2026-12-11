@@ -30,8 +30,9 @@ Macro-enabled filenames or content types alone do not trigger a VBA warning.
 Ordinary saves retain complete cached array results, including FILTER payment lists,
 and preserve Excel FILTER/SORT formula names for recalculation in Excel or Calc.
 Rich error metadata survives saves and unrelated cell edits, keeping Excel's CALC
-and SPILL errors distinct from their legacy VALUE fallback. Unknown value metadata
-is retained; rich-value parts with unsupported linked dependencies fail explicitly.
+and SPILL errors distinct from their legacy VALUE fallback. Recalculation resolves
+these identities too: `ERROR.TYPE` returns 14 for CALC and 9 for SPILL. Unknown value
+metadata is retained; rich-value parts with unsupported linked dependencies fail explicitly.
 Explicit recalculation still requires locally supported functions.
 ISO Strict and Transitional workbooks preserve cell values, shared strings and
 currency formats, including namespace aliases and extension declarations. Unrecognized worksheets fail before output is written.

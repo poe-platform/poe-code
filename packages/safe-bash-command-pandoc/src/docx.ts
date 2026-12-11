@@ -48,15 +48,22 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
     const identifiers = new Map<string, number>();
     for (const edge of model.part.rels.values()) {
       ctx.checkpoint();
-      if (edge.is_external || !["http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes", "http://purl.oclc.org/ooxml/officeDocument/relationships/footnotes"].includes(edge.reltype)) continue;
+      if (edge.is_external) continue;
+      const kind = ["footnote", "endnote"].find(kind => [
+        `http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s`,
+        `http://purl.oclc.org/ooxml/officeDocument/relationships/${kind}s`
+      ].includes(edge.reltype));
+      if (!kind) continue;
       const part = edge.target_part.partname.toString();
       const root = model.store.xml(part).root;
       for (const node of activeModelChildren(model.store, part)(root)) {
         ctx.checkpoint();
-        if (node.namespace !== root.namespace || node.localName !== "footnote") continue;
+        if (node.namespace !== root.namespace || node.localName !== kind) continue;
         const id = node.attributes.find(a => a.namespace === root.namespace && a.localName === "id")?.value;
         const type = node.attributes.find(a => a.namespace === root.namespace && a.localName === "type")?.value;
-        if (id !== undefined && (!type || type === "normal")) notes.set(id, model.store.ref(part, node));
+        if (type && ["separator", "continuationSeparator", "continuationNotice"].includes(type)) continue;
+        if (type && type !== "normal") throw new PandocError("E_UNSUPPORTED_FEATURE", "read", `Unsupported DOCX ${kind} type: ${type}`, "docx");
+        if (id !== undefined) notes.set(`${kind}:${id}`, model.store.ref(part, node));
       }
     }
     // Only referenced bookmarks become anchors; unused Word navigation markers stay invisible.
@@ -130,14 +137,16 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
           };
           for (const child of children(node)) {
             ctx.checkpoint();
-            if (child.namespace === node.namespace && child.localName === "footnoteReference") {
+            if (child.namespace === node.namespace && (child.localName === "footnoteReference" || child.localName === "endnoteReference")) {
               await flush();
+              const kind = child.localName === "footnoteReference" ? "footnote" : "endnote";
               const id = child.attributes.find(a => a.namespace === node.namespace && a.localName === "id")?.value ?? "";
-              const ref = notes.get(id);
-              if (!ref || activeNotes.has(id)) throw new PandocError("E_PARSE", "read", `Invalid DOCX footnote reference: ${id}`, "docx");
-              activeNotes.add(id);
+              const key = `${kind}:${id}`;
+              const ref = notes.get(key);
+              if (!ref || activeNotes.has(key)) throw new PandocError("E_PARSE", "read", `Invalid DOCX ${kind} reference: ${id}`, "docx");
+              activeNotes.add(key);
               const blocks = await readBlocks(model.store.blocks(ref));
-              activeNotes.delete(id);
+              activeNotes.delete(key);
               // Word separates the automatic note marker from its text with whitespace.
               const first = blocks[0];
               if (first?.t === "Para") {

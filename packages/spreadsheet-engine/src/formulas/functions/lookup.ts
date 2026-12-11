@@ -225,9 +225,10 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
   },
   ...Object.fromEntries(["XMATCH", "XLOOKUP"].map(name => [name, ((args, host) => {
     const seek = scalarArg(args, 0, host), area = args[1]!, dims = dimensions(area), vertical = dims.width <= dims.height, lookup = name === "XLOOKUP";
+    if (dims.width !== 1 && dims.height !== 1) return error("#VALUE!");
     if (lookup) {
       const resultDims = dimensions(args[2]!);
-      if (dims.width !== 1 && dims.height !== 1 || (vertical ? dims.height !== resultDims.height : dims.width !== resultDims.width)) return error("#VALUE!");
+      if (vertical ? dims.height !== resultDims.height : dims.width !== resultDims.width) return error("#VALUE!");
     }
     const mode = Math.trunc(numberArg(args, lookup ? 4 : 2, host));
     if (![-1, 0, 1, 2, 3].includes(mode)) return error("#VALUE!");

@@ -95,22 +95,18 @@ function dateRatio(from: Date, to: Date, anchor: Date, frequency: number, basis:
   for (;;) {
     host.tick(); const next = shiftMonths(previous, 12 / frequency);
     const days = basis === 1 ? dayCount(previous, next, 1) : (basis === 3 ? 365 : 360) / frequency;
-    if (next >= to) return result + dayCount(previous, to, basis) / days;
+    if (next >= to) return result + (next.getTime() === to.getTime() ? 1 : dayCount(previous, to, basis) / days);
     result++; previous = next;
   }
 }
 function oddFirstPrice(settle: Date, mature: Date, issue: Date, first: Date, rate: number, yieldRate: number, redemption: number, frequency: number, basis: number, host: FunctionHost): number {
   let a = dayCount(issue, settle, basis), ds = dayCount(settle, first, basis), df = dayCount(issue, first, basis);
   const c = coupon(settle, mature, frequency, basis, true, host), e = c.days; let n = c.count;
-  if (ds > e) {
+  if (df > e) {
     if (basis === 0 || basis === 4) n = 1 + Math.ceil(dayCount(first, mature, basis) / e);
     else {
-      let d = first; n = 0;
-      for (;;) {
-        host.tick(); const next = shiftMonths(d, 12 / frequency);
-        if (next >= mature) { n += Math.ceil(dayCount(d, mature, basis) / (basis === 1 ? dayCount(d, next, 1) : (basis === 3 ? 365 : 360) / frequency)) + 1; break; }
-        n++; d = next;
-      }
+      // Scheduled payments are whole periods, even when actual days exceed the basis denominator.
+      n = first < mature ? coupon(first, mature, frequency, basis, true, host).count + 1 : 1;
       a = e * dateRatio(issue, settle, first, frequency, basis, host);
       ds = e * dateRatio(settle, first, first, frequency, basis, host);
       df = e * dateRatio(issue, first, first, frequency, basis, host);

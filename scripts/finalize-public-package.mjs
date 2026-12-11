@@ -19,6 +19,25 @@ export function publicBundledManifest(manifest) {
   return result;
 }
 
+export function removeDevelopmentArtifacts(directory) {
+  // These published dependencies include a test bundle and a static linker
+  // library. Neither is used by their runtime or public exports.
+  for (const filename of [
+    "dist/node_modules/safe-bash-command-ssconvert/dist/testing",
+    "dist/node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/libruby-static.a",
+  ]) fs.rmSync(path.join(directory, filename), { recursive: true, force: true });
+  const pending = [directory];
+  while (pending.length) {
+    const current = pending.pop();
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const filename = path.join(current, entry.name);
+      if (entry.isDirectory()) pending.push(filename);
+      else if (entry.isFile() && [".js.map", ".mjs.map", ".cjs.map", ".d.ts.map", ".d.mts.map", ".d.cts.map"]
+        .some(suffix => entry.name.endsWith(suffix))) fs.rmSync(filename);
+    }
+  }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const recordFile = path.resolve(process.argv[2]);
   const records = JSON.parse(fs.readFileSync(recordFile, "utf8"));
@@ -44,6 +63,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       assert.ok(!fs.existsSync(destination), "Bundled runtime destination already exists");
       fs.renameSync(modules, destination);
     }
+    removeDevelopmentArtifacts(path.join(staging, "package"));
     execFileSync("tar", ["-czf", archive, "-C", staging, "package"]);
     const bytes = fs.readFileSync(archive);
     records[0].size = bytes.length;

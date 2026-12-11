@@ -1,6 +1,7 @@
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
-import { formatPdfNumber, cosString, encodeWinAnsiBytes, serializeCosNodeBytes, measureStandard14TextWidth } from "@poe-code/pdf-ast";
+import { formatPdfNumber } from "@poe-code/pdf-ast";
+import { docxRunWidth } from "./docx-run-size.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
@@ -63,15 +64,15 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   }
   const text = async (chunks: AsyncIterable<Uint8Array | {bytes: Uint8Array; color?: string}>, x: number, y: number, size: number, heading: boolean, color: string, prefix = "") => {
     await pdf.append(`q\n${color} rg\nBT\n/${heading ? "Heading" : "Body"} ${formatPdfNumber(size)} Tf\n1 0 0 1 ${formatPdfNumber(x!)} ${formatPdfNumber(y)} Tm\n`);
-    if (prefix) { await pdf.append(serializeCosNodeBytes(cosString(encodeWinAnsiBytes(prefix)))); await pdf.append(" Tj\n"); }
+    if (prefix) await pdf.text(prefix, heading, size);
     const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     for await (const chunk of chunks) {
       const bytes=chunk instanceof Uint8Array?chunk:chunk.bytes;
       await pdf.append(`${chunk instanceof Uint8Array?color:chunk.color??color} rg\n`);
       const value = decoder.decode(bytes, {stream: true});
-      if (value) { await pdf.append(serializeCosNodeBytes(cosString(encodeWinAnsiBytes(value)))); await pdf.append(" Tj\n"); }
+      if (value) await pdf.text(value, heading, size);
     }
-    const tail = decoder.decode(); if (tail) { await pdf.append(serializeCosNodeBytes(cosString(encodeWinAnsiBytes(tail)))); await pdf.append(" Tj\n"); }
+    const tail = decoder.decode(); if (tail) await pdf.text(tail, heading, size);
     await pdf.append("ET\nQ\n");
   };
   const wrap = async (span: SofficeSnapshot, maximum: number, x: number, startY: number, size: number, lineHeight: number, clip: boolean, bullet = true) => {
@@ -117,8 +118,8 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         let measured=0;
         for(let paragraph=first!;paragraph<first!+count!;paragraph++){
           const [position,size]=await slide.paragraphs.get(paragraph),decoder=new TextDecoder('utf-8',{ignoreBOM:true});let advance=0;
-          for await(const bytes of read(position!,size!)){advance+=measureStandard14TextWidth(decoder.decode(bytes,{stream:true}),'Helvetica',fontSize!);await yieldTurn(signal);}
-          advance+=measureStandard14TextWidth(decoder.decode(),'Helvetica',fontSize!);measured=Math.max(measured,advance);
+          for await(const bytes of read(position!,size!)){for(const character of decoder.decode(bytes,{stream:true}))advance+=docxRunWidth(character,fontSize!,false,false);await yieldTurn(signal);}
+          for(const character of decoder.decode())advance+=docxRunWidth(character,fontSize!,false,false);measured=Math.max(measured,advance);
         }
         left=cx-(measured+leftInset!+rightInset!)/2+leftInset!;
       }

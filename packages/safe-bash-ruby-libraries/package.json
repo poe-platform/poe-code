@@ -1,0 +1,57 @@
+{
+  "name": "@poe-platform/safe-bash-ruby-libraries",
+  "version": "0.0.1",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./csv": {
+      "types": "./dist/csv.d.ts",
+      "import": "./dist/csv.js"
+    },
+    "./chunky_png": {
+      "types": "./dist/chunky_png.d.ts",
+      "import": "./dist/chunky_png.js"
+    },
+    "./rubyzip": {
+      "types": "./dist/rubyzip.d.ts",
+      "import": "./dist/rubyzip.js"
+    },
+    "./mustache": {
+      "types": "./dist/mustache.d.ts",
+      "import": "./dist/mustache.js"
+    },
+    "./kramdown": {
+      "types": "./dist/kramdown.d.ts",
+      "import": "./dist/kramdown.js"
+    },
+    "./rexml": {
+      "types": "./dist/rexml.d.ts",
+      "import": "./dist/rexml.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build.mjs",
+    "lint": "eslint scripts",
+    "test:unit": "node --test scripts/*.test.mjs"
+  },
+  "devDependencies": {
+    "tar": "7.5.22",
+    "yaml": "2.8.3",
+    "esbuild": "0.28.1"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  }
+}

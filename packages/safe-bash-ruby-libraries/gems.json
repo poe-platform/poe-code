@@ -1,0 +1,26 @@
+{
+  "csv": {
+    "version": "3.3.7",
+    "sha256": "15a3f16f6628da8664d455eb634e7f22031bcf53044923caf56975109e71b9f8"
+  },
+  "chunky_png": {
+    "version": "1.4.0",
+    "sha256": "89d5b31b55c0cf4da3cf89a2b4ebc3178d8abe8cbaf116a1dba95668502fdcfe"
+  },
+  "rubyzip": {
+    "version": "3.7.1",
+    "sha256": "483aa0f698822a290c0edf2aee6f41bc80870878cb5cd74af03b48d006c85e9e"
+  },
+  "mustache": {
+    "version": "1.1.3",
+    "sha256": "75bdfeaa17e4af168fae2c262867b2992087aef39d8580965cb90d37a7d093c2"
+  },
+  "kramdown": {
+    "version": "2.6.1",
+    "sha256": "fbef3479b69c875aacb118dde77a40d6cc3a91e2c1d505a4c3f3f9e92d142641"
+  },
+  "rexml": {
+    "version": "3.4.7",
+    "sha256": "b54f660eccf6bde386725e01292b2e9552d522a14750021034656444b8f31618"
+  }
+}

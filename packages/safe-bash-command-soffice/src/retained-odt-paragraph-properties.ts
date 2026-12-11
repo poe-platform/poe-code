@@ -44,8 +44,8 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       }
     }
   }
-  return async (paragraph: OfficeElement) => {
-    let name = await key(content, paragraph, "style-name"), value: bigint | undefined, breakBefore: bigint | undefined, first: number | undefined;
+  return async (paragraph: OfficeElement, owner = content) => {
+    let name = await key(owner, paragraph, "style-name"), value: bigint | undefined, breakBefore: bigint | undefined, first: number | undefined;
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
       const span = await named.get(name);

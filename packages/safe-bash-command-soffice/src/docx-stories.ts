@@ -32,7 +32,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-type DocxStoryPart<Image> = ({text: string} & DocxStoryStyle) | { field: "PAGE" | "NUMPAGES" } | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
+type DocxStoryPart<Image> = {alignment: "left" | "center" | "right"} | ({text: string} & DocxStoryStyle) | { field: "PAGE" | "NUMPAGES" } | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 /** Only pagination fields are interpreted; cached results never enter the story. */
@@ -41,6 +41,10 @@ export class DocxStoryContent<Image = never> {
   private field: { instruction: string; result: boolean } | undefined;
   private readonly bounds: DocxStoryLines<Image>;
   constructor(private readonly width: number, private readonly height: number) { this.bounds = new DocxStoryLines<Image>(width, height); }
+  align(alignment: "left" | "center" | "right"): void {
+    this.bounds.alignment = alignment;
+    this.parts.push({alignment});
+  }
   addRow(cells: DocxStoryCell<Image>[]): void {
     this.finish();
     for (const line of renderDocxStory([{row: cells}], this.width, this.height, 1, 1)) this.bounds.endLine(line.height);
@@ -111,7 +115,8 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
   const result: DocxStoryLine<Image>[] = [];
   let lines = new DocxStoryLines<Image>(width, height), usedHeight = 0;
   for (const part of parts) {
-    if ("text" in part) lines.add(part.text, part);
+    if ("alignment" in part) lines.alignment = part.alignment;
+    else if ("text" in part) lines.add(part.text, part);
     else if ("field" in part) lines.add(part.field === "PAGE" ? formatCounter(page, pageNumberFormat) : String(total));
     else if ("image" in part) lines.addImage(part.image, part.width, part.height);
     else {
@@ -156,6 +161,7 @@ export function docxStoryTarget(kind: string, type: string | undefined, target: 
 /** Lines are bounded by the physical page, even when XML text arrives in chunks. */
 export class DocxStoryLines<Image = never> {
   readonly lines: DocxStoryLine<Image>[] = [];
+  alignment: "left" | "center" | "right" = "left";
   private runs: DocxStoryLine<Image>["runs"] = [];
   private line = "";
   private textX = 0;
@@ -181,7 +187,9 @@ export class DocxStoryLines<Image = never> {
         const space = this.line.lastIndexOf(" ");
         if (space > 0) {
           const tail = this.line.slice(space + 1);
-          this.line = this.line.slice(0, space); this.endLine(); this.line = tail;
+          this.line = this.line.slice(0, space);
+          this.width -= typeof font === "string" ? measureStandard14TextWidth(" " + tail, font, size) : font.measureTextWidth(" " + tail, size);
+          this.endLine(); this.line = tail;
           this.width = typeof font === "string" ? measureStandard14TextWidth(tail, font, size) : font.measureTextWidth(tail, size);
         } else this.endLine();
       }
@@ -205,6 +213,8 @@ export class DocxStoryLines<Image = never> {
   endLine(height = this.lineHeight || 15): void {
     if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     this.flushText();
+    const offset = (this.maximum - this.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0);
+    for (const run of this.runs) run.x += offset;
     this.lines.push({height, runs: this.runs});
     this.usedHeight += height;
     this.runs = []; this.width = 0; this.textX = 0; this.lineHeight = 0;

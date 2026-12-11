@@ -1,3 +1,4 @@
+import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
 import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
 import {odtLength} from "./odt-length.js";
 import type { RetainedXml } from "@poe-code/office-xml";
@@ -107,6 +108,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
   if (layout) await applyFooterHeight(layout.position, layout.position + layout.size);
   const families = await retainOdtFamilies(styles, undefined, storage, signal);
   const colors = await retainOdtColors(styles, undefined, storage, signal);
+  const paragraphProperties = await retainOdtParagraphProperties(content, styles, storage, signal);
   const font = await retainOdtFonts(content, styles, storage, signal);
   for await (const element of styles.elements(master.open + 1, master.end, ["header", "footer"], true)) {
     const kind = await styles.name(element.name) === "header" ? "header" : "footer";
@@ -118,6 +120,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     }
     const story = new DocxStoryContent<SofficeSnapshot>(blocks.pageSize.width - margins.left - margins.right, blocks.pageSize.height);
     for await (const paragraph of styles.elements(element.open + 1, element.end, ["p", "h"], true)) {
+      story.align((await paragraphProperties(paragraph, styles)).alignment ?? "left");
       const resolved = await font(paragraph, "paragraph", undefined, styles);
       let size = resolved.size ?? 12, bold = Boolean(resolved.bold);
       let scope = -1;

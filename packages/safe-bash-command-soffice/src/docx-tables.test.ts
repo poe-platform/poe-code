@@ -36,10 +36,10 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
       let offset = fixture === "grid" ? "Before table".length : 0;
       let y = fixture === "grid" ? 700 : 720;
       if (fixture !== "plain") for (const row of rows) {
-        if (y - 29.5 < 72) y = 720;
+        if (y - 29.5 < 54) y = 720;
         for (const [column, cell] of row.entries()) {
           if (cell) {
-            assert.equal(glyphs[offset]!.matrix[4], 78 + column * 504 / row.length);
+            assert.equal(glyphs[offset]!.matrix[4], 60 + column * 504 / row.length);
             assert.equal(glyphs[offset]!.baselineY, y - 17);
             assert.equal(glyphs[offset]!.fontSize, 11);
           }
@@ -51,7 +51,7 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
       if (fixture === "plain") {
         let start = 0;
         for (const [i, paragraph] of ["Before table", ...rows.flat(), "After table"].entries()) {
-          assert.equal(glyphs[start]!.matrix[4], 72);
+          assert.equal(glyphs[start]!.matrix[4], 54);
           assert.equal(glyphs[start]!.baselineY, 720 - i * 20);
           start += paragraph.length;
         }

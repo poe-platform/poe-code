@@ -49,6 +49,9 @@ export class RetainedPdf {
   private outlineCount = 0;
   private readonly pageSizes: IntegerTable;
   private readonly pages: IntegerTable;
+  private readonly shapedLines: IntegerTable;
+  private shapedLineCount = 0;
+  private pageShapedLineFirst = 0;
   private readonly images: IntegerTable;
   private readonly pageImages: IntegerTable;
   private readonly signal: AbortSignal;
@@ -69,6 +72,7 @@ export class RetainedPdf {
     this.tags = tagged ? new RetainedPdfTags(storage, this.signal) : undefined;
     this.outlines = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
+    this.shapedLines = new IntegerTable(storage);
     this.pages = new IntegerTable(storage); this.images = new IntegerTable(storage); this.pageImages = new IntegerTable(storage);
     this.page = new ByteChain(storage, this.signal);
     this.annotations = new ByteChain(storage, this.signal);
@@ -85,6 +89,11 @@ export class RetainedPdf {
     await this.append(`/${name} gs\n`);
   }
   async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]}, x: number, y: number): Promise<void> {
+    // A line form keeps PDFium from guessing vertical page flow from repeated
+    // columns of individually positioned glyphs. Coordinates and fonts stay put.
+    const page = this.page;
+    this.page = new ByteChain(this.storage, this.signal);
+    await this.append(`BT\n1 0 0 1 ${x} ${y} Tm\n`);
     for (const glyph of line.glyphs) {
       this.signal.throwIfAborted();
       let resource = this.embeddedFonts.get(glyph.font);
@@ -119,6 +128,11 @@ export class RetainedPdf {
       await this.append(serializeCosNodeBytes(cosString(line.text)));
       await this.append(" >> BDC\n3 Tr\n/Body 11 Tf\n( ) Tj\n0 Tr\nEMC\n");
     }
+    await this.append("ET\n");
+    for (const [offset, value] of [this.page.first, this.page.size, this.pageCount].entries())
+      await this.shapedLines.set(BigInt(this.shapedLineCount * 3 + offset), BigInt(value));
+    this.page = page;
+    await this.append(`ET\n/ShapedLine${this.shapedLineCount++} Do\nBT\n`);
   }
   async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily): Promise<number> {
     // Preserve standard faces; embed supported Unicode and validate CJK coverage.
@@ -220,7 +234,10 @@ export class RetainedPdf {
     this.graphicsStates = new ByteChain(this.storage, this.signal);
     await this.pageImages.set(BigInt(this.pageCount * 4), BigInt(this.pageImageFirst));
     await this.pageImages.set(BigInt(this.pageCount * 4 + 1), BigInt(this.imageCount - this.pageImageFirst)); this.pageImageFirst = this.imageCount;
-    await this.pages.set(BigInt(this.pageCount * 2), BigInt(this.page.first)); await this.pages.set(BigInt(this.pageCount * 2 + 1), BigInt(this.page.size)); this.pageCount++;
+    for (const [offset, value] of [this.page.first, this.page.size, this.pageShapedLineFirst, this.shapedLineCount - this.pageShapedLineFirst].entries())
+      await this.pages.set(BigInt(this.pageCount * 4 + offset), BigInt(value));
+    this.pageShapedLineFirst = this.shapedLineCount;
+    this.pageCount++;
     this.page = new ByteChain(this.storage, this.signal);
   }
   async pageSize(index: number): Promise<{width: number; height: number} | undefined> {
@@ -238,10 +255,10 @@ export class RetainedPdf {
       await this.pageImages.set(BigInt(index * 4 + 3), BigInt(this.imageCount - firstImage));
       if (this.page.size) {
         const link = new Uint8Array(8);
-        new DataView(link.buffer).setFloat64(0, Number(await this.pages.get(BigInt(index * 2))));
+        new DataView(link.buffer).setFloat64(0, Number(await this.pages.get(BigInt(index * 4))));
         await this.storage.write(this.page.last, link);
-        await this.pages.set(BigInt(index * 2), BigInt(this.page.first));
-        await this.pages.set(BigInt(index * 2 + 1), (await this.pages.get(BigInt(index * 2 + 1)) ?? 0n) + BigInt(this.page.size));
+        await this.pages.set(BigInt(index * 4), BigInt(this.page.first));
+        await this.pages.set(BigInt(index * 4 + 1), (await this.pages.get(BigInt(index * 4 + 1)) ?? 0n) + BigInt(this.page.size));
         this.page = new ByteChain(this.storage, this.signal);
       }
     }
@@ -263,7 +280,7 @@ export class RetainedPdf {
   }
   async save(options: {title?: string; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const pageSize = this.pageSize.bind(this);
-    const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, pageGraphicsStates, standardFonts, embeddedFonts, outlines, tags} = this;
+    const {storage, context, signal, encoder, pages, shapedLines, shapedLineCount, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, pageGraphicsStates, standardFonts, embeddedFonts, outlines, tags} = this;
     let {outlineCount} = this;
     const unicode = unicodeMappings.size > 0;
     const {title, creator, filterOptions, width = 612, height = 792} = options;
@@ -297,7 +314,8 @@ export class RetainedPdf {
     for (let index = 0; index < outputPages; index++) { signal.throwIfAborted(); yield encoder.encode(`${6 + index * 2} 0 R `); }
     yield encoder.encode("] >>");
   }
-  const italicFont = 6 + outputPages * 2 + imageCount * 2;
+  const firstShapedLine = 6 + outputPages * 2 + imageCount * 2;
+  const italicFont = firstShapedLine + shapedLineCount;
   const unicodeFont = italicFont + 2 + standardFonts.size;
   let fontResources = [...standardFonts].map((name, index) => `/${name} ${italicFont + 2 + index} 0 R `).join("");
   const fontObjects = new ParsedCosDocument({version, bytes: new Uint8Array(), objects: new Map(), revisions: [], rootRef: cosRef(1)});
@@ -308,6 +326,7 @@ export class RetainedPdf {
     const ref = embedTrueTypeFontInCos(fontObjects, font, resource.glyphs);
     fontResources += `/${resource.name} ${ref.objectNumber} 0 R `;
   }
+  const fonts = `/Body 4 0 R /Heading 5 0 R /Italic ${italicFont} 0 R /BoldItalic ${italicFont + 1} 0 R ${fontResources}${unicode ? `/Unicode ${unicodeFont} 0 R ` : ""}`;
   const archiveFonts = new Map<ReturnType<typeof docxFontName>, ReturnType<typeof pdfaStandardFont>>();
   if (archival) for (const name of new Set<ReturnType<typeof docxFontName>>(["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique", ...standardFonts])) {
     signal.throwIfAborted();
@@ -368,11 +387,13 @@ export class RetainedPdf {
       const page = selectedPages?.[index] ?? index;
       async function* pageBody() {
         const size = await pageSize(page) ?? {width, height};
-        yield encoder.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${size.width} ${size.height}] /Resources << /Font << /Body 4 0 R /Heading 5 0 R /Italic ${italicFont} 0 R /BoldItalic ${italicFont + 1} 0 R ${fontResources}${unicode ? `/Unicode ${unicodeFont} 0 R ` : ""}>> /XObject << `);
+        yield encoder.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${size.width} ${size.height}] /Resources << /Font << ${fonts}>> /XObject << `);
         for (const offset of [0, 2]) {
           const first = Number(await pageImages.get(BigInt(page * 4 + offset))), count = Number(await pageImages.get(BigInt(page * 4 + offset + 1)));
           for (let image = first; image < first + count; image++) yield encoder.encode(`/Image${image} ${6 + outputPages * 2 + image * 2} 0 R `);
         }
+        const first = Number(await pages.get(BigInt(page * 4 + 2))), count = Number(await pages.get(BigInt(page * 4 + 3)));
+        for (let line = first; line < first + count; line++) yield encoder.encode(`/ShapedLine${line} ${firstShapedLine + line} 0 R `);
         yield encoder.encode('>>');
         const graphicsStates = Number(await pageGraphicsStates.get(BigInt(page)));
         if (graphicsStates) {
@@ -392,7 +413,18 @@ export class RetainedPdf {
       }
       let length = 0; for await (const bytes of pageBody()) length += bytes.length;
       yield {objectNumber: 6 + index * 2, generationNumber: 0, body: {length, chunks: pageBody()}};
-      yield { ...object(7 + index * 2, cosDict({})), stream: { length: Number(await pages.get(BigInt((selectedPages?.[index] ?? index) * 2 + 1))), chunks: readChain(storage, Number(await pages.get(BigInt((selectedPages?.[index] ?? index) * 2))), signal) } };
+      yield { ...object(7 + index * 2, cosDict({})), stream: { length: Number(await pages.get(BigInt((selectedPages?.[index] ?? index) * 4 + 1))), chunks: readChain(storage, Number(await pages.get(BigInt((selectedPages?.[index] ?? index) * 4))), signal) } };
+    }
+    for (let line = 0; line < shapedLineCount; line++) {
+      signal.throwIfAborted();
+      const first = Number(await shapedLines.get(BigInt(line * 3))), length = Number(await shapedLines.get(BigInt(line * 3 + 1)));
+      const page = Number(await shapedLines.get(BigInt(line * 3 + 2))), size = await pageSize(page) ?? {width, height};
+      const prefix = encoder.encode(`<< /Type /XObject /Subtype /Form /BBox [0 0 ${size.width} ${size.height}] /Resources << /Font << ${fonts}>> >> /Length ${length} >>\nstream\n`);
+      const suffix = encoder.encode("\nendstream");
+      yield {objectNumber: firstShapedLine + line, generationNumber: 0, body: {
+        length: prefix.length + length + suffix.length,
+        chunks: (async function* () { yield prefix; yield* readChain(storage, first, signal); yield suffix; })()
+      }};
     }
     async function* read(position: number, size: number) {
       for (let offset = 0; offset < size; offset += 16384) { signal.throwIfAborted(); yield new Uint8Array(await storage.read(position + offset, Math.min(16384, size - offset))); }

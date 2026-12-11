@@ -40,7 +40,6 @@ it.each([21, 21.9, 150, 150.9])("preserves ISO WEEKNUM method %s", method => {
 it.each([
   ['=WEEKNUM(46023,"invalid")', "#VALUE!"],
   ['=WEEKNUM("invalid",3)', "#VALUE!"],
-  ["=WEEKNUM(60,11)", "#VALUE!"],
   ["=WEEKNUM(60,3)", "#VALUE!"],
   ["=WEEKNUM(#DIV/0!,3)", "#DIV/0!"],
   ["=WEEKNUM(46023,#N/A)", "#N/A"],

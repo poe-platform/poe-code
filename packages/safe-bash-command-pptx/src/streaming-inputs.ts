@@ -31,10 +31,10 @@ export function createPptxInputSession(context: CommandContext) {
   const observations = new Map<string, { entry: FuseEntry; identity: FuseEntry }>();
   const directory = pathOf(context, context.env.TMPDIR || context.cwd);
   const workingStorage = Object.freeze({ fs, directory });
-  const cache = new PagedStorageCache(64);
-  const storage = new PagedStorage({ fs, cwd: directory, env: {}, signal }, 64, cache);
+  const cache = new PagedStorageCache();
+  const storage = new PagedStorage({ fs, cwd: directory, env: {}, signal }, undefined, cache);
   const sources = new Map<string, PptxRetainedInput>();
-  const metadata = new PagedStorage({ fs, cwd: directory, env: {}, signal }, 64, cache);
+  const metadata = new PagedStorage({ fs, cwd: directory, env: {}, signal }, undefined, cache);
   const catalog = new RetainedInputCatalog(metadata, signal);
   const remember = (path: string, value: PptxRetainedInput) => { sources.delete(path); sources.set(path, value); if (sources.size > 128) sources.delete(sources.keys().next().value!); return value; };
   let pending: Promise<unknown> = Promise.resolve();

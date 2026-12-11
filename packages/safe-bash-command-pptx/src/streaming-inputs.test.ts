@@ -1,11 +1,13 @@
 import { expect, it, vi } from "vitest";
+import { defaultStorageCacheBytes, PagedStorageCache } from "@poe-code/safe-fs/storage";
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, type FuseRevision, type FuseStat } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, FsError } from "safe-bash-contracts";
 import { createPptxCommand, type PptxCommandEngine, type PptxRetainedInput } from "./index.js";
 
-it("provides caller-backed retained inputs and output sinks without whole-file reads", async () => {
+it.each([false, true])("inherits the shared input cache and spills only beyond its budget: %s", async spill => {
+  const size = spill ? 2 * defaultStorageCacheBytes + 1 : defaultStorageCacheBytes / 2;
   const owner = createMemoryFuseFileSystem();
-  await mkdirFusePath(owner, '/scratch');await writeFuseFile(owner, '/deck.pptx',new Uint8Array(2*1024*1024+1).fill(7));
+  await mkdirFusePath(owner, '/scratch');await writeFuseFile(owner, '/deck.pptx',new Uint8Array(size).fill(7));
   const fs=owner,sourceHandles=new Set<Awaited<ReturnType<typeof fs.open>>>();
   let opens=0,closes=0,spillWrites=0;
   const open=fs.open.bind(fs),release=fs.release.bind(fs),read=fs.read.bind(fs),write=fs.write!.bind(fs);
@@ -16,7 +18,7 @@ it("provides caller-backed retained inputs and output sinks without whole-file r
   let retained: PptxRetainedInput | undefined;
   const engine: PptxCommandEngine = { async execute(request) {
     const input = retained = await request.streaming.openInput("deck.pptx", Infinity);
-    expect(input.size).toBe(2 * 1024 * 1024 + 1);
+    expect(input.size).toBe(size);
     expect(await request.streaming.openInput("deck.pptx", Infinity)).toBe(input);
     expect((await input.read(input.size - 1, 100, { signal: request.signal }))).toEqual(new Uint8Array([7]));
     let count = 0;
@@ -33,7 +35,8 @@ it("provides caller-backed retained inputs and output sinks without whole-file r
   expect(result.exitCode).toBe(0);
   expect(new TextDecoder().decode(new Uint8Array(output))).toBe("ok");
   expect(opens).toBe(1); expect(closes).toBe(1);
-  expect(spillWrites).toBeGreaterThan(1024 * 1024);
+  if (spill) expect(spillWrites).toBeGreaterThan(defaultStorageCacheBytes);
+  else expect(spillWrites).toBe(0);
   expect(await readFuseDirectory(owner, "/scratch")).toEqual([]);
   await expect(retained!.read(0, 1, { signal: new AbortController().signal })).rejects.toMatchObject({ code: "EBADF" });
 });
@@ -67,7 +70,7 @@ it("preserves the engine failure when owned storage cleanup also fails", async (
   const engine: PptxCommandEngine = { async execute(request) { await request.streaming.openInput("-", Infinity); throw primary; } };
   const args = createCommandArguments([]);
   await expect(createPptxCommand({ engine }).execute({ command: "pptx", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
-    stdin: (async function* () { const chunk = new Uint8Array(16384); for (let n = 0; n < 100; n++) yield chunk; })(),
+    stdin: (async function* () { const chunk = new Uint8Array(16384); for (let n = 0; n <= defaultStorageCacheBytes / 16384; n++) yield chunk; })(),
     signal: new AbortController().signal, stdout: { async write() {} }, stderr: { async write() {} }
   })).rejects.toBe(primary);
   expect(await readFuseDirectory(owner, "/")).toEqual([]);
@@ -120,7 +123,8 @@ for (const changed of [false, true]) it(`admits opaque retained identities with 
 for (const mode of ["success", "unsupported", "late-unsupported", "changed", "limit", "cancel"] as const) it(`snapshots stream-only inputs with bounded caller storage: ${mode}`, async () => {
   const owner = createMemoryFuseFileSystem(), controller = new AbortController();
   await mkdirFusePath(owner, "/scratch");
-  const content=new Uint8Array(24*65536);for(let n=0;n<24;n++)content.fill(n,n*65536,(n+1)*65536);
+  const chunks = Math.ceil(defaultStorageCacheBytes / 65536) + 1;
+  const content=new Uint8Array(chunks*65536);for(let n=0;n<chunks;n++)content.fill(n,n*65536,(n+1)*65536);
   await writeFuseFile(owner, '/deck',content);
   const reason=new Error('cancel stream');let ended=false,spillBytes=0,reads=0;
   const fs={...owner},open=fs.open.bind(fs),read=fs.read.bind(fs),release=fs.release.bind(fs),write=fs.write!.bind(fs),sources=new Set<Awaited<ReturnType<typeof fs.open>>>();
@@ -138,11 +142,11 @@ for (const mode of ["success", "unsupported", "late-unsupported", "changed", "li
   const engine: PptxCommandEngine = { async execute(request) {
     const input = await request.streaming.openInput("deck", mode === "limit" ? 1 : Infinity);
     if (mode === "success") {
-      expect(input.size).toBe(24 * 65536);
+      expect(input.size).toBe(chunks * 65536);
       let offset = 0;
       for await (const chunk of input.stream()) {
         expect(chunk.length).toBeLessThanOrEqual(16384);
-        expect(chunk.every(byte => byte === Math.floor(offset / 65536))).toBe(true);
+        expect(chunk.every(byte => byte === Math.floor(offset / 65536) % 256)).toBe(true);
         offset += chunk.length;
       }
     } else expect(await input.read(0, 1, { signal: request.signal })).toEqual(new Uint8Array([9]));
@@ -158,7 +162,7 @@ for (const mode of ["success", "unsupported", "late-unsupported", "changed", "li
   expect(sources.size).toBe(0);
   if (mode === 'unsupported' || mode === 'late-unsupported' || mode === 'limit') expect(reads).toBe(mode === 'limit' ? 0 : mode === 'unsupported' ? 1 : 2);
   expect(ended).toBe(mode!=="limit");
-  if (mode === "success") expect(spillBytes).toBeGreaterThan(1024 * 1024);
+  if (mode === "success") expect(spillBytes).toBeGreaterThan(defaultStorageCacheBytes);
   expect(await readFuseDirectory(owner, "/scratch")).toEqual([]);
 });
 
@@ -182,4 +186,33 @@ for (const mode of ['replay', 'protected-first', 'protected-last', 'in-place'] a
   const args = createCommandArguments([]), run = Promise.resolve(createPptxCommand({ engine }).execute({ command: 'pptx', args: args.args, argumentValues: args, cwd: '/', env: { TMPDIR: '/scratch' }, fs: owner, stdin: toByteSource(''), signal: new AbortController().signal, stdout: { async write() {} }, stderr: { async write() {} } }));
   if (mode.startsWith('protected')) await expect(run).rejects.toMatchObject({ code: 'io-failure' }); else expect((await run).exitCode).toBe(0);
   expect(await readFuseFile(fs, '/inputs/0')).toEqual(new Uint8Array([mode === 'replay' ? 255 : mode === 'in-place' ? 42 : 0])); expect(await readFuseDirectory(fs, '/scratch')).toEqual([]);
+});
+
+it("charges replay metadata and payloads to one shared cache and retires it", async () => {
+  const fs = createMemoryFuseFileSystem(), caches = new Set<PagedStorageCache>();
+  const open = vi.spyOn(fs, 'createAnonymous'), release = vi.spyOn(fs, 'release');
+  const acquire = PagedStorageCache.prototype.acquire;
+  const spy = vi.spyOn(PagedStorageCache.prototype, 'acquire').mockImplementation(function (this: PagedStorageCache) {
+    caches.add(this);
+    expect(this.residentBytes).toBeLessThanOrEqual(defaultStorageCacheBytes);
+    return acquire.call(this);
+  });
+  const args = createCommandArguments([]);
+  const engine: PptxCommandEngine = { async execute(request) {
+    const input = await request.streaming.openInput('-', Infinity);
+    // The payload fits exactly; catalog pages must evict from that same cache.
+    expect(open).toHaveBeenCalled();
+    expect(caches.size).toBe(1);
+    for (const cache of caches) expect(cache.residentBytes).toBe(defaultStorageCacheBytes);
+    expect(await input.read(0, 1, { signal: request.signal })).toEqual(Uint8Array.of(7));
+    return { exitCode: 0 };
+  } };
+  try {
+    await createPptxCommand({ engine }).execute({ command: 'pptx', args: args.args, argumentValues: args,
+      cwd: '/', env: {}, fs, stdin: toByteSource(new Uint8Array(defaultStorageCacheBytes - 8).fill(7)),
+      signal: new AbortController().signal, stdout: { async write() {} }, stderr: { async write() {} } });
+    expect(release.mock.calls.length).toBe(open.mock.calls.length);
+    for (const cache of caches) expect(cache.residentBytes).toBe(0);
+    expect(await readFuseDirectory(fs, '/')).toEqual([]);
+  } finally { spy.mockRestore(); }
 });

@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { defaultStorageCacheBytes, PagedStorage } from '@poe-code/safe-fs/storage';
 import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { openRetainedPackManifest } from './retained-pack-manifest.js';
 const encode = (value: string) => new TextEncoder().encode(value);
@@ -70,4 +71,34 @@ it('keeps the primary parser failure when the source cleanup also fails', async 
   const source = { [Symbol.asyncIterator]() { return { async next() { return { done: false, value: encode('!') }; }, async return(): Promise<IteratorResult<Uint8Array>> { closed++; throw new Error('cleanup failed'); } }; } };
   await expect(openRetainedPackManifest(source, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, { manifest: '/manifest.json' })).rejects.toMatchObject({ code: 'invalid-value' });
   expect(closed).toBe(1); expect(await readFuseDirectory(fs, '/')).toEqual([]);
+});
+
+for (const cacheBytes of [undefined, 16384, 32768]) it(`keeps independent manifest caches with the effective budget: ${cacheBytes}`, async () => {
+  const fs = createMemoryFuseFileSystem(), stores = new Set<PagedStorage>();
+  const allocate = PagedStorage.prototype.allocate;
+  const spy = vi.spyOn(PagedStorage.prototype, 'allocate').mockImplementation(function (this: PagedStorage, length) {
+    stores.add(this);
+    return allocate.call(this, length);
+  });
+  try {
+    const manifest = await openRetainedPackManifest(input(JSON.stringify({ parts: [part()] })), {
+      workingStorage: { fs, directory: '/', ...(cacheBytes === undefined ? {} : { cacheBytes }) }
+    }, { manifest: '/manifest.json' });
+    try {
+      expect(await manifest.path('/a.xml')).toBe('/a.xml'); expect(stores.size).toBe(2);
+      for (const store of stores) {
+        expect(Reflect.get(store, 'maxPages') * 16384).toBe(cacheBytes ?? defaultStorageCacheBytes);
+        expect(Reflect.get(store, 'cache')).toBeUndefined();
+      }
+    }
+    finally { await manifest.close(); }
+  } finally { spy.mockRestore(); }
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
+});
+
+it.each([0, -1, 16385, NaN, Infinity])('rejects explicit invalid manifest cache budget %s before consuming input', async cacheBytes => {
+  const fs = createMemoryFuseFileSystem(), source = { [Symbol.asyncIterator]: vi.fn() };
+  await expect(openRetainedPackManifest(source, { workingStorage: { fs, directory: '/', cacheBytes } }, { manifest: '/manifest.json' })).rejects.toMatchObject({ code: 'invalid-value' });
+  expect(source[Symbol.asyncIterator]).not.toHaveBeenCalled();
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

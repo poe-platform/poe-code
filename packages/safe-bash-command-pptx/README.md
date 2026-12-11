@@ -21,8 +21,15 @@ inputs use retained reads with verifiable identity/version metadata when availab
 or copy streaming reads incrementally. Buffered-only backends retain a readFile
 convenience fallback;
 `-` snapshots stdin for replay. Replay offsets and identity observations live in
-caller storage alongside payloads under a shared 1 MiB page cache; a 128-entry
-source cache keeps repeated reads cheap without retaining every source object.
+caller storage alongside payloads under one shared page cache using SafeFS's
+`defaultStorageCacheBytes` budget; a 128-entry source cache keeps repeated reads
+cheap without retaining every source object. Manifest trees and member indexes
+use two independent caches, each inheriting that same default or honoring an
+explicit `workingStorage.cacheBytes` budget. These three caches therefore retain
+at most `defaultStorageCacheBytes + 2 * (workingStorage.cacheBytes ?? defaultStorageCacheBytes)`
+bytes of page payload while live together. This excludes other engine caches,
+transient buffers and object overhead; it is not a process memory cap. Reads and
+spill writes remain bounded to 16 KiB.
 Identity-scope capabilities are weakly labeled rather than strongly retained.
 Memory-backed filesystems keep spilled data in
 memory, so large inputs need an external storage backend.

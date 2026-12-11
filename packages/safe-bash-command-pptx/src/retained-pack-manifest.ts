@@ -14,12 +14,12 @@ import { scopedPackagePath } from './command-package-path.js';
 export async function openRetainedPackManifest(source: ByteSource, settings: RetainedPackageContext,
   options: { readonly manifest: string; readonly output?: string }) {
   const context = resourceContext(settings), signal = context.signal ?? new AbortController().signal;
-  const working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes ?? 1024 * 1024;
-  if (!working.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)
+  const working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes;
+  if (!working.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384))
     throw new OfficeError('invalid-value', 'Explicit manifest storage and a valid cache budget are required.', 'usage');
   const manifestPath = options.manifest, outputPath = options.output;
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes / 16384);
-  const index = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
+  const index = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined, count = 0, parts = 0;
   const check = () => { if (closed) throw new OfficeError('invalid-handle', 'Manifest is closed.', 'admit'); if (signal.aborted) throw new OfficeError('cancelled', 'Operation cancelled.', 'admit'); };
   const usage = (): never => { throw new OfficeError('invalid-value', 'Manifest requires unique canonical parts, hashes and explicit scoped files.', 'usage'); };

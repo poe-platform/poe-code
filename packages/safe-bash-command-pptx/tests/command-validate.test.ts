@@ -1,4 +1,5 @@
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs";
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { describe, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import { compileJsonSchema } from "toolcraft-schema";
@@ -130,7 +131,7 @@ it.each(['/deck.pptx', '-'])('runs the default adapter through caller-backed sto
   const { createPptxCommand } = await import('../src/index.js');
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, '/scratch');
-  const bytes = storedArchive(Object.entries({ ...files, 'opaque.bin': 'x'.repeat(1100000),
+  const bytes = storedArchive(Object.entries({ ...files, 'opaque.bin': 'x'.repeat(defaultStorageCacheBytes + 16384),
     '[Content_Types].xml': files['[Content_Types].xml'].replace('</Types>', '<Default Extension="bin" ContentType="application/octet-stream"/></Types>')
   }).map(([name, text]) => ({ name, bytes: encode(text) })));
   await writeFuseFile(fs, '/deck.pptx', bytes);
@@ -155,6 +156,6 @@ it.each(['/deck.pptx', '-'])('runs the default adapter through caller-backed sto
     stdout: { async write(chunk) { await Promise.resolve(); stdout.push(chunk.slice()); } }, stderr: { async write() { throw new Error('unexpected stderr'); } }
   });
   expect(result.exitCode, stdout.map(chunk => new TextDecoder().decode(chunk)).join('')).toBe(0); expect(JSON.parse(stdout.map(chunk => new TextDecoder().decode(chunk)).join(''))).toMatchObject({ ok: true });
-  expect(written).toBeGreaterThan(1024 * 1024); expect(peak).toBeLessThanOrEqual(16384); expect(handles).toBe(0); expect(await readFuseDirectory(fs, '/scratch')).toEqual([]);
+  expect(written).toBeGreaterThan(defaultStorageCacheBytes); expect(peak).toBeLessThanOrEqual(16384); expect(handles).toBe(0); expect(await readFuseDirectory(fs, '/scratch')).toEqual([]);
   await native.forget(scratch.ino, 1);
 });

@@ -25,12 +25,14 @@ export class SlideRecords {
   }
 }
 export class RetainedSlide {
+  readonly background: SlideRecords;
   readonly paragraphs: SlideRecords;
   readonly boxes: SlideRecords;
   readonly images: SlideRecords;
   readonly tables: SlideRecords;
   readonly cells: RetainedOfficeBlocks;
   constructor(storage: PagedStorage, signal: AbortSignal) {
+    this.background = new SlideRecords(storage, 6);
     this.paragraphs = new SlideRecords(storage, 2); this.boxes = new SlideRecords(storage, 6);
     this.images = new SlideRecords(storage, 6); this.tables = new SlideRecords(storage, 4);
     this.cells = new RetainedOfficeBlocks(storage, signal);
@@ -53,7 +55,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     const tail = decoder.decode(); if (tail) { await pdf.append(serializeCosNodeBytes(cosString(encodeWinAnsiBytes(tail)))); await pdf.append(" Tj\n"); }
     await pdf.append("ET\nQ\n");
   };
-  const wrap = async (span: SofficeSnapshot, maximum: number, x: number, startY: number, size: number, lineHeight: number, clip: boolean) => {
+  const wrap = async (span: SofficeSnapshot, maximum: number, x: number, startY: number, size: number, lineHeight: number, clip: boolean, bullet = true) => {
     const words = new SlideRecords(storage, 3), decoder = new TextDecoder("utf-8", {ignoreBOM:true});
     let position = 0, start = 0, bytes = 0, units = 0;
     const finish = async () => {if (bytes) await words.add([start,bytes,units]); bytes = 0; units = 0;};
@@ -64,11 +66,15 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       let end=first,length=0;
       while(end<words.count){const next=(await words.get(end))[2]!;if(end>first&&length+1+next>maximum)break;length+=(end>first?1:0)+next;end++;}
       async function* chunks(){for(let word=first;word<end;word++){if(word>first)yield Uint8Array.of(32);const [offset,size]=await words.get(word);yield* read(span.position+offset!,size!);}}
-      if(!clip||y>=14){await text(chunks(),x,y,size,false,"0.18 0.2 0.24",line===0?"- ":"  ");y-=lineHeight;}
+      if(!clip||y>=14){await text(chunks(),x,y,size,false,"0.18 0.2 0.24",bullet ? line===0?"- ":"  " : "");y-=lineHeight;}
       first=end;line++;await yieldTurn(signal);
     }while(first<words.count);
     return y;
   };
+  for (let index=0;index<slide.background.count;index++) {
+    const [position,size,x,y,width,fontSize]=await slide.background.get(index);
+    await wrap({position:position!,size:size!},Math.max(1,Math.floor(width!/(fontSize!*0.52))),x!,y!,fontSize!,fontSize!*1.35,false,false);
+  }
   if (slide.paragraphs.count) {
     const [titlePosition,titleSize]=await slide.paragraphs.get(0);
     await text(read(titlePosition!,titleSize!),40,pageHeight-40,22,true,"0 0 0");

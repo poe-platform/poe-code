@@ -77,6 +77,68 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     for await (const bytes of index.xml.value(range,true)) text += decoder.decode(bytes, {stream:true});
     return text + decoder.decode();
   };
+  const showMasterShapes = async (index: OfficeXml) => {
+    for await (const root of index.elements(0,index.count,['sld','sldLayout'],true,true)) {
+      const value = await attributeText(index,root,'showMasterSp');
+      return value !== '0' && value !== 'false';
+    }
+    return true;
+  };
+  const inheritedPart = async (path: string, type: 'slideLayout' | 'slideMaster') => {
+    const slash = path.lastIndexOf('/'), rels = await resource(path.slice(0,slash+1)+'_rels/'+path.slice(slash+1)+'.rels');
+    if (!rels) return undefined;
+    const owner = await open(rels);
+    try {
+      for await (const rel of owner.elements(0,owner.count,['Relationship'],true,true)) {
+        const kind = await attributeText(owner,rel,'Type');
+        if (kind !== 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/'+type
+          && kind !== 'http://purl.oclc.org/ooxml/officeDocument/relationships/'+type) continue;
+        if (await attributeText(owner,rel,'TargetMode') === 'External') continue;
+        const target = await attributeText(owner,rel,'Target');
+        if (!target) throw new Error('Missing referenced PPTX '+type);
+        const name = resolvePath('/'+path.slice(0,slash),target).slice(1), source = await resource(name);
+        if (!source) throw new Error('Missing referenced PPTX '+type);
+        return {name,source};
+      }
+    } finally { await owner.xml.close(); }
+    return undefined;
+  };
+  const visibleShape = async (index: OfficeXml, shape: OfficeElement, inherited: boolean) => {
+    for await (const property of index.elements(shape.open+1,shape.end,['cNvPr','ph'],true,true)) {
+      if (await index.name(property.name) === 'ph') { if (inherited) return false; }
+      else {
+        const hidden = await attributeText(index,property,'hidden');
+        if (hidden === '1' || hidden === 'true') return false;
+      }
+    }
+    return true;
+  };
+  async function* shapes(index: OfficeXml): AsyncGenerator<OfficeElement> {
+    for (let cursor=0;cursor<index.count;cursor++) {
+      const token = await index.token(cursor);
+      if (token.kind !== 'start-name') continue;
+      const name = await index.name(token.range);
+      if (name === 'grpSp') {
+        let hidden = false;
+        for await (const properties of index.elements(cursor+1,index.count,['nvGrpSpPr'])) {
+          hidden = !await visibleShape(index,properties,false); break;
+        }
+        if (hidden) {
+          // Skip the complete subtree with constant memory, including nested groups.
+          let depth = 0;
+          for (;cursor<index.count;cursor++) {
+            const current = await index.token(cursor);
+            if (current.kind === 'start-end' && !current.empty) depth++;
+            else if (current.kind === 'end-name' && --depth === 0) break;
+          }
+        }
+      } else if (name === 'sp') {
+        for await (const shape of index.elements(cursor,index.count,['sp'])) {
+          yield shape; cursor=shape.end; break;
+        }
+      }
+    }
+  }
   const manifest = await resource('ppt/presentation.xml');
   if (manifest) {
     const index = await open(manifest);
@@ -148,7 +210,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     try{
       let paragraphs=0,shapeIndex=0; const presentation=pdf?new RetainedSlide(storage,signal):undefined;
       if(slide&&!markup&&!pdf)await result.add(slideGap);
-      const text=async(element:OfficeElement)=>{
+      const text=async(index:OfficeXml,element:OfficeElement)=>{
+        const xml=index.xml;
         const runs=new RetainedSpans(storage,signal);
         for await(const run of index.elements(element.open+1,element.end,['t']))await runs.add(await retainXmlText(storage,xml.read(run.body),signal,false));
         const joined=await runs.finish(),decoder=new TextDecoder('utf-8',{ignoreBOM:true});let first=-1,last=0,offset=0;
@@ -160,11 +223,40 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         if(presentation)await presentation.paragraphs.add([value.position,value.size]);
         if(paragraphs&&!markup&&!pdf)await result.add(newline);await add(value,paragraphs===0);paragraphs++;
       };
-      for await(const shape of index.elements(0,index.count,['sp'])){
+      if (presentation && await showMasterShapes(index)) {
+        const inherit = async (path: string, type: 'slideLayout' | 'slideMaster'): Promise<void> => {
+          const part = await inheritedPart(path,type); if (!part) return;
+          const parent = await open(part.source);
+          try {
+            if (type === 'slideLayout' && await showMasterShapes(parent)) await inherit(part.name,'slideMaster');
+            for await (const shape of shapes(parent)) {
+              // Layout/master placeholders carry editing prompts, not slide content.
+              if (!await visibleShape(parent,shape,true)) continue;
+              const off = await pair(parent,shape.open+1,shape.end,'off','x','y',true), extent = await pair(parent,shape.open+1,shape.end,'ext','cx','cy');
+              if (!off || !extent) continue;
+              let top = (slideCy-off[1])/12700;
+              for await (const para of parent.elements(shape.open+1,shape.end,['p'])) {
+                const value = await text(parent,para); if (!value.size) continue;
+                let size = 18;
+                for await (const properties of parent.elements(para.open+1,para.end,['rPr','defRPr'],true,true)) {
+                  const range = await parent.attribute(properties,'sz'), points = range ? await numeric(parent,range) : undefined;
+                  if (points !== undefined && points > 0) { size = points/100; break; }
+                }
+                top -= size;
+                await presentation.background.add([value.position,value.size,off[0]/12700,top,extent[0]/12700,size]);
+                top -= size*0.35;
+              }
+            }
+          } finally { await parent.xml.close(); }
+        };
+        await inherit(await key(row),'slideLayout');
+      }
+      for await(const shape of presentation ? shapes(index) : index.elements(0,index.count,['sp'])){
+        if (presentation && !await visibleShape(index,shape,false)) continue;
         const first=paragraphs;let maxSize=1800;
         for await(const para of index.elements(shape.open+1,shape.end,['p'])){
           if(presentation)for(let token=para.first;token<para.end;token++){const current=await index.token(token);if(current.kind==='attribute-name'&&await index.name(current.range)==='sz'){const value=await index.token(token+1);if(value.kind==='attribute-value'){let quoted=false;for await(const bytes of xml.read({start:value.range.start-1,length:1}))quoted=bytes[0]===34;if(quoted){const size=await numeric(index,value.range);if(size!==undefined&&size>0)maxSize=size;}}}}
-          const value=await text(para);if(value.size)await paragraph(value);
+          const value=await text(index,para);if(value.size)await paragraph(value);
         }
         if(paragraphs>first){
           if(presentation&&shapeIndex>0){
@@ -210,7 +302,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           const first=presentation?.cells.snapshot().count??0;presentation?.cells.beginTable();
           for await(const row of index.elements(table.open+1,table.end,['tr'])){
             const cells=new RetainedSpans(storage,signal);let cellCount=0;
-            for await(const cell of index.elements(row.open+1,row.end,['tc'])){if(cellCount++)await cells.add(tab);const value=await text(cell);await cells.add(value);await presentation?.cells.cell(value);}
+            for await(const cell of index.elements(row.open+1,row.end,['tc'])){if(cellCount++)await cells.add(tab);const value=await text(index,cell);await cells.add(value);await presentation?.cells.cell(value);}
             await presentation?.cells.endRow();
             if(cellCount)await paragraph(await cells.finish());
           }

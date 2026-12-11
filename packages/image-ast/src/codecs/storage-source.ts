@@ -20,4 +20,16 @@ export class SourceBytes {
   }
   return this.bytes[position%4096];
  }
+ /** Copy a conversion range while retaining the same bounded source page. */
+ async read(position:number,length:number):Promise<Uint8Array> {
+  this.signal.throwIfAborted();
+  if(!Number.isSafeInteger(position)||position<0||!Number.isSafeInteger(length)||length<0||length>4096||position+length>this.source.size) throw new Error(`Truncated ${this.label} source`);
+  const result=new Uint8Array(length);
+  for(let offset=0;offset<length;) {
+   await this.at(position+offset);
+   const start=(position+offset)%4096,chunk=this.bytes.subarray(start,start+length-offset);
+   result.set(chunk,offset);offset+=chunk.length;
+  }
+  return result;
+ }
 }

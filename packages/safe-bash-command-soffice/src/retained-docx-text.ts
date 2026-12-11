@@ -1,4 +1,5 @@
 import { retainDocxCaps } from "./retained-docx-caps.js";
+import { retainedDocxMath } from "./docx-math.js";
 import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
@@ -138,10 +139,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
     const owners = xml.elements(element.open + 1, element.end, ["r"])[Symbol.asyncIterator]();
     let owner = preserveStyles ? await owners.next() : undefined, bold = false, italic = false, styledOwner = -1, length = 0;
-    for await (const run of xml.elements(element.open + 1, element.end, ["t", "tab", "br", "cr", ...(resolveNote ? ["footnoteReference"] : [])], true)) {
+    for await (const run of xml.elements(element.open + 1, element.end, ["t", "tab", "br", "cr", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...(resolveNote ? ["footnoteReference"] : [])], true)) {
       const name = await xml.name(run.name);
+      const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
+      if (math && !preserveStyles) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
-      if (name === "footnoteReference") span = await resolveNote!(run);
+      if (math) span = await literal("\ufffc");
+      else if (name === "footnoteReference") span = await resolveNote!(run);
       else if (name === "t" && run.end !== run.open) span = await retainXmlText(storage, xml.xml.read(run.body), signal, false);
       else if (name !== "t" && run.end === run.open) span = name === "tab" ? tab : newline;
       if (!span) continue;
@@ -166,10 +170,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const id = linked && await xml.attribute(linked, "id");
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
         }
-        if (bold || italic || uri?.size) {
-          const bytes = new Uint8Array(48), view = new DataView(bytes.buffer);
-          for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0].entries()) view.setFloat64(index * 8, value);
-          const position = storage.allocate(48); await storage.write(position, bytes); await styles.add({position, size: 48});
+        if (bold || italic || uri?.size || math) {
+          const equation = math ? await literal(JSON.stringify(math)) : undefined;
+          const bytes = new Uint8Array(64), view = new DataView(bytes.buffer);
+          for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0].entries()) view.setFloat64(index * 8, value);
+          const position = storage.allocate(64); await storage.write(position, bytes); await styles.add({position, size: 64});
         }
       }
       await runs.add(span); length += span.size;
@@ -535,7 +540,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         async function* segments() {
           if (!documentBlocks) { yield {element: block, pageBreak: false}; return; }
           let first = block.open;
-          for await (const item of xml.elements(block.open + 1, block.end, ["drawing", "pict", "br"], true)) {
+          for await (const item of xml.elements(block.open + 1, block.end, ["drawing", "pict", "br", "oMathPara"], true)) {
             const name = await xml.name(item.name);
             if (name === "br") {
               const type = await xml.attribute(item, "type");

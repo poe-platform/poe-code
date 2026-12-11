@@ -1,4 +1,5 @@
-import { wrapDocxColumnText } from "./docx-columns.js";
+import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
+import { docxMathBox } from "./docx-math.js";
 import {readFuseFile,writeFuseFile,mkdirFusePath,statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { applyPdfFilter } from "./pdf-filter.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
@@ -184,6 +185,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   while (pending.length) {
     const element = pending.pop()!;
     if (element.localName === "tbl" && !(pdf && ([...pptxElements(element, "drawing")].length || [...pptxElements(element, "pict")].length))) {
+      if (pdf && ([...pptxElements(element, "oMath")].length || [...pptxElements(element, "oMathPara")].length)) throw new Error("Unsupported DOCX equation in table");
       const tableRows = [...pptxElements(element, "tr")];
       const rows = tableRows.map(row => [...pptxElements(row, "tc")].map(cell => [...pptxElements(cell, "t")].map(text => text.text).join("").trim()));
       let headerRows = 0;
@@ -222,7 +224,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             if (property.localName === "i") italic = enabled;
           }
         }
-        if (run.localName === "t") {
+        if (pdf && (run.localName === "oMath" || run.localName === "oMathPara")) {
+          const math = docxMathBox(run);
+          if (math.display) flush();
+          styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, math});
+          text += "\ufffc";
+          if (math.display) flush();
+        }
+        else if (run.localName === "t") {
           if (pdf && (bold || italic || uri)) styles.push({start: text.length, end: text.length + run.text.length, bold, italic, uri});
           text += run.text;
         }
@@ -570,9 +579,38 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     } else if (block.kind === "heading" || block.kind === "paragraph") {
       const heading = block.kind === "heading", size = heading ? 18 : 11;
       const text = block.text ?? "", styles = block.styles ?? [];
-      const lines = text.split("\n").flatMap(line => block.preformatted ? [line] : stories?.columnGap !== undefined ? wrapDocxColumnText(line, layout.contentWidth, heading) : wrapTextLines(line, Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504))));
+      const columns = stories?.columnGap !== undefined;
+      const maximum = columns ? Math.floor(layout.contentWidth * 1000) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
+      let lines: string[];
+      if (styles.some(style => style.math)) {
+        lines = [];
+        let line = "", word = "", units = 0, wordUnits = 0, offset = 0, styleIndex = 0;
+        const space = columns ? docxColumnTextWidth(" ", heading) : 1;
+        const finishWord = () => {
+          if (!word) return;
+          if (line && units + space + wordUnits > maximum) { lines.push(line); line = ""; units = 0; }
+          units += (line ? space : 0) + wordUnits;
+          line += (line ? " " : "") + word; word = ""; wordUnits = 0;
+        };
+        for (const char of text) {
+          while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
+          const style = styles[styleIndex], math = style?.start === offset ? style.math : undefined;
+          if (!char.trim()) {
+            finishWord();
+            if (char === "\n") { lines.push(line); line = ""; units = 0; }
+          } else {
+            const next = math ? Math.ceil(math.width * size * (columns ? 1000 : maximum / layout.contentWidth)) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
+            if (columns && wordUnits + next > maximum) finishWord();
+            word += char; wordUnits += next;
+          }
+          offset += char.length;
+        }
+        finishWord(); lines.push(line);
+      } else lines = text.split("\n").flatMap(line => block.preformatted ? [line] : columns ? wrapDocxColumnText(line, layout.contentWidth, heading) : wrapTextLines(line, maximum));
       if (block.footnotes?.length) {
-        const needed = lines.length * (heading ? 24 : 15) + 11 + block.footnotes.length * 15 + 10;
+        const mathHeight = styles.reduce((height, style) => height + (style.math ? Math.max(0, style.math.ascent * size - size) + Math.max(0, style.math.descent * size - size * 0.25) : 0), 0);
+        const needed = lines.length * (heading ? 24 : 15) + mathHeight + 11 + block.footnotes.length * 15 + 10;
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
         ensureSpace(needed);
         pageNotes.push(...block.footnotes);
@@ -580,11 +618,26 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const color = heading ? rgb(0.1, 0.15, 0.28) : rgb(0.15, 0.15, 0.15);
       let offset = 0, styleIndex = 0;
       for (const line of lines) {
-        ensureSpace(heading ? 26 : 16);
+        const start = text.indexOf(line.split(" ")[0] ?? "", offset);
+        // Whitespace normalization does not change the ordering of equation placeholders.
+        let end = start;
+        for (const word of line.split(" ")) end = text.indexOf(word, end) + word.length;
+        const equations = [];
+        for (let index = styleIndex; styles[index] && styles[index]!.start < end; index++) {
+          const style = styles[index]!;
+          if (style.math && style.start >= start) equations.push(style.math);
+        }
+        const ascent = Math.max(size, ...equations.map(math => math.ascent * size));
+        const descent = Math.max(size * 0.25, ...equations.map(math => math.descent * size));
+        const extraAbove = ascent - size, extraBelow = descent - size * 0.25;
+        if (equations.length && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
+        ensureSpace((heading ? 26 : 16) + extraAbove + extraBelow);
+        y -= extraAbove;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         if (!styles.length) page.drawText(line, {x: left(), y, size, font, color});
         else {
-          let x = left(), link: {uri: string; left: number; right: number} | undefined;
+          const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;
+          let x = left() + (display ? (layout.contentWidth - display.width * size) / 2 : 0), link: {uri: string; left: number; right: number} | undefined;
           const finishLink = () => {
             if (link) page.addLinkAnnotation({uri: link.uri, rect: [link.left, y - size * 0.25, link.right, y + size]});
             link = undefined;
@@ -603,15 +656,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (link?.uri !== active?.uri) finishLink();
               if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
               const part = text.slice(offset, end);
-              page.drawText(part, {x, y, size, font, color});
-              x += font.widthOfTextAtSize(part, size);
+              if (active?.math) {
+                for (const run of active.math.runs) page.drawText(run.text, {x: x + run.x * size, y: y + run.y * size, size: run.size * size, font: "Helvetica", color});
+                for (const bar of active.math.bars) page.drawLine({x1: x + bar.x * size, x2: x + (bar.x + bar.width) * size, y1: y + bar.y * size, y2: y + bar.y * size, stroke: color, strokeWidth: size * 0.045});
+                x += active.math.width * size;
+              } else {
+                page.drawText(part, {x, y, size, font, color});
+                x += font.widthOfTextAtSize(part, size);
+              }
               if (link) link.right = x;
               offset = end;
             }
           }
           finishLink();
         }
-        y -= heading ? 24 : 15;
+        y -= (heading ? 24 : 15) + extraBelow;
       }
       y -= heading ? 4 : 5;
     } else if (block.kind === "table" && block.rows) {

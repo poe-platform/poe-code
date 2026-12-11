@@ -1,4 +1,5 @@
 import { parse, type DefaultTreeAdapterMap } from "parse5";
+import type { DocxMathBox } from "./docx-math.js";
 
 type Node = DefaultTreeAdapterMap["node"];
 
@@ -7,7 +8,7 @@ export interface DocBlock {
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore";
   text?: string;
   preformatted?: boolean;
-  styles?: { start: number; end: number; bold: boolean; italic: boolean; uri?: string | undefined }[];
+  styles?: { start: number; end: number; bold: boolean; italic: boolean; uri?: string | undefined; math?: DocxMathBox | undefined }[];
   rows?: string[][];
   headerRows?: number;
   imageBytes?: Uint8Array;

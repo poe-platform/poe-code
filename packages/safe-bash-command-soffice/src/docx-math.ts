@@ -1,0 +1,110 @@
+import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
+import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
+
+interface MathElement {
+  localName: string;
+  text: string;
+  children: readonly MathElement[];
+  attributes: readonly { localName: string; value: string }[];
+}
+
+/** Coordinates are in ems, relative to the surrounding text's baseline. */
+export interface DocxMathBox {
+  width: number;
+  ascent: number;
+  descent: number;
+  display: boolean;
+  runs: { text: string; x: number; y: number; size: number }[];
+  bars: { x: number; y: number; width: number }[];
+}
+
+function unsupported(detail: string): never { throw new Error(`Unsupported DOCX equation: ${detail}`); }
+
+/** A small explicit OMML profile. Never infer meaning by concatenating unknown nodes. */
+export function docxMathBox(root: MathElement): DocxMathBox {
+  let nodes = 0, characters = 0;
+  const pending = [{node: root, depth: 0}];
+  while (pending.length) {
+    const {node, depth} = pending.pop()!;
+    if (++nodes + pending.length + node.children.length > 256 || depth > 16 || (characters += node.text.length) > 4096) unsupported("exceeds the 256-node, 16-level or 4096-character profile");
+    if (node.localName !== "t" && node.text.trim()) unsupported(`text outside a run in ${node.localName}`);
+    for (const child of node.children) pending.push({node: child, depth: depth + 1});
+  }
+  const visit = (node: MathElement, size: number): DocxMathBox => {
+    const box: DocxMathBox = {width: 0, ascent: 0, descent: 0, runs: [], bars: [], display: node.localName === "oMathPara"};
+    const place = (child: DocxMathBox, x: number, y: number) => {
+      box.runs.push(...child.runs.map(run => ({...run, x: run.x + x, y: run.y + y})));
+      box.bars.push(...child.bars.map(bar => ({...bar, x: bar.x + x, y: bar.y + y})));
+      box.width = Math.max(box.width, x + child.width);
+      box.ascent = Math.max(box.ascent, y + child.ascent);
+      box.descent = Math.max(box.descent, child.descent - y);
+    };
+    const sequence = (children: readonly MathElement[]) => {
+      for (const child of children) place(visit(child, size), box.width, 0);
+    };
+    if (node.localName === "t") {
+      if (node.children.length || node.text.includes("\n") || node.text.includes("\t")) unsupported("non-text math run");
+      box.width = measureStandard14TextWidth(node.text, "Helvetica", size);
+      box.ascent = size; box.descent = size * 0.25;
+      box.runs.push({text: node.text, x: 0, y: 0, size});
+    } else if (["oMath", "oMathPara", "e", "sup", "sub", "num", "den"].includes(node.localName)) {
+      sequence(node.children);
+    } else if (node.localName === "r") {
+      if (node.children.some(child => child.localName !== "t")) unsupported("math run properties or content");
+      sequence(node.children);
+    } else if (["sSup", "sSub", "sSubSup", "f"].includes(node.localName)) {
+      const fraction = node.localName === "f";
+      const names = fraction ? ["num", "den"] : node.localName === "sSup" ? ["e", "sup"] : node.localName === "sSub" ? ["e", "sub"] : ["e", "sub", "sup"];
+      const children = node.children.filter(child => child.localName !== node.localName + "Pr");
+      for (const property of node.children.filter(child => child.localName === node.localName + "Pr")) {
+        for (const setting of property.children) {
+          if (!(fraction && setting.localName === "type" && setting.attributes.find(attr => attr.localName === "val")?.value === "bar" && !setting.children.length)) unsupported(`${node.localName} properties`);
+        }
+      }
+      if (children.length !== names.length || names.some((name, index) => children[index]?.localName !== name)) unsupported(`invalid ${node.localName} operands`);
+      if (fraction) {
+        const numerator = visit(children[0]!, size * 0.85), denominator = visit(children[1]!, size * 0.85);
+        const width = Math.max(numerator.width, denominator.width) + size * 0.3, axis = size * 0.3;
+        place(numerator, (width - numerator.width) / 2, axis + size * 0.15 + numerator.descent);
+        place(denominator, (width - denominator.width) / 2, axis - size * 0.15 - denominator.ascent);
+        box.width = width; box.bars.push({x: 0, y: axis, width});
+      } else {
+        const base = visit(children[0]!, size);
+        place(base, 0, 0);
+        for (const child of children.slice(1)) {
+          const script = visit(child, size * 0.65);
+          const y = child.localName === "sup" ? Math.max(size * 0.5, base.ascent - size * 0.5) + script.descent : -Math.max(size * 0.25, base.descent) - script.ascent * 0.5;
+          place(script, base.width + size * 0.05, y);
+        }
+      }
+    } else unsupported(node.localName);
+    return box;
+  };
+  return visit(root, 1);
+}
+
+/** Read only one bounded equation from the retained token index. */
+export async function retainedDocxMath(xml: OfficeXml, element: OfficeElement): Promise<DocxMathBox> {
+  if (element.body.length > 32768 || element.end - element.first > 4096) unsupported("equation XML exceeds the bounded profile");
+  const stack: (MathElement & {children: MathElement[]; attributes: {localName: string; value: string}[]})[] = [];
+  let root: MathElement | undefined, attribute = "", bytes = 0;
+  for (let index = element.first; index <= element.end; index++) {
+    const token = await xml.token(index);
+    if ((bytes += token.range.length) > 32768) unsupported("equation XML exceeds the bounded profile");
+    if (token.kind === "start-name") {
+      if (stack.length >= 17) unsupported("equation nesting exceeds 16 levels");
+      const node = {localName: await xml.name(token.range), children: [] as MathElement[], text: "", attributes: [] as {localName: string; value: string}[]};
+      stack.at(-1)?.children.push(node); root ??= node; stack.push(node);
+    } else if (token.kind === "attribute-name") attribute = await xml.name(token.range);
+    else if (token.kind === "attribute-value" || token.kind === "text" || token.kind === "cdata") {
+      let value = "";
+      const decoder = new TextDecoder();
+      for await (const bytes of xml.xml.value(token.range, token.kind === "attribute-value")) value += decoder.decode(bytes, {stream: true});
+      value += decoder.decode();
+      if (token.kind === "attribute-value") stack.at(-1)?.attributes.push({localName: attribute, value});
+      else if (stack.length) stack.at(-1)!.text += value;
+    } else if (token.kind === "end-name" || token.kind === "start-end" && token.empty) stack.pop();
+  }
+  if (!root) unsupported("missing equation");
+  return docxMathBox(root);
+}

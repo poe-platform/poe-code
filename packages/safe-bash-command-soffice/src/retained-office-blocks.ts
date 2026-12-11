@@ -1,4 +1,5 @@
 import type { DocxStories } from "./docx-stories.js";
+import type { DocxMathBox } from "./docx-math.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedTextSnapshot, RetainedTextBlocks, RetainedTable, RetainedImage } from "./retained-blocks.js";
 import type { SofficeSnapshot } from "./retained-input.js";
@@ -50,10 +51,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (!pointer) return;
     const bytes = await this.storage.read(pointer, 24), view = new DataView(bytes.buffer, bytes.byteOffset, 24);
     const position = view.getFloat64(0), size = view.getFloat64(8), shift = view.getFloat64(16);
-    for (let offset = 0; offset < size; offset += 48) {
+    for (let offset = 0; offset < size; offset += 64) {
       this.signal.throwIfAborted();
-      const bytes = await this.storage.read(position + offset, 48), view = new DataView(bytes.buffer, bytes.byteOffset, 48);
-      yield {start: view.getFloat64(0) + shift, length: view.getFloat64(8), bold: !!view.getFloat64(16), italic: !!view.getFloat64(24), uri: view.getFloat64(40) ? {position: view.getFloat64(32), size: view.getFloat64(40)} : undefined};
+      const bytes = await this.storage.read(position + offset, 64), view = new DataView(bytes.buffer, bytes.byteOffset, 64);
+      const math: DocxMathBox | undefined = view.getFloat64(56) ? JSON.parse(new TextDecoder().decode(await this.storage.read(view.getFloat64(48), view.getFloat64(56)))) : undefined;
+      yield {start: view.getFloat64(0) + shift, length: view.getFloat64(8), bold: !!view.getFloat64(16), italic: !!view.getFloat64(24), uri: view.getFloat64(40) ? {position: view.getFloat64(32), size: view.getFloat64(40)} : undefined, math};
     }
   }
   async addPageBreak(before = false): Promise<void> { await this.record(before ? 5 : 4, 0, 0, 0); }

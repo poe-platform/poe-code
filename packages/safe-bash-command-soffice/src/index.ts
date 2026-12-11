@@ -1290,7 +1290,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       for (const line of finalLayout[kind]) {
         const baseline = top - line.height + 4;
         for (const run of line.runs) {
-          if ("text" in run) page.drawText(run.text, {x: finalLayout.left + run.x, y: baseline, size: 11, font: "Helvetica"});
+          if ("text" in run) {
+            const color = run.color ?? "000000";
+            page.drawText(run.text, {x: finalLayout.left + run.x, y: baseline, size: 11, font: run.bold ? "Helvetica-Bold" : "Helvetica",
+              color: {r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255}});
+          }
           else {
             const bytes = run.image;
             const png = bytes.length > 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71;

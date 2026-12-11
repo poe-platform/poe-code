@@ -65,6 +65,58 @@ async function convert(mode: typeof modes[number], input: Uint8Array, previous?:
   return { result, diagnostic, output: buffered ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf") };
 }
 
+for (const mode of modes) it(`preserves direct run formatting in every DOCX page story (${mode})`, async () => {
+  const entries = Object.fromEntries(readZipArchiveEntries(variants()));
+  const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  for (const variant of ["default", "first", "even"]) for (const kind of ["header", "footer"]) {
+    const tag = kind === "header" ? "hdr" : "ftr";
+    entries[`word/${variant}-${kind}.xml`] = new TextEncoder().encode(`<w:${tag} xmlns:w="${w}"><w:p>${
+      run(`${variant} ${kind} `) + run("RED bold", '<w:b/><w:color w:val="FF0000"/>') + run(" plain ") +
+      run("Green", '<w:b w:val="0"/><w:color w:val="00ff00"/>') + run(" auto", '<w:color w:val="auto"/>') +
+      run(" history", '<w:rPrChange><w:rPr><w:b/><w:color w:val="FF0000"/></w:rPr></w:rPrChange>')
+    }</w:p></w:${tag}>`);
+  }
+  const {result, diagnostic, output} = await convert(mode, createStoredZipArchive(entries));
+  assert.equal(result.exitCode, 0, diagnostic);
+  const pdf = PdfDocument.load(output);
+  assert.equal(pdf.pageCount, 3);
+  for (const [page, variant] of ["first", "even", "default"].entries()) {
+    const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
+    for (const kind of ["header", "footer"]) {
+      const story = glyphs.filter(glyph => kind === "header" ? glyph.baselineY > 720 : glyph.baselineY < 70);
+      const expected = [[`${variant} ${kind} `, "Helvetica", [0, 0, 0]], ["RED bold", "Helvetica-Bold", [255, 0, 0]],
+        [" plain ", "Helvetica", [0, 0, 0]], ["Green", "Helvetica", [0, 255, 0]], [" auto history", "Helvetica", [0, 0, 0]]] as const;
+      assert.deepEqual(story.map(g => [g.unicode, g.fontName, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))]),
+        expected.flatMap(([text, font, color]) => Array.from(text).map(char => [char, font, color])));
+      for (let index = 1; index < story.length; index++) assert.ok(story[index]!.bbox[0] >= story[index - 1]!.bbox[2] - 0.01, "adjacent runs do not overlap");
+    }
+    const body = glyphs.filter(glyph => glyph.baselineY >= 70 && glyph.baselineY <= 720);
+    assert.equal(body.map(glyph => glyph.unicode).join(""), ["Alpha overview", "Beta details", "Gamma conclusion"][page]);
+    assert.ok(body.every(glyph => glyph.fontName === "Helvetica" && glyph.color.r === 0.15 && glyph.color.g === 0.15 && glyph.color.b === 0.15));
+  }
+});
+
+for (const mode of modes) it(`measures and wraps bold DOCX story runs without leaking paint (${mode})`, async () => {
+  const entries = Object.fromEntries(readZipArchiveEntries(document()));
+  const text = "bold segment ".repeat(16);
+  entries["word/stories/header.xml"] = new TextEncoder().encode(`<w:hdr xmlns:w="${w}"><w:p><w:r><w:t>Before </w:t></w:r><w:r><w:rPr><w:b/><w:color w:val="FF0000"/></w:rPr><w:t>${text}</w:t><w:br/><w:t>End</w:t></w:r><w:r><w:t>After</w:t></w:r></w:p></w:hdr>`);
+  const {result, diagnostic, output} = await convert(mode, createStoredZipArchive(entries));
+  assert.equal(result.exitCode, 0, diagnostic);
+  const pdf = PdfDocument.load(output);
+  assert.equal(pdf.pageCount, 2);
+  for (let page = 0; page < 2; page++) {
+    const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
+    const red = glyphs.filter(g => g.color.r === 1 && g.color.g === 0 && g.color.b === 0);
+    assert.equal(red.filter(g => g.unicode.trim()).map(g => g.unicode).join(""), Array.from(text + "End").filter(c => c.trim()).join(""));
+    assert.ok(red.every(g => g.fontName === "Helvetica-Bold" && g.bbox[0] >= 90 && g.bbox[2] <= 540.01));
+    assert.ok(new Set(red.map(g => g.baselineY)).size > 2);
+    const after = glyphs.filter(g => g.baselineY === red.at(-1)!.baselineY).slice(-5);
+    assert.equal(after.map(g => g.unicode).join(""), "After");
+    assert.ok(after.every(g => g.fontName === "Helvetica" && g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
+    assert.ok(after[0]!.bbox[0] >= red.at(-1)!.bbox[2] - 0.01);
+  }
+});
+
 for (const mode of modes) for (const [title, even] of [["on", "on"], ["on", "absent"], ["absent", "on"], ["absent", "absent"], ["0", "0"], ["false", "false"], ["off", "off"]]) {
   it(`selects page stories with title=${title}, even=${even} (${mode})`, async () => {
     const {result, diagnostic, output} = await convert(mode, variants(title, even));

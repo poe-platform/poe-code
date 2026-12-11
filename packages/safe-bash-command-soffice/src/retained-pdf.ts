@@ -600,8 +600,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         for (const run of line.runs) {
           signal.throwIfAborted();
           if ("text" in run) {
-            await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left + run.x} ${baseline} Tm\n`);
-            await pdf.text(run.text, false, 11); await pdf.append("ET\nQ\n");
+            const color = run.color ?? "000000";
+            const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
+            await pdf.append(`q\n${rgb} rg\nBT\n1 0 0 1 ${left + run.x} ${baseline} Tm\n`);
+            await pdf.text(run.text, !!run.bold, 11); await pdf.append("ET\nQ\n");
           } else {
             let image = storyImages.get(run.image.position);
             if (!image) {

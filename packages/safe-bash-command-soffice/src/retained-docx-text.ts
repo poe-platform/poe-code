@@ -26,7 +26,7 @@ import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { DocxStoryTable } from "./docx-story-table.js";
 import { validateNoteElement } from "./docx-footnotes.js";
-import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
+import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories, type DocxStoryStyle } from "./docx-stories.js";
 import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxImageCrop } from "./docx-image-crop.js";
@@ -543,18 +543,21 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const story = await open(part, true), lines = new DocxStoryContent<SofficeSnapshot>(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             const table = new DocxStoryTable(lines, documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             try {
+              let style: DocxStoryStyle = {};
               let root = false;
               for (let index = 0; index < story.count; index++) {
                 signal.throwIfAborted();
                 const content = table.cell ?? lines;
                 const token = await story.token(index);
                 if (token.kind === "end-name") {
+                  if (name === "r") style = {};
                   const name = await story.name(token.range);
                   if (name === "p") content.endLine();
                   table.close(name);
                   continue;
                 }
                 if (token.kind !== "start-name") continue;
+                if (name === "r") style = {};
                 const name = await story.name(token.range);
                 if (!root) {
                   if (name !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
@@ -596,11 +599,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "fldSimple", "fldChar", "instrText"].includes(name)) {
+                    if (name === "rPr") for await (const property of story.elements(element.open + 1, element.end, ["b", "color", "rPrChange"], true, true)) {
+                      const propertyName = await story.name(property.name);
+                      // Revision history follows the current run properties.
+                      if (propertyName === "rPrChange") break;
+                      if (propertyName === "b") style.bold = !["0", "false", "off"].includes(await value(story, property, "val") ?? "");
+                      else {
+                        let themed = false;
+                        for (const key of ["themeColor", "themeTint", "themeShade"]) if (await value(story, property, key) !== undefined) themed = true;
+                        style.color = docxRunColor(await value(story, property, "val"), themed);
+                      }
+                    }
                   for await (const element of story.elements(index, story.count, [name], true)) {
                     if (name === "fldSimple") content.simple(await value(story, element, "instr") ?? "");
                     if (name === "fldChar") content.marker(await value(story, element, "fldCharType"));
                     if (name === "t" || name === "instrText") {
-                      const add = (text: string) => name === "t" ? content.add(text) : content.instruction(text);
+                      const add = (text: string) => name === "t" ? content.add(text, style) : content.instruction(text);
                       const span = await retainXmlText(storage, story.xml.read(element.body), signal, false);
                       const decoder = new TextDecoder();
                       for await (const bytes of read(span)) add(decoder.decode(bytes, {stream: true}));
@@ -612,7 +626,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   for await (const element of story.elements(index, story.count, [name], true)) {
                     const type = await value(story, element, "type");
                     if (type && type !== "textWrapping") throw new Error(`Unsupported DOCX ${kind} break`);
-                    content.add(name === "tab" ? "\t" : "\n"); index = element.end; break;
+                    content.add(name === "tab" ? "\t" : "\n", style); index = element.end; break;
                   }
                 } else {
                   for await (const element of story.elements(index, story.count, [name], true)) {

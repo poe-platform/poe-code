@@ -1,13 +1,16 @@
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { docxImageDimension } from "./docx-image-size.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { DocxStoryTable } from "./docx-story-table.js";
+import { docxRunColor } from "./docx-color.js";
+
+export interface DocxStoryStyle { bold?: boolean; color?: string | undefined }
 
 export interface DocxStoryLine<Image> {
   height: number;
-  runs: ({text: string; x: number} | {image: Image; x: number; width: number; height: number})[];
+  runs: ({text: string; x: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number})[];
 }
 
 export interface DocxStories<Image = Uint8Array> {
@@ -19,7 +22,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-type DocxStoryPart<Image> = string | { field: "PAGE" | "NUMPAGES" } | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
+type DocxStoryPart<Image> = ({text: string} & DocxStoryStyle) | { field: "PAGE" | "NUMPAGES" } | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 /** Only pagination fields are interpreted; cached results never enter the story. */
@@ -41,15 +44,16 @@ export class DocxStoryContent<Image = never> {
     this.bounds.addImage(image, width, height);
     this.parts.push({image, width, height});
   }
-  add(text: string): void {
+  add(text: string, style: DocxStoryStyle = {}): void {
     if (this.field) {
       if (!this.field.result && text.trim()) throw new Error("Invalid DOCX header/footer field instruction content");
       return;
     }
-    this.bounds.add(text);
-    const last = this.parts.length - 1;
-    if (typeof this.parts[last] === "string") this.parts[last] += text;
-    else this.parts.push(text);
+    if (!text) return;
+    this.bounds.add(text, style);
+    const last = this.parts.at(-1);
+    if (last && "text" in last && last.bold === style.bold && last.color === style.color) last.text += text;
+    else this.parts.push({text, ...style});
   }
   simple(instruction: string): void {
     if (this.field) throw new Error("Unsupported nested DOCX header/footer field");
@@ -97,7 +101,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
   const result: DocxStoryLine<Image>[] = [];
   let lines = new DocxStoryLines<Image>(width, height), usedHeight = 0;
   for (const part of parts) {
-    if (typeof part === "string") lines.add(part);
+    if ("text" in part) lines.add(part.text, part);
     else if ("field" in part) lines.add(String(part.field === "PAGE" ? page : total));
     else if ("image" in part) lines.addImage(part.image, part.width, part.height);
     else {
@@ -148,28 +152,32 @@ export class DocxStoryLines<Image = never> {
   private width = 0;
   private lineHeight = 15;
   private usedHeight = 0;
-  private readonly font = PdfDocument.create().embedStandardFont("Helvetica");
+  private style: DocxStoryStyle = {};
   constructor(private readonly maximum: number, private readonly height: number) {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
   }
-  add(text: string): void {
+  add(text: string, style: DocxStoryStyle = {}): void {
+    if (this.style.bold !== style.bold || this.style.color !== style.color) {
+      this.flushText(); this.textX = this.width; this.style = style;
+    }
+    const font = style.bold ? "Helvetica-Bold" : "Helvetica";
     for (const character of text) {
       if (character === "\n") { this.endLine(); continue; }
       const char = character === "\t" ? " " : character;
-      const width = this.font.widthOfTextAtSize(char, 11);
+      const width = measureStandard14TextWidth(char, font, 11);
       if (this.width + width > this.maximum && (this.line || this.runs.length)) {
         const space = this.line.lastIndexOf(" ");
         if (space > 0) {
           const tail = this.line.slice(space + 1);
           this.line = this.line.slice(0, space); this.endLine(); this.line = tail;
-          this.width = this.font.widthOfTextAtSize(tail, 11);
+          this.width = measureStandard14TextWidth(tail, font, 11);
         } else this.endLine();
       }
       this.line += char; this.width += width;
     }
   }
   private flushText(): void {
-    if (this.line) this.runs.push({text: this.line, x: this.textX});
+    if (this.line) this.runs.push({text: this.line, x: this.textX, bold: !!this.style.bold, color: this.style.color});
     this.line = "";
   }
   addImage(image: Image, width: number, height: number): void {
@@ -283,9 +291,16 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     if (story.localName !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
     const lines = new DocxStoryContent<Uint8Array>(width - stories.margins.left - stories.margins.right, height);
     const table = new DocxStoryTable(lines, width - stories.margins.left - stories.margins.right, height);
-    const visit = (element: XmlElement) => {
+    const visit = (element: XmlElement, style: DocxStoryStyle = {}) => {
       const content = table.cell ?? lines;
       if (element.localName === "pPr" || element.localName === "rPr") return;
+      if (element.localName === "r") {
+        style = {};
+        for (const property of element.children.find(child => child.localName === "rPr")?.children ?? []) {
+          if (property.localName === "b") style.bold = !["0", "false", "off"].includes(attribute(property, "val") ?? "");
+          if (property.localName === "color") style.color = docxRunColor(attribute(property, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
+        }
+      }
       if (element.localName === "drawing") {
         const drawing = [...elements(element)];
         if (drawing.filter(item => item.localName === "inline").length !== 1 || drawing.filter(item => item.localName === "blip").length !== 1)
@@ -304,18 +319,18 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
         content.addImage(image, docxImageDimension(extent && attribute(extent, "cx"), 432), docxImageDimension(extent && attribute(extent, "cy"), 226.8));
         return;
       }
-      if (element.localName === "t") { content.add(element.text); return; }
+      if (element.localName === "t") { content.add(element.text, style); return; }
       if (element.localName === "fldSimple") { content.simple(attribute(element, "instr") ?? ""); return; }
       if (element.localName === "fldChar") { content.marker(attribute(element, "fldCharType")); return; }
       if (element.localName === "instrText") { content.instruction(element.text); return; }
       if (element.localName === "br" || element.localName === "cr") {
         if (attribute(element, "type") && attribute(element, "type") !== "textWrapping") throw new Error(`Unsupported DOCX ${kind} break`);
-        content.add("\n"); return;
+        content.add("\n", style); return;
       }
-      if (element.localName === "tab") { content.add("\t"); return; }
+      if (element.localName === "tab") { content.add("\t", style); return; }
       if (!table.open(element.localName, attribute(element, "w"), attribute(element, "type")) && !["hdr", "ftr", "p", "r", "bookmarkStart", "bookmarkEnd", "proofErr"].includes(element.localName))
         throw new Error(`Unsupported DOCX ${kind} content: ${element.localName}`);
-      for (const child of element.children) visit(child);
+      for (const child of element.children) visit(child, style);
       if (element.localName === "p") content.endLine();
       table.close(element.localName);
     };

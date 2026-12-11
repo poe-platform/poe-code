@@ -4,9 +4,10 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@p
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeFileCli } from "./index.js";
 
+// Exceed both the published 4 MiB cache and the current 8 MiB cache.
 for (const mode of ["sdk", "command"]) it(`${mode} streams text cat through caller backing without whole-file input or eager output`, async () => {
   const fs = createMemoryFuseFileSystem();
-  const bytes = new Uint8Array(5 * 1024 * 1024).fill(97);
+  const bytes = new Uint8Array(9 * 1024 * 1024).fill(97);
   bytes.set([239,187,191]); bytes.set([240,159,152,128],16383); bytes[bytes.length-1]=255;
   await writeFuseFile(fs, "/input.txt",bytes);
   const scratch=new Set<unknown>();let opened=0, closed=0, largest=0, output="", writes=0;
@@ -26,7 +27,7 @@ const value=Reflect.get(target,key,target);return typeof value==="function"?valu
 });
 
 for (const mode of ["input-limit", "output-limit", "missing", "cancel", "sink", "parse-cancel"] as const) it(`retains text cat cleanup and admission on ${mode}`,async()=>{
-  const fs=createMemoryFuseFileSystem(),bytes=new Uint8Array(5 * 1024 * 1024).fill(97),controller=new AbortController(),failure=new Error(mode);
+  const fs=createMemoryFuseFileSystem(),bytes=new Uint8Array(9 * 1024 * 1024).fill(97),controller=new AbortController(),failure=new Error(mode);
   const input=mode==="parse-cancel"?"/input.rtf":"/input";
   await writeFuseFile(fs, input,bytes);
   const scratch=new Set<unknown>();let writes=0,opened=0,closed=0;

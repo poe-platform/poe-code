@@ -27,7 +27,8 @@ try {
     const declarationBundle = await rollup({
       input: path.join(distDir, entry + ".d.ts"),
       external: (source) => source.startsWith("node:") || source === "mcp-oauth" || source.startsWith("mcp-oauth/"),
-      plugins: [dts({ tsconfig: path.join(packageDir, "tsconfig.json"), compilerOptions: { customConditions: entry === "index.browser" ? ["browser"] : [] } })]
+      plugins: [dts({ respectExternal: true,
+        tsconfig: path.join(packageDir, "tsconfig.json"), compilerOptions: { customConditions: entry === "index.browser" ? ["browser"] : [] } })]
     });
     await declarationBundle.write({ file: path.join(temporaryDir, entry + ".d.ts"), format: "es" });
     await declarationBundle.close();

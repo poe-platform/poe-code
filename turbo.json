@@ -1303,6 +1303,11 @@
         "tiny-mcp-client#build",
         "mcp-oauth#build"
       ]
+    },
+    "safe-bash-media-engine#test:unit": {
+      "dependsOn": [
+        "build"
+      ]
     }
   }
 }

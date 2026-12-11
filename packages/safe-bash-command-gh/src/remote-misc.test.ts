@@ -140,7 +140,8 @@ test("browse no-browser returns truthful repository, issue, branch and file URLs
   const h = harness(request => path(request).includes("/issues/") ? json({ html_url: "https://github.com/owner/repo/pull/7" }) : json({ html_url: "https://github.com/owner/repo", default_branch: "trunk" }), { openBrowser: async () => { throw new Error("must not open browser"); } });
   for (const [args, expected] of [
     [[], "https://github.com/owner/repo"], [["7"], "https://github.com/owner/repo/pull/7"],
-    [["folder/a b.md"], "https://github.com/owner/repo/blob/trunk/folder/a%20b.md"],
+    [["folder/a b.md"], "https://github.com/owner/repo/tree/trunk/folder/a%20b.md"],
+    [["folder"], "https://github.com/owner/repo/tree/trunk/folder"],
     [["--branch", "feature/work"], "https://github.com/owner/repo/tree/feature%2Fwork"],
   ] as const) {
     const result = await h.run(["browse", "--no-browser", "-R", "owner/repo", ...args]);

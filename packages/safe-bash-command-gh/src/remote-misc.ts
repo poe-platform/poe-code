@@ -260,7 +260,7 @@ export async function handleRemoteMiscCommand(
     } else if (args[0] || flag("branch")) {
       const root = !flag("branch") && !parsed.repoFlag ? await findGitRoot(context.fs, context.cwd, context.signal) : undefined;
       const branch = flag("branch") ?? (root ? await readCurrentBranch(context, root, env.git) : required(repo.default_branch, "default branch"));
-      target += `/${args[0] ? "blob" : "tree"}/${encodeURIComponent(branch)}`;
+      target += `/tree/${encodeURIComponent(branch)}`;
       if (args[0]) target += `/${args[0].split("/").filter(Boolean).map(encodeURIComponent).join("/")}`;
     }
     if (new URL(target).protocol !== "https:") throw new Error("invalid GitHub browser URL");

@@ -281,6 +281,15 @@ export function validateDocumentArchive(archive: DocumentArchive, options: Valid
   const relationships = new Map(graph.parts.filter(p => parseMediaType(p.content_type) !== "application/vnd.openxmlformats-package.relationships+xml").map(p => [p.partname, new Map(graph.relationships(p.partname).map(e => [e.rId, e]))]));
   const lookup = (name: string, id: string | undefined, part = related(name === "style" ? "styles" : name === "num" || name === "abstractNum" ? "numbering" : name === "comment" ? "comments" : name + "s")) =>
     id === undefined || !part ? undefined : definitions.get(`${part}:${name}`)?.get(id);
+  // Paragraph styles select their level through abstract numbering pStyle links.
+  // Their stored ilvl remains lexical metadata, not an operative level reference.
+  const paragraphStyleNumbering = new Set<CompatibilityElement>();
+  const stylesRoot = nodes.find(node => node.part === related("styles") && node.element.source === roots.get(node.part));
+  if (stylesRoot) for (const style of children(stylesRoot, "style")) {
+    if ((attr(style, "type") ?? "paragraph") !== "paragraph") continue;
+    for (const properties of children(style, "pPr"))
+      for (const numbering of children(properties, "numPr")) paragraphStyleNumbering.add(numbering.element);
+  }
   const completedStyles = new Set<Node>();
   for (const [key, entries] of definitions) {
     if (!key.endsWith(":style")) continue;
@@ -428,13 +437,14 @@ export function validateDocumentArchive(archive: DocumentArchive, options: Valid
       const numId = children(node, "numId")[0];
       const level = children(node, "ilvl")[0];
       const id = numId && integer(attr(numId, "val"), 0, Number.MAX_SAFE_INTEGER);
-      const ilvl = level ? integer(attr(level, "val"), 0, 8) : "0";
+      const ignoredLevel = paragraphStyleNumbering.has(node.element);
+      const ilvl = level ? ignoredLevel ? storedIntegerIdentity(attr(level, "val")) : integer(attr(level, "val"), 0, 8) : "0";
       const num = lookup("num", id);
       const abstractId = num && children(num, "abstractNumId")[0];
       const direct = abstractId && lookup("abstractNum", integer(attr(abstractId, "val"), 0, Number.MAX_SAFE_INTEGER), abstractId.part);
       const abstract = direct && (resolvedNumbering.has(direct) ? resolvedNumbering.get(direct) : direct);
       const override = num && children(num, "lvlOverride").find(l => integer(attr(l, "ilvl")) === ilvl && children(l, "lvl").length === 1);
-      if (ilvl === undefined || (id !== undefined && id !== "0" && num && !override &&
+      if (ilvl === undefined || (!ignoredLevel && id !== undefined && id !== "0" && num && !override &&
         (!abstract || !children(abstract, "lvl").some(l => integer(attr(l, "ilvl")) === ilvl)))) issue(node, "numbering-level", "Numbering level has no matching definition.");
     }
     if (name === "numId" && integer(attr(node, "val"), 0, Number.MAX_SAFE_INTEGER) !== "0" && !lookup("num", integer(attr(node, "val"), 0, Number.MAX_SAFE_INTEGER))) issue(node, "numbering-reference", "Numbering reference has no instance.");

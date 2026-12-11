@@ -1496,7 +1496,7 @@ it('preserves companion conditional types and internal platform imports', async 
     name: 'image-companion', private: true, type: 'module',
     imports: { '#image-streams': { types, workerd: './dist/web.js', browser: './dist/web.js', default: './dist/node.js' } },
     exports: { '.': { types, workerd: './dist/web.js', browser: null, import: './dist/node.js' } },
-    poeCode: { safeLibraryExports: { 'safe-bash': { './sharp': '.' } } },
+    poeCode: { safeLibraryExports: { 'safe-bash': { './image-fixture': '.' } } },
   }));
   for (const profile of ['node', 'web']) {
     volume.writeFileSync(directory + '/dist/' + profile + '.js', 'export const profile = ' + JSON.stringify(profile) + ';');
@@ -1504,12 +1504,12 @@ it('preserves companion conditional types and internal platform imports', async 
   }
   await packageSafeLibraries({ ...options, outDir: '/output' });
   const manifest = JSON.parse(volume.readFileSync('/output/safe-bash/package.json', 'utf8').toString());
-  expect(manifest.exports['./sharp'].types.browser).toBe('./dist/image-companion/web.d.ts');
+  expect(manifest.exports['./image-fixture'].types.browser).toBe('./dist/image-companion/web.d.ts');
   expect(manifest.imports['#image-streams'].browser).toBe('./dist/image-companion/web.js');
   expect(manifest.imports['#image-streams'].types.default).toBe('./dist/image-companion/node.d.ts');
   expect(volume.readFileSync('/output/safe-bash/dist/image-companion/web.js', 'utf8').toString()).toContain('"web"');
-  expect(manifest.exports['./sharp'].browser).toBeNull();
-  expect(manifest.exports['./sharp'].workerd).toBe('./dist/image-companion/web.js');
+  expect(manifest.exports['./image-fixture'].browser).toBeNull();
+  expect(manifest.exports['./image-fixture'].workerd).toBe('./dist/image-companion/web.js');
 });
 
 it('refuses companion private imports outside their built distribution', async () => {
@@ -1522,7 +1522,7 @@ it('refuses companion private imports outside their built distribution', async (
     name: 'image-companion', private: true, type: 'module',
     imports: { '#image-streams': { default: './src/private.ts' } },
     exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } },
-    poeCode: { safeLibraryExports: { 'safe-bash': { './sharp': '.' } } },
+    poeCode: { safeLibraryExports: { 'safe-bash': { './image-fixture': '.' } } },
   }));
   volume.writeFileSync(directory + '/dist/index.js', 'export {};');
   volume.writeFileSync(directory + '/dist/index.d.ts', 'import "#image-streams";');
@@ -1888,7 +1888,9 @@ function optionalArtifact() {
     "./yq": { types: "./dist/opt-in/commands/yq/mike.d.ts", import: "./dist/opt-in/commands/yq/mike.js" },
     "./devices": { types: "./dist/opt-in/fs/devices/index.d.ts", import: "./dist/opt-in/fs/devices/index.js" },
   });
-  volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify({ ...bashManifest, exports }));
+  volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify({
+    ...bashManifest, exports, files: [...bashManifest.files, "!dist/opt-in"],
+  }));
   volume.writeFileSync("/repo/packages/safe-bash/dist/opt-in/optional.js", 'export * from "./fs/devices/index.js"; export * from "./commands/yq/mike.js";');
   volume.writeFileSync("/repo/packages/safe-bash/dist/opt-in/optional.d.ts", 'export * from "./fs/devices/index.js"; export * from "./commands/yq/mike.js";');
   volume.writeFileSync("/repo/packages/safe-bash/dist/opt-in/fs/devices/index.js", 'import { FsError } from "@poe-platform/safe-fs"; import { host } from "@poe-platform/safe-bash/optional-host"; const asset = new URL("./profile.json", import.meta.url); export { FsError, host, asset };');
@@ -2262,8 +2264,9 @@ describe("optional peer export-pattern segment admission", () => {
 
   for (const extension of ["js", "d.ts"]) it(`validates the substituted fragment independently of its export suffix: ${extension}`, async () => {
     const { volume, options } = optionalArtifact();
-    const exports = { ...bashManifest.exports, "./contracts/*.js": { import: "./dist/contracts/*.js", types: "./dist/contracts/*.d.ts" } };
-    volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify({ ...bashManifest, exports }));
+    const manifest = JSON.parse(volume.readFileSync("/repo/packages/safe-bash/package.json", "utf8").toString());
+    manifest.exports["./contracts/*.js"] = { import: "./dist/contracts/*.js", types: "./dist/contracts/*.d.ts" };
+    volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
     volume.writeFileSync(`/repo/packages/safe-bash/dist/contracts/..${extension}`, "export {};\n");
     volume.writeFileSync(`/repo/packages/safe-bash/dist/opt-in/optional.${extension}`, 'export * from "@poe-platform/safe-bash/contracts/..js";');
     await expect(packageSafeLibraries({ ...options, outDir: "/output" })).rejects.toThrow("Invalid optional peer");
@@ -2273,9 +2276,10 @@ describe("optional peer export-pattern segment admission", () => {
 
   for (const extension of ["js", "d.ts"]) it(`preserves an exact export alias without treating its key as a wildcard fragment: ${extension}`, async () => {
     const { volume, options, resolve, specifier, statement, packageDir } = peerFixture("../probe", extension);
-    const exports = { ...bashManifest.exports, "./contracts/../probe": { import: "./dist/contracts/probe.js", types: "./dist/contracts/probe.d.ts" } };
-    volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify({ ...bashManifest, exports }));
-    volume.writeFileSync(packageDir + "/package.json", JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", exports }));
+    const manifest = JSON.parse(volume.readFileSync("/repo/packages/safe-bash/package.json", "utf8").toString());
+    manifest.exports["./contracts/../probe"] = { import: "./dist/contracts/probe.js", types: "./dist/contracts/probe.d.ts" };
+    volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
+    volume.writeFileSync(packageDir + "/package.json", JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", exports: manifest.exports }));
     expect(resolve(specifier)?.resolvedFileName).toBe(packageDir + "/dist/contracts/probe.d.ts");
     await packageSafeLibraries({ ...options, outDir: "/output" });
     expect(volume.readFileSync(`/output/safe-bash/dist/safe-bash/opt-in/optional.${extension}`, "utf8")).toBe(statement);
@@ -2285,9 +2289,10 @@ describe("optional peer export-pattern segment admission", () => {
   for (const [fragment, pattern] of [["76alue", "%*"], ["%", "*76alue"]]) {
     for (const extension of ["js", "d.ts"]) it(`admits a percent escape completed by pattern substitution ${pattern}: ${extension}`, async () => {
       const { volume, options, resolve, specifier, statement, packageDir } = peerFixture(fragment, extension);
-      const exports = { ...bashManifest.exports, "./contracts/*": { import: `./dist/contracts/${pattern}.js`, types: `./dist/contracts/${pattern}.d.ts` } };
-      volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify({ ...bashManifest, exports }));
-      volume.writeFileSync(packageDir + "/package.json", JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", exports }));
+      const manifest = JSON.parse(volume.readFileSync("/repo/packages/safe-bash/package.json", "utf8").toString());
+      manifest.exports["./contracts/*"] = { import: `./dist/contracts/${pattern}.js`, types: `./dist/contracts/${pattern}.d.ts` };
+      volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
+      volume.writeFileSync(packageDir + "/package.json", JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", exports: manifest.exports }));
       for (const directory of ["/repo/packages/safe-bash", packageDir]) {
         for (const suffix of ["js", "d.ts"]) {
           volume.writeFileSync(`${directory}/dist/contracts/%76alue.${suffix}`, "export {};\n");
@@ -2308,8 +2313,9 @@ describe("optional peer export-pattern segment admission", () => {
   for (const fragment of ["2fvalue", "5Cvalue", "zz"]) {
     for (const extension of ["js", "d.ts"]) it(`refuses invalid completed URL encoding ${fragment}: ${extension}`, async () => {
       const { volume, options } = peerFixture(fragment, extension);
-      const exports = { ...bashManifest.exports, "./contracts/*": { import: "./dist/contracts/%*.js", types: "./dist/contracts/%*.d.ts" } };
-      volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify({ ...bashManifest, exports }));
+      const manifest = JSON.parse(volume.readFileSync("/repo/packages/safe-bash/package.json", "utf8").toString());
+      manifest.exports["./contracts/*"] = { import: "./dist/contracts/%*.js", types: "./dist/contracts/%*.d.ts" };
+      volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
       for (const suffix of ["js", "d.ts"]) volume.writeFileSync(`/repo/packages/safe-bash/dist/contracts/%${fragment}.${suffix}`, "export {};\n");
       await expect(packageSafeLibraries({ ...options, outDir: "/output" })).rejects.toThrow();
       expect(volume.existsSync("/output")).toBe(false);
@@ -2320,8 +2326,9 @@ describe("optional peer export-pattern segment admission", () => {
   for (const target of ["./dist/contracts/../contracts/*", "./dist/contracts/nested\\..\\*", "./dist/contracts/node_modules/*", "./dist/contracts/%2E%2e/*"]) {
     for (const extension of ["js", "d.ts"]) it(`refuses invalid selected export target ${target}: ${extension}`, async () => {
       const { volume, options } = optionalArtifact();
-      const exports = { ...bashManifest.exports, "./contracts/*": { import: target + ".js", types: target + ".d.ts" } };
-      volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify({ ...bashManifest, exports }));
+      const manifest = JSON.parse(volume.readFileSync("/repo/packages/safe-bash/package.json", "utf8").toString());
+      manifest.exports["./contracts/*"] = { import: target + ".js", types: target + ".d.ts" };
+      volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
       const filename = "/repo/packages/safe-bash/" + target.replace("*", "probe") + "." + extension;
       volume.mkdirSync(filename.slice(0, filename.lastIndexOf("/")), { recursive: true });
       volume.writeFileSync(filename, "export {};\n");

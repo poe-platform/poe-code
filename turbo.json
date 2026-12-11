@@ -1329,6 +1329,11 @@
       "dependsOn": [
         "^build"
       ]
+    },
+    "toolcraft-template-rust#test:unit": {
+      "dependsOn": [
+        "toolcraft-design#build"
+      ]
     }
   }
 }

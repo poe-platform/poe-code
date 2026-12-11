@@ -56,3 +56,44 @@ it("preserves DOCX lists when converting alongside a plain text input", async ()
   assert.ok(new TextDecoder().decode(files.get("/input.txt")).includes("2. Execute"));
   assert.equal(new TextDecoder().decode(files.get("/notes.txt")), "Notes");
 });
+
+for (const name of ["direct", "style", "inherited"]) for (const format of ["txt", "html", "pdf"]) it(`preserves ${name} DOCX numbering with start overrides in ${format}`, async () => {
+  const bytes = new Uint8Array(await readFile(new URL(`./fixtures/numbering-${name}.docx`, import.meta.url)));
+  const original = bytes.slice();
+  const files = new Map([["/input.docx", bytes]]);
+  const result = await runSofficeCli(["--convert-to", format, "/input.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/input.docx"), original);
+  const output = files.get(`/input.${format}`)!;
+  const text = format === "pdf" ? PdfDocument.load(output).extractText() : new TextDecoder().decode(output);
+  if (format === "html") assert.ok(text.includes('<ol start="7">\n<li value="7">First</li>\n<li value="8">Second</li>\n</ol>'), text);
+  else for (const item of ["7. First", "8. Second"]) assert.ok(text.includes(item), text);
+});
+
+it("merges paragraph numbering overrides with style chains without mixing list counters", async () => {
+  const paragraph = (text: string, style = "Child", override = "") => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}${override ? `<w:numPr>${override}</w:numPr>` : ""}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const bytes = createStoredZipArchive(Object.fromEntries(Object.entries({
+    ...docxMetadata,
+    "word/document.xml": docxDocumentPrefix + paragraph("First") + paragraph("Suppressed", "Child", '<w:numId w:val="0"/>') + paragraph("Plain", "Plain") + paragraph("Second") + paragraph("Other", "Child", '<w:numId w:val="2"/>') + paragraph("Nested", "Child", '<w:ilvl w:val="1"/>') + paragraph("Third") + paragraph("Default", "") + docxDocumentSuffix,
+    "word/styles.xml": '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:numPr><w:numId w:val="1"/><w:ilvl w:val="1"/></w:numPr></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Middle"><w:basedOn w:val="Base"/><w:pPr><w:numPr><w:ilvl w:val="0"/></w:numPr></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child" w:default="1"><w:basedOn w:val="Middle"/></w:style><w:style w:type="paragraph" w:styleId="Plain"/></w:styles>',
+    "word/numbering.xml": '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="4"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl><w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1.%2."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/></w:lvlOverride></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>'
+  }).map(([path, text]) => [path, new TextEncoder().encode(text)])));
+  const files = new Map([["/input.docx", bytes]]);
+  const result = await runSofficeCli(["--convert-to", "txt", "/input.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(new TextDecoder().decode(files.get("/input.txt")), "7. First\nSuppressed\nPlain\n8. Second\n4. Other\n8.1. Nested\n9. Third\n10. Default\n");
+});
+
+it("rejects cyclic numbering style inheritance", async () => {
+  const bytes = createStoredZipArchive(Object.fromEntries(Object.entries({
+    ...docxMetadata,
+    "word/document.xml": docxDocumentPrefix + '<w:p><w:pPr><w:pStyle w:val="Loop"/></w:pPr><w:r><w:t>First</w:t></w:r></w:p>' + docxDocumentSuffix,
+    "word/styles.xml": '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Loop"><w:basedOn w:val="Loop"/></w:style></w:styles>',
+    "word/numbering.xml": '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>'
+  }).map(([path, text]) => [path, new TextEncoder().encode(text)])));
+  const files = new Map([["/input.docx", bytes]]);
+  const result = await runSofficeCli(["--convert-to", "txt", "/input.docx"], files);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("Invalid DOCX style inheritance cycle"), result.stderr);
+  assert.equal(files.has("/input.txt"), false);
+});

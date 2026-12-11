@@ -84,7 +84,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
-      const selected = entry.name === "word/numbering.xml" || !!documentBlocks || entry.name === "word/document.xml" || entry.name === "word/_rels/document.xml.rels" || !!markup && entry.name === "word/styles.xml";
+      const selected = entry.name === "word/numbering.xml" || !!documentBlocks || entry.name === "word/document.xml" || entry.name === "word/_rels/document.xml.rels" || entry.name === "word/styles.xml";
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) if (selected) { await storage.append(bytes); size += bytes.length; }
       const span = { position, size };
@@ -223,12 +223,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let color: string | undefined;
     let highlight = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
-    for await (const run of xml.elements(element.open + 1, element.end, ["t", "tab", "br", "cr", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...(resolveNote ? ["footnoteReference"] : [])], true)) {
+    for await (const run of xml.elements(element.open + 1, element.end, ["t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...(resolveNote ? ["footnoteReference"] : [])], true)) {
       const name = await xml.name(run.name);
       const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
       if (math && (!preserveStyles || await xml.name(element.name) === "tc")) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
       if (math) span = await literal("\ufffc");
+      else if (name === "noBreakHyphen") span = await literal("\u2011");
       else if (name === "footnoteReference") span = await resolveNote!(run);
       else if (name === "t" && run.end !== run.open) span = await retainXmlText(storage, xml.xml.read(run.body), signal, false);
       else if (name !== "t" && run.end === run.open) span = name === "tab" ? tab : newline;
@@ -315,7 +316,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return 0;
   };
-  let numberingXml: OfficeXml | undefined;
+  let numberingXml: OfficeXml | undefined, numberingStyles: OfficeXml | undefined;
   let failed = true;
   try {
     if (documentBlocks) {
@@ -583,7 +584,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
     }
     numberingXml = numbering ? await open(numbering) : undefined;
-    const lists = numberingXml ? new DocxNumbering(numberingXml, storage, signal) : undefined;
+    numberingStyles = numberingXml && styles ? await open(styles) : undefined;
+    const lists = numberingXml ? new DocxNumbering(numberingXml, storage, signal, numberingStyles) : undefined;
     await lists?.retain();
     const htmlLists: { id: number; level: number; ordered: boolean }[] = [];
     const closeLists = async (level = -1) => {
@@ -949,6 +951,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const result = await output.finish(); failed = false; return result;
   } finally {
     try { await numberingXml?.xml.close().catch(error => { if (!failed) throw error; }); }
-    finally { await xml.xml.close().catch(error => { if (!failed) throw error; }); }
+    finally {
+      try { await numberingStyles?.xml.close().catch(error => { if (!failed) throw error; }); }
+      finally { await xml.xml.close().catch(error => { if (!failed) throw error; }); }
+    }
   }
 }

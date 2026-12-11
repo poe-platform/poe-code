@@ -9,7 +9,11 @@ export class DocxNumbering {
   private readonly abstracts: SpanMap;
   private readonly instances: SpanMap;
   private readonly counters: SpanMap;
-  constructor(private readonly xml: OfficeXml, private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
+  private readonly styles: SpanMap;
+  private styleCount = 0;
+  private defaultStyle?: SofficeSnapshot;
+  constructor(private readonly xml: OfficeXml, private readonly storage: PagedStorage, private readonly signal: AbortSignal, private readonly styleXml?: OfficeXml) {
+    this.styles = new SpanMap(storage, signal);
     this.abstracts = new SpanMap(storage, signal);
     this.instances = new SpanMap(storage, signal);
     this.counters = new SpanMap(storage, signal);
@@ -27,7 +31,19 @@ export class DocxNumbering {
   private async property(owner: OfficeXml, element: OfficeElement, name: string): Promise<XmlRange | undefined> {
     for await (const child of owner.elements(element.open + 1, element.end, [name], true, true)) return owner.attribute(child, "val");
   }
+  private async child(owner: OfficeXml, element: OfficeElement, name: string): Promise<OfficeElement | undefined> {
+    for await (const child of owner.elements(element.open + 1, element.end, [name], true)) return child;
+  }
   async retain(): Promise<void> {
+    if (this.styleXml) for await (const style of this.styleXml.elements(0, this.styleXml.count, ["style"])) {
+      if (await this.value(this.styleXml, await this.styleXml.attribute(style, "type")) !== "paragraph") continue;
+      const id = await this.styleXml.attribute(style, "styleId");
+      if (!id) continue;
+      const span = { position: style.first, size: style.end - style.first + 1 };
+      await this.styles.set(await this.key(this.styleXml, id), span);
+      this.styleCount++;
+      if (["1", "true", "on"].includes(await this.value(this.styleXml, await this.styleXml.attribute(style, "default")))) this.defaultStyle = span;
+    }
     for await (const element of this.xml.elements(0, this.xml.count, ["abstractNum", "num"])) {
       const abstract = await this.xml.name(element.name) === "abstractNum";
       const id = await this.xml.attribute(element, abstract ? "abstractNumId" : "numId");
@@ -35,14 +51,35 @@ export class DocxNumbering {
     }
   }
   async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string } | undefined> {
-    let properties: OfficeElement | undefined;
-    for await (const element of owner.elements(paragraph.open + 1, paragraph.end, ["numPr"])) { properties = element; break; }
-    if (!properties) return;
-    const id = await this.property(owner, properties, "numId");
-    if (!id || await this.value(owner, id) === "0") return;
-    const key = await this.key(owner, id), instance = await this.instances.get(key);
+    let id: SofficeSnapshot | undefined, levelValue: string | undefined;
+    const inherit = async (source: OfficeXml, element: OfficeElement) => {
+      const paragraphProperties = await this.child(source, element, "pPr");
+      const properties = paragraphProperties && await this.child(source, paragraphProperties, "numPr");
+      if (!properties) return;
+      const numId = await this.property(source, properties, "numId");
+      if (!id && numId) id = await this.key(source, numId);
+      const level = await this.property(source, properties, "ilvl");
+      if (levelValue === undefined && level) levelValue = await this.value(source, level);
+    };
+    await inherit(owner, paragraph);
+    const paragraphProperties = await this.child(owner, paragraph, "pPr");
+    const selector = paragraphProperties && await this.property(owner, paragraphProperties, "pStyle");
+    let style = selector ? await this.styles.get(await this.key(owner, selector)) : this.defaultStyle;
+    for (let visited = 0; style && this.styleXml; visited++) {
+      this.signal.throwIfAborted();
+      if (visited >= this.styleCount) throw new Error("Invalid DOCX style inheritance cycle");
+      const span = style;
+      style = undefined;
+      for await (const element of this.styleXml.elements(span.position, span.position + span.size, ["style"])) {
+        await inherit(this.styleXml, element);
+        const parent = await this.property(this.styleXml, element, "basedOn");
+        if (parent) style = await this.styles.get(await this.key(this.styleXml, parent));
+      }
+    }
+    if (!id || id.size === 1 && (await this.storage.read(id.position, 1))[0] === 48) return;
+    const key = id, instance = await this.instances.get(key);
     if (!instance) return;
-    const level = Number(await this.value(owner, await this.property(owner, properties, "ilvl")) || "0");
+    const level = Number(levelValue || "0");
     if (!Number.isInteger(level) || level < 0 || level > 8) return;
     let abstractId: XmlRange | undefined, override: OfficeElement | undefined, startOverride: string | undefined;
     for await (const num of this.xml.elements(instance.position, instance.position + instance.size, ["num"])) {

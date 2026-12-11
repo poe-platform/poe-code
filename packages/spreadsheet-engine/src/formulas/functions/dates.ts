@@ -118,8 +118,11 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (year < 0 || year >= 10000 || Math.abs(month) > 120000) return error("#NUM!");
     if (year < 1900) year += 1900;
     if (day < -32768 || day >= 32768) day = 32767;
-    const date = gregorian(Math.trunc(year), month, day);
-    return date.getTime() < Date.UTC(1899, 11, 31) || date.getUTCFullYear() >= 10000 ? error("#NUM!") : numericResult(dateSerial(date, h));
+    const date = gregorian(Math.trunc(year), month, 1);
+    // Count days in the workbook calendar so rollover includes Excel's fictitious 1900-02-29.
+    const serial = dateSerial(date, h) + day - 1;
+    return serial < dateSerial(Date.UTC(1899, 11, 31), h) || serial >= dateSerial(Date.UTC(10000, 0, 1), h)
+      ? error("#NUM!") : numericResult(serial);
   },
   DATEVALUE: (a, h) => {
     const value = scalarArg(a, 0, h);

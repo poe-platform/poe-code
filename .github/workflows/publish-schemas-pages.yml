@@ -471,24 +471,31 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+          cache: npm
       - uses: actions/configure-pages@v5
       - name: Authenticate GitHub package reads
         run: >-
-          npm config set @poe-platform:registry https://npm.pkg.github.com
-          --location=user
+          npm config set @poe-platform:registry https://npm.pkg.github.com --location=user
 
-          npm config set '//npm.pkg.github.com/:_authToken'
-          '${GH_PACKAGES_TOKEN}' --location=user
+          npm config set '//npm.pkg.github.com/:_authToken' '${GH_PACKAGES_TOKEN}' --location=user
       - run: npm clean-install
-      - name: Install Linux FUSE build headers
+      - name: Restore Pages build cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: .turbo/ci-cache/checks-v1
+          key: ${{ runner.os }}-${{ runner.arch }}-pages-build-v1-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-pages-build-v1-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-${{ runner.arch }}-pages-build-v1-
+      - name: Build Pages assets
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes libfuse3-dev
-      - name: Install Rust WebAssembly target
-        run: rustup target add wasm32-unknown-unknown
-      - run: npm run build
-      - run: npm run build:site --workspace toolcraft-landing-page
-      - run: npm run build:site --workspace packages/safe-bash-playground
+          npm run build:workspaces -- --workspace=@poe-code/superintendent
+          npm run build:workspaces -- --workspace=@poe-code/agent-harness
+          npm run codegen:plan-schemas
+          npm run codegen:harness-schemas
+          npm run build:workspaces -- --workspace=toolcraft-landing-page
+          npm run build:site --workspace toolcraft-landing-page
+          npm run build:workspaces -- --workspace=safe-bash-playground
       - name: Stage Pages artifact
         run: |
           rm -rf "$RUNNER_TEMP/pages"
@@ -504,6 +511,7 @@ jobs:
           path: ${{ runner.temp }}/pages
     env:
       GH_PACKAGES_TOKEN: ${{ github.token }}
+      POE_CHECK_CACHE_DIR: .turbo/ci-cache/checks-v1
 
   deploy:
     needs: build

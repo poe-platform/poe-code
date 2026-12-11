@@ -1,7 +1,7 @@
 import type { CellValue } from "@poe-code/spreadsheet-ast";
 import { blank, error, numericResult, sum } from "../values.js";
 import { criterion } from "./database.js";
-import type { FunctionHost, FunctionImplementation, Matrix, SpecialForm, Value } from "./types.js";
+import type { FunctionHost, FunctionImplementation, Matrix, Reference, SpecialForm, Value } from "./types.js";
 
 function aggregate(name: string, values: Value, ranges: readonly Value[], conditions: readonly CellValue[], host: FunctionHost): Value {
   if (name === "COUNTIF" && values.kind === "range") {
@@ -14,17 +14,48 @@ function aggregate(name: string, values: Value, ranges: readonly Value[], condit
     if (missing && criterion(blank, conditions[0]!, host, true)) count += missing;
     return numericResult(count);
   }
-  const actual = host.matrix(values), matrices = ranges.map(value => host.matrix(value));
-  const height = actual.rows.length, width = actual.rows[0]?.length ?? 0;
-  if (matrices.some(matrix => matrix.rows.length !== height || matrix.rows.some(row => row.length !== width))) return error("#VALUE!");
   const numbers: number[] = []; let count = 0;
-  for (let row = 0; row < height; row++) for (let column = 0; column < width; column++) {
-    host.tick();
-    if (!matrices.every((matrix: Matrix, i) => criterion(matrix.rows[row]![column]!, conditions[i]!, host, true))) continue;
-    const cell = actual.rows[row]![column]!;
+  let failure: CellValue | undefined;
+  const collect = (cell: CellValue) => {
     if (name.startsWith("COUNT")) count++;
-    else if (cell.kind === "error") return cell;
+    else if (cell.kind === "error") failure = cell;
     else if (cell.kind === "number") numbers.push(cell.value);
+  };
+  if (values.kind === "range" && ranges.every(value => value.kind === "range")) {
+    const height = values.sheets.length * (values.lastRow - values.firstRow + 1), width = values.lastColumn - values.firstColumn + 1;
+    if (ranges.some(range => range.sheets.length * (range.lastRow - range.firstRow + 1) !== height || range.lastColumn - range.firstColumn + 1 !== width)) return error("#VALUE!");
+    // Preserve eager range evaluation and row-major order without allocating missing cells.
+    const indexedValues = (range: Reference) => {
+      const cells = new Map<number, CellValue>();
+      let offset = 0;
+      for (const cell of host.storedRangeValues(range, position => { offset = position; })) cells.set(offset, cell);
+      return cells;
+    };
+    const actual = indexedValues(values), criteria = ranges.map(indexedValues);
+    const matches = (offset: number) => criteria.every((range, i) => criterion(range.get(offset) ?? blank, conditions[i]!, host, true));
+    if (name.startsWith("COUNT")) {
+      const offsets = new Set<number>();
+      for (const range of criteria) for (const offset of range.keys()) { host.tick(); offsets.add(offset); }
+      for (const offset of offsets) { host.tick(); if (matches(offset)) count++; }
+      const missing = height * width - offsets.size;
+      if (missing && conditions.every(condition => criterion(blank, condition, host, true))) count += missing;
+    } else {
+      for (const [offset, cell] of actual) {
+        host.tick();
+        if (matches(offset)) collect(cell);
+        if (failure) return failure;
+      }
+    }
+  } else {
+    const actual = host.matrix(values), matrices = ranges.map(value => host.matrix(value));
+    const height = actual.rows.length, width = actual.rows[0]?.length ?? 0;
+    if (matrices.some(matrix => matrix.rows.length !== height || matrix.rows.some(row => row.length !== width))) return error("#VALUE!");
+    for (let row = 0; row < height; row++) for (let column = 0; column < width; column++) {
+      host.tick();
+      if (!matrices.every((matrix: Matrix, i) => criterion(matrix.rows[row]![column]!, conditions[i]!, host, true))) continue;
+      collect(actual.rows[row]![column]!);
+      if (failure) return failure;
+    }
   }
   if (name.startsWith("COUNT")) return numericResult(count);
   if (name.startsWith("AVERAGE")) return numbers.length ? numericResult(sum(numbers, host.tick) / numbers.length) : error("#DIV/0!");

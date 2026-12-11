@@ -190,15 +190,19 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     }
     return { kind: "matrix", rows };
   }
-  function* storedRangeValues(value: Reference): IterableIterator<CellValue> {
-    const area = (value.lastRow - value.firstRow + 1) * (value.lastColumn - value.firstColumn + 1);
-    for (const sheet of value.sheets) {
+  function* storedRangeValues(value: Reference, onPosition?: (offset: number) => void): IterableIterator<CellValue> {
+    const width = value.lastColumn - value.firstColumn + 1;
+    const area = (value.lastRow - value.firstRow + 1) * width;
+    for (const [sheetIndex, sheet] of value.sheets.entries()) {
       tick();
       const index = indexes.get(sheet)!;
       if (area <= index.size) {
         for (let row = value.firstRow; row <= value.lastRow; row++) for (let column = value.firstColumn; column <= value.lastColumn; column++) {
           tick();
-          if (index.has(`${row}:${column}`)) yield read(sheet, row, column);
+          if (index.has(`${row}:${column}`)) {
+            onPosition?.(sheetIndex * area + (row - value.firstRow) * width + column - value.firstColumn);
+            yield read(sheet, row, column);
+          }
         }
       } else {
         // Include temporary TABLE inputs and preserve matrix()'s evaluation order.
@@ -208,7 +212,10 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           if (cell.row >= value.firstRow && cell.row <= value.lastRow && cell.column >= value.firstColumn && cell.column <= value.lastColumn) cells.push(cell);
         }
         cells.sort((a, b) => { tick(); return a.row - b.row || a.column - b.column; });
-        for (const cell of cells) yield read(sheet, cell.row, cell.column);
+        for (const cell of cells) {
+          onPosition?.(sheetIndex * area + (cell.row - value.firstRow) * width + cell.column - value.firstColumn);
+          yield read(sheet, cell.row, cell.column);
+        }
       }
     }
   }

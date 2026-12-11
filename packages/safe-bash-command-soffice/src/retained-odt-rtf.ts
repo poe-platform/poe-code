@@ -146,6 +146,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     }
   }
   await append("}\n");
+  const page = document.pageSize;
+  await append(`\\sectd\\pgwsxn${Math.round(page.width * 20)}\\pghsxn${Math.round(page.height * 20)}${page.orientation === "landscape" ? "\\lndscpsxn" : ""}\n`);
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     const table = await document.table(snapshot, block);

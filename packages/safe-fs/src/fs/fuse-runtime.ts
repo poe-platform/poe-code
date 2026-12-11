@@ -850,7 +850,7 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
     }
   })();
   if (stopping) {
-    const stream = readBytes(Object.assign(generator, { abortSignal: options.signal }), options.signal);
+    const stream = Object.assign(generator, { abortSignal: options.signal });
     const originalReturn = stream.return.bind(stream);
     stream.return = async value => {
       const active = !finished;

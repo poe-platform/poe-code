@@ -690,6 +690,9 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       assertOpen(); assertInode(ino);
     };
     fuseAtomicInspections.set(scoped, {
+      ...(inspection.hasChildren ? { hasChildren(ino: FuseInode, visible: (name: string) => boolean) {
+        inspect(ino); return inspection.hasChildren!(ino, visible);
+      } } : {}),
       getattr(ino) { inspect(ino); return inspection.getattr(ino); },
       lookup(parent, name) { inspect(parent); return inspection.lookup(parent, name); },
       matches(parent, name, ino) { inspect(parent); inspect(ino); return inspection.matches(parent, name, ino); },

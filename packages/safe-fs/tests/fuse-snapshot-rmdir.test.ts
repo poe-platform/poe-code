@@ -35,12 +35,11 @@ for (const side of ["upper", "lower"] as const) for (const late of [false, true]
     let snapshot = !late;
     const getattr = upper.getattr;
     upper.getattr = async (...args) => ({ ...await getattr(...args), snapshotRmdir: snapshot });
-    const visible = side === "upper" ? upper : lower;
-    const readdir = visible.readdir;
-    vi.spyOn(visible, "readdir").mockImplementation(async (...args) => {
-      const page = await readdir(...args);
-      snapshot = true;
-      return page;
+    const access = upper.access;
+    vi.spyOn(upper, "access").mockImplementation(async (...args) => {
+      await access(...args);
+      // Change the profile after emptiness inspection, during parent admission.
+      if (args[1] === 3) snapshot = true;
     });
     const remove = vi.spyOn(upper, "rmdir");
     const overlay = createOverlayFuseFileSystem({ upper, lower });

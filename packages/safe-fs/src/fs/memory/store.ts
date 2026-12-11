@@ -1570,6 +1570,12 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
       }
     });
     fuseAtomicInspections.set(core, {
+      hasChildren: (ino, visible) => {
+        const directory = inode(ino, "rmdir").node;
+        if (directory.type !== "directory") return fail("ENOTDIR", "rmdir");
+        for (const name of directory.entries.keys()) if (visible(name)) return true;
+        return false;
+      },
       getattr: ino => stat(inode(ino, "getattr").node),
       matches: (parent, bytes, ino) => {
         const directory = inode(parent, "lookup").node, name = component(bytes, "lookup");

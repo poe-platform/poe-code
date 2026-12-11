@@ -7,6 +7,8 @@ export const fuseCommitGuard = Symbol("retained FUSE commit guard");
 export const fuseQuotaCensus = Symbol("FUSE quota census");
 export interface FuseAtomicInspection {
   getattr(ino: FuseInode): FuseStat;
+  /** Mutation-only emptiness check; does not require child read permission. */
+  hasChildren?(ino: FuseInode, visible: (name: string) => boolean): boolean;
   lookup(parent: FuseInode, name: Uint8Array): FuseStat | undefined;
   matches(parent: FuseInode, name: Uint8Array, ino: FuseInode): boolean;
 }

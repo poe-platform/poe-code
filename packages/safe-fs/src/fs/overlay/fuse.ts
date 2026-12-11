@@ -1306,9 +1306,22 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           const observed = await core.getattr(entry.ino, undefined, options), receipt = options.expected === undefined ? undefined : revisions.get(options.expected);
           if (observed.type !== "directory") fail("ENOTDIR");
           const low = entry.lower && await lower.getattr(entry.lower.ino, undefined, metadataOptions(options));
-          const dh = await core.opendir(entry.ino, options);
-          try { if ((await core.readdir(entry.ino, dh, 0n, 128, options)).entries.length) fail("ENOTEMPTY"); }
-          finally { await core.releasedir(entry.ino, dh); }
+          const highInspection = entry.upper && fuseAtomicInspections.get(upper);
+          const visibleLower = low?.type === "directory" && lowerChildrenVisible(entry);
+          if ((!entry.upper || highInspection?.hasChildren) && (!visibleLower || lowInspection?.hasChildren)) {
+            // Inspect stored names without opening the child. Parent authority
+            // and the backing commit guards still authorize the removal.
+            if (entry.upper && highInspection!.hasChildren!(entry.upper.ino, () => true)
+              || visibleLower && lowInspection!.hasChildren!(entry.lower!.ino, name => !whiteouts.has(childPath(entry, name))))
+              fail("ENOTEMPTY");
+          } else {
+            // Opaque backends can only prove emptiness through ordinary reads.
+            try {
+              const dh = await core.opendir(entry.ino, options);
+              try { if ((await core.readdir(entry.ino, dh, 0n, 128, options)).entries.length) fail("ENOTEMPTY"); }
+              finally { await core.releasedir(entry.ino, dh); }
+            } catch (error) { if (isFsError(error, "EACCES")) fail("ENOTSUP"); throw error; }
+          }
           await access(parentNode, 3, options);
           const upperParent = entry.upper ? await ensureUpper(parentNode, options) : parentNode.upper;
           if ((await upper.getattr(upperParent?.ino ?? upper.root, undefined, metadataOptions(options))).snapshotRmdir)

@@ -1,6 +1,6 @@
 import { copyFuseStat } from "../fuse-stat.js";
 import { registerFuseIdentity, resolveFuseIdentity } from "../fuse-identity.js";
-import type { FuseFileSystem } from "../../contracts/fuse.js";
+import type { FuseFileSystem, FuseInode } from "../../contracts/fuse.js";
 import { scopeFuseFileSystem } from "../fuse-scoped.js";
 import { ACCESS_MODES } from "../../contracts/filesystem.js";
 import { FsError } from "../../contracts/errors.js";
@@ -59,6 +59,9 @@ export function createReadOnlyFuseFileSystem(backing: FuseFileSystem): FuseFileS
     delete view.writeChild;
     const inspection = fuseAtomicInspections.get(owned);
     if (inspection) fuseAtomicInspections.set(view, {
+      ...(inspection.hasChildren ? { hasChildren(ino: FuseInode, visible: (name: string) => boolean) {
+        if (closed) throw new FsError("EBADF"); return inspection.hasChildren!(ino, visible);
+      } } : {}),
       getattr(ino) { if (closed) throw new FsError("EBADF"); return {...copyFuseStat(inspection.getattr(ino)),conditionalRemoval:false,treeRemoval:false,recursiveRemoval:false,snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}; },
       lookup(parent, name) { if (closed) throw new FsError("EBADF"); return inspection.lookup(parent, name); },
       matches(parent, name, ino) { if (closed) throw new FsError("EBADF"); return inspection.matches(parent, name, ino); },

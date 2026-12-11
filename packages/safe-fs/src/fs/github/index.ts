@@ -418,6 +418,7 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
       if (directories.get(dh) !== ino) throw new FsError("EBADF");
       if (typeof offset !== "bigint" || offset < 0n || offset > 0xffffffffffffffffn || !Number.isSafeInteger(maxEntries) || maxEntries < 0) throw new FsError("EINVAL");
       if (!maxEntries) return { entries: [], eof: false };
+      if (value.children && value.children.size > limits.maxTreeEntries) throw new FsError("EFBIG");
       const entries = value.children ? [...value.children.values()].map(ino => nodes.get(ino)!.entry) :
         await tree(value.repository!, value.entry.sha, settings?.signal);
       if (offset > BigInt(entries.length)) throw new FsError("EINVAL");

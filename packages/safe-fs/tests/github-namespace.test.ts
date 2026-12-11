@@ -258,6 +258,17 @@ describe("lazy GitHub collection", () => {
     await tiny.destroy();
   });
 
+  it.each([
+    { seeds: [{ owner: "first", repo: "repo" }, { owner: "second", repo: "repo" }], path: "/" },
+    { seeds: [{ owner: "owner", repo: "first" }, { owner: "owner", repo: "second" }], path: "/owner" },
+  ])("bounds virtual directory listings too ($path)", async ({ seeds, path }) => {
+    const options = repository();
+    const fs = await openGithubNamespaceFuseFileSystem({ ...options, seeds, limits: { maxTreeEntries: 1 } });
+    await expect(names(fs, path)).rejects.toMatchObject({ code: "EFBIG" });
+    expect(options.fetch).not.toHaveBeenCalled();
+    await fs.destroy();
+  });
+
   it("bounds concurrent resolver readers and preserves stable directory cookies", async () => {
     const options = repository(), started = Promise.withResolvers<void>(), finish = Promise.withResolvers<string>();
     options.resolveCommit.mockImplementationOnce(async () => { started.resolve(); return finish.promise; });

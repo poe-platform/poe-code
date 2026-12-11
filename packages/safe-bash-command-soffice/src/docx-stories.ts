@@ -5,11 +5,77 @@ import { resolvePath } from "@poe-code/safe-fs/core";
 
 export interface DocxStories {
   columnGap?: number;
-  first?: { header: string[]; footer: string[] };
-  even?: { header: string[]; footer: string[] };
-  header: string[];
-  footer: string[];
+  first?: { header: DocxStoryPart[]; footer: DocxStoryPart[] };
+  even?: { header: DocxStoryPart[]; footer: DocxStoryPart[] };
+  header: DocxStoryPart[];
+  footer: DocxStoryPart[];
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
+}
+
+type DocxStoryPart = string | { field: "PAGE" | "NUMPAGES" };
+
+/** Only pagination fields are interpreted; cached results never enter the story. */
+export class DocxStoryContent {
+  readonly parts: DocxStoryPart[] = [];
+  private field: { instruction: string; result: boolean } | undefined;
+  private readonly bounds: DocxStoryLines;
+  constructor(width: number, height: number) { this.bounds = new DocxStoryLines(width, height); }
+  add(text: string): void {
+    if (this.field) {
+      if (!this.field.result && text.trim()) throw new Error("Invalid DOCX header/footer field instruction content");
+      return;
+    }
+    this.bounds.add(text);
+    const last = this.parts.length - 1;
+    if (typeof this.parts[last] === "string") this.parts[last] += text;
+    else this.parts.push(text);
+  }
+  simple(instruction: string): void {
+    if (this.field) throw new Error("Unsupported nested DOCX header/footer field");
+    if (instruction.length > 256) throw new Error("Unsupported DOCX header/footer field instruction");
+    const words: string[] = [];
+    let word = "";
+    for (const char of instruction) {
+      if (!char.trim()) { if (word) words.push(word); word = ""; }
+      else word += char;
+    }
+    if (word) words.push(word);
+    const name = words[0]?.toUpperCase();
+    if ((name !== "PAGE" && name !== "NUMPAGES") || !(words.length === 1 ||
+      words.length === 3 && words[1] === "\\*" && words[2]?.toUpperCase() === "MERGEFORMAT"))
+      throw new Error("Unsupported DOCX header/footer field instruction");
+    this.bounds.add("1");
+    this.parts.push({field: name});
+  }
+  marker(type: string | undefined): void {
+    if (type === "begin" && !this.field) this.field = {instruction: "", result: false};
+    else if (type === "separate" && this.field && !this.field.result) {
+      const field = this.field;
+      this.field = undefined; this.simple(field.instruction);
+      this.field = {...field, result: true};
+    } else if (type === "end" && this.field) {
+      const field = this.field; this.field = undefined;
+      if (!field.result) this.simple(field.instruction);
+    } else throw new Error("Invalid or nested DOCX header/footer field");
+  }
+  instruction(text: string): void {
+    if (!this.field || this.field.result || this.field.instruction.length + text.length > 256)
+      throw new Error("Invalid DOCX header/footer field instruction");
+    this.field.instruction += text;
+  }
+  endLine(): void {
+    if (this.field) throw new Error("Unterminated DOCX header/footer field");
+    this.add("\n");
+  }
+  finish(): void {
+    if (this.field) throw new Error("Unterminated DOCX header/footer field");
+  }
+}
+
+export function renderDocxStory(parts: readonly DocxStoryPart[], width: number, height: number, page: number, total: number): string[] {
+  const lines = new DocxStoryLines(width, height);
+  for (const part of parts) lines.add(typeof part === "string" ? part : String(part.field === "PAGE" ? page : total));
+  return lines.lines;
 }
 
 export function docxStoryMargin(value: string | undefined, fallback: number): number {
@@ -59,18 +125,24 @@ export class DocxStoryLines {
   }
 }
 
-export function docxStoryLayout(width: number, height: number, stories?: DocxStories, page = 1) {
+export function docxStoryLayout(width: number, height: number, stories?: DocxStories, page = 1, total = 1) {
   if (!stories) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
   const {margins} = stories;
-  const {header, footer} = page === 1 && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
+  const selected = page === 1 && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
+  const storyWidth = width - margins.left - margins.right;
+  const contentWidth = stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap) / 2;
+  if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
+  if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
+  const header = renderDocxStory(selected.header, storyWidth, height, page, total);
+  const footer = renderDocxStory(selected.footer, storyWidth, height, page, total);
+  // Reserve the widest page number before placing body lines.
+  const headerLines = renderDocxStory(selected.header, storyWidth, height, Math.max(page, total), total).length;
+  const footerLines = renderDocxStory(selected.footer, storyWidth, height, Math.max(page, total), total).length;
   const headerY = height - margins.header - 11;
   const footerY = margins.footer + 3 + Math.max(0, footer.length - 1) * 15;
-  const top = Math.min(height - margins.top - 11, header.length ? headerY - (header.length - 1) * 15 - 20 : height - 11);
-  const bottom = Math.max(margins.bottom, footer.length ? footerY + 20 : 3);
-  const bodyWidth = width - margins.left - margins.right;
-  const contentWidth = stories.columnGap === undefined ? bodyWidth : (bodyWidth - stories.columnGap) / 2;
-  if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
-  if (contentWidth < 11 || top - bottom < 26 || header.length && headerY > height - 11 || footer.length && footerY > height - 11)
+  const top = Math.min(height - margins.top - 11, headerLines ? headerY - (headerLines - 1) * 15 - 20 : height - 11);
+  const bottom = Math.max(margins.bottom, footerLines ? margins.footer + 3 + (footerLines - 1) * 15 + 20 : 3);
+  if (top - bottom < 26 || header.length && headerY > height - 11 || footer.length && footerY > height - 11)
     throw new Error("DOCX header/footer leaves no usable body area");
   return {left: margins.left, contentWidth, top, bottom, headerY, footerY, header, footer};
 }
@@ -129,10 +201,13 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     if (!bytes) throw new Error(`Missing referenced DOCX ${kind}`);
     const story = parseXml(new TextDecoder().decode(bytes));
     if (story.localName !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
-    const lines = new DocxStoryLines(width - stories.margins.left - stories.margins.right, height);
+    const lines = new DocxStoryContent(width - stories.margins.left - stories.margins.right, height);
     const visit = (element: XmlElement) => {
       if (element.localName === "pPr" || element.localName === "rPr") return;
       if (element.localName === "t") { lines.add(element.text); return; }
+      if (element.localName === "fldSimple") { lines.simple(attribute(element, "instr") ?? ""); return; }
+      if (element.localName === "fldChar") { lines.marker(attribute(element, "fldCharType")); return; }
+      if (element.localName === "instrText") { lines.instruction(element.text); return; }
       if (element.localName === "br" || element.localName === "cr") {
         if (attribute(element, "type") && attribute(element, "type") !== "textWrapping") throw new Error(`Unsupported DOCX ${kind} break`);
         lines.add("\n"); return;
@@ -143,7 +218,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       for (const child of element.children) visit(child);
       if (element.localName === "p") lines.endLine();
     };
-    visit(story); selected[kind] = lines.lines;
+    visit(story); lines.finish(); selected[kind] = lines.parts;
   }
   for (const page of [1, 2, 3]) docxStoryLayout(width, height, stories, page);
   return stories;

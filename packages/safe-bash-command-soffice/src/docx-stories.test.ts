@@ -15,7 +15,7 @@ function document(stories = ["header", "footer"], problem = "", crowded = false)
     const tag = kind === "header" ? "hdr" : "ftr";
     references += `<w:${kind}Reference w:type="${problem === "first" || problem === "even" ? problem : "default"}" r:id="${kind}"/>`;
     relationships += `<Relationship Id="${kind}" Type="${r}/${problem === "wrong-type" ? "image" : kind}" Target="${problem === "external" ? "https://example.com/story.xml" : `stories/${kind}.xml`}"${problem === "external" ? ' TargetMode="External"' : ""}/>`;
-    entries[`word/stories/${kind}.xml`] = `<w:${tag} xmlns:w="${w}">${problem === "field" ? '<w:p><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>' : problem === "table" ? `<w:tbl><w:tr><w:tc>${paragraph("Visible")}</w:tc></w:tr></w:tbl>` : paragraph(`Company ${kind}`)}</w:${tag}>`;
+    entries[`word/stories/${kind}.xml`] = `<w:${tag} xmlns:w="${w}">${problem === "field" ? '<w:p><w:fldSimple w:instr="DATE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>' : problem === "table" ? `<w:tbl><w:tr><w:tc>${paragraph("Visible")}</w:tc></w:tr></w:tbl>` : paragraph(`Company ${kind}`)}</w:${tag}>`;
   }
   const body = crowded ? Array.from({length: 55}, (_, index) => paragraph(`Body row ${index}`)).join("") : paragraph("First page") + '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>Second page</w:t></w:r></w:p>';
   const margins = crowded ? 'w:top="0" w:bottom="0"' : 'w:top="1440" w:bottom="1440"';
@@ -200,4 +200,99 @@ for (const mode of ["write", "finish", "publish", "cancel", "budget"] as const) 
   assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
   assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
+});
+
+const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+function pageFields(kind: string, complex: boolean, count = 3, instruction = " PAGE ") {
+  const entries = Object.fromEntries(readZipArchiveEntries(document()));
+  const field = (instruction: string) => complex
+    ? `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>${instruction.slice(0, 3)}</w:instrText></w:r><w:r><w:instrText>${instruction.slice(3)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${run("999")}<w:r><w:fldChar w:fldCharType="end"/></w:r>`
+    : `<w:fldSimple w:instr="${instruction}">${run("999")}</w:fldSimple>`;
+  entries[`word/stories/${kind}.xml`] = new TextEncoder().encode(`<w:${kind === "header" ? "hdr" : "ftr"} xmlns:w="${w}">${paragraph(`Company ${kind}`)}<w:p>${run("Page ")}${field(instruction)}${run(" of ")}${field(" NUMPAGES ")}${run(" end")}</w:p></w:${kind === "header" ? "hdr" : "ftr"}>`);
+  const xml = new TextDecoder().decode(entries["word/document.xml"]);
+  entries["word/document.xml"] = new TextEncoder().encode(xml.slice(0, xml.indexOf("<w:body>") + 8) + Array.from({length: count}, (_, index) => `<w:p>${index ? "<w:pPr><w:pageBreakBefore/></w:pPr>" : ""}${run(`Body page ${index + 1}`)}</w:p>`).join("") + xml.slice(xml.indexOf("<w:sectPr>")));
+  return createStoredZipArchive(entries);
+}
+
+for (const mode of modes) for (const kind of ["header", "footer"]) for (const complex of [false, true]) {
+  it(`evaluates DOCX ${kind} page fields (${mode}, complex=${complex})`, async () => {
+    const {result, diagnostic, output} = await convert(mode, pageFields(kind, complex));
+    assert.equal(result.exitCode, 0, diagnostic);
+    const pdf = PdfDocument.load(output);
+    assert.equal(pdf.pageCount, 3);
+    for (let index = 0; index < pdf.pageCount; index++) {
+      const page = pdf.getPage(index), text = page.extractText();
+      for (const expected of [`Body page ${index + 1}`, "Company header", "Company footer", `Page ${index + 1} of 3 end`]) assert.ok(text.includes(expected), text);
+      assert.ok(!text.includes("999") && !text.includes("NUMPAGES") && !text.includes("PAGE"), text);
+      const story = page.evaluateDisplayList().glyphs.filter(glyph => kind === "header" ? glyph.baselineY > 720 : glyph.baselineY < 70);
+      assert.ok(story.map(glyph => glyph.unicode).join("").includes(`Page ${index + 1} of 3 end`));
+    }
+  });
+}
+
+for (const mode of ["sync", "retained"] as const) for (const complex of [false, true]) {
+  it(`renders multi-digit page counts and MERGEFORMAT (${mode}, complex=${complex})`, async () => {
+    const {result, diagnostic, output} = await convert(mode, pageFields("footer", complex, 12, " PAGE \\* MERGEFORMAT "));
+    assert.equal(result.exitCode, 0, diagnostic);
+    const pdf = PdfDocument.load(output);
+    assert.equal(pdf.pageCount, 12);
+    for (let index = 0; index < 12; index++) assert.ok(pdf.getPage(index).extractText().includes(`Page ${index + 1} of 12 end`));
+  });
+  for (const instruction of ["DATE", "PAGE \\* ROMAN", "PAGE malicious", ""]) it(`rejects unsupported field instruction atomically (${mode}, complex=${complex}, ${instruction})`, async () => {
+    const previous = Uint8Array.of(1, 2, 3);
+    const {result, output} = await convert(mode, pageFields("header", complex, 3, instruction), previous);
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(output, previous);
+  });
+}
+
+for (const mode of ["sync", "retained"] as const) {
+  it(`repaginates when a wider field wraps the header (${mode})`, async () => {
+    const entries = Object.fromEntries(readZipArchiveEntries(pageFields("header", false, 12)));
+    const font = PdfDocument.create().embedStandardFont("Helvetica");
+    let prefix = "";
+    while (font.widthOfTextAtSize(prefix + "x Page 1 of 1 end", 11) <= 450) prefix += "x";
+    const story = new TextDecoder().decode(entries["word/stories/header.xml"]).replace("Page ", prefix + " Page ");
+    entries["word/stories/header.xml"] = new TextEncoder().encode(story);
+    entries["word/document.xml"] = new TextEncoder().encode(new TextDecoder().decode(entries["word/document.xml"]).replace('w:top="1440"', 'w:top="0"'));
+    const {result, diagnostic, output} = await convert(mode, createStoredZipArchive(entries));
+    assert.equal(result.exitCode, 0, diagnostic);
+    const pdf = PdfDocument.load(output);
+    assert.equal(pdf.pageCount, 12);
+    for (let index = 0; index < pdf.pageCount; index++) {
+      const glyphs = pdf.getPage(index).evaluateDisplayList().glyphs;
+      const body = glyphs.find(glyph => glyph.unicode === "B")!;
+      const aboveBody = glyphs.filter(glyph => glyph.baselineY > body.baselineY);
+      assert.ok(aboveBody.length > 0);
+      assert.ok(Math.min(...aboveBody.map(glyph => glyph.baselineY)) - body.baselineY >= 20);
+      const lines = [...new Set(aboveBody.map(glyph => glyph.baselineY))];
+      assert.equal(lines.length, 3, "company line plus two wrapped field lines");
+    }
+  });
+  for (const broken of ["unclosed", "nested", "orphan", "after-result"]) it(`rejects malformed complex page fields atomically (${mode}, ${broken})`, async () => {
+    const entries = Object.fromEntries(readZipArchiveEntries(pageFields("footer", true)));
+    let xml = new TextDecoder().decode(entries["word/stories/footer.xml"]);
+    if (broken === "unclosed") xml = xml.replace('<w:r><w:fldChar w:fldCharType="end"/></w:r>', "");
+    if (broken === "nested") xml = xml.replace('<w:fldChar w:fldCharType="separate"/>', '<w:fldChar w:fldCharType="begin"/>');
+    if (broken === "orphan") xml = xml.replace('<w:r><w:fldChar w:fldCharType="begin"/></w:r>', "");
+    if (broken === "after-result") xml = xml.replace('>999</w:t>', '>999</w:t><w:instrText>DATE</w:instrText>');
+    entries["word/stories/footer.xml"] = new TextEncoder().encode(xml);
+    const previous = Uint8Array.of(1, 2, 3);
+    const {result, output} = await convert(mode, createStoredZipArchive(entries), previous);
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(output, previous);
+  });
+}
+
+for (const mode of ["sync", "retained"] as const) it(`keeps original PAGE and NUMPAGES values when exporting a page range (${mode})`, async () => {
+  const input = pageFields("footer", true), files = new Map([["/doc.docx", input]]);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/doc.docx", input);
+  const args = ["--convert-to", 'pdf:writer_pdf_Export:{"PageRange":{"type":"string","value":"2"}}', "/doc.docx"];
+  const result = mode === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
+  assert.equal(result.exitCode, 0);
+  const pdf = PdfDocument.load(mode === "sync" ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf"));
+  assert.equal(pdf.pageCount, 1);
+  assert.ok(pdf.extractText().includes("Page 2 of 3 end"));
+  assert.ok(pdf.extractText().includes("Body page 2"));
 });

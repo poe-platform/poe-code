@@ -12,10 +12,10 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 /** Preserve Writer's wrapping and page layout while words, page content and
  * output objects live in caller storage, including arbitrarily long words. */
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
-  title: string, context: RetainedSofficeContext, filterOptions?: string): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
+  title: string, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context);
   const {width, height} = text.pageSize ?? {width: 612, height: 792};
-  let page = 1, layout = docxStoryLayout(width, height, text.stories);
+  let page = 1, layout = docxStoryLayout(width, height, text.stories, 1, storyPageCount);
   const {contentWidth, left} = layout;
   let y = layout.top, column = 0, previousAfter = 0, pageNotes: string[] = [];
   const columnLeft = () => left + column * (contentWidth + (text.stories?.columnGap ?? 0));
@@ -26,14 +26,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await pdf.text(line, false, 11); await pdf.append("ET\nQ\n");
     }
     pageNotes = [];
-    for (const kind of ["header", "footer"] as const) {
-      for (const [index, line] of layout[kind].entries()) {
-        await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left} ${(kind === "header" ? layout.headerY : layout.footerY) - index * 15} Tm\n`);
-        await pdf.text(line, false, 11); await pdf.append("ET\nQ\n");
-      }
-    }
     await pdf.finishPage();
-    layout = docxStoryLayout(width, height, text.stories, ++page);
+    layout = docxStoryLayout(width, height, text.stories, ++page, storyPageCount);
     y = layout.top; column = 0; previousAfter = 0;
   };
   const nextColumn = async () => {
@@ -299,5 +293,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     y -= previousAfter;
   }
   await finishPage();
+  // A larger final count can wrap a story; repeat pagination only if its bounds grow.
+  for (const page of [1, 2, 3]) {
+    const before = docxStoryLayout(width, height, text.stories, page, storyPageCount);
+    const after = docxStoryLayout(width, height, text.stories, page, pdf.pageCount);
+    if (after.top < before.top || after.bottom > before.bottom)
+      return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount);
+  }
+  if (text.stories) await pdf.decoratePages(async (page, total) => {
+    const finalLayout = docxStoryLayout(width, height, text.stories, page, total);
+    for (const kind of ["header", "footer"] as const) {
+      for (const [index, line] of finalLayout[kind].entries()) {
+        await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left} ${(kind === "header" ? finalLayout.headerY : finalLayout.footerY) - index * 15} Tm\n`);
+        await pdf.text(line, false, 11); await pdf.append("ET\nQ\n");
+      }
+    }
+    await yieldTurn(signal);
+  });
   return pdf.save({width, height, title, creator: "LibreOffice 24.8 (@poe-code/pdf-ast)", filterOptions});
 }

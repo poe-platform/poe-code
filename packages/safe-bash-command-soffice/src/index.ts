@@ -615,20 +615,15 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, stories}: {width?: number; height?: number; stories?: DocxStories | undefined} = {}): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, stories}: {width?: number; height?: number; stories?: DocxStories | undefined} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   doc.setTitle(title);
   doc.setCreator("LibreOffice 24.8 (@poe-code/pdf-ast)");
 
-  let layout = docxStoryLayout(width, height, stories);
+  let layout = docxStoryLayout(width, height, stories, 1, storyPageCount);
   const addPage = () => {
-    layout = docxStoryLayout(width, height, stories, doc.pageCount + 1);
-    const page = doc.addPage([width, height]);
-    for (const kind of ["header", "footer"] as const) {
-      for (const [index, text] of layout[kind].entries())
-        page.drawText(text, {x: layout.left, y: (kind === "header" ? layout.headerY : layout.footerY) - index * 15, size: 11, font: "Helvetica"});
-    }
-    return page;
+    layout = docxStoryLayout(width, height, stories, doc.pageCount + 1, storyPageCount);
+    return doc.addPage([width, height]);
   };
   let page = addPage();
   let y = layout.top, column = 0, previousAfter = 0, pageNotes: string[] = [];
@@ -895,6 +890,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   }
 
   finishNotes();
+  // A larger final count can wrap a story; repeat pagination only if its bounds grow.
+  for (const page of [1, 2, 3]) {
+    const before = docxStoryLayout(width, height, stories, page, storyPageCount);
+    const after = docxStoryLayout(width, height, stories, page, doc.pageCount);
+    if (after.top < before.top || after.bottom > before.bottom)
+      return yield* renderBlocksToPdf(blocks, title, {width, height, stories}, doc.pageCount);
+  }
+  if (stories) for (let index = 0; index < doc.pageCount; index++) {
+    yield;
+    const finalLayout = docxStoryLayout(width, height, stories, index + 1, doc.pageCount);
+    for (const kind of ["header", "footer"] as const) {
+      for (const [line, value] of finalLayout[kind].entries())
+        doc.getPage(index).drawText(value, {x: finalLayout.left, y: (kind === "header" ? finalLayout.headerY : finalLayout.footerY) - line * 15, size: 11, font: "Helvetica"});
+    }
+  }
   return doc.save();
 }
 

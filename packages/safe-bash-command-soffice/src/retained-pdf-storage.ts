@@ -11,7 +11,7 @@ import type { retainPdfImage } from "./retained-pdf-image.js";
 /** Linked bounded byte chunks tolerate metadata allocations in the same backing. */
 class ByteChain {
   first = 0;
-  private last = 0;
+  last = 0;
   size = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {}
   async append(bytes: Uint8Array): Promise<void> {
@@ -48,7 +48,7 @@ export class RetainedPdf {
   private readonly standardFonts = new Set<ReturnType<typeof docxFontName>>();
   private imageCount = 0;
   private pageImageFirst = 0;
-  private pageCount = 0;
+  pageCount = 0;
   constructor(private readonly storage: PagedStorage, private readonly context: RetainedSofficeContext) {
     this.signal = context.signal;
     this.pages = new IntegerTable(storage); this.images = new IntegerTable(storage); this.pageImages = new IntegerTable(storage);
@@ -122,6 +122,20 @@ export class RetainedPdf {
     await this.pageImages.set(BigInt(this.pageCount * 2 + 1), BigInt(this.imageCount - this.pageImageFirst)); this.pageImageFirst = this.imageCount;
     await this.pages.set(BigInt(this.pageCount * 2), BigInt(this.page.first)); await this.pages.set(BigInt(this.pageCount * 2 + 1), BigInt(this.page.size)); this.pageCount++;
     this.page = new ByteChain(this.storage, this.signal);
+  }
+  async decoratePages(draw: (page: number, total: number) => Promise<void>): Promise<void> {
+    for (let index = 0; index < this.pageCount; index++) {
+      this.signal.throwIfAborted();
+      await draw(index + 1, this.pageCount);
+      if (this.page.size) {
+        const link = new Uint8Array(8);
+        new DataView(link.buffer).setFloat64(0, Number(await this.pages.get(BigInt(index * 2))));
+        await this.storage.write(this.page.last, link);
+        await this.pages.set(BigInt(index * 2), BigInt(this.page.first));
+        await this.pages.set(BigInt(index * 2 + 1), (await this.pages.get(BigInt(index * 2 + 1)) ?? 0n) + BigInt(this.page.size));
+        this.page = new ByteChain(this.storage, this.signal);
+      }
+    }
   }
   async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}, crop?: RetainedImage["crop"]): Promise<void> {
     const values = [image.width, image.height, image.components, Number(image.jpeg), image.position, image.size, image.alpha];

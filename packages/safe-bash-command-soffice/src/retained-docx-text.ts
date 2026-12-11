@@ -13,7 +13,7 @@ import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { validateFootnoteElement } from "./docx-footnotes.js";
-import { DocxStoryLines, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
+import { DocxStoryContent, DocxStoryLines, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxImageCrop } from "./docx-image-crop.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
@@ -396,7 +396,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             } finally { await relationships.xml.close(); }
             const part = path ? await names.get(await literal(path)) : undefined;
             if (!part) throw new Error(`Missing referenced DOCX ${kind}`);
-            const story = await open(part, true), lines = new DocxStoryLines(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
+            const story = await open(part, true), lines = new DocxStoryContent(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             try {
               let root = false;
               for (let index = 0; index < story.count; index++) {
@@ -411,13 +411,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   if (name !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
                   root = true;
                 }
-                if (["pPr", "rPr", "t"].includes(name)) {
+                if (["pPr", "rPr", "t", "fldSimple", "fldChar", "instrText"].includes(name)) {
                   for await (const element of story.elements(index, story.count, [name], true)) {
-                    if (name === "t") {
+                    if (name === "fldSimple") lines.simple(await value(story, element, "instr") ?? "");
+                    if (name === "fldChar") lines.marker(await value(story, element, "fldCharType"));
+                    if (name === "t" || name === "instrText") {
+                      const add = (text: string) => name === "t" ? lines.add(text) : lines.instruction(text);
                       const span = await retainXmlText(storage, story.xml.read(element.body), signal, false);
                       const decoder = new TextDecoder();
-                      for await (const bytes of read(span)) lines.add(decoder.decode(bytes, {stream: true}));
-                      lines.add(decoder.decode());
+                      for await (const bytes of read(span)) add(decoder.decode(bytes, {stream: true}));
+                      add(decoder.decode());
                     }
                     index = element.end; break;
                   }
@@ -437,7 +440,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               if (!root) throw new Error(`Invalid DOCX ${kind} part`);
             } finally { await story.xml.close(); }
-            selected[kind] = lines.lines;
+            lines.finish(); selected[kind] = lines.parts;
           }
         }
         for (const page of [1, 2, 3]) docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, stories, page);

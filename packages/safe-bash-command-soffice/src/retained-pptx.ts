@@ -2,6 +2,7 @@ import { docxImageCrop } from "./docx-image-crop.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
+import { pptxTableBold } from "./pptx-table-bold.js";
 import { pptxTextStyles } from "./pptx-text-styles.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { pdfPageIndices } from "./pdf-filter.js";
@@ -102,7 +103,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     }
     return true;
   };
-  const inheritedPart = async (path: string, type: 'slideLayout' | 'slideMaster' | 'theme' | 'themeOverride' | 'notesSlide' | 'notesMaster') => {
+  const inheritedPart = async (path: string, type: 'slideLayout' | 'slideMaster' | 'theme' | 'themeOverride' | 'notesSlide' | 'notesMaster' | 'tableStyles') => {
     const slash = path.lastIndexOf('/'), rels = await resource(path.slice(0,slash+1)+'_rels/'+path.slice(slash+1)+'.rels');
     if (!rels) return undefined;
     const owner = await open(rels);
@@ -387,7 +388,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           } finally { await owner.xml.close(); }
         }
       }
-      const text=async(index:OfficeXml,element:OfficeElement,shape?:OfficeElement,target=presentation)=>{
+      const text=async(index:OfficeXml,element:OfficeElement,shape?:OfficeElement,target=presentation,tableBold?:number)=>{
         const xml=index.xml;
         const runs=new RetainedSpans(storage,signal), colors=new SlideRecords(storage,3), styles=new SlideRecords(storage,11);
         const pointSize=async(properties:OfficeElement)=>{
@@ -420,19 +421,37 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           return Number(await attributeText(index,properties,'strike')==='sngStrike');
         };
         let offset=0;
-        // A table cell can contain paragraphs with distinct default run styles.
-        const cellParagraphs=await index.name(element.name)==='tc'
-          && !(await index.elements(element.open+1,element.end,['p']).next()).done;
-        const paragraphs=cellParagraphs
-          ?index.elements(element.open+1,element.end,['p']):[element];
-        for await(const paragraph of paragraphs){
+        async function* paragraphs() {
+          if(tableBold!==undefined){
+            let found=false;
+            for await(const paragraph of index.elements(element.open+1,element.end,['p'])){found=true;yield paragraph;}
+            if(found)return;
+          }
+          yield element;
+        }
+        for await(const paragraph of paragraphs()){
           const defaultColor=await textStyles?.defaultProperty('color',index,paragraph,shape??element);
           const defaultFont=await textStyles?.defaultProperty('font',index,paragraph,shape??element)??0;
           let defaultSize=0, defaultBold=-1, defaultItalic=0, defaultUnderline=0, defaultStrike=0, defaultBaseline=0;
+          if(tableBold!==undefined){
+            defaultBold=tableBold;
+            let level=0;
+            for await(const properties of index.elements(paragraph.open+1,paragraph.end,['pPr'],true)){
+              level=Number(await attributeText(index,properties,'lvl')??0);break;
+            }
+            if(!Number.isInteger(level)||level<0||level>8)throw new Error('Invalid PPTX list level');
+            for await(const list of index.elements(element.open+1,element.end,['lstStyle'])){
+              for(const name of ['defPPr',`lvl${level+1}pPr`])
+                for await(const properties of index.elements(list.open+1,list.end,[name]))
+                  for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true))
+                    defaultBold=await emphasis(defaults,'b')??defaultBold;
+              break;
+            }
+          }
           if(target)for await(const properties of index.elements(paragraph.open+1,paragraph.end,['pPr']))
             for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true)){
               defaultSize=await pointSize(defaults)??0;defaultBaseline=await baseline(defaults)??0;
-              defaultBold=await emphasis(defaults,'b')??-1;defaultItalic=await emphasis(defaults,'i')??0;
+              defaultBold=await emphasis(defaults,'b')??defaultBold;defaultItalic=await emphasis(defaults,'i')??0;
               defaultUnderline=await singleUnderline(defaults)??0;
               defaultStrike=await singleStrike(defaults)??0;
             }
@@ -739,8 +758,16 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           await presentation.images.add([media.position,media.size,x,y,width,height,(angle%21600000)/60000,...crop,Number(flipH),Number(flipV)]);
         }
       }
+      let tableStyles: OfficeXml | undefined;
+      let tableStylesRead=false;
       for await(const frame of index.elements(0,index.count,['graphicFrame'])){
         for await(const table of index.elements(frame.open+1,frame.end,['tbl'])){
+          if(presentation&&!tableStylesRead){
+            const part=await inheritedPart('ppt/presentation.xml','tableStyles');
+            const source=part?.source??await resource('ppt/tableStyles.xml');
+            if(source){tableStyles=await open(source);styleParts.push(tableStyles);}
+            tableStylesRead=true;
+          }
           const first=presentation?.cells.snapshot().count??0,firstCell=presentation?.cellParagraphs.count??0,firstRow=presentation?.rowHeights.count??0;presentation?.cells.beginTable();
           const firstColumn=presentation?.columnWidths.count??0;let gridWidth=0;
           if(presentation)for await(const grid of index.elements(table.open+1,table.end,['tblGrid'])){
@@ -752,12 +779,15 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             }
           }
           const columnCount=(presentation?.columnWidths.count??0)-firstColumn;
+          const bold=presentation?await pptxTableBold(index,table,tableStyles):undefined;
+          let rowIndex=0;
           for await(const row of index.elements(table.open+1,table.end,['tr'])){
             // PDF cells own their text; flattened rows are only for text/markup exports.
             const cells=presentation?undefined:new RetainedSpans(storage,signal);let cellCount=0;
             for await(const cell of index.elements(row.open+1,row.end,['tc'])){
-              if(cellCount++)await cells?.add(tab);
-              const firstRun=presentation?.runs.count??0,value=await text(index,cell);
+              if(cellCount)await cells?.add(tab);
+              const firstRun=presentation?.runs.count??0,value=await text(index,cell,undefined,presentation,bold?.(rowIndex,cellCount));
+              cellCount++;
               await cells?.add(value);await presentation?.cells.cell(value);
               if(presentation)await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,0,-1]);
             }
@@ -765,6 +795,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               const height=await index.attribute(row,'h'),emu=height?await numeric(index,height):undefined;
               await presentation.rowHeights.add([emu!==undefined && Number.isFinite(emu)?emu/12700:22]);
             }
+            rowIndex++;
             await presentation?.cells.endRow();
             if(cellCount&&cells)await paragraph(await cells.finish());
           }

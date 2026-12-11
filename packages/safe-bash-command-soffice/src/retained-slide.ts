@@ -168,8 +168,8 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     };
     if (count) for (let run = first!; run < first! + count; run++) {
       const [position, length, size, family, bold, italic, underline, strike, baseline, uriPosition, uriSize] = await slide.runs.get(run);
-      // Keep the existing table typography; only authored run sizes change here.
-      if (paragraphs === slide.cellParagraphs) await retain(position!, length!, size || fallback);
+      // Table cells retain authored sizes and effective bold without changing other typography.
+      if (paragraphs === slide.cellParagraphs) await retain(position!, length!, size || fallback, 0, Number(bold! > 0));
       else await retain(position!, length!, size || fallback, family!, bold! < 0 ? Number(heading) : bold!, italic!, underline!, strike!, baseline!, uriPosition!, uriSize!);
     }
     else await retain(position!, length!, fallback);
@@ -323,7 +323,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       // including default top/bottom cell insets (0.05 inch) and the last descender.
       for(let cell=0;cell<count;cell++){
         const cellWidth=columnCount===table.columns && gridWidth!>0?(await slide.columnWidths.get(firstColumn!+cell))[0]!*width!/gridWidth!:width!/table.columns;
-        const {lines}=await layout(cellParagraph+cell,10,cellWidth-12,row===0,slide.cellParagraphs);
+        const {lines}=await layout(cellParagraph+cell,10,cellWidth-12,false,slide.cellParagraphs);
         let depth=(await lines.get(0))[3]!;
         for(let line=0;line+1<lines.count;line++)
           depth+=Math.max((await lines.get(line))[3]!, (await lines.get(line+1))[3]!)*1.35;
@@ -336,7 +336,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       for(let cell=0;cell<count;cell++){
         const cellWidth=columnCount===table.columns && gridWidth!>0?(await slide.columnWidths.get(firstColumn!+cell))[0]!*width!/gridWidth!:width!/table.columns;
         if(cell)await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(left)} ${formatPdfNumber(bottom)} m\n${formatPdfNumber(left)} ${formatPdfNumber(rowTop)} l\nS\nQ\n`);
-        const content=await layout(cellParagraph++,10,cellWidth-12,row===0,slide.cellParagraphs);
+        const content=await layout(cellParagraph++,10,cellWidth-12,false,slide.cellParagraphs);
         await paint(content,left+6,rowTop-3.6-(await content.lines.get(0))[3]!,cellWidth-12,undefined,"0.15 0.15 0.15");
         left+=cellWidth;
       }

@@ -322,7 +322,11 @@ export async function linkFusePath(fs: FuseFileSystem, source: FusePath, destina
   try {
     const to = await resolveFuseParent(fs, destination, options);
     try {
-      if (to.trailingSlash) throw new FsError("ENOTDIR");
+      if (to.trailingSlash) {
+        const entry = await fs.lookup(to.ino, to.name, options);
+        await finishCleanup(() => fs.forget(entry.ino, 1), true);
+        throw new FsError("EEXIST");
+      }
       const entry = await fs.link(from.ino, to.ino, to.name, options);
       await fs.forget(entry.ino, 1);
     } catch (error) { failed = true; throw error; }
@@ -338,7 +342,11 @@ export async function symlinkFusePath(fs: FuseFileSystem, target: Uint8Array | s
   const parent = await resolveFuseParent(fs, path, options);
   let failed = false;
   try {
-    if (parent.trailingSlash) throw new FsError("ENOTDIR");
+    if (parent.trailingSlash) {
+      const entry = await fs.lookup(parent.ino, parent.name, options);
+      await finishCleanup(() => fs.forget(entry.ino, 1), true);
+      throw new FsError("EEXIST");
+    }
     const entry = await fs.symlink(parent.ino, parent.name, bytes, options);
     await fs.forget(entry.ino, 1);
   } catch (error) { failed = true; throw error; }

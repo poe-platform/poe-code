@@ -158,6 +158,11 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
   }
   function endpoint(scope: { sheet?: string; workbook?: string; sheetRelative?: boolean }): ReferenceEndpoint | undefined {
     const start = offset;
+    if (!grammar.bracketReferences && scope.sheet !== undefined && source.slice(offset, offset + 5).toUpperCase() === "#REF!") {
+      offset += 5;
+      // Keep the qualifier on the existing invalid-coordinate representation.
+      return { ...scope, row: { value: -1, relative: false }, column: { value: 0, relative: false } };
+    }
     let row: Axis | undefined, column: Axis | undefined;
     if (grammar.address === "r1c1") {
       row = axisR1C1("R", position.row);

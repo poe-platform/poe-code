@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import { publishedSpec } from "./build.mjs";
 import path from "node:path";
 import { builtinModules } from "node:module";
 import { createHash } from "node:crypto";
@@ -116,10 +117,10 @@ export async function buildOptionalPackage({ rootDir, compile, fileSystem = fs }
     if (manifest.name !== spec.slice(4, at) || manifest.version !== version) throw new Error(`Published dependency mismatch: ${name}`);
     return { directory, manifest };
   };
-  const filesystemSpec = coreManifest.devDependencies?.["@poe-code/safe-fs"];
-  const publicFilesystem = coreManifest.dependencies?.["@poe-platform/safe-fs"];
+  const filesystemSpec = coreManifest.devDependencies?.["@poe-code/safe-fs"] && publishedSpec(coreManifest.devDependencies["@poe-code/safe-fs"]);
+  const publicFilesystem = coreManifest.dependencies?.["@poe-platform/safe-fs"] && publishedSpec(coreManifest.dependencies["@poe-platform/safe-fs"]);
   if (publicFilesystem) {
-    if (filesystemSpec !== "npm:@poe-platform/safe-fs@" + publicFilesystem) throw new Error("Filesystem aliases must share the selected public pin");
+    if (filesystemSpec !== (publicFilesystem.startsWith("npm:") ? publicFilesystem : "npm:@poe-platform/safe-fs@" + publicFilesystem)) throw new Error("Filesystem aliases must share the selected public pin");
     filesystem = publishedPackage("@poe-platform/safe-fs", filesystemSpec).directory;
   } else if (filesystemSpec?.startsWith("npm:")) filesystem = publishedPackage("@poe-code/safe-fs", filesystemSpec).directory;
   const fsManifest = json(path.join(filesystem, "package.json"));

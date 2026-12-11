@@ -13,6 +13,15 @@ import { assertLiteralInputPath, isHeldInputPath } from "./typecheck-integration
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
 
+export function publishedSpec(spec) {
+  if (!spec.startsWith("https://registry.npmjs.org/@poe-platform/")) return spec;
+  const parts = new URL(spec).pathname.split("/");
+  const published = parts.slice(1, 3).join("/");
+  const version = parts.at(-1).slice(parts[2].length + 1, -4);
+  assert.equal(spec, `https://registry.npmjs.org/${published}/-/${parts[2]}-${version}.tgz`, "Expected an exact npm tarball URL");
+  return `npm:${published}@${version}`;
+}
+
 function selectConditionalTarget(target, conditions) {
   if (target === null || typeof target === "string") return target;
   if (!target || typeof target !== "object" || Array.isArray(target)) return undefined;
@@ -266,9 +275,10 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
       let peerPaths;
       if (manifest.devDependencies?.["safe-bash-contracts"]?.startsWith("npm:")) {
         const admittedPackages = new Set();
-        const selected = { ...manifest.devDependencies, ...manifest.dependencies };
+        const selected = Object.fromEntries(Object.entries({ ...manifest.devDependencies, ...manifest.dependencies }).map(([name, spec]) => [name, publishedSpec(spec)]));
         const admit = (name, spec, importer) => {
           assertLiteralInputPath(name);
+          spec = publishedSpec(spec);
           const pin = selected[name];
           if (spec.startsWith("npm:@poe-platform/") && pin?.startsWith("npm:@poe-platform/")) {
             assert.equal(spec.slice(0, spec.lastIndexOf("@")), pin.slice(0, pin.lastIndexOf("@")), "selected dependency identity");
@@ -276,8 +286,8 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
             spec = pin;
             importer = root;
           }
-          const publicFilesystem = name === "@poe-code/safe-fs" && manifest.dependencies?.["@poe-platform/safe-fs"];
-          if (publicFilesystem) assert.equal(spec, "npm:@poe-platform/safe-fs@" + publicFilesystem, "filesystem aliases must share the selected public pin");
+          const publicFilesystem = name === "@poe-code/safe-fs" && selected["@poe-platform/safe-fs"];
+          if (publicFilesystem) assert.equal(spec, publicFilesystem.startsWith("npm:") ? publicFilesystem : "npm:@poe-platform/safe-fs@" + publicFilesystem, "filesystem aliases must share the selected public pin");
           let location = importer, dependencyRoot;
           for (;;) {
             const candidate = join(location, "node_modules", publicFilesystem ? "@poe-platform/safe-fs" : name);

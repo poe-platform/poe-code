@@ -1,10 +1,11 @@
+import { escapeHtmlText } from "./html.js";
+import type { OdtListElement } from "./retained-odt-lists.js";
 import { docxMetadata } from "./docx-parts.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml, XmlLexicalToken } from "@poe-code/office-xml";
 import { odtImagePath, odtImagePlacement } from "./odt-image.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import type { SpanMap } from "./retained-office-xml.js";
-import { escapeHtmlText } from "./html.js";
 
 /** Package relationships share one directory; media remain in the bounded store. */
 export class OdtDocxParts {
@@ -13,7 +14,10 @@ export class OdtDocxParts {
   private count = 0;
   private readonly links: IntegerTable;
   private linkCount = 0;
-  constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.records = new IntegerTable(storage); this.links = new IntegerTable(storage); }
+  private readonly numbering: IntegerTable;
+  private readonly listIds: IntegerTable;
+  private listCount = 0;
+  constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.records = new IntegerTable(storage); this.links = new IntegerTable(storage); this.numbering = new IntegerTable(storage); this.listIds = new IntegerTable(storage); }
 
   async hyperlink(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>): Promise<string> {
     let href = false, position = 0, size = 0, internal = false;
@@ -49,6 +53,29 @@ export class OdtDocxParts {
         await append(decoder.decode());
       }
     }
+  }
+
+  async list(list: NonNullable<OdtListElement["list"]>): Promise<number> {
+    const bullet = list.bullet, decimal = list.numbering;
+    const level = bullet?.level ?? 0;
+    if (level >= 9) throw new Error("Unsupported DOCX list nesting: more than 9 levels");
+    const key = BigInt(bullet ? bullet.style * 2 + 1 : decimal!.id * 2);
+    let id = Number(await this.listIds.get(key) ?? 0n);
+    if (!id) { id = ++this.listCount; await this.listIds.set(key, BigInt(id)); }
+    const index = BigInt(id * 18 + level * 2);
+    if (await this.numbering.get(index + 1n)) return id;
+    const start = decimal?.start ?? 1;
+    if (start > 2147483647) throw new Error("ODT list start exceeds DOCX numbering range");
+    if (!this.metadata["[Content_Types].xml"]!.includes('PartName="/word/numbering.xml"')) this.metadata["[Content_Types].xml"] = this.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>');
+    const left = Math.round(list.indent.left * 20), first = Math.round(list.indent.firstLine * 20);
+    const tabs = list.tabStops.map(tab => `<w:tab w:val="num" w:pos="${Math.round(tab.position * 20)}"/>`).join("");
+    const separator = bullet ? list.label.slice(bullet.character.length) : decimal!.separator;
+    const label = bullet?.character ?? `${decimal!.prefix}%1${decimal!.suffix}`;
+    const font = escapeHtmlText(bullet?.font ?? "Arial");
+    const bytes = new TextEncoder().encode(`<w:lvl w:ilvl="${level}"><w:start w:val="${start}"/><w:numFmt w:val="${bullet ? "bullet" : "decimal"}"/><w:suff w:val="${separator === "\t" ? "tab" : separator === " " ? "space" : "nothing"}"/><w:lvlText w:val="${escapeHtmlText(label)}"/><w:lvlJc w:val="left"/><w:pPr>${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}<w:ind w:left="${left}" ${first < 0 ? `w:hanging="${-first}"` : `w:firstLine="${first}"`}/></w:pPr>${bullet ? `<w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/></w:rPr>` : ""}</w:lvl>`);
+    await this.numbering.set(index, BigInt(await this.storage.append(bytes)));
+    await this.numbering.set(index + 1n, BigInt(bytes.length));
+    return id;
   }
 
   async frame(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>, resources: SpanMap): Promise<string> {
@@ -89,10 +116,28 @@ export class OdtDocxParts {
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {
     const header = this.metadata["word/header1.xml"] !== undefined;
-    if (!this.count && !this.linkCount && !header) return;
+    const footer = this.metadata["word/footer1.xml"] !== undefined;
+    if (!this.count && !this.linkCount && !header && !footer && !this.listCount) return;
     const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
-    const records = this.records, count = this.count;
     const links = this.links, linkCount = this.linkCount;
+    const records = this.records, count = this.count, numbering = this.numbering, listCount = this.listCount;
+    if (listCount) yield {name: "word/numbering.xml", source: (async function* () {
+      yield encoder.encode('<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">');
+      for (let id = 1; id <= listCount; id++) {
+        signal.throwIfAborted();
+        yield encoder.encode(`<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="multilevel"/>`);
+        for (let level = 0; level < 9; level++) {
+          const index = BigInt(id * 18 + level * 2), size = Number(await numbering.get(index + 1n) ?? 0n);
+          if (size) yield new Uint8Array(await storage.read(Number(await numbering.get(index)), size));
+        }
+        yield encoder.encode("</w:abstractNum>");
+      }
+      for (let id = 1; id <= listCount; id++) {
+        signal.throwIfAborted();
+        yield encoder.encode(`<w:num w:numId="${id}"><w:abstractNumId w:val="${id}"/></w:num>`);
+      }
+      yield encoder.encode("</w:numbering>");
+    })()};
     for (let id = 1; id <= count; id++) {
       const position = Number(await records.get(BigInt(id * 3))), size = Number(await records.get(BigInt(id * 3 + 1)));
       const extension = await records.get(BigInt(id * 3 + 2)) ? "png" : "jpeg";
@@ -119,7 +164,9 @@ export class OdtDocxParts {
         const extension = await records.get(BigInt(id * 3 + 2)) ? "png" : "jpeg";
         yield encoder.encode(`<Relationship Id="image${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.${extension}"/>`);
       }
+      if (listCount) yield encoder.encode('<Relationship Id="numbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>');
       if (header) yield encoder.encode('<Relationship Id="header" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>');
+      if (footer) yield encoder.encode('<Relationship Id="footer" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>');
       yield encoder.encode("</Relationships>");
     })() };
   }

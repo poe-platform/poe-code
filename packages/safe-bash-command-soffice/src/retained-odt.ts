@@ -8,6 +8,7 @@ import { openRetainedXml, resolveOfficeResources, type RetainedXml, type XmlLexi
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { escapeHtmlText } from "./html.js";
 import { retainXmlText } from "./retained-xml-text.js";
+import { retainOdtDocxLists } from "./retained-odt-docx-lists.js";
 import { retainOdtDocxParagraphProperties } from "./retained-odt-docx-paragraph-properties.js";
 import { retainOdtHeader } from "./retained-odt-header.js";
 import { retainOdtDocxRuns, type OdtDocxRuns } from "./retained-odt-docx-runs.js";
@@ -57,33 +58,38 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
     }
     let section = "";
     let paragraphs: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>> | undefined;
+    let lists: IntegerTable | undefined;
     let runs: OdtDocxRuns | undefined;
     if (options.docx) {
       const styleXml = styles ? await open(styles) : undefined;
       const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories"> = {pageSize: {width: 612, height: 792}};
       try {
         if (styleXml) page.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, page);
+        lists = await retainOdtDocxLists(xml, styleXml, storage, signal, options.docx);
         paragraphs = await retainOdtDocxParagraphProperties(xml, styleXml, storage, signal);
         runs = await retainOdtDocxRuns(xml, styleXml, storage, signal);
       } finally { await styleXml?.close(); }
-      if (page.stories?.header.length) {
-        const text = page.stories.header.flatMap(part => "text" in part ? [part.text] : []).join("");
+      for (const kind of ["header", "footer"] as const) {
+        const story = page.stories?.[kind];
+        if (!story?.length) continue;
+        const text = story.flatMap(part => "text" in part ? [part.text] : []).join("");
         const paragraphs = (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
-        options.docx.metadata["word/header1.xml"] = `<?xml version="1.0" encoding="UTF-8"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${paragraphs.map(text => `<w:p><w:r><w:t xml:space="preserve">${escapeHtmlText(text)}</w:t></w:r></w:p>`).join("")}</w:hdr>`;
-        options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>');
-        section = '<w:headerReference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="header"/>';
+        const tag = kind === "header" ? "hdr" : "ftr";
+        options.docx.metadata[`word/${kind}1.xml`] = `<?xml version="1.0" encoding="UTF-8"?><w:${tag} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${paragraphs.map(text => `<w:p><w:r><w:t xml:space="preserve">${escapeHtmlText(text)}</w:t></w:r></w:p>`).join("")}</w:${tag}>`;
+        options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", `<Override PartName="/word/${kind}1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml"/></Types>`);
+        section += `<w:${kind}Reference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="${kind}"/>`;
       }
       if (styles) section += `<w:pgSz w:w="${Math.round(page.pageSize.width * 20)}" w:h="${Math.round(page.pageSize.height * 20)}"${page.pageSize.orientation ? ` w:orient="${page.pageSize.orientation}"` : ""}/>`;
       if (page.pageSize.margins) section += `<w:pgMar ${Object.entries(page.pageSize.margins).map(([name, points]) => `w:${name}="${Math.round(points * 20)}"`).join(" ")} w:gutter="0"/>`;
       if (section) section = `<w:sectPr>${section}</w:sectPr>`;
     }
-    const result = await extract(xml, storage, signal, options, resources, section, runs, paragraphs);
+    const result = await extract(xml, storage, signal, options, resources, section, runs, paragraphs, lists);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   let count = 0, size = 0, blocks = 0;
@@ -215,7 +221,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const paragraphStart = async (tag: string, token: XmlLexicalToken) => {
     const value = await paragraphs?.alignment.get(BigInt(token.range.start));
     const breakBefore = await paragraphs?.breaks.get(BigInt(token.range.start));
-    return `<w:p><w:pPr>${tag === "text:h" ? '<w:pStyle w:val="Heading1"/>' : ""}${breakBefore ? "<w:pageBreakBefore/>" : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/></w:pPr>`;
+    const list = await lists?.get(BigInt(token.range.start));
+    return `<w:p><w:pPr>${tag === "text:h" ? '<w:pStyle w:val="Heading1"/>' : ""}${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/></w:pPr>`;
   };
   const table = async () => {
     let rows = 0;
@@ -257,7 +264,11 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (next.done) break;
       if (next.value.kind !== "start-name") continue;
       const tag = await name(next.value);
-      if (!["text:h", "text:p", "table:table"].includes(tag) || !await opening()) continue;
+      if (!["text:h", "text:p", "table:table"].includes(tag)) continue;
+      if (!await opening()) {
+        if (docx && await lists?.get(BigInt(next.value.range.start))) { await markup(await paragraphStart(tag, next.value) + "</w:p>"); blocks++; }
+        continue;
+      }
       if (tag === "table:table") { await table(); continue; }
       if (hasRuns) {
         await markup(await paragraphStart(tag, next.value));

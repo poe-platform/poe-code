@@ -36,6 +36,9 @@ normal overrides, nested spans, and table-cell text. Authored font sizes survive
 DOCX export, including mixed-size spans, inherited defaults, and half-point sizes. Font families
 retain their original names through paragraph defaults, named style inheritance,
 font-face declarations, and nested inline overrides.
+Default-page footer text stays in a separate DOCX footer and repeats across body pages.
+Decimal lists remain editable lists in DOCX, preserving independent list starts,
+style-defined starting numbers, and explicit item restarts without adding numbers to the text.
 Asynchronous DOCX-to-ODT conversion accepts `--convert-to odt` and `odt:writer8`.
 It preserves body text, page headers and footers, embedded PNG/JPEG bytes and sizes,
 basic tables, paragraph alignment and spacing, and inline text formatting in a

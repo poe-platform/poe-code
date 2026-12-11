@@ -460,6 +460,48 @@ describe("Safe Bash bundled dependency materialization", () => {
   });
 });
 
+it("records the normalized published pins in bundled manifests without changing runtime bytes", async () => {
+  vol.reset();
+  const directory = "packages/safe-bash";
+  const pin = (name: string, version: string) => `npm:@poe-platform/${name}@${version}`;
+  const selected = { "safe-bash-contracts": pin("safe-bash-contracts", "0.0.3"),
+    "safe-bash-byte-input-engine": pin("safe-bash-byte-input-engine", "0.0.3"),
+    "safe-bash-checksum-engine": pin("safe-bash-checksum-engine", "0.0.3"),
+    "safe-bash-io-engine": pin("safe-bash-io-engine", "0.0.5") };
+  const child = { name: "@poe-platform/safe-bash-command-md5sum", version: "0.0.2",
+    dependencies: { "safe-bash-contracts": pin("safe-bash-contracts", "0.0.2"),
+      "safe-bash-byte-input-engine": pin("safe-bash-byte-input-engine", "0.0.2"),
+      "safe-bash-checksum-engine": pin("safe-bash-checksum-engine", "0.0.2"), ordinary: "^1.0.0" },
+    devDependencies: { "safe-bash-checksum-engine": pin("safe-bash-checksum-engine", "0.0.2") },
+    optionalDependencies: { "safe-bash-io-engine": pin("safe-bash-io-engine", "0.0.2") },
+    peerDependencies: { "safe-bash-contracts": pin("safe-bash-contracts", "0.0.2") } };
+  const filename = directory + "/node_modules/safe-bash-command-md5sum/package.json";
+  const runtime = "export { createHash } from 'safe-bash-checksum-engine';";
+  vol.fromJSON({
+    "package.json": JSON.stringify({ workspaces: [directory] }),
+    "node_modules/@poe-platform/safe-fs/package.json": JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.1" }),
+    [directory + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash",
+      dependencies: { "@poe-platform/safe-fs": "1.0.1", "safe-bash-contracts": selected["safe-bash-contracts"] },
+      devDependencies: { "safe-bash-byte-input-engine": selected["safe-bash-byte-input-engine"],
+        "safe-bash-checksum-engine": selected["safe-bash-checksum-engine"], "safe-bash-io-engine": selected["safe-bash-io-engine"] } }),
+    [directory + "/dist/index.js"]: "export {};",
+    [filename]: JSON.stringify(child),
+    [directory + "/node_modules/safe-bash-command-md5sum/dist/index.js"]: runtime,
+    "node_modules/safe-bash-command-md5sum/package.json": JSON.stringify(child)
+  }, process.cwd());
+  await canonicalizeBundledFilesystem("safe-bash", new Map([["@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } }]]));
+  const normalized = JSON.parse(memoryFs.readFileSync(filename, "utf8") as string);
+  expect(normalized.dependencies).toEqual({ ...child.dependencies,
+    "safe-bash-contracts": selected["safe-bash-contracts"],
+    "safe-bash-byte-input-engine": selected["safe-bash-byte-input-engine"],
+    "safe-bash-checksum-engine": selected["safe-bash-checksum-engine"] });
+  expect(normalized.devDependencies).toEqual({ "safe-bash-checksum-engine": selected["safe-bash-checksum-engine"] });
+  expect(normalized.optionalDependencies).toEqual({ "safe-bash-io-engine": selected["safe-bash-io-engine"] });
+  expect(normalized.peerDependencies).toEqual({ "safe-bash-contracts": selected["safe-bash-contracts"] });
+  expect(memoryFs.readFileSync(directory + "/node_modules/safe-bash-command-md5sum/dist/index.js", "utf8")).toBe(runtime);
+  expect(JSON.parse(memoryFs.readFileSync("node_modules/safe-bash-command-md5sum/package.json", "utf8") as string)).toEqual(child);
+});
+
 it("routes main and bundled filesystem imports through the external public owner", async () => {
   vol.reset();
   const directory = "packages/safe-bash";

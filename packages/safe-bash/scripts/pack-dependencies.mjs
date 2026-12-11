@@ -155,6 +155,13 @@ export async function canonicalizeBundledFilesystem(directory, packages) {
             delete child[field][name];
             changed = true;
           }
+          // The bundle already contains main's normalized published versions.
+          for (const name of Object.keys(child[field] ?? {})) {
+            const pin = manifest.dependencies[name] ?? manifest.devDependencies?.[name];
+            if (field === "peerDependenciesMeta" || typeof pin !== "string" || !pin.startsWith("npm:") || child[field][name] === pin) continue;
+            child[field][name] = pin;
+            changed = true;
+          }
         }
         for (const field of ["bundleDependencies", "bundledDependencies"]) {
           if (!Array.isArray(child[field])) continue;

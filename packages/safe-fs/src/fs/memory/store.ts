@@ -156,8 +156,14 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
   }
 
   set(k: string, v: MemoryNode): this {
-    if (this.cache) this.cache.census = undefined;
     const idx = this._index.get(k);
+    // New file names can update the census locally, including external writes
+    // and hardlinks. Replacements and tree changes still rebuild it.
+    if (this.cache && (idx !== undefined || v.type !== "file")) this.cache.census = undefined;
+    const census = this.cache?.census;
+    const copies = census?.directoryEntries.get(this) ?? 0;
+    const oldPages = copies ? Math.max(1, Math.ceil(this.size / 256))
+      + (this.size > 0 && this.size % 256 === 0 && this._vals[this._next - 1] === DUMMY_POOL_FILE_NODE ? 1 : 0) : 0;
     if (idx !== undefined) {
       if (this._vals[idx] !== v) {
         if (this._vals[idx]!.type === "directory") this.directoryCount--;
@@ -177,6 +183,19 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
     this.size++;
     if (v.type === "directory") this.directoryCount++;
     this._generation++;
+    if (census && copies && v.type === "file") {
+      const count = census.counts.get(v) ?? 0n;
+      census.counts.set(v, count + BigInt(copies));
+      census.total += BigInt(v.byteLength) * BigInt(copies);
+      if (!count) census.files++;
+      census.aliases += copies - (count ? 0 : 1);
+      census.names += copies;
+      const pages = (Math.max(1, Math.ceil(this.size / 256)) - oldPages) * copies;
+      census.pages += pages;
+      census.overlayPages += (Math.floor(this.size / 256) - Math.floor((this.size - 1) / 256)) * copies;
+      census.operations += copies + pages;
+      if (!Number.isSafeInteger(this._generation)) this.cache!.census = undefined;
+    }
     return this;
   }
 
@@ -359,6 +378,7 @@ class MemoryCache {
     aliases: number;
     directories: number;
     directoryNames: FuseCensusDirectories;
+    directoryEntries: Map<FastDirectoryEntriesMap, number>;
     names: number;
     operations: number;
     pages: number;
@@ -1425,6 +1445,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         if (!census) {
           const counts = new Map<MemoryNode, bigint>();
           const directoryNames = new Map<string, FuseCensusDirectories>();
+          const directoryEntries = new Map<FastDirectoryEntriesMap, number>();
           let total = 0n, remaining = limits.maxEntries;
           let names = 0, operations = 0, pages = 0, overlayPages = 0, depth = 0, fileNames = 0;
           const files = new Set<MemoryNode>(), directoryNodes = new Set<MemoryNode>();
@@ -1435,6 +1456,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
             if (!Number.isSafeInteger(node.entries._generation)) return fail("ENOSPC", "opendir");
             this.ledger.reserve(0, 1, "opendir", "");
             const children = node.entries;
+            directoryEntries.set(children, (directoryEntries.get(children) ?? 0) + 1);
             // A full final page followed by deleted slots needs an empty EOF page.
             let last = children._next - 1;
             while (last >= 0 && children._vals[last] === DUMMY_POOL_FILE_NODE) last--;
@@ -1470,7 +1492,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
             }
           }
           census = { total, counts, files: files.size, aliases: fileNames - files.size, directories: directoryNodes.size,
-            names, operations, pages, overlayPages, depth, directoryNames };
+            names, operations, pages, overlayPages, depth, directoryNames, directoryEntries };
           this._cache.census = census;
         } else {
           if (census.names > limits.maxEntries || census.depth > limits.maxDepth) return undefined;

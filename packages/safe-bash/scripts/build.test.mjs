@@ -137,7 +137,7 @@ for (const defect of ["none", "public", "version", "closure", "build-closure", "
     })) };
   if (defect === "checksum-version") media.devDependencies["safe-bash-checksum-engine"] = "npm:@poe-platform/safe-bash-checksum-engine@0.0.2";
   if (defect === "checksum-identity") media.devDependencies["safe-bash-checksum-engine"] = "npm:@poe-platform/other-engine@" + checksumManifest.version;
-  if (defect === "filesystem-version") remote.dependencies["@poe-code/safe-fs"] = "npm:@poe-platform/safe-fs@1.0.0";
+  if (defect === "filesystem-version") remote.dependencies["@poe-code/safe-fs"] = "npm:@poe-platform/safe-fs@0.0.0";
   const owned = fixture({
     "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: { "safe-bash-media-engine": "*", "@poe-code/remote-execution": "*", "safe-bash-checksum-engine": "*" }, poeCode: { integration: { privateWorkspaces: { "safe-bash-checksum-engine": safeBashManifest.poeCode.integration.privateWorkspaces["safe-bash-checksum-engine"] } } } }),
     "../safe-bash-checksum-engine/package.json": JSON.stringify(checksumManifest),

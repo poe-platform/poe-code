@@ -1,6 +1,6 @@
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
-import { formatPdfNumber, cosString, encodeWinAnsiBytes, serializeCosNodeBytes } from "@poe-code/pdf-ast";
+import { formatPdfNumber, cosString, encodeWinAnsiBytes, serializeCosNodeBytes, measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
@@ -33,7 +33,7 @@ export class RetainedSlide {
   readonly cells: RetainedOfficeBlocks;
   constructor(storage: PagedStorage, signal: AbortSignal) {
     this.background = new SlideRecords(storage, 6);
-    this.paragraphs = new SlideRecords(storage, 2); this.boxes = new SlideRecords(storage, 6);
+    this.paragraphs = new SlideRecords(storage, 2); this.boxes = new SlideRecords(storage, 13);
     this.images = new SlideRecords(storage, 6); this.tables = new SlideRecords(storage, 4);
     this.cells = new RetainedOfficeBlocks(storage, signal);
   }
@@ -75,7 +75,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     const [position,size,x,y,width,fontSize]=await slide.background.get(index);
     await wrap({position:position!,size:size!},Math.max(1,Math.floor(width!/(fontSize!*0.52))),x!,y!,fontSize!,fontSize!*1.35,false,false);
   }
-  if (slide.paragraphs.count) {
+  if (slide.paragraphs.count && (!slide.boxes.count || (await slide.boxes.get(0))[0] !== 0)) {
     const [titlePosition,titleSize]=await slide.paragraphs.get(0);
     await text(read(titlePosition!,titleSize!),40,pageHeight-40,22,true,"0 0 0");
   }
@@ -85,12 +85,31 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     if(image.jpeg)await decodeJpegToStorage({size:size!,read:(offset,length)=>storage.read(position!+offset,length)},storage,signal);
     await pdf.image(image,{x:x!,y:y!,width:width!,height:height!});
   }
-  let cursorY=330,previousX:number|undefined;
+  let cursorY=330;
   if(slide.boxes.count){
     for(let index=0;index<slide.boxes.count;index++){
-      const [first,count,x,topY,width,fontSize]=await slide.boxes.get(index);let y=previousX!==undefined&&Math.abs(x!-previousX)<40?Math.min(topY!,cursorY):topY!;previousX=x;
-      for(let paragraph=first!;paragraph<first!+count!;paragraph++){const [position,size]=await slide.paragraphs.get(paragraph);y=await wrap({position:position!,size:size!},Math.max(24,Math.floor(width!/(fontSize!*0.52))),x!,y,fontSize!,Math.round(fontSize!*1.35),true);y-=4;}
-      cursorY=y-4;
+      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit]=await slide.boxes.get(index);
+      // DrawingML rotates clockwise about this shape's center, in slide space.
+      const radians=rotation!*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians),cx=x!+width!/2,cy=topY!-height!/2;
+      await pdf.append(`q\n${[cos,-sin,sin,cos,cx-cos*cx-sin*cy,cy+sin*cx-cos*cy].map(formatPdfNumber).join(' ')} cm\n`);
+      let y=topY!-topInset!-fontSize!,left=x!+leftInset!;
+      if(!wrapping&&autoFit){
+        // No-wrap auto-fit changes text width about the source shape's center.
+        let measured=0;
+        for(let paragraph=first!;paragraph<first!+count!;paragraph++){
+          const [position,size]=await slide.paragraphs.get(paragraph),decoder=new TextDecoder('utf-8',{ignoreBOM:true});let advance=0;
+          for await(const bytes of read(position!,size!)){advance+=measureStandard14TextWidth(decoder.decode(bytes,{stream:true}),'Helvetica',fontSize!);await yieldTurn(signal);}
+          advance+=measureStandard14TextWidth(decoder.decode(),'Helvetica',fontSize!);measured=Math.max(measured,advance);
+        }
+        left=cx-(measured+leftInset!+rightInset!)/2+leftInset!;
+      }
+      for(let paragraph=first!;paragraph<first!+count!;paragraph++){
+        const [position,size]=await slide.paragraphs.get(paragraph);
+        if(wrapping)y=await wrap({position:position!,size:size!},Math.max(1,Math.floor((width!-leftInset!-rightInset!)/(fontSize!*0.52))),left,y,fontSize!,fontSize!*1.35,false,false);
+        else {await text(read(position!,size!),left,y,fontSize!,false,'0.18 0.2 0.24');y-=fontSize!*1.35;}
+        y-=4;
+      }
+      await pdf.append('Q\n');
     }
   }else if(!slide.tables.count){
     let y=300;for(let index=1;index<slide.paragraphs.count;index++){const [position,size]=await slide.paragraphs.get(index);y=await wrap({position:position!,size:size!},78,52,y,14,20,false);y-=6;}

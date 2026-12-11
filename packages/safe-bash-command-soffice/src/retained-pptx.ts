@@ -238,7 +238,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     if(!declared&&remaining){await heap.set(0n,BigInt(await at(remaining)));await sift(0,remaining);}
     const index=await open(await span(row,2)),xml=index.xml;let failed=true;
     try{
-      let paragraphs=0,shapeIndex=0; const presentation=pdf?new RetainedSlide(storage,signal):undefined;
+      let paragraphs=0; const presentation=pdf?new RetainedSlide(storage,signal):undefined;
       if (pdf) {
         let fill = await background(index), path = await key(row);
         for (const type of ['slideLayout','slideMaster'] as const) {
@@ -295,16 +295,48 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       }
       for await(const shape of presentation ? shapes(index) : index.elements(0,index.count,['sp'])){
         if (presentation && !await visibleShape(index,shape,false)) continue;
-        const first=paragraphs;let maxSize=1800;
+        const first=paragraphs;let fontSize=1800;
         for await(const para of index.elements(shape.open+1,shape.end,['p'])){
-          if(presentation)for(let token=para.first;token<para.end;token++){const current=await index.token(token);if(current.kind==='attribute-name'&&await index.name(current.range)==='sz'){const value=await index.token(token+1);if(value.kind==='attribute-value'){let quoted=false;for await(const bytes of xml.read({start:value.range.start-1,length:1}))quoted=bytes[0]===34;if(quoted){const size=await numeric(index,value.range);if(size!==undefined&&size>0)maxSize=size;}}}}
+          if(presentation)for await(const properties of index.elements(para.open+1,para.end,['rPr','defRPr'],true,true)){
+            const range=await index.attribute(properties,'sz'),size=range?await numeric(index,range):undefined;
+            if(size!==undefined&&size>0&&Number.isFinite(size))fontSize=size;
+          }
           const value=await text(index,para);if(value.size)await paragraph(value);
         }
-        if(paragraphs>first){
-          if(presentation&&shapeIndex>0){
-            const off=await pair(index,shape.open+1,shape.end,'off','x','y',true),extent=await pair(index,shape.open+1,shape.end,'ext','cx','cy');
-            if(off){const x=Math.max(24,Math.min(660,off[0]/slideCx*720)),width=Math.max(120,Math.min(720-x-24,(extent?.[0]??Math.round(slideCx*0.85))/slideCx*720)),size=Math.min(15,Math.max(10,Math.round(maxSize/100*0.65))),top=Math.max(28,Math.min(330,405-off[1]/slideCy*405-size));await presentation.boxes.add([first,paragraphs-first,x,top,width,size]);}
-          }shapeIndex++;
+        if(presentation&&paragraphs>first){
+          let leftInset=91440,topInset=45720,rightInset=91440,wrap=true,autoFit=false;
+          for await(const body of index.elements(shape.open+1,shape.end,['bodyPr'],true)){
+            wrap=await attributeText(index,body,'wrap')!=='none';
+            for(const name of ['lIns','tIns','rIns']){
+              const range=await index.attribute(body,name),value=range?await numeric(index,range,true):undefined;
+              if(value===undefined)continue;
+              if(!Number.isFinite(value))throw new Error('Invalid PPTX text box inset');
+              if(name==='lIns')leftInset=value;else if(name==='tIns')topInset=value;else rightInset=value;
+            }
+            for await(const fit of index.elements(body.open+1,body.end,['spAutoFit'],true,true)){autoFit=Boolean(fit);break;}
+            break;
+          }
+          for await(const properties of index.elements(shape.open+1,shape.end,['spPr'])){
+            for await(const transform of index.elements(properties.open+1,properties.end,['xfrm'])){
+              const off=await pair(index,transform.open+1,transform.end,'off','x','y',true),extent=await pair(index,transform.open+1,transform.end,'ext','cx','cy');
+              if(!off||!extent||![...off,...extent].every(Number.isFinite)||extent[0]<=0||extent[1]<=0)throw new Error('Invalid PPTX text box placement');
+              const range=await index.attribute(transform,'rot');let angle=0;
+              if(range){
+                let value='';
+                for await(const bytes of index.xml.value(range,true)){
+                  if(value.length+bytes.length>64)throw new Error('Invalid PPTX text box rotation');
+                  value+=new TextDecoder().decode(bytes);
+                }
+                value=value.trim();const digits=value.startsWith('-')||value.startsWith('+')?value.slice(1):value;
+                if(!digits||[...digits].some(char=>char<'0'||char>'9'))throw new Error('Invalid PPTX text box rotation');
+                angle=Number(value);
+                if(!Number.isInteger(angle)||angle < -2147483648||angle > 2147483647)throw new Error('Invalid PPTX text box rotation');
+              }
+              await presentation.boxes.add([first,paragraphs-first,off[0]/12700,(slideCy-off[1])/12700,extent[0]/12700,extent[1]/12700,fontSize/100,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit)]);
+              break;
+            }
+            break;
+          }
         }
       }
       if(!paragraphs&&!pdf)await paragraph(await literal(`Slide ${slide+1}`));

@@ -1,6 +1,7 @@
 import { relative, sep } from "node:path";
 import { expect, it } from "vitest";
 import { resolvePrivateCommandBuild, resolveBrowserShellBuild } from "./bundle-safe-bash.mjs";
+import { resolveBundleGraph } from "./bundle-graph.mjs";
 import { build } from "esbuild";
 import { runInNewContext, runInThisContext } from "node:vm";
 import { createRequire } from "node:module";
@@ -194,12 +195,19 @@ it("shares canonical command factories across shell entrypoints", async () => {
   const root = process.cwd();
   const names = ["enable", "ls", "trash", "basenc"];
   const options = resolveBrowserShellBuild(root);
+  const manifest = JSON.parse(readFileSync(path.join(root, "packages/safe-bash/package.json"), "utf8"));
+  const workspaces = Object.keys(manifest.poeCode.integration.privateWorkspaces).map(name => {
+    const dir = name.split("/").at(-1)!;
+    return { dir, pkg: JSON.parse(readFileSync(path.join(root, "packages", dir, "package.json"), "utf8")) };
+  });
+  // Share source engines instead of rescanning each command's bundled copy.
+  const graph = await resolveBundleGraph(root, workspaces);
   const result = await build({
     ...options, entryPoints: undefined, outdir: undefined, outfile: "/memory/command-identities.cjs",
     splitting: false, sourcemap: false, platform: "node", conditions: [], define: undefined, format: "cjs",
-    plugins: [], external: ["poe-code/safe-js/core"],
+    plugins: [], external: [...options.external, "poe-code/safe-js/core"],
     logOverride: {"empty-import-meta": "silent", "ignored-bare-import": "silent"},
-    alias: { ...Object.fromEntries(Object.entries(options.alias).map(([name, target]) => [name,
+    alias: { ...graph.alias, ...Object.fromEntries(Object.entries(options.alias).map(([name, target]) => [name,
       target === "poe-code/safe-fs/core" ? path.join(root, "packages/safe-fs/src/core.ts") :
       target === "poe-code/safe-fs" ? path.join(root, "packages/safe-fs/src") : target])),
       "@poe-platform/safe-bash": path.join(root, "packages/safe-bash/src/index.ts"),

@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
-import { Shell } from '../../safe-bash/src/shell/shell.js';
-import { ShellLimitError } from '../../safe-bash/src/shell/types.js';
-import { createNodeCommand } from './commands/node/index.js';
+import { Shell } from '../../src/shell/shell.js';
+import { ShellLimitError } from '../../src/shell/types.js';
+import { createNodeCommand } from '../../src/commands/node/index.js';
 
 const loop = 'const end = Date.now() + 500; while (Date.now() < end) {} console.log("finished");';
 const script = `node -e '${loop}'`;
@@ -68,17 +68,17 @@ test('concurrent Node commands keep separate shell budgets', async t => {
 });
 
 test('independently bundled Shell and Node preserve the owning budget failure', async t => {
-  const directory = await mkdtemp(fileURLToPath(new URL('../.deadline-bundle-', import.meta.url)));
+  const directory = await mkdtemp(fileURLToPath(new URL('../../../safe-bash-command-node/.deadline-bundle-', import.meta.url)));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const contracts = fileURLToPath(new URL('../../safe-bash-contracts/src', import.meta.url));
-  const shellEntry = fileURLToPath(new URL('../../safe-bash/src/shell/shell.ts', import.meta.url));
-  const errorsEntry = fileURLToPath(new URL('../../safe-bash/src/shell/types.ts', import.meta.url));
-  const nodeEntry = fileURLToPath(new URL('./commands/node/index.ts', import.meta.url));
+  const contracts = fileURLToPath(new URL('../../../safe-bash-contracts/src', import.meta.url));
+  const shellEntry = fileURLToPath(new URL('../../src/shell/shell.ts', import.meta.url));
+  const errorsEntry = fileURLToPath(new URL('../../src/shell/types.ts', import.meta.url));
+  const nodeEntry = fileURLToPath(new URL('../../../safe-bash-command-node/src/commands/node/index.ts', import.meta.url));
   for (const [name, contents] of [
     ['shell', `export { Shell } from ${JSON.stringify(shellEntry)}; export { ShellLimitError } from ${JSON.stringify(errorsEntry)}; export { registerYieldCheckpoint } from "safe-bash-contracts/yield";`],
     ['node', `export { createNodeCommand } from ${JSON.stringify(nodeEntry)}; export { runYieldCheckpoint } from "safe-bash-contracts/yield";`],
-  ]) {
-    await build({ stdin: { contents, resolveDir: fileURLToPath(new URL('../', import.meta.url)) },
+  ] as const) {
+    await build({ stdin: { contents, resolveDir: fileURLToPath(new URL('../../../safe-bash-command-node/', import.meta.url)) },
       outfile: `${directory}/${name}.mjs`, bundle: true, platform: 'node', format: 'esm',
       packages: 'external', alias: { 'safe-bash-contracts': contracts }, external: ['#node-engine', '#node-wasm'],
     });
@@ -106,8 +106,8 @@ test('independently bundled Shell and Node preserve the owning budget failure', 
 });
 
 test('inherited budget checkpoints do not duplicate external checkpoints', async () => {
-  const { Budget, resolveLimits } = await import('../../safe-bash/src/shell/runtime.js');
-  const { registerYieldCheckpoint, registerInternalYieldCheckpoint, runYieldCheckpoint } = await import('../../safe-bash/src/contracts/yield.js');
+  const { Budget, resolveLimits } = await import('../../src/shell/runtime.js');
+  const { registerYieldCheckpoint, registerInternalYieldCheckpoint, runYieldCheckpoint } = await import('../../src/contracts/yield.js');
   const controller = new AbortController();
   let checks = 0;
   registerYieldCheckpoint(controller.signal, () => { checks++; });

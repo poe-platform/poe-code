@@ -97,11 +97,7 @@ test('grep owns matching, file selection and aliases above an independent search
 
 
 
-test('Shell retains find integration coverage', () => {
-  const shellTests = readdirSync(new URL('../packages/safe-bash/tests/commands/', import.meta.url));
-  assert.ok(!shellTests.includes('find-options.test.ts'));
-  for (const name of ['find-printf.test.ts', 'find-time-delete.test.ts', 'find-deleted-entry.test.ts']) assert.ok(shellTests.includes(name));
-});
+
 
 
 

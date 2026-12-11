@@ -149,7 +149,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   }
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["draw:frame", "text:a", "text:page-number"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["draw:frame", "text:a", "text:page-number", "text:tab"].includes(await name(token))) { hasRuns = true; break; }
   }
   const docxRuns = async (end: string) => {
     let hyperlink = false, pageField = false;
@@ -195,6 +195,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         hyperlink = false;
       } else if (token.kind === "start-name" && await name(token) === "draw:frame") {
         await markup(await options.docx!.frame(xml, tokens, resources));
+      } else if (token.kind === "start-name" && await name(token) === "text:tab") {
+        await markup("<w:r><w:tab/></w:r>");
       } else if (token.kind === "text") {
         const span = await retainXmlText(storage, xml.read(token.range), signal, false);
         const format = await runs?.fonts.get(BigInt(token.range.start)) ?? 0n;

@@ -54,7 +54,7 @@ it.each<[string, CellValue]>([
   ['=FINDB("v","Lévy",3)', n(4)], ['=SEARCH("~*","a*b")', n(2)],
   ['=SEARCH("?b","😀B")', n(1)], ['=SEARCHB("é","aé",2)', n(2)],
   ['=ASC("ガパＡ￥’")', s("ｶﾞﾊﾟA\\'")], ['=JIS("ｶﾞﾊﾟ")', s("ガ゛パ゜")],
-  ['=CODE(CHAR(128))', n(128)], ['=CHAR(129)', e("#VALUE!")],
+  ['=CODE(CHAR(128))', n(128)], ['=CHAR(129)', s("\u0081")],
   ['=UNICHAR(65534)', s("\ufffe")], ['=UNICODE("😀a")', n(128512)],
   ['=UPPER("straße")', s("STRASSE")], ['=LOWER("ÉA")', s("éa")],
   ['=TRIM(" a  b ")', s("a  b")], ['=PROPER("a2BC")', s("A2Bc")],

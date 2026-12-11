@@ -33,6 +33,13 @@ The [test index](../../docs/docx/acceptance-matrix.md) links
 to maintained regressions; the [specification](../../docs/specs/docx.md) describes
 the proposed contract.
 
+`docx revisions accept input.docx --all -o accepted.docx` and `revisions reject`
+support complete, non-overlapping tracked text moves within one story. Accept
+keeps the destination text; reject keeps the source. Both remove the paired move
+wrappers and range markers while preserving paragraph/run formatting and unrelated
+bookmarks. Select both sides together; partial, nested, overlapping, cross-story
+or structurally unsupported moves fail before publication.
+
 ## Configuration and environment
 
 No product environment variables or configuration files are exposed. Host

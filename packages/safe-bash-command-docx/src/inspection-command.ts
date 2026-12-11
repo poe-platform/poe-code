@@ -347,6 +347,7 @@ export function createDocxInspectionCommandEngine(options: { readonly limits?: P
         const detail = code === "usage" && error instanceof DocxUsageError && error.message ? ` (${error.message})` : "";
         const recoveryMessage = code === "usage" ? `${failureMessage}${detail}. See docx help ${invocation.operation.split(".").join(" ")} for accepted arguments and data schemas.`
           : code === "missing-selection" && invocation.operation === "text.replace" ? `${failureMessage}. Review --find, --scope and selection; see docx help text replace. Use --allow-empty only when a no-match result is intended.`
+          : code === "invalid-package" && ["revisions.accept", "revisions.reject"].includes(invocation.operation) ? `${failureMessage}. Run docx validate on the input and repair invalid revision IDs or unmatched range endpoints before retrying the complete move pair.`
           : failureMessage;
         const refusalMessage = refusal ? `${recoveryMessage} (${invocation.operation}): ${refusal.message} See docx help ${invocation.operation.split(".").join(" ")}.`
           + (refusal.message === "Affected bookmarks, comments and permission ranges require their explicit resource operations."

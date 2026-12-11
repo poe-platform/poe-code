@@ -1,0 +1,1 @@
+Fixtures from [Pandoc](https://github.com/jgm/pandoc/tree/e115735cb489052ea1df41c5c8820874cf03cfe3/test/docx), revision `e115735cb489052ea1df41c5c8820874cf03cfe3`. The accompanying LICENSE is Pandoc’s COPYING.md.

@@ -10,6 +10,7 @@ import { DocumentArchiveEditor } from "./package-write.js";
 import { parseDocumentXml, type XmlElement } from "./package-xml.js";
 import { assertDocumentEditable, publishDocumentArchive, type PublicationContext, type PublicationInput } from "./publication.js";
 import { assertOutsideRevisionRanges, containsRevision, revisionInfo, type RevisionInfo } from "./revision-markup.js";
+import { validateRevisionMoves } from "./revision-moves.js";
 import { collectDocumentRevisions } from "./revisions.js";
 import { UnsupportedEditError, type DocumentXmlEditor } from "./xml-write.js";
 
@@ -42,6 +43,7 @@ export async function editDocumentRevisionDecisions(input: Uint8Array, request: 
   const selected = document.select(inventory.items.map(item => item.location), { ...(all === undefined ? {} : { all }), ...(allowEmpty === undefined ? {} : { allowEmpty }) }, "mutation");
   const archive = document.snapshot(); assertDocumentEditable(archive, { ...settings, budget });
   const editor = new DocumentArchiveEditor(archive, {}, undefined, budget);
+  validateRevisionMoves(document, editor, selected, budget);
   const candidates: { xml: DocumentXmlEditor; node: XmlElement; target: XmlElement; replacement: string; change: RevisionDecisionData["changes"][number] }[] = [];
   for (const location of selected) {
     budget.charge("work", selected.length + location.value.path.length);
@@ -58,7 +60,7 @@ export async function editDocumentRevisionDecisions(input: Uint8Array, request: 
       else if (ancestor === node) throw new UnsupportedEditError("This revision carries unsupported inherited XML semantics.");
     }
     if (inherited.has("space") && !["default", "preserve"].includes(inherited.get("space")!)) throw new UnsupportedEditError("This revision carries unsupported inherited XML whitespace semantics.");
-    if (!info || info.support !== "supported" || !["insert", "delete", "format"].includes(info.type) ||
+    if (!info || info.support !== "supported" || !["insert", "delete", "format", "move"].includes(info.type) ||
       ancestors.slice(0, -1).some(ancestor => revisionInfo(ancestor) || ["sdt", "fldSimple", "hyperlink", "customXml"].includes(ancestor.localName)))
       throw new UnsupportedEditError("This revision owner has no verified decision semantics.");
     const structuralReview = (current: XmlElement): boolean => {
@@ -94,12 +96,14 @@ export async function editDocumentRevisionDecisions(input: Uint8Array, request: 
       for (let index = current.children.length - 1; index >= 0; index--)
         descendants.push(current.children[index]!);
     }
-    assertOutsideRevisionRanges(xml.root, node, budget, xml.compatibility.branches);
+    if (info.type !== "move") assertOutsideRevisionRanges(xml.root, node, budget, xml.compatibility.branches);
     const story = document.list("story", { scope: "all-stories" }).filter(owner => owner.value.story === location.value.story && pathContains(owner.value.path, location.value.path)).sort((a, b) => b.value.path.length - a.value.path.length)[0];
     if (!story) throw new UnsupportedEditError("Revision decisions require an admitted story owner.");
     assertOutsideFields(parseFields(ancestors[story.value.path.length]!, story.value.path, budget, xml.compatibility.content), location.value.path);
     let target = node, replacement = "", removed = false;
-    if (info.type === "format") {
+    if (info.type === "move" && info.markup.includes("Range")) {
+      removed = true;
+    } else if (info.type === "format") {
       const propertyName = node.localName === "rPrChange" ? "rPr" : "pPr";
       if (parent.localName !== propertyName || parent.namespace !== w || ancestors.at(-3)?.localName !== (propertyName === "rPr" ? "r" : "p")) throw new UnsupportedEditError("Formatting history requires a direct run or paragraph owner.");
       const current = opening(parent) + xml.sourceXml(parent, new Map([[node, ""]]), true) + `</${parent.name}>`;
@@ -109,13 +113,14 @@ export async function editDocumentRevisionDecisions(input: Uint8Array, request: 
       replacement = request.operation === "revisions.accept" ? current : opening(node.children[0]!, node.children[0]!.name, inherited) + xml.sourceXml(node.children[0]!, new Map(), true) + `</${node.children[0]!.name}>`;
     } else {
       if (parent.localName !== "p" || parent.namespace !== w || !node.children.length || node.children.some(run => run.namespace !== w || run.localName !== "r" ||
-        run.children.some(child => child.namespace !== w || !["rPr", "t", "delText", "tab", "br", "cr"].includes(child.localName) || info.type === "insert" && child.localName === "delText" || child.localName === "br" && child.attributes.some(a => a.localName === "type" && a.value !== "textWrapping")))) throw new UnsupportedEditError("Only ordinary inline text revisions support decisions.");
+        run.children.some(child => child.namespace !== w || !["rPr", "t", "delText", "tab", "br", "cr"].includes(child.localName) || (info.type === "insert" || info.markup === "moveTo") && child.localName === "delText" || child.localName === "br" && child.attributes.some(a => a.localName === "type" && a.value !== "textWrapping")))) throw new UnsupportedEditError("Only ordinary inline text revisions support decisions.");
       if (ancestors.some(ancestor => ancestor.children.some(child => child.namespace === w && ["pPr", "trPr", "tcPr", "tblPr", "sectPr"].includes(child.localName) && containsRevision(child)))) throw new UnsupportedEditError("Structural or overlapping property revisions require independent support.");
-      removed = request.operation === "revisions.accept" ? info.type === "delete" : info.type === "insert";
+      const deletion = info.type === "delete" || info.markup === "moveFrom";
+      removed = request.operation === "revisions.accept" ? deletion : !deletion;
       if (!removed) {
         for (const run of node.children) {
           const patches = new Map<XmlElement, string>();
-          if (info.type === "delete") for (const child of run.children) if (child.localName === "delText") {
+          if (deletion) for (const child of run.children) if (child.localName === "delText") {
             const name = child.name.includes(":") ? child.name.slice(0, child.name.indexOf(":") + 1) + "t" : "t";
             patches.set(child, opening(child, name) + xmlValue(child.text) + `</${name}>`);
           }

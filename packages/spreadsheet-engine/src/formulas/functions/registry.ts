@@ -45,6 +45,6 @@ export function callFunction(name: string, nodes: Parameters<SpecialForm>[0], ho
   if (!implementation || !descriptor || descriptor.signature === null) return undefined;
   // Check syntax before numeric coercion makes omissions indistinguishable from blank references.
   if (!optional && (nodes[0]?.kind === "omitted" || nodes[1]?.kind === "omitted")
-    && ["WORKDAY", "WORKDAY.INTL", "NETWORKDAYS", "NETWORKDAYS.INTL"].includes(name)) return error("#N/A");
+    && ["WORKDAY", "EXCEL.WORKDAY", "WORKDAY.INTL", "NETWORKDAYS", "NETWORKDAYS.INTL"].includes(name)) return error("#N/A");
   return evaluateFunctionArguments(descriptor.signature, nodes, host, implementation, optional?.rest);
 }

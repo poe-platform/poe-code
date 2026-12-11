@@ -21,7 +21,7 @@ describe.each(["1900", "1904"] as const)("workday omissions in %s workbooks", da
     ] }] }, context, true).sheets[0]!.cells[0]!.value;
   }
 
-  describe.each(["WORKDAY", "WORKDAY.INTL", "NETWORKDAYS", "NETWORKDAYS.INTL"])("%s", name => {
+  describe.each(["WORKDAY", "EXCEL.WORKDAY", "WORKDAY.INTL", "NETWORKDAYS", "NETWORKDAYS.INTL"])("%s", name => {
     const second = name.startsWith("NETWORKDAYS") ? 45667 : 65;
 
     it.each([`,${second}`, "45658,", ","])("returns NA for omitted required arguments: %s", args => {
@@ -48,7 +48,7 @@ describe.each(["1900", "1904"] as const)("workday omissions in %s workbooks", da
 
   it("preserves formulas, input types, date system and typed caches through XLSX recalculation", async () => {
     const cases: [string, CellValue][] = [
-      ...["WORKDAY", "WORKDAY.INTL", "NETWORKDAYS", "NETWORKDAYS.INTL"].flatMap(name => {
+      ...["WORKDAY", "EXCEL.WORKDAY", "WORKDAY.INTL", "NETWORKDAYS", "NETWORKDAYS.INTL"].flatMap(name => {
         const second = name.startsWith("NETWORKDAYS") ? "B1" : "C1";
         return [`,${second}`, "A1,", ","].map(args =>
           [`=${name}(${args})`, { kind: "error", value: "#N/A" }] as [string, CellValue]);
@@ -56,8 +56,10 @@ describe.each(["1900", "1904"] as const)("workday omissions in %s workbooks", da
       ["=NETWORKDAYS(A1,B1)", { kind: "number", value: 8 }],
       ["=NETWORKDAYS.INTL(A1,B1)", { kind: "number", value: 8 }],
       ["=WORKDAY(A1,0)", { kind: "number", value: 45658 }],
+      ["=EXCEL.WORKDAY(A1,0)", { kind: "number", value: 45658 }],
       ["=WORKDAY.INTL(A1,0)", { kind: "number", value: 45658 }],
       ["=WORKDAY(A1,F1)", { kind: "number", value: 45658 }],
+      ["=EXCEL.WORKDAY(A1,F1)", { kind: "number", value: 45658 }],
       ["=WORKDAY.INTL(A1,F1)", { kind: "number", value: 45658 }]
     ];
     const book: Workbook = { dateSystem, sheets: [{ id: "s", name: "Calendar", cells: [

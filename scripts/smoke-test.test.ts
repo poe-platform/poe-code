@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { Volume } from "memfs";
-import { run } from "../packages/safe-js/src/run.js";
-import { dump } from "../packages/safe-js/src/dump.js";
-import { makeMcpModule } from "../packages/safe-js/src/modules/mcp.js";
-import { runCli } from "../packages/safe-js/src/cli.js";
-// Admit cold CLI dependencies with the fixture imports, before protocol timing.
-import "../packages/safe-js/src/cli-runtime.js";
 
 vi.mock("./package-safe.mjs", () => ({
   packageSafeLibraries: vi.fn(async ({ outDir }) => ["safe-fs", "safe-js", "safe-bash"].map(name => ({ directory: `${outDir}/${name}` })))
@@ -43,7 +37,7 @@ describe("packed smoke build selection", () => {
     );
   });
 
-  it("negotiates MCP and replays the generated SDK fixture through the real runtime", async () => {
+  it("checks the generated SDK fixture's public spawn and credentials exports", async () => {
     const volume = Volume.fromJSON({}, "/smoke-owned/sdk");
     volume.mkdirSync("/smoke-owned/sdk", { recursive: true });
     const stop = new Error("SDK fixture ready");
@@ -65,9 +59,14 @@ describe("packed smoke build selection", () => {
     process.argv = [process.execPath, "scripts/smoke-test.ts", "--prebuilt"];
     await expect(import("./smoke-test.js")).rejects.toBe(stop);
     const source = String(volume.readFileSync("/smoke-owned/sdk/sdk-smoke.mjs", "utf8"));
-    const mcpFixture = source.slice(source.indexOf("for (const modernMcp"), source.indexOf("const envOptions"));
-    const execute = new Function("run", "dump", "makeMcpModule", "runCli", `return (async () => { ${mcpFixture} })();`);
-    await execute(run, dump, makeMcpModule, runCli);
+    const sdkImport = 'import {getPoeApiKey, spawn} from "poe-code";';
+    expect(source).toContain(sdkImport);
+    const execute = new Function("getPoeApiKey", "spawn", `return (async () => { ${source.replace(sdkImport, "")} })();`);
+    const getPoeApiKey = vi.fn(async () => "smoke-test-key");
+    await expect(execute(getPoeApiKey, vi.fn())).resolves.toBeUndefined();
+    expect(getPoeApiKey).toHaveBeenCalledOnce();
+    await expect(execute(getPoeApiKey, undefined)).rejects.toThrow("Missing spawn SDK");
+    await expect(execute(async () => "wrong-key", vi.fn())).rejects.toThrow("Credentials SDK failed");
   });
 
   it("retains npm installation errors in quiet smoke runs", async () => {

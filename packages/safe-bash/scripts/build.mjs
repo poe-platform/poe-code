@@ -291,11 +291,15 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
           admittedPackages.add(dependencyRoot);
           toolRoots.push(dependencyRoot);
           if (aliased) {
-            for (const target of Object.values(dependency.exports ?? {})) {
+            for (const [route, target] of Object.entries(dependency.exports ?? {})) {
               const types = selectConditionalTarget(target?.types, new Set(["node", "import", "default"]));
               if (types == null) continue;
               assert.ok(typeof types === "string" && types.startsWith("./dist/") && types.endsWith(".d.ts"), "published declarations must remain below dist");
-              assertLiteralInputPath(types.slice(2));
+              if (types.includes("*")) {
+                assert.equal(types.split("*").length, 2, "published declaration target must have one pattern");
+                assert.equal(route.split("*").length, 2, "published declaration pattern must match an export pattern");
+              }
+              assertLiteralInputPath(types.slice(2).replace("*", "entry"));
             }
           }
           for (const [child, version] of Object.entries(dependency.dependencies ?? {})) admit(child, version, dependencyRoot);

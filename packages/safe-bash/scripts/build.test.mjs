@@ -13,6 +13,18 @@ const root = "/owned/package";
 const tools = { typescriptLib: "/owned/node_modules/typescript/lib", nodeTypes: "/owned/node_modules/@types/node", undiciTypes: "/owned/node_modules/undici-types" };
 const globals = "interface Array<T> { length: number; } interface Boolean {} interface Function {} interface CallableFunction {} interface NewableFunction {} interface IArguments {} interface Number {} interface Object {} interface RegExp {} interface String {}";
 
+for (const target of ["./dist/*.d.ts", "./dist/../*.d.ts", "./dist/*/*.d.ts", "./src/*.d.ts"]) test(`published declaration pattern remains bounded: ${target}`, async () => {
+  const owned = fixture({
+    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: { "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2" } }),
+    "src/index.ts": 'export type { Value } from "safe-bash-contracts/value";\n',
+    "node_modules/safe-bash-contracts/package.json": JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.2", type: "module", exports: { "./*": { types: target } } }),
+    "node_modules/safe-bash-contracts/dist/value.d.ts": "export interface Value { readonly text: string; }\n",
+  });
+  if (target === "./dist/*.d.ts") assert.equal((await owned.run()).status, 0, owned.output.join(""));
+  else await assert.rejects(owned.run(), /nonliteral|published declaration/);
+  assert.equal(owned.descriptors.size, 0);
+});
+
 function fixture(extra = {}, compilerOptions = {}) {
   const volume = Volume.fromJSON({
     [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash", type: "module" }),

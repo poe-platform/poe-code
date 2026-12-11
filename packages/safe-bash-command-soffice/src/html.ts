@@ -56,7 +56,7 @@ const hidden = new Set(["head", "script", "style", "template"]);
 const boundaries = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
 const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
-type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size">;
+type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size"> & Pick<DocBlock, "alignment">;
 
 function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
   const declarations = parseCss(style, { context: "declarationList" });
@@ -77,6 +77,11 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
       const size = Number(value.value);
       if (!Number.isFinite(size) || size < 0) return;
       result.size = size;
+    } else if (property === "text-align") {
+      if (value?.type !== "Identifier") return;
+      const alignment = ident.decode(value.name).toLowerCase();
+      if (alignment !== "left" && alignment !== "center" && alignment !== "right") return;
+      result.alignment = alignment === "left" ? undefined : alignment;
     } else return;
     if (declaration.important) important.add(property);
   });
@@ -91,12 +96,14 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   const lists: { next: number | undefined }[] = [];
   let marker = "";
   let preformatted = false;
+  let alignment: DocBlock["alignment"];
   let styles: NonNullable<DocBlock["styles"]> = [];
   const tables: { rows: string[][]; row: string[]; cell: string | undefined }[] = [];
   const flush = () => {
     const value = preformatted ? text : text.split("\n").map(line => line.replace(/[\t\r\f ]+/g, " ").trim()).join("\n");
     if (value) {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };
+      if (alignment) block.alignment = alignment;
       if (styles.length) {
         const normalized: NonNullable<DocBlock["styles"]> = [];
         let sourceOffset = 0, outputOffset = marker.length, styleIndex = 0;
@@ -173,12 +180,14 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (image) { flush(); blocks.push(image); }
     } else if (tag === "pre") {
       flush();
+      alignment = style.alignment;
       preformatted = !exit;
       kind = "paragraph";
     } else if (preformatted) {
       if (tag === "br" && !exit) append("\n", style);
-    } else if (boundaries.has(tag)) {
+    } else if (boundaries.has(tag) || tag === "body") {
       flush();
+      alignment = style.alignment;
       kind = !exit && headings.has(tag) ? "heading" : "paragraph";
       if (tag === "ul" || tag === "ol") {
         if (exit) lists.pop();
@@ -189,7 +198,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       }
     } else if (tag === "br" && !exit) append("\n", style);
     if (!exit && "childNodes" in node) {
-      stack.push({ node, exit: true, style });
+      stack.push({ node, exit: true, style: inherited });
       for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({ node: node.childNodes[i]!, style });
     }
   }

@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.js";
+import { parseHtmlBlocks } from "./html.js";
+
+const fixture = '<!DOCTYPE html><html><body><p style="text-align:center">Centered marker</p></body></html>';
+
+for (const route of ["command", "async", "sync"] as const) {
+  test(`HTML PDF aligns centered, right, reset and wrapped lines (${route})`, async () => {
+    const input = new TextEncoder().encode(fixture + '<div style="text-align:center"><p>Inherited</p>' +
+      '<p style="text-align:left">Left reset</p><p style="text-align:right">Right<br>Second right line</p></div>' +
+      '<p>Default reset</p><p style="text-align:center">First centered line<br>Short</p>' +
+      `<p style="text-align:center">${Array(35).fill("wrapping").join(" ")}</p>`);
+    const files = new Map([["/html-center.html", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/html-center.html", input);
+    const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/html-center.html"];
+    let stderr = "";
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) :
+      await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    assert.deepEqual(route === "command" ? await readFuseFile(fs, "/html-center.html") : files.get("/html-center.html"), input);
+    const pdf = PdfDocument.load(route === "command" ? await readFuseFile(fs, "/output/html-center.pdf") : files.get("/output/html-center.pdf")!);
+    assert.equal(pdf.pageCount, 1);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    const lines = new Map<number, (typeof glyphs)[number][]>();
+    for (const glyph of glyphs) {
+      if (!lines.has(glyph.baselineY)) lines.set(glyph.baselineY, []);
+      lines.get(glyph.baselineY)!.push(glyph);
+    }
+    const text = [...lines.values()].map(line => line.map(g => g.unicode).join(""));
+    assert.deepEqual(text.slice(0, 8), ["Centered marker", "Inherited", "Left reset", "Right", "Second right line", "Default reset", "First centered line", "Short"]);
+    assert.ok(text.length > 9, "long paragraph wraps into multiple lines");
+    assert.equal(text.slice(8).join(" "), Array(35).fill("wrapping").join(" "));
+    for (const [index, line] of [...lines.values()].entries()) {
+      const left = Math.min(...line.map(g => g.bbox[0])), right = Math.max(...line.map(g => g.bbox[2]));
+      const actual = index === 2 || index === 5 ? left : index === 3 || index === 4 ? right : (left + right) / 2;
+      const expected = index === 2 || index === 5 ? 54 : index === 3 || index === 4 ? 558 : 306;
+      assert.ok(Math.abs(actual - expected) < 0.02, `${text[index]}: expected ${expected}, got ${actual}`);
+      assert.ok(left >= 53.99 && right <= 558.01, "line stays within the content rectangle");
+    }
+  });
+}
+
+test("HTML alignment inherits through blocks and restores the containing paragraph", () => {
+  assert.equal(parseHtmlBlocks('<body style="text-align:center">Body text</body>')[0]?.alignment, "center");
+  const blocks = parseHtmlBlocks('<div style="text-align:center">Before<p style="text-align:right">Right</p>After' +
+    '<p style="text-align:left">Left <span style="text-align:center">inline</span></p><pre>Pre\nformatted</pre></div><p>Default</p>');
+  assert.deepEqual(blocks.map(block => [block.text, block.alignment]), [
+    ["Before", "center"], ["Right", "right"], ["After", "center"], ["Left inline", undefined], ["Pre\nformatted", "center"], ["Default", undefined]
+  ]);
+});
+
+test("HTML alignment uses valid CSS declarations and importance", () => {
+  for (const style of ["text-align:right; text-align:center", "TEXT-ALIGN: /* comment */ CENTER", "text-align:center!important; text-align:left",
+    "text-align:right!important; text-align:center!important", "text-align:center; text-align:invalid", "text-align:center; text-align:left extra",
+    "background-image:url('text-align:right;'); text-align:center"]) {
+    assert.equal(parseHtmlBlocks(`<p style="${style}">Centered</p>`)[0]?.alignment, "center", style);
+  }
+  assert.equal(parseHtmlBlocks('<div style="text-align:right"><p style="text-align:invalid">Inherited</p></div>')[0]?.alignment, "right");
+});
+
+for (const failure of ["input limit", "output limit", "cancel"] as const) {
+  test(`aligned HTML preserves source and previous output on ${failure}`, async () => {
+    const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+    const input = new TextEncoder().encode(fixture), previous = new TextEncoder().encode("previous PDF");
+    await writeFuseFile(fs, "/input.html", input);
+    await writeFuseFile(fs, "/input.pdf", previous);
+    const reason = new Error("cancel HTML PDF");
+    const command = createSofficeCommand({ limits: failure === "input limit" ? { maxInputBytes: 1 } : failure === "output limit" ? { maxOutputBytes: 1 } : {} });
+    await assert.rejects(async () => command.execute({ command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--convert-to", "pdf", "/input.html"]), signal: controller.signal,
+      stdin: toByteSource(""), stdout: { async write() { if (failure === "cancel") controller.abort(reason); } }, stderr: { async write() {} } }),
+    error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+  });
+}

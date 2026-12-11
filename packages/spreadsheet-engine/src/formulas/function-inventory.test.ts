@@ -87,7 +87,7 @@ const released: readonly (readonly [string, string | null, string, string])[] = 
   ],
   [
     "CELL",
-    "sr",
+    "s|r",
     "GNM_FUNC_SIMPLE",
     "fn-info"
   ],

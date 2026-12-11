@@ -146,7 +146,16 @@ export const infoFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return error("Unknown info_type");
   },
   ...Object.fromEntries(["EXPRESSION", "GET.FORMULA", "FORMULATEXT", "GET.LINK", "ISFORMULA"].map(name => [name, ((args, host) => metadata(name, args, host)) satisfies FunctionImplementation])),
-  CELL: (args, host) => args[1]?.kind === "range" ? cellInformation(asciiKeyword(textArg(args, 0, host)), args[1], host) : error("#VALUE!")
+  CELL: (args, host) => {
+    const type = asciiKeyword(textArg(args, 0, host));
+    // Validate omitted-reference calls without inventing an active selection.
+    if (args[1] === undefined) return error([
+      "address", "coord", "col", "column", "row", "sheetname", "contents", "value",
+      "color", "parentheses", "filename", "locked", "protect", "type", "datatype",
+      "formulatype", "prefix", "prefixcharacter", "format", "width", "columnwidth"
+    ].includes(type) ? "#N/A" : "#VALUE!");
+    return args[1].kind === "range" ? cellInformation(type, args[1], host) : error("#VALUE!");
+  }
 };
 export const infoSpecialForms: Readonly<Record<string, SpecialForm>> = {
   ISREF: (args, host) => args.length !== 1 ? error("Invalid number of arguments") : bool(host.evaluate(args[0]!, true).kind === "range")

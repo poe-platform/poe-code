@@ -20,6 +20,10 @@ widths and retain column default fonts for new cells. ODS exports retain the
 effective default font and physical column widths alongside explicit cell formatting.
 Workbooks with embedded Power Pivot data models are rejected on import to prevent
 conversions from silently deleting model tables that are absent from worksheet cells.
+Workbooks with XML maps or single-cell XML bindings are rejected on import before
+output is written, because conversion cannot yet retain their schemas and mappings.
+Workbooks with embedded OLE/package attachments are also rejected before conversion
+can drop their payloads, icons or worksheet anchors.
 Embedded VBA projects are classified as dropped on import. Ordinary XLSX exports
 warn that the VBA project is not exported; macros are never executed or preserved.
 Macro-enabled filenames or content types alone do not trigger a VBA warning.

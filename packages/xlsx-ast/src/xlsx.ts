@@ -492,6 +492,9 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     if (workbookRelations.some(relation => relation.type === relationships + "/powerPivotData")) {
       throw new SsconvertError("unsupported-feature", "Unsupported XLSX Power Pivot data model: conversion would lose embedded table data");
     }
+    if (workbookRelations.some(relation => relation.type === relationships + "/xmlMaps")) {
+      throw new SsconvertError("unsupported-feature", "Unsupported XLSX XML mappings: conversion would lose schemas and mapped-cell bindings");
+    }
     const related = async (type: string, streamElements?: XmlStreamLimits["streamElements"]): Promise<XmlElement | undefined> => {
       const relation = workbookRelations.find(r => r.type === relationships + "/" + type);
       if (!relation) return undefined; if (relation.external) invalid(`external ${type} part`);
@@ -637,6 +640,13 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       }
       let source = await opc.document(relation.target, storedRows?.streamElements, storedRows?.restore); rootIs(source, "worksheet");
       const sheetRelations = await opc.relations(relation.target);
+      if (sheetRelations.some(part => part.type === relationships + "/tableSingleCells")) {
+        throw new SsconvertError("unsupported-feature", "Unsupported XLSX XML mappings: conversion would lose mapped-cell bindings");
+      }
+      if (sheetRelations.some(part => part.type === relationships + "/oleObject" || part.type === relationships + "/package")
+        || source.children.some(node => spreadsheetNamespaces.has(node.namespace) && node.localName === "oleObjects")) {
+        throw new SsconvertError("unsupported-feature", "Unsupported XLSX embedded objects: conversion would lose attached files and worksheet anchors");
+      }
       const controls = await readXlsxControls(source, sheetRelations, opc, context);
       const pivots = await readXlsxPivots(source, sheetRelations, opc, styleRoot, context);
       if (controls) source = { ...source, children: source.children.filter(node => !controls.elements.includes(node) || ["drawing", "legacyDrawing"].includes(node.localName)) };
@@ -1184,6 +1194,8 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     const suppliedCells = (sheet: Sheet) => source?.cells(sheet.id) ?? sheet.cells;
     for (const record of book.unsupportedRecords ?? []) {
       charge();
+      if (record.kind === "MapInfo")
+        throw new SsconvertError("unsupported-feature", "Unsupported XLSX XML mappings: export would lose schemas and bound cells");
       if (record.kind === "non-worksheet")
         throw new SsconvertError("unsupported-feature", "Unsupported XLSX non-worksheet sheet: export would lose workbook tabs, including chart sheets");
     }
@@ -1195,6 +1207,10 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       charge(); admittedCells += sheet.cells.length; if (admittedCells > context.limits.cells) limit("cells");
       for (const record of sheet.unsupportedRecords ?? []) {
         charge();
+        if (record.kind === "oleObjects")
+          throw new SsconvertError("unsupported-feature", "Unsupported XLSX embedded objects: export would lose attached files and worksheet anchors");
+        if (record.kind === "singleXmlCells")
+          throw new SsconvertError("unsupported-feature", "Unsupported XLSX XML mappings: export would lose schemas and bound cells");
         if (record.kind === "drawing" || record.kind === "wsDr")
           throw new SsconvertError("unsupported-feature", `Unsupported XLSX worksheet drawing in '${sheet.name}': export would lose shapes or charts`);
         if (record.kind === "extLst") {

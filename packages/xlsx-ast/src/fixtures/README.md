@@ -53,3 +53,19 @@ cell metadata flags, and removes the calculation chain and its package entries.
 The original value metadata, rich-value parts and namespace declarations remain.
 
 Source: https://github.com/ironcalc/IronCalc/blob/cbb40012a4e3a69a989058ce0e24e17438668522/xlsx/tests/calc_tests/LOOKUP_AND_REFERENCE/FILTER_ERRORS.xlsx
+
+`custom-xml-mappings.xlsx` is Apache POI's
+`test-data/spreadsheet/CustomXMLMappings.xlsx` (Apache-2.0; see
+[license](custom-xml-mappings.LICENSE)). It contains three worksheets, an embedded
+XML schema and map IDs, and single-cell XML bindings.
+
+Source: https://github.com/apache/poi/blob/trunk/test-data/spreadsheet/CustomXMLMappings.xlsx
+
+`embedded-files.xlsx` is Apache POI's `test-data/spreadsheet/WithEmbeded.xlsx`
+(Apache-2.0; see [license](embedded-files.LICENSE)). It contains two embedded files,
+their EMF icons and worksheet/VML associations.
+Source: https://github.com/apache/poi/blob/trunk/test-data/spreadsheet/WithEmbeded.xlsx
+
+`xml-mapped-order.xlsx` is the repository's original XML-mapped order fixture,
+shared with the Rust spreadsheet tests. It binds InvoiceNumber to worksheet A1
+through an embedded schema and map ID.

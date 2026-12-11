@@ -27,13 +27,14 @@ export class RetainedRtfText {
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
-    let runStart = 0, runSize = 12, runBold = false, runFont = 0;
+    let runStart = 0, runSize = 12, runBold = false, runItalic = false, runFont = 0;
     const finishRun = async () => {
       if (runStart === length) return;
-      const row = BigInt(this.runCount++ * 5);
+      const row = BigInt(this.runCount++ * 6);
       await runs.set(row, BigInt(runStart)); await runs.set(row + 1n, BigInt(length));
       await runs.set(row + 2n, BigInt(runSize * 2)); await runs.set(row + 3n, runBold ? 1n : 0n);
       await runs.set(row + 4n, BigInt(runFont));
+      await runs.set(row + 5n, runItalic ? 1n : 0n);
       runStart = length;
     };
     const flush = async () => {
@@ -76,8 +77,8 @@ export class RetainedRtfText {
           if (start !== undefined || !whitespace) {
             start ??= length;
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
-            if (runFont !== font || runSize !== step.size || runBold !== step.bold) {
-              await finishRun(); runSize = step.size; runBold = step.bold; runFont = font;
+            if (runFont !== font || runSize !== step.size || runBold !== step.bold || runItalic !== step.italic) {
+              await finishRun(); runSize = step.size; runBold = step.bold; runItalic = step.italic; runFont = font;
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
@@ -107,10 +108,10 @@ export class RetainedRtfText {
     for (let run = first; run < last; run++) {
       this.signal.throwIfAborted();
       if ((run - first) % 256 === 255) await yieldTurn(this.signal);
-      const at = BigInt(run * 5), from = Number(await this.runs.get(at));
+      const at = BigInt(run * 6), from = Number(await this.runs.get(at));
       const to = Math.min(end, Number(await this.runs.get(at + 1n)));
       if (to > from) yield {start: from - start, length: to - from,
-        size: Number(await this.runs.get(at + 2n)) / 2, bold: !!(await this.runs.get(at + 3n)), italic: false, fontFamily: docxFontFamilies[Number(await this.runs.get(at + 4n))]};
+        size: Number(await this.runs.get(at + 2n)) / 2, bold: !!(await this.runs.get(at + 3n)), italic: !!(await this.runs.get(at + 5n)), fontFamily: docxFontFamilies[Number(await this.runs.get(at + 4n))]};
     }
   }
   async *stream(snapshot: RetainedTextSnapshot, separator = "\n"): AsyncGenerator<Uint8Array> {

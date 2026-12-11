@@ -137,6 +137,11 @@ export function normalizeSharedRuntimes(directory, packages) {
       const local = path.resolve("packages/safe-bash/node_modules", name);
       const canonical = fs.existsSync(local) ? local : hoisted;
       const publicDirectory = path.resolve("node_modules", published);
+      if (fs.lstatSync(hoisted, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        assert.ok(filesystem && name !== published
+          && path.resolve(path.dirname(hoisted), fs.readlinkSync(hoisted)) === publicDirectory,
+        "Unapproved hoisted runtime link: " + name);
+      }
       assert.ok(!fs.lstatSync(canonical).isSymbolicLink()
         || filesystem && name !== published && fs.realpathSync(canonical) === fs.realpathSync(publicDirectory),
       "Shared runtime must be an installed published package: " + name);

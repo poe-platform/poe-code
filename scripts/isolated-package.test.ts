@@ -292,6 +292,29 @@ describe("isolated Safe Bash shared runtime", () => {
     expect(memoryFs.existsSync(nested)).toBe(true);
   });
 
+  it.each(["outside", "packages/safe-fs", "missing"])("rejects a hoisted filesystem link to %s before changing installed packages", target => {
+    const filesystemPackages = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
+    filesystemPackages.set("@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } });
+    filesystemPackages.set("@poe-platform/safe-bash", { directory: "safe-bash", manifest: {
+      name: "@poe-platform/safe-bash", dependencies: { "@poe-platform/safe-fs": "1.0.1" },
+      devDependencies: { "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3", "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1" }
+    } });
+    const installed = JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.1" });
+    vol.fromJSON({
+      "node_modules/@poe-platform/safe-fs/package.json": installed,
+      "packages/safe-bash/node_modules/@poe-code/safe-fs/package.json": installed,
+      ...(target === "missing" ? {} : { [target + "/package.json"]: installed, [target + "/owner.txt"]: "outside owner" })
+    }, process.cwd());
+    memoryFs.mkdirSync("node_modules/@poe-code", { recursive: true });
+    const link = "../../" + target;
+    memoryFs.symlinkSync(link, "node_modules/@poe-code/safe-fs");
+    expect(() => normalizeSharedRuntimes("safe-bash", filesystemPackages)).toThrow("Unapproved hoisted runtime link");
+    expect(memoryFs.readlinkSync("node_modules/@poe-code/safe-fs")).toBe(link);
+    expect(memoryFs.existsSync(nested)).toBe(true);
+    expect(memoryFs.existsSync("packages/safe-bash/node_modules/@poe-code/safe-fs/package.json")).toBe(true);
+    if (target !== "missing") expect(memoryFs.readFileSync(target + "/owner.txt", "utf8")).toBe("outside owner");
+  });
+
   it.each(["matching", "older hoisted", "newer nested", "inconsistent aliases"])("validates canonical public SafeFS ownership: %s", kind => {
     const filesystemPackages = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
     filesystemPackages.set("@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } });

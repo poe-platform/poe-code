@@ -99,6 +99,15 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
       finally { await finishCleanup(existing.forget, failed); }
       return firstCreated;
     }
+  } else {
+    const { name } = splitPath(fs, path, options);
+    if (name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)) {
+      // Dot operands name existing directories only after the full traversal
+      // succeeds, including search permission and confinement checks.
+      const existing = await resolveFusePath(fs, path, options);
+      await finishCleanup(existing.forget, true);
+      throw new FsError("EEXIST");
+    }
   }
   const parent = await resolveFuseParent(fs, path, options);
   let failed = false;

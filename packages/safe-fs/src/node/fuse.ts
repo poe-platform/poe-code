@@ -105,18 +105,37 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
       inodes.delete(inode.id);
       if (identities.get(inode.token) === inode) identities.delete(inode.token);
       if (inode.identity) {
-        const entries = backingInodes.get(inode.identity.domain)!;
-        entries.delete(inode.identity.node);
-        if (!entries.size) backingInodes.delete(inode.identity.domain);
+        const entries = backingInodes.get(inode.identity.domain);
+        if (entries?.get(inode.identity.node) === inode) {
+          entries.delete(inode.identity.node);
+          if (!entries.size) backingInodes.delete(inode.identity.domain);
+        }
       }
       await core.forget(inode.token, 1);
     }
   };
-  const acquire = (token: FuseInode, identity: Inode["identity"], backings: FuseBackings): { inode: Inode; retained: boolean } => {
+  const acquire = async (token: FuseInode, identity: Inode["identity"], backings: FuseBackings, signal: AbortSignal): Promise<{ inode: Inode; retained: boolean }> => {
     // Overlay tokens can switch backing storage during copy-up. A new backing
     // inode must not inherit the kernel identity of retained lower readers.
     let inode = token === core.root ? root : identity
       ? backingInodes.get(identity.domain)?.get(identity.node) : identities.get(token);
+    // A stable resource ID can outlive a retained version (for example WebDAV
+    // PUT). Reuse an alias only while its canonical token still names that
+    // resource; old handles and O_PATH lookups keep their own inode alive.
+    while (identity && inode && inode.token !== token) {
+      const candidate = inode;
+      let current: Inode["identity"];
+      candidate.active++;
+      try { current = await resolveFuseIdentity(core, candidate.token, { signal }); }
+      catch (error) { if (!isFsError(error, "ENOENT") && !isFsError(error, "EAGAIN")) throw error; }
+      finally { candidate.active--; await retire(candidate); }
+      signal.throwIfAborted();
+      inode = backingInodes.get(identity.domain)?.get(identity.node);
+      // Another lookup may have installed the replacement while we checked.
+      if (inode !== candidate) continue;
+      if (!current || current.domain !== identity.domain || current.node !== identity.node) inode = undefined;
+      break;
+    }
     const retained = !inode;
     if (!inode) {
       do { nextInode++; } while (nextInode === 0xffffffffn);
@@ -199,7 +218,7 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
           const options = { signal, [fuseGetattrBacking]: backings };
           const identity = await resolveFuseIdentity(core, entry.ino, options);
           signal.throwIfAborted();
-          const { inode: found, retained } = acquire(entry.ino, identity, backings);
+          const { inode: found, retained } = await acquire(entry.ino, identity, backings, signal);
           cleanup = async () => { found.references--; await retire(found); };
           // One backing lookup pins the canonical token until every kernel
           // lookup, handle and in-flight request is gone, including alias lookups.

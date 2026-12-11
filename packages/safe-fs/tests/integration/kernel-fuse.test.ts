@@ -11,10 +11,96 @@ import { createQuotaFuseFileSystem } from "../../src/fs/quota/index.js";
 import { scopeFuseFileSystem } from "../../src/fs/fuse-scoped.js";
 import { mountFuseFileSystem } from "../../src/node/fuse.js";
 import { createNodeFsBridge } from "../../src/node/filesystem.js";
+import { createWebDavFuseFileSystem } from "../../src/fs/webdav/webdav.js";
+import { MockDav } from "../migration/fs/webdav/mock.js";
 
 const testRoot = process.env.SAFE_FS_KERNEL_TEST_ROOT;
 if (!testRoot) throw new Error("Run the explicit test:kernel-fuse command");
 await promisify(execFile)("cc", ["-O2", "-Wall", "-Wextra", "-Werror", fileURLToPath(new URL("./fixtures/kernel-dir-client.c", import.meta.url)), "-o", resolve(testRoot, "dir-client")]);
+
+for (const wrapped of [false, true]) {
+  for (const [oldLength, newLength] of [[65537, 32771], [17, 65537], [31, 0], [31, 31]] as const) {
+    test(`kernel WebDAV ${wrapped ? "quota+scope" : "direct"} replacement ${oldLength} to ${newLength} retains readers`, { timeout: 10000 }, async () => {
+      const directory = await mkdtemp(resolve(testRoot, "mount-"));
+      const mock = new MockDav();
+      const base = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
+      const writer = createNodeFsBridge(base);
+      const quota = wrapped ? createQuotaFuseFileSystem(base, { maxOpenFiles: 3, maxBytes: 1048576 }) : undefined;
+      const core = quota ? scopeFuseFileSystem(quota, () => {}, new AbortController().signal) : base;
+      const old = Buffer.alloc(oldLength, 17), fresh = Buffer.alloc(newLength, oldLength === newLength ? 17 : 83);
+      await writer.writeFile("/file", old);
+      const mount = await mountFuseFileSystem(core, directory);
+      try {
+        const reader = await open(directory + "/file", "r");
+        try {
+          const original = await reader.stat();
+          const first = Buffer.alloc(3);
+          assert.equal((await reader.read(first, 0, first.length, null)).bytesRead, first.length);
+          await writer.writeFile("/file", fresh);
+          assert.equal((await reader.stat()).size, oldLength);
+          assert.equal((await stat(directory + "/file")).size, newLength);
+          assert.deepEqual(await readFile(directory + "/file"), fresh);
+          assert.equal((await reader.stat()).ino, original.ino);
+          assert.equal((await reader.stat()).size, oldLength);
+          const rest: Buffer[] = [first];
+          for (;;) {
+            const chunk = Buffer.alloc(4093);
+            const { bytesRead } = await reader.read(chunk, 0, chunk.length, null);
+            if (!bytesRead) break;
+            rest.push(chunk.subarray(0, bytesRead));
+          }
+          assert.deepEqual(Buffer.concat(rest), old);
+          await reader.close();
+          assert.equal((await stat(directory + "/file")).size, newLength);
+          assert.deepEqual(await readFile(directory + "/file"), fresh);
+        } finally { await reader.close(); }
+      } finally {
+        await mount.destroy(); await quota?.destroy(); await base.destroy();
+        await rm(directory, { recursive: true });
+      }
+    });
+  }
+
+  test(`kernel WebDAV ${wrapped ? "quota+scope" : "direct"} bindings share live identity across replacement`, { timeout: 10000 }, async () => {
+    const directory = await mkdtemp(resolve(testRoot, "mount-"));
+    const mock = new MockDav();
+    mock.files.set("/file", Buffer.from("original"));
+    const base = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
+      const requested = new URL(url), alias = requested.pathname === "/dav/alias";
+      if (alias) requested.pathname = "/dav/file";
+      const response = await mock.fetch(requested.href, init);
+      return alias && init.method === "PROPFIND"
+        ? new Response((await response.text()).replaceAll("/dav/file", "/dav/alias"), { status: response.status, headers: response.headers })
+        : response;
+    } });
+    const quota = wrapped ? createQuotaFuseFileSystem(base, { maxOpenFiles: 3, maxBytes: 1048576 }) : undefined;
+    const core = quota ? scopeFuseFileSystem(quota, () => {}, new AbortController().signal) : base;
+    const mount = await mountFuseFileSystem(core, directory);
+    try {
+      const reader = await open(directory + "/alias", "r");
+      try {
+        const original = await reader.stat();
+        assert.equal((await stat(directory + "/file")).ino, original.ino);
+        mock.files.set("/file", Buffer.from("replacement"));
+        // The canonical alias still exists, but its retained ETag is stale.
+        const [file, alias] = await Promise.all([stat(directory + "/file"), stat(directory + "/alias")]);
+        assert.equal(file.ino, alias.ino);
+        assert.notEqual(file.ino, original.ino);
+        assert.equal(file.size, 11);
+        assert.deepEqual(await readFile(directory + "/file"), Buffer.from("replacement"));
+        assert.deepEqual(await reader.readFile(), Buffer.from("original"));
+        await reader.close();
+        // Retiring the old inode must not evict the replacement's identity.
+        assert.equal((await stat(directory + "/file")).ino, file.ino);
+        assert.equal((await stat(directory + "/alias")).ino, file.ino);
+        assert.deepEqual(await readFile(directory + "/alias"), Buffer.from("replacement"));
+      } finally { await reader.close(); }
+    } finally {
+      await mount.destroy(); await quota?.destroy(); await base.destroy();
+      await rm(directory, { recursive: true });
+    }
+  });
+}
 
 for (const kind of ["memory", "overlay-upper", "overlay-lower"] as const) test(`kernel ${kind} retains partial allocation blocks`, { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));

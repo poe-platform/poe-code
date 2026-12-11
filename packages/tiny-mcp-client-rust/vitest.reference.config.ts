@@ -43,6 +43,9 @@ export default defineConfig({
     "**/mcp-client-sdk.test.ts", "**/mock-servers.test.ts", "**/package-runtime.test.ts",
     "**/utilities.test.ts", "**/transports.test.ts", "**/sse-framing.test.ts", "**/sse-limits.test.ts", "**/stdio-line-bounds.test.ts",
     "**/stream.browser.test.ts", // The native client uses node:stream, not the TypeScript browser shim.
-    "**/portable-entry.test.ts" // Browser/Workerd bundling belongs to the TypeScript implementation.
+    "**/portable-entry.test.ts", // Browser/Workerd bundling belongs to the TypeScript implementation.
+    // Published TypeScript bundles and declarations are checked by their owning package.
+    "packages/tiny-mcp-client/src/packaged-oauth-identity.test.ts",
+    "packages/tiny-mcp-client/src/portable-declarations.test.ts"
   ], cache: false, testTimeout: 2000 }
 });

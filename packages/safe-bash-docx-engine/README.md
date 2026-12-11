@@ -23,6 +23,11 @@ Archive publication honors explicit SDK `encoding` options, including `store`.
 Packing defaults to bounded DEFLATE compression; pass `encoding` in the packing
 context to request STORE output.
 
+`docx text` preserves Word symbol characters for Symbol `F0B1` (±), Symbol
+`F061` (α), and Wingdings `F0FC` (✔), including their `00xx` spellings, in the
+selected body or other stories. Unknown symbol fonts or codes fail explicitly
+with `unsupported-profile` instead of returning silently incomplete text.
+
 `docx images list input.docx --json` and `images get` report PNG `pixelWidth` and
 `pixelHeight` from validated metadata, independently of Word's `widthEmu` and
 `heightEmu` display extents. Metadata inspection checks PNG structure and checksums

@@ -11,3 +11,4 @@ export {Inches} from "./formatting-values.js";
 export {InvalidValueError} from "./archive.js";
 export {NumberingGraph, numberingAttribute, numberingChild} from "./numbering.js";
 export { activeModelChildren } from "./model-active-children.js";
+export { wordSymbolText } from "./word-symbols.js";

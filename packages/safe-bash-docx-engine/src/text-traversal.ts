@@ -2,8 +2,9 @@ import { revisionInfo, type RevisionInfo } from "./revision-markup.js";
 import { DocumentBudget, reservedWorkTurn } from "./budget.js";
 import { type LocationIndex, type LocationEntry, pathContains } from "./location-index.js";
 import type { Location } from "./location-token.js";
-import type { XmlElement } from "./package-xml.js";
+import { UnsupportedProfileError, type XmlElement } from "./package-xml.js";
 import { storedBoolean } from "./stored-lexical.js";
+import { wordSymbolText } from "./word-symbols.js";
 
 export type TextView = "final" | "original" | "all";
 export interface TextFormatting {
@@ -221,11 +222,15 @@ function* projectTextSegments(index: LocationIndex, selected: readonly Location[
             else if (type === "end") fields.pop();
             { finish([]); continue; }
           }
-          const text = name === "t" || name === "delText" ? node.text : name === "tab" || name === "ptab" ? "\t" : name === "cr" ? "\n"
+          let text = name === "t" || name === "delText" ? node.text : name === "tab" || name === "ptab" ? "\t" : name === "cr" ? "\n"
             : name === "br" ? index.attr(node, "type") === "page" ? "\f" : index.attr(node, "type") === "column" ? "\v" : "\n"
             : name === "noBreakHyphen" ? "\u2011" : name === "softHyphen" ? "\u00ad" : undefined;
-          if (text !== undefined) {
+          if (text !== undefined || name === "sym") {
             if (!(texts ? state.selected : included(state.entry)) || fields.includes(false) || name === "delText" && view === "final") { finish([]); continue; }
+            if (name === "sym") {
+              text = wordSymbolText(index.attr(node, "font"), index.attr(node, "char"));
+              if (text === undefined) throw new UnsupportedProfileError("Unsupported Word symbol font or character code.");
+            }
             const kind = name === "tab" || name === "ptab" ? "tab" : name === "br" || name === "cr" ? text === "\f" ? "page-break" : text === "\v" ? "column-break" : "line-break" : "text";
             finish(text ? [{ state, segments: [make(text, name === "delText" ? { ...state, revision: "delete" } : state, kind)] }] : []); continue;
           }

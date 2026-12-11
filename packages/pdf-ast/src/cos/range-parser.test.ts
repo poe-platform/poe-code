@@ -2,7 +2,7 @@ import {rangeFileSystem} from '../../testing/fuse.js';
 import { describe, expect, it, vi } from "vitest";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
-import { parseCosRangeObject } from "./range-parser.js";
+import { parseCosRangeObject, parseCosRangeValue } from "./range-parser.js";
 
 function generatedSource(size: number, byteAt: (offset: number) => number) {
   const scratch = new Uint8Array(32);
@@ -22,6 +22,28 @@ function fromText(text: string) {
 }
 
 describe("range-backed COS objects", () => {
+  it("does not delay short cached values with a timer for every object", async () => {
+    const bytes = new TextEncoder().encode("<< " + Array.from({ length: 32 }, (_, i) => `/Key${i} ${i}`).join(" ") + " >>");
+    const source = { size: bytes.length, chunkBytes: 4096, async read(at: number, count: number) { return bytes.slice(at, at + count); } };
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    const timer = vi.spyOn(globalThis, "setTimeout");
+    try {
+      for (let i = 0; i < 32; i++) expect((await parseCosRangeValue(source, 0)).value?.kind).toBe("dict");
+      expect(timer).not.toHaveBeenCalled();
+    } finally { timer.mockRestore(); clock.mockRestore(); }
+  });
+
+  it.each([true, false])("yields long value parsing to timer cancellation (clock advances=%s)", async advances => {
+    const bytes = new TextEncoder().encode("[ " + "1 ".repeat(10000) + "]");
+    let time = 0;
+    const source = { size: bytes.length, chunkBytes: 256, async read(at: number, count: number) { time += 10; return bytes.slice(at, at + count); } };
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => advances ? time : 0);
+    const controller = new AbortController(), reason = new Error("cancel long value");
+    const timer = setTimeout(() => controller.abort(reason), 0);
+    try { await expect(parseCosRangeValue(source, 0, { signal: controller.signal })).rejects.toBe(reason); }
+    finally { clearTimeout(timer); clock.mockRestore(); }
+  });
+
   it("matches all objects of an edited PDF without copying stream payloads", async () => {
     const document = PdfDocument.create();
     document.addPage().drawText("Range parser parity", { x: 20, y: 20 });

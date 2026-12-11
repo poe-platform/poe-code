@@ -109,7 +109,7 @@ async function readValue(lexer: CosRangeLexer, depth: number, nodes: number, opt
   const work = parseValueSteps(lexer, depth, options.recovery === "repair", nodes, options);
   const containers = options.containerStorage ? new StoredMetadataStack<ValueContainer>(options.containerStorage,signal) : undefined;
   let value: PdfCosNode | undefined;
-  let turns = 0;
+  let turns = 0, yieldedAt = performance.now();
   try {
     let step = work.next();
     while (!step.done) {
@@ -126,7 +126,12 @@ async function readValue(lexer: CosRangeLexer, depth: number, nodes: number, opt
         catch(error){options.onBackingError?.(error);throw error;}
         step=work.next(container);
       } else step = request === undefined ? work.next() : work.next(request === "token" ? await lexer.nextToken() : request);
-      if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      // Small indexed objects must not each pay a timer tick. Long values still
+      // return control regularly, even with cached reads or a frozen worker clock.
+      if (++turns % 64 === 0 && (turns % 4096 === 0 || performance.now() - yieldedAt >= 8)) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        yieldedAt = performance.now();
+      }
     }
     value = step.value;
   } finally { work.return(undefined); }

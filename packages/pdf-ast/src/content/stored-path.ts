@@ -3,8 +3,9 @@ import type { PdfPathSegment, PdfPixelStorage, PdfStoredPath } from "../ast.js";
 const BLOCK_BYTES = 4096, RECORD_BYTES = 56, RECORDS = Math.floor((BLOCK_BYTES - 8) / RECORD_BYTES);
 const kinds = ["close", "move", "line", "cubic", "rect"] as const;
 
-/** Fixed-size linked blocks avoid an in-memory block index, including when
- * nested parsers interleave allocations in the caller's backing store. */
+/** Bounded linked blocks avoid an in-memory block index, including when
+ * nested parsers interleave allocations in the caller's backing store.
+ * Allocate on flush so short glyphs do not each reserve an entire block. */
 export class StoredPathWriter {
   private readonly bytes = new Uint8Array(BLOCK_BYTES);
   private readonly view = new DataView(this.bytes.buffer);
@@ -15,20 +16,22 @@ export class StoredPathWriter {
   private finished = false;
   private readonly bounds: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   constructor(private readonly storage: PdfPixelStorage, private readonly signal?: AbortSignal) {}
-  private allocate(): number {
-    const at = this.storage.allocate(BLOCK_BYTES);
-    if (!Number.isSafeInteger(at) || at < 0 || !Number.isSafeInteger(at + BLOCK_BYTES)) throw new RangeError("Invalid PDF path allocation");
-    return at;
+  private async flush(): Promise<void> {
+    const length = 8 + this.used * RECORD_BYTES;
+    const at = this.storage.allocate(length);
+    if (!Number.isSafeInteger(at) || at < 0 || !Number.isSafeInteger(at + length)) throw new RangeError("Invalid PDF path allocation");
+    if (this.position !== -1) {
+      this.view.setFloat64(0, at, true);
+      await this.storage.write(this.position, this.bytes.subarray(0, 8), this.signal ? {signal:this.signal} : undefined);
+    } else this.first = at;
+    this.view.setFloat64(0, -1, true);
+    await this.storage.write(at, this.bytes.subarray(0, length), this.signal ? {signal:this.signal} : undefined);
+    this.position = at; this.used = 0;
   }
   async append(segment: PdfPathSegment): Promise<void> {
     this.signal?.throwIfAborted();
     if (this.finished) throw new Error("PDF path is already finished");
-    if (this.position === -1) this.first = this.position = this.allocate();
-    if (this.used === RECORDS) {
-      const next = this.allocate(); this.view.setFloat64(0, next, true);
-      await this.storage.write(this.position, this.bytes, this.signal ? {signal:this.signal} : undefined);
-      this.position = next; this.used = 0;
-    }
+    if (this.used === RECORDS) await this.flush();
     const at = 8 + this.used++ * RECORD_BYTES;
     this.view.setFloat64(at, kinds.indexOf(segment.kind), true);
     const values = segment.kind === "close" ? [] : segment.kind === "cubic"
@@ -48,10 +51,7 @@ export class StoredPathWriter {
     this.signal?.throwIfAborted();
     if (this.finished) throw new Error("PDF path is already finished");
     this.finished = true;
-    if (this.position !== -1) {
-      this.view.setFloat64(0, -1, true);
-      await this.storage.write(this.position, this.bytes.subarray(0, 8 + this.used * RECORD_BYTES), this.signal ? {signal:this.signal} : undefined);
-    }
+    if (this.used) await this.flush();
     return {kind:"stored-path",storage:this.storage,position:this.first,count:this.count,bounds:this.bounds};
   }
 }

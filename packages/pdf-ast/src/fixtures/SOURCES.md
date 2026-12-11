@@ -768,3 +768,12 @@ the complete pre-optimization extraction output.
 | text-outlines-7000.pdf | 262e5f99c45db7b2222e1896f4d016ce35d5adebc15b95be6847ba8fd62278d1 |
 | text-outlines-7000-invisible.pdf | 1d247ead8c645a4f3bc14ad7d1924b57ffd0e61414482fa4b28325f9fc0118f4 |
 | irs-p17-2025-page72.pdf | a0df679ea528702e880de113e0fd8332549214968ff454aa6570fadc2643c6dd |
+
+`senate-expenditures.pdf` is the U.S. Senate expenditure page distributed in
+[pdfplumber's public fixtures](https://github.com/jsvine/pdfplumber/blob/stable/tests/pdfs/senate-expenditures.pdf).
+This U.S. government document is public domain. SHA-256:
+`16921f0fc9b2c6039b23b694e0317917118ad7dd2b3a95a88518b7e144df527c`.
+The Senate, IRS and repeated-glyph pages also exercise retained previews in
+`../render/glyph-preview-quota.test.ts`: the pre-optimization RGBA hashes are
+preserved while bounding backing-file peaks and read/write traffic at 50 MiB
+per file, including an 8-DPI preview of all 7,000 glyphs.

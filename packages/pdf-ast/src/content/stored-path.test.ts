@@ -15,8 +15,18 @@ function backing() {
     async read(at, length) { peak = Math.max(peak, length); scratch.set(bytes.subarray(at, at + length)); return scratch.subarray(0, length); },
     async write(at, value) { peak = Math.max(peak, value.byteLength); bytes.set(value, at); },
   };
-  return { storage, peak: () => peak };
+  return { storage, peak: () => peak, allocated: () => end };
 }
+
+it.each([0, 1, 72, 73, 145, 146, 300])("allocates only populated path records and block links (%s segments)", async count => {
+  const f = backing(), writer = new StoredPathWriter(f.storage);
+  for (let i = 0; i < count; i++) await writer.append({ kind: "line", x: i, y: -i });
+  const path = await writer.finish();
+  expect(f.allocated()).toBe(count * 56 + Math.ceil(count / 73) * 8);
+  const actual = [];
+  for await (const segment of readStoredPath(path)) actual.push(segment);
+  expect(actual).toEqual(Array.from({ length: count }, (_, i) => ({ kind: "line", x: i, y: -i })));
+});
 
 it("replays interleaved paths from bounded caller-backed blocks", async () => {
   const f = backing(), a = new StoredPathWriter(f.storage), b = new StoredPathWriter(f.storage);

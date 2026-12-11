@@ -996,7 +996,9 @@ The viewer background stays outside page blend calculations in bitmap and SVG.
 font through retained object reads. With `resourceStorage`, TrueType programs,
 name offsets and glyph point scratch use caller backing. Table and character
 lookups read bounded ranges; simple and compound glyph segments stream into
-caller-backed paths, including patterned fills and text clips. Glyph scratch is
+caller-backed paths, including patterned fills and text clips. Path blocks reserve
+only their populated records, so dense text previews do not pay a full block for
+each short glyph outline. Glyph scratch is
 reused after iteration, and cancellation and backend errors retain their identity.
 CFF and OpenType CFF programs also use caller-backed source views, bounded
 INDEX/DICT readers and operand pages. Native charstring repairs execute in glyph

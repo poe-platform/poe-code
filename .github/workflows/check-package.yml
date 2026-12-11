@@ -107,6 +107,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes libfuse3-dev
+      - name: Prepare reflink filesystem for native SafeRust tests
+        if: contains(fromJSON(inputs.workspaces), '@poe-code/safe-bash-rust')
+        run: |
+          sudo apt-get install --yes xfsprogs
+          truncate -s 512M out/safe-rust-reflink.img
+          mkfs.xfs -f -m reflink=1 out/safe-rust-reflink.img
+          mkdir -p out/fuse-real-tests
+          sudo mount -o loop out/safe-rust-reflink.img out/fuse-real-tests
+          sudo chown "$(id -u):$(id -g)" out/fuse-real-tests
       - name: Test selected packages once
         env:
           POE_CHECK_CACHE_DIR: .turbo/ci-cache/checks-v1
@@ -117,6 +126,13 @@ jobs:
           args=()
           for workspace in "${workspaces[@]}"; do args+=("--workspace=$workspace"); done
           npm test -- "${args[@]}"
+      - name: Remove native test filesystem
+        if: always() && contains(fromJSON(inputs.workspaces), '@poe-code/safe-bash-rust')
+        run: |
+          if mountpoint -q out/fuse-real-tests; then
+            sudo umount out/fuse-real-tests
+          fi
+          rm -f out/safe-rust-reflink.img
       - name: Save package check cache
         if: always() && steps.package-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0

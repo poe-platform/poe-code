@@ -61,8 +61,7 @@ function usage(id: string, declaration: DocxOperationSchema): string {
     declaration.inputArity === "0|1" ? " [INPUT]" : declaration.inputArity === 2 ? " LEFT RIGHT" : declaration.inputArity === 1 ? id === "pack" ? " INVENTORY" : " INPUT" : "";
   return `docx ${path}${input} [OPTIONS]`;
 }
-function description(declaration: DocxOperationSchema): string {
-  const id = Object.keys(docxOperationSchemas).find(key => docxOperationSchemas[key] === declaration)!;
+function description(id: string, declaration: DocxOperationSchema): string {
   if (id === "batch") return "Execute admitted ordered utility operations against staged document state with one publication; retain the separate style, font, paragraph-format, tab, bounded XML, package/part/resource, immutable Image, immutable package URI and live table/section/review batch subsets. Other model operations remain unsupported.";
   if (packUriBatchActions.has(id)) return "Read a checked immutable package URI value through invocation-local batch handles without document mutation authority.";
   if (imageBatchActions.has(id)) return "Read an immutable Image value through invocation-local batch handles without document mutation authority.";
@@ -74,7 +73,7 @@ function description(declaration: DocxOperationSchema): string {
   return (id === "pack" ? archivePackingContract.description : id === "extract" ? archiveExtractionContract.description : undefined) ?? objectOperationContracts[id]?.description ?? equationOperationContracts[id]?.description ?? diagramOperationContracts[id]?.description ?? chartOperationContracts[id]?.description ?? shapeOperationContracts[id]?.description ?? inspectionOperationMetadata[id]?.description ?? imageOperationContracts[id]?.description ?? rasterInsertionOperationContracts[id]?.description ?? imageLayoutOperationContracts[id]?.description ?? rasterReplacementOperationContracts[id]?.description ?? propertyOperationContracts[id]?.description ?? declaration.discovery?.description ?? "Declared contract; document operation not implemented by this engine.";
 }
 function details(id: string, declaration: DocxOperationSchema): string {
-  const lines = [usage(id, declaration), "", description(declaration), "",
+  const lines = [usage(id, declaration), "", description(id, declaration), "",
     `Support for this operation: ${operationSupport(id, declaration)}.`,
     "Support: edit changes only the admitted subset; read returns snapshots; preserve retains unedited bytes; reject provides no execution support.",
     "Limits: resources are unlimited unless explicitly set with --limit NAME=VALUE; duplicate names reject. Capabilities lists effective limits.",
@@ -360,7 +359,7 @@ export function getDocxDiscovery(invocation: DocxInvocation, budget = new Docume
     Object.entries(docxOperationSchemas);
   if (invocation.operation === "help") {
     const data: DocxHelpData = { name: "docx", paths: declarations.map(([id, declaration]) => ({
-      path: commandPath(id, declaration), usage: usage(id, declaration), description: description(declaration), operationIds: [id]
+      path: commandPath(id, declaration), usage: usage(id, declaration), description: description(id, declaration), operationIds: [id]
     })) };
     if (group.length) return bounded({ data, human: formatDiscoveryLines([
       `docx ${selected!.split(".").join(" ")} — commands`, "",

@@ -3,7 +3,7 @@ import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { DocumentBudget, createDocxInspectionCommandEngine, extractDocumentText, getDocumentXml, inspectDocumentRevisions, openDocumentLocations, replaceDocumentText } from "../../src/sdk.js";
-import { paragraph, run, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
+import { paragraph, run, textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 const encoding = { order: "input", compression: "store" } as const;
 async function decide(input: Uint8Array, operation: "revisions.accept" | "revisions.reject", options: Record<string, unknown> = {}) {
@@ -24,6 +24,30 @@ it.each(["accept", "reject"])("executes supported text revision %s through the r
   });
   expect(result.exitCode).toBe(0);
   expect((await extractDocumentText(new Uint8Array(volume.readFileSync("/out") as Buffer), textContext)).text).toBe(action === "accept" ? "ANew" : "AOld");
+});
+
+it("rejects footnote replacements through the command without changing other stories", async () => {
+  const replacement = (id: number) => `<w:del w:id="${id}"><w:r><w:delText>Draft</w:delText></w:r></w:del><w:ins w:id="${id + 1}"><w:r><w:t>Approved</w:t></w:r></w:ins>`;
+  const input = await textFixture(`<w:p>${replacement(1)}<w:r><w:footnoteReference w:id="1"/></w:r><w:r><w:endnoteReference w:id="1"/></w:r></w:p>`, {
+    footnotes: { kind: "footnotes", xml: `<w:footnotes xmlns:w="${w}"><w:footnote w:id="1"><w:p><w:r><w:footnoteRef/></w:r>${replacement(3)}<w:r><w:t xml:space="preserve"> footnote</w:t></w:r></w:p></w:footnote></w:footnotes>` },
+    endnotes: { kind: "endnotes", xml: `<w:endnotes xmlns:w="${w}"><w:endnote w:id="1"><w:p><w:r><w:endnoteRef/></w:r>${replacement(5)}</w:p></w:endnote></w:endnotes>` }
+  });
+  const volume = Volume.fromJSON({ "/input": Buffer.from(input), "/out": "" });
+  let stderr = "";
+  const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
+    args: ["revisions", "reject", "/input", "--scope", "footnotes", "--all", "--output", "-"].map(value => new TextEncoder().encode(value)),
+    cwd: "/", signal: textContext.signal,
+    filesystem: streamingFixture((path: string) => streamVolume(volume, path)), stdin: { async *[Symbol.asyncIterator]() {} },
+    stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+  });
+  expect(result.exitCode, stderr).toBe(0);
+  const output = new Uint8Array(volume.readFileSync("/out") as Buffer);
+  expect((await extractDocumentText(output, textContext, { scope: "footnotes" })).text).toBe("Draft footnote");
+  expect((await inspectDocumentRevisions(output, { scope: "footnotes" }, textContext)).items).toEqual([]);
+  for (const part of ["/word/document.xml", "/word/endnotes.xml"]) {
+    expect(await getDocumentXml(output, textContext, { part, raw: true })).toEqual(await getDocumentXml(input, textContext, { part, raw: true }));
+  }
 });
 
 it.each(["accept", "reject"])("decides split-run tracked replacement by %s with faithful visible text", async action => {

@@ -1,11 +1,23 @@
 import { expect, expectTypeOf, it } from "vitest";
 import { validateDocxInvocation } from "../../src/command.js";
-import { getDocxDiscovery, type DocxSchemaData, type DocxCapabilitiesData } from "../../src/discovery.js";
+import { getDocxDiscovery, type DocxHelpData, type DocxSchemaData, type DocxCapabilitiesData } from "../../src/discovery.js";
 import { getDocxOperationSchema } from "safe-bash-docx-engine/operation-json-schema";
 import type { DocxOperationArgumentMap, DocxBatchArgumentMap } from "safe-bash-docx-engine/operation-types";
 import { encodeLocation } from "safe-bash-docx-engine/location-token";
 
 const decide = (operation: string, options: Record<string, unknown>) => validateDocxInvocation({ operation, inputs: ["input"], options: { dryRun: true, ...options } });
+
+it.each([
+  ["revisions.accept", "Accept selected supported text/property revisions atomically; retain current text/properties"],
+  ["revisions.reject", "Reject selected supported text/property revisions atomically; restore admitted original text/properties"]
+])("describes the %s decision in human and structured help", (operation, description) => {
+  const help = getDocxDiscovery({ operation: "help", inputs: [], options: { operation } })!;
+  expect(help.human).toContain(description);
+  const data = help.data as DocxHelpData;
+  expect(data.paths).toHaveLength(1);
+  expect(data.paths[0]!.description).toContain(description);
+  expect(data.paths[0]!.description).toContain("Select a whole revision token, scoped ordinal or explicit scoped all.");
+});
 
 it("uses explicit revision selection or scoped all without ambient review metadata", () => {
   for (const operation of ["revisions.accept", "revisions.reject"]) {

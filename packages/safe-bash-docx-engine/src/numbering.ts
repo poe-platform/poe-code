@@ -291,7 +291,15 @@ export class NumberingGraph {
     if (this.children(node).length || this.#scalarText.has(node)) throw new UnsupportedEditError("Active content in a scalar numbering property cannot be interpreted.");
   }
   validateLevel(node: XmlElement, index: number): void {
-    this.attributes(node, ["ilvl", "tentative"]);
+    this.attributes(node, ["ilvl", "tentative", "tplc"]);
+    const templateCode = numberingAttribute(node, "tplc");
+    if (templateCode !== undefined) {
+      this.budget.charge("work", templateCode.length);
+      const value = trimXmlWhitespace(templateCode);
+      // ST_LongHexNumber is exactly four bytes; it does not affect list semantics.
+      if (value.length !== 8 || [...value].some(c => !"0123456789abcdefABCDEF".includes(c)))
+        throw new UnsupportedEditError("Numbering template code must contain exactly eight hexadecimal digits.");
+    }
     if (integer(numberingAttribute(node, "ilvl"), 8) !== index) throw new UnsupportedEditError("Override level differs from its owner.");
     const format = numberingAttribute(this.child(node, "numFmt"));
     if (!numberingFormats.includes(format as typeof numberingFormats[number]) || !this.child(node, "lvlText")) throw new UnsupportedEditError("Unsupported numbering scheme cannot be edited.");

@@ -7,7 +7,7 @@ import { PdfError, cosDict, dictGet, readCosXrefRevision, readPdfHeader, scanCos
 /** Recover the buffered reader's insertion order without retaining its Map:
  * revision order (uncompressed before compressed), or repaired file order. */
 async function firstDictionary(document: PdfRetainedDocument, source: PdfFileSource, storage: PdfIndexStorage, signal: AbortSignal, headerOffset: number): Promise<PdfCosDict | undefined> {
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const seen = new IntegerTable(backing), revisions = new IntegerTable(backing), streams = new IntegerTable(backing);
   let failed = false;
   async function candidate(number: number) {

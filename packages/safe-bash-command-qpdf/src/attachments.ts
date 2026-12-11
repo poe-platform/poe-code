@@ -12,7 +12,7 @@ export class QpdfMissingAttachment extends Error {
 export async function* retainedAttachments(document: PdfRetainedDocument, storage: PdfIndexStorage,
   signal: AbortSignal): AsyncGenerator<{ key: string; filename: string; reference: PdfCosRef; filespec: PdfCosNode }> {
   const values = new PdfMutableObjectStore(storage, { signal }), names = new PdfNameIndex(storage, Infinity, signal);
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const visited = new IntegerTable(backing), accepted = new IntegerTable(backing);
   let failed = false, top = -1, work = 0;
   async function dictionary(node: PdfCosNode | undefined): Promise<PdfCosDict | undefined> {

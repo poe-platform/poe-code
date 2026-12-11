@@ -24,8 +24,8 @@ async function validate(document: PdfRetainedDocument, storage: PdfIndexStorage,
 export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfFileSource, inputs: ReadonlyMap<string, PdfFileSource | undefined>,
   storage: PdfIndexStorage, options: RetainedQpdfOptions, signal: AbortSignal): Promise<PdfRetainedPageCopy> {
   await validate(base, storage, signal);
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
-  const primaryPages = new IntegerTable(backing, 64);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+  const primaryPages = new IntegerTable(backing);
   async function* selections(): AsyncGenerator<PdfRetainedPageSelection> {
     for (const spec of options.pageSpecs) {
       signal.throwIfAborted();
@@ -79,7 +79,7 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
  * the ordinary qpdf collator even when pages share fonts or image resources. */
 async function* collatedSelections(inputs: ReadonlyMap<string, PdfFileSource | undefined>, storage: PdfIndexStorage,
   options: RetainedQpdfOptions, signal: AbortSignal, primaryPages: IntegerTable): AsyncGenerator<PdfRetainedPageSelection> {
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   let failed = false;
   const states: { primary: boolean; resources: IntegerTable; input: PdfFileSource; password: string | undefined; indices: Generator<number, void, void>; next: IteratorResult<number, void> }[] = [];
   try {

@@ -22,7 +22,7 @@ export interface QpdfJsonOptions {
 /** Produce both JSON and auxiliary decoded streams before publishing any byte. */
 export async function createQpdfJson(sourceDocument: PdfRetainedDocument, document: PdfRetainedDocument, source: PdfFileSource, storage: PdfIndexStorage,
   options: QpdfJsonOptions, inputNames: Iterable<string>, maxOutputBytes: number, signal: AbortSignal): Promise<{ json: PdfFileSource; files: PdfStagedOutputs; close(): Promise<void> }> {
-  const pages = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const pages = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const pageBase = pages.allocate(0);
   let objectJson: PdfFileSource | undefined;
   const summaries: PdfFileSource[] = [];
@@ -153,7 +153,7 @@ export async function createQpdfJson(sourceDocument: PdfRetainedDocument, docume
     }
   }
   async function* attachments(): AsyncGenerator<readonly [string, JsonValue]> {
-    const values = new PdfMutableObjectStore(storage, { signal }), backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4), numeric = new IntegerTable(backing);
+    const values = new PdfMutableObjectStore(storage, { signal }), backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), numeric = new IntegerTable(backing);
     let failed = false;
     const integerKey = (key: string) => { const value = Number(key); return Number.isInteger(value) && value >= 0 && value < 4294967295 && String(value) === key ? value : undefined; };
     async function row(number: number): Promise<readonly [string, JsonValue]> {

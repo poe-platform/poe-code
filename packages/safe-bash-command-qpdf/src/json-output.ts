@@ -50,7 +50,7 @@ export function cosJson(node: PdfCosNode | undefined, storage: PdfIndexStorage, 
     case "array": return { kind: "array", values: (function* () { for (const item of node.items) yield cosJson(item, storage, signal, version); })() };
     case "dict": return { kind: "object", entries: (async function* () {
       if (node.entries.length > 64) {
-        const names = new PdfNameIndex(storage, Infinity, signal), backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4), latest = new IntegerTable(backing);
+        const names = new PdfNameIndex(storage, Infinity, signal), backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), latest = new IntegerTable(backing);
         let failed = false;
         try {
           for (let index = 0; index < node.entries.length; index++) {

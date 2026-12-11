@@ -51,7 +51,12 @@ Ordinary rewrites, `--decrypt`, and removal of info, metadata, structure, forms 
 page labels, plus `--rotate`, `--overlay`, `--underlay` and `--flatten-annotations` page edits, use retained random-access input and caller-backed output staging,
 including stdin/stdout, password-protected input and `--replace-input`. File
 publication requires retained atomic staging from the injected filesystem; scratch
-storage uses `TMPDIR`. Use an external backend for large files. `--pages`
+storage uses `TMPDIR`. Scratch page caches inherit SafeFS’s
+`defaultStorageCacheBytes` per backing store; integer tables inherit SafeFS’s
+entry-count default. Tables sharing a backing store share its page cache.
+These bounds exclude PDF input caches, table bookkeeping, and output staging.
+Spilled bytes remain on the caller’s filesystem; use an external backend for
+large files. `--pages`
 selections and ordinary merges use lazy ranges and process source documents
 sequentially, including `--empty`, per-source passwords, stdin and repeated
 sources. Inactive inputs release range caches while retaining their acquired

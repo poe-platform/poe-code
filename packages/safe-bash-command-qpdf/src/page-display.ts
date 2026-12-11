@@ -5,13 +5,13 @@ import { PdfMutableObjectStore, cosDict, dictGet, type PdfCosDict, type PdfCosNo
  * on caller storage even for broad or deeply nested form graphs. */
 async function* imageParts(document: PdfRetainedDocument, page: PdfCosDict, storage: PdfIndexStorage, signal: AbortSignal): AsyncGenerator<string> {
   const values = new PdfMutableObjectStore(storage, { signal });
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
-  const visited = new IntegerTable(backing, 64);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+  const visited = new IntegerTable(backing);
   let top = -1, failed = false, work = 0, hasImages = false;
   async function pageResources() {
     const direct = await document.lookup(dictGet(page, "Resources"));
     if (direct?.value.kind === "dict") return { value: direct.value, inherited: false };
-    const parents = new IntegerTable(backing, 64);
+    const parents = new IntegerTable(backing);
     let current: PdfCosDict | undefined = page;
     while (current) {
       signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));

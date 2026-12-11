@@ -15,7 +15,7 @@ export function formatSplitName(template: string, total: number, group: number, 
 
 export async function* splitPageOutputs(document: PdfRetainedDocument, storage: PdfIndexStorage, target: string, group: number,
   edits: RetainedQpdfOptions["rotateSpecs"], signal: AbortSignal, normalizeContent = false, linearize = false, objectStreams: RetainedQpdfOptions["objectStreamsMode"] = "preserve", qdf = false, streamDataMode: RetainedQpdfOptions["streamDataMode"] = "preserve", version?: string): AsyncGenerator<PdfOutputEntry> {
-  const backing = edits.length ? new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4) : undefined;
+  const backing = edits.length ? new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }) : undefined;
   const rotations = backing ? new IntegerTable(backing) : undefined;
   let failed = false;
   try {

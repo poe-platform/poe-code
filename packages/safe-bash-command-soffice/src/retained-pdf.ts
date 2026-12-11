@@ -1,3 +1,4 @@
+import { docxColumnTextWidth } from "./docx-columns.js";
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { docxStoryLayout } from "./docx-stories.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
@@ -15,7 +16,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context);
   const {width, height} = text.pageSize ?? {width: 612, height: 792};
   const layout = docxStoryLayout(width, height, text.stories), {contentWidth, left} = layout;
-  let y = layout.top, pageNotes: string[] = [];
+  let y = layout.top, column = 0, pageNotes: string[] = [];
+  const columnLeft = () => left + column * (contentWidth + (text.stories?.columnGap ?? 0));
   const bodyBottom = () => layout.bottom + (pageNotes.length ? pageNotes.length * 15 + 10 : 0);
   const finishPage = async () => {
     for (const [index, line] of pageNotes.entries()) {
@@ -29,12 +31,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.text(line, false, 11); await pdf.append("ET\nQ\n");
       }
     }
-    await pdf.finishPage(); y = layout.top;
+    await pdf.finishPage(); y = layout.top; column = 0;
+  };
+  const nextColumn = async () => {
+    if (text.stories?.columnGap !== undefined && column === 0) { column = 1; y = layout.top; }
+    else await finishPage();
   };
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     const pageBreak = await text.pageBreak?.(snapshot, block);
-    if (pageBreak) { if (pageBreak === "always" || y !== layout.top) await finishPage(); continue; }
+    if (pageBreak) { if (pageBreak === "always" || y !== layout.top || column) await finishPage(); continue; }
     const image = await text.image?.(snapshot, block);
     if (image) {
       const retained = await retainPdfImage(storage, image, signal);
@@ -83,7 +89,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       y -= 14; continue;
     }
-    const heading = await text.isHeading(snapshot, block), maximum = Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504)), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+    const heading = await text.isHeading(snapshot, block), columns = text.stories?.columnGap !== undefined;
+    const maximum = columns ? Math.floor(contentWidth * 1000) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
+    const space = columns ? docxColumnTextWidth(" ", heading) : 1, decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0;
     const finishWord = async () => {
       if (!wordBytes) return;
@@ -103,7 +111,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await words.set(BigInt(count * 3 + 2), 0n); count++;
           }
         }
-        else { if (!wordBytes) start = position; wordBytes += bytes; wordUnits += character.length; }
+        else {
+          const units = columns ? docxColumnTextWidth(character, heading) : character.length;
+          if (columns && wordUnits + units > maximum) await finishWord();
+          if (!wordBytes) start = position;
+          wordBytes += bytes; wordUnits += units;
+        }
         position += bytes;
       }
     };
@@ -115,8 +128,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for (let word = 0; word < count; word++) {
         const next = Number(await words.get(BigInt(word * 3 + 2)));
         if (!next) { lines++; units = 0; }
-        else if (units && units + 1 + next > maximum) { lines++; units = next; }
-        else units += (units ? 1 : 0) + next;
+        else if (units && units + space + next > maximum) { lines++; units = next; }
+        else units += (units ? space : 0) + next;
       }
       const needed = lines * (heading ? 24 : 15) + 11 + notes.length * 15 + 10;
       if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
@@ -131,13 +144,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let units = 0;
       while (end < count) {
         const next = Number(await words.get(BigInt(end * 3 + 2)));
-        if (next === 0 || (end > first && units + 1 + next > maximum)) break;
-        units += (end > first ? 1 : 0) + next; end++;
+        if (next === 0 || (end > first && units + space + next > maximum)) break;
+        units += (end > first ? space : 0) + next; end++;
       }
-      if (y - (heading ? 26 : 16) < bodyBottom()) await finishPage();
-      await pdf.append(`q\n${heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15"} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${left} ${y} Tm\n`);
+      if (y - (heading ? 26 : 16) < bodyBottom()) await nextColumn();
+      await pdf.append(`q\n${heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15"} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${columnLeft()} ${y} Tm\n`);
       const size = heading ? 18 : 11;
-      let x = left, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
+      let x = columnLeft(), link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       const finishLink = async () => {
         if (link) await pdf.link(link.uri, [link.left, y - size * 0.25, link.right, y + size]);
         link = undefined;

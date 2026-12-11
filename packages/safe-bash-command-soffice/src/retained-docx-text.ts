@@ -1,3 +1,4 @@
+import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { validateFootnoteElement } from "./docx-footnotes.js";
 import { DocxStoryLines, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxImageDimension } from "./docx-image-size.js";
@@ -231,9 +232,29 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         sectionCount++;
         for await (const ignoredReference of xml.elements(section.open + 1, section.end, ["headerReference", "footerReference"], true)) { hasStories = true; break; }
       }
-      if (hasStories) {
+      let columnGap: number | undefined;
+      for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
+        let count = 0;
+        for await (const cols of xml.elements(section.open + 1, section.end, ["cols"], true)) {
+          if (++count > 1) throw new Error("Unsupported DOCX duplicate columns");
+          let explicit = false;
+          for await (const ignored of xml.elements(cols.open + 1, cols.end, ["col"], true)) { explicit = true; break; }
+          const gap = docxColumnGap(await value(xml, cols, "num"), await value(xml, cols, "equalWidth"), await value(xml, cols, "sep"), await value(xml, cols, "space"), explicit);
+          if (gap !== undefined) columnGap = gap;
+        }
+      }
+      if (columnGap !== undefined) {
+        if (sectionCount !== 1) throw new Error("Unsupported DOCX columns in multiple sections");
+        for await (const properties of xml.elements(0, xml.count, ["pPr"], true))
+          for await (const ignored of xml.elements(properties.open + 1, properties.end, ["sectPr"], true)) throw new Error("Unsupported DOCX columns in paragraph sections");
+        for await (const element of xml.elements(0, xml.count, ["tbl", "drawing", "pict", "object", "footnoteReference", "endnoteReference", "framePr", "bidi", "rtlGutter", "textDirection", "vAlign", "type", "br"], true)) {
+          const name = await xml.name(element.name);
+          validateDocxColumnElement(name, await value(xml, element, name === "br" ? "type" : "val"));
+        }
+      }
+      if (hasStories || columnGap !== undefined) {
         if (sectionCount !== 1) throw new Error("Unsupported DOCX header/footer in multiple sections");
-        const stories: DocxStories = {header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+        const stories: DocxStories = {...(columnGap === undefined ? {} : {columnGap}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
         const settings = await names.get(await literal("word/settings.xml"));
         if (settings) {
           const owner = await open(settings);
@@ -248,6 +269,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (!["0", "false", "off"].includes(await value(xml, setting, "val") ?? "")) throw new Error("Unsupported DOCX first header/footer");
           }
           for await (const margin of xml.elements(section.open + 1, section.end, ["pgMar"], true)) {
+            if (columnGap !== undefined && docxStoryMargin(await value(xml, margin, "gutter"), 0)) throw new Error("Unsupported DOCX columns with a gutter");
             for (const name of Object.keys(stories.margins) as (keyof DocxStories["margins"])[])
               stories.margins[name] = docxStoryMargin(await value(xml, margin, name), stories.margins[name]);
           }

@@ -1,8 +1,10 @@
+import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { resolvePath } from "@poe-code/safe-fs/core";
 
 export interface DocxStories {
+  columnGap?: number;
   header: string[];
   footer: string[];
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
@@ -62,7 +64,9 @@ export function docxStoryLayout(width: number, height: number, stories?: DocxSto
   const footerY = margins.footer + 3 + Math.max(0, footer.length - 1) * 15;
   const top = Math.min(height - margins.top - 11, header.length ? headerY - (header.length - 1) * 15 - 20 : height - 11);
   const bottom = Math.max(margins.bottom, footer.length ? footerY + 20 : 3);
-  const contentWidth = width - margins.left - margins.right;
+  const bodyWidth = width - margins.left - margins.right;
+  const contentWidth = stories.columnGap === undefined ? bodyWidth : (bodyWidth - stories.columnGap) / 2;
+  if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11 || top - bottom < 26 || header.length && headerY > height - 11 || footer.length && footerY > height - 11)
     throw new Error("DOCX header/footer leaves no usable body area");
   return {left: margins.left, contentWidth, top, bottom, headerY, footerY};
@@ -77,7 +81,21 @@ function* elements(root: XmlElement): Generator<XmlElement> {
 export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Array>, width: number, height: number): DocxStories | undefined {
   const sections = [...elements(root)].filter(element => element.localName === "sectPr");
   const references = sections.flatMap(section => section.children.filter(child => child.localName === "headerReference" || child.localName === "footerReference"));
-  if (!references.length) return undefined;
+  let columnGap: number | undefined;
+  for (const section of sections) {
+    const columns = section.children.filter(child => child.localName === "cols");
+    if (columns.length > 1) throw new Error("Unsupported DOCX duplicate columns");
+    for (const cols of columns) {
+      const gap = docxColumnGap(attribute(cols, "num"), attribute(cols, "equalWidth"), attribute(cols, "sep"), attribute(cols, "space"), cols.children.length > 0);
+      if (gap !== undefined) columnGap = gap;
+    }
+  }
+  if (columnGap !== undefined) {
+    if (sections.length !== 1 || [...elements(root)].some(element => element.localName === "pPr" && element.children.some(child => child.localName === "sectPr")))
+      throw new Error("Unsupported DOCX columns in multiple or paragraph sections");
+    for (const element of elements(root)) validateDocxColumnElement(element.localName, attribute(element, element.localName === "br" ? "type" : "val"));
+  }
+  if (!references.length && columnGap === undefined) return undefined;
   if (sections.length !== 1) throw new Error("Unsupported DOCX header/footer in multiple sections");
   const section = sections[0]!;
   const settings = entries.get("word/settings.xml");
@@ -85,9 +103,10 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     ["titlePg", "evenAndOddHeaders"].includes(element.localName) && !["0", "false", "off"].includes(attribute(element, "val") ?? "")))
     throw new Error("Unsupported DOCX first/even header/footer");
   const margin = section.children.find(element => element.localName === "pgMar");
-  const stories: DocxStories = {header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+  const stories: DocxStories = {...(columnGap === undefined ? {} : {columnGap}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
   for (const name of Object.keys(stories.margins) as (keyof DocxStories["margins"])[])
     stories.margins[name] = docxStoryMargin(margin && attribute(margin, name), stories.margins[name]);
+  if (columnGap !== undefined && docxStoryMargin(margin && attribute(margin, "gutter"), 0)) throw new Error("Unsupported DOCX columns with a gutter");
   const relBytes = entries.get("word/_rels/document.xml.rels");
   const relationships = relBytes ? [...elements(parseXml(new TextDecoder().decode(relBytes)))].filter(element => element.localName === "Relationship") : [];
   const seen = new Set<string>();

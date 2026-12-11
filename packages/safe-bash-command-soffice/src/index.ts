@@ -1,3 +1,4 @@
+import { wrapDocxColumnText } from "./docx-columns.js";
 import {readFuseFile,writeFuseFile,mkdirFusePath,statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { applyPdfFilter } from "./pdf-filter.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
@@ -545,7 +546,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     return page;
   };
   let page = addPage();
-  let y = layout.top, pageNotes: string[] = [];
+  let y = layout.top, column = 0, pageNotes: string[] = [];
+  const left = () => layout.left + column * (layout.contentWidth + (stories?.columnGap ?? 0));
   const finishNotes = () => {
     for (const [index, line] of pageNotes.entries())
       page.drawText(line, {x: layout.left, y: layout.bottom + (pageNotes.length - index - 1) * 15, size: 11, font: "Helvetica"});
@@ -554,7 +556,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
 
   const ensureSpace = (needed: number) => {
     if (y - needed < layout.bottom + (pageNotes.length ? pageNotes.length * 15 + 10 : 0)) {
-      finishNotes(); page = addPage();
+      if (stories?.columnGap !== undefined && column === 0) column = 1;
+      else { finishNotes(); page = addPage(); column = 0; }
       y = layout.top;
     }
   };
@@ -563,11 +566,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   for (const block of blocks) {
     if (++work % 32 === 0) yield undefined;
     if (block.kind === "pageBreak" || block.kind === "pageBreakBefore") {
-      if (block.kind === "pageBreak" || y !== layout.top) { finishNotes(); page = addPage(); y = layout.top; }
+      if (block.kind === "pageBreak" || y !== layout.top || column) { finishNotes(); page = addPage(); y = layout.top; column = 0; }
     } else if (block.kind === "heading" || block.kind === "paragraph") {
       const heading = block.kind === "heading", size = heading ? 18 : 11;
       const text = block.text ?? "", styles = block.styles ?? [];
-      const lines = text.split("\n").flatMap(line => block.preformatted ? [line] : wrapTextLines(line, Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504))));
+      const lines = text.split("\n").flatMap(line => block.preformatted ? [line] : stories?.columnGap !== undefined ? wrapDocxColumnText(line, layout.contentWidth, heading) : wrapTextLines(line, Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504))));
       if (block.footnotes?.length) {
         const needed = lines.length * (heading ? 24 : 15) + 11 + block.footnotes.length * 15 + 10;
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
@@ -579,9 +582,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       for (const line of lines) {
         ensureSpace(heading ? 26 : 16);
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
-        if (!styles.length) page.drawText(line, {x: layout.left, y, size, font, color});
+        if (!styles.length) page.drawText(line, {x: left(), y, size, font, color});
         else {
-          let x = layout.left, link: {uri: string; left: number; right: number} | undefined;
+          let x = left(), link: {uri: string; left: number; right: number} | undefined;
           const finishLink = () => {
             if (link) page.addLinkAnnotation({uri: link.uri, rect: [link.left, y - size * 0.25, link.right, y + size]});
             link = undefined;

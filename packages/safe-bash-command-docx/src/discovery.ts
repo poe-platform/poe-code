@@ -15,8 +15,8 @@ import { escapeTerminalText } from "@poe-code/terminal-text";
 import { documentValidationProfile } from "safe-bash-docx-engine/validation";
 import { DocumentBudget } from "safe-bash-docx-engine/budget";
 import { docxInvocationBudgets, validateDocxInvocation, type DocxInvocation } from "./command.js";
-import { docxCommonOptions, docxOperationSchemas, type DocxOperationSchema } from "safe-bash-docx-engine/operation-schema";
-import { getDocxOperationSchema, type DocxJsonSchema } from "safe-bash-docx-engine/operation-json-schema";
+import { docxCommonOptions, docxOperationSchemas, splitDocxType, type DocxOperationSchema } from "safe-bash-docx-engine/operation-schema";
+import { docxValueSchema, getDocxOperationSchema, type DocxJsonSchema } from "safe-bash-docx-engine/operation-json-schema";
 import { archivePackingContract, archiveExtractionContract, discoveryFailureSchema, objectOperationContracts, equationOperationContracts, diagramOperationContracts, chartOperationContracts, shapeOperationContracts, imageLayoutOperationContracts, imageOperationContracts, inspectionOperationMetadata, propertyOperationContracts, rasterInsertionOperationContracts, rasterReplacementOperationContracts } from "safe-bash-docx-engine/discovery-result-schema";
 
 export interface DocxHelpData {
@@ -158,7 +158,12 @@ function details(id: string, declaration: DocxOperationSchema): string {
           id.split(".").length === 3 && (key === "cell" || key === "all"))) continue;
       if (["lists.add", "lists.set", "tables.add"].includes(id) && (["run", "image", "link", "control", "revision", "shape", "field", "bookmark"].includes(key) || ["lists.add", "tables.add"].includes(id) && key === "all")) continue;
       const flag = [...key].map(c => c >= "A" && c <= "Z" ? "-" + c.toLowerCase() : c).join("");
-      lines.push(`  --${flag}${key === "output" ? ", -o" : ""}  ${field.type}${field.required ? " (required)" : ""}`);
+      const variants = splitDocxType(field.type);
+      const hasEnum = variants.some(type => type.startsWith("WD_") || type.startsWith("MSO_"));
+      const values = hasEnum ? variants.flatMap(type => type === "boolean" ? ["true", "false"] :
+        (docxValueSchema(type).properties?.name?.enum ?? [type])
+          .filter(value => value !== "INHERITED" || !variants.includes("null"))).join(" | ") : field.type;
+      lines.push(`  --${flag}${key === "output" ? ", -o" : ""}  ${values}${field.required ? " (required)" : ""}`);
     }
     lines.push("  --help, -h  Show help without acquiring input.");
     if (Object.hasOwn(fields, "occurrence") && Object.hasOwn(fields, "first")) lines.push("", "Choose exactly one: --first | --all | --occurrence NUMBER.");

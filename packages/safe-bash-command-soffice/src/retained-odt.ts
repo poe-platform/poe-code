@@ -9,6 +9,7 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { escapeHtmlText } from "./html.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import { retainOdtHeader } from "./retained-odt-header.js";
+import { retainOdtDocxBold } from "./retained-odt-docx-bold.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 interface OdtOutput { readonly paragraphSeparator?: string; readonly htmlTitle?: string; readonly docx?: OdtDocxParts; readonly blocks?: RetainedOfficeBlocks }
@@ -54,11 +55,14 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       return {position: storage.allocate(0), size: 0};
     }
     let section = "";
-    if (options.docx && styles) {
-      const styleXml = await open(styles);
+    let bold: IntegerTable | undefined;
+    if (options.docx) {
+      const styleXml = styles ? await open(styles) : undefined;
       const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories"> = {pageSize: {width: 612, height: 792}};
-      try { await retainOdtHeader(xml, styleXml, storage, signal, page); }
-      finally { await styleXml.close(); }
+      try {
+        if (styleXml) await retainOdtHeader(xml, styleXml, storage, signal, page);
+        bold = await retainOdtDocxBold(xml, styleXml, storage, signal);
+      } finally { await styleXml?.close(); }
       if (page.stories?.header.length) {
         const text = page.stories.header.flatMap(part => "text" in part ? [part.text] : []).join("");
         const paragraphs = (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
@@ -67,13 +71,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         section = '<w:sectPr><w:headerReference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="header"/></w:sectPr>';
       }
     }
-    const result = await extract(xml, storage, signal, options, resources, section);
+    const result = await extract(xml, storage, signal, options, resources, section, bold);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, bold?: IntegerTable): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   let count = 0, size = 0, blocks = 0;
@@ -131,9 +135,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (token.kind === "text") yield* xml.read(token.range);
     }
   }
-  let hasImages = false;
-  if (docx) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && await name(token) === "draw:frame") { hasImages = true; break; }
+  let hasRuns = bold !== undefined;
+  if (docx && !hasRuns) for await (const token of xml.tokens()) {
+    if (token.kind === "start-name" && await name(token) === "draw:frame") { hasRuns = true; break; }
   }
   const docxRuns = async (end: string) => {
     for (;;) {
@@ -146,7 +150,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await markup(await options.docx!.frame(xml, tokens, resources));
       } else if (token.kind === "text") {
         const span = await retainXmlText(storage, xml.read(token.range), signal, false);
-        await markup('<w:r><w:t xml:space="preserve">');
+        await markup(`<w:r>${await bold?.get(BigInt(token.range.start)) ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">`);
         await add(await escaped(span));
         await markup("</w:t></w:r>");
       }
@@ -167,7 +171,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         const token = next.value, tag = token.kind === "start-name" || token.kind === "end-name" ? await name(token) : "";
         if (token.kind === "end-name" && tag === "table:table-row") break;
         if (token.kind !== "start-name" || tag !== "table:table-cell" || !await opening()) continue;
-        const cell = hasImages ? undefined : await retainXmlText(storage, textUntil(tag), signal);
+        const cell = hasRuns ? undefined : await retainXmlText(storage, textUntil(tag), signal);
         if (!cells) {
           if (!rows) {
             if (structured) await markup(html ? "<table>\n" : "<w:tbl>"); else if (blocks) await add(separator);
@@ -176,7 +180,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           if (structured) await markup(html ? "  <tr>" : "<w:tr>");
           rows++;
         } else if (!structured) await add(tab);
-        if (hasImages) { await markup("<w:tc><w:p>"); await docxRuns(tag); await markup("</w:p></w:tc>"); }
+        if (hasRuns) { await markup("<w:tc><w:p>"); await docxRuns(tag); await markup("</w:p></w:tc>"); }
         else if (structured) { await markup(html ? "<td>" : "<w:tc><w:p><w:r><w:t>"); await add(await escaped(cell!)); await markup(html ? "</td>" : "</w:t></w:r></w:p></w:tc>"); }
         else await add(cell!);
         cells++;
@@ -194,7 +198,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       const tag = await name(next.value);
       if (!["text:h", "text:p", "table:table"].includes(tag) || !await opening()) continue;
       if (tag === "table:table") { await table(); continue; }
-      if (hasImages) {
+      if (hasRuns) {
         await markup(tag === "text:h" ? '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : "<w:p>");
         await docxRuns(tag); await markup("</w:p>"); blocks++; continue;
       }

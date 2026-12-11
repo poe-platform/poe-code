@@ -1,9 +1,11 @@
+import type { DocxStories } from "./docx-stories.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedTextSnapshot, RetainedTextBlocks, RetainedTable, RetainedImage } from "./retained-blocks.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 
-/** Document structure contains only scalar handles into the caller's backing. */
+/** Body structure uses scalar storage handles; repeating stories are page-bounded. */
 export class RetainedOfficeBlocks implements RetainedTextBlocks {
+  stories?: DocxStories | undefined;
   pageSize = { width: 612, height: 792 };
   private readonly blocks: IntegerTable;
   private readonly rows: IntegerTable;

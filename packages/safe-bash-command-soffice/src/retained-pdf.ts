@@ -1,3 +1,4 @@
+import { docxStoryLayout } from "./docx-stories.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { retainPdfImage } from "./retained-pdf-image.js";
@@ -12,20 +13,28 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   title: string, context: RetainedSofficeContext, filterOptions?: string): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context);
   const {width, height} = text.pageSize ?? {width: 612, height: 792};
-  const contentWidth = Math.max(1, width - 108);
-  let y = height - 72;
-  const finishPage = async () => { await pdf.finishPage(); y = height - 72; };
+  const layout = docxStoryLayout(width, height, text.stories), {contentWidth, left} = layout;
+  let y = layout.top;
+  const finishPage = async () => {
+    for (const kind of ["header", "footer"] as const) {
+      for (const [index, line] of (text.stories?.[kind] ?? []).entries()) {
+        await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left} ${(kind === "header" ? layout.headerY : layout.footerY) - index * 15} Tm\n`);
+        await pdf.text(line, false, 11); await pdf.append("ET\nQ\n");
+      }
+    }
+    await pdf.finishPage(); y = layout.top;
+  };
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     const pageBreak = await text.pageBreak?.(snapshot, block);
-    if (pageBreak) { if (pageBreak === "always" || y !== height - 72) await finishPage(); continue; }
+    if (pageBreak) { if (pageBreak === "always" || y !== layout.top) await finishPage(); continue; }
     const image = await text.image?.(snapshot, block);
     if (image) {
       const retained = await retainPdfImage(storage, image, signal);
       if (!retained) throw new Error("Invalid referenced DOCX image");
       if (retained.jpeg) await decodeJpegToStorage({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, storage, signal);
-      if (y - (image.height + 12) < 54) await finishPage();
-      await pdf.image(retained, {x: 54, y: y - image.height, width: image.width, height: image.height});
+      if (y - (image.height + 12) < layout.bottom) await finishPage();
+      await pdf.image(retained, {x: left, y: y - image.height, width: image.width, height: image.height});
       y -= image.height + 12;
       continue;
     }
@@ -34,12 +43,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const width = contentWidth / table.columns;
       for (let row = 0; row < table.rows; row++) {
         signal.throwIfAborted();
-        if (y - 28 < 54) await finishPage();
+        if (y - 28 < layout.bottom) await finishPage();
         const bottom = y - 22;
-        await pdf.append(row === 0 ? `q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n54 ${bottom} ${contentWidth} 22 re\nB\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n54 ${bottom} ${contentWidth} 22 re\nS\nQ\n`);
+        await pdf.append(row === 0 ? `q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n${left} ${bottom} ${contentWidth} 22 re\nB\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${left} ${bottom} ${contentWidth} 22 re\nS\nQ\n`);
         const cells = await table.cells(row);
         for (let cell = 0; cell < cells; cell++) {
-          const x = 54 + cell * width;
+          const x = left + cell * width;
           if (cell) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);
           await pdf.append(`q\n0 0 0 rg\nBT\n/${row === 0 ? "Heading" : "Body"} 10 Tf\n1 0 0 1 ${x + 6} ${bottom + 6} Tm\n`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -92,8 +101,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (next === 0 || (end > first && units + 1 + next > maximum)) break;
         units += (end > first ? 1 : 0) + next; end++;
       }
-      if (y - (heading ? 26 : 16) < 54) await finishPage();
-      await pdf.append(`q\n${heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15"} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 54 ${y} Tm\n`);
+      if (y - (heading ? 26 : 16) < layout.bottom) await finishPage();
+      await pdf.append(`q\n${heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15"} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${left} ${y} Tm\n`);
       for (let word = first; word < end; word++) {
         if (word > first) await pdf.append("( ) Tj\n");
         const range = { start: Number(await words.get(BigInt(word * 3))), length: Number(await words.get(BigInt(word * 3 + 1))) };

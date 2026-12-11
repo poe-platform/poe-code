@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync, runSofficeCli, runSofficeFileCli } from "./index.js";
+
+const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const paragraph = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+function document(stories = ["header", "footer"], problem = "", crowded = false) {
+  const entries: Record<string, string> = {};
+  let references = "", relationships = "";
+  for (const kind of stories) {
+    const tag = kind === "header" ? "hdr" : "ftr";
+    references += `<w:${kind}Reference w:type="${problem === "first" || problem === "even" ? problem : "default"}" r:id="${kind}"/>`;
+    relationships += `<Relationship Id="${kind}" Type="${r}/${problem === "wrong-type" ? "image" : kind}" Target="${problem === "external" ? "https://example.com/story.xml" : `stories/${kind}.xml`}"${problem === "external" ? ' TargetMode="External"' : ""}/>`;
+    entries[`word/stories/${kind}.xml`] = `<w:${tag} xmlns:w="${w}">${problem === "field" ? '<w:p><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>' : problem === "table" ? `<w:tbl><w:tr><w:tc>${paragraph("Visible")}</w:tc></w:tr></w:tbl>` : paragraph(`Company ${kind}`)}</w:${tag}>`;
+  }
+  const body = crowded ? Array.from({length: 55}, (_, index) => paragraph(`Body row ${index}`)).join("") : paragraph("First page") + '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>Second page</w:t></w:r></w:p>';
+  const margins = crowded ? 'w:top="0" w:bottom="0"' : 'w:top="1440" w:bottom="1440"';
+  entries["word/document.xml"] = `<w:document xmlns:w="${w}" xmlns:r="${r}"><w:body>${body}${problem === "sections" ? '<w:p><w:pPr><w:sectPr/></w:pPr></w:p>' : ""}<w:sectPr>${references}<w:pgSz w:w="12240" w:h="15840"/><w:pgMar ${margins} w:left="1800" w:right="1440" w:header="480" w:footer="600"/>${problem === "title" ? '<w:titlePg/>' : ""}</w:sectPr></w:body></w:document>`;
+  if (problem !== "missing-rels") entries["word/_rels/document.xml.rels"] = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationships}</Relationships>`;
+  if (problem === "missing-part") delete entries["word/stories/header.xml"];
+  if (problem === "even-setting") entries["word/settings.xml"] = `<w:settings xmlns:w="${w}"><w:evenAndOddHeaders/></w:settings>`;
+  if (problem === "missing-id") entries["word/document.xml"] = entries["word/document.xml"]!.replace('r:id="header"', '');
+  if (problem === "duplicate") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:pgSz', '<w:headerReference w:type="default" r:id="header"/><w:pgSz');
+  if (problem === "wrong-root") entries["word/stories/header.xml"] = `<w:document xmlns:w="${w}">${paragraph("Visible")}</w:document>`;
+  if (problem === "overflow") entries["word/stories/header.xml"] = `<w:hdr xmlns:w="${w}">${paragraph("Visible").repeat(60)}</w:hdr>`;
+  if (problem === "invalid-margin") entries["word/document.xml"] = entries["word/document.xml"]!.replace('w:header="480"', 'w:header="-1"');
+  if (problem === "no-body-space") entries["word/document.xml"] = entries["word/document.xml"]!.replace('w:header="480"', 'w:header="15000"');
+  return createStoredZipArchive(Object.fromEntries(Object.entries(entries).map(([name, value]) => [name, new TextEncoder().encode(value)])));
+}
+
+const modes = ["sync", "async", "retained", "soffice", "libreoffice"] as const;
+async function convert(mode: typeof modes[number], input: Uint8Array, previous?: Uint8Array) {
+  const files = new Map([["/doc.docx", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/doc.docx", input);
+  if (previous) { files.set("/doc.pdf", previous); await writeFuseFile(fs, "/doc.pdf", previous); }
+  const args = ["--headless", "--convert-to", "pdf", "/doc.docx"];
+  let diagnostic = "";
+  const stdout = { async write() {} }, stderr = { async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); } };
+  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : mode === "retained" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await (mode === "libreoffice" ? createLibreofficeCommand() : createSofficeCommand()).execute({command: mode, cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+  if ("stderr" in result) diagnostic = result.stderr as string;
+  const buffered = mode === "sync" || mode === "async";
+  assert.deepEqual(buffered ? files.get("/doc.docx") : await readFuseFile(fs, "/doc.docx"), input);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), buffered && !previous ? ["doc.docx"] : ["doc.docx", "doc.pdf"]);
+  return { result, diagnostic, output: buffered ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf") };
+}
+
+for (const mode of modes) {
+  for (const stories of [[], ["header"], ["footer"], ["header", "footer"]]) it(`repeats plain DOCX ${stories.join("+") || "body only"} on explicit pages (${mode})`, async () => {
+    const { result, diagnostic, output } = await convert(mode, document(stories));
+    assert.equal(result.exitCode, 0, diagnostic);
+    const pdf = PdfDocument.load(output);
+    assert.equal(pdf.pageCount, 2);
+    for (let index = 0; index < 2; index++) {
+      const page = pdf.getPage(index), text = page.extractText();
+      assert.equal(page.width, 612); assert.equal(page.height, 792);
+      assert.ok(text.includes(index ? "Second page" : "First page"));
+      assert.equal(text.includes("Company header"), stories.includes("header"));
+      assert.equal(text.includes("Company footer"), stories.includes("footer"));
+      const glyphs = page.evaluateDisplayList().glyphs;
+      for (const glyph of glyphs) { assert.ok(glyph.baselineY > 0 && glyph.baselineY < 792); assert.ok(glyph.matrix[4] >= 0 && glyph.matrix[4] < 612); }
+      if (stories.length) {
+        assert.equal(Math.min(...glyphs.map(glyph => glyph.matrix[4])), 90);
+        if (stories.includes("header")) assert.ok(glyphs.some(glyph => glyph.baselineY > 740));
+        if (stories.includes("footer")) assert.ok(glyphs.some(glyph => glyph.baselineY < 50));
+      }
+    }
+  });
+  it(`reserves header/footer space on automatic pages (${mode})`, async () => {
+    const { result, diagnostic, output } = await convert(mode, document(undefined, "", true));
+    assert.equal(result.exitCode, 0, diagnostic);
+    const pdf = PdfDocument.load(output);
+    assert.ok(pdf.pageCount > 1);
+    for (let index = 0; index < pdf.pageCount; index++) {
+      const page = pdf.getPage(index), text = page.extractText();
+      assert.ok(text.includes("Company header")); assert.ok(text.includes("Company footer"));
+      const lines = [...new Set(page.evaluateDisplayList().glyphs.map(glyph => glyph.baselineY))].sort((a, b) => a - b);
+      assert.ok(lines[1]! - lines[0]! >= 15);
+      assert.ok(lines.at(-1)! - lines.at(-2)! >= 15);
+    }
+  });
+  for (const problem of ["missing-rels", "missing-part", "wrong-type", "external", "first", "even", "sections", "title", "even-setting", "field", "table", "missing-id", "duplicate", "wrong-root", "overflow", "invalid-margin", "no-body-space"]) it(`rejects DOCX story ${problem} atomically (${mode})`, async () => {
+    const previous = Uint8Array.of(1, 2, 3);
+    const { result, diagnostic, output } = await convert(mode, document(undefined, problem), previous);
+    assert.equal(result.exitCode, 1);
+    assert.ok(diagnostic.toLowerCase().includes("header") || diagnostic.toLowerCase().includes("footer"), diagnostic);
+    assert.deepEqual(output, previous);
+  });
+}
+
+for (const mode of modes) it(`wraps multiline plain stories within the page (${mode})`, async () => {
+  const entries = Object.fromEntries(readZipArchiveEntries(document()));
+  const encode = (value: string) => new TextEncoder().encode(value);
+  entries["word/stories/header.xml"] = encode(`<w:hdr xmlns:w="${w}">${paragraph("Start &amp; more "+"wide words ".repeat(40))}<w:p/><w:p><w:r><w:t>Final</w:t><w:br/><w:t>line</w:t></w:r></w:p></w:hdr>`);
+  entries["word/stories/footer.xml"] = encode(`<w:ftr xmlns:w="${w}">${paragraph("Footer one")}${paragraph("Footer two")}</w:ftr>`);
+  const {result, diagnostic, output} = await convert(mode, createStoredZipArchive(entries));
+  assert.equal(result.exitCode, 0, diagnostic);
+  const pdf = PdfDocument.load(output);
+  assert.equal(pdf.pageCount, 2);
+  for (let index = 0; index < 2; index++) {
+    const page = pdf.getPage(index), text = page.extractText();
+    for (const part of ["Start & more", "Final", "line", "Footer one", "Footer two"]) assert.ok(text.includes(part));
+    for (const glyph of page.evaluateDisplayList().glyphs) {
+      assert.ok(glyph.bbox[0] >= 90 && glyph.bbox[2] <= 540, JSON.stringify(glyph.bbox));
+      assert.ok(glyph.bbox[1] >= 0 && glyph.bbox[3] <= 792);
+    }
+  }
+});
+
+for (const mode of ["write", "finish", "publish", "cancel", "budget"] as const) it(`preserves story input/output and cleans retained storage on ${mode}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
+  const input = document(), previous = Uint8Array.of(1, 2, 3);
+  await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
+  const filesystem = new Proxy(fs, {get(target, key) {
+    if (key === "publish") return async (parent: Parameters<NonNullable<typeof target.publish>>[0], name: Uint8Array, chunks: AsyncIterable<Uint8Array>, options: Parameters<NonNullable<typeof target.publish>>[3]) => {
+      if (mode === "publish") throw failure;
+      const source = (async function* () {
+        for await (const bytes of chunks) {
+          if (mode === "write") throw failure;
+          if (mode === "cancel") controller.abort(failure);
+          yield bytes;
+        }
+        if (mode === "finish") throw failure;
+      })();
+      return target.publish!(parent, name, source, options);
+    };
+    const value = Reflect.get(target, key, target);
+    return typeof value === "function" ? value.bind(target) : value;
+  }});
+  await assert.rejects(runSofficeFileCli(["--convert-to", "pdf", "/doc.docx"], {
+    filesystem, signal: controller.signal, limits: mode === "budget" ? {maxOutputBytes: 10} : {},
+    stdout: {async write() {}}, stderr: {async write() {}}
+  }), error => mode === "budget" ? error instanceof RangeError : error === failure);
+  assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
+  assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
+});

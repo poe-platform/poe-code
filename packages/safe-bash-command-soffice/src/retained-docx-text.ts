@@ -1,3 +1,4 @@
+import { DocxStoryLines, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxPageDimension } from "./docx-page-size.js";
 import { DocxNumbering } from "./retained-docx-numbering.js";
@@ -196,6 +197,103 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           };
           documentBlocks.pageSize = {width: await dimension("w", 612), height: await dimension("h", 792)};
         }
+      }
+      const value = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<string | undefined> => {
+        const range = await owner.attribute(element, name);
+        if (!range) return undefined;
+        if (range.length > 4096) throw new Error("Invalid DOCX header/footer attribute");
+        const span = await retainXmlText(storage, owner.xml.read(range), signal, false);
+        return new TextDecoder().decode(await storage.read(span.position, span.size));
+      };
+      let sectionCount = 0, hasStories = false;
+      for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
+        sectionCount++;
+        for await (const ignoredReference of xml.elements(section.open + 1, section.end, ["headerReference", "footerReference"], true)) { hasStories = true; break; }
+      }
+      if (hasStories) {
+        if (sectionCount !== 1) throw new Error("Unsupported DOCX header/footer in multiple sections");
+        const stories: DocxStories = {header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+        const settings = await names.get(await literal("word/settings.xml"));
+        if (settings) {
+          const owner = await open(settings);
+          try {
+            for await (const setting of owner.elements(0, owner.count, ["evenAndOddHeaders"], true)) {
+              if (!["0", "false", "off"].includes(await value(owner, setting, "val") ?? "")) throw new Error("Unsupported DOCX even header/footer");
+            }
+          } finally { await owner.xml.close(); }
+        }
+        for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
+          for await (const setting of xml.elements(section.open + 1, section.end, ["titlePg"], true)) {
+            if (!["0", "false", "off"].includes(await value(xml, setting, "val") ?? "")) throw new Error("Unsupported DOCX first header/footer");
+          }
+          for await (const margin of xml.elements(section.open + 1, section.end, ["pgMar"], true)) {
+            for (const name of Object.keys(stories.margins) as (keyof DocxStories["margins"])[])
+              stories.margins[name] = docxStoryMargin(await value(xml, margin, name), stories.margins[name]);
+          }
+          const seen = new Set<string>();
+          for await (const reference of xml.elements(section.open + 1, section.end, ["headerReference", "footerReference"], true)) {
+            const kind = await xml.name(reference.name) === "headerReference" ? "header" : "footer";
+            if (await value(xml, reference, "type") !== "default" || seen.has(kind)) throw new Error(`Unsupported DOCX ${kind} variant`);
+            seen.add(kind);
+            const id = await value(xml, reference, "id");
+            if (!id || !rels) throw new Error(`Missing DOCX ${kind} relationship`);
+            const relationships = await open(rels);
+            let path: string | undefined;
+            try {
+              for await (const rel of relationships.elements(0, relationships.count, ["Relationship"], true)) {
+                if (await value(relationships, rel, "Id") !== id) continue;
+                if (path) throw new Error(`Invalid duplicate DOCX ${kind} relationship`);
+                path = docxStoryTarget(kind, await value(relationships, rel, "Type"), await value(relationships, rel, "Target"), await value(relationships, rel, "TargetMode"));
+              }
+            } finally { await relationships.xml.close(); }
+            const part = path ? await names.get(await literal(path)) : undefined;
+            if (!part) throw new Error(`Missing referenced DOCX ${kind}`);
+            const story = await open(part), lines = new DocxStoryLines(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
+            try {
+              let root = false;
+              for (let index = 0; index < story.count; index++) {
+                const token = await story.token(index);
+                if (token.kind === "end-name") {
+                  if (await story.name(token.range) === "p") lines.endLine();
+                  continue;
+                }
+                if (token.kind !== "start-name") continue;
+                const name = await story.name(token.range);
+                if (!root) {
+                  if (name !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
+                  root = true;
+                }
+                if (["pPr", "rPr", "t"].includes(name)) {
+                  for await (const element of story.elements(index, story.count, [name], true)) {
+                    if (name === "t") {
+                      const span = await retainXmlText(storage, story.xml.read(element.body), signal, false);
+                      const decoder = new TextDecoder();
+                      for await (const bytes of read(span)) lines.add(decoder.decode(bytes, {stream: true}));
+                      lines.add(decoder.decode());
+                    }
+                    index = element.end; break;
+                  }
+                } else if (["br", "cr", "tab"].includes(name)) {
+                  for await (const element of story.elements(index, story.count, [name], true)) {
+                    const type = await value(story, element, "type");
+                    if (type && type !== "textWrapping") throw new Error(`Unsupported DOCX ${kind} break`);
+                    lines.add(name === "tab" ? "\t" : "\n"); index = element.end; break;
+                  }
+                } else if (!["hdr", "ftr", "p", "r", "bookmarkStart", "bookmarkEnd", "proofErr"].includes(name)) {
+                  throw new Error(`Unsupported DOCX ${kind} content: ${name}`);
+                } else if (name === "p") {
+                  let opening = index;
+                  while (++opening < story.count && (await story.token(opening)).kind !== "start-end") { /* Paragraph attributes. */ }
+                  if ((await story.token(opening)).empty) lines.endLine();
+                }
+              }
+              if (!root) throw new Error(`Invalid DOCX ${kind} part`);
+            } finally { await story.xml.close(); }
+            stories[kind] = lines.lines;
+          }
+        }
+        docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, stories);
+        documentBlocks.stories = stories;
       }
     }
     numberingXml = numbering ? await open(numbering) : undefined;

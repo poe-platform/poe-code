@@ -1,7 +1,9 @@
+import type { DocxStories } from "./docx-stories.js";
 /** Scalar handles into a shared bounded collection of retained text blocks. */
 export interface RetainedTextSnapshot { readonly firstPage: number; readonly firstBlock: number; readonly count: number }
 
 export interface RetainedTextBlocks {
+  readonly stories?: DocxStories | undefined;
   readonly pageSize?: { readonly width: number; readonly height: number };
   pageBreak?(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | undefined>;
   styles?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<{ start: number; length: number; bold: boolean; italic: boolean }>;

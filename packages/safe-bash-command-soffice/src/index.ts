@@ -4,6 +4,7 @@ import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strin
 import type { CellValue } from "@poe-code/spreadsheet-engine";
 import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
 import { docxImageDimension } from "./docx-image-size.js";
+import { parseDocxStories, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageDimension } from "./docx-page-size.js";
 import { decodeJpegImage } from "@poe-code/image-ast";
 import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
@@ -75,7 +76,7 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock[]; width: number; height: number } {
+function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock[]; width: number; height: number; stories?: DocxStories | undefined } {
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
   if (!docXmlBytes) return { blocks: [], width: 612, height: 792 };
@@ -132,7 +133,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const size = section?.children.find(child => child.localName === "pgSz");
   const width = docxPageDimension(size && attribute(size, "w"), 612);
   const height = docxPageDimension(size && attribute(size, "h"), 792);
-  const contentWidth = Math.max(1, width - 108);
+  const stories = pdf ? parseDocxStories(root, entries, width, height) : undefined;
+  const contentWidth = docxStoryLayout(width, height, stories).contentWidth;
   const blocks: DocBlock[] = [];
   const pending = [...root.children].reverse();
   while (pending.length) {
@@ -193,7 +195,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       if (pdf && blocks.length === firstBlock) blocks.push({kind, text: ""});
     } else pending.push(...[...element.children].reverse());
   }
-  return { blocks, width, height };
+  return { blocks, width, height, stories };
 }
 
 function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes), textCells?: Set<string>, rightAlignedCells?: Set<string>): string[][] {
@@ -472,18 +474,27 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792} = {}): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, stories}: {width?: number; height?: number; stories?: DocxStories | undefined} = {}): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   doc.setTitle(title);
   doc.setCreator("LibreOffice 24.8 (@poe-code/pdf-ast)");
 
-  let page = doc.addPage([width, height]);
-  let y = height - 72;
+  const layout = docxStoryLayout(width, height, stories);
+  const addPage = () => {
+    const page = doc.addPage([width, height]);
+    for (const kind of ["header", "footer"] as const) {
+      for (const [index, text] of (stories?.[kind] ?? []).entries())
+        page.drawText(text, {x: layout.left, y: (kind === "header" ? layout.headerY : layout.footerY) - index * 15, size: 11, font: "Helvetica"});
+    }
+    return page;
+  };
+  let page = addPage();
+  let y = layout.top;
 
   const ensureSpace = (needed: number) => {
-    if (y - needed < 54) {
-      page = doc.addPage([width, height]);
-      y = height - 72;
+    if (y - needed < layout.bottom) {
+      page = addPage();
+      y = layout.top;
     }
   };
 
@@ -491,19 +502,19 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   for (const block of blocks) {
     if (++work % 32 === 0) yield undefined;
     if (block.kind === "pageBreak" || block.kind === "pageBreakBefore") {
-      if (block.kind === "pageBreak" || y !== height - 72) { page = doc.addPage([width, height]); y = height - 72; }
+      if (block.kind === "pageBreak" || y !== layout.top) { page = addPage(); y = layout.top; }
     } else if (block.kind === "heading" || block.kind === "paragraph") {
       const heading = block.kind === "heading", size = heading ? 18 : 11;
       const text = block.text ?? "", styles = block.styles ?? [];
-      const lines = text.split("\n").flatMap(line => block.preformatted ? [line] : wrapTextLines(line, Math.max(1, Math.floor((width - 108) * (heading ? 48 : 84) / 504))));
+      const lines = text.split("\n").flatMap(line => block.preformatted ? [line] : wrapTextLines(line, Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504))));
       const color = heading ? rgb(0.1, 0.15, 0.28) : rgb(0.15, 0.15, 0.15);
       let offset = 0, styleIndex = 0;
       for (const line of lines) {
         ensureSpace(heading ? 26 : 16);
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
-        if (!styles.length) page.drawText(line, {x: 54, y, size, font, color});
+        if (!styles.length) page.drawText(line, {x: layout.left, y, size, font, color});
         else {
-          let x = 54;
+          let x = layout.left;
           for (const [index, word] of line.split(" ").entries()) {
             if (index) { page.drawText(" ", {x, y, size, font, color}); x += font.widthOfTextAtSize(" ", size); }
             offset = text.indexOf(word, offset);
@@ -527,7 +538,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       y -= heading ? 4 : 5;
     } else if (block.kind === "table" && block.rows) {
       const colCount = Math.max(1, ...block.rows.map((r) => r.length));
-      const tableWidth = Math.max(1, width - 108);
+      const tableWidth = layout.contentWidth;
       const colWidth = tableWidth / colCount;
       const rowHeight = 22;
 
@@ -539,7 +550,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const rowBottom = y - rowHeight;
         if (rIdx === 0) {
           page.drawRect({
-            x: 54,
+            x: layout.left,
             y: rowBottom,
             width: tableWidth,
             height: rowHeight,
@@ -549,7 +560,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           });
         } else {
           page.drawRect({
-            x: 54,
+            x: layout.left,
             y: rowBottom,
             width: tableWidth,
             height: rowHeight,
@@ -558,7 +569,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           });
         }
         row.forEach((cellText, cIdx) => {
-          const cellX = 54 + cIdx * colWidth;
+          const cellX = layout.left + cIdx * colWidth;
           if (cIdx > 0) {
             page.drawLine({
               x1: cellX,
@@ -590,7 +601,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const h = block.height ?? 210;
       ensureSpace(h + 12);
       page.drawImage(embedded, {
-        x: 54,
+        x: layout.left,
         y: y - h,
         width: w,
         height: h

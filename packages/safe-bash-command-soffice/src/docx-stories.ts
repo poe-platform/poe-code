@@ -1,0 +1,124 @@
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
+import { resolvePath } from "@poe-code/safe-fs/core";
+
+export interface DocxStories {
+  header: string[];
+  footer: string[];
+  margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
+}
+
+export function docxStoryMargin(value: string | undefined, fallback: number): number {
+  if (value === undefined) return fallback;
+  value = value.trim();
+  const points = Number(value) / 20;
+  if (!value || [...value].some(char => char < "0" || char > "9") || !Number.isFinite(points) || points > 14400)
+    throw new Error("Invalid DOCX header/footer page margin");
+  return points;
+}
+
+export function docxStoryTarget(kind: string, type: string | undefined, target: string | undefined, mode: string | undefined): string {
+  if (!target || target.includes(":") || target.includes("\\") || mode && mode !== "Internal" ||
+      !["http://schemas.openxmlformats.org/officeDocument/2006/relationships/", "http://purl.oclc.org/ooxml/officeDocument/relationships/"].some(prefix => type === prefix + kind))
+    throw new Error(`Invalid DOCX ${kind} relationship`);
+  return resolvePath("/word", decodeURIComponent(target)).slice(1);
+}
+
+/** Lines are bounded by the physical page, even when XML text arrives in chunks. */
+export class DocxStoryLines {
+  readonly lines: string[] = [];
+  private line = "";
+  private width = 0;
+  private readonly font = PdfDocument.create().embedStandardFont("Helvetica");
+  constructor(private readonly maximum: number, private readonly height: number) {
+    if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
+  }
+  add(text: string): void {
+    for (const character of text) {
+      if (character === "\n") { this.endLine(); continue; }
+      const char = character === "\t" ? " " : character;
+      const width = this.font.widthOfTextAtSize(char, 11);
+      if (this.width + width > this.maximum && this.line) {
+        const space = this.line.lastIndexOf(" ");
+        if (space > 0) {
+          const tail = this.line.slice(space + 1);
+          this.line = this.line.slice(0, space); this.endLine(); this.line = tail;
+          this.width = this.font.widthOfTextAtSize(tail, 11);
+        } else this.endLine();
+      }
+      this.line += char; this.width += width;
+    }
+  }
+  endLine(): void {
+    if ((this.lines.length + 1) * 15 > this.height) throw new Error("DOCX header/footer does not fit on the page");
+    this.lines.push(this.line); this.line = ""; this.width = 0;
+  }
+}
+
+export function docxStoryLayout(width: number, height: number, stories?: DocxStories) {
+  if (!stories) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, bottom: 54, headerY: 0, footerY: 0};
+  const {margins, header, footer} = stories;
+  const headerY = height - margins.header - 11;
+  const footerY = margins.footer + 3 + Math.max(0, footer.length - 1) * 15;
+  const top = Math.min(height - margins.top - 11, header.length ? headerY - (header.length - 1) * 15 - 20 : height - 11);
+  const bottom = Math.max(margins.bottom, footer.length ? footerY + 20 : 3);
+  const contentWidth = width - margins.left - margins.right;
+  if (contentWidth < 11 || top - bottom < 26 || header.length && headerY > height - 11 || footer.length && footerY > height - 11)
+    throw new Error("DOCX header/footer leaves no usable body area");
+  return {left: margins.left, contentWidth, top, bottom, headerY, footerY};
+}
+
+const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.localName === name)?.value;
+function* elements(root: XmlElement): Generator<XmlElement> {
+  yield root;
+  for (const child of root.children) yield* elements(child);
+}
+
+export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Array>, width: number, height: number): DocxStories | undefined {
+  const sections = [...elements(root)].filter(element => element.localName === "sectPr");
+  const references = sections.flatMap(section => section.children.filter(child => child.localName === "headerReference" || child.localName === "footerReference"));
+  if (!references.length) return undefined;
+  if (sections.length !== 1) throw new Error("Unsupported DOCX header/footer in multiple sections");
+  const section = sections[0]!;
+  const settings = entries.get("word/settings.xml");
+  if ([...section.children, ...(settings ? elements(parseXml(new TextDecoder().decode(settings))) : [])].some(element =>
+    ["titlePg", "evenAndOddHeaders"].includes(element.localName) && !["0", "false", "off"].includes(attribute(element, "val") ?? "")))
+    throw new Error("Unsupported DOCX first/even header/footer");
+  const margin = section.children.find(element => element.localName === "pgMar");
+  const stories: DocxStories = {header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+  for (const name of Object.keys(stories.margins) as (keyof DocxStories["margins"])[])
+    stories.margins[name] = docxStoryMargin(margin && attribute(margin, name), stories.margins[name]);
+  const relBytes = entries.get("word/_rels/document.xml.rels");
+  const relationships = relBytes ? [...elements(parseXml(new TextDecoder().decode(relBytes)))].filter(element => element.localName === "Relationship") : [];
+  const seen = new Set<string>();
+  for (const reference of references) {
+    const kind = reference.localName === "headerReference" ? "header" : "footer";
+    if (attribute(reference, "type") !== "default" || seen.has(kind)) throw new Error(`Unsupported DOCX ${kind} variant`);
+    seen.add(kind);
+    const id = attribute(reference, "id"), matching = relationships.filter(rel => id && attribute(rel, "Id") === id);
+    if (matching.length !== 1) throw new Error(`Missing or invalid DOCX ${kind} relationship`);
+    const rel = matching[0]!;
+    const path = docxStoryTarget(kind, attribute(rel, "Type"), attribute(rel, "Target"), attribute(rel, "TargetMode"));
+    const bytes = entries.get(path);
+    if (!bytes) throw new Error(`Missing referenced DOCX ${kind}`);
+    const story = parseXml(new TextDecoder().decode(bytes));
+    if (story.localName !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
+    const lines = new DocxStoryLines(width - stories.margins.left - stories.margins.right, height);
+    const visit = (element: XmlElement) => {
+      if (element.localName === "pPr" || element.localName === "rPr") return;
+      if (element.localName === "t") { lines.add(element.text); return; }
+      if (element.localName === "br" || element.localName === "cr") {
+        if (attribute(element, "type") && attribute(element, "type") !== "textWrapping") throw new Error(`Unsupported DOCX ${kind} break`);
+        lines.add("\n"); return;
+      }
+      if (element.localName === "tab") { lines.add("\t"); return; }
+      if (!["hdr", "ftr", "p", "r", "bookmarkStart", "bookmarkEnd", "proofErr"].includes(element.localName))
+        throw new Error(`Unsupported DOCX ${kind} content: ${element.localName}`);
+      for (const child of element.children) visit(child);
+      if (element.localName === "p") lines.endLine();
+    };
+    visit(story); stories[kind] = lines.lines;
+  }
+  docxStoryLayout(width, height, stories);
+  return stories;
+}

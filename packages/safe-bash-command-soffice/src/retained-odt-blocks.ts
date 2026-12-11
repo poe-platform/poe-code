@@ -85,7 +85,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   })(), signal);
   let textFrame: {x: number; y: number; width: number; height: number; first: boolean} | undefined;
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
-  const paragraph = async (first: number, end: number, heading: boolean, element: OdtListElement, alignment: "center" | "right" | undefined) => {
+  const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement) => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
     let {size, bold, italic} = await font(element, "paragraph");
     if (presentation) size ??= 18;
@@ -101,7 +101,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const token = await index.token(at);
       const pageCount = token.kind === "start-name" && await index.name(token.range) === "page-count";
       const lineBreak = token.kind === "start-name" && await index.name(token.range) === "line-break";
-      if (token.kind === "start-name" && await index.name(token.range) === "a") {
+      if (token.kind === "start-name" && ["p", "h"].includes(await index.name(token.range))) {
+        // Cell text contains paragraph boundaries; each paragraph starts with its own style.
+        for await (const paragraph of index.elements(at, end, ["p", "h"], true, true)) {
+          ({size, bold, italic} = await font(paragraph, "paragraph"));
+          if (presentation) size ??= 18;
+          at = paragraph.open; break;
+        }
+      } else if (token.kind === "start-name" && await index.name(token.range) === "a") {
         uri = undefined;
         for await (const link of index.elements(at, end, ["a"], true, true)) {
           const href = await index.attribute(link, "href");
@@ -189,9 +196,15 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         }
       }
     }
-    if (trim >= 0) {
-      const joined = await runs.finish();
-      const stops = hasTabs ? await tabs(element, textFrame?.width ?? blocks.pageSize.width) : [];
+    const joined = await runs.finish();
+    return {position: joined.position + Math.max(0, trim), size: trim < 0 ? 0 : last - trim,
+      styles: await formats.finish(), trim: -Math.max(0, trim), hasTabs};
+  };
+  const paragraph = async (first: number, end: number, heading: boolean, element: OdtListElement, alignment: "center" | "right" | undefined) => {
+    const span = await formattedText(first, end, heading, element);
+    const list = element.list;
+    if (span.size) {
+      const stops = span.hasTabs ? await tabs(element, textFrame?.width ?? blocks.pageSize.width) : [];
       for (const stop of list?.tabStops ?? []) {
         const existing = stops.findIndex(value => value.position === stop.position);
         if (existing >= 0) stops[existing] = stop;
@@ -201,7 +214,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (textFrame) await blocks.setTextFrame(textFrame);
       firstParagraph ??= blocks.snapshot().count;
       lastParagraph = blocks.snapshot().count;
-      await blocks.paragraph({position: joined.position + trim, size: last - trim}, heading, await formats.finish(), -trim, alignment, list?.indent, stops);
+      await blocks.paragraph(span, heading, span.styles, span.trim, alignment, list?.indent, stops);
       if (list) element.list = {label: "", indent: {left: list.indent.left, firstLine: 0}, tabStops: []};
       if (textFrame) textFrame.first = false;
     }
@@ -265,7 +278,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (tag === "table") {
       blocks.beginTable();
       for await (const row of index.elements(element.open + 1, element.end, ["table-row"])) {
-        for await (const cell of index.elements(row.open + 1, row.end, ["table-cell"], true)) await blocks.cell(await text(cell.open + 1, cell.end));
+        for await (const cell of index.elements(row.open + 1, row.end, ["table-cell"], true)) await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell));
         await blocks.endRow();
       }
       await blocks.endTable();

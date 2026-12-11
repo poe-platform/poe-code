@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createStoredZipArchive, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
-const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
+const ns = 'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 const style = (name: string, family: string, weight: string) => `<style:style style:name="${name}" style:family="${family}"><style:text-properties fo:font-weight="${weight}"/></style:style>`;
 async function convert(body: string | Uint8Array, defaults = "") {
   const input = typeof body !== "string" ? body : createStoredZipArchive({
@@ -43,4 +43,19 @@ it("preserves authored bold in the supplied ODT reproduction", async () => {
   const glyphs = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-bold.odt", import.meta.url))));
   assert.equal(glyphs.map(g => g.unicode).join(""), "ODT styled");
   assert.ok(glyphs.every(g => g.fontName === "Helvetica-Bold" && g.fontSize === 11));
+});
+
+it("retains table cell paragraph and inline bold without leaking across cells or paragraphs", async () => {
+  const glyphs = await convert('<table:table><table:table-row><table:table-cell><text:p text:style-name="Bold">A<text:span text:style-name="Normal">B<text:span text:style-name="Strong">C</text:span>D</text:span>E</text:p><text:p>F</text:p></table:table-cell><table:table-cell/><table:table-cell><text:p>G<text:span text:style-name="Strong">H</text:span>I</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell><text:p text:style-name="Child">J</text:p></table:table-cell><table:table-cell><text:p>K</text:p></table:table-cell></table:table-row></table:table>');
+  assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDEFGHIJK");
+  assert.deepEqual(glyphs.map(g => g.fontName), [true, false, true, false, true, false, false, true, false, true, false].map(bold => bold ? "Helvetica-Bold" : "Helvetica"));
+  assert.ok(glyphs[6]!.matrix[4] > glyphs[5]!.matrix[4] + 100);
+  assert.equal(glyphs[9]!.matrix[4], glyphs[0]!.matrix[4]);
+  assert.notEqual(glyphs[9]!.baselineY, glyphs[0]!.baselineY);
+});
+
+it("preserves bold and regular cells in the supplied ODT table reproduction", async () => {
+  const glyphs = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-table-bold.odt", import.meta.url))));
+  assert.equal(glyphs.map(g => g.unicode).join(""), "BOLD cellPLAIN cell");
+  assert.deepEqual(glyphs.map(g => g.fontName), [...Array<string>(9).fill("Helvetica-Bold"), ...Array<string>(10).fill("Helvetica")]);
 });

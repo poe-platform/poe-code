@@ -403,7 +403,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       }
       if (hasStories || hasMargins || columnGap !== undefined) {
-        if (sectionCount !== 1) throw new Error("Unsupported DOCX page margins/header/footer in multiple sections");
+        if (hasStories && sectionCount !== 1) throw new Error("Unsupported DOCX page margins/header/footer in multiple sections");
         const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
         const settings = await names.get(await literal("word/settings.xml"));
         if (hasStories && settings) {
@@ -414,15 +414,20 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
           } finally { await owner.xml.close(); }
         }
+        let firstSection = true;
         for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
           for await (const setting of xml.elements(section.open + 1, section.end, ["titlePg"], true)) {
             if (!["0", "false", "off"].includes(await value(xml, setting, "val") ?? "")) stories.first = {header: [], footer: []};
           }
+          const margins: DocxStories["margins"] = {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
           for await (const margin of xml.elements(section.open + 1, section.end, ["pgMar"], true)) {
             if (columnGap !== undefined && docxStoryMargin(await value(xml, margin, "gutter"), 0)) throw new Error("Unsupported DOCX columns with a gutter");
-            for (const name of Object.keys(stories.margins) as (keyof DocxStories["margins"])[])
-              stories.margins[name] = docxStoryMargin(await value(xml, margin, name), stories.margins[name]);
+            for (const name of Object.keys(margins) as (keyof DocxStories["margins"])[])
+              margins[name] = docxStoryMargin(await value(xml, margin, name), margins[name]);
           }
+          if (!firstSection && (Object.keys(margins) as (keyof DocxStories["margins"])[]).some(name => margins[name] !== stories.margins[name]))
+            throw new Error("Unsupported DOCX differing page margins in multiple sections");
+          stories.margins = margins; firstSection = false;
           const seen = new Set<string>();
           for await (const reference of xml.elements(section.open + 1, section.end, ["headerReference", "footerReference"], true)) {
             const kind = await xml.name(reference.name) === "headerReference" ? "header" : "footer";
@@ -681,6 +686,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       for await (const block of xml.elements(0, xml.count, ["p", "tbl"], !!documentBlocks)) {
         let pictures = false;
         if (documentBlocks && await xml.name(block.name) === "tbl") {
+          if (await pageBreaks?.get(BigInt(block.first))) await documentBlocks.addPageBreak(true);
           for await (const ignoredDrawing of xml.elements(block.open + 1, block.end, ["drawing", "pict"], true)) {
             pictures = true; break;
           }

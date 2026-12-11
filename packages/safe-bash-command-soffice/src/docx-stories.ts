@@ -235,18 +235,24 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     for (const element of elements(root)) validateDocxColumnElement(element.localName, attribute(element, element.localName === "br" ? "type" : "val"));
   }
   if (!references.length && columnGap === undefined && !sections.some(section => section.children.some(child => child.localName === "pgMar"))) return undefined;
-  if (sections.length !== 1) throw new Error("Unsupported DOCX page margins/header/footer in multiple sections");
+  if (references.length && sections.length !== 1) throw new Error("Unsupported DOCX page margins/header/footer in multiple sections");
   const section = sections[0]!;
   const settings = entries.get("word/settings.xml");
-  const margins = section.children.filter(element => element.localName === "pgMar");
-  if (margins.length > 1) throw new Error("Invalid duplicate DOCX page margins");
-  const margin = margins[0];
   const stories: DocxStories = {...(columnGap === undefined ? {} : {columnGap}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
   if (section.children.some(element => element.localName === "titlePg" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""))) stories.first = {header: [], footer: []};
   if (settings && [...elements(parseXml(new TextDecoder().decode(settings)))].some(element => element.localName === "evenAndOddHeaders" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""))) stories.even = {header: [], footer: []};
-  for (const name of Object.keys(stories.margins) as (keyof DocxStories["margins"])[])
-    stories.margins[name] = docxStoryMargin(margin && attribute(margin, name), stories.margins[name]);
-  if (columnGap !== undefined && docxStoryMargin(margin && attribute(margin, "gutter"), 0)) throw new Error("Unsupported DOCX columns with a gutter");
+  for (const [index, section] of sections.entries()) {
+    const declarations = section.children.filter(element => element.localName === "pgMar");
+    if (declarations.length > 1) throw new Error("Invalid duplicate DOCX page margins");
+    const margin = declarations[0];
+    const margins: DocxStories["margins"] = {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
+    for (const name of Object.keys(margins) as (keyof DocxStories["margins"])[])
+      margins[name] = docxStoryMargin(margin && attribute(margin, name), margins[name]);
+    if (index && (Object.keys(margins) as (keyof DocxStories["margins"])[]).some(name => margins[name] !== stories.margins[name]))
+      throw new Error("Unsupported DOCX differing page margins in multiple sections");
+    stories.margins = margins;
+    if (columnGap !== undefined && docxStoryMargin(margin && attribute(margin, "gutter"), 0)) throw new Error("Unsupported DOCX columns with a gutter");
+  }
   const relBytes = entries.get("word/_rels/document.xml.rels");
   const relationships = relBytes ? [...elements(parseXml(new TextDecoder().decode(relBytes)))].filter(element => element.localName === "Relationship") : [];
   const seen = new Set<string>();

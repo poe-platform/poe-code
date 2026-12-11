@@ -160,10 +160,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
     }
   }
   const styleRoot = stylesBytes ? parseXml(new TextDecoder().decode(stylesBytes)) : undefined;
-  const pageBreakBefore = docxPageBreaks(styleRoot);
   const fonts = pdf ? new DocxRunFonts(styleRoot, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined) : undefined;
   const source = new TextDecoder().decode(docXmlBytes);
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
+  const pageBreakBefore = docxPageBreaks(styleRoot, root);
   if (pdf && !pptxElements(root, "chart").next().done)
     throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");
   const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.namespace !== "http://www.w3.org/2000/xmlns/" && attr.localName === name)?.value;
@@ -247,6 +247,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const pending = [...root.children].reverse();
   while (pending.length) {
     const element = pending.pop()!;
+    if ((element.localName === "p" || element.localName === "tbl") && pageBreakBefore(element)) blocks.push({kind: "pageBreakBefore"});
     if (element.localName === "tbl" && !(pdf && ([...pptxElements(element, "drawing")].length || [...pptxElements(element, "pict")].length))) {
       if (pdf && ([...pptxElements(element, "oMath")].length || [...pptxElements(element, "oMathPara")].length)) throw new Error("Unsupported DOCX equation in table");
       if (pdf) for (const highlight of pptxElements(element, "highlight")) {
@@ -335,7 +336,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const justification = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "jc");
       const value = justification && attribute(justification, "val");
       const alignment = value === "center" || value === "right" ? value : undefined;
-      if (pageBreakBefore(element)) blocks.push({kind: "pageBreakBefore"});
       const spacing = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "spacing") : undefined;
       const shading = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "shd") : undefined;
       const paragraphFill = shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),

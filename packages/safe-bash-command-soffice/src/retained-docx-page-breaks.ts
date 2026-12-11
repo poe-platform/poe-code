@@ -2,7 +2,7 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
-/** Resolve paragraph page breaks while style definitions are open, retaining only paragraph positions. */
+/** Resolve paragraph and section page breaks, retaining only block positions. */
 export async function retainDocxPageBreaks(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext): Promise<IntegerTable> {
   const breaks = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
@@ -54,6 +54,22 @@ export async function retainDocxPageBreaks(xml: OfficeXml, styles: OfficeXml | u
       style = await lookup(styles, style, "basedOn");
     }
     if (enabled ?? defaults) await breaks.set(BigInt(paragraph.first), 1n);
+  }
+  // A sectPr ends its section, but its type describes how that section starts.
+  // Keep only the incoming section's first block until its properties arrive.
+  let sectionStart: number | undefined, afterSection = false;
+  for await (const block of xml.elements(0, xml.count, ["p", "tbl", "sectPr"], true)) {
+    const name = await xml.name(block.name);
+    if (afterSection && name !== "sectPr") { sectionStart = block.first; afterSection = false; }
+    let section: OfficeElement | undefined = name === "sectPr" ? block : undefined;
+    if (name === "p") for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
+      for await (const candidate of xml.elements(properties.open + 1, properties.end, ["sectPr"], true)) { section = candidate; break; }
+    }
+    if (!section) continue;
+    let type: string | undefined;
+    for await (const setting of xml.elements(section.open + 1, section.end, ["type"], true)) type = await value(xml, setting, "val");
+    if (sectionStart !== undefined && (type === undefined || type === "nextPage")) await breaks.set(BigInt(sectionStart), 1n);
+    sectionStart = undefined; afterSection = true;
   }
   return breaks;
 }

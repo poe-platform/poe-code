@@ -1,7 +1,7 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
-/** Synchronous counterpart of retained paragraph page-break resolution. */
-export function docxPageBreaks(root: XmlElement | undefined) {
+/** Synchronous counterpart of retained paragraph and section page-break resolution. */
+export function docxPageBreaks(root: XmlElement | undefined, document: XmlElement) {
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name && entry.namespace !== "http://www.w3.org/2000/xmlns/")?.value;
   const property = (node: XmlElement | undefined): boolean | undefined => {
@@ -18,6 +18,18 @@ export function docxPageBreaks(root: XmlElement | undefined) {
     if (["1", "true", "on"].includes(attribute(style, "default") ?? "")) defaultStyle = style;
   }
   const defaults = property(child(child(root, "docDefaults"), "pPrDefault"));
+  const sectionBreaks = new Set<XmlElement>(), pending = [document];
+  let sectionStart: XmlElement | undefined, afterSection = false;
+  while (pending.length) {
+    const block = pending.pop()!;
+    if (!["p", "tbl", "sectPr"].includes(block.localName)) { pending.push(...[...block.children].reverse()); continue; }
+    if (afterSection && block.localName !== "sectPr") { sectionStart = block; afterSection = false; }
+    const section = block.localName === "sectPr" ? block : block.localName === "p" ? child(child(block, "pPr"), "sectPr") : undefined;
+    if (!section) continue;
+    const type = attribute(child(section, "type"), "val");
+    if (sectionStart && (type === undefined || type === "nextPage")) sectionBreaks.add(sectionStart);
+    sectionStart = undefined; afterSection = true;
+  }
   return (paragraph: XmlElement): boolean => {
     let enabled = property(paragraph);
     let style = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
@@ -26,6 +38,6 @@ export function docxPageBreaks(root: XmlElement | undefined) {
       enabled ??= property(style);
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
-    return enabled ?? defaults ?? false;
+    return sectionBreaks.has(paragraph) || (paragraph.localName === "p" && (enabled ?? defaults ?? false));
   };
 }

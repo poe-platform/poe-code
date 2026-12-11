@@ -3,7 +3,7 @@ import type { CreateSecretStoreInput } from "auth-store";
 import { canonicalizeResourceIndicator } from "../resource-indicator.js";
 import { assertPersistenceNamespace, createNamedSecretStore, isStoredOAuthSession, type OAuthClientStore } from "./auth-store-session-store.js";
 import { normalizeStoredOAuthClient } from "./client-registration.js";
-import type { OAuthSessionStore, StoredOAuthClient, StoredOAuthSession } from "./types.js";
+import type { OAuthSessionStore, StoredOAuthClient, StoredOAuthSession } from "./portable-types.js";
 
 interface ResourceCredentials {
   version: 1;

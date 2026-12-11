@@ -1,5 +1,5 @@
 import { normalizeOAuthTokenEndpointAuthMethod } from "./token-auth-method.js";
-import type { OAuthTokenEndpointAuthMethod } from "./types.js";
+import type { OAuthTokenEndpointAuthMethod } from "./portable-types.js";
 
 export function createOAuthFormRequest(input: {
   clientId: string;

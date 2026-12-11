@@ -1,4 +1,4 @@
-import type { OAuthSessionStore } from "./types.js";
+import type { OAuthSessionStore } from "./portable-types.js";
 import { waitForOAuthOperation } from "./cancellable-operation.js";
 
 const queues = new WeakMap<OAuthSessionStore, Map<string, Promise<void>>>();

@@ -1,6 +1,6 @@
 import { copyBoundedOAuthJson } from "./bounded-json.js";
 import { normalizeOAuthScope } from "./scope.js";
-import type { StoredOAuthTokens } from "./types.js";
+import type { StoredOAuthTokens } from "./portable-types.js";
 
 export interface OAuthTokenGrantImportOptions {
   /** Absolute Unix epoch milliseconds; a numeric value takes precedence. */

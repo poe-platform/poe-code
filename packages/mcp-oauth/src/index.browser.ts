@@ -1,11 +1,14 @@
+/** @internal Used by transport adapters; desktop persistence is unavailable here. */
 export { snapshotOAuthPersistenceOptions } from "./client/persistence-options.js";
 export { OAuthAuthorizationError } from "./client/authorization-error.js";
 export { OAuthError } from "./client/token-endpoint.js";
 export { canonicalizeResourceIndicator } from "./resource-indicator.js";
 export { readBoundedResponseText } from "./http-response.js";
 export { fetchMcpResponse } from "./http-fetch.js";
-export type * from "./client/types.js";
-import type { OAuthClientProvider, OAuthClientProviderOptions } from "./client/types.js";
+export type * from "./client/portable-types.js";
+export type DefaultOAuthClientProviderOptions = never;
+export type OAuthClientProviderOptions = { provider: OAuthClientProvider };
+import type { OAuthClientProvider } from "./client/portable-types.js";
 
 /** Remote hosts own credentials and authorization; desktop defaults are unavailable. */
 export function createOAuthClientProvider(options: OAuthClientProviderOptions): OAuthClientProvider {

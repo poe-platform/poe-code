@@ -2,7 +2,7 @@ import { fetchMcpResponse } from "../http-fetch.js";
 import { readBoundedResponseText } from "../http-response.js";
 import { createOAuthFormRequest } from "./oauth-form.js";
 import { readOAuthJsonObjectResponse } from "./token-endpoint.js";
-import type { OAuthMetadataFetch, OAuthTokenEndpointAuthMethod } from "./types.js";
+import type { OAuthMetadataFetch, OAuthTokenEndpointAuthMethod } from "./portable-types.js";
 
 /** RFC 7009 revocation; no retries or host persistence changes. */
 export async function revokeOAuthToken(input: {

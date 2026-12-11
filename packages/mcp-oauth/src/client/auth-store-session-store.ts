@@ -3,7 +3,7 @@ import { normalizeStoredOAuthClient } from "./client-registration.js";
 import crypto from "node:crypto";
 import path from "node:path";
 import { createSecretStore, resolveSecretStoreBackend, type CreateSecretStoreInput, type SecretStore } from "auth-store";
-import type { OAuthSessionStore, StoredOAuthSession, StoredOAuthClient } from "./types.js";
+import type { OAuthSessionStore, StoredOAuthSession, StoredOAuthClient } from "./portable-types.js";
 import { canonicalizeResourceIndicator } from "../resource-indicator.js";
 
 const DEFAULT_FILE_SALT = "poe-code:mcp-oauth:v1";

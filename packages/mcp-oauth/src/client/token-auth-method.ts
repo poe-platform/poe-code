@@ -1,4 +1,4 @@
-import type { OAuthTokenEndpointAuthMethod } from "./types.js";
+import type { OAuthTokenEndpointAuthMethod } from "./portable-types.js";
 
 export function normalizeOAuthTokenEndpointAuthMethod(value: unknown): OAuthTokenEndpointAuthMethod | undefined {
   if (value === undefined || value === null) return undefined;

@@ -1,7 +1,7 @@
 import { exchangeAuthorizationCode } from "./token-endpoint.js";
 import { normalizeOAuthTokenEndpointAuthMethod } from "./token-auth-method.js";
 import { normalizeOAuthScope } from "./scope.js";
-import type { OAuthDiscoveryResult, OAuthMetadataFetch, StoredOAuthClient, StoredOAuthSession } from "./types.js";
+import type { OAuthDiscoveryResult, OAuthMetadataFetch, StoredOAuthClient, StoredOAuthSession } from "./portable-types.js";
 
 /** Sensitive, JSON-serializable record. Store only in private, authenticated host storage. */
 export interface RemoteMcpAuthorizationTransaction {

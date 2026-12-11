@@ -3,7 +3,7 @@ import { parseOAuthClientRegistration } from "./client-registration.js";
 import { loopbackTarget, validateHostedOAuthRedirect } from "./redirect-target.js";
 import { readOAuthJsonObjectResponse } from "./token-endpoint.js";
 import { normalizeOAuthTokenEndpointAuthMethod } from "./token-auth-method.js";
-import type { OAuthClientMetadata, OAuthClientRegistration, OAuthMetadataFetch, OAuthTokenEndpointAuthMethod } from "./types.js";
+import type { OAuthClientMetadata, OAuthClientRegistration, OAuthMetadataFetch, OAuthTokenEndpointAuthMethod } from "./portable-types.js";
 
 export type RegisterOAuthClientOptions = {
   /** Discovered endpoint approved by the host's network and issuer policy. */

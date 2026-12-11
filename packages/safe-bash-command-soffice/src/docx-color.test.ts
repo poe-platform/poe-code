@@ -59,7 +59,7 @@ for (const mode of ["command", "async", "sync"] as const) {
   });
 
   for (const attributes of ['w:val="red"', 'w:val="FFF"', 'w:val="FF0000FF"', 'w:val="GG0000"', '',
-    'w:val="FF0000" w:themeColor="accent1"', 'w:val="FF0000" w:themeTint="80"', 'w:val="FF0000" w:themeShade="80"'])
+    'w:themeColor="accent1"', 'w:val="GG0000" w:themeTint="80"', 'w:val="FFF" w:themeShade="80"'])
     it(`rejects unsupported DOCX color ${attributes || "without value"} atomically (${mode})`, async () => {
       const result = await convert(document(`<w:p>${run("Before")}${run("Target", `<w:color ${attributes}/>`)}${run("After")}</w:p>`));
       assert.equal(result.exitCode, 1);

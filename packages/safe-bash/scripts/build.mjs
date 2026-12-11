@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import semver from "semver";
 import { assertSafeOutputDirectory } from "../../../scripts/guard-package-dist.mjs";
-import { loadBoundaries, validateBoundaries } from "./integration-inputs.mjs";
+import { validateBoundaries } from "./integration-inputs.mjs";
 import { assertLiteralInputPath, isHeldInputPath } from "./typecheck-integration-inputs.mjs";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -53,10 +53,8 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
   const optionalSources = [];
   const inputHashes = new Map(), emittedHashes = new Map(), identities = new Map();
   const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
-  let loadingOwners = true;
   const metadataFiles = new Set(["package.json", "tsconfig.json", "tsconfig.build.json", "integration-boundaries.json"]);
   if (optional) metadataFiles.add("tsconfig.optional.json");
-  const ownerFiles = new Set();
   const toolRoots = Object.values(tools).map(path => resolve(path));
   const peerMetadata = new Set();
   const directoryIndexes = new Map();
@@ -155,10 +153,10 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
     const local = relative(root, absolute).split(sep).join("/");
     if (local === "src" || local.startsWith("src/")) return "source";
     if (optional && emittedHashes.has(absolute)) return "output";
-    if (metadataFiles.has(local) || (loadingOwners && ownerFiles.has(local))) return "metadata";
+    if (metadataFiles.has(local)) return "metadata";
     if (peerMetadata.has(absolute)) return "metadata";
     if (toolRoots.some(directory => below(directory, absolute))) return "tool";
-    const admitted = [join(root, "src"), ...toolRoots, ...peerMetadata, ...[...metadataFiles, ...ownerFiles].map(path => join(root, path))];
+    const admitted = [join(root, "src"), ...toolRoots, ...peerMetadata, ...[...metadataFiles].map(path => join(root, path))];
     if (admitted.some(path => below(absolute, path))) return "ancestor";
     return undefined;
   };
@@ -252,10 +250,6 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
     },
   };
   boundaries = validateBoundaries(JSON.parse(read(join(root, "integration-boundaries.json"), 300000)));
-  for (const entry of boundaries.fixtureDirectories) ownerFiles.add(entry.owner);
-  loadBoundaries(root, { readAdmittedInput: read });
-  loadingOwners = false;
-  ownerFiles.clear();
   return {
     host,
     bindings() {

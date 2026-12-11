@@ -34,7 +34,7 @@ function archiveManifestFixture() {
       "./fs/s3": { types: "./dist/fs/s3/index.d.ts", import: "./dist/fs/s3/index.js" },
       "./fs/s3/http": { types: "./dist/fs/s3/http/index.d.ts", import: "./dist/fs/s3/http/index.js" },
     },
-    scripts: { build: "node ../../scripts/guard-package-dist.mjs && rm -rf dist/opt-in && node scripts/integration-inputs.mjs && node scripts/build.mjs" },
+    scripts: { build: "node ../../scripts/guard-package-dist.mjs && rm -rf dist/opt-in && node scripts/build.mjs" },
     files: [
       "dist", "!dist/optional.js", "!dist/optional.js.map", "!dist/optional.d.ts", "!dist/optional.d.ts.map",
       "!dist/commands/cmp", "!dist/commands/dd", "!dist/commands/install", "!dist/commands/truncate", "!dist/commands/yes",

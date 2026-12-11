@@ -23,7 +23,7 @@
   full piping, stdin and shell support. A scaffold or passing subset is not completion.
 - The user originated this idea independently and discovered other projects later.
   Do not add external inspiration attributions, competitor names or comparisons
-  to maintained user-facing copy. Preserve historical evidence unchanged.
+  to maintained user-facing copy.
 - Keep the README usage-first and compact: verified public imports, virtual-file
   and script examples, tool support, explicit opt-ins and honest limits. Verify
   published availability before recommending an install; no guessed APIs, full
@@ -174,62 +174,17 @@
   safe integer, with zero known and absence unknown. Preserve it through wrappers;
   do not invent it from logical size or interpret it as unique physical storage/RSS.
 
-## Evidence and dialect discipline
+## Recorded comparisons and dialect discipline
 
-- Canonical tests must not rewrite committed evidence. Explicit capture writes
-  to unique isolated output directories, preserving existing captures.
-- Preserve legacy integration-lint-audit/trace-current.* evidence unchanged. The
-  original tracer has a confirmed held-path case-alias admission defect; do not
-  execute it or use it for liveness clearance. Reject held-path aliases and
-  ancestors before content reads. A replacement requires independent review and
-  explicit approval for a real trace; do not infer a total incident count or
-  rewrite earlier records.
+- Canonical tests compare current behavior with recorded expected output. Keep
+  output snapshots and their fixture inputs; do not authenticate historical
+  source hashes, retired audit runners, or capture receipts in code or CI.
 - Cross-realm tool-role validation checks exact finite own-data types, keys,
   values and sequence order, not prototype identity. Reject holes, accessors
   and extras without coercion; preserve actual thrown-reason identity and strict
   route admission. This is not a hostile host-JavaScript sandbox guarantee.
-- Reusable current canonical tests must not pin historical implementation bytes
-  as current. Version-specific reproduction/audit drivers remain explicit opt-in
-  with immutable data, outside canonical discovery.
-- Explicitly authorized committed-archive gates bind immutable candidate Git
-  inputs and verify archive integrity before/after execution. Unrelated live
-  edits neither enter nor veto that archive; never overlay live product inputs.
-  Strict-live gate mode retains its dirty-input rejection.
-  State whether post-run checks also detect new entries; checking only original
-  tracked paths does not establish an append-proof tree.
-- Computed composition/Merkle/Git-tree hashes need not name stored objects.
-  Authenticate all inputs and recompute exact canonical tree bytes/hashes; do
-  not require git rev-parse success for a declared derived-only identity.
-  Claims of stored commits/blobs/trees still require object verification.
-- Inventory canonicalization must declare one explicit pathname domain and shared
-  producer/verifier ordering; do not mix locale, component and full-path ordering.
-- A sparse witness is not a complete inventory; preserve that distinction in guards.
-- Establish trusted outer-owned raw startup capture before fallible admission or
-  child launch, so early bootstrap failures do not depend on inner publication.
-- Generated and inherited compressed artifacts require regular-file, bounded
-  compressed-size/read and expected-hash admission before inflation or parsing.
-  Decode the same authenticated bytes and budget concurrently retained buffers.
-- Critical admission/launch dispatch uses sealed files and explicit arguments in
-  self-contained entrypoints, not ambient cross-call REPL bindings. Establish
-  capture/catch ownership before fallible state lookup; do not infer a shared-state
-  or cross-agent kernel cause from an undefined binding alone.
-- Resource census and closure helpers must be file-based, take explicit owned
-  roots, use invocation-local counters, and return one immutable snapshot.
-  Never use ambient REPL counters or reset/rebound globals, or substitute a
-  cumulative counter for a fresh sample.
-- Authenticate Git path inventories from NUL-delimited records and byte-exact
-  paths, not C-quoted line displays; never reinterpret quoted display names as
-  filenames or classify a wrong-tree harness capture as a product failure.
-- Preserve original cohorts, failures, fixture inputs and oracle defects beside
-  later corrections. Record exact source hashes, profiles, versions, denominators,
-  dirty-vs-frozen state and external-oracle availability. Unmeasured/unsupported
-  cases and TODOs are not passes; scoped suites do not imply a current full gate.
-- Segregate native oracle/input/captured data from canonical TypeScript inputs and
-  test discovery by explicit data classification; preserve bytes and canonical
-  source/test/helper coverage, not blanket exclusions or test waivers. Qualify each
-  current candidate against its actual committed source/tests, authenticated
-  prerequisites and tracked consumer inventory. Historical cohorts do not certify
-  that candidate; an inventory is not proof that all TypeScript fixtures were checked.
+- Discover current tests from the filesystem. Do not register each test in a
+  second hardcoded inventory or keep historical audit protocols as active checks.
 - Environment ordering is POSIX-unspecified. A GNU capture on Darwin does not
   establish GNU/Linux semantics; qualify host/library profiles. Strict SGID
   differences need host-specific evidence, not a mandatory new API or unsafe rollback.
@@ -248,24 +203,9 @@
 
 ## Validation and commits
 
-- Register integration-authored tests by exact literal path in
-  scripts/integration-inputs.test.mjs, preserving historical membership and seals.
-  Keep tests/contracts/value.test.ts, tests/shell/value-state.test.ts and
-  tests/shell/byte-values.test.ts registered; no count-only or exclusion workaround.
 - User: **"keep pushing and making new releases"**. Release incremental,
   validated milestones without waiting for full parity; preserve required gates
   and root-coordinated Git/release ownership.
-- Maintenance decision: verify:release:whole is a retired exit-78 diagnostic, not
-  a validation gate. Maintain guarded build/test/typecheck and current committed-
-  archive/packed-consumer routes; preserve both historical protocols and evidence.
-  Retirement authorizes neither lint exclusions nor claims that all exported
-  feature runtimes are covered.
-- Maintenance decision: launcher-v3 is retired as current maintained manual-gate
-  tooling. Preserve its40-member executable protocol and failures as history, not
-  passive data. The separate exact28-JS inventory authorization does not exclude
-  current selectors, consumer fixtures, non-JS members or outward dependencies.
-  Current release gates remain non-equivalent to the historical protocols and
-  still require full current export-consumer checks.
 - npm test runs node:test through tsx; npm run test:contracts targets contracts.
   The normal npm/Turbo runner defaults to --test-concurrency=1 for reproducible
   native-oracle qualification; Turbo concurrency only limits workspace tasks.
@@ -273,8 +213,8 @@
   npm run typecheck:all builds once, then checks source/tests and maintained strict
   consumers; npm run typecheck requires existing built declarations. Rebuild after
   source changes. Typechecking is not runtime or service acceptance. Captured-data
-  exclusions must remain exact and authenticated, not broad test-tree omissions.
-  npm run build retains the dist/integration checks and uses scripts/build.mjs
+  exclusions keep recorded inputs out of current compilation.
+  npm run build retains the output checks and uses scripts/build.mjs
   for ESM/declaration/map emit below dist. Its explicit source roots and compiler
   reads share held-path admission; no raw-glob or transitive-import bypass. Keep
   the closed trusted declaration roots, canonical/nonlink checks and falsey
@@ -296,111 +236,6 @@
 - Do not create branches or alter unrelated worktrees without instruction.
   Keep documentation corrections narrow and atomic; report checks and remaining
   limits without claiming superiority, universal parity or completion.
-
-## Exact frozen-style compatibility
-
-- The first two literal-file processors retain their pre-existing frozen-style
-  findings: cleanup prefer-const at 381:3-10 in
-  tests/shell/cancellation-stage1-20260827/extension-v1/cancellation-extension.test.ts,
-  and no-useless-escape at 45:104-105 in tests/shell-stress/targeted-holdout/cases.ts.
-- The third processor covers only the two no-useless-escape findings at
-  13:105-106 and 13:110-111 in the current-selected
-  tests/commands/structured-stress/jq-42-independent-review/cases.mjs. Preserve its
-  source-sealed bytes, all20 case values and maintained evidence source-hash
-  assertions. Authenticate adjacent manifest.json at
-  /independent/caseSpecificationSha256; its exact68939-byte owner-only bound does
-  not widen other owner/source limits. It is not an archive or passive input.
-- Authenticate exact source/owner bytes, literal canonical nonlink paths and owner
-  selectors before admission; diagnostic tuple/count or binding drift fails closed.
-  Keep rules enabled, text and MJS parsing unchanged, and every other finding.
-  Expected accounting is four raw frozen-style findings and four exact acceptances,
-  not zero raw findings or a claim that a current lint run passed. Preserve current
-  tests, validators and freeze/oracle roles; no source rewrite or inventory exclusion.
-
-## Guarded root ESLint invocation
-
-- From the repository root, use `npm run lint:eslint` (also used by the existing
-  root lint chain). Supported forwarding is `--format`/`-f` with `stylish` or
-  `json`, and `--max-warnings` with an integer at least -1; other ESLint flags,
-  operands, fixes, custom formatters and configuration overrides are rejected.
-- The wrapper admits literal inputs and passes guarded bytes to `lintText`. Its
-  exact25 receipt boundaries (24 package leaves plus root CLAUDE.md) are metadata-only: authenticate policy, quarantine
-  leaves/descendants, authenticate owners, verify kind/target/selection, then load inventory
-  and provenance. Metadata permission never authorizes payload or directory descent.
-  Root CLAUDE.md must be the exact single-link symlink to AGENTS.md and remain
-  unconfigured; authenticate its immutable Git-observation owner before metadata.
-  This permits no target read, generic root-link allowance or broader ignore.
-- Each configuration gets a fresh capability; each lint invocation is one-shot.
-  Gaps, binding drift or caps exit2, findings/warning limits exit1, complete clean
-  results exit0. Preserve all current policies and all raw frozen-style findings.
-- The full-C-qualified guard profile admits external ancestors only as
-  exact-component strict ancestors of the checkout root,
-  not string-prefix matches. Only these ancestors may vary size, nlink, mtimeMs
-  and ctimeMs; before descent freshly require canonical exact spelling, a
-  non-symlink directory, and matching dev, ino and full mode. The checkout root,
-  internal directories and leaves retain all seven identity fields and existing
-  full descriptor/content checks.
-- Operational budgets qualified by complete full C: 8,000,000 metadata operations
-  per guard with separate bootstrap/main budgets, external600s supervision,
-  1GiB Node old-space and64MiB output. Full C was not a clean gate and does not
-  validate subsequent patches. Other limits and the reviewed identity policy stay
-  unchanged. Preserve the original1M/2M failures and16MiB stdout truncation as
-  incomplete evidence. Do not alter output semantics or suppress diagnostics to
-  fit a cap; qualification never guarantees completion or a passing later run.
-- This requires a stable trusted POSIX checkout and trusted config/plugins; it is
-  not atomic TOCTOU isolation or a sandbox for arbitrary host JavaScript. Wiring
-  and mock controls do not qualify the actual25 boundaries or a full-root run;
-  independent wiring review and separate real-run authorization remain required.
-
-## Named789 maintenance decision
-
-- Root maintenance decision, August 30, 2026 (not a user-authored statement):
-  withdraw current maintenance support only for the789 literal verification tools
-  in integration-lint-audit/import-697ad-verification-retirement.json, expressly
-  superseding UNKNOWN-active only for those members. Preserve executable historical
-  protocols/source/history, UF01 copy-authority uncertainty and parser-failure
-  evidence;1217 retained C errors are archived, not fixed.
-- Keep the25 protected members,655 tests,36 consumers/current negative validators,
-  public/build surfaces, outward dependencies,25 root receipts and three frozen-
-  style contracts active. Existing provenance-owner bindings remain authenticated.
-  Selection remains UNKNOWN:1373 package roots visited, two workspace declarations
-  NOT_COLLECTED and182703 gaps. A later concrete current dependency requires
-  reopening the member disposition, not dismissing it as archived.
-- Root five-owner exception: only the five literal owners/seven predecessor-record
-  associations in receipt decision.fiveOwnerException retain CURRENT authenticated
-  provenance/data-owner duties while standalone historical executable-tool
-  maintenance and file-wide lint retire. This intentionally changes their prior
-  owner-exclusion protection, not unchanged coverage. The owned loader hashes but
-  does not parse/execute their code: validate the receipt first, then authenticate
-  five unique owners (freeze.mjs has three associations) and five member uses.
-  Retain all seven associations; other retirement-owner overlaps remain rejected
-  without changing pre-existing independently owned immutable-capture admission.
-  Do not infer global nonexecution. Any concrete current executed-validator
-  dependency reopens disposition; outward protected dependencies stay active.
-- Authenticate the fixed receipt and current bytes before literal lint exclusion.
-  Import provenance and present support authority do not establish nonuse, purity,
-  harmlessness or repair old copy authority. No runtime/type/consumer/archive/pack/
-  release gate is waived; preserve the existing scripting and incremental-release
-  requirements and all prior safeguards.
-
-- Separate present-root style decision: exactly34 no-unused-vars tuples in22
-  protected files (20 copied runtimes, two composites), bound by the exact
-  import-697ad-protected-style.json owner, may be accepted while the files stay
-  active and byte-unchanged. This is not historical freeze/retirement/harmlessness
-  or broad semantic-defect acceptance. Preserve the prior three contracts/four
-  acceptances. New style processors retain suggestions with supportsAutofix:true
-  only; guarded fix:false/fix-flag rejection stays intact and native --fix is
-  unauthorized.
-- Separate root intent decision: exactly require-yield197:53 (lazy EBADF generator)
-  and no-ex-assign457:17 (one-level ExecutionFailure unwrap) in
-  tests/shell-stress/env-replacement/output-budget-evidence/safe-bash-env-output-baseline-runtime.mjs
-  are characterized intent contracts. Runtime/source stay active and unchanged;
-  preserve diagnostic IO, original falsey identity and cancellation. Prospective
-  compatibility acceptance is40=38 style+2 intent, contract-derived, not direct raw
-  suppression, not all style and not a broad semantic waiver/parity claim. Keep this
-  separate from1217 archived-not-fixed diagnostics. Uncovered semantic findings
-  remain blocking; these decisions do not establish an integrated/release gate pass.
-
 
 ## Command Architecture (`safe-bash-command-<command>`)
 

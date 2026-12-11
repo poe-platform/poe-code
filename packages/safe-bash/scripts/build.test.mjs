@@ -1742,29 +1742,17 @@ test("unbound raw config discovery reaches synthetic held candidates that guarde
 });
 
 
-for (const valid of [true, false]) {
-  test("build preserves boundary-owner authentication: " + valid, async () => {
-    const owned = fixture();
-    const owner = "tests/owned-capture/owner.mjs";
-    const bytes = "this is authenticated metadata ownership, never executed";
-    owned.memory.mkdirSync(root + "/tests/owned-capture", { recursive: true });
-    owned.memory.writeFileSync(root + "/" + owner, bytes);
-    const boundary = JSON.parse(owned.memory.readFileSync(root + "/integration-boundaries.json", "utf8"));
-    boundary.fixtureDirectories.push({ path: "tests/owned-capture/data", owner, sha256: valid ? createHash("sha256").update(bytes).digest("hex") : "0".repeat(64) });
-    owned.memory.writeFileSync(root + "/integration-boundaries.json", JSON.stringify(boundary));
-    if (valid) {
-      const result = await owned.run();
-      assert.equal(result.status, 0, owned.output.join(""));
-      assert.equal(owned.reads.filter(path => path === root + "/" + owner).length, 1);
-      assert.equal(owned.listings.includes(root + "/tests/owned-capture/data"), false);
-    } else {
-      await assert.rejects(owned.run(), /fixture owner changed/);
-      assert.equal(owned.reads.some(path => path.startsWith(root + "/src/")), false);
-      assert.equal(owned.writes.length, 0);
-    }
-    noHeldReads(owned);
-  });
-}
+test("build excludes captured fixtures without opening historical owners", async () => {
+  const owned = fixture();
+  const boundary = JSON.parse(owned.memory.readFileSync(root + "/integration-boundaries.json", "utf8"));
+  boundary.fixtureDirectories.push({ path: "tests/owned-capture/data", owner: "tests/missing-owner.mjs", sha256: "0".repeat(64) });
+  owned.memory.writeFileSync(root + "/integration-boundaries.json", JSON.stringify(boundary));
+  const result = await owned.run();
+  assert.equal(result.status, 0, owned.output.join(""));
+  assert.equal(owned.reads.some(path => path.startsWith(root + "/tests/")), false);
+  assert.equal(owned.listings.includes(root + "/tests/owned-capture/data"), false);
+  noHeldReads(owned);
+});
 
 test("build refuses content identity drift and closes the source descriptor", async () => {
   const owned = fixture();

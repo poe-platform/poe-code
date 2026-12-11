@@ -34,12 +34,12 @@ export function runTests(root, args, spawn = spawnSync, fileSystem, execution) {
     args = args.filter(argument => argument !== "--aggregate");
   }
   assert.ok(files.length > 0, "No tests selected");
-  console.log(`# safe-bash discovery: ${files.length} active TypeScript test files; ${boundaries.fixtureDirectories.length} authenticated fixture roots; ${boundaries.heldEvidenceDirectories.length} held evidence roots`);
+  console.log(`# safe-bash discovery: ${files.length} active TypeScript test files`);
   const selection = args.filter(argument => argument.startsWith("--test-file=")).map(argument => argument.slice("--test-file=".length));
   if (selection.length) {
     assert.ok(!execution, "Exact file selection cannot alter shard membership");
     assert.equal(new Set(selection).size, selection.length, "Duplicate test file selection");
-    assert.ok(selection.every(file => files.includes(file)), "Test file selection must belong to authenticated active discovery");
+    assert.ok(selection.every(file => files.includes(file)), "Test file selection must belong to active discovery");
     files = selection;
     args = args.filter(argument => !argument.startsWith("--test-file="));
     console.log(`# safe-bash selection: ${files.length} active test files; ${JSON.stringify(files)}`);

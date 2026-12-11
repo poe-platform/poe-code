@@ -79,6 +79,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     let stack = 0, length = 0, trim = -1, last = 0;
     for (let at = first; at < end; at++) {
       const token = await index.token(at);
+      const lineBreak = token.kind === "start-name" && await index.name(token.range) === "line-break";
       if (token.kind === "start-name" && await index.name(token.range) === "span") {
         for await (const span of index.elements(at, end, ["span"], true, true)) {
           if (!(await index.token(span.open)).empty) {
@@ -92,12 +93,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
         const bytes = await storage.read(stack, 32), view = new DataView(bytes.buffer, bytes.byteOffset, 32);
         stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24);
-      } else if (token.kind === "text") {
-        const run = await retainXmlText(storage, xml.read(token.range), signal, false);
+      } else if (token.kind === "text" || lineBreak) {
+        const run = lineBreak ? {position: await storage.append(Uint8Array.of(10)), size: 1}
+          : await retainXmlText(storage, xml.read(token.range), signal, false);
         const decoder = new TextDecoder(); let offset = length;
         const inspect = (text: string) => { for (const char of text) {
           const point = char.codePointAt(0)!, bytes = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
-          if (char.trim()) { if (trim < 0) trim = offset; last = offset + bytes; }
+          if (lineBreak || char.trim()) { if (trim < 0) trim = offset; last = offset + bytes; }
           offset += bytes;
         } };
         for (let offset = 0; offset < run.size; offset += 16384) inspect(decoder.decode(await storage.read(run.position + offset, Math.min(16384, run.size - offset)), {stream: true}));

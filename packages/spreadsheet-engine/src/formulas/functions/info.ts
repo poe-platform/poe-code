@@ -1,5 +1,5 @@
 import { formatA1 } from "@poe-code/spreadsheet-ast";
-import { blank, error, numeric, numericResult } from "../values.js";
+import { blank, error, numericResult } from "../values.js";
 import { bool, collect, numberArg, scalarArg, str, textArg, unsupported } from "./common.js";
 import { parseExpression } from "../parser.js";
 import { serializeExpression } from "../serialization.js";
@@ -104,24 +104,13 @@ export const infoFunctions: Readonly<Record<string, FunctionImplementation>> = {
   ...Object.fromEntries(Object.entries(predicates).map(([name, predicate]) => [name, ((args, host) => bool(predicate(scalarArg(args, 0, host)))) satisfies FunctionImplementation])),
   ERROR: (args, host) => error(textArg(args, 0, host)),
   "ERROR.TYPE": (args, host) => {
-    const value = scalarArg(args, 0, host), index = value.kind === "error" ? ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A"].indexOf(value.value) : -1;
+    const value = scalarArg(args, 0, host), index = value.kind === "error" ? ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A",
+      "#GETTING_DATA", "#SPILL!", "#CONNECT!", "#BLOCKED!", "#UNKNOWN!", "#FIELD!", "#CALC!"].indexOf(value.value) : -1;
     return index < 0 ? error("#N/A") : numericResult(index + 1);
   },
   NA: () => error("#N/A"),
   ISEVEN: (args, host) => bool(Math.abs(numberArg(args, 0, host)) % 2 < 1),
-  ISODD: (args, host) => {
-    const value = scalarArg(args, 0, host);
-    let n = numeric(value) ?? 0;
-    if (value.kind === "string") {
-      n = 0;
-      let start = 0;
-      while (start < value.value.length && " \t\n\r\v\f".includes(value.value[start]!)) { host.tick(); start++; }
-      const first = value.value[start];
-      // parseFloat accepts Unicode leading whitespace, unlike the captured C locale.
-      if (first !== undefined && "+-.0123456789".includes(first)) n = Number.parseFloat(value.value.slice(start));
-    }
-    return bool(Math.abs(n) % 2 >= 1);
-  },
+  ISODD: (args, host) => bool(Math.abs(numberArg(args, 0, host)) % 2 >= 1),
   N: (args, host) => {
     const value = scalarArg(args, 0, host);
     if (value.kind === "number" || value.kind === "error") return value;

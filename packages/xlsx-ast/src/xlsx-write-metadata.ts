@@ -5,7 +5,7 @@ import { writeXlsxControls, type ControlPart } from "./xlsx-controls.js";
 import { writeMetadataXml } from "./xlsx-cell-metadata.js";
 import { readCommentGeometry } from "./comment-geometry.js";
 import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
-import { parseA1, formatA1, type Sheet, type Workbook, type Cell } from "@poe-code/spreadsheet-ast";
+import { parseA1, formatA1, type Sheet, type Workbook, type Cell, type UnsupportedRecord } from "@poe-code/spreadsheet-ast";
 import { SsconvertError } from "@poe-code/spreadsheet-engine/contracts";
 import type { createXlsxStyles } from "./xlsx-write-styles.js";
 import { escapeXlsx, metadataNode, writeRichString, type ElementWriter, type MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
@@ -22,7 +22,7 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
   const settings = await writeXlsxSheetSettings(sheet, records, xml, context, namespace, charge, axisOutline, columnWidthPoints);
   const pi = records.find(r => r.record.kind === "PrintInformation")?.node;
   let print = settings.print;
-  let filters = "", rules = "", conditionalRules = "";
+  let filters = "", rules = "", conditionalRules = "", extensions = "";
   const parts: ControlPart[] = [];
   const handled = new Set(["PrintInformation", "SheetLayout", "Styles", "tableParts", "pivotTableDefinition"]);
   const render = (node: MetadataNode, root = false): string => {
@@ -180,6 +180,40 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
   const controls = writeXlsxControls(controlRecord, number, parts, xml, context, charge);
   const regions = records.find(r => r.record.kind === "Styles")?.node?.children ?? [];
   let validations = ""; let validationCount = 0, conditionalPriority = 0;
+  const extended = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+  const excel = "http://schemas.microsoft.com/office/excel/2006/main";
+  const renderIconSets = (node: MetadataNode, parentNamespace: string): string | undefined => {
+    charge();
+    const names = node.namespace === namespace ? ["ext"] : node.namespace === extended
+      ? ["conditionalFormattings", "conditionalFormatting", "cfRule", "iconSet", "cfvo", "cfIcon"]
+      : node.namespace === excel ? ["f", "sqref"] : [];
+    if (!names.includes(node.name) || Object.keys(node.attributes).some(name => name === "xmlns" || name.includes(":"))
+      || Object.values(node.attributeNamespaces ?? {}).some(Boolean)
+      || node.name === "cfRule" && node.attributes.type !== "iconSet") return undefined;
+    let content = escapeXlsx(node.text);
+    for (const child of node.children) {
+      const rendered = renderIconSets(child, node.namespace);
+      if (rendered === undefined) return undefined;
+      content += rendered;
+    }
+    if (node.name === "cfRule") {
+      const priority = Number(node.attributes.priority);
+      if (Number.isSafeInteger(priority) && priority > 0) conditionalPriority = Math.max(conditionalPriority, priority);
+    }
+    return xml(node.name, { ...node.attributes, ...(node.namespace === parentNamespace ? {} : { xmlns: node.namespace }) }, content);
+  };
+  const retainedExtensions = new Set<UnsupportedRecord>();
+  for (const { record, node } of records) if (record.kind === "extLst" && node?.namespace === namespace && !Object.keys(node.attributes).length) {
+    let complete = true;
+    for (const extension of node.children) {
+      const rendered = extension.name === "ext" && extension.namespace === namespace
+        && extension.attributes.uri?.toLowerCase() === "{78c0d931-6437-407d-a8ee-f0aad7539e65}"
+        ? renderIconSets(extension, namespace) : undefined;
+      if (rendered === undefined) complete = false;
+      else extensions += rendered;
+    }
+    if (complete) retainedExtensions.add(record);
+  }
   // Projected XLSX rules retain their worksheet priorities. Allocate native
   // Gnumeric priorities after those, including any retained XLSX rules.
   for (const region of regions) for (const condition of child(region, "Style")?.children ?? []) {
@@ -260,7 +294,7 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
   if (validationCount) rules += xml("dataValidations", { count: validationCount }, validations);
   for (const { record, node } of records) {
     context.signal.throwIfAborted();
-    if (handled.has(record.kind) || settings.handled.has(record) || record.kind === "autoFilter" || record === controlRecord) continue;
+    if (handled.has(record.kind) || settings.handled.has(record) || retainedExtensions.has(record) || record.kind === "autoFilter" || record === controlRecord) continue;
     if (controlRecord && record.kind === "xml" && node?.children.some(child => child.namespace === "urn:schemas-microsoft-com:vml")) continue;
     if (record.source === "Gnumeric_XmlIO:sax" && (record.kind === "Rows" && sheet.rows !== undefined || record.kind === "Cols" && sheet.columns !== undefined)) continue;
     if (record.kind === "ThreadedComments" && node?.namespace === "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"
@@ -296,7 +330,7 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
       await context.diagnostic?.({ code: "xlsx-write-loss", severity: "warning", message: `XLSX writer does not export sheet '${sheet.name}' style '${node.name}'` });
     }
   }
-  return { filters, rules: conditionalRules + rules, parts, controls, ...settings, print };
+  return { filters, rules: conditionalRules + rules, extensions: extensions ? xml("extLst", {}, extensions) : "", parts, controls, ...settings, print };
 }
 export function writeXlsxProperties(book: Workbook, xml: ElementWriter) {
   const vt = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";

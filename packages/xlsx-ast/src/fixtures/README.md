@@ -91,3 +91,10 @@ It contains two threaded messages on A2, their shared person identity and legacy
 SHA-256: `47f1813c00f19e88e202f5915b419a0c2e5e2768f95524af0cb11634612d5158`.
 
 Source: https://github.com/LibreOffice/core/blob/master/sc/qa/unit/data/xlsx/threadedComment.xlsx
+
+`complex-icon-set.xlsx` is LibreOffice/core's
+`sc/qa/unit/data/xlsx/complex_icon_set.xlsx` (MPL-2.0). Its two sheets contain
+three extended Excel icon sets and two custom sets with per-threshold icon mappings.
+SHA-256: `ffb217fc2bc772bd95f5651a684048bf741ce0511b32cd596fe498bc4d2b3164`.
+
+Source: https://github.com/LibreOffice/core/blob/master/sc/qa/unit/data/xlsx/complex_icon_set.xlsx

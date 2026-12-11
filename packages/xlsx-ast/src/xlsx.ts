@@ -1786,6 +1786,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         if (legacyDrawing) yield xml("legacyDrawing", { "r:id": legacyDrawing });
         yield metadata.controls;
         if (tableParts) yield xml("tableParts", { count: metadata.parts.filter(part => part.relation === "table").length }, tableParts);
+        yield metadata.extensions;
       }
       const sheetXml = xmlStream("worksheet", { xmlns: namespace, "xmlns:r": relationships, "xmlns:gnmx": "http://www.gnumeric.org/ext/spreadsheetml" }, worksheet());
       const partName = `worksheets/sheet${index + 1}.xml`;

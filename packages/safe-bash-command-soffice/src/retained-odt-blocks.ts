@@ -1,3 +1,4 @@
+import { yieldTurn } from "safe-bash-contracts/yield";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml } from "@poe-code/office-xml";
 import { OfficeXml, type OfficeElement, SpanMap } from "./retained-office-xml.js";
@@ -100,22 +101,42 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await runs.add({position, size: 1});
         if (trim < 0) trim = length;
         last = ++length; hasTabs = true;
-      } else if (token.kind === "text" || lineBreak) {
-        const run = lineBreak ? {position: await storage.append(Uint8Array.of(10)), size: 1}
+      } else if (token.kind === "text" || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
+        const counted = token.kind === "start-name" && !lineBreak;
+        let run;
+        if (counted) {
+          let count = 1;
+          for await (const spaces of index.elements(at, end, ["s"], true, true)) {
+            const value = await attribute(spaces, "c");
+            if (value !== undefined) {
+              count = Number(value);
+              if (!Number.isSafeInteger(count) || count < 1) throw new Error("Invalid ODT space count");
+            }
+            break;
+          }
+          const position = storage.allocate(count);
+          const buffer = new Uint8Array(Math.min(count, 16384)).fill(32);
+          for (let offset = 0; offset < count; offset += buffer.length) {
+            await yieldTurn(signal);
+            await storage.write(position + offset, buffer.subarray(0, Math.min(buffer.length, count - offset)));
+          }
+          run = {position, size: count};
+        } else run = lineBreak ? {position: await storage.append(Uint8Array.of(10)), size: 1}
           : await retainXmlText(storage, xml.read(token.range), signal, false);
         const decoder = new TextDecoder(); let offset = length;
         const inspect = (text: string) => { for (const char of text) {
           const point = char.codePointAt(0)!, bytes = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
-          if (lineBreak || char.trim()) { if (trim < 0) trim = offset; last = offset + bytes; }
+          if (counted || lineBreak || char.trim()) { if (trim < 0) trim = offset; last = offset + bytes; }
           offset += bytes;
         } };
         for (let offset = 0; offset < run.size; offset += 16384) inspect(decoder.decode(await storage.read(run.position + offset, Math.min(16384, run.size - offset)), {stream: true}));
         inspect(decoder.decode());
         const color = await colors.get(BigInt(at));
         const family = await families.get(BigInt(at));
-        if (size !== undefined || bold !== undefined || italic || color || family) {
+        if (counted || size !== undefined || bold !== undefined || italic || color || family) {
           const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
-          view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (bold !== undefined ? (heading ? 18 : 11) : 0));
+          view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : 11) : 0));
+          bytes[90] = counted ? 2 : 0;
           if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);
           bytes[89] = Number(family ?? 0n);
           const position = storage.allocate(96); await storage.write(position, bytes);

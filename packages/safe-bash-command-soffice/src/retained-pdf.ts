@@ -421,7 +421,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const runSize = active?.size ?? size;
         const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? character.toUpperCase() : character;
         const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
-        if (!character.trim()) {
+        if (!character.trim() && !active?.preserveSpace) {
           await finishWord();
           if (character === "\t" && tabStops.length) {
             await finishTab(); tab = count;

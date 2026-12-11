@@ -5,6 +5,12 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createApplyPatchCommand } from "./index.js";
 import type { ApplyPatchLimits } from "./options.js";
+import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
+
+test("default commands register with the shared Contracts runtime", () => {
+ assert.equal(builtInDirectContextExecutors.has(createApplyPatchCommand().execute), true);
+ assert.equal(builtInDirectContextExecutors.has(createApplyPatchCommand({ limits: { maxFiles: 1 } }).execute), false);
+});
 
 async function update(limits: Partial<ApplyPatchLimits> = {}, extra: Partial<CommandContext> = {}) {
  const fs = createMemoryFuseFileSystem();

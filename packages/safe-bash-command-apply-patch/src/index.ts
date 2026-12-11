@@ -1,5 +1,6 @@
 import type { CommandContext, CommandDefinition, VirtualShellPlugin } from "safe-bash-contracts";
-import { builtInDirectContextExecutors, isDefaultCommandOptions } from "safe-bash-io-engine/internal";
+import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
+import { isDefaultCommandOptions } from "safe-bash-contracts/command";
 import { execute } from "./apply.js";
 import { settings, type ApplyPatchCommandsOptions } from "./options.js";
 

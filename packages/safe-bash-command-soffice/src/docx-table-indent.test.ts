@@ -57,10 +57,13 @@ for (const route of ["command", "sync"]) {
       for (const twips of [0, 1440, -720]) shifted(await convert(fixture(indentation(twips), "", rows, margin), route), control, twips / 20);
     }
   });
-  it(`ignores automatic and percentage indentation and non-left alignment (${route})`, async () => {
+  it(`ignores indentation for automatic widths and non-left alignment (${route})`, async () => {
     const control = await convert(fixture(""), route);
     for (const type of ["auto", "pct", "nil"]) shifted(await convert(fixture(`<w:tblInd w:w="1440" w:type="${type}"/>`), route), control, 0);
-    for (const alignment of ["center", "right", "end"]) shifted(await convert(fixture(indentation(1440) + `<w:jc w:val="${alignment}"/>`), route), control, 0);
+    for (const alignment of ["center", "right", "end"]) {
+      const justification = `<w:jc w:val="${alignment}"/>`;
+      shifted(await convert(fixture(indentation(1440) + justification), route), await convert(fixture(justification), route), 0);
+    }
   });
   it(`resolves inherited and default table indentation with direct zero and negative overrides (${route})`, async () => {
     const styles = `<w:style w:type="table" w:styleId="Base"><w:tblPr>${indentation(1440)}</w:tblPr></w:style><w:style w:type="table" w:styleId="Child" w:default="1"><w:basedOn w:val="Base"/></w:style>`;

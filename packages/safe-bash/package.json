@@ -1469,7 +1469,7 @@
           "portable": true
         },
         "safe-bash-command-dos2unix": {
-          "version": "0.0.2",
+          "version": "0.0.3",
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",

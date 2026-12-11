@@ -41,15 +41,32 @@ function edited(book: Workbook): Workbook {
   return { ...book, sheets: book.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => ({ ...cell, value: { kind: "number", value: 8 } })) })) };
 }
 for (const edition of ["2006", "2008"] as const) {
-  it.each([undefined, 48, 75])(`keeps ${edition} default and explicit column widths in the same units: %s`, async width => {
+  for (const explicitColumn of [false, true]) it.each([undefined, 48, 75])(`preserves ${edition} default width %s with explicit column: ${explicitColumn}`, async width => {
+    const columnWidth = width ?? 48;
     const book: Workbook = { sheets: [{ id: "s", name: "S", cells: [{ row: 0, column: 0, value: { kind: "number", value: 1 } }],
+      ...(explicitColumn ? { columns: [{ index: 0, sizePoints: columnWidth }] } : {}),
       ...(width === undefined ? {} : { view: { defaultColumnWidth: width } }) }] };
     const bytes = await createXlsxWriter(edition)(book, [], context);
     const output = await worksheet(bytes);
     const format = attributes(output.children.find(node => node.localName === "sheetFormatPr")!);
-    const column = attributes(output.children.find(node => node.localName === "cols")!.children[0]!);
-    expect(Number(format.defaultColWidth)).toBe(Number(column.width));
-    expect((await readXlsx(bytes, context)).sheets[0]!.view?.defaultColumnWidth).toBeCloseTo(width ?? 48, 10);
+    const reopened = (await readXlsx(bytes, context)).sheets[0]!;
+    if (width === undefined) {
+      expect(format).not.toHaveProperty("defaultColWidth");
+      expect(reopened.view?.defaultColumnWidth).toBeUndefined();
+    } else {
+      expect(Number(format.defaultColWidth)).toBeCloseTo(width / (7 * (72 / 96)), 10);
+      expect(reopened.view?.defaultColumnWidth).toBeCloseTo(width, 10);
+    }
+    const columns = output.children.find(node => node.localName === "cols");
+    if (explicitColumn) {
+      expect(columns!.children).toHaveLength(1);
+      const column = attributes(columns!.children[0]!);
+      expect(column).toMatchObject({ min: "1", max: "1", customWidth: "1" });
+      expect(Number(column.width)).toBeCloseTo(columnWidth / (7 * (72 / 96)), 10);
+      expect(reopened.columns).toEqual([expect.objectContaining({ index: 0, sizePoints: expect.closeTo(columnWidth, 10) })]);
+    } else {
+      expect(columns).toBeUndefined();
+    }
   });
   it.each(['defaultRowHeight="15"', 'baseColWidth="0" defaultColWidth="0" defaultRowHeight="0"'])(
     `applies an explicit ${edition} default width when the raw record has no positive width: %s`, async raw => {
@@ -227,12 +244,15 @@ it("retains zero default-width syntax while using the positive base width", asyn
   const output = await worksheet(await createXlsxWriter("2006")(input, [], context));
   expect(shape(output.children.find(node => node.localName === "sheetFormatPr"))).toEqual(shape(xml(source)));
 });
-it("does not replace the default rendering width with zero base width", async () => {
-  const input = await readXlsx(await fixture(parts('<sheetFormatPr baseColWidth="0" defaultColWidth="0" defaultRowHeight="0"/>' + cells)), context);
+it.each(["2006", "2008"] as const)("does not replace the %s default rendering width with zero base width", async edition => {
+  const source = '<sheetFormatPr baseColWidth="0" defaultColWidth="0" defaultRowHeight="0"/>';
+  const input = await readXlsx(await fixture(parts(source + cells)), context);
   expect(input.sheets[0]!.view).not.toHaveProperty("defaultColumnWidth");
-  const output = await worksheet(await createXlsxWriter("2006")(input, [], context));
-  const columns = output.children.find(node => node.localName === "cols")!;
-  expect(columns.children.every(node => Number(attributes(node).width) > 0)).toBe(true);
+  const bytes = await createXlsxWriter(edition)(input, [], context);
+  const output = await worksheet(bytes);
+  expect(shape(output.children.find(node => node.localName === "sheetFormatPr"))).toEqual(shape(xml(source)));
+  expect(output.children.find(node => node.localName === "cols")).toBeUndefined();
+  expect((await readXlsx(bytes, context)).sheets[0]!.view).not.toHaveProperty("defaultColumnWidth");
 });
 
 it("serializes styled header runs and keeps escaped field-like text literal", async () => {

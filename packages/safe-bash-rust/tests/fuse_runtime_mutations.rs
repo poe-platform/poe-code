@@ -142,7 +142,7 @@ fn recursive_mkdir_follows_existing_symlinks_and_returns_first_created_spelling(
     assert!(
         fuse_async::block_on(mkdir_fuse_path(&fs, b"/target/.", &Default::default()))
             .unwrap_err()
-            .starts_with("EINVAL:")
+            .starts_with("EEXIST:")
     );
 }
 #[test]
@@ -403,7 +403,7 @@ fn trailing_slashes_and_exclusive_rename_preserve_entries_on_refusal() {
             &Default::default()
         ))
         .unwrap_err()
-        .starts_with("ENOTDIR:")
+        .starts_with("ENOENT:")
     );
     assert!(
         fuse_async::block_on(link_fuse_path(
@@ -414,7 +414,7 @@ fn trailing_slashes_and_exclusive_rename_preserve_entries_on_refusal() {
             &Default::default()
         ))
         .unwrap_err()
-        .starts_with("ENOTDIR:")
+        .starts_with("ENOENT:")
     );
     fuse_async::block_on(rmdir_fuse_path(&fs, b"/empty", None, &Default::default())).unwrap();
     assert!(!stat_fuse_path(&storage.fuse(), b"/empty", &Default::default()).is_ok());

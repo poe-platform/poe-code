@@ -31,7 +31,7 @@ test("recursive mkdir follows symlinks and returns first created spelling", asyn
   await writeFuseFile(fs, "/file", new Uint8Array());
   await assert.rejects(mkdirFusePath(fs, "/file", options), { code: "EEXIST" });
   await assert.rejects(mkdirFusePath(fs, "/link"), { code: "EEXIST" });
-  await assert.rejects(mkdirFusePath(fs, "/target/."), { code: "EINVAL" });
+  await assert.rejects(mkdirFusePath(fs, "/target/."), { code: "EEXIST" });
   await mkdirFusePath(fs, "/new/../leaf", options);
   const leaf = await resolveFusePath(fs, "/leaf"); await leaf.forget();
   await fs.destroy();
@@ -74,8 +74,8 @@ test("trailing slashes and exclusive rename preserve entries on refusal", async 
   await assert.rejects(removeFusePath(fs, "/file/"), { code: "ENOTDIR" });
   await assert.rejects(renameFusePath(fs, "/file/", "/new"), { code: "ENOTDIR" });
   await assert.rejects(renameFusePath(fs, "/file", "/other", { noReplace: true }), { code: "EEXIST" });
-  await assert.rejects(symlinkFusePath(fs, "/file", "/new/"), { code: "ENOTDIR" });
-  await assert.rejects(linkFusePath(fs, "/file", "/new/"), { code: "ENOTDIR" });
+  await assert.rejects(symlinkFusePath(fs, "/file", "/new/"), { code: "ENOENT" });
+  await assert.rejects(linkFusePath(fs, "/file", "/new/"), { code: "ENOENT" });
   await rmdirFusePath(fs, "/empty");
   assert.deepEqual(await readFuseFile(fs, "/file"), bytes("data"));
   await fs.destroy();

@@ -160,10 +160,12 @@ pub async fn mkdir_fuse_path(
     }
     let mut first = None;
     for path in missing.into_iter().rev() {
-        let (_, name, _) = split_path(fs, path, resolution, options.recursive)?;
+        let (_, name, _) = split_path(fs, path, resolution, true)?;
         if name == b"." || name == b".." {
             let mut entry = resolve_fuse_path(fs, path, resolution)?;
-            let result = if entry.entry.stat.metadata.kind == VfsEntryKind::Directory {
+            let result = if !options.recursive {
+                Err("EEXIST: mkdir target already exists".into())
+            } else if entry.entry.stat.metadata.kind == VfsEntryKind::Directory {
                 Ok(())
             } else {
                 Err("ENOTDIR: mkdir path is not a directory".into())
@@ -332,11 +334,8 @@ pub async fn link_fuse_path(
         },
     )?;
     let result = (async {
-        let mut to = resolve_fuse_parent(fs, destination, options)?;
+        let mut to = resolve_fuse_link_parent(fs, destination, options)?;
         let result = (async {
-            if to.trailing_slash {
-                return Err("ENOTDIR: link destination has a trailing slash".into());
-            }
             let entry = fs
                 .link(
                     from.entry.ino,
@@ -360,17 +359,32 @@ pub async fn link_fuse_path(
     combine_cleanup(result, from.forget())
 }
 
+fn resolve_fuse_link_parent<'a>(
+    fs: &'a dyn FuseFileSystem, path: &[u8], options: &ResolveFusePathOptions<'_>,
+) -> Result<ResolvedFuseParent<'a>, String> {
+    let (_, name, _) = split_path(fs, path, options, true)?;
+    if name == b"." || name == b".." {
+        let mut existing = resolve_fuse_path(fs, path, options)?;
+        return combine_cleanup(Err("EEXIST: link destination already exists".into()), existing.forget());
+    }
+    let mut parent = resolve_fuse_parent(fs, path, options)?;
+    if parent.trailing_slash {
+        let result = fs.lookup(parent.path.entry.ino, &parent.name, &options.operation).and_then(|entry| {
+            combine_cleanup(Err("EEXIST: link destination already exists".into()), fs.forget(entry.ino, 1))
+        });
+        return combine_cleanup(result, parent.path.forget());
+    }
+    Ok(parent)
+}
+
 pub async fn symlink_fuse_path(
     fs: &dyn FuseFileSystem,
     target: &[u8],
     path: &[u8],
     options: &ResolveFusePathOptions<'_>,
 ) -> Result<(), String> {
-    let mut parent = resolve_fuse_parent(fs, path, options)?;
+    let mut parent = resolve_fuse_link_parent(fs, path, options)?;
     let result = (async {
-        if parent.trailing_slash {
-            return Err("ENOTDIR: symlink destination has a trailing slash".into());
-        }
         let entry = fs
             .symlink(
                 parent.path.entry.ino,

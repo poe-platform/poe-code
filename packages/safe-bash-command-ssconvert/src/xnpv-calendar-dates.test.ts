@@ -47,3 +47,34 @@ it.each(["backdated", "break-even"])("preserves XNPV calendar-date results in %s
     for (const cleanup of cleanups.reverse()) await cleanup();
   }
 });
+
+it("saves NUM errors for negative XNPV and XIRR dates through ssconvert --recalc", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const input = new Uint8Array(await readFile(new URL("./fixtures/xnpv-negative-dates.xlsx", import.meta.url)));
+  await writeFuseFile(fs, "/input.xlsx", input);
+  const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
+  try {
+    const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
+      command: "ssconvert", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--recalc", "input.xlsx", "result.xlsx"]),
+      signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
+      stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
+      registerCleanup(cleanup) { cleanups.push(cleanup); }
+    });
+    expect(result.exitCode, errors.join("")).toBe(0);
+    expect(errors).toEqual([]);
+    const output = await readXlsx(await readFuseFile(fs, "/result.xlsx"), context);
+    const cells = output.sheets.find(sheet => sheet.name === "Cashflows")!.cells;
+    for (const column of [16, 17]) {
+      expect(cells.find(cell => cell.row === 1 && cell.column === column)).toMatchObject({
+        formula: column === 16 ? "=xnpv(O2,A2:F2,H2:M2)" : "=xirr(A2:F2,H2:M2)",
+        value: { kind: "error", value: "#NUM!" }, cachedResult: { kind: "error", value: "#NUM!" }
+      });
+      const value = { kind: "number", value: expect.closeTo(column === 16 ? 0 : .1, 8) };
+      expect(cells.find(cell => cell.row === 3 && cell.column === column)).toMatchObject({ value, cachedResult: value });
+    }
+    expect(await readFuseFile(fs, "/input.xlsx")).toEqual(input);
+  } finally {
+    for (const cleanup of cleanups.reverse()) await cleanup();
+  }
+});

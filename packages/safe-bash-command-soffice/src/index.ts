@@ -290,6 +290,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           if (family && family !== "Helvetica") throw new Error("Unsupported DOCX run font in table");
         }
       const tableRows = element.children.filter(child => child.localName === "tr");
+      const cellColSpans = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
+        const span = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "gridSpan");
+        const value = Number(span && attribute(span, "val"));
+        return Number.isSafeInteger(value) && value > 1 ? value : 1;
+      }));
       const cellStyles: NonNullable<DocBlock["styles"]>[][] = [];
       const cellParagraphs: NonNullable<DocBlock["cellParagraphs"]> = [];
       const rows = tableRows.map(row => {
@@ -410,7 +415,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         const height = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "trHeight");
         return pdf && height ? docxExactRowHeight(attribute(height, "val"), attribute(height, "hRule")) : undefined;
       });
-      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, exactRowHeights, cellStyles, cellParagraphs, cellDirections, cellVerticals, borders, ...(cellFills ? {cellFills} : {})});
+      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, exactRowHeights, cellStyles, cellParagraphs, cellDirections, cellVerticals, cellColSpans, borders, ...(cellFills ? {cellFills} : {})});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
@@ -858,6 +863,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const hasPageFields = blocks.some(block => block.styles?.some(style => style.pageField) || block.cellStyles?.some(row => row.some(styles => styles.some(style => style.pageField))));
   const outline = new PdfOutline(doc.cos);
   const tags = tagged ? new PdfParagraphTags() : undefined;
+  let cellBlock = -1;
   doc.setTitle(title);
   doc.setCreator("LibreOffice 24.8 (@poe-code/pdf-ast)");
 
@@ -1216,7 +1222,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             position += character.length;
           }
           spans.push(lines.finish());
-          const result = spans.map((span, index) => ({...paragraph,
+          const result = spans.map((span, index) => ({...paragraph, continuation: index > 0,
             inset: paragraph.margins![0] + (paragraph.alignment ? (available - span.width) / (paragraph.alignment === "center" ? 2 : 1) : 0),
             top: paragraph.top + extraTop + index * 15, text: paragraph.text.slice(span.start, span.end),
             styles: paragraph.styles.filter(style => style.end > span.start && style.start < span.end).map(style => ({...style, start: style.start - span.start, end: style.end - span.start}))}));
@@ -1255,7 +1261,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported table headers: do not fit on page with a data row");
         ensureSpace(needed);
       }
+      let tablePage: typeof page | undefined, tableStart = 0;
       const drawRow = (rIdx: number, first: boolean, last: boolean) => {
+        if (tablePage !== page) {
+          if (tablePage) tags?.wrap(tablePage, "Table", tableStart);
+          tablePage = page; tableStart = tags ? page.getContentAst().length : 0;
+        }
+        const rowStart = tags ? page.getContentAst().length : 0;
         const row = block.rows![rIdx]!;
         const height = rowHeight(rIdx);
         const exact = block.exactRowHeights?.[rIdx] !== undefined;
@@ -1301,11 +1313,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               strokeWidth: 0.5
             });
           }
+          const cellStart = tags ? page.getContentAst().length : 0;
           const vertical = block.cellVerticals?.[rIdx]?.[cIdx];
           const offsetY = vertical ? docxCellVerticalOffset(vertical, height, cellHeights[rIdx]![cIdx]!) : 0;
           const paragraphs = cellParagraphs?.[rIdx]?.[cIdx];
-          const contents = paragraphs?.length ? paragraphs : [{left: 0, top: undefined, inset: undefined, text: cellText, styles: block.cellStyles?.[rIdx]?.[cIdx] ?? []}];
+          const contents = paragraphs?.length ? paragraphs : [{left: 0, top: undefined, continuation: false, inset: undefined, text: cellText, styles: block.cellStyles?.[rIdx]?.[cIdx] ?? []}];
           for (const paragraph of contents) {
+          const paragraphStart = tags ? page.getContentAst().length : 0;
           const cellText = paragraph.text, styles = paragraph.styles;
           const direction = block.cellDirections?.[rIdx]?.[cIdx];
           const cellWidth = block.columnWidths?.[cIdx] ?? colWidth;
@@ -1328,9 +1342,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             ]});
             page.setContentAst(nodes);
           }
+          if (!paragraph.continuation) cellBlock--;
+          tags?.add(page, cellBlock, 0, paragraphStart);
           }
+          tags?.wrap(page, "TD", cellStart, block.cellColSpans?.[rIdx]?.[cIdx]);
           cellX += block.columnWidths?.[cIdx] ?? colWidth;
         });
+        tags?.wrap(page, "TR", rowStart);
         y -= height;
       };
       for (let rIdx = 0; rIdx < block.rows.length; rIdx++) {
@@ -1344,6 +1362,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (newPage) for (let header = 0; header < headerRows; header++) drawRow(header, header === 0, false);
         drawRow(rIdx, rIdx === 0 || newPage && !headerRows, rIdx === block.rows.length - 1 || y - rowHeight(rIdx) - (rIdx + 1 < block.rows.length ? rowHeight(rIdx + 1) : 22) - 6 < layout.bottom);
       }
+      if (tablePage) tags?.wrap(tablePage, "Table", tableStart);
       y -= 14;
     } else if (block.kind === "image" && block.imageBytes) {
       const b = block.imageBytes;

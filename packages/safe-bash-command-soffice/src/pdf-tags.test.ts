@@ -192,15 +192,19 @@ for (const route of ["sync", "async", "command"] as const) {
 }
 
 for (const failure of ["storage", "cancellation", "output limit"] as const)
-it(`preserves source and prior destination on tagged PDF ${failure}`, async t => {
+for (const [role, input] of [
+  ["Figure", imageDocument([['descr="Atomic image"', "Atomic image"]])],
+  ["Table", document(paragraph("Tagged paragraph") + "<w:tbl><w:tr><w:tc>" + paragraph("Tagged cell") + "</w:tc></w:tr></w:tbl>")]
+] as const)
+it(`preserves source and prior destination on tagged PDF ${role} ${failure}`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3);
-  const input = imageDocument([['descr="Atomic image"', "Atomic image"]]);
+
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   let injected = false, largest = 0;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
     largest = Math.max(largest, bytes.length);
-    if (new TextDecoder().decode(bytes).includes("/S /Figure")) {
+    if (new TextDecoder().decode(bytes).includes(`/S /${role}`)) {
       injected = true;
       if (failure === "storage") throw new Error("tag storage failed");
       if (failure === "cancellation") controller.abort();

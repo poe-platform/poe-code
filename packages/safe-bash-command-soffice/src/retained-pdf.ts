@@ -226,7 +226,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported table headers: do not fit on page with a data row");
         if (y - needed < bodyBottom()) await finishPage();
       }
+      let taggedPage = 0, tableTag = 0;
       const drawRow = async (row: number, first: boolean, last: boolean) => {
+        if (pdf.tags && taggedPage !== page) { tableTag = await pdf.tags.structure("Table"); taggedPage = page; }
+        const rowTag = await pdf.tags?.structure("TR", tableTag);
         signal.throwIfAborted();
         const exactHeight = await table.exactRowHeight?.(row), height = await rowHeight(row);
         const bottom = y - height;
@@ -247,6 +250,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         let x = left;
         for (let cell = 0; cell < cells; cell++) {
           if (cell && !table.borders) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);
+          const cellTag = await pdf.tags?.structure("TD", rowTag, await table.colSpan?.(row, cell));
           const direction = await table.direction?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
           const vertical = await table.vertical?.(row, cell);
           const offsetY = vertical && !direction ? docxCellVerticalOffset(vertical, height, Number(await cellHeights.get(BigInt(row * table.columns + cell))) / 1000) : 0;
@@ -255,10 +259,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           async function* contents() {
             let nested = false;
             if (table!.paragraphs) for await (const paragraph of table!.paragraphs(row, cell, cellWidth)) { nested = true; yield paragraph; }
-            if (!nested) yield {left: 0, top: undefined, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
+            if (!nested) yield {left: 0, top: undefined, continuation: false, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
           }
           const cellLines = !direction ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - 12), signal) : undefined;
           for await (const paragraph of contents()) {
+          if (pdf.tags && !paragraph.continuation) await pdf.append(pdf.tags.end());
+          if (pdf.tags) await pdf.append(await pdf.tags.begin(0, undefined, cellTag));
           let line = 0, characterPosition = 0;
           let nextLine = cellLines?.count ? Number(await cellLines.starts.get(0n)) : Infinity;
           const paint = async (value: string, bold: boolean, italic = false) => {
@@ -307,6 +313,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (tail) await paint(tail, false);
           await pdf.append("ET\nQ\n");
           }
+          if (pdf.tags) await pdf.append(pdf.tags.end());
           let imageTop = y - 6 - offsetY;
           previousText = 0;
           if (table.images) for await (const image of table.images(row, cell)) {

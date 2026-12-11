@@ -45,6 +45,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly cells: IntegerTable;
   private readonly cellLayouts: IntegerTable;
   private readonly cellVerticals: IntegerTable;
+  private readonly cellColSpans: IntegerTable;
   private readonly images: IntegerTable;
   private readonly cellImages: IntegerTable;
   private imageCount = 0;
@@ -60,6 +61,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.cellImages = new IntegerTable(storage);
     this.cellLayouts = new IntegerTable(storage);
     this.cellVerticals = new IntegerTable(storage);
+    this.cellColSpans = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
     this.pageNumberStarts = new IntegerTable(storage);
@@ -275,7 +277,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     return {alt: view.getFloat64(136) ? {position: view.getFloat64(128), size: view.getFloat64(136)} : undefined, margins: {left: view.getFloat64(88), top: view.getFloat64(96), right: view.getFloat64(104), bottom: view.getFloat64(112)}, continues: !!view.getFloat64(120), textOffset: Number(await this.images.get(BigInt(index * 3 + 2))), pagePosition: Number.isNaN(view.getFloat64(72)) ? undefined : {x: view.getFloat64(72), y: view.getFloat64(80)}, position: view.getFloat64(0), size: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), rotation: view.getFloat64(32), flipHorizontal: !!(flips & 1), flipVertical: !!(flips & 2), crop: [view.getFloat64(40), view.getFloat64(48), view.getFloat64(56), view.getFloat64(64)]};
   }
   beginTable(): void { this.tableFirst = this.rowCount; this.columns = 0; }
-  async cell(span: SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number}, numeric = false, text = !numeric, fill?: string, direction?: "tbRl" | "btLr", layout?: SofficeSnapshot, vertical?: DocxCellVertical): Promise<void> {
+  async cell(span: SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number}, numeric = false, text = !numeric, fill?: string, direction?: "tbRl" | "btLr", layout?: SofficeSnapshot, vertical?: DocxCellVertical, colSpan = 1): Promise<void> {
+    if (colSpan > 1) await this.cellColSpans.set(BigInt(this.cellCount), BigInt(colSpan));
     if (vertical) {
       await this.cellVerticals.set(BigInt(this.cellCount * 3), vertical.alignment === "bottom" ? 3n : vertical.alignment === "center" ? 2n : 1n);
       await this.cellVerticals.set(BigInt(this.cellCount * 3 + 1), BigInt(Math.round(vertical.top * 20)));
@@ -393,6 +396,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const borderSize = Number(await this.tableBorders.get(BigInt(borderIndex + 1)));
     const borders: DocxTableBorders | undefined = borderSize ? JSON.parse(new TextDecoder().decode(await this.storage.read(Number(await this.tableBorders.get(BigInt(borderIndex))), borderSize))) : undefined;
     const cellImages = this.cellImages, readImage = this.readImage.bind(this);
+    const cellColSpans = this.cellColSpans;
     const cellLayouts = this.cellLayouts, cellVerticals = this.cellVerticals, storage = this.storage, signal = this.signal;
     return { rows, columns, headerRows, borders, columnWidths,
       async *paragraphs(row, column, width) {
@@ -413,7 +417,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           let style = await styles.next(), cursor = 0, lineNumber = 0;
           const line = (span: {start: number; end: number; width: number}) => {
             const alignment = view.getFloat64(64);
-            return {left: 0, inset: left + (alignment ? (available - span.width) / (alignment === 1 ? 2 : 1) : 0),
+            return {left: 0, continuation: lineNumber > 0, inset: left + (alignment ? (available - span.width) / (alignment === 1 ? 2 : 1) : 0),
               top: view.getFloat64(8) + extraTop + lineNumber++ * 15,
               text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};
           };
@@ -439,6 +443,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async exactRowHeight(row) {
         const twips = Number(await rowTable.get(BigInt((first + row) * 4 + 3)));
         return twips === 0 ? undefined : (twips - 1) / 20;
+      },
+      async colSpan(row, column) {
+        const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
+        return Number(await cellColSpans.get(BigInt(cell))) || 1;
       },
       async cells(row) { return Number(await rowTable.get(BigInt((first + row) * 4 + 1))); },
       async vertical(row, column) {

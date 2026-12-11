@@ -38,6 +38,12 @@ export class PdfParagraphTags {
     }
     page.setContentAst(content);
   }
+  wrap(page: PdfPage, role: "Table" | "TR" | "TD", start: number, colSpan = 1): void {
+    const content = page.getContentAst();
+    content.push({kind: "marked-content", tag: role, children: content.splice(start),
+      ...(colSpan > 1 ? {properties: cosDict({ColSpan: cosNumber(colSpan)})} : {})});
+    page.setContentAst(content);
+  }
 }
 
 /** Build against final page identities, after ordered/repeated PageRange copies. */
@@ -47,14 +53,22 @@ export function writePdfStructure(pdf: PdfDocument): void {
   const document = cos.allocateObject(cosDict({Type: cosName("StructElem"), S: cosName("Document"), P: root, K: children}));
   for (let index = 0; index < pdf.pageCount; index++) {
     const page = pdf.getPage(index), entries = cosArray([]);
+    const stack = [{ref: document, children}];
     for (const command of parseContentOperators(page.getRawContentStream())) {
+      if (command.operator === "EMC") { stack.pop(); continue; }
+      if (command.operator !== "BDC" && command.operator !== "BMC") continue;
       const tag = command.operands[0], properties = command.operands[1];
       const mcid = properties?.kind === "dict" ? dictGet(properties, "MCID") : undefined;
-      if (command.operator === "BDC" && tag?.kind === "name" && mcid?.kind === "number") {
-        const alt = properties?.kind === "dict" ? dictGet(properties, "Alt") : undefined;
-        const ref = cos.allocateObject(cosDict({Type: cosName("StructElem"), S: tag, P: document, Pg: page.ref, K: mcid, ...(alt ? {Alt: alt} : {})}));
-        entries.items.push(ref); children.items.push(ref);
-      }
+      const parent = stack[stack.length - 1]!;
+      if (tag?.kind !== "name" || !(mcid?.kind === "number" || ["Table", "TR", "TD"].includes(tag.decoded))) { stack.push(parent); continue; }
+      const kids = cosArray([]), colSpan = properties?.kind === "dict" ? dictGet(properties, "ColSpan") : undefined;
+      const alt = properties?.kind === "dict" ? dictGet(properties, "Alt") : undefined;
+      const ref = cos.allocateObject(cosDict({Type: cosName("StructElem"), S: tag, P: parent.ref, Pg: page.ref,
+        K: mcid?.kind === "number" ? mcid : kids, ...(alt ? {Alt: alt} : {}),
+        ...(colSpan?.kind === "number" ? {A: cosDict({O: cosName("Table"), ColSpan: colSpan})} : {})}));
+      if (mcid?.kind === "number") entries.items[mcid.value] = ref;
+      parent.children.items.push(ref);
+      stack.push({ref, children: kids});
     }
     dictSet(page.pageDict, "StructParents", cosNumber(index));
     parents.items.push(cosNumber(index), entries);

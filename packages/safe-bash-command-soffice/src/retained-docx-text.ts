@@ -1012,11 +1012,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     }
                 }
               }
+              let colSpan = 1;
               const inheritedFill = await tableShading?.get(BigInt(block.first));
               let fill = inheritedFill ? (Number(inheritedFill) - 1).toString(16).padStart(6, "0") : undefined;
               let direction: "tbRl" | "btLr" | undefined;
               for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
                 if (await xml.name(properties.name) !== "tcPr") break;
+                for await (const property of xml.elements(properties.open + 1, properties.end, ["gridSpan"], true)) {
+                  const value = Number(await tableAttribute(property, "val"));
+                  if (Number.isSafeInteger(value) && value > 1) colSpan = value;
+                }
                 for await (const property of xml.elements(properties.open + 1, properties.end, ["vAlign"], true)) {
                   const value = await tableAttribute(property, "val");
                   if (value === "center" || value === "bottom") vertical.alignment = value;
@@ -1043,7 +1048,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const layout = await retainDocxCell(xml, cell, storage, signal, block, paragraphProperties?.alignments, paragraph => text(paragraph, true));
               const cellText = layout ? {position: 0, size: 0} : await text(cell, true);
               await addImages(cell, true, cellText.trim);
-              await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical); cells++;
+              await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan); cells++;
             } else if (markup) {
               if (!cells) {
                 if (!rows) await table.add(await literal(html ? "<table>\n" : "<w:tbl>"));

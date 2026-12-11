@@ -5,6 +5,59 @@ import { finalizePublicPackage, publicBundledManifest, removeDevelopmentArtifact
 vi.mock("node:fs", async () => ({ default: (await import("memfs")).fs }));
 
 describe("standalone public npm artifacts", () => {
+  it("strips only debug sections from the Python and Ruby runtimes without changing their executable behavior", () => {
+    const root = "/package";
+    const executable = Buffer.from("0061736d010000000105016000017f0302010007070103616e7300000a06010400412a0b", "hex");
+    const original = Buffer.concat([executable, Buffer.from([0, 13, 11]), Buffer.from(".debug_infox")]);
+    const targets = [
+      "dist/node_modules/@antonz/python-wasi/dist/python.wasm",
+      "dist/node_modules/safe-bash-command-ruby/dist/runtime/ruby.wasm"
+    ];
+    vol.reset();
+    vol.fromJSON({ [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }) });
+    for (const filename of [...targets, "dist/other.wasm"]) {
+      fs.mkdirSync(root + "/" + filename.slice(0, filename.lastIndexOf("/")), { recursive: true });
+      fs.writeFileSync(root + "/" + filename, original);
+    }
+    removeDevelopmentArtifacts(root);
+    for (const filename of targets) {
+      const result = fs.readFileSync(root + "/" + filename);
+      expect(result).toEqual(executable);
+      const module = new WebAssembly.Module(result);
+      expect((new WebAssembly.Instance(module).exports.ans as () => number)()).toBe(42);
+    }
+    expect(fs.readFileSync(root + "/dist/other.wasm")).toEqual(original);
+  });
+  it.each(["0.0.1", "0.0.2"])("keeps corresponding media sources available for %s", version => {
+    const root = "/package";
+    const media = root + "/dist/node_modules/@poe-code/media-codecs";
+    vol.reset();
+    vol.fromJSON({
+      [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),
+      [root + "/dist/node_modules/@formatjs/intl-numberformat/locale-data/en.js"]: "build locale data",
+      [root + "/dist/node_modules/@formatjs/intl-numberformat/index.d.ts"]: "public declarations",
+      [media + "/package.json"]: JSON.stringify({ name: "@poe-platform/media-codecs", version }),
+      [media + "/vendor/NOTICE.md"]: "sources are included in `sources/`; license texts are beside this notice.\nhttps://github.com/poe-platform/poe-code/tree/main/packages/media-codecs\nIts complete corresponding source is `sources/x264-c24e06c.tar.gz`;",
+      [media + "/vendor/sources/ffmpeg.tar.xz"]: "corresponding source",
+      [media + "/vendor/runtime.js"]: "runtime",
+      [media + "/vendor/LICENSE.x264"]: "license",
+      [media + "/scripts/sources.json"]: "build hashes"
+    });
+    const memory = fs;
+    removeDevelopmentArtifacts(root);
+    expect(memory.existsSync(root + "/dist/node_modules/@formatjs/intl-numberformat/locale-data")).toBe(false);
+    expect(memory.readFileSync(root + "/dist/node_modules/@formatjs/intl-numberformat/index.d.ts", "utf8")).toBe("public declarations");
+    expect(memory.existsSync(media + "/vendor/sources/ffmpeg.tar.xz")).toBe(version !== "0.0.1");
+    if (version === "0.0.1") {
+      const notice = memory.readFileSync(media + "/vendor/NOTICE.md", "utf8").toString();
+      expect(notice).toContain("2997749814b9bbb0f5d09e33a48a49249c502718");
+      expect(notice).toContain("Download the archives");
+      expect(notice).not.toContain("sources are included");
+    }
+    for (const filename of ["vendor/runtime.js", "vendor/LICENSE.x264", "scripts/sources.json"]) {
+      expect(memory.existsSync(media + "/" + filename)).toBe(true);
+    }
+  });
   it("stages the npm runtime closure before packing without unrelated peers", () => {
     const root = "/package";
     const manifest = { dependencies: { command: "1.0.0", "@poe-platform/safe-fs": "1.0.24" }, bundleDependencies: ["command"] };
@@ -35,9 +88,10 @@ describe("standalone public npm artifacts", () => {
   it("omits development payload while preserving executable code, types, runtime data and corresponding sources", () => {
     const root = "/archive/package";
     const retained = {
+      "package.json": JSON.stringify({ name: "@poe-platform/safe-bash" }),
       "dist/index.js": "export const value = 42;",
       "dist/index.d.ts": "export declare const value: number;",
-      "dist/node_modules/safe-bash-command-ruby/dist/runtime/ruby.wasm": "wasm",
+      "dist/node_modules/safe-bash-command-ruby/dist/runtime/ruby.wasm": "\0asm\x01\0\0\0",
       "dist/node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/ruby/json.rb": "Ruby standard library",
       "dist/node_modules/safe-bash-command-ruby/THIRD_PARTY_LICENSES.txt": "license",
       "dist/node_modules/safe-bash-command-ssconvert/dist/index.js": "spreadsheet runtime",

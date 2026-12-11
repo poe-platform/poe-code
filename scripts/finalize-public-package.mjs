@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripCsvkitWasmDebug, stripWasmDebug } from "./strip-wasm-debug.mjs";
 
 export function publicBundledManifest(manifest) {
   const result = structuredClone(manifest);
@@ -32,6 +33,43 @@ export function removeDevelopmentArtifacts(directory) {
       if (entry.isDirectory()) pending.push(filename);
       else if (entry.isFile() && [".js.map", ".mjs.map", ".cjs.map", ".d.ts.map", ".d.mts.map", ".d.cts.map"]
         .some(suffix => entry.name.endsWith(suffix))) fs.rmSync(filename);
+    }
+  }
+  if (JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8")).name !== "@poe-platform/safe-bash") return;
+  for (const filename of [
+    "dist/node_modules/@antonz/python-wasi/dist/python.wasm",
+    "dist/node_modules/safe-bash-command-ruby/dist/runtime/ruby.wasm"
+  ]) {
+    const target = path.join(directory, filename);
+    if (!fs.existsSync(target)) continue;
+    const original = fs.readFileSync(target);
+    const stripped = stripWasmDebug(original);
+    if (stripped !== original) fs.writeFileSync(target, stripped);
+  }
+  const csvkit = path.join(directory, "dist/node_modules/safe-bash-command-csvkit/dist/python-worker-source.js");
+  if (fs.existsSync(csvkit)) {
+    const original = fs.readFileSync(csvkit, "utf8");
+    const stripped = stripCsvkitWasmDebug(original);
+    if (stripped !== original) fs.writeFileSync(csvkit, stripped);
+  }
+  fs.rmSync(path.join(directory, "dist/node_modules/@formatjs/intl-numberformat/locale-data"), { recursive: true, force: true });
+  const media = path.join(directory, "dist/node_modules/@poe-code/media-codecs");
+  const mediaManifest = path.join(media, "package.json");
+  if (fs.existsSync(mediaManifest)) {
+    const { name, version } = JSON.parse(fs.readFileSync(mediaManifest, "utf8"));
+    if (name === "@poe-platform/media-codecs" && version === "0.0.1") {
+      const source = "https://github.com/poe-platform/poe-code/tree/2997749814b9bbb0f5d09e33a48a49249c502718/packages/media-codecs";
+      const filename = path.join(media, "vendor/NOTICE.md");
+      const notice = fs.readFileSync(filename, "utf8")
+        .replace("sources are included in `sources/`; license texts are beside this notice.",
+          "sources for this bundled distribution are available at the pinned source location\nbelow; license texts are beside this notice.")
+        .replace("https://github.com/poe-platform/poe-code/tree/main/packages/media-codecs",
+          source + "\n\nDownload the archives from `vendor/sources/` at that location into the local\n`vendor/sources/` directory before rebuilding. The included `../scripts/sources.json`\nand `../scripts/x264-sources.json` record their exact SHA-256 hashes; build scripts,\npatches, and instructions remain in `../scripts/`.")
+        .replace("Its complete corresponding source is `sources/x264-c24e06c.tar.gz`;",
+          "Its complete corresponding source is `vendor/sources/x264-c24e06c.tar.gz` at the pinned source location above;");
+      assert.ok(notice.includes(source), "Missing pinned media source location");
+      fs.writeFileSync(filename, notice);
+      fs.rmSync(path.join(media, "vendor/sources"), { recursive: true, force: true });
     }
   }
 }

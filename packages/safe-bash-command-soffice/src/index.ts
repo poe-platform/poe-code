@@ -10,7 +10,7 @@ import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
 import { isBinaryWordInput } from "./binary-word.js";
 import { DocxRunFonts, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
-import { docxPageBreaks } from "./docx-page-breaks.js";
+import { docxParagraphProperties } from "./docx-paragraph-properties.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { addDocxTabStop, nextDocxTab, docxTabLeader, type DocxTabStop } from "./docx-tab-stops.js";
 import { docxIndent } from "./docx-indent.js";
@@ -180,7 +180,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const fonts = pdf ? new DocxRunFonts(styleRoot, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined) : undefined;
   const source = new TextDecoder().decode(docXmlBytes);
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
-  const pageBreakBefore = docxPageBreaks(styleRoot, root);
+  const paragraphProperties = docxParagraphProperties(styleRoot, root);
   if (pdf && !pptxElements(root, "chart").next().done)
     throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");
   const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.namespace !== "http://www.w3.org/2000/xmlns/" && attr.localName === name)?.value;
@@ -268,7 +268,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
     const element = pending.pop()!;
     const first = blocks.length, pageSize = pageSizes.get(element);
     if (pageSize) contentWidth = docxStoryLayout(pageSize.width, pageSize.height, stories).contentWidth;
-    if ((element.localName === "p" || element.localName === "tbl") && pageBreakBefore(element)) blocks.push({kind: "pageBreakBefore"});
+    const properties = element.localName === "p" || element.localName === "tbl" ? paragraphProperties(element) : undefined;
+    if (properties?.pageBreakBefore) blocks.push({kind: "pageBreakBefore"});
     if (element.localName === "tbl" && !(pdf && ([...pptxElements(element, "drawing")].length || [...pptxElements(element, "pict")].length))) {
       if (pdf && ([...pptxElements(element, "oMath")].length || [...pptxElements(element, "oMathPara")].length)) throw new Error("Unsupported DOCX equation in table");
       if (pdf) for (const highlight of pptxElements(element, "highlight")) {
@@ -366,9 +367,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
       const kind = styleName.startsWith("heading") || headingStyleIds.has(styleName) ? "heading" : "paragraph";
-      const justification = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "jc");
-      const value = justification && attribute(justification, "val");
-      const alignment = value === "center" || value === "right" ? value : undefined;
+      const alignment = properties?.alignment;
       const spacing = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "spacing") : undefined;
       const shading = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "shd") : undefined;
       const paragraphFill = shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),

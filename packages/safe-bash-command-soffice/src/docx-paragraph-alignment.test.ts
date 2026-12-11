@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommands, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -26,6 +27,51 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
     return route === "sync" || route === "bytes" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
   } finally { await fs.destroy(); }
 }
+
+const style = (id: string, alignment = "", base = "", defaultStyle = false) => `<w:style w:type="paragraph" w:styleId="${id}"${defaultStyle ? ' w:default="1"' : ""}>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:pPr>${alignment ? `<w:jc w:val="${alignment}"/>` : ""}</w:pPr></w:style>`;
+function styledDocument(definitions: string, properties = "") {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  return createStoredZipArchive({
+    "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${properties}</w:pPr>${run("Formatting marker")}</w:p><w:sectPr><w:pgSz w:w="12240"/><w:pgMar w:left="1800" w:right="1800"/></w:sectPr></w:body></w:document>`),
+    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${definitions}</w:styles>`)
+  });
+}
+const centered = style("Base", "center");
+const alignmentCases = [
+  ["named style", centered, '<w:pStyle w:val="Base"/>', "center"],
+  ["basedOn chain", centered + style("Middle", "", "Base") + style("Child", "", "Middle"), '<w:pStyle w:val="Child"/>', "center"],
+  ["default style", style("Normal", "center", "", true), "", "center"],
+  ["inherited default", centered + style("Normal", "", "Base", true), "", "center"],
+  ["document defaults", '<w:docDefaults><w:pPrDefault><w:pPr><w:jc w:val="center"/></w:pPr></w:pPrDefault></w:docDefaults>', "", "center"],
+  ["nearest style", centered + style("Child", "right", "Base"), '<w:pStyle w:val="Child"/>', "right"],
+  ["nearest left", centered + style("Child", "left", "Base"), '<w:pStyle w:val="Child"/>', "left"],
+  ["direct left", centered, '<w:pStyle w:val="Base"/><w:jc w:val="left"/>', "left"],
+  ["direct left over default", style("Normal", "center", "", true), '<w:jc w:val="left"/>', "left"],
+  ["unselected style", centered, "", "left"]
+];
+for (const route of routes) for (const [label, definitions, properties, alignment] of alignmentCases) {
+  it(`resolves paragraph alignment from ${label} (${route})`, async () => {
+    const output = await convert(styledDocument(definitions!, properties!), route);
+    const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(glyphs.map(g => g.unicode).join(""), "Formatting marker");
+    const font = await (await PDFDocument.load(output)).embedFont(StandardFonts.Helvetica);
+    const width = [..."Formatting marker"].reduce((sum, char) => sum + font.widthOfTextAtSize(char, 11), 0);
+    const expected = 90 + (alignment === "center" ? (432 - width) / 2 : alignment === "right" ? 432 - width : 0);
+    assert.ok(Math.abs(glyphs[0]!.matrix[4] - expected) < 0.002, `x=${glyphs[0]!.matrix[4]}, expected ${expected}`);
+  });
+}
+for (const route of routes) it(`centers the default-style reference fixture (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/style-center.docx", import.meta.url)));
+  const output = await convert(input, route);
+  const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), "Formatting marker");
+  const font = await (await PDFDocument.load(output)).embedFont(StandardFonts.Helvetica);
+  const width = [..."Formatting marker"].reduce((sum, char) => sum + font.widthOfTextAtSize(char, 11), 0);
+  assert.ok(Math.abs(glyphs[0]!.matrix[4] + width / 2 - 306) < 0.002, "centers within the section margins");
+  // WASM starts at x=261.2; its Liberation Sans metrics differ slightly from Helvetica.
+  assert.ok(Math.abs(glyphs[0]!.matrix[4] - 261.2) < 0.2, `x=${glyphs[0]!.matrix[4]}`);
+});
 
 for (const route of routes) for (const alignment of [undefined, "left", "center", "right"]) for (const before of [false, true]) {
   it(`positions each DOCX line and preserves neighboring paragraphs (${route}, ${alignment ?? "absent"}, break=${before})`, async () => {
@@ -71,8 +117,11 @@ for (const route of ["sync", "soffice"] as const) for (const alignment of ["cent
   });
 }
 
-for (const failure of ["output limit", "cancel publication"] as const) it(`preserves aligned DOCX source and destination on ${failure}`, async () => {
-  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), input = document("center"), previous = Uint8Array.of(1, 2, 3);
+for (const failure of ["self cycle", "ancestor cycle", "output limit", "cancel publication"] as const) it(`preserves aligned DOCX source and destination on ${failure}`, async () => {
+  const cycle = failure === "self cycle" || failure === "ancestor cycle";
+  const definitions = style("Base", "center", cycle ? "Child" : "") + style("Child", "", failure === "self cycle" ? "Child" : "Base");
+  const input = styledDocument(definitions, '<w:pStyle w:val="Child"/>' + (cycle ? '<w:jc w:val="left"/>' : ""));
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3);
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
     if (failure === "cancel publication") controller.abort();
     return backing.publish!(...args);
@@ -80,11 +129,25 @@ for (const failure of ["output limit", "cancel publication"] as const) it(`prese
   try {
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
     const command = createSofficeCommands(failure === "output limit" ? {limits: {maxOutputBytes: 8}} : {})[0]!;
-    await assert.rejects(async () => command.execute({command: command.name, cwd: "/", env: {}, fs,
+    let stderr = "";
+    const execution = command.execute({command: command.name, cwd: "/", env: {}, fs,
       ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]), signal: controller.signal,
-      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
-    }));
+      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}
+    });
+    if (cycle) {
+      assert.notEqual((await execution).exitCode, 0);
+      assert.ok(stderr.includes("Invalid DOCX style inheritance cycle"), stderr);
+      for (const convert of [runSofficeCliSync, runSofficeCli]) {
+        const files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
+        const result = await convert(["--convert-to", "pdf", "/input.docx"], files);
+        assert.notEqual(result.exitCode, 0);
+        assert.ok(result.stderr.includes("Invalid DOCX style inheritance cycle"), result.stderr);
+        assert.deepEqual(files.get("/input.docx"), input);
+        assert.deepEqual(files.get("/input.pdf"), previous);
+      }
+    } else await assert.rejects(async () => execution);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally { await backing.destroy(); }
 });

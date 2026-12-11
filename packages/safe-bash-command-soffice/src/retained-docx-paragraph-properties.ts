@@ -2,9 +2,9 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
-/** Resolve paragraph and section page breaks, retaining only block positions. */
-export async function retainDocxPageBreaks(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext): Promise<IntegerTable> {
-  const breaks = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
+/** Resolve paragraph alignment and page breaks, retaining only block positions. */
+export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext) {
+  const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
     const range = await owner.attribute(element, name);
     if (!range) return undefined;
@@ -26,9 +26,19 @@ export async function retainDocxPageBreaks(xml: OfficeXml, styles: OfficeXml | u
         return [undefined, "1", "true", "on"].includes(await value(owner, before, "val"));
     return undefined;
   };
+  const justification = async (owner: OfficeXml, element: OfficeElement): Promise<string | undefined> => {
+    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
+      for await (const alignment of owner.elements(properties.open + 1, properties.end, ["jc"], true))
+        return await value(owner, alignment, "val") ?? "";
+    return undefined;
+  };
   let defaults: boolean | undefined, defaultStyle: OfficeElement | undefined, count = 0;
+  let defaultAlignment: string | undefined;
   if (styles) {
-    for await (const fallback of styles.elements(0, styles.count, ["pPrDefault"])) defaults = await property(styles, fallback);
+    for await (const fallback of styles.elements(0, styles.count, ["pPrDefault"])) {
+      defaults = await property(styles, fallback);
+      defaultAlignment = await justification(styles, fallback);
+    }
     for await (const style of styles.elements(0, styles.count, ["style"])) {
       if (await value(styles, style, "type") !== "paragraph") continue;
       const id = await key(styles, style, "styleId");
@@ -46,14 +56,18 @@ export async function retainDocxPageBreaks(xml: OfficeXml, styles: OfficeXml | u
   };
   for await (const paragraph of xml.elements(0, xml.count, ["p"])) {
     let enabled = await property(xml, paragraph);
+    let alignment = await justification(xml, paragraph);
     let style = await lookup(xml, paragraph, "pStyle") ?? defaultStyle;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
       enabled ??= await property(styles, style);
+      alignment ??= await justification(styles, style);
       style = await lookup(styles, style, "basedOn");
     }
     if (enabled ?? defaults) await breaks.set(BigInt(paragraph.first), 1n);
+    alignment ??= defaultAlignment;
+    if (alignment === "center" || alignment === "right") await alignments.set(BigInt(paragraph.first), alignment === "center" ? 1n : 2n);
   }
   // A sectPr ends its section, but its type describes how that section starts.
   // Keep only the incoming section's first block until its properties arrive.
@@ -71,5 +85,5 @@ export async function retainDocxPageBreaks(xml: OfficeXml, styles: OfficeXml | u
     if (sectionStart !== undefined && (type === undefined || type === "nextPage")) await breaks.set(BigInt(sectionStart), 1n);
     sectionStart = undefined; afterSection = true;
   }
-  return breaks;
+  return {breaks, alignments};
 }

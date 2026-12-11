@@ -1,12 +1,16 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
-/** Synchronous counterpart of retained paragraph and section page-break resolution. */
-export function docxPageBreaks(root: XmlElement | undefined, document: XmlElement) {
+/** Resolve paragraph alignment and paragraph/section page breaks in one style walk. */
+export function docxParagraphProperties(root: XmlElement | undefined, document: XmlElement) {
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name && entry.namespace !== "http://www.w3.org/2000/xmlns/")?.value;
   const property = (node: XmlElement | undefined): boolean | undefined => {
     const before = child(child(node, "pPr"), "pageBreakBefore");
     return before ? [undefined, "1", "true", "on"].includes(attribute(before, "val")) : undefined;
+  };
+  const justification = (node: XmlElement | undefined) => {
+    const element = child(child(node, "pPr"), "jc");
+    return element ? attribute(element, "val") ?? "" : undefined;
   };
   const definitions = new Map<string, XmlElement>();
   let defaultStyle: XmlElement | undefined;
@@ -18,6 +22,7 @@ export function docxPageBreaks(root: XmlElement | undefined, document: XmlElemen
     if (["1", "true", "on"].includes(attribute(style, "default") ?? "")) defaultStyle = style;
   }
   const defaults = property(child(child(root, "docDefaults"), "pPrDefault"));
+  const defaultAlignment = justification(child(child(root, "docDefaults"), "pPrDefault"));
   const sectionBreaks = new Set<XmlElement>(), pending = [document];
   let sectionStart: XmlElement | undefined, afterSection = false;
   while (pending.length) {
@@ -30,14 +35,20 @@ export function docxPageBreaks(root: XmlElement | undefined, document: XmlElemen
     if (sectionStart && (type === undefined || type === "nextPage")) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
-  return (paragraph: XmlElement): boolean => {
+  return (paragraph: XmlElement): {pageBreakBefore: boolean; alignment: "center" | "right" | undefined} => {
     let enabled = property(paragraph);
+    let alignment = justification(paragraph);
     let style = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     for (let visited = 0; style; visited++) {
       if (visited >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
       enabled ??= property(style);
+      alignment ??= justification(style);
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
-    return sectionBreaks.has(paragraph) || (paragraph.localName === "p" && (enabled ?? defaults ?? false));
+    alignment ??= defaultAlignment;
+    return {
+      pageBreakBefore: sectionBreaks.has(paragraph) || (paragraph.localName === "p" && (enabled ?? defaults ?? false)),
+      alignment: alignment === "center" || alignment === "right" ? alignment : undefined
+    };
   };
 }

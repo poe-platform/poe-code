@@ -9,7 +9,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { SlideRecords } from "./retained-slide.js";
 
-/** Render cached DrawingML bar, line and pie data without buffering a chart or workbook. */
+/** Render cached DrawingML bar, line, pie and doughnut data without buffering a chart or workbook. */
 export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedStorage, index: OfficeXml,
   frame: { x: number; y: number; width: number; height: number }, signal: AbortSignal,
   themeAccents: () => Promise<readonly (number | undefined)[]>): Promise<void> {
@@ -55,11 +55,12 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     return spans.finish();
   };
   const space = await child(root, "chartSpace"), chart = space && await child(space, "chart"), plot = chart && await child(chart, "plotArea"), bars = plot && await child(plot, "barChart"),
-    line = plot && await child(plot, "lineChart"), pie = plot && await child(plot, "pieChart"), data = bars ?? line ?? pie;
+    line = plot && await child(plot, "lineChart"), doughnut = plot && await child(plot, "doughnutChart"),
+    pie = (plot && await child(plot, "pieChart")) ?? doughnut, data = bars ?? line ?? pie;
   const direction = bars && await property(bars, "barDir"), horizontal = direction === "bar";
   if (!chart || !plot || !data || (bars ? !["col", "bar"].includes(direction ?? "") || await property(bars, "grouping") !== "clustered"
     : line && ![undefined, "standard"].includes(await property(data, "grouping"))))
-    throw new Error("Unsupported PPTX chart type: expected clustered columns or bars, ordinary lines, or pies");
+    throw new Error("Unsupported PPTX chart type: expected clustered columns or bars, ordinary lines, pies or doughnuts");
   // Do not silently omit a second plot in a combination chart.
   for (let token = plot.open + 1; token < plot.end; token++) {
     const current = await index.token(token);
@@ -83,7 +84,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     };
     if (cat) for await (const point of index.elements(cat.open + 1, cat.end, ["pt"])) {
       const id = await pointIndex(point), label = await retainText(point, ["v"]);
-      if (line) {
+      if (line || doughnut) {
         categories = Math.max(categories, id + 1);
         if (series.count === 0) await categoryLabels.add([id, label.position, label.size]);
       }
@@ -91,9 +92,9 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     }
     const first = points.count, ordered = new IntegerTable(storage), cached = new SlideRecords(storage, 5);
     if (values) for await (const point of index.elements(values.open + 1, values.end, ["pt"])) {
-      const id = await pointIndex(point), value = await child(point, "v"), raw = value && await scalar(value.body), number = Number(raw);
+      const id = await pointIndex(point), value = await child(point, "v"), raw = value && await scalar(value.body), number = doughnut && !raw?.trim() ? 0 : Number(raw);
       if (line && !raw?.trim()) continue;
-      if (!raw?.trim() || !Number.isFinite(number)) throw new Error("Invalid PPTX chart value");
+      if ((!doughnut && !raw?.trim()) || !Number.isFinite(number)) throw new Error("Invalid PPTX chart value");
       const position = Number(await labels.get(BigInt(id) * 2n) ?? 0n), size = Number(await labels.get(BigInt(id) * 2n + 1n) ?? 0n);
       const pointFill = Number(await overrides.get(BigInt(id)) ?? BigInt(seriesFill));
       if (line || pie) {
@@ -101,6 +102,15 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
         await cached.add([id, number, position, size, pointFill]);
       } else await points.add([id, number, position, size, pointFill]);
       categories = Math.max(categories, id + 1); minimum = Math.min(minimum, number); maximum = Math.max(maximum, number);
+    }
+    // Missing doughnut values contribute no angle, but retain their category/color.
+    if (doughnut) for (let row = 0; row < categoryLabels.count; row++) {
+      const [id, position, size] = await categoryLabels.get(row);
+      if (await ordered.get(BigInt(id!)) === undefined) {
+        await ordered.set(BigInt(id!), BigInt(cached.count));
+        await cached.add([id!, 0, position!, size!, Number(await overrides.get(BigInt(id!)) ?? BigInt(seriesFill))]);
+      }
+      await yieldTurn(signal);
     }
     if (line || pie) for await (const [, record] of ordered.entries()) {
       await points.add(await cached.get(Number(record)));
@@ -153,6 +163,8 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     const showValue = await show("showVal"), showCategory = await show("showCatName"), showPercent = await show("showPercent");
     const rotation = Number(await property(pie, "firstSliceAng") ?? 0);
     if (!Number.isFinite(rotation) || rotation < 0 || rotation > 360) throw new Error("Invalid PPTX pie angle");
+    const hole = doughnut ? Number(await property(doughnut, "holeSize") ?? 10) : 0;
+    if (doughnut && (!Number.isInteger(hole) || hole < 10 || hole > 90)) throw new Error("Invalid PPTX doughnut hole size");
     const cx = left + width / 2, cy = bottom + height / 2, radius = Math.min(width, height) / 2;
     // Normalize before summing so large finite values cannot overflow the total.
     const scale = Math.max(Math.abs(minimum), maximum);
@@ -168,15 +180,23 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       const color = fill === undefined ? palette[id! % palette.length]! : [16,8,0].map(shift => n((fill >> shift & 255)/255)).join(" ");
       const fraction = total ? Math.abs(value!) / scale / total : 0, sweep = fraction * 2 * Math.PI;
       if (sweep > 0) {
-        await pdf.append(`${color} rg\n${n(cx)} ${n(cy)} m ${n(cx + radius * Math.cos(angle))} ${n(cy + radius * Math.sin(angle))} l\n`);
-        // At most four cubic segments per slice; no chart-sized path allocation.
+        await pdf.append(`${color} rg\n${n(cx + radius * hole / 100 * Math.cos(angle))} ${n(cy + radius * hole / 100 * Math.sin(angle))} m ${n(cx + radius * Math.cos(angle))} ${n(cy + radius * Math.sin(angle))} l\n`);
+        // At most four cubic segments per arc; no chart-sized path allocation.
         const segments = Math.ceil(sweep / (Math.PI / 2)), delta = -sweep / segments;
         for (let segment = 0; segment < segments; segment++) {
           const start = angle + segment * delta, end = start + delta, k = 4 / 3 * Math.tan(delta / 4);
           await pdf.append(`${n(cx + radius * (Math.cos(start) - k * Math.sin(start)))} ${n(cy + radius * (Math.sin(start) + k * Math.cos(start)))} ${n(cx + radius * (Math.cos(end) + k * Math.sin(end)))} ${n(cy + radius * (Math.sin(end) - k * Math.cos(end)))} ${n(cx + radius * Math.cos(end))} ${n(cy + radius * Math.sin(end))} c\n`);
         }
+        if (hole) {
+          const inner = radius * hole / 100, endAngle = angle - sweep;
+          await pdf.append(`${n(cx + inner * Math.cos(endAngle))} ${n(cy + inner * Math.sin(endAngle))} l\n`);
+          for (let segment = 0; segment < segments; segment++) {
+            const start = endAngle - segment * delta, end = start - delta, k = 4 / 3 * Math.tan(-delta / 4);
+            await pdf.append(`${n(cx + inner * (Math.cos(start) - k * Math.sin(start)))} ${n(cy + inner * (Math.sin(start) + k * Math.cos(start)))} ${n(cx + inner * (Math.cos(end) + k * Math.sin(end)))} ${n(cy + inner * (Math.sin(end) - k * Math.cos(end)))} ${n(cx + inner * Math.cos(end))} ${n(cy + inner * Math.sin(end))} c\n`);
+          }
+        }
         await pdf.append("h f\n");
-        const x = cx + radius * 0.6 * Math.cos(angle - sweep / 2), y = cy + radius * 0.6 * Math.sin(angle - sweep / 2);
+        const x = cx + radius * (hole ? (1 + hole / 100) / 2 : 0.6) * Math.cos(angle - sweep / 2), y = cy + radius * (hole ? (1 + hole / 100) / 2 : 0.6) * Math.sin(angle - sweep / 2);
         if (showCategory) await label({ position: position!, size: size! }, x, y + fontSize, fontSize, true);
         if (showValue || showPercent) await label([showValue ? String(value) : "", showPercent ? `${Math.round(fraction * 100)}%` : ""].filter(Boolean).join(" "), x, y - fontSize * 0.3, fontSize, true);
       }

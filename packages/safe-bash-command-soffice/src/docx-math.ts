@@ -1,4 +1,5 @@
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
+import { docxPdfFont } from "./docx-pdf-font.js";
 import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
 import { docxFontAscent, docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 
@@ -146,6 +147,33 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         top = baseline - descents[rowIndex]! - rowGap;
       }
       box.width = widths.reduce((sum, width) => sum + width, 0) + columnGap * (columns - 1);
+    } else if (node.localName === "nary") {
+      const [properties, lower, upper, operand] = node.children;
+      if (node.children.length !== 4 || properties?.localName !== "naryPr" || lower?.localName !== "sub" ||
+          upper?.localName !== "sup" || operand?.localName !== "e") unsupported("nary properties or operands");
+      const settings = new Map<string, string>();
+      for (const property of properties.children) {
+        const value = property.attributes.find(attribute => attribute.localName === "val")?.value ?? "1";
+        if (property.children.length || settings.has(property.localName) ||
+            !(property.localName === "chr" && value === "∑" || property.localName === "limLoc" && value === "undOvr" ||
+              ["subHide", "supHide"].includes(property.localName) && ["0", "1", "false", "true", "off", "on"].includes(value))) unsupported("nary properties");
+        settings.set(property.localName, value);
+      }
+      // An omitted OMML character means integral, outside the summation profile.
+      if (settings.get("chr") !== "∑") unsupported("nary operator");
+      const sub = ["1", "true", "on"].includes(settings.get("subHide") ?? "0") ? undefined : visit(lower, size * 0.6);
+      const sup = ["1", "true", "on"].includes(settings.get("supHide") ?? "0") ? undefined : visit(upper, size * 0.6);
+      const body = visit(operand, size), font = docxPdfFont("∑", false, false, docxMathFont);
+      if (typeof font === "string") unsupported("summation font");
+      // Match the WASM operator and limit proportions at the independent 12pt size.
+      const symbolSize = size * 17.5 / 12, symbolY = -size * 1.6 / 12;
+      const symbolWidth = font.measureTextWidth("∑", symbolSize);
+      const width = Math.max(symbolWidth, sub?.width ?? 0, sup?.width ?? 0);
+      place({width: symbolWidth, ascent: symbolSize * font.ascender / 1000, descent: -symbolSize * font.descender / 1000,
+        display: false, runs: [{text: "∑", italic: false, x: 0, y: 0, size: symbolSize}], bars: []}, (width - symbolWidth) / 2, symbolY);
+      if (sub) place(sub, (width - sub.width) / 2, -Math.max(size * 10.65 / 12, sub.ascent + size * 0.35));
+      if (sup) place(sup, (width - sup.width) / 2, Math.max(size * 13.85 / 12, sup.descent + size));
+      place(body, width + size * 0.25, 0);
     } else if (node.localName === "rad") {
       const properties = node.children[0]?.localName === "radPr" ? node.children[0] : undefined;
       const children = properties ? node.children.slice(1) : node.children;

@@ -25,6 +25,8 @@ const fields: Readonly<Record<string, readonly string[]>> = {
   pageSetUpPr: ["autoPageBreaks", "fitToPage"],
   sheetFormatPr: ["baseColWidth", "defaultColWidth", "defaultRowHeight", "customHeight", "zeroHeight", "thickTop", "thickBottom", "outlineLevelRow", "outlineLevelCol"],
   sheetProtection: ["password", "algorithmName", "hashValue", "saltValue", "spinCount", "sheet", "objects", "scenarios", "formatCells", "formatColumns", "formatRows", "insertColumns", "insertRows", "insertHyperlinks", "deleteColumns", "deleteRows", "selectLockedCells", "sort", "autoFilter", "pivotTables", "selectUnlockedCells"],
+  protectedRanges: [],
+  protectedRange: ["name", "sqref", "password", "algorithmName", "hashValue", "saltValue", "spinCount", "securityDescriptor"],
   printOptions: ["headings", "gridLines", "gridLinesSet", "horizontalCentered", "verticalCentered"],
   pageMargins: ["left", "right", "top", "bottom", "header", "footer"],
   pageSetup: ["paperSize", "paperHeight", "paperWidth", "scale", "firstPageNumber", "fitToWidth", "fitToHeight", "pageOrder", "orientation", "usePrinterDefaults", "blackAndWhite", "draft", "cellComments", "useFirstPageNumber", "errors", "horizontalDpi", "verticalDpi", "copies"],
@@ -34,6 +36,7 @@ const fields: Readonly<Record<string, readonly string[]>> = {
 };
 const children: Readonly<Record<string, readonly string[]>> = {
   sheetPr: ["tabColor", "outlinePr", "pageSetUpPr"],
+  protectedRanges: ["protectedRange"],
   headerFooter: ["oddHeader", "oddFooter", "evenHeader", "evenFooter", "firstHeader", "firstFooter"],
   rowBreaks: ["brk"], colBreaks: ["brk"]
 };
@@ -92,7 +95,7 @@ export async function writeXlsxSheetSettings(sheet: Sheet,
   const handled = new Set<UnsupportedRecord>(), raw = new Map<string, MetadataNode>();
   for (const { record, node } of records) {
     charge();
-    if (node && node.name === record.kind && ["sheetPr", "sheetFormatPr", "sheetProtection", "printOptions", "pageMargins", "pageSetup", "headerFooter", "rowBreaks", "colBreaks"].includes(record.kind) &&
+    if (node && node.name === record.kind && ["sheetPr", "sheetFormatPr", "sheetProtection", "protectedRanges", "printOptions", "pageMargins", "pageSetup", "headerFooter", "rowBreaks", "colBreaks"].includes(record.kind) &&
       xlsxNamespaces.XL_NS_SS!.includes(node.namespace) && (!raw.has(record.kind) || record.kind === "sheetFormatPr")) {
       const previous = raw.get(record.kind);
       raw.set(record.kind, previous ? { ...node, attributes: { ...previous.attributes, ...node.attributes },
@@ -315,6 +318,9 @@ export async function writeXlsxSheetSettings(sheet: Sheet,
   }
   const output = new Map<string, string>();
   for (const value of current) output.set(value.name, await render(merge(raw.get(value.name), baseline.find(n => n.name === value.name), value)));
-  return { handled, properties: output.get("sheetPr")!, format: output.get("sheetFormatPr")!, protection: output.get("sheetProtection")!,
+  // Protected ranges carry opaque access credentials, independent of sheet permissions.
+  const ranges = raw.get("protectedRanges");
+  return { handled, properties: output.get("sheetPr")!, format: output.get("sheetFormatPr")!,
+    protection: output.get("sheetProtection")! + (ranges ? await render(ranges) : ""),
     print: ["printOptions", "pageMargins", "pageSetup", "headerFooter"].map(name => output.get(name) ?? "").join("") };
 }

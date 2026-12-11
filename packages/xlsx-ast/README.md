@@ -118,6 +118,8 @@ Legacy worksheet password verifiers use `view.protectedPasswordHash`, an integer
 from 0 to 65535; zero clears the verifier. These values survive XLSX and BIFF
 conversion and edits. Modern protection metadata remains opaque; combining it
 with a legacy verifier edit is rejected. This metadata is separate from file encryption.
+Enhanced protected ranges retain their names, cell references, password algorithm
+fields and Windows security descriptors through saves and unrelated cell edits.
 Workbook structure, window and revision protection attributes also survive XLSX
 roundtrips and edits through the retained `workbookProtection` metadata record.
 Password algorithm fields are preserved opaquely; unknown attributes, children and

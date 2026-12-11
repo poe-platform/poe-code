@@ -23,7 +23,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
 for (const owner of ["root", "document"] as const) for (const codec of ["utf8", "utf16le", "utf16be"])
 for (const scenario of scenarios) for (const route of ["sdk", "native-sdk", "cli", "native-cli"] as const)
 it(`external signature exact declaration ${scenario}; strict=${strict}; kind=${kind}; owner=${owner}; codec=${codec}; route=${route}`, async () => {
-  const product = route.startsWith("native") ? native : api, context = { signal: textContext.signal, limits: textContext.limits, encoding: { order: "input", compression: "store" } as const };
+  const product = route.startsWith("native") ? native : api, context = { signal: textContext.signal, limits: textContext.limits, encoding: { order: "input", compression: "deflate" } as const };
   const parts = readPackage(await textFixture('<w:p><w:r><w:t>Original 海🌊</w:t></w:r></w:p>', {}, strict, { kind }));
   const relationshipName = owner === "root" ? "_rels/.rels" : "word/_rels/document.xml.rels";
   const originalRelationships = new TextDecoder().decode(parts.get(relationshipName)!);

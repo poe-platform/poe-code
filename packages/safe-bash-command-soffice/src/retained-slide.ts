@@ -37,6 +37,7 @@ export class RetainedSlide {
   readonly boxes: SlideRecords;
   readonly images: SlideRecords;
   readonly tables: SlideRecords;
+  readonly rowHeights: SlideRecords;
   readonly columnWidths: SlideRecords;
   readonly cells: RetainedOfficeBlocks;
   readonly cellParagraphs: SlideRecords;
@@ -45,7 +46,8 @@ export class RetainedSlide {
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 11);
     this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 18);
-    this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 8);
+    this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 9);
+    this.rowHeights = new SlideRecords(storage, 1);
     this.columnWidths = new SlideRecords(storage, 1);
     this.cellParagraphs = new SlideRecords(storage, 6);
     this.cells = new RetainedOfficeBlocks(storage, signal);
@@ -313,18 +315,32 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     let y=300;for(let index=1;index<slide.paragraphs.count;index++){y=await paint(await layout(index,14,568),52,y);y-=6;}
   }
   for(let index=0;index<slide.tables.count;index++){
-    const [block,x,topY,width,firstCell,firstColumn,columnCount,gridWidth]=await slide.tables.get(index),table=(await slide.cells.table(slide.cells.snapshot(),block!))!;let rowTop=Math.min(topY!,cursorY),cellParagraph=firstCell!;
+    const [block,x,topY,width,firstCell,firstRow,firstColumn,columnCount,gridWidth]=await slide.tables.get(index),table=(await slide.cells.table(slide.cells.snapshot(),block!))!;let rowTop=Math.min(topY!,cursorY),cellParagraph=firstCell!;
     for(let row=0;row<table.rows;row++){
-      const bottom=rowTop-22;if(bottom<14)break;
-      await pdf.append(row===0?`q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} 22 re\nB\nQ\n`:`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} 22 re\nS\nQ\n`);
+      let height=(await slide.rowHeights.get(firstRow!+row))[0]!;
+      const count=await table.cells(row);
+      // DrawingML rows are minimum heights. Measure the same wrapped lines we paint,
+      // including default top/bottom cell insets (0.05 inch) and the last descender.
+      for(let cell=0;cell<count;cell++){
+        const cellWidth=columnCount===table.columns && gridWidth!>0?(await slide.columnWidths.get(firstColumn!+cell))[0]!*width!/gridWidth!:width!/table.columns;
+        const {lines}=await layout(cellParagraph+cell,10,cellWidth-12,row===0,slide.cellParagraphs);
+        let depth=(await lines.get(0))[3]!;
+        for(let line=0;line+1<lines.count;line++)
+          depth+=Math.max((await lines.get(line))[3]!, (await lines.get(line+1))[3]!)*1.35;
+        height=Math.max(height,7.2+depth+(await lines.get(lines.count-1))[3]!/5);
+        await yieldTurn(signal);
+      }
+      const bottom=rowTop-height;
+      await pdf.append(row===0?`q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nB\nQ\n`:`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nS\nQ\n`);
       let left=x!;
-      for(let cell=0,count=await table.cells(row);cell<count;cell++){
+      for(let cell=0;cell<count;cell++){
         const cellWidth=columnCount===table.columns && gridWidth!>0?(await slide.columnWidths.get(firstColumn!+cell))[0]!*width!/gridWidth!:width!/table.columns;
         if(cell)await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(left)} ${formatPdfNumber(bottom)} m\n${formatPdfNumber(left)} ${formatPdfNumber(rowTop)} l\nS\nQ\n`);
-        await paint(await layout(cellParagraph++,10,cellWidth-12,row===0,slide.cellParagraphs),left+6,bottom+6,cellWidth-12,undefined,"0.15 0.15 0.15");
+        const content=await layout(cellParagraph++,10,cellWidth-12,row===0,slide.cellParagraphs);
+        await paint(content,left+6,rowTop-3.6-(await content.lines.get(0))[3]!,cellWidth-12,undefined,"0.15 0.15 0.15");
         left+=cellWidth;
       }
-      rowTop-=22;await yieldTurn(signal);
+      rowTop=bottom;await yieldTurn(signal);
     }
     cursorY=rowTop-8;
   }

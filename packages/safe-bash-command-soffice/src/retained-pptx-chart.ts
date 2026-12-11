@@ -11,7 +11,8 @@ import { SlideRecords } from "./retained-slide.js";
 
 /** Render cached DrawingML bar, line and pie data without buffering a chart or workbook. */
 export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedStorage, index: OfficeXml,
-  frame: { x: number; y: number; width: number; height: number }, signal: AbortSignal): Promise<void> {
+  frame: { x: number; y: number; width: number; height: number }, signal: AbortSignal,
+  themeAccents: () => Promise<readonly (number | undefined)[]>): Promise<void> {
   const root: OfficeElement = { first: -1, open: -1, end: index.count, name: { start: 0, length: 0 }, body: { start: 0, length: 0 } };
   const child = async (parent: OfficeElement, name: string) => {
     let depth = 0;
@@ -143,6 +144,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   }
   const palette = ["0.267 0.447 0.769", "0.929 0.490 0.192", "0.647 0.647 0.647", "1 0.753 0"];
   if (pie) {
+    const accents = await themeAccents();
     const entry = await child(pie, "ser"), labels = (entry && await child(entry, "dLbls")) ?? await child(pie, "dLbls");
     const show = async (name: string) => labels && ["1", "true"].includes(await property(labels, name) ?? "0");
     const showValue = await show("showVal"), showCategory = await show("showCatName"), showPercent = await show("showPercent");
@@ -158,7 +160,9 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     }
     let angle = Math.PI / 2 - rotation * Math.PI / 180;
     for (let point = 0; point < points.count; point++) {
-      const [id, value, position, size] = await points.get(point), color = palette[id! % palette.length]!;
+      const [id, value, position, size, pointFill] = await points.get(point);
+      const fill = pointFill! >= 0 ? pointFill! : accents[id! % accents.length];
+      const color = fill === undefined ? palette[id! % palette.length]! : [16,8,0].map(shift => n((fill >> shift & 255)/255)).join(" ");
       const fraction = total ? Math.abs(value!) / scale / total : 0, sweep = fraction * 2 * Math.PI;
       if (sweep > 0) {
         await pdf.append(`${color} rg\n${n(cx)} ${n(cy)} m ${n(cx + radius * Math.cos(angle))} ${n(cy + radius * Math.sin(angle))} l\n`);

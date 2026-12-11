@@ -96,7 +96,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     }
     return true;
   };
-  const inheritedPart = async (path: string, type: 'slideLayout' | 'slideMaster') => {
+  const inheritedPart = async (path: string, type: 'slideLayout' | 'slideMaster' | 'theme' | 'themeOverride') => {
     const slash = path.lastIndexOf('/'), rels = await resource(path.slice(0,slash+1)+'_rels/'+path.slice(slash+1)+'.rels');
     if (!rels) return undefined;
     const owner = await open(rels);
@@ -516,7 +516,38 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             const off=await pair(index,frame.open+1,frame.end,'off','x','y',true),extent=await pair(index,frame.open+1,frame.end,'ext','cx','cy');
             if(!off||!extent||![...off,...extent].every(Number.isFinite)||extent[0]<=0||extent[1]<=0)throw new Error('Invalid PPTX chart placement');
             const owner=await open(source);
-            try { await renderRetainedPptxChart(pdf!,storage,owner,{x:off[0]/12700,y:(slideCy-off[1]-extent[1])/12700,width:extent[0]/12700,height:extent[1]/12700},signal); }
+            try { await renderRetainedPptxChart(pdf!,storage,owner,{x:off[0]/12700,y:(slideCy-off[1]-extent[1])/12700,width:extent[0]/12700,height:extent[1]/12700},signal,async () => {
+              const layout = await inheritedPart(path,'slideLayout'), master = layout && await inheritedPart(layout.name,'slideMaster');
+              const theme = master && await inheritedPart(master.name,'theme');
+              let chartPath = ''; const decoder = new TextDecoder();
+              for await (const bytes of read(target!)) chartPath += decoder.decode(bytes,{stream:true});
+              chartPath += decoder.decode();
+              const override = await inheritedPart(chartPath,'themeOverride'), accents: (number | undefined)[] = Array(6).fill(undefined);
+              // Keep only six scalars in memory; theme XML stays in caller-owned storage.
+              for (const part of [theme,override]) {
+                if (!part) continue;
+                const colors = await open(part.source);
+                try {
+                  for await (const scheme of colors.elements(0,colors.count,['clrScheme'])) {
+                    for (let slot=0;slot<6;slot++) {
+                      for await (const accent of colors.elements(scheme.open+1,scheme.end,['accent'+(slot+1)])) {
+                        for await (const color of colors.elements(accent.open+1,accent.end,['srgbClr','sysClr'],true)) {
+                          const attribute = await colors.name(color.name) === 'sysClr' ? 'lastClr' : 'val';
+                          const range = await colors.attribute(color,attribute);
+                          if (!range || range.length > 64) throw new Error('Invalid PPTX theme color');
+                          const rgb = await attributeText(colors,color,attribute);
+                          if (rgb?.length !== 6 || [...rgb].some(char => !'0123456789abcdefABCDEF'.includes(char))) throw new Error('Invalid PPTX theme color');
+                          accents[slot] = parseInt(rgb,16); break;
+                        }
+                        break;
+                      }
+                    }
+                    break;
+                  }
+                } finally { await colors.xml.close(); }
+              }
+              return accents;
+            }); }
             finally { await owner.xml.close(); }
           }
         }

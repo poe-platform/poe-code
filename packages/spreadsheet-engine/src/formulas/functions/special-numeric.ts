@@ -262,10 +262,12 @@ function bessel(name: string, x: number, order: number, host: FunctionHost): num
 }
 export const specialNumericFunctions: Readonly<Record<string, FunctionImplementation>> = {
   ERFC: (args, host) => {
+    if (scalarArg(args, 0, host).kind === "boolean") return error("#VALUE!");
     const x = numberArg(args, 0, host);
     return numericResult(scalarErrorFunction(x, true, host));
   },
   ERF: (args, host) => {
+    if (scalarArg(args, 0, host).kind === "boolean" || scalarArg(args, 1, host).kind === "boolean") return error("#VALUE!");
     const lower = numberArg(args, 0, host);
     if (args[1] === undefined) return numericResult(scalarErrorFunction(lower, false, host));
     const upper = numberArg(args, 1, host);

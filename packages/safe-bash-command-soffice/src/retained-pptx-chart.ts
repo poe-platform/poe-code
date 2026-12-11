@@ -9,7 +9,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { docxRunWidth } from "./docx-run-size.js";
 import { docxRunFont } from "./docx-run-font.js";
-import { docxFontAscent, docxFontHeight } from "./docx-font-height.js";
+import { docxFontAscent, docxFontHeight, pptxFontLineHeight } from "./docx-font-height.js";
 import { SlideRecords } from "./retained-slide.js";
 
 /** Render cached DrawingML bar, line, area, scatter, pie and doughnut data without buffering a chart or workbook. */
@@ -233,40 +233,77 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   const keySize = fontSize * 0.6, keyWidth = line ? fontSize : keySize;
   const keyRise = docxFontAscent(fontSize, !!boldText, italic, family)
     - (docxFontHeight(fontSize, !!boldText, italic, family) + keySize) / 2;
-  const legendEntries = new SlideRecords(storage, 2);
-  const availableWidth = frame.width - padding * 2, rowHeight = fontSize * 1.4;
-  let legendWidth = 0, legendHeight = legendCount * rowHeight, legendX = 0, legendRow = 0;
-  if (legendRight || legendBottom) {
-    for (let entry = 0; entry < legendCount; entry++) {
-      const [, , position, size] = await (pie ? points : series).get(entry);
-      const decoder = new TextDecoder();
-      let textWidth = 0;
-      for (let offset = 0; offset < size!; offset += 4096) {
-        const text = decoder.decode(await storage.read(position! + offset, Math.min(4096, size! - offset)), { stream: true });
-        for (const character of text) textWidth += docxRunWidth(character, fontSize, !!boldText, italic, family);
-        await yieldTurn(signal);
+  const legendEntries = new SlideRecords(storage, 4), legendLines = new SlideRecords(storage, 2);
+  const availableWidth = frame.width - padding * 2;
+  const lineHeight = pptxFontLineHeight(fontSize, !!boldText, italic, family);
+  // VLegend separates text boxes by max(1mm, 20% of the font), in 1/100 mm.
+  const rowGap = Math.floor(Math.max(100, fontSize * 2540 / 72 * 0.2)) * 72 / 2540;
+  const maximumTextWidth = legendRight ? availableWidth * 0.3 : availableWidth - keyWidth - fontSize;
+  let legendWidth = 0, legendX = 0, rowTop = 0, rowHeight = 0;
+  for (let entry = 0; entry < legendCount; entry++) {
+    const [, , position, size] = await (pie ? points : series).get(entry);
+    const words = new SlideRecords(storage, 4), decoder = new TextDecoder("utf-8", {ignoreBOM: true}), encoder = new TextEncoder();
+    let offset = 0, start = 0, bytes = 0, wordWidth = 0, gap = 0, precedingGap = 0;
+    const finishWord = async () => {
+      if (bytes) await words.add([position! + start, bytes, wordWidth, precedingGap]);
+      bytes = 0; wordWidth = 0;
+    };
+    const scan = async (text: string) => {
+      for (const character of text) {
+        const length = encoder.encode(character).length, advance = docxRunWidth(character, fontSize, !!boldText, italic, family);
+        if (!character.trim()) {
+          await finishWord();
+          gap = character === "\n" || gap < 0 ? -1 : gap + advance;
+        } else {
+          // Retain oversized words in bounded pieces, so even an unbroken label wraps.
+          if (bytes && wordWidth + advance > maximumTextWidth) await finishWord();
+          if (!bytes) { start = offset; precedingGap = gap; gap = 0; }
+          bytes += length; wordWidth += advance;
+        }
+        offset += length;
       }
-      for (const character of decoder.decode()) textWidth += docxRunWidth(character, fontSize, !!boldText, italic, family);
-      const entryWidth = textWidth + keyWidth + fontSize;
-      if (legendBottom && legendX > 0 && legendX + entryWidth > availableWidth) { legendX = 0; legendRow++; }
-      await legendEntries.add([legendBottom ? legendX : 0, legendBottom ? legendRow : entry]);
-      if (legendBottom) legendX += entryWidth;
-      legendWidth = Math.max(legendWidth, legendBottom ? legendX : entryWidth);
+    };
+    for (let offset = 0; offset < size!; offset += 4096) {
+      await scan(decoder.decode(await storage.read(position! + offset, Math.min(4096, size! - offset)), {stream: true}));
       await yieldTurn(signal);
     }
-    legendHeight = legendRight ? 0 : (legendRow + 1) * rowHeight;
+    await scan(decoder.decode()); await finishWord();
+    const first = legendLines.count;
+    let lineStart = position!, lineEnd = position!, textWidth = 0, lineWidth = 0;
+    for (let word = 0; word < words.count; word++) {
+      const [start, length, width, gap] = await words.get(word);
+      if (lineEnd > lineStart && (gap! < 0 || lineWidth + gap! + width! > maximumTextWidth)) {
+        await legendLines.add([lineStart, lineEnd - lineStart]);
+        textWidth = Math.max(textWidth, lineWidth); lineWidth = 0; lineStart = lineEnd;
+      }
+      if (lineEnd === lineStart) lineStart = start!;
+      else lineWidth += gap!;
+      lineEnd = start! + length!; lineWidth += width!;
+      await yieldTurn(signal);
+    }
+    await legendLines.add([lineStart, lineEnd - lineStart]);
+    textWidth = Math.max(textWidth, lineWidth);
+    const count = legendLines.count - first, entryWidth = textWidth + keyWidth + fontSize;
+    if (entry && (!legendBottom || legendX + entryWidth > availableWidth)) {
+      rowTop += rowHeight + rowGap; rowHeight = 0; legendX = 0;
+    }
+    await legendEntries.add([legendX, rowTop, first, count]);
+    rowHeight = Math.max(rowHeight, count * lineHeight);
+    if (legendBottom) legendX += entryWidth;
+    legendWidth = Math.max(legendWidth, legendBottom ? legendX : entryWidth);
+    await yieldTurn(signal);
   }
+  const legendExtent = legendCount ? rowTop + rowHeight + rowGap : 0;
+  const legendHeight = legendRight ? 0 : legendExtent;
   const left = frame.x + (pie ? padding : fontSize * 2), bottom = frame.y + (pie ? padding : fontSize * 1.8) + legendHeight;
   const width = frame.width - (pie ? padding : fontSize * 2) - padding - (legendRight ? legendWidth + padding : 0),
     height = frame.height - (pie ? padding : fontSize * 1.8) - legendHeight - (title || automaticTitle ? fontSize * 2.6 : padding);
   const legendPoint = async (entry: number) => {
-    if (legendRight || legendBottom) {
-      const [x, row] = await legendEntries.get(entry);
-      return legendRight
-        ? { x: left + width + padding, y: bottom + (height + legendCount * rowHeight) / 2 - (row! + 1) * rowHeight }
-        : { x: frame.x + (frame.width - legendWidth) / 2 + x!, y: frame.y + padding + (legendRow - row!) * rowHeight };
-    }
-    return { x: left, y: frame.y + padding + (legendCount - entry - 1) * rowHeight };
+    const [x, top] = await legendEntries.get(entry);
+    return legendRight
+      ? { x: left + width + padding, y: bottom + (height + legendExtent) / 2 - lineHeight - rowGap - top! }
+      : { x: legendBottom ? frame.x + (frame.width - legendWidth) / 2 + x! : left,
+        y: frame.y + padding + legendExtent - lineHeight - rowGap - top! };
   };
   if (width <= 0 || height <= 0) throw new Error("Invalid PPTX chart layout");
   const n = formatPdfNumber;
@@ -286,6 +323,14 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     await pdf.append(`BT\n0 Tr\n0 0 0 rg\n1 0 0 1 ${n(x - advance / 2)} ${n(y)} Tm\n`);
     for await (const text of chunks()) await pdf.text(text, bold, size, italic, family);
     await pdf.append("ET\n");
+  };
+  const legendLabel = async (entry: number, x: number, y: number) => {
+    const [, , first, count] = await legendEntries.get(entry);
+    for (let row = 0; row < count!; row++) {
+      const [position, size] = await legendLines.get(first! + row);
+      await label({position: position!, size: size!}, x, y - row * lineHeight);
+      await yieldTurn(signal);
+    }
   };
   await pdf.append(`q\n${n(frame.x)} ${n(frame.y)} ${n(frame.width)} ${n(frame.height)} re W n\n`);
   if (titleText?.size || automaticTitle) {
@@ -342,7 +387,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       if (legend) {
         const { x, y } = await legendPoint(point);
         await pdf.append(`${color} rg\n${n(x)} ${n(y + keyRise)} ${n(keySize)} ${n(keySize)} re f\n`);
-        await label({ position: position!, size: size! }, x + keyWidth + fontSize / 2, y);
+        await legendLabel(point, x + keyWidth + fontSize / 2, y);
       }
       await yieldTurn(signal);
     }
@@ -526,7 +571,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     // Ordinary areas overlap with the first series in front.
     const row = area ? series.count - entry - 1 : entry;
     let previous: { id: number; x: number; y: number } | undefined;
-    const [first, count, position, size, seriesFill, markerSize] = await series.get(row),
+    const [first, count, , , seriesFill, markerSize] = await series.get(row),
       seriesColor = line ? palette[row % palette.length]! : color(seriesFill!, row);
     const base = axis.baseline(), missing = axis.isFinite(0) ? axis.toView(0) : base;
     if (area) await pdf.append(`q\n${n(left)} ${n(bottom)} ${n(width)} ${n(height)} re W n\n${seriesColor} rg\n${n(categoryX(0))} ${n(base)} m\n`);
@@ -599,7 +644,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       const { x, y } = await legendPoint(row);
       if (line) await pdf.append(`${seriesColor} RG\n1.5 w\n${n(x)} ${n(y + fontSize / 2)} m ${n(x + fontSize)} ${n(y + fontSize / 2)} l S\n`);
       else await pdf.append(`${seriesColor} rg\n${n(x)} ${n(y + keyRise)} ${n(keySize)} ${n(keySize)} re f\n`);
-      await label({ position: position!, size: size! }, x + keyWidth + fontSize / 2, y);
+      await legendLabel(row, x + keyWidth + fontSize / 2, y);
     }
   }
   await pdf.append("Q\n");

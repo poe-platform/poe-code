@@ -29,6 +29,18 @@ function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolve
 export function docxFontHeight(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica"): number {
   return size * metrics(bold, italic, family).height;
 }
+/** DrawingML text boxes use device-rounded ascent/descent without external
+ * leading. LibreOffice's Carlito has the typo metrics in hhea; our bundled
+ * Google face keeps those same metrics in OS/2 instead. */
+export function pptxFontLineHeight(size: number, bold: boolean, italic: boolean, family: DocxFontFamily): number {
+  const {font} = metrics(bold, italic, family);
+  const typo = font["OS/2"] as typeof font["OS/2"] & {fsSelection: {useTypoMetrics: boolean}; typoAscender: number; typoDescender: number};
+  const useTypo = family === "Carlito" || typo.fsSelection.useTypoMetrics;
+  const ascent = useTypo ? typo.typoAscender : font.ascent;
+  const descent = useTypo ? -typo.typoDescender : -font.descent;
+  const scale = Math.round(size * 96 / 72) / font.unitsPerEm;
+  return (Math.round(ascent * scale) + Math.round(descent * scale)) * 72 / 96;
+}
 export function docxFontAscent(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica"): number {
   return size * metrics(bold, italic, family).ascent;
 }

@@ -11,19 +11,20 @@ const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"',
 
 // The untitled 6x3in frame at (1,2)in has center (287.97,251.97) and
 // radius 98.05pt in top-down coordinates in LibreOffice WASM 24.8.8.
-// Other variants retain the existing title/legend allocation, without axes.
+// The inherited Calibri 18pt bottom legend reserves one 21.6pt row.
+// No Cartesian margins apply.
 for (const { name, title, legend, centerY, radius } of [
   { name: "no title or legend", title: "none", legend: false, centerY: 252, radius: 98.05 },
   { name: "explicit title", title: "explicit", legend: false, centerY: 270.44, radius: 79.64 },
   { name: "automatic title", title: "automatic", legend: false, centerY: 270.44, radius: 79.64 },
-  { name: "legend", title: "none", legend: true, centerY: 226.8, radius: 72.88 },
-  { name: "title and legend", title: "explicit", legend: true, centerY: 245.24, radius: 54.44 }
+  { name: "bottom legend", title: "none", legend: true, centerY: 241.2, radius: 87.28 },
+  { name: "title and bottom legend", title: "explicit", legend: true, centerY: 259.64, radius: 68.84 }
 ]) it(`centers a PPTX pie without Cartesian margins: ${name}`, async () => {
   const entries = readZipArchiveEntries(original), path = "ppt/charts/chart1.xml";
   const serialize = (node: XmlElement): string => {
     if (node.localName === "autoTitleDeleted") return `<c:autoTitleDeleted val="${title === "automatic" ? 0 : 1}"/>`;
     const extra = node.localName === "chart"
-      ? (title === "explicit" ? "<c:title><c:tx><c:rich><a:p><a:r><a:t>Pie title</a:t></a:r></a:p></c:rich></c:tx></c:title>" : "") + (legend ? "<c:legend/>" : "")
+      ? (title === "explicit" ? "<c:title><c:tx><c:rich><a:p><a:r><a:t>Pie title</a:t></a:r></a:p></c:rich></c:tx></c:title>" : "") + (legend ? '<c:legend><c:legendPos val="b"/></c:legend>' : "")
       : "";
     return `<${node.name}${node.attributes.map(a => ` ${a.name}="${escape(a.value)}"`).join("")}>${node.content.map(c => c.kind === "element" ? serialize(c) : escape(c.text)).join("")}${extra}</${node.name}>`;
   };

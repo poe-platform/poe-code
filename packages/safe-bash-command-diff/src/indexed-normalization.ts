@@ -57,7 +57,7 @@ export async function* expandedSource(document: IndexedDocument, start: number, 
 
 /** Stage each normalized line so trailing whitespace can be discarded without retaining it. */
 export async function* comparisonSource(document: IndexedDocument, options: DiffFlags, utf8: boolean): ByteSource {
-  const storage = new PagedStorage(document.budget.context, 16);
+  const storage = new PagedStorage(document.budget.context);
   document.budget.context.registerCleanup?.(() => storage.close());
   const encoder = new TextEncoder();
   let position = 0;

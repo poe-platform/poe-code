@@ -1,3 +1,4 @@
+import { storageBudget } from "./storage.test-support.js";
 import { writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
@@ -8,6 +9,7 @@ import { filesystem, run } from "./helpers.test-support.js";
 const fallback = ["-I", "^\\(__unused_ignore_pattern__\\)\\1$"];
 
 for (const failure of ["none", "storage", "cancel"]) test(`backreferences spill text and search state to caller storage: ${failure}`, async t => {
+  storageBudget(t, 16);
   const fs = await filesystem();
   const block = new Uint8Array(128).fill(97);
   for (const side of ["left", "right"]) await writeFuseFile(fs, `/work/${side}`, { async *[Symbol.asyncIterator]() {

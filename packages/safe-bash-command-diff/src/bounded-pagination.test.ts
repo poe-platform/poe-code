@@ -1,3 +1,4 @@
+import { storageBudget } from "./storage.test-support.js";
 import { writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
@@ -8,7 +9,8 @@ import { createPrCommand } from "safe-bash-command-pr";
 import { Budget as PrBudget } from "safe-bash-command-pr/internal";
 import { createDiffCommand } from "./index.js";
 
-for (const failure of ["none", "storage", "sink", "cancel"] as const) test(`pagination stages through caller storage: ${failure}`, async () => {
+for (const failure of ["none", "storage", "sink", "cancel"] as const) test(`pagination stages through caller storage: ${failure}`, async t => {
+  storageBudget(t, 16);
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/empty", new Uint8Array());
   const controller = new AbortController();

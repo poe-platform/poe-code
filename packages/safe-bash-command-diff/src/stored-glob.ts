@@ -114,7 +114,7 @@ const shorthand = (reference: string, byte: number) => {
 
 /** The generated expression is a sequence of byte sets, dot-stars and assertions. */
 export async function compileGlob(source: GlobText, ignoreCase: boolean, tokens: PagedStorage, budget: Budget, cache: PagedStorageCache): Promise<number> {
-  const translated = new PagedStorage(budget.context, 16, cache), writer = new RegexWriter(translated);
+  const translated = new PagedStorage(budget.context, undefined, cache), writer = new RegexWriter(translated);
   try {
     await translate(source, ignoreCase, writer);
     const text = new GlobText(translated, 8, writer.length, budget);

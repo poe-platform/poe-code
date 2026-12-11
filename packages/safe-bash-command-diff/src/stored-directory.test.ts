@@ -1,4 +1,6 @@
+import { storageBudget } from "./storage.test-support.js";
 import { writeFuseFile, mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -28,7 +30,41 @@ test("small directory comparisons do not require spill capability", async () => 
   assert.equal(result.stdout, "Files left/a and right/a differ\n");
 });
 
-test("spilling a compared working directory does not invalidate its own iterator", async () => {
+for (const prepare of [false, true]) test(`directory snapshot admission follows the shared cache budget: prepare=${prepare}`, async t => {
+  const fs = await filesystem();
+  const count = Math.ceil(defaultStorageCacheBytes / (prepare ? 2048 : 8192));
+  const name = (index: number) => `${String(index).padStart(8, "0")}-${"x".repeat(220)}`;
+  let active = 0, opened = 0, closed = 0, iterated = 0;
+  const opendir = fs.opendir, releasedir = fs.releasedir, create = fs.createAnonymous!, release = fs.release;
+  t.mock.method(fs, "opendir", async (...args: Parameters<typeof opendir>) => {
+    const result = await opendir(...args); active++; iterated++; return result;
+  });
+  t.mock.method(fs, "releasedir", async (...args: Parameters<typeof releasedir>) => { active--; return releasedir(...args); });
+  t.mock.method(fs, "readdir", async (...args: Parameters<typeof fs.readdir>) => {
+    const offset = Number(args[2]), length = Math.max(0, Math.min(args[3], count - offset));
+    return { entries: Array.from({ length }, (_, index) => ({
+      name: new TextEncoder().encode(name(offset + index)), type: "file" as const, nextOffset: BigInt(offset + index + 1),
+    })), eof: offset + length >= count };
+  });
+  fs.createAnonymous = async (...args: Parameters<typeof create>) => {
+    assert.ok(prepare, "a listing below the effective budget must stay in memory");
+    assert.equal(active, 0, "retire the directory snapshot before acquiring backing handles");
+    opened++; return create(...args);
+  };
+  t.mock.method(fs, "release", async (...args: Parameters<typeof release>) => { closed++; return release(...args); });
+  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "diff", args: [], signal: new AbortController().signal,
+    stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
+  let matched = 0;
+  for await (const match of directoryMatches(".", undefined, new Budget(context, {}), false, Infinity, async () => false)) {
+    assert.equal(match.left, name(count - 1 - matched)); matched++;
+  }
+  assert.equal(matched, count);
+  assert.equal(opened, prepare ? 2 : 0); assert.equal(closed, opened);
+  assert.equal(iterated, prepare ? 2 : 1); assert.equal(active, 0);
+});
+
+test("spilling a compared working directory does not invalidate its own iterator", async t => {
+  storageBudget(t, 16);
   const fs = await filesystem();
   for (let index = 0; index < 1152; index++) await writeFuseFile(fs, `/work/${String(index).padStart(4, "0")}-${"x".repeat(220)}`, new Uint8Array());
   const context: CommandContext = { fs: fs, cwd: "/work", env: {}, command: "diff", args: [], signal: new AbortController().signal,
@@ -41,6 +77,7 @@ test("spilling a compared working directory does not invalidate its own iterator
 });
 
 for (const failure of ["none", "write", "cancel"]) test(`directory records spill with bounded writes and cleanup: ${failure}`, async t => {
+  storageBudget(t, 16);
   const fs = await filesystem(), controller = new AbortController(), reason = new Error("directory storage failed");
   const context: CommandContext = { fs: fs, cwd: "/work", env: {}, command: "diff", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };

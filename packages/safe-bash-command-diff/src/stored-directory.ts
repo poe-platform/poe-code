@@ -1,5 +1,5 @@
 import { iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
-import { PagedStorage, PagedStorageCache } from "@poe-code/safe-fs/storage";
+import { defaultStorageCacheBytes, PagedStorage, PagedStorageCache } from "@poe-code/safe-fs/storage";
 import { closeDocumentResources } from "safe-bash-diff-engine/document";
 import { host, ToolError, type Budget } from "safe-bash-diff-engine/shared";
 import { pathOf } from "safe-bash-io-engine/internal";
@@ -12,8 +12,8 @@ class Rows<T> {
   length = 0;
   private base = 8;
   constructor(private readonly budget: Budget, cache: PagedStorageCache) {
-    this.data = new PagedStorage(budget.context, 16, cache);
-    this.index = new PagedStorage(budget.context, 16, cache);
+    this.data = new PagedStorage(budget.context, undefined, cache);
+    this.index = new PagedStorage(budget.context, undefined, cache);
   }
   async append(row: T): Promise<void> {
     const text = JSON.stringify(row), start = this.data.allocate(0);
@@ -67,7 +67,7 @@ const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 /** Replay matches backwards so the caller's depth-first stack retains GNU order. */
 export async function* directoryMatches(left: string | undefined, right: string | undefined, budget: Budget,
   ignoreCase: boolean, maxEntries: number, excluded: (name: string) => Promise<boolean>, startingFile?: string): AsyncGenerator<DirectoryMatch> {
-  const cache = new PagedStorageCache(16), matches = new Rows<DirectoryMatch>(budget, cache);
+  const cache = new PagedStorageCache(), matches = new Rows<DirectoryMatch>(budget, cache);
   let entries = new Rows<Entry>(budget, cache);
   const context = budget.context, key = (name: string) => ignoreCase ? name.replace(/[A-Z]/gu, letter => letter.toLowerCase()) : name;
   try {
@@ -94,7 +94,7 @@ export async function* directoryMatches(left: string | undefined, right: string 
               // Admit a conservative JSON/index upper bound before any cache eviction.
               // A restart occurs only for our own storage acquisition, never for EBUSY.
               admittedBytes += entry.name.length * 6 + 128;
-              if (!prepared && admittedBytes > 128 * 1024) throw restart;
+              if (!prepared && admittedBytes > defaultStorageCacheBytes / 2) throw restart;
               await entries.append({ name: entry.name, side });
             }
           } } finally { await iterator.return?.(undefined); }

@@ -7,14 +7,14 @@ import { GlobText, compileGlob, matchesGlob } from "./stored-glob.js";
 
 /** Exclusion source, compiled byte sets and pattern descriptors share one cache. */
 export class StoredExclusions {
-  private readonly cache = new PagedStorageCache(16);
+  private readonly cache = new PagedStorageCache();
   private readonly tokens: PagedStorage;
   private readonly patterns: PagedStorage;
   private count = 0;
   private bytes = 0;
   constructor(private readonly budget: Budget) {
-    this.tokens = new PagedStorage(budget.context, 16, this.cache);
-    this.patterns = new PagedStorage(budget.context, 16, this.cache);
+    this.tokens = new PagedStorage(budget.context, undefined, this.cache);
+    this.patterns = new PagedStorage(budget.context, undefined, this.cache);
   }
   private document(): IndexedDocument {
     return new IndexedDocument({ context: this.budget.context, documentCache: this.cache,

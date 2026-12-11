@@ -1,3 +1,4 @@
+import { storageBudget } from "./storage.test-support.js";
 import { writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
@@ -78,6 +79,7 @@ for (const flags of [["-aq"], ["-q", "-D", "FLAG"], ["-qy"]]) test(`brief line q
 });
 
 for (const failure of ["none", "write", "cancel"] as const) test(`long trailing whitespace uses caller-backed normalization: ${failure}`, async t => {
+  storageBudget(t, 16);
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/right", new TextEncoder().encode("A\nnew\n"));
   const controller = new AbortController(), reason = new Error("normalization storage failed");

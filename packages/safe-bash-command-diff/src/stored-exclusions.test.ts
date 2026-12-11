@@ -1,3 +1,4 @@
+import { storageBudget } from "./storage.test-support.js";
 import { writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
@@ -26,6 +27,7 @@ test("diff stages exclusion files without whole-file reads or a compiled-pattern
 });
 
 for (const failure of ["none", "write", "cancel"]) test(`stored exclusions spill and clean up: ${failure}`, async t => {
+  storageBudget(t, 16);
   const fs = await filesystem({ patterns: `${"z".repeat(8192)}\n[[:upper:]]*\n` });
   const controller = new AbortController(), reason = new Error("exclusion storage stopped");
   const context: CommandContext = { fs: fs, cwd: "/work", env: {}, command: "diff", args: [], signal: controller.signal,

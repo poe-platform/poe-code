@@ -127,7 +127,7 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
     else await document.load(input);
   };
   const keys: IndexedDocument[] = [];
-  const matrix = new PagedStorage(budget.context, 8), groups = new PagedStorage(budget.context, 16);
+  const matrix = new PagedStorage(budget.context), groups = new PagedStorage(budget.context);
   budget.context.registerCleanup?.(() => matrix.close());
   budget.context.registerCleanup?.(() => groups.close());
   const text = async (value: string, color?: 1 | 36) => { await append(encoder.encode(color === undefined ? value : colorText(value, color, options))); };

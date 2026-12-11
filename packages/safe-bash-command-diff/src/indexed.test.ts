@@ -1,3 +1,4 @@
+import { storageBudget } from "./storage.test-support.js";
 import { writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import type { FuseInode } from "@poe-code/safe-fs";
@@ -82,6 +83,7 @@ for (const count of [4094, 4095, 4096]) test(`indexed matrix preserves alignment
 });
 
 for (const failure of ["none", "write", "cancel"] as const) test(`generated long-line diff uses bounded caller IO and cleanup: ${failure}`, async t => {
+  storageBudget(t, 8);
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/left", new Uint8Array());
   await writeFuseFile(fs, "/right", new Uint8Array());
@@ -184,7 +186,8 @@ for (const args of [["-u", "-", "/right"], ["-u", "/dev/stdin", "/right"], ["-Nu
   });
 }
 
-test("LCS cells spill to caller storage instead of allocating a full matrix", async () => {
+test("LCS cells spill to caller storage instead of allocating a full matrix", async t => {
+  storageBudget(t, 8);
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/left", new TextEncoder().encode("a\n".repeat(200)));
   await writeFuseFile(fs, "/right", new TextEncoder().encode("b\n".repeat(200)));

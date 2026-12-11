@@ -53,7 +53,12 @@ When supported, exact revision guards also reject content changes during reads.
 Backends that cannot compare exact revisions still check retained identity,
 ancestry, size, and any revision changes they can detect. These reads do not
 promise an immutable snapshot of concurrently edited files.
-Indexed comparisons stage data and output in bounded page caches. Larger inputs
+Indexed comparisons stage data and output in bounded page caches. Diff's storage
+caches inherit `defaultStorageCacheBytes` from `safe-fs/storage`; integer tables
+inherit that abstraction's entry-count default. These are per-cache limits, not
+a command-wide memory cap. Output, LCS matrix, edit groups, normalization scratch
+and paginated output each have an independent cache while alive, in addition to
+the document engine's source and line-index caches. Larger inputs
 spill through retained handles in your filesystem under `TMPDIR` (or the working
 directory); use external storage for large workloads, since memory filesystems
 retain spilled data in RAM. The backend must support positioned reads/writes,
@@ -62,13 +67,15 @@ storage and emitted in bounded blocks after formatting succeeds; its single-colu
 formatter also emits bounded chunks within long lines.
 Blank-line filtering (`-B`) scans indexed lines in bounded blocks across output modes.
 Ignored-line and function-heading patterns scan bounded blocks; backreferences
-replay text and deduplicated search state through caller storage with a shared
-256 KiB page cache. Headings retain only their displayed prefix. Directory entry
-grouping, matching and ordering use stored records with a shared 256 KiB cache
+replay text and deduplicated search state through caller storage with one shared
+page cache, plus the integer table's entry cache. Headings retain only their
+displayed prefix. Directory entry grouping, matching and ordering use stored
+records with one shared cache
 plus individual entry names. Large listings acquire scratch handles before
 restarting enumeration once, avoiding changes to a live directory snapshot.
 Exclusion files, pattern descriptors and compiled byte globs share another
-256 KiB cache backed by caller storage. Matching does not allocate regex state
+cache backed by caller storage. Shared stores divide one cache's byte budget;
+they do not each retain a separate budget. Matching does not allocate regex state
 against the input-byte quota; source bytes and exclusion quotas remain enforced.
 Inspection receipts are released between operand pairs and exclusion sources;
 only the current paths and their ancestors remain. Pending traversal and ancestry metadata, array-only directory backends and special-file

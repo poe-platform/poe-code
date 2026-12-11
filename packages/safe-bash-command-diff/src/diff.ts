@@ -126,7 +126,7 @@ function childPath(directory: string, name: string): string {
 }
 
 async function run(context: CommandContext, budget: Budget): Promise<number> {
-  const storage = new PagedStorage(context, 32);
+  const storage = new PagedStorage(context);
   const stdin: StdinDocument = {};
   const exclusions = new StoredExclusions(budget);
   context.registerCleanup?.(() => closeDocumentResources([storage, exclusions]));
@@ -398,7 +398,7 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
   if (options.paginate && outputSize) {
     const title = ["diff", ...context.args].join(" ");
     const argumentValues = createCommandArguments(["-f", "-h", title]);
-    const pages = new PagedStorage(context, 16);
+    const pages = new PagedStorage(context);
     context.registerCleanup?.(() => pages.close());
     let pageBytes = 0;
     try {

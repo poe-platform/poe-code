@@ -8,7 +8,7 @@
       },
       "privateWorkspaces": {
         "safe-bash-metadata-engine": {
-          "version": "0.0.2",
+          "version": "0.0.3",
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
@@ -24,7 +24,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
-            "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.2"
+            "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.3"
           },
           "portable": true
         },
@@ -35,7 +35,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
-            "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.2"
+            "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.3"
           },
           "portable": true
         },
@@ -46,7 +46,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
-            "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.2"
+            "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.3"
           },
           "portable": true
         },

@@ -187,22 +187,29 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           (hideDegree ? degree.children.length !== 0 : degree.children.length === 0)) unsupported("rad properties or operands");
       const radicand = visit(operand, size), index = hideDegree ? undefined : visit(degree, size * 0.6);
       // Wider degrees extend left of the hook without moving into the radicand.
-      const offset = Math.max(0, (index?.width ?? 0) - size * 0.4), inset = offset + size * 0.85;
-      const top = radicand.ascent + size * 0.15, bottom = -radicand.descent;
+      // Visible-root proportions follow the 12pt LibreOffice WASM root:
+      // degree x=0.9, operand x=7.55, bar x=6.6, baseline-to-bar=10.95pt.
+      const offset = Math.max(0, (index?.width ?? 0) - size * 0.4);
+      const inset = offset + size * (index ? 7.55 / 12 : 0.85);
+      const top = radicand.ascent + size * (index ? 0.0214 : 0.15);
+      const bottom = index ? -Math.max(size * 0.05, radicand.descent - size * 0.17) : -radicand.descent;
+      const shoulder = index ? 6.6 / 12 : 0.75;
+      const hook = index ? 0.2 / 12 : 0.1, elbow = index ? 1.4 / 12 : 0.25, tip = index ? 3.4 / 12 : 0.45;
+      const hookY = size * (index ? 3.8 / 12 : 0.2), elbowY = size * (index ? 4.6 / 12 : 0.3);
       // The radical is painted with bars; retain its meaning on the radicand,
       // after the degree in reading order.
       const first = radicand.runs.find(run => run.text.length);
       if (first) first.actualText = "√" + (first.actualText ?? first.text);
-      if (index) place(index, size * 0.1, top - index.ascent + size * 0.05);
+      if (index) place(index, size * 0.075, radicand.ascent - index.ascent + size * 0.1894);
       place(radicand, inset, 0);
-      box.width += size * 0.15;
+      box.width += index ? 0 : size * 0.15;
       box.ascent = Math.max(box.ascent, top + size * 0.025);
       box.descent = Math.max(box.descent, radicand.descent + size * 0.025);
       box.bars.push(
-        {x: offset + size * 0.1, y: size * 0.2, width: size * 0.15, rise: size * 0.1},
-        {x: offset + size * 0.25, y: size * 0.3, width: size * 0.2, rise: bottom - size * 0.3},
-        {x: offset + size * 0.45, y: bottom, width: size * 0.3, rise: top - bottom},
-        {x: offset + size * 0.75, y: top, width: box.width - offset - size * 0.8}
+        {x: offset + size * hook, y: hookY, width: size * (elbow - hook), rise: elbowY - hookY},
+        {x: offset + size * elbow, y: elbowY, width: size * (tip - elbow), rise: bottom - elbowY},
+        {x: offset + size * tip, y: bottom, width: size * (shoulder - tip), rise: top - bottom},
+        {x: offset + size * shoulder, y: top, width: box.width - offset - size * (shoulder + (index ? 0 : 0.05))}
       );
     } else if (["sSup", "sSub", "sSubSup", "f"].includes(node.localName)) {
       const fraction = node.localName === "f";

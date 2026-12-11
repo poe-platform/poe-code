@@ -86,16 +86,14 @@ pub(super) fn recover<'a>(
     let mut rows = BTreeMap::new();
     let trailers = scan(&mut objects, qpdf, |(number, generation), offset| {
         let order = rows.len();
-        let row = rows.entry(number).or_insert((generation, offset, order));
-        (row.0, row.1) = (generation, offset);
+        let row = rows.entry((number, generation)).or_insert((offset, order));
+        row.0 = offset;
     })
     .ok_or(INVALID)?;
     let mut direct = vec![(0, 0); rows.len()];
-    for (number, (generation, offset, order)) in rows {
-        direct[order] = (number, generation);
-        objects
-            .xref
-            .insert((number, generation), (Location::File(offset), order));
+    for (id, (offset, order)) in rows {
+        direct[order] = id;
+        objects.xref.insert(id, (Location::File(offset), order));
     }
     let mut root = None;
     let mut info = None;

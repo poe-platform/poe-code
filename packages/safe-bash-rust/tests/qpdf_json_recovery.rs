@@ -116,3 +116,41 @@ fn incomplete_flate_json_retains_usable_decoded_output() {
     assert_eq!(text(stream.get("data").unwrap()), "");
     assert_eq!(stream.get("dict"), Some(&Value::Object(vec![])));
 }
+
+#[test]
+fn recovered_inspection_records_match_native_qpdf() {
+    let mut failures = Vec::new();
+    for data in [include_bytes!("fixtures/recovery-object-bodies.json").as_slice(), include_bytes!("fixtures/catalog-direct-pages.json").as_slice()] {
+        let fixture = json::parse(data, Default::default()).unwrap();
+        let Value::Object(cases) = fixture.get("cases").unwrap() else { panic!() };
+        for (name, case) in cases {
+            let name = String::from_utf16(name).unwrap();
+            let (mut shell, fs) = Shell::with_memory_fs();
+            shell.exec("cd /").unwrap();
+            let input = base64_decode(&text(case.get("pdf").unwrap())).unwrap();
+            run_fuse_future(write_fuse_file(&fs.fuse(), format!("/{name}").as_bytes(), &input, &Default::default())).unwrap();
+            let Value::Object(reports) = case.get("reports").unwrap() else { panic!() };
+            for (flags, expected) in reports {
+                let flags = String::from_utf16(flags).unwrap();
+                let command = format!("qpdf {name} {flags}");
+                let actual = shell.exec(&command).unwrap();
+                let Value::Number(status) = expected.get("status").unwrap() else { panic!() };
+                if actual.exit_code != *status as i32 || actual.stderr != text(expected.get("stderr").unwrap()) {
+                    failures.push(format!("{command}: status {} stderr {:?}", actual.exit_code, actual.stderr));
+                }
+                let wanted = base64_decode(&text(expected.get("stdout").unwrap())).unwrap();
+                if wanted.starts_with(b"%PDF-") { continue; }
+                let got = stream_string_to_bytes(&actual.stdout);
+                if flags.starts_with("--json") && *status != 2. {
+                    let mut got = json::parse(&got, Default::default()).unwrap();
+                    let mut wanted = json::parse(&wanted, Default::default()).unwrap();
+                    sorted(&mut got); sorted(&mut wanted);
+                    if got != wanted { failures.push(format!("{command}: JSON differs")); }
+                } else if got != wanted {
+                    failures.push(format!("{command}: stdout {:?}, expected {:?}", String::from_utf8_lossy(&got), String::from_utf8_lossy(&wanted)));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

@@ -7765,7 +7765,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     } else if show_npages || show_xref || show_enc || json_version.is_some() && json_keys.iter().all(|key| key == "encrypt") {
         pdf_reader::RecoveryInspection::Index
     } else {
-        pdf_reader::RecoveryInspection::All { pages: !edits.selections.is_empty() }
+        pdf_reader::RecoveryInspection::All { pages: !edits.selections.is_empty() || !edits.rotations.is_empty() || edits.linearize || edits.split_pages.is_some() || edits.inline_images.is_some() || edits.prune_resources || edits.flatten_annotations.is_some() || edits.flatten_rotation || !edits.layers.is_empty() || !edits.label_specs.is_empty() || edits.generate_appearances }
     };
     let mut original_bytes = if empty_input { pdf_reader::empty_pdf(budget.limits.max_output_bytes) }
         else { primary_arg.as_deref().and_then(read) };
@@ -8521,7 +8521,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                             2,
                         );
                     }
-                    let rewrite = || {
+                    let rewrite = |limit| {
                         pdf_reader::rewrite(
                             &bytes,
                             &edits,
@@ -8586,7 +8586,8 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                             || !copy_atts.is_empty();
                         let graph;
                         let data = if edited {
-                            graph = match rewrite() {
+                            // Bound the intermediate graph by memory, then charge final split bytes below.
+                            graph = match rewrite(budget.limits.max_memory_bytes) {
                                 Ok(v) => v,
                                 Err(e) => return e,
                             };
@@ -8688,7 +8689,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                         }
                         return ok_out("");
                     }
-                    let mut output = match rewrite() {
+                    let mut output = match rewrite(limit) {
                         Ok(v) => v,
                         Err(e) => return e,
                     };
@@ -25577,7 +25578,7 @@ mod media_unit_tests {
             &[
                 "<< /Type /Catalog /Pages 2 0 R /Payload 4 0 R /Encoded 5 0 R >>",
                 "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-                "<< /Type /Page /Parent 2 0 R /Resources << /Payload 4 0 R /Encoded 5 0 R >> >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Payload 4 0 R /Encoded 5 0 R >> >>",
                 "<< /Length 7 >>\nstream\npayload\nendstream",
                 "<< /Filter /ASCIIHexDecode /Length 15 >>\nstream\n7061796c6f6164>\nendstream",
             ],

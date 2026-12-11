@@ -571,7 +571,7 @@ impl<'a> PageSource<'a> {
             sections.push(("qpdf", J::Array(vec![record([
                 ("jsonversion", J::Number(2.)), ("pdfversion", string(&version_text)),
                 ("pushedinheritedpageresources", J::Bool(false)),
-                ("calledgetallpages", J::Bool(self.objects.recovered_trailer.is_some() || inline_images.is_some() || ["pages", "pagelabels", "acroform", "outlines"].iter().any(|k| include(k)))),
+                ("calledgetallpages", J::Bool(self.objects.recovered_trailer.is_some() && !matches!(self.objects.offset_repair, super::super::OffsetRepair::Scanned) || inline_images.is_some() || ["pages", "pagelabels", "acroform", "outlines"].iter().any(|k| include(k)))),
                 ("maxobjectid", J::Number(highest as f64)),
             ]), J::Object(objects)])));
         }

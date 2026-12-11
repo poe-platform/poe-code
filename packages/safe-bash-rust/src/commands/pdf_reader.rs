@@ -670,18 +670,18 @@ impl<'a> Objects<'a> {
                 (format!(" (object {} {}, offset {offset})", id.0, id.1), expected),
                 (String::new(), "Attempting to reconstruct cross-reference table".into()),
             ]);
-            let mut rows = BTreeMap::new();
+            let mut offsets = BTreeMap::new();
             let mut scanner = Objects::new(bytes);
             scanner.tokens = self.tokens;
             scanner.remaining_bytes = self.remaining_bytes;
-            let scanned = pdf_repair::scan(&mut scanner, self.qpdf, |(number, generation), at| { rows.insert(number, (generation, at)); });
+            let scanned = pdf_repair::scan(&mut scanner, self.qpdf, |id, at| { offsets.insert(id, at); });
             self.tokens = scanner.tokens;
             self.remaining_bytes = scanner.remaining_bytes;
             self.offset_repair = OffsetRepair::Strict;
-            scanned?;
+            let trailers = scanned?;
+            if self.qpdf { self.recovered_trailer = trailers.into_iter().last(); }
             // A damaged row invalidates the complete table. Keep old missing
             // entries as null, and include objects discovered in the file.
-            let offsets: BTreeMap<_, _> = rows.into_iter().map(|(number, (generation, at))| ((number, generation), at)).collect();
             for (&key, &at) in &offsets {
                 let order = self.xref.len();
                 self.xref.entry(key).or_insert((Location::File(at), order)).0 = Location::File(at);

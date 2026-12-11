@@ -300,3 +300,46 @@ fn qpdf_does_not_decode_hidden_annotation_appearances() {
     assert!(matches!(result.exit_code, 0 | 3), "{}", result.stderr);
     assert!(!run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap().is_empty());
 }
+
+#[test]
+fn qpdf_split_qdf_accepts_the_exact_final_output_budget() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", include_bytes!("fixtures/qdf-split-budget.pdf"), &Default::default())).unwrap();
+    assert_eq!(shell.exec("qpdf /in --object-streams=generate /packed").unwrap().exit_code, 0);
+    for input in ["/in", "/packed"] {
+    shell.set_limits(Default::default());
+    let command = format!("qpdf {input} --split-pages=2 --qdf --normalize-content=n --flatten-rotation /split.pdf");
+    let result = shell.exec(&command).unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let bytes = run_fuse_future(read_fuse_file(&fs.fuse(), b"/split-1-2.pdf", &Default::default())).unwrap();
+    shell.set_limits(safe_bash_rust::ShellLimits { max_output_bytes: bytes.len(), ..Default::default() });
+    let result = shell.exec(&command).unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    shell.set_limits(safe_bash_rust::ShellLimits { max_output_bytes: bytes.len() - 1, ..Default::default() });
+    assert_ne!(shell.exec(&command).unwrap().exit_code, 0);
+    assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/split-1-2.pdf", &Default::default())).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn qpdf_recovery_uses_the_reconstructed_trailer_for_page_selection() {
+    use mcp_protocol_rust::json::{self, Value};
+    let fixture = json::parse(include_bytes!("fixtures/recovery-object-bodies.json"), Default::default()).unwrap();
+    let Value::String(pdf) = fixture.get("cases").unwrap().get("partial.pdf").unwrap().get("pdf").unwrap() else { panic!() };
+    let input = safe_bash_rust::commands::archive::base64_decode(&String::from_utf16(pdf).unwrap()).unwrap();
+    let (mut shell, fs) = Shell::with_memory_fs();
+    for &object in b"378" {
+    let mut damaged = input.clone();
+    let marker = b"xref\n8 1\n0000000001";
+    let offset = damaged.windows(marker.len()).position(|bytes| bytes == marker).unwrap();
+    damaged[offset + 5] = object;
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", &damaged, &Default::default())).unwrap();
+    for flags in ["--pages . 2,1 --", ""] {
+        let result = shell.exec(&format!("qpdf /in {flags} /out")).unwrap();
+        assert_eq!(result.exit_code, 3, "{}", result.stderr);
+        let result = shell.exec("qpdf /out --json --json-object=trailer").unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert!(!result.stdout.contains("\"/Info\""), "{flags}: {}", result.stdout);
+    }
+    }
+}

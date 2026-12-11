@@ -578,6 +578,11 @@ pub(in super::super) fn rewrite(
             if edits.qpdf { pending.insert(id, 1); }
         }
     }
+    let recovered = if edits.qpdf { objects.recovered_trailer.clone() } else { None };
+    let trailer = recovered.as_ref().unwrap_or(&trailer);
+    let info = if recovered.is_some() && (!edits.info || trailer.get(b"Info").is_none()) {
+        trailer.get(b"Info")
+    } else { info };
     let decrypt = edits.decrypt && objects.security.is_some();
     let application = match &trailer { Value::Dict(fields) => fields.as_slice(), _ => &[] };
     let application = application.iter().filter(|(key, _)| edits.qpdf

@@ -5,10 +5,31 @@ use std::{collections::BTreeSet, fmt::Write};
 #[path = "pdf_linearization_report.rs"]
 mod linearization_report;
 
+fn name(mut bytes: &[u8], out: &mut String) {
+    out.push('/');
+    while let Some((&byte, tail)) = bytes.split_first() {
+        bytes = tail;
+        let byte = if byte == b'#' {
+            if bytes.len() < 2 || !bytes[..2].iter().all(u8::is_ascii_hexdigit) {
+                out.push('#');
+                continue;
+            }
+            let decoded = u8::from_str_radix(std::str::from_utf8(&bytes[..2]).unwrap(), 16).unwrap();
+            bytes = &bytes[2..];
+            decoded
+        } else { byte };
+        if !(33..=126).contains(&byte) || b"#%()/<>[]{}".contains(&byte) {
+            write!(out, "#{byte:02x}").unwrap();
+        } else {
+            out.push(char::from(byte));
+        }
+    }
+}
+
 pub(super) fn display(value: &Value<'_>, out: &mut String) {
     match value {
         Value::Ref((n, g)) => write!(out, "{n} {g} R").unwrap(),
-        Value::Word(w) if w.starts_with(b"/") => out.push_str(&super::super::pdf_string::name(w)),
+        Value::Word(w) if w.starts_with(b"/") => name(&w[1..], out),
         Value::Word(w) => {
             if let Some(n) = value.number() {
                 if n == 0. {
@@ -48,16 +69,15 @@ pub(super) fn display(value: &Value<'_>, out: &mut String) {
             out.push_str(" ]");
         }
         Value::Dict(items) => {
-            let mut entries: Vec<_> = items.iter().map(|(k, v)| (super::super::pdf_string::name(k), v)).collect();
-            entries.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+            let mut entries: Vec<_> = items.iter().map(|(k, v)| (super::super::pdf_string::name_bytes(k), k, v)).collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
             out.push_str("<<");
             if !entries.is_empty() { out.push(' '); }
-            for (i, (k, v)) in entries.iter().enumerate() {
+            for (i, (_, k, v)) in entries.iter().enumerate() {
                 if i > 0 {
                     out.push(' ');
                 }
-                out.push('/');
-                out.push_str(k);
+                name(k, out);
                 out.push(' ');
                 display(v, out);
             }
@@ -250,7 +270,7 @@ impl<'a> PageSource<'a> {
                 super::super::Location::Missing => (),
                 super::super::Location::File(offset) => writeln!(out,
                     "{}/{}: uncompressed; offset = {}", id.0, id.1, offset.checked_sub(header)?).ok()?,
-                super::super::Location::Member { .. } if self.objects.recovered_trailer.is_some() => {
+                super::super::Location::Member { .. } if self.objects.recovered_trailer.as_ref().is_some_and(|trailer| trailer.get(b"Type").and_then(Value::word) != Some(b"/XRef")) => {
                     let (node, _) = self.objects.object(id)?;
                     let kind = match &node {
                         Value::Dict(_) => "dict", Value::Array(_) => "array",
@@ -310,9 +330,6 @@ impl<'a> PageSource<'a> {
                     writeln!(out, "    {n} {g} R").ok()?;
                 }
             }
-        }
-        if out.is_empty() {
-            out.push('\n');
         }
         Some(out)
     }

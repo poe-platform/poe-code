@@ -302,6 +302,7 @@ impl<'a> PageSource<'a> {
         let catalog = objects.object(root).ok_or(INVALID)?.0;
         objects.require_page_tree(&catalog)?;
         let (pages, tree) = objects.page_tree(root, &catalog, 0).ok_or(INVALID)?;
+        let trailer = if qpdf { objects.recovered_trailer.clone().unwrap_or(trailer) } else { trailer };
         let meta = match trailer.get(b"Info").and_then(Value::reference) {
             Some(r) => objects.object(r).ok_or(INVALID)?.0,
             None => Value::Dict(Vec::new()),
@@ -714,6 +715,7 @@ impl PageOutput {
             }).ok_or("missing primary PDF")?;
             // Copy catalog navigation after all groups so destinations resolve to
             // the selected primary pages, including collated and repeated inputs.
+            let trailer = source.objects.recovered_trailer.clone().unwrap_or_else(|| source.trailer.clone());
             let mut copy = Copy {
                 objects: &mut source.objects,
                 tree: &source.tree,
@@ -721,7 +723,7 @@ impl PageOutput {
                 output: &mut output,
                 cairo: None,
             };
-            if let Some(value) = source.trailer.get(b"Info") {
+            if let Some(value) = trailer.get(b"Info") {
                 if let Some(id) = value.reference() { copy.ids.insert(id, 3); }
                 let info = copy.objects.resolve(value).ok_or("invalid PDF metadata")?;
                 let mut body = Vec::new();

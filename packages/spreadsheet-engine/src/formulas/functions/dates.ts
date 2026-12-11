@@ -196,7 +196,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   DATEDIF: (a, h) => {
     const n1 = Math.floor(numberArg(a, 0, h)), n2 = Math.floor(numberArg(a, 1, h));
     if (n1 > n2) return error("#NUM!");
-    const from = serialDate(n1, h), to = serialDate(n2, h), unit = textArg(a, 2, h);
+    const from = serialDate(n1, h), to = serialDate(n2, h), unit = textArg(a, 2, h).toLowerCase();
     if (!from || !to) return error("#VALUE!");
     const months = (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + to.getUTCMonth() - from.getUTCMonth() - Number(to.getUTCDate() < from.getUTCDate()), years = Math.floor(months / 12);
     if (unit === "d") return numericResult(dayCount(from, to, 1));

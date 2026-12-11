@@ -267,6 +267,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/safe-bash/src/**",
+        "$TURBO_ROOT$/packages/safe-bash-command-docx/src/**",
         "$TURBO_ROOT$/packages/safe-bash-command-docx/tests/**"
       ]
     },

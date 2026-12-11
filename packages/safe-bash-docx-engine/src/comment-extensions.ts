@@ -160,7 +160,7 @@ export function synchronizeCommentExtensions(state: State, selected: State["reco
   const refuse = (): never => { throw new UnsupportedEditError("Comment extension metadata cannot be synchronized safely."); };
   const checkShape = (node: XmlElement, names: readonly string[], children = false) => {
     state.budget.charge("work", 1 + node.attributes.length);
-    if (node.attributes.some(a => a.namespace !== xmlns && (a.namespace !== node.namespace || !names.includes(a.localName))) ||
+    if (node.attributes.some(a => a.namespace !== xmlns && a.namespace !== "http://schemas.openxmlformats.org/markup-compatibility/2006" && (a.namespace !== node.namespace || !names.includes(a.localName))) ||
       !children && node.children.length || node.content.some(c => c.kind !== "element" && (c.kind !== "text" || c.text.trim()))) refuse();
   };
   const owners = new Map<string, State["records"][number]>();
@@ -207,14 +207,19 @@ export function synchronizeCommentExtensions(state: State, selected: State["reco
   const groups = new Map<string, { editor: DocumentXmlEditor; nodes: readonly XmlElement[] }>();
   for (const info of state.extensions) {
     const descriptor = commentExtensionParts.find(e => e.kind === info.kind);
-    const editor = state.editors.get(info.part);
+    let editor = state.editors.get(info.part);
     if (!descriptor || !editor || groups.has(info.kind) || parseMediaType(state.graph.getPart(info.part).content_type) !== descriptor.contentType.toLowerCase() ||
       editor.root.namespace !== descriptor.namespace || editor.root.localName !== descriptor.root) refuse();
     const edges = state.graph.relationships(state.main).filter(e => e.reltype === descriptor!.relationship);
     if (edges.length !== 1 || edges[0]!.is_external || edges[0]!.fragment || edges[0]!.target_part.partname !== info.part) refuse();
-    checkShape(editor!.root, [], true);
-    if (editor!.root.children.some(n => n.namespace !== descriptor!.namespace || n.localName !== descriptor!.entry)) refuse();
-    groups.set(info.kind, { editor: editor!, nodes: editor!.root.children });
+    // Only this verified metadata operation understands the extension namespace.
+    // Validate MC declarations while retaining the physical payload shape guards.
+    editor = new DocumentXmlEditor(state.graph.getPart(info.part).bytes, {}, { understoodNamespaces: [descriptor!.namespace] }, state.budget);
+    void editor.compatibility;
+    checkShape(editor.root, [], true);
+    if (editor.root.children.some(n => n.namespace !== descriptor!.namespace || n.localName !== descriptor!.entry)) refuse();
+    state.editors.set(info.part, editor);
+    groups.set(info.kind, { editor, nodes: editor.root.children });
   }
   const byParagraph = (kind: string) => {
     const map = new Map<string, XmlElement>();

@@ -5,9 +5,9 @@ import {
   writeFuseFile,
   removeFusePath,
   renameFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem, FsOptions } from "@poe-code/safe-fs/contracts";
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem, FsOptions } from "@poe-platform/safe-fs/contracts";
+import { posixPath as path } from "@poe-platform/safe-fs/runtime-core";
 import { resolveDocuments } from "@poe-code/config-extends";
 import { createTimestamp, isNotFound } from "@poe-code/config-mutations";
 import { hasOwnErrorCode } from "./errors.js";

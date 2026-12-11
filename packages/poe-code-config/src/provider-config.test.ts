@@ -3,7 +3,7 @@ import {
   mkdirFusePath,
   readFuseDirectory,
   symlinkFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { createFs as createMockFs } from "../../../tests/helpers/config-filesystem.js";
 import { readFileIfExists } from "@poe-code/config-mutations";
 

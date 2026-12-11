@@ -49,7 +49,7 @@
     "@poe-code/providers": "npm:@poe-platform/providers@0.0.1",
     "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
     "ts-morph": "^27.0.2",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+    "@poe-platform/safe-fs": "1.0.1"
   },
   "imports": {
     "#config-filesystem": {

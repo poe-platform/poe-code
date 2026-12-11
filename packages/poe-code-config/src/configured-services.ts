@@ -1,5 +1,5 @@
-import { removeFusePath, writeFuseFile, renameFusePath } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { removeFusePath, writeFuseFile, renameFusePath } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { allAgents, resolveAgentId, type AgentDefinition } from "@poe-code/agent-defs";

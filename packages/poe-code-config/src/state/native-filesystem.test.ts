@@ -1,10 +1,10 @@
 import { it, expect, vi, onTestFinished } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
 import { createStateManager } from "./index.js";
 const host = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("#config-filesystem", () => ({ openDefaultFileSystem: host.open }));
-vi.mock("@poe-code/safe-fs/fs/real", () => ({ openRealFuseFileSystem: host.open }));
+vi.mock("@poe-platform/safe-fs/fs/real", () => ({ openRealFuseFileSystem: host.open }));
 const job = { id: "job", env_id: "env", env_kind: "host", tool: "npm", argv: ["test"], cwd: "/repo", started_at: "2026-01-01T00:00:00Z", status: "pending" as const };
 it("stores jobs directly in borrowed native storage", async () => {
   const fs = createMemoryFuseFileSystem();

@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 
 import type { ApiShapeId } from "@poe-code/providers";
 import { readDocument, readDocumentReadonly, writeScope } from "./store.js";

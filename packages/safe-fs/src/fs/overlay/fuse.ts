@@ -133,7 +133,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     let visible = ancestor?.visibility?.children ?? true;
     for (let index = pending.length - 1; index >= 0; index--) {
       const current = pending[index]!;
-      visible = visible && !whiteouts.has(current.path) && !opaque.has(current.path);
+      visible = visible && !current.removedDirectory && !whiteouts.has(current.path) && !opaque.has(current.path);
       current.visibility = { generation: visibilityGeneration, children: visible };
     }
     return visible;

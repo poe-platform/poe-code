@@ -10,7 +10,7 @@ for (const fixture of ["payment-hold-drawing", "cash-flow-drawing"]) {
   for (const existing of [false, true]) {
     it(`rejects ${fixture} without ${existing ? "overwriting" : "creating"} the output`, async () => {
       const fs = createMemoryFuseFileSystem(), cleanups: (() => void | Promise<void>)[] = [], errors: string[] = [];
-      const input = new Uint8Array(await readFile(new URL(`../../xlsx-ast/src/fixtures/${fixture}.xlsx`, import.meta.url)));
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/xlsx-ast/${fixture}.xlsx`, import.meta.url)));
       await writeFuseFile(fs, "/input.xlsx", input);
       if (existing) await writeFuseFile(fs, "/saved.xlsx", new TextEncoder().encode("existing workbook"));
       try {

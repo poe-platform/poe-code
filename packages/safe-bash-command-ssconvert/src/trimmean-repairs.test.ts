@@ -17,7 +17,7 @@ const context: CapabilityContext = {
 
 it("preserves the trimmed repair reserve when recalculating XLSX", async () => {
   const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/input.xlsx", new Uint8Array(await readFile(new URL("../../safe-bash-rust/tests/fixtures/trimmean-repairs.xlsx", import.meta.url))));
+  await writeFuseFile(fs, "/input.xlsx", new Uint8Array(await readFile(new URL("./fixtures/safe-bash-rust/trimmean-repairs.xlsx", import.meta.url))));
   const errors: string[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   try {

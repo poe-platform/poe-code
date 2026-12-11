@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { createEngine, readXlsx, runCommand } from "./index.js";
 
 it("preserves imported monetary text and reconciliation totals through --recalc", async () => {
-  const input = readFileSync(new URL("../../safe-bash-rust/src/commands/spreadsheet/fixtures/monetary-text.xlsx", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/safe-bash-rust/monetary-text.xlsx", import.meta.url));
   const volume = Volume.fromJSON({ "/input.xlsx": input });
   const environment = { env: {}, locale: "C", timezone: "UTC" };
   const limits = { inputBytes: 100000, outputBytes: 100000, cells: 100, sheets: 2, operations: 10000, workbookWork: 100000 };

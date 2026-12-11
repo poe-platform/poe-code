@@ -10,7 +10,7 @@ import { xlsxFormat } from "./formats/xlsx.js";
 
 it("keeps regional sales refreshable through ordinary ssconvert XLSX conversion", async () => {
   const fs = createMemoryFuseFileSystem(), cleanups: (() => void | Promise<void>)[] = [], errors: string[] = [];
-  await writeFuseFile(fs, "/regions.xlsx", new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/regional-sales-pivot.xlsx", import.meta.url))));
+  await writeFuseFile(fs, "/regions.xlsx", new Uint8Array(await readFile(new URL("./fixtures/xlsx-ast/regional-sales-pivot.xlsx", import.meta.url))));
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
       command: "ssconvert", cwd: "/", env: {}, fs: fs,

@@ -9,7 +9,7 @@ import { xlsxFormat } from "./formats/xlsx.js";
 for (const existing of [false, true]) {
   it(`rejects currency-validation without ${existing ? "overwriting" : "creating"} the output`, async () => {
     const fs = createMemoryFuseFileSystem(), cleanups: (() => void | Promise<void>)[] = [], errors: string[] = [];
-    const input = new Uint8Array(await readFile(new URL(`../../xlsx-ast/src/fixtures/currency-validation.xlsx`, import.meta.url)));
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/xlsx-ast/currency-validation.xlsx`, import.meta.url)));
     await writeFuseFile(fs, "/input.xlsx", input);
     if (existing) await writeFuseFile(fs, "/saved.xlsx", new TextEncoder().encode("existing workbook"));
     try {

@@ -10,7 +10,7 @@ for (const exportType of ["Gnumeric_Excel:xlsx", "Gnumeric_Excel:xlsx2"]) {
   for (const destination of ["new", "existing", "input"] as const) {
     it(`rejects Power Pivot data loss in ${exportType} without changing the ${destination} destination`, async () => {
       const fs = createMemoryFuseFileSystem(), cleanups: (() => void | Promise<void>)[] = [], errors: string[] = [];
-      const input = new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/power-pivot-model.xlsx", import.meta.url)));
+      const input = new Uint8Array(await readFile(new URL("./fixtures/xlsx-ast/power-pivot-model.xlsx", import.meta.url)));
       await writeFuseFile(fs, "/input.xlsx", input);
       if (destination === "existing") await writeFuseFile(fs, "/saved.xlsx", new TextEncoder().encode("existing workbook"));
       const output = destination === "input" ? "input.xlsx" : "saved.xlsx";

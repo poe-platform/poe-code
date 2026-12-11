@@ -287,3 +287,5 @@ it("shares resource iterator return completion across synchronous reentrancy", a
   expect(reentrant).toBe(closing);
   expect(calls).toBe(1);
 });
+
+vi.mock("@poe-code/office-package", async importOriginal => ({ ...await importOriginal<typeof import("@poe-code/office-package")>() }));

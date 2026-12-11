@@ -6,7 +6,7 @@ import { pdfText } from "./pdf-text.test-support.js";
 
 it.each([{ options: [], scale: 1 }, { options: ["fit-width=1 fit-height=1"], scale: undefined },
   { options: ["scale=50"], scale: 0.5 }])("preserves XLSX font points through the PDF consumer (%j)", async ({ options, scale }) => {
-  const bytes = await readFile(new URL("../../../safe-bash-command-soffice/src/fixtures/FormatKM.xlsx", import.meta.url));
+  const bytes = await readFile(new URL("../fixtures/safe-bash-command-soffice/FormatKM.xlsx", import.meta.url));
   const engine = createEngine();
   const chunks: Uint8Array[] = [];
   try {

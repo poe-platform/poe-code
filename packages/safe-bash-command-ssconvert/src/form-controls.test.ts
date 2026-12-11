@@ -9,7 +9,7 @@ import { xlsxFormat } from "./formats/xlsx.js";
 
 it("keeps the Excel checkbox through ordinary ssconvert XLSX conversion", async () => {
   const fs = createMemoryFuseFileSystem(), cleanups: (() => void | Promise<void>)[] = [], errors: string[] = [];
-  await writeFuseFile(fs, "/checklist.xlsx", new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/checkbox-form-control.xlsx", import.meta.url))));
+  await writeFuseFile(fs, "/checklist.xlsx", new Uint8Array(await readFile(new URL("./fixtures/xlsx-ast/checkbox-form-control.xlsx", import.meta.url))));
   const signal = new AbortController().signal;
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({

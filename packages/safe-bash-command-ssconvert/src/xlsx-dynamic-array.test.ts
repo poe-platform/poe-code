@@ -10,7 +10,7 @@ import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 
 it("keeps the dynamic payee roster metadata through an ordinary ssconvert save", async () => {
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
-  await writeFuseFile(fs, "/payees.xlsx", new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/dynamic-payees.xlsx", import.meta.url))));
+  await writeFuseFile(fs, "/payees.xlsx", new Uint8Array(await readFile(new URL("./fixtures/xlsx-ast/dynamic-payees.xlsx", import.meta.url))));
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({

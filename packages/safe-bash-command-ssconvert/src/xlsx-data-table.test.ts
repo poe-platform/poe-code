@@ -17,7 +17,7 @@ const context: CapabilityContext = {
 
 it.each([false, true])("keeps a saved forecast responsive to scenario inputs (recalc=%s)", async recalc => {
   const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/forecast.xlsx", new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/what-if-forecast.xlsx", import.meta.url))));
+  await writeFuseFile(fs, "/forecast.xlsx", new Uint8Array(await readFile(new URL("./fixtures/xlsx-ast/what-if-forecast.xlsx", import.meta.url))));
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({

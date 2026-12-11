@@ -14,7 +14,7 @@ const context: CapabilityContext = { signal: new AbortController().signal, own()
 
 it("recalculates and saves equal financing fees and the dependent amount due", async () => {
   const original = await readXlsx(new Uint8Array(await readFile(new URL(
-    "../../safe-bash-rust/tests/fixtures/iterative-financing.xlsx", import.meta.url))), context);
+    "./fixtures/safe-bash-rust/iterative-financing.xlsx", import.meta.url))), context);
   const edited = { ...original, sheets: original.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell =>
     cell.row === 0 && cell.column === 1 ? { ...cell, value: { kind: "number" as const, value: 20000 } } : cell) })) };
   const input = await createXlsxWriter("2008")(edited, [], context);

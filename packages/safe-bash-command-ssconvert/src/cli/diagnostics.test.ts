@@ -205,7 +205,7 @@ it("admits merge cell storage before retaining another workbook or loading later
 describe("errors crossing separately bundled public exports", () => {
   it.each([1, 3])("reports a separately loaded package error with exit status %i", async exitCode => {
     vi.resetModules();
-    const { SsconvertError: OtherSsconvertError } = await import("../contracts.js");
+    const { SsconvertError: OtherSsconvertError } = await import("@poe-code/spreadsheet-ast");
     expect(OtherSsconvertError).not.toBe(SsconvertError);
     const failure = new OtherSsconvertError("unsupported-feature", "Unsupported ssconvert feature: Python RangeRef object representation", exitCode);
     const f = fixture();

@@ -16,7 +16,7 @@ it("preserves the approved payments, release total and Excel FILTER formula on r
     limits: { inputBytes: 1000000, outputBytes: 1000000, cells: 100, sheets: 10, operations: 100, workbookWork: 1000000 }
   };
   const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/payments.xlsx", new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/approved-payments.xlsx", import.meta.url))));
+  await writeFuseFile(fs, "/payments.xlsx", new Uint8Array(await readFile(new URL("./fixtures/xlsx-ast/approved-payments.xlsx", import.meta.url))));
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     for (const [input, output] of [["payments.xlsx", "saved.xlsx"], ["saved.xlsx", "saved-again.xlsx"]]) {

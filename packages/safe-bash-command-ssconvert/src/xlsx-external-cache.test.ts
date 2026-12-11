@@ -9,7 +9,7 @@ import { xlsxFormat } from "./formats/xlsx.js";
 
 it("preserves the offline price cache through ssconvert saves", async () => {
   const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/quote.xlsx", new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/external-price-quote.xlsx", import.meta.url))));
+  await writeFuseFile(fs, "/quote.xlsx", new Uint8Array(await readFile(new URL("./fixtures/xlsx-ast/external-price-quote.xlsx", import.meta.url))));
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   const signal = new AbortController().signal;
   const limits: ZipLimits = { maxArchiveBytes: 1000000, maxEntryBytes: 1000000, maxTotalBytes: 1000000,
@@ -45,7 +45,7 @@ it("keeps the price cache with its workbook when export renumbers links", async 
   const { defaultSsconvertLimits } = await import("@poe-code/spreadsheet-engine");
   const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" } };
-  const input = new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/external-price-quote.xlsx", import.meta.url)));
+  const input = new Uint8Array(await readFile(new URL("./fixtures/xlsx-ast/external-price-quote.xlsx", import.meta.url)));
   const imported = await readXlsx(input, context);
   const book = { ...imported, sheets: [
     { id: "earlier", name: "Earlier", cells: [{ row: 0, column: 0, formula: "=['other.xlsx']Other!A1", value: { kind: "number" as const, value: 7 } }] },

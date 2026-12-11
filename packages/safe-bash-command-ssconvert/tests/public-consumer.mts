@@ -1,6 +1,6 @@
 import { createSsconvertCommand as createSelectedCommand, createSsconvertCommands as createSelectedCommands,
-  ssconvertCommands as selectedCommands, type SsconvertCommandsOptions as SelectedCommandOptions } from "poe-code/ssconvert/commands";
-import { csvFormat } from "poe-code/ssconvert/formats/csv";
+  ssconvertCommands as selectedCommands, type SsconvertCommandsOptions as SelectedCommandOptions } from "safe-bash-command-ssconvert/commands";
+import { csvFormat } from "safe-bash-command-ssconvert/formats/csv";
 const selectedOptions: SelectedCommandOptions = { formats: [csvFormat], limits: { inputBytes: 1000000 } };
 createSelectedCommand(selectedOptions);
 createSelectedCommands(selectedOptions);
@@ -10,7 +10,7 @@ const publicPath: string = posixPath.join("/work", "book.xlsx");
 void publicPath;
 import { createEngine, readXlsx, createXlsxWriter, referenceText, exportOptionPairs, resolveVfsCwd, createPythonSampleFunctions, recalculateWorkbook,
   type Workbook, type CapabilityContext, type ConversionRequest, type EngineConfig, type EngineOptions, type WorkingDirectoryFileSystem, type PythonUnicodeVersion, type FormulaCapability } from "safe-bash-command-ssconvert";
-import { readXlsx as rootReadXlsx, createPythonSampleFunctions as rootPythonFunctions, createSsconvertCommand, createSsconvertCommands, ssconvertCommands, type SsconvertCommandsOptions, type SsconvertLimits, type LabelRange } from "poe-code/ssconvert";
+import { readXlsx as rootReadXlsx, createPythonSampleFunctions as rootPythonFunctions, createSsconvertCommand, createSsconvertCommands, ssconvertCommands, type SsconvertCommandsOptions, type SsconvertLimits, type LabelRange } from "safe-bash-command-ssconvert";
 const commandLimits: Partial<SsconvertLimits> = { inputBytes: 1000000, outputBytes: 1000000 };
 const commandOptions: SsconvertCommandsOptions = { limits: commandLimits };
 const partialOptions: EngineOptions = { environment: { env: {} }, limits: { inputBytes: 1000 } };
@@ -100,7 +100,7 @@ const databaseQuery: import("safe-bash-command-ssconvert").DatabaseQuery = (requ
   host.tick();
   return { kind: "recordset", rows: [[{ kind: "number", value: 45292, format: "yyyy-mm-dd" }, { kind: "blank" }]] };
 };
-const { createDatabaseFunctions } = await import("poe-code/ssconvert");
+const { createDatabaseFunctions } = await import("safe-bash-command-ssconvert");
 const databaseConfig: EngineConfig = { ...config, runtimeFunctions: createDatabaseFunctions(databaseQuery) };
 void databaseConfig;
 
@@ -110,7 +110,7 @@ if (rootPythonFunctions !== createPythonSampleFunctions || !pythonConfig.runtime
   throw new Error("Invalid public Python Unicode profile consumer");
 
 // Exercise the distributed SDK (both subpaths), including source timezone names.
-const { createEngine: rootCreateEngine } = await import("poe-code/ssconvert");
+const { createEngine: rootCreateEngine } = await import("safe-bash-command-ssconvert");
 if (rootCreateEngine !== createEngine) throw new Error("Public ssconvert subpaths diverged");
 for (const [timezone, winter, summer] of [
   ["UTC", "2026-01-20 12:34UTC", "2026-09-20 12:34UTC"],

@@ -75,7 +75,7 @@ console.log('Standalone SafeFS: lazy pinned GitHub mount passed');
 githubRequests.length = 0;
 const resolutions = [];
 const catalog = await openGithubNamespaceFuseFileSystem({
-  repositories: [{ owner: 'example', repo: 'source', description: 'Application source.', instructions: 'Start in `src/`.' }],
+  repositories: [{ owner: 'example', repo: 'source', description: 'Application source.\n\nStart in `src/`.' }],
   fetch: fetchGithub,
   resolveCommit: async ({ owner, repo }) => { resolutions.push({ owner, repo }); return sha; },
 });

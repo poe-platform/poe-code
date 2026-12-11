@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { openGithubNamespaceFuseFileSystem } from "../src/fs/github/index.js";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { openGithubNamespaceFuseFileSystem, type GithubNamespaceOptions } from "../src/fs/github/index.js";
 import { createMemoryFuseFileSystem, createMountFuseFileSystem, readFuseFile, statFusePath } from "../src/core.js";
 import { readFuseDirectory } from "../src/runtime-core.js";
 import { createNodeFsBridge } from "../src/node/filesystem.js";
@@ -33,9 +33,10 @@ async function names(fs: FuseFileSystem, path: string) {
 
 describe("lazy GitHub collection", () => {
   it("generates a local immutable guide from configured descriptions and relative repository links", async () => {
+    expectTypeOf<NonNullable<GithubNamespaceOptions["repositories"]>[number]>().toEqualTypeOf<{ owner: string; repo: string; description: string }>();
     const options = repository();
     const repositories = [
-      { owner: "example", repo: "app", description: "Application and shared libraries.", instructions: "Start in `web/`.\n\nKeep café examples intact." },
+      { owner: "example", repo: "app", description: "Application and shared libraries.\n\nStart in `web/`.\n\nKeep café examples intact." },
       { owner: "other", repo: "tools", description: "Command-line tools." },
     ];
     const fs = await openGithubNamespaceFuseFileSystem({ ...options, repositories });

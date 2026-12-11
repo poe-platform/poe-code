@@ -337,8 +337,7 @@ const source = await openGithubNamespaceFuseFileSystem({
   resolveCommit: ({ owner, repo, signal }) => pins.resolve(owner, repo, signal),
   repositories: [{
     owner: "your-org", repo: "your-project",
-    description: "Application services and shared libraries.",
-    instructions: "Start in `src/`; tests live beside the code.",
+    description: "Application services and shared libraries.\n\nStart in `src/`; tests live beside the code.",
   }],
   exclude: ({ owner, repo, path }) =>
     owner === "your-org" && repo === "your-project" && path === "/vendor",
@@ -356,10 +355,12 @@ Owner names follow GitHub's 1–39 character alphanumeric/single-hyphen naming r
 leading, trailing or consecutive hyphens are rejected. The first `--` separates
 the owner, so repository names may contain further `--` sequences.
 The root also contains a read-only `AGENTS.md` generated from the configured
-descriptions and optional Markdown instructions, with relative `./owner--repo/`
-links that work at any mount path. Reading or inspecting this guide never resolves
-pins or fetches GitHub data. Its UTF-8 size is bounded by `maxBlobBytes`.
-Edit your host configuration or the Markdown sources you parse into it, then create
+Markdown descriptions, including multiple paragraphs and source pointers, with
+relative `./owner--repo/` links that work at any mount path. Reading or inspecting
+this guide never resolves pins or fetches GitHub data. Its UTF-8 size is bounded by
+`maxBlobBytes`.
+When parsing a Markdown catalog, pass each repository section's entire body as
+`description`. Edit your host configuration or its Markdown sources, then create
 a new view to update the guide. Later repository discovery does not change it or
 incorporate remote instructions; each repository's own `AGENTS.md` stays a separate
 source file. The root name `AGENTS.md` is reserved for the generated guide.

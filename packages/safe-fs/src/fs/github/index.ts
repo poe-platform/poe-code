@@ -42,8 +42,8 @@ export interface GithubNamespaceOptions {
   readonly fetch: GithubFuseOptions["fetch"];
   /** Trusted shared pin authority, also used by the host for history and blame. */
   readonly resolveCommit: (repository: { owner: string; repo: string; signal: AbortSignal }) => Promise<string>;
-  /** Local catalog and root AGENTS.md content; never opens or fetches repositories. */
-  readonly repositories?: readonly { owner: string; repo: string; description: string; instructions?: string }[];
+  /** Local catalog with caller-supplied Markdown descriptions for root AGENTS.md; never opens or fetches repositories. */
+  readonly repositories?: readonly { owner: string; repo: string; description: string }[];
   readonly exclude?: (entry: { owner: string; repo: string; path: string }) => boolean;
   /** All limits apply across the collection, not independently to each repository. */
   readonly limits?: GithubLimits & { readonly maxRepositories?: number };
@@ -315,10 +315,10 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
     let guide = "# Repositories\n";
     for (const entry of namespace!.repositories ?? []) {
       if (!ownerComponent(entry.owner) || !repositoryComponent(entry.repo) ||
-        typeof entry.description !== "string" || entry.instructions !== undefined && typeof entry.instructions !== "string") throw new FsError("EINVAL");
+        typeof entry.description !== "string") throw new FsError("EINVAL");
       // Reject oversized strings before concatenating or allocating their UTF-8 bytes.
-      if (entry.description.length + (entry.instructions?.length ?? 0) > limits.maxBlobBytes) throw new FsError("EFBIG");
-      guide += `\n## [${entry.owner}/${entry.repo}](./${entry.owner}--${entry.repo}/)\n\n${entry.description}\n${entry.instructions ? `\n${entry.instructions}\n` : ""}`;
+      if (entry.description.length > limits.maxBlobBytes) throw new FsError("EFBIG");
+      guide += `\n## [${entry.owner}/${entry.repo}](./${entry.owner}--${entry.repo}/)\n\n${entry.description}\n`;
       if (guide.length > limits.maxBlobBytes) throw new FsError("EFBIG");
     }
     const content = encoder.encode(guide);

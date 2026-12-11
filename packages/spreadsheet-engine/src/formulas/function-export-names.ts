@@ -22,6 +22,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "ODF.QUOTIENT": "QUOTIENT",
   "EXCEL.ADDRESS": "ADDRESS",
   "ADDRESS": "_xlfngnumeric.ADDRESS",
+  "EXCEL.INDEX": "INDEX",
+  "INDEX": "_xlfngnumeric.INDEX",
   "EXCEL.OFFSET": "OFFSET",
   "OFFSET": "_xlfngnumeric.OFFSET",
   "EXCEL.ISFORMULA": "_xlfn.ISFORMULA",

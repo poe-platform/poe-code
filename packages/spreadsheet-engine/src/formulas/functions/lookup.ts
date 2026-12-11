@@ -511,20 +511,18 @@ export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
     const value = host.evaluate(source, true);
     return value.kind === "range" ? numericResult(1) : source.kind === "literal" && value.kind === "error" ? value : error("#VALUE!");
   },
-  INDEX: (args, host) => {
+  ...Object.fromEntries(["INDEX", "EXCEL.INDEX"].map(functionName => [functionName, ((args, host) => {
     if (!args.length || args.length > 4) return error("#VALUE!");
     let source = args[0]!; while (source.kind === "parentheses") source = source.child;
-    // Preserve each reference area for Lotus's sheet-selection lowering.
-    // Ordinary and named sources retain their existing scalar/array semantics.
-    const areaSet = source.kind === "binary" && source.op === "union";
+    // Excel names retain reference areas; native named sets remain arrays.
+    const areaSet = source.kind === "binary" && source.op === "union" || functionName === "EXCEL.INDEX" && source.kind === "name";
     let value = host.evaluate(source, areaSet); if (value.kind === "error") return value;
     const offsets: number[] = [0, 0, 0];
     for (let index = 1; index < args.length; index++) {
       const cell = host.scalar(host.evaluate(args[index]!, false)); if (cell.kind === "error") return cell;
       const n = numeric(cell); if (n === undefined) return error("#VALUE!"); offsets[index - 1] = Math.trunc(n) - 1;
     }
-    // Only a syntactic SET selects by area; a named SET remains a column array.
-    if (areaSet) {
+    if (areaSet && value.kind === "set") {
       const areas: Value[] = [], pending: Value[] = [value];
       while (pending.length) {
         host.tick();
@@ -556,7 +554,7 @@ export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
     // Native value_area_fetch_x_y converts an empty array element to zero.
     const selected = entry(value, row, column, host);
     return selected.kind === "blank" ? numericResult(0) : selected;
-  },
+  }) satisfies SpecialForm])),
   ARRAY: (args, host) => {
     const values: CellValue[] = [];
     for (const arg of args) collect(host.evaluate(arg, true, false, true), host, values);

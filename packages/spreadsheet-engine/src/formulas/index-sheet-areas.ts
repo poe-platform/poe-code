@@ -28,7 +28,7 @@ export function expandIndexSheetAreas(document: FormulaDocument, onWork: () => v
     const args = node.args.map(visit);
     let source = args[0];
     while (source?.kind === "parentheses") source = source.child;
-    if (node.name === "INDEX" && args.length >= 1 && args.length <= 4 && source?.kind === "reference" && source.last &&
+    if ((node.name === "INDEX" || node.name === "EXCEL.INDEX") && args.length >= 1 && args.length <= 4 && source?.kind === "reference" && source.last &&
       source.first.workbook === undefined && source.last.workbook === undefined && !source.label) {
       const first = sheetIndex(source.first), last = sheetIndex(source.last);
       if (first >= 0 && last >= 0 && first !== last) {

@@ -8,10 +8,16 @@ import type { FormulaNode, ParsePosition } from "./ast.js";
 export function resolveTableColumn(book: Workbook, node: Extract<FormulaNode, { kind: "table-column" }>, position: ParsePosition, tick: () => void): Extract<FormulaNode, { kind: "reference" }> | undefined {
   for (const sheet of book.sheets) for (const record of sheet.unsupportedRecords ?? []) {
     tick();
-    if (record.kind !== "table") continue;
+    if (record.kind !== "table" || !node.table && sheet.id !== position.sheet) continue;
     const table = metadataNode(record.data, tick);
     if (table?.namespace !== "http://schemas.openxmlformats.org/spreadsheetml/2006/main" ||
-      foldSheetName(table.attributes.displayName ?? table.attributes.name ?? "") !== foldSheetName(node.table)) continue;
+      node.table && foldSheetName(table.attributes.displayName ?? table.attributes.name ?? "") !== foldSheetName(node.table)) continue;
+    const addresses = (table.attributes.ref ?? "").split(":");
+    if (addresses.length > 2) return undefined;
+    let first, last;
+    try { first = parseA1(addresses[0]!); last = parseA1(addresses[1] ?? addresses[0]!); } catch { return undefined; }
+    if (!node.table && (position.row < first.row || position.row > last.row ||
+      position.column < first.column || position.column > last.column)) continue;
     const columns = table.children.find(child => { tick(); return child.name === "tableColumns"; });
     const firstName = foldSheetName(node.column ?? ""), lastName = foldSheetName(node.lastColumn ?? node.column ?? "");
     let index = -1, lastIndex = -1;
@@ -24,10 +30,6 @@ export function resolveTableColumn(book: Workbook, node: Extract<FormulaNode, { 
       if (index >= 0 && lastIndex >= 0) break;
     }
     if (node.column !== undefined && (index < 0 || lastIndex < 0)) return undefined;
-    const addresses = (table.attributes.ref ?? "").split(":");
-    if (addresses.length > 2) return undefined;
-    let first, last;
-    try { first = parseA1(addresses[0]!); last = parseA1(addresses[1] ?? addresses[0]!); } catch { return undefined; }
     const headers = Number(table.attributes.headerRowCount ?? 1), totals = Number(table.attributes.totalsRowCount ?? 0);
     if (![headers, totals].every(count => Number.isSafeInteger(count) && count >= 0) ||
       first.row + headers > last.row - totals || first.column + Math.max(index, lastIndex) > last.column || last.row >= 1048576 || last.column >= 16384) return undefined;

@@ -436,8 +436,14 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       // A following argument list takes precedence over address recognition.
       let lookahead = offset;
       while (word(source[lookahead])) lookahead++;
-      if ((grammar.id === "excel" || grammar.id === "gnumeric") && source[lookahead] === "[" && lookahead > offset && !digit(c)) {
+      if ((grammar.id === "excel" || grammar.id === "gnumeric") && source[lookahead] === "[" && !digit(c)) {
         const table = source.slice(offset, lookahead);
+        if (!table) {
+          // External workbook references also start with a bracketed name.
+          try { const reference = referenceOrName(); if (reference) return reference; }
+          catch (error) { if (error !== syntax) throw error; }
+          offset = start;
+        }
         offset = lookahead + 1;
         const nested = source[offset] === "[";
         if (nested) offset++;

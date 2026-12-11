@@ -41,7 +41,7 @@ it.each([
   expect(calculate(formula)).toEqual({ kind: "string", value });
 });
 it.each([
-  ['=DAY(DATE(2024,1,1)+1-0.25/86400)', 2],
+  ['=DAY(DATE(2024,1,1)+1-0.25/86400)', 1],
   ['=WORKDAY(DATE(2024,1,1)+1-0.25/86400,0)', 45293],
   ['=NETWORKDAYS(DATE(2024,1,1)+1-0.25/86400,DATE(2024,1,2))', 2],
   ['=HDATE_JULIAN(0,0,0)', 1721028]

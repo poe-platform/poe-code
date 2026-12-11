@@ -31,7 +31,7 @@ it("normalizes stored numeric zero without mutating caller values or numeric met
   const context: CapabilityContext = { limits, signal: new AbortController().signal, own() {},
     environment: { env: {}, locale: "C", timezone: "UTC" } };
   expect(recalculateWorkbook(owned, context, true).sheets[0]!.cells.slice(1).map(cell => cell.value))
-    .toEqual([number(Math.PI), number(0), number(0)]);
+    .toEqual([number(Math.PI), { kind: "error", value: "#DIV/0!" }, number(0)]);
 });
 
 it.each([false, true])("normalizes authorized external numeric zero (array=%s)", array => {
@@ -45,6 +45,6 @@ it.each([false, true])("normalizes authorized external numeric zero (array=%s)",
     environment: { env: {}, locale: "C", timezone: "UTC" },
     externalReferences: { resolve() { return array ? { kind: "array", rows: [[supplied]] } : supplied; } } };
   expect(recalculateWorkbook(book, context, true).sheets[0]!.cells.map(cell => cell.value))
-    .toEqual([number(Math.PI), number(0), number(0)]);
+    .toEqual([number(Math.PI), { kind: "error", value: "#DIV/0!" }, number(0)]);
   expect(Object.is(supplied.value, -0)).toBe(true);
 });

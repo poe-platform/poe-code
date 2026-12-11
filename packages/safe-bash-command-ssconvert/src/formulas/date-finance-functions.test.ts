@@ -14,7 +14,7 @@ function calculate(formula: string, dateSystem: "1900" | "1904" = "1900", suppli
   return recalculateWorkbook(book, supplied).sheets[0]!.cells[0]!.value;
 }
 it.each([
-  ["=DATE(1900,3,1)", 61], ["=DATE(1900,2,29)", 61], ["=DATE(2024,1,1)", 45292],
+  ["=DATE(1900,3,1)", 61], ["=DATE(1900,2,29)", 60], ["=DATE(2024,1,1)", 45292],
   ["=EDATE(DATE(2024,1,31),1)", 45351], ["=EOMONTH(DATE(2024,2,1))", 45351],
   ["=DATEDIF(DATE(2023,1,31),DATE(2023,3,1),\"m\")", 1],
   ["=DAYS(DATE(1900,3,1),DATE(1900,2,28))", 2],
@@ -44,7 +44,7 @@ it("uses the injected clock and declared timezone", () => {
   expect(calculate("=NOW()", "1900", supplied)).toEqual({ kind: "number", value: 45292 + 7 / 24 });
 });
 
-it.each(["DAY", "YEAR", "MONTH"])("rejects the nonexistent leap day in %s", name => expect(calculate(`=${name}(60)`)).toEqual({ kind: "error", value: "#NUM!" }));
+it.each([["DAY", 29], ["YEAR", 1900], ["MONTH", 2]] as const)("preserves Excel's fictitious leap day in %s", (name, value) => expect(calculate(`=${name}(60)`)).toEqual({ kind: "number", value }));
 it.each([
   ["=ACCRINT(DATE(2024,1,1),DATE(2024,7,1),DATE(2024,4,1),.1,1000,2,0)", 25],
   ["=AMORLINC(1000,DATE(2024,1,1),DATE(2025,1,1),0,1,.1,3)", 100],

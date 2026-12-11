@@ -63,7 +63,7 @@ const hidden = new Set(["head", "script", "style", "template"]);
 const boundaries = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
 const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
-type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size"> & Pick<DocBlock, "alignment">;
+type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size" | "uri"> & Pick<DocBlock, "alignment">;
 
 function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
   const declarations = parseCss(style, { context: "declarationList" });
@@ -119,7 +119,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           const active = styles[styleIndex];
           const previous = normalized.at(-1);
           if (active && active.start <= offset) {
-            if (previous?.color === active.color && previous?.size === active.size && previous?.end === outputOffset) previous.end++;
+            if (previous?.color === active.color && previous?.size === active.size && previous?.uri === active.uri && previous?.end === outputOffset) previous.end++;
             else normalized.push({ ...active, start: outputOffset, end: outputOffset + 1 });
           }
           outputOffset++;
@@ -147,7 +147,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     if (table) {
       if (table.cell !== undefined) table.cell += value;
     } else {
-      if ((style.color || style.size !== undefined) && value) styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...style });
+      if ((style.color || style.size !== undefined || style.uri) && value) styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...style });
       text += value;
     }
   };
@@ -161,7 +161,11 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     const tag = "tagName" in node ? node.tagName : "";
     if (hidden.has(tag)) continue;
     const attribute = !exit && "attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value : undefined;
-    const style = attribute === undefined ? inherited : inlineStyle(attribute, inherited);
+    let style = attribute === undefined ? inherited : inlineStyle(attribute, inherited);
+    if (tag === "a" && !exit && "attrs" in node) {
+      const uri = node.attrs.find(attr => attr.name === "href")?.value;
+      if (uri) style = { ...style, uri };
+    }
     if (tag === "table") {
       if (exit) {
         const table = tables.pop()!;

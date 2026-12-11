@@ -368,6 +368,10 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
       }
       catch (error) {
         // Only operand directories can be created by mkdir; missing link targets stay dangling.
+        // Node reports a dangling operand prefix as ENOTDIR, but a final link as ENOENT.
+        if (missing === "mkdir" && (expansions[0]?.remaining ?? 0) > 0 && isFsError(error, "ENOENT")) {
+          throw new FsError("ENOTDIR", { syscall: "mkdir" });
+        }
         if (missing === "mkdir" && !expansions.length && isFsError(error, "ENOENT")) {
           missingDirectory ??= error;
           missingDepth = 1;

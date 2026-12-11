@@ -230,6 +230,47 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
   }
 };
 export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
+  SORTBY: (args, host) => {
+    if (args.length < 2) return error("#VALUE!");
+    const source = host.evaluate(args[0]!, true, true);
+    if (source.kind === "error") return source;
+    const rows = host.matrix(source).rows, height = rows.length, width = rows[0]?.length ?? 0;
+    const keys: { values: readonly CellValue[]; order: number }[] = [];
+    let byColumn: boolean | undefined;
+    for (let index = 1; index < args.length; index += 2) {
+      const value = host.evaluate(args[index]!, true, true);
+      if (value.kind === "error") return value;
+      const key = host.matrix(value).rows;
+      const vertical = key.length === height && key[0]?.length === 1;
+      const horizontal = key.length === 1 && key[0]?.length === width;
+      if (!vertical && !horizontal) return error("#VALUE!");
+      byColumn ??= !vertical;
+      if (byColumn ? !horizontal : !vertical) return error("#VALUE!");
+      const direction = args[index + 1];
+      const orderValue = direction && direction.kind !== "omitted" ? host.scalar(host.evaluate(direction)) : numericResult(1);
+      if (orderValue.kind === "error") return orderValue;
+      const order = numeric(orderValue);
+      if (order !== 1 && order !== -1) return error("#VALUE!");
+      const values = byColumn ? key[0]! : key.map(row => { host.tick(); return row[0]!; });
+      const failure = values.find(cell => { host.tick(); return cell.kind === "error"; });
+      if (failure) return failure;
+      keys.push({ values, order });
+    }
+    const indices = Array.from({ length: byColumn ? width : height }, (_, index) => index);
+    indices.sort((a, b) => {
+      for (const key of keys) {
+        host.tick();
+        const order = key.order * comparison(key.values[a]!, key.values[b]!);
+        if (order) return order;
+      }
+      return a - b;
+    });
+    return admitMatrix(Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => {
+      host.tick();
+      const value = rows[byColumn ? row : indices[row]!]![byColumn ? indices[column]! : column]!;
+      return value.kind === "blank" ? numericResult(0) : value;
+    })), host);
+  },
   CHOOSE: (args, host) => {
     if (!args.length) return error("#VALUE!");
     const index = host.scalar(host.evaluate(args[0]!, false));

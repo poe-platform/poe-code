@@ -17,6 +17,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "BESSELY": "_xlfngnumeric.BESSELY",
   "EXCEL.FILTER": "_xlfn._xlws.FILTER",
   "EXCEL.SORT": "_xlfn._xlws.SORT",
+  "SORTBY": "_xlfn.SORTBY",
   "AGGREGATE": "_xlfn.AGGREGATE",
   "SINGLE": "_xlfn.SINGLE",
   "UNIQUE": "_xlfn.UNIQUE",

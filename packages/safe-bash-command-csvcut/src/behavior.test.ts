@@ -422,3 +422,37 @@ test("names output charges encoding work for every row", async () => {
   assert.equal(budget.getUsage("work"), 50);
   await assert.rejects(run("a,b,c\n", { names: true }, { limits: { work: 49 } }), { code: "LIMIT" });
 });
+
+for (const [name, input, options] of [
+  ["selected rows", "a,b,c\n" + 'é,unused,"東京\n""quoted"""\n'.repeat(20000), { include: "3,1,3" }],
+  ["discarded empty rows", "a,b\n" + ",unused\n".repeat(20000), { include: "1", deleteEmptyRows: true }],
+  ["names", Array(10000).fill("header").join(",") + "\n", { names: true }]
+] as readonly [string, string, CsvcutOptions][]) {
+  test(`timer cancellation interrupts preparation of ${name} before output`, async () => {
+    const controller = new AbortController();
+    const reason = new Error("cancel output preparation");
+    const budget = new CsvBudget({}, controller.signal);
+    let retired = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const source = async function* () {
+      try { yield encoder.encode(input); }
+      finally {
+        retired++;
+        timer = setTimeout(() => controller.abort(reason), 0);
+      }
+    };
+    const output: Uint8Array[] = [];
+    try {
+      await assert.rejects(async () => {
+        for await (const chunk of cutCsv(source, options, { signal: controller.signal, budget })) output.push(chunk);
+      }, error => error === reason);
+      assert.equal(output.length, 0);
+      assert.equal(retired, 1);
+      if (options.names) assert.ok(budget.getUsage("outputBytes") < 10000 * "  1: header\n".length);
+      else assert.ok(budget.getUsage("scannedCells") < 20000);
+    } finally {
+      clearTimeout(timer);
+      budget.dispose();
+    }
+  });
+}

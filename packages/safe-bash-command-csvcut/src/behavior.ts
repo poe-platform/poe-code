@@ -184,6 +184,7 @@ export function cutCsv(
       };
       if (supplied.names) {
         for (let i = 0; i < headers.length; i++) {
+          await b.checkpoint();
           b.charge("work", headers[i]!.length + 1);
           b.charge("retainedBytes", headers[i]!.length * 2 + 64);
           put(`${String(i + (supplied.zero ? 0 : 1)).padStart(3, " ")}: ${headers[i]}\n`);
@@ -205,6 +206,8 @@ export function cutCsv(
         put(serializeRow(heading, b));
         let number = 0;
         for (let i = supplied.headerless ? 0 : 1; i < rows.length; i++) {
+          // Yield by charged work, including rows discarded before serialization.
+          await b.checkpoint();
           b.charge("work", 1);
           const cells = project(rows[i]!.cells);
           let empty = true;

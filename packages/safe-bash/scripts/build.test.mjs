@@ -1910,7 +1910,7 @@ test("optional input changes after close cannot produce a successful bound resul
   noHeldReads(owned);
 });
 
-for (const coreOwned of [false, true]) test(`real guarded optional compilation preserves entrypoints with core ownership ${coreOwned}`, async () => {
+for (const published of [false, true]) for (const coreOwned of [false, true]) test(`real guarded optional compilation preserves entrypoints with core ownership ${coreOwned}, published dependencies ${published}`, async () => {
   const owned = optionalFixture();
   const core = "/owned/packages/safe-bash";
   for (const [filename, contents] of Object.entries(owned.volume.toJSON())) {
@@ -1922,6 +1922,7 @@ for (const coreOwned of [false, true]) test(`real guarded optional compilation p
   const manifest = JSON.parse(owned.memory.readFileSync(core + "/package.json", "utf8"));
   manifest.version = "1.0.0";
   manifest.devDependencies = { ...manifest.devDependencies, "@poe-code/safe-fs": "*" };
+  if (published) manifest.devDependencies = { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0", "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2" };
   manifest.exports = { ".": { import: "./dist/index.js", types: "./dist/index.d.ts" } };
   if (coreOwned) {
     manifest.files = manifest.files.filter(value => value !== "!dist/commands/yes");
@@ -1934,8 +1935,13 @@ for (const coreOwned of [false, true]) test(`real guarded optional compilation p
   for (const [directory, value] of [
     ["safe-fs", { name: "@poe-code/safe-fs", exports: { ".": { import: "./dist/index.js", types: "./dist/index.d.ts" }, "./runtime-core": { types: "./dist/runtime-core.d.ts", import: "./dist/runtime-core.js" } } }],
   ]) {
-    owned.memory.mkdirSync("/owned/packages/" + directory, { recursive: true });
-    owned.memory.writeFileSync("/owned/packages/" + directory + "/package.json", JSON.stringify(value));
+    const target = published ? "/owned/node_modules/@poe-code/" + directory : "/owned/packages/" + directory;
+    owned.memory.mkdirSync(target, { recursive: true });
+    owned.memory.writeFileSync(target + "/package.json", JSON.stringify(published ? { ...value, name: "@poe-platform/" + directory, version: "1.0.0" } : value));
+  }
+  if (published) {
+    owned.memory.mkdirSync("/owned/node_modules/safe-bash-contracts", { recursive: true });
+    owned.memory.writeFileSync("/owned/node_modules/safe-bash-contracts/package.json", JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.2" }));
   }
   let calls = 0, compilerResult;
   const result = await buildOptionalPackage({ rootDir: "/owned", fileSystem: owned.fileSystem, compile: async options => {

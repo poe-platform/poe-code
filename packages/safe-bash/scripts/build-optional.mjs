@@ -80,7 +80,7 @@ export async function buildOptionalPackage({ rootDir, compile, fileSystem = fs }
   if (typeof compile !== "function") throw new Error("A fresh maintained compiler callback is required");
   const root = path.resolve(rootDir);
   const core = path.join(root, "packages/safe-bash");
-  const filesystem = path.join(root, "packages/safe-fs");
+  let filesystem = path.join(root, "packages/safe-fs");
   const output = path.join(core, "dist/opt-in");
   await assertSafeOutputDirectory(core, output, {
     lstat: async filename => fileSystem.lstatSync(filename),
@@ -106,10 +106,22 @@ export async function buildOptionalPackage({ rootDir, compile, fileSystem = fs }
   };
   const json = filename => JSON.parse(regular(filename).toString());
   const coreManifest = json(path.join(core, "package.json"));
+  const publishedPackage = (name, spec) => {
+    const at = spec.lastIndexOf("@");
+    const version = spec.slice(at + 1);
+    if (!spec.startsWith("npm:") || version.split(".").length !== 3 || [...version].some(character => !"0123456789.".includes(character))) throw new Error(`Expected exact published dependency: ${name}`);
+    const directory = [path.join(core, "node_modules", name), path.join(root, "node_modules", name)].find(candidate => fileSystem.existsSync(path.join(candidate, "package.json")));
+    if (!directory) throw new Error(`Missing published dependency: ${name}`);
+    const manifest = json(path.join(directory, "package.json"));
+    if (manifest.name !== spec.slice(4, at) || manifest.version !== version) throw new Error(`Published dependency mismatch: ${name}`);
+    return { directory, manifest };
+  };
+  const filesystemSpec = coreManifest.devDependencies?.["@poe-code/safe-fs"];
+  if (filesystemSpec?.startsWith("npm:")) filesystem = publishedPackage("@poe-code/safe-fs", filesystemSpec).directory;
   const fsManifest = json(path.join(filesystem, "package.json"));
   const peers = {
     "@poe-platform/safe-bash": coreManifest.version,
-    "@poe-platform/safe-fs": coreManifest.devDependencies?.["@poe-code/safe-fs"],
+    "@poe-platform/safe-fs": filesystemSpec?.startsWith("npm:") ? fsManifest.version : filesystemSpec,
     yaml: coreManifest.peerDependencies?.yaml,
   };
   const yamlOptional = coreManifest.peerDependenciesMeta?.yaml?.optional === true;
@@ -166,6 +178,13 @@ export async function buildOptionalPackage({ rootDir, compile, fileSystem = fs }
   const implementation = name => {
     if (implementations.has(name)) return implementations.get(name);
     const profile = profiles[name];
+    const spec = coreManifest.devDependencies?.[name];
+    if (profile && spec?.startsWith("npm:")) {
+      const value = { ...publishedPackage(name, spec), profile };
+      if (value.manifest.type !== "module") throw new Error(`Optional implementation requires ESM: ${name}`);
+      implementations.set(name, value);
+      return value;
+    }
     if (!profile || name.includes("/") || !name.startsWith("safe-bash-") || coreManifest.devDependencies?.[name] !== "*") throw new Error(`Unadmitted private implementation: ${name}`);
     const directory = path.join(root, "packages", name);
     const manifest = json(path.join(directory, "package.json"));

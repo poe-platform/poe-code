@@ -54,8 +54,8 @@
   ],
   "scripts": {
     "build": "node scripts/harfbuzz/verify.mjs && node ../../scripts/guard-package-dist.mjs && tsc",
-    "test": "node --test scripts/harfbuzz/verify.test.mjs && cd ../.. && vitest run packages/spreadsheet-engine",
-    "test:unit": "cd ../.. && vitest run packages/spreadsheet-engine",
+    "test": "node --test scripts/harfbuzz/verify.test.mjs && cd ../.. && vitest run --config packages/spreadsheet-engine/vitest.config.ts packages/spreadsheet-engine",
+    "test:unit": "cd ../.. && vitest run --config packages/spreadsheet-engine/vitest.config.ts packages/spreadsheet-engine",
     "lint": "node scripts/harfbuzz/verify.mjs && eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {

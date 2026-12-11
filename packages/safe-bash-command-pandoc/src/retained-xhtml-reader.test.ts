@@ -15,6 +15,7 @@ afterEach(() => vi.restoreAllMocks());
 async function* byteSource(bytes: Uint8Array) {yield bytes;}
 
 it.each([
+  ...["unknown footnote", "unknown&#9;footnote"].map(type => `<aside epub:type="${type}"><p>Note<a role="doc-backlink" href="#reference">Return</a></p></aside>`),
   '<table><tbody><tr><td rowspan="00" colspan="00">Span</td><td>First</td></tr><tr><td>Second</td></tr></tbody></table>',
   '<table><tbody><tr><td rowspan="000" colspan="invalid">Span</td><td>First</td></tr><tr id="empty"></tr><tr><td>Second</td></tr></tbody></table>',
   '<table><tr id="empty"></tr><tr><th>A</th><th>B</th></tr></table>',

@@ -1,4 +1,5 @@
 import {htmlColumnWidth} from "./html-column-width.js";
+import {selectEpubTokens} from "./epub-control-tokens.js";
 import {BackedTextSet} from "./backed-text-set.js";
 import {retainedHeadingIdentifier} from "./retained-heading-identifier.js";
 import type {RetainedXmlDocument, RetainedXmlNode} from "@poe-code/office-xml/retained-xml-document";
@@ -123,13 +124,14 @@ export async function readRetainedXhtml(xml: RetainedXmlDocument, ast: RetainedR
   if (await shortName(xml.root) !== "html" || !await equal(xml.namespace(xml.root), literal(xhtml))) fail("Expected XHTML html root");
   let bodies = 0, bodyReference = 0; for await (const child of xml.children(xml.root)) if (child.kind === "element" && await shortName(child) === "body" && await equal(xml.namespace(child), literal(xhtml))) {bodies++; bodyReference = xml.reference(child);}
   if (bodies !== 1) fail("Expected exactly one XHTML body");
-  let task = await record([0, xml.reference(xml.root), 0]), body = 0, rootId = emptyString, rootAttributes = rawEmpty;
+  let task = await record([0, xml.reference(xml.root), 0, 0]), body = 0, rootId = emptyString, rootAttributes = rawEmpty;
   while (task) {
-    await ctx.cooperate(); const [next, ref, parent] = await get(task, 3); task = next!; const node = await xml.node(ref!);
+    await ctx.cooperate(); const [next, ref, parent, note] = await get(task, 4); task = next!; const node = await xml.node(ref!);
     if (node.kind === "text" || node.kind === "cdata") {await create("#text", rawEmpty, parent!, (await text(characters(xml.text(node)))).position); continue;}
     if (node.kind !== "element") continue;
     if (!await equal(xml.namespace(node), literal(xhtml))) {warn(`Unsupported foreign XHTML media/namespace: ${await diagnosticText(characters(xml.namespace(node)))}`); continue;}
     const tag = await shortName(node), raw = await ast.array();
+    let inNote = note!;
     for await (const a of xml.attributes(node)) {
       let prefix = "";
       if (await equal(xml.namespace(a), literal("http://www.w3.org/XML/1998/namespace"))) prefix = "xml:";
@@ -138,9 +140,12 @@ export async function readRetainedXhtml(xml: RetainedXmlDocument, ast: RetainedR
         warn(`Unsupported foreign XHTML attribute loss: ${await diagnosticText(characters(xml.namespace(a)))}:${await diagnosticText(characters(xml.raw(a.localName)))}`);
         continue;
       }
+      if (!inNote && prefix === "epub:" && await equal(xml.raw(a.localName), literal("type")) &&
+        (await selectEpubTokens(xml.text(a), ["footnote", "endnote"], async () => ctx.cooperate())).length) inNote = 1;
       const key = await text((async function* () {yield prefix; yield* characters(xml.raw(a.localName));})());
       await ast.push(raw, await ast.value([key, await text(characters(xml.text(a)))]));
     }
+    if (inNote && tag === "a" && await same(await lookup(raw, "role"), "doc-backlink")) continue;
     const id = await lookup(raw, "id"); let target = parent!;
     if (["ul", "ol", "hr", "dl"].includes(tag) && await nonempty(id)) await anchor(target, id);
     if (["abbr", "mark", "time", "label", "small", "big", "dfn", "kbd"].includes(tag) && await ast.count(raw)) target = await create("span", raw, target);
@@ -151,7 +156,7 @@ export async function readRetainedXhtml(xml: RetainedXmlDocument, ast: RetainedR
     if (["li", "blockquote", "dt", "dd"].includes(tag) && await nonempty(id)) await anchor(target, id);
     let reverse = 0;
     for await (const child of xml.children(node)) reverse = await record([reverse, xml.reference(child)]);
-    while (reverse) {const [prev, child] = await get(reverse, 2); task = await record([task, child!, target]); reverse = prev!;}
+    while (reverse) {const [prev, child] = await get(reverse, 2); task = await record([task, child!, target, inNote]); reverse = prev!;}
   }
   const copy = async (target: RtfValue, source: RtfValue) => {for await (const child of ast.children(source)) await ast.push(target, child);};
   const appendInline = async (target: RtfValue, child: RtfValue) => {

@@ -179,6 +179,19 @@ export const epubWriter: WriterCapability = {
     for(const chapter of chapters) {
       const start = toc.length;
       for(const node of chapter.nodes) await walk(node, element => {
+        const role = element.attrs.find(a => a.name === "role")?.value;
+        if(element.tagName === "a" && role === "doc-noteref") element.attrs.push({name: "epub:type", value: "noteref"});
+        if(element.tagName === "section" && role === "doc-endnotes") {
+          // EPUB notes need addressable block containers, not HTML list items.
+          for(const list of element.childNodes) if(tree.isElementNode(list) && list.tagName === "ol") {
+            list.tagName = "div";
+            for(const note of list.childNodes) if(tree.isElementNode(note) && note.tagName === "li") {
+              ctx.checkpoint();
+              note.tagName = "aside";
+              note.attrs.push({name: "epub:type", value: "footnote"}, {name: "role", value: "doc-footnote"});
+            }
+          }
+        }
         const id = element.attrs.find(a => a.name === "id")?.value;
         if(id) {
           if(targets.has(id) || [...id].some(c => c.charCodeAt(0) <= 32)) fail("Duplicate or invalid publication ID");

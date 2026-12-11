@@ -151,13 +151,15 @@ export function xhtmlTree(root: XmlElement, ctx: AdapterContext, part: string): 
   if (root.name !== "html" || root.uri !== namespaces.xhtml) epubFailure(ctx, part, "Expected XHTML html root");
   if (children(root, "body").length !== 1) epubFailure(ctx, part, "Expected exactly one XHTML body");
   const doc = tree.createDocument();
-  function append(node: XmlElement | string, parent: H.ParentNode): void {
+  function append(node: XmlElement | string, parent: H.ParentNode, inNote = false): void {
     ctx.checkpoint();
     if (typeof node === "string") {tree.insertText(parent, node); return;}
     if (node.uri !== namespaces.xhtml) {
       ctx.report({code: "W_RAW_CONTENT", operation: ctx.operation ?? "read", format: "epub", location: part, message: `Unsupported foreign XHTML media/namespace: ${node.uri}`});
       return;
     }
+    inNote ||= attribute(node, "type", namespaces.epub).split(" ").some(t => t === "footnote" || t === "endnote");
+    if (inNote && node.name === "a" && attribute(node, "role") === "doc-backlink") return;
     const attrs = node.attrs.filter(a => {
       if (!a.uri || a.uri === namespaces.epub || a.uri === "http://www.w3.org/XML/1998/namespace") return true;
       if (a.uri !== "http://www.w3.org/2000/xmlns/") ctx.report({code: "W_RAW_CONTENT", operation: ctx.operation ?? "read", format: "epub", location: part, message: `Unsupported foreign XHTML attribute loss: ${a.uri}:${a.name}`});
@@ -179,7 +181,7 @@ export function xhtmlTree(root: XmlElement, ctx: AdapterContext, part: string): 
     } else tree.appendChild(parent, element);
     const contentParent = element;
     if (node.name === "body" && attribute(root, "id")) tree.appendChild(contentParent, tree.createElement("span", html.NS.HTML, [{name: "id", value: attribute(root, "id")}]));
-    for (const child of node.children) append(child, contentParent);
+    for (const child of node.children) append(child, contentParent, inNote);
   }
   append(root, doc);
   return doc;

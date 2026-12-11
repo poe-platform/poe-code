@@ -252,6 +252,8 @@ headers and row-header columns retain header emphasis without repeating as leadi
 EPUB conversion requires no `--yes`: missing metadata defaults to the first
 heading (or `Untitled`), language `en-US`, and a deterministic content identifier.
 Explicit publication metadata takes precedence.
+EPUB footnotes retain their note references and text through Word round trips;
+return links remain navigable in EPUB without becoming part of the imported note.
 
 `ConversionContext` accepts `resourceFiles`, `resourceCwd`, `resources`, `reader`,
 `writer`, `output`, `signal`, `yield`, and `limits`. Output supports atomic

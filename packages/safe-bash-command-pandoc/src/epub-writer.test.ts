@@ -113,6 +113,27 @@ function closure(parts: Map<string, Uint8Array>) {
     }
   }
 }
+it("keeps cross-chapter note and return links valid with reserved IDs and formatted note blocks", async () => {
+  const doc = book([
+    heading("First", "fn1"),
+    {t: "Para", c: [{t: "Str", c: "Body"}, {t: "Note", c: [
+      {t: "Para", c: [{t: "Strong", c: [{t: "Str", c: "Bold note"}]}]},
+      {t: "Para", c: [{t: "Str", c: "Second paragraph"}]}
+    ]}]},
+    heading("Second", "fnref1"),
+    {t: "Para", c: [{t: "Note", c: [{t: "Para", c: [{t: "Str", c: "Other note"}]}]}]}
+  ]);
+  const original = structuredClone(doc);
+  const {parts} = await output(doc);
+  expect(doc).toEqual(original);
+  closure(parts);
+  const first = xml(parts.get("EPUB/chapter-1.xhtml")!);
+  const last = xml(parts.get("EPUB/chapter-2.xhtml")!);
+  expect(first.tags.find(t => t.attrs["epub:type"] === "noteref")?.attrs.href?.startsWith("chapter-2.xhtml#")).toBe(true);
+  expect(last.tags.filter(t => t.attrs["epub:type"] === "footnote")).toHaveLength(2);
+  expect(last.tags.some(t => t.name === "strong")).toBe(true);
+  expect(last.tags.filter(t => t.attrs.role === "doc-backlink").map(t => t.attrs.href).some(href => href?.startsWith("chapter-1.xhtml#"))).toBe(true);
+});
 it.each(["epub", "epub3"])("writes %s with stored first mimetype, namespace-valid package, metadata and spine", async to => {
   const {bytes, parts} = await output(book([heading("First"), heading("Second")]), to);
   const v = new DataView(bytes.buffer);

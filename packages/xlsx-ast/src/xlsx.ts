@@ -79,6 +79,9 @@ function isoDateSerial(source: string, date1904: boolean): number {
   return serial;
 }
 
+// Only these names use unprefixed identities in the shared spreadsheet model.
+const unprefixedNames = new Set(["Print_Area", "Sheet_Title", "_FilterDatabase"]);
+
 const standardErrors = new Set(["#NAME?", "#REF!", "#VALUE!", "#NUM!", "#DIV/0!", "#N/A", "#NULL!"]);
 
 const spreadsheetNamespaces = new Set(xlsxNamespaces["XL_NS_SS"]);
@@ -1052,7 +1055,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     const names: NamedExpression[] = [];
     for (const node of children(child(workbook, "definedNames"), "definedName")) {
       const importedName = attr(node, "name"); if (!importedName) continue;
-      const name = importedName.startsWith("_xlnm.") ? importedName.slice(6) : importedName;
+      const name = importedName.startsWith("_xlnm.") && unprefixedNames.has(importedName.slice(6)) ? importedName.slice(6) : importedName;
       if (importedName.startsWith("_xlnm.") && name === "Print_Area" && node.text === "!#REF!") continue;
       const sheetIndex = attr(node, "localSheetId"), sheet = sheetIndex === undefined ? undefined : sheets[integer(sheetIndex)];
       const position = { sheet: sheet?.id ?? sheets[0]?.id ?? "sheet-1", row: 0, column: 0 };
@@ -1725,7 +1728,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       charge(); const index = name.sheet === undefined ? -1 : book.sheets.findIndex(s => s.id === name.sheet);
       if (name.sheet !== undefined && index < 0) continue;
       const sheet = book.sheets[index < 0 ? 0 : index]; if (!sheet) continue;
-      names += xml("definedName", { name: ["Print_Area", "Sheet_Title", "_FilterDatabase"].includes(name.name) ? "_xlnm." + name.name : name.name,
+      names += xml("definedName", { name: unprefixedNames.has(name.name) ? "_xlnm." + name.name : name.name,
         hidden: name.name === "_FilterDatabase" ? 1 : undefined,
         localSheetId: index < 0 ? undefined : index, ...formulaSemanticsAttributes(name.arrayStringLiterals, true, name.expression, name.position ? { ...name.position, sheet: book.sheets.find(s => s.id === name.position!.sheet)?.name ?? name.position.sheet } : undefined) },
         escapeXlsx(encodeXlsxString(exportXlsxFormula(book, name.expression, sheet, 0, 0, context, name.arrayStringLiterals, externalLinks, name.position))));

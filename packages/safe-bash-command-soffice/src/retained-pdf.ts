@@ -368,7 +368,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (after.top < before.top || after.bottom > before.bottom)
       return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount);
   }
-  if (text.stories) await pdf.decoratePages(async (page, total) => {
+  if (text.stories || text.pageBackground) await pdf.decoratePages(async (page, total) => {
+    const background = text.pageBackground;
+    if (background) {
+      const color = [0, 2, 4].map(offset => Number.parseInt(background.slice(offset, offset + 2), 16) / 255).join(" ");
+      await pdf.append(`q\n${color} rg\n0 0 ${width} ${height} re f\nQ\n`);
+    }
     const finalLayout = docxStoryLayout(width, height, text.stories, page, total);
     for (const kind of ["header", "footer"] as const) {
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;

@@ -10,6 +10,7 @@ export interface RetainedTextSnapshot { readonly firstPage: number; readonly fir
 export interface RetainedTextBlocks {
   readonly stories?: DocxStories<{position: number; size: number}> | undefined;
   pageBorders?: DocxPageBorders;
+  readonly pageBackground?: string | undefined;
   readonly pageSize?: { readonly width: number; readonly height: number };
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   tabStops?(snapshot: RetainedTextSnapshot, index: number): Promise<number[]>;

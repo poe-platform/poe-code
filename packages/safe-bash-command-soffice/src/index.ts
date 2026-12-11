@@ -29,6 +29,7 @@ import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
 import { footnoteLines, validateFootnoteElement } from "./docx-footnotes.js";
 import { parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
+import { docxPageBackground } from "./docx-page-background.js";
 import { docxPageDimension } from "./docx-page-size.js";
 import { decodeJpegImage } from "@poe-code/image-ast";
 import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
@@ -100,7 +101,7 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock[]; width: number; height: number; stories?: DocxStories | undefined; pageBorders?: DocxPageBorders | undefined } {
+function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock[]; width: number; height: number; pageBackground?: string | undefined; stories?: DocxStories | undefined; pageBorders?: DocxPageBorders | undefined } {
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
   if (!docXmlBytes) return { blocks: [], width: 612, height: 792 };
@@ -160,6 +161,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   if (pdf && !pptxElements(root, "chart").next().done)
     throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");
   const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.namespace !== "http://www.w3.org/2000/xmlns/" && attr.localName === name)?.value;
+  const background = root.children.find(child => child.localName === "document")?.children.find(child => child.localName === "background");
+  const pageBackground = pdf ? docxPageBackground(background && attribute(background, "color")) : undefined;
   const section = [...pptxElements(root, "sectPr")].at(-1);
   const size = section?.children.find(child => child.localName === "pgSz");
   const width = docxPageDimension(size && attribute(size, "w"), 612);
@@ -420,7 +423,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
     } else pending.push(...[...element.children].reverse());
   }
   if (pdf && noteNumber !== references.length) throw new Error("Unsupported DOCX footnote reference location");
-  return { blocks, width, height, stories, pageBorders };
+  return { blocks, width, height, pageBackground, stories, pageBorders };
 }
 
 function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes), textCells?: Set<string>, rightAlignedCells?: Set<string>): string[][] {
@@ -699,7 +702,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, stories, pageBorders}: {width?: number; height?: number; stories?: DocxStories | undefined; pageBorders?: DocxPageBorders | undefined} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories, pageBorders}: {width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories | undefined; pageBorders?: DocxPageBorders | undefined} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   doc.setTitle(title);
   doc.setCreator("LibreOffice 24.8 (@poe-code/pdf-ast)");
@@ -709,6 +712,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const addPage = () => {
     layout = docxStoryLayout(width, height, stories, doc.pageCount + 1, storyPageCount);
     const page = doc.addPage([width, height]);
+    if (pageBackground) page.drawRect({x: 0, y: 0, width, height,
+      fill: rgb(Number.parseInt(pageBackground.slice(0, 2), 16) / 255, Number.parseInt(pageBackground.slice(2, 4), 16) / 255, Number.parseInt(pageBackground.slice(4, 6), 16) / 255)});
     for (const line of docxPageBorderLines(pageBorders, width, height)) page.drawLine(line);
     return page;
   };
@@ -1029,7 +1034,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const before = docxStoryLayout(width, height, stories, page, storyPageCount);
     const after = docxStoryLayout(width, height, stories, page, doc.pageCount);
     if (after.top < before.top || after.bottom > before.bottom)
-      return yield* renderBlocksToPdf(blocks, title, {width, height, stories, pageBorders}, doc.pageCount);
+      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories, pageBorders}, doc.pageCount);
   }
   if (stories) for (let index = 0; index < doc.pageCount; index++) {
     yield;

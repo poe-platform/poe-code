@@ -27,6 +27,7 @@ import { docxImageCrop } from "./docx-image-crop.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation } from "./docx-image-rotation.js";
+import { docxPageBackground } from "./docx-page-background.js";
 import { docxPageDimension } from "./docx-page-size.js";
 import { DocxNumbering } from "./retained-docx-numbering.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
@@ -345,6 +346,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const span = await retainXmlText(storage, owner.xml.read(range), signal, false);
         return new TextDecoder().decode(await storage.read(span.position, span.size));
       };
+      for await (const background of xml.elements(0, xml.count, ["background"], true)) {
+        documentBlocks.pageBackground = docxPageBackground(await value(xml, background, "color"));
+        break;
+      }
       let sectionCount = 0, hasStories = false, hasMargins = false;
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
         sectionCount++;

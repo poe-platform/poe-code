@@ -13,6 +13,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 export class RetainedOfficeBlocks implements RetainedTextBlocks {
   stories?: DocxStories<{position: number; size: number}> | undefined;
   pageBorders?: DocxPageBorders;
+  pageBackground?: string | undefined;
   pageSize = { width: 612, height: 792 };
   private readonly blocks: IntegerTable;
   private readonly notes: IntegerTable;

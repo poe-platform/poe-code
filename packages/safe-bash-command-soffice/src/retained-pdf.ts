@@ -1,4 +1,5 @@
 import { sameDocxPageSize } from "./docx-page-size.js";
+import { retainCellLines } from "./retained-cell-lines.js";
 import { docxPageBorderLines } from "./docx-page-borders.js";
 import { docxTableBorderLines } from "./docx-table-borders.js";
 import { nextDocxTab, docxTabLeader } from "./docx-tab-stops.js";
@@ -158,7 +159,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             previousText = image.textOffset;
           }
           if (imageHeight) height = Math.max(height, imageHeight + 22);
-          if (!await table.direction?.(row, cell)) continue;
+          if (!await table.direction?.(row, cell)) {
+            const lines = await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - 12), signal);
+            height = Math.max(height, 22 + lines.count * 15);
+            continue;
+          }
           const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = table.styles?.(row, cell)[Symbol.asyncIterator]();
           let style = await styles?.next(), position = 0, length = 0;
@@ -196,13 +201,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const bottom = y - height;
         const cells = await table.cells(row);
         if (row === 0) await pdf.append(`q\n0.92 0.94 0.97 rg\n${left} ${bottom} ${tableWidth} ${height} re\nf\nQ\n`);
-        let fillX = left, rowImages = false, rowParagraphs = false;
+        let fillX = left;
         for (let cell = 0; cell < cells; cell++) {
           signal.throwIfAborted();
           const fill = await table.fill?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
           if (fill) await pdf.append(`q\n${[0, 2, 4].map(offset => Number.parseInt(fill.slice(offset, offset + 2), 16) / 255).join(" ")} rg\n${fillX} ${bottom} ${cellWidth} ${height} re\nf\nQ\n`);
-          if (table.images) for await (const image of table.images(row, cell)) { rowImages = !!image; break; }
-          if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell)) { rowParagraphs = !!paragraph; break; }
           fillX += cellWidth;
         }
         if (table.borders) {
@@ -216,13 +219,30 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (cell && !table.borders) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);
           const direction = await table.direction?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
           const images = table.images?.(row, cell)[Symbol.asyncIterator]();
-          let nextImage = await images?.next(), textY = exactHeight === undefined && !rowImages && !rowParagraphs ? bottom + 6 : y - 16, previousText = 0;
+          let nextImage = await images?.next(), textY = y - 16, previousText = 0;
           async function* contents() {
             let nested = false;
             if (table!.paragraphs) for await (const paragraph of table!.paragraphs(row, cell)) { nested = true; yield paragraph; }
             if (!nested) yield {left: 0, top: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
           }
+          const cellLines = !direction ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - 12), signal) : undefined;
           for await (const paragraph of contents()) {
+          let line = 0, characterPosition = 0;
+          let nextLine = cellLines?.count ? Number(await cellLines.starts.get(0n)) : Infinity;
+          const paint = async (value: string, bold: boolean, italic = false) => {
+            let chunk = "";
+            for (const character of value) {
+              if (characterPosition === nextLine) {
+                if (chunk) { await pdf.text(chunk, bold, 10, italic); chunk = ""; }
+                await pdf.append("0 -15 Td\n");
+                nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
+              }
+              if (character !== "\n") chunk += character;
+              const point = character.codePointAt(0)!;
+              characterPosition += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
+            }
+            if (chunk) await pdf.text(chunk, bold, 10, italic);
+          };
           const matrix = paragraph.top !== undefined ? `1 0 0 1 ${x + 6 + paragraph.left * (cellWidth - 12)} ${y - 16 - paragraph.top}` : direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${y - 6}`
             : direction === "btLr" ? `0 1 -1 0 ${x + 16} ${bottom + 6}`
             : `1 0 0 1 ${x + 6} ${textY}`;
@@ -246,12 +266,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
               const length = Math.min(bytes.length - offset, nextImage && !nextImage.done ? nextImage.value.textOffset - position : Infinity, (active ? active.start + active.length : next?.start ?? Infinity) - position);
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
-              if (value) await pdf.text(active?.pageField ? String(pageNumber) : value, !!active?.bold, 10, active?.italic);
+              if (value) await paint(active?.pageField ? String(pageNumber) : value, !!active?.bold, active?.italic);
               offset += length; position += length;
             }
           }
           const tail = decoder.decode();
-          if (tail) await pdf.text(tail, false, 10);
+          if (tail) await paint(tail, false);
           await pdf.append("ET\nQ\n");
           }
           let imageTop = y - 6;

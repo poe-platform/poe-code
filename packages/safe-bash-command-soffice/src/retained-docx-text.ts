@@ -286,7 +286,23 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         else yield run;
       }
     }
-    for await (const run of content(element)) {
+    let paragraphCount = 0;
+    async function* cellContent() {
+      if (preserveStyles && await xml.name(element.name) === "tc") {
+        for await (const paragraph of xml.elements(element.open + 1, element.end, ["p"])) {
+          // Image-only paragraphs already advance through the cell image layout.
+          let imageOnly = false;
+          for await (const child of xml.elements(paragraph.open + 1, paragraph.end, ["t", "br", "cr", "drawing", "pict"])) {
+            const name = await xml.name(child.name);
+            if (name === "t" || name === "br" || name === "cr") { imageOnly = false; break; }
+            imageOnly = true;
+          }
+          if (!imageOnly && paragraphCount++) { await runs.add(newline); length += newline.size; }
+          yield* content(paragraph);
+        }
+      } else yield* content(element);
+    }
+    for await (const run of cellContent()) {
       const name = await xml.name(run.name);
       if (name === "pPr") { propertiesEnd = run.end; continue; }
       if (run.first <= propertiesEnd) continue;

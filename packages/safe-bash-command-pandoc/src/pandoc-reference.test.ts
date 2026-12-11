@@ -4,7 +4,8 @@
 // PDF checks additionally use PANDOC_REFERENCE_PDF_ENGINE=/path/to/wkhtmltopdf
 // and PANDOC_REFERENCE_PDF_PYTHON=/path/to/python (with pypdfium2 installed).
 import {execFileSync} from "node:child_process";
-import {expect, it} from "vitest";
+import {isDeepStrictEqual} from "node:util";
+import {describe, expect, it} from "vitest";
 import {SaxesParser} from "saxes";
 import {createStoredZipArchive, readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
 import {convert as convertRust} from "@poe-code/document-converter-rust";
@@ -22,6 +23,16 @@ const array = (value: Json | undefined): Json[] => Array.isArray(value) ? value 
 const tag = (value: Json | undefined): string => typeof value === "string" ? value : String(object(value).t ?? "");
 const compact = (value: string) => value.split(/\s+/u).filter(Boolean).join(" ");
 
+function visibleTableCaption(value: Json | undefined): Json[] {
+  const [short, long] = array(value), blocks = array(long);
+  // DOCX readers copy accessibility metadata into both the short caption and a
+  // single Plain block. It is not visible, even if the caption paragraph is lost.
+  // Actual caption paragraphs (including Pandoc 3's attached ones) remain visible.
+  const first = object(blocks[0]);
+  if (blocks.length === 1 && first.t === "Plain" && isDeepStrictEqual(first.c, short)) return [];
+  return blocks;
+}
+
 function plain(value: Json | undefined): string {
   if (value === undefined || value === null || typeof value !== "object") return "";
   if (Array.isArray(value)) return value.map(plain).join("");
@@ -37,9 +48,7 @@ function plain(value: Json | undefined): string {
     case "Link": case "Image": case "Span": case "Cite": case "Quoted": return plain(parts[1]);
     case "OrderedList": return plain(parts[1]);
     case "Div": return plain(parts[1]);
-    // DOCX captions are visible paragraphs. Pandoc additionally repeats their
-    // text in the table's accessible caption metadata; it is not rendered again.
-    case "Table": return plain(parts[3]) + plain(parts[4]) + plain(parts[5]);
+    case "Table": return plain(visibleTableCaption(parts[1])) + plain(parts[3]) + plain(parts[4]) + plain(parts[5]);
     default: return plain(content);
   }
 }
@@ -81,6 +90,7 @@ function semantics(blocks: Json): Json {
         add(array(parts[3])[1]);
         for (const body of array(parts[4])) {add(array(body)[2]); add(array(body)[3]);}
         add(array(parts[5])[1]); tables.push(rows);
+        visit(visibleTableCaption(parts[1]), false, quoteDepth);
         visit(parts[3] ?? [], true, quoteDepth);
         visit(parts[4] ?? [], false, quoteDepth);
         visit(parts[5] ?? [], false, quoteDepth); return;
@@ -97,6 +107,51 @@ function semantics(blocks: Json): Json {
   visit(blocks);
   return {text: compact(plain(blocks)), headings, lists, quotes, notes, links, tables, marks, code, images};
 }
+
+describe("DOCX caption semantics", () => {
+  const caption: Json = {t: "Para", c: [
+    {t: "Str", c: "Caption"}, {t: "Space"},
+    {t: "Emph", c: [{t: "Str", c: "emphasis"}]}, {t: "Str", c: "."},
+  ]};
+  const unformatted: Json[] = [{t: "Str", c: "Caption"}, {t: "Space"}, {t: "Str", c: "emphasis."}];
+  const metadata: Json = [unformatted, [{t: "Plain", c: unformatted}]];
+  const table = (captionValue: Json): Json => ({t: "Table", c: [
+    ["", [], []], captionValue, [], [["", [], []], []], [], [["", [], []], []],
+  ]});
+  const visible = semantics([caption, table([null, []])]);
+
+  it.each([
+    ["standalone paragraph", [caption, table([null, []])]],
+    ["Pandoc 2 accessibility copy", [caption, table(metadata)]],
+    ["Pandoc 3 table caption", [table([null, [caption]])]],
+    ["visible caption with a short caption", [table([unformatted, [caption]])]],
+  ] satisfies [string, Json][])("counts caption text and formatting once: %s", (_name, blocks) => {
+    expect(semantics(blocks)).toEqual(visible);
+    expect(semantics(blocks)).toMatchObject({text: "Caption emphasis.", marks: [["Emph", "emphasis"]]});
+  });
+
+  it.each([
+    ["missing caption", [table([null, []])]],
+    ["missing paragraph with retained accessibility metadata", [table(metadata)]],
+    ["changed caption", [table([null, [{t: "Para", c: [{t: "Str", c: "Changed"}]}]])]],
+    ["lost formatting", [table([null, [{t: "Para", c: unformatted}]])]],
+    ["duplicate paragraphs", [caption, caption, table(metadata)]],
+    ["paragraph plus visible table caption", [caption, table([null, [caption]])]],
+    ["duplicate table caption blocks", [table([null, [caption, caption]])]],
+  ] satisfies [string, Json][])("detects %s", (_name, blocks) => {
+    expect(semantics(blocks)).not.toEqual(visible);
+  });
+
+  it("keeps caption text and marks in order inside nested blocks", () => {
+    const wrap = (blocks: Json[]): Json => [{t: "BlockQuote", c: [
+      {t: "Para", c: [{t: "Strong", c: [{t: "Str", c: "Before"}]}]},
+      ...blocks,
+      {t: "Para", c: [{t: "Emph", c: [{t: "Str", c: "After"}]}]},
+    ]}];
+    expect(semantics(wrap([table([null, [caption]])])))
+      .toEqual(semantics(wrap([caption, table([null, []])])));
+  });
+});
 
 function pandoc(args: string[], input: string | Uint8Array): Buffer {
   return execFileSync(reference!, args, {input, maxBuffer: 32 * 1024 * 1024});

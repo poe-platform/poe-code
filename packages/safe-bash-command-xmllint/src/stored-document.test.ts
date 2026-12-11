@@ -2,11 +2,19 @@ import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createXmllintCommand } from "./index.js";
 
 for (const args of [[], ["--recover", "--noout"], ["--recover"], ["--recover", "--nocdata"], ["--recover", "--xpath", "count(//x)"], ["--xpath", "concat(/r, /r)"], ["--nocdata"], ["--noblanks", "--xpath", "count(//x)"], ["--noblanks"], ["--encode", "UTF-16"], ["--xpath", "count(//x)"], ["--xpath", "//x[last()]"]])
-for (const cancel of [false, true]) test(`XML formatting uses injected paged storage and retires it (${args.join(" ")}, cancel=${cancel})`, async () => {
+for (const cancel of [false, true]) test(`XML formatting uses injected paged storage and retires it (${args.join(" ")}, cancel=${cancel})`, async t => {
+  const allocate = PagedStorage.prototype.allocate;
+  t.mock.method(PagedStorage.prototype, "allocate", function (this: PagedStorage, length: number) {
+    Reflect.set(this, "maxPages", 2);
+    const cache = Reflect.get(this, "cache");
+    if (cache) Reflect.set(cache, "maxPages", 2);
+    return allocate.call(this, length);
+  });
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("sink stopped");
   const core = fs;
   let opened = 0, closed = 0, written = 0, output = 0, outstanding = 0;

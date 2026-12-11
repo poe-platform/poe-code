@@ -56,8 +56,8 @@ directory. Large workloads need an external filesystem backend; a memory filesys
 still stores spilled bytes in RAM. Ordinary XPath uses stored nodes and paged
 selection sets for predicates and unions. `--nocdata` and `--noblanks` transform
 stored nodes for formatting and XPath; adjacent text fragments remain backed by
-the filesystem. Ordinary parsing and `--recover` share a separate 64 KiB
-caller-backed cache for normalized input and linked parser frames, including with
+the filesystem. Ordinary parsing and `--recover` share a separate caller-backed
+cache using SafeFS's default budget for normalized input and linked parser frames, including with
 `--noout`. Ordinary input remains lazy, so parser limits stop further reads. XPath string
 functions use paged code-point values and replay scalar output in chunks. Formatting
 and canonicalization store pending traversal frames in the same page cache. Individual XML tokens and

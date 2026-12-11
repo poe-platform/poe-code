@@ -151,7 +151,14 @@ test(`XML file output streams through anonymous retained storage (${scenario})`,
 });
 
 for (const scenario of ["success", "limit", "spill-error", "shell-limit"] as const)
-test(`XML file output replays bounded caller-backed pages before atomic publication (${scenario})`, async () => {
+test(`XML file output replays bounded caller-backed pages before atomic publication (${scenario})`, async t => {
+  const allocate = PagedStorage.prototype.allocate;
+  t.mock.method(PagedStorage.prototype, "allocate", function (this: PagedStorage, length: number) {
+    Reflect.set(this, "maxPages", 2);
+    const cache = Reflect.get(this, "cache");
+    if (cache) Reflect.set(cache, "maxPages", 2);
+    return allocate.call(this, length);
+  });
   const fs = createMemoryFuseFileSystem(), encoder = new TextEncoder(), failure = new Error("spill failed");
   const core = fs;
   await writeFuseFile(fs, "/target", encoder.encode("original"));

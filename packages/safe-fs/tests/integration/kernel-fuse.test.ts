@@ -69,7 +69,7 @@ for (const kind of ["overlay-lower", "scoped-overlay-lower", "quota-overlay-lowe
     }
   });
 
-  test(`kernel ${kind} O_PATH metadata survives the last reader closing`, { timeout: 10000 }, async () => {
+  for (const withReader of [true, false]) test(`kernel ${kind} O_PATH metadata survives ${withReader ? "the last reader closing" : "copy-up without any reader"}`, { timeout: 10000 }, async () => {
     const directory = await mkdtemp(resolve(testRoot, "mount-"));
     const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
     await writeFuseFile(lower, "/file", new TextEncoder().encode("abc"));
@@ -78,14 +78,14 @@ for (const kind of ["overlay-lower", "scoped-overlay-lower", "quota-overlay-lowe
       : kind.startsWith("quota") ? createQuotaFuseFileSystem(overlay, { maxBytes: 1024 }) : overlay;
     const mount = await mountFuseFileSystem(core, directory);
     try {
-      const reader = await open(directory + "/file", "r");
+      const reader = withReader ? await open(directory + "/file", "r") : undefined;
       // Linux O_PATH pins a lookup without issuing FUSE_OPEN or FUSE_RELEASE.
       const metadata = await open(directory + "/file", 0o10000000);
       try {
         const original = await metadata.stat();
         await createNodeFsBridge(core).truncate("/file", 0);
         assert.equal((await metadata.stat()).size, 3);
-        await reader.close();
+        await reader?.close();
         assert.equal((await metadata.stat()).ino, original.ino);
         assert.equal((await metadata.stat()).size, 3);
         const fresh = await stat(directory + "/file");

@@ -9,14 +9,14 @@ import { kernelMountOwnerEntry, unmountOwnedKernelMount } from "#safe-fs-native-
 import { FsError } from "../contracts/errors.js";
 import type { ExactFileStat } from "../contracts/object.js";
 import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle } from "../contracts/fuse.js";
-import { resolveFuseIdentity } from "../fs/fuse-identity.js";
+import { fuseGetattrBacking, resolveFuseIdentity, type FuseBackings } from "../fs/fuse-identity.js";
 
 import { loadNativeSeekBinding } from "./native-seek.js";
 import type { NativeKernelEvent as Event, NativeKernelSession as NativeSession, NativeKernelBinding } from "../native/loader.js";
 
 type Inode = { id: bigint; token: FuseInode; references: number; handles: number; active: number;
   files: Set<FuseFileHandle>;
-  retainedFile?: FuseFileHandle;
+  backings?: FuseBackings;
   identity?: Awaited<ReturnType<typeof resolveFuseIdentity>> };
 type Handle = { inode: Inode; kind: "file"; token: FuseFileHandle } |
   { inode: Inode; kind: "directory"; token: FuseDirectoryHandle;
@@ -108,12 +108,10 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
         entries.delete(inode.identity.node);
         if (!entries.size) backingInodes.delete(inode.identity.domain);
       }
-      try {
-        if (inode.retainedFile !== undefined) await core.release(inode.token, inode.retainedFile);
-      } finally { await core.forget(inode.token, 1); }
+      await core.forget(inode.token, 1);
     }
   };
-  const acquire = (token: FuseInode, identity: Inode["identity"]): { inode: Inode; retained: boolean } => {
+  const acquire = (token: FuseInode, identity: Inode["identity"], backings: FuseBackings): { inode: Inode; retained: boolean } => {
     // Overlay tokens can switch backing storage during copy-up. A new backing
     // inode must not inherit the kernel identity of retained lower readers.
     let inode = token === core.root ? root : identity
@@ -122,7 +120,7 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
     if (!inode) {
       do { nextInode++; } while (nextInode === 0xffffffffn);
       if (nextInode > U64_MAX) throw new FsError("ENOSPC");
-      inode = { id: nextInode, token, references: 0, handles: 0, active: 0, files: new Set(), identity };
+      inode = { id: nextInode, token, references: 0, handles: 0, active: 0, files: new Set(), identity, backings };
       identities.set(token, inode); inodes.set(inode.id, inode);
       if (identity) {
         let entries = backingInodes.get(identity.domain);
@@ -181,10 +179,7 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
         handles.delete(event.fh!); inode.handles--;
         if (handle.kind === "file") {
           inode.files.delete(handle.token);
-          // O_PATH keeps a lookup alive without a data handle. Keep one reader
-          // for live backing metadata until FORGET retires the kernel inode.
-          if (inode.retainedFile === undefined) inode.retainedFile = handle.token;
-          else await core.release(inode.token, handle.token);
+          await core.release(inode.token, handle.token);
         }
         else await core.releasedir(inode.token, handle.token);
         native?.reply(event.id, {});
@@ -199,9 +194,11 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
           signal.throwIfAborted();
           if (entry.boundary !== undefined) throw new FsError("ENOTSUP");
           const attr = attributes(1n, entry.attr);
-          const identity = await resolveFuseIdentity(core, entry.ino, { signal });
+          const backings: FuseBackings = new Map();
+          const options = { signal, [fuseGetattrBacking]: backings };
+          const identity = await resolveFuseIdentity(core, entry.ino, options);
           signal.throwIfAborted();
-          const { inode: found, retained } = acquire(entry.ino, identity);
+          const { inode: found, retained } = acquire(entry.ino, identity, backings);
           cleanup = async () => { found.references--; await retire(found); };
           // One backing lookup pins the canonical token until every kernel
           // lookup, handle and in-flight request is gone, including alias lookups.
@@ -212,8 +209,10 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
         case "getattr": {
           const handle = event.fh === undefined ? undefined : getHandle(event, inode);
           // Linux can omit FUSE_GETATTR_FH, including for metadata-only O_PATH.
-          const fh = handle?.kind === "file" ? handle.token : inode.retainedFile ?? inode.files.values().next().value;
-          reply = { attr: attributes(inode.id, await core.getattr(inode.token, fh, { signal })) };
+          const fh = handle?.kind === "file" ? handle.token : inode.files.values().next().value;
+          // LOOKUP also pins metadata for O_PATH, which never sends OPEN.
+          const options = { signal, [fuseGetattrBacking]: inode.backings };
+          reply = { attr: attributes(inode.id, await core.getattr(inode.token, fh, options)) };
           break;
         }
         case "access":

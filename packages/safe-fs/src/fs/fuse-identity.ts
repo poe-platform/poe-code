@@ -9,6 +9,14 @@ interface Identity {
   /** Storage is owned independently of caller-supplied transports. */
   readonly isolated?: true;
 }
+/** Host-only metadata selection; ordinary getattr still follows the live view. */
+export const fuseGetattrBacking = Symbol("fuseGetattrBacking");
+export type FuseBackings = Map<FuseFileSystem, { readonly core: FuseFileSystem; readonly ino: FuseInode }>;
+export interface FuseIdentityOptions extends FsOptions {
+  /** Filled during identity resolution; sides stay owned by the retained lookup. */
+  readonly [fuseGetattrBacking]?: FuseBackings;
+}
+
 type Resolver = (ino: FuseInode, options: FsOptions) => Identity | undefined | Promise<Identity | undefined>;
 const identities = new WeakMap<FuseFileSystem, Resolver>();
 

@@ -21,8 +21,9 @@ import { mountFuseFileSystem } from "../src/node/fuse.js";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vol.reset(); });
 
-it.each(["memory", "scoped", "quota", "overlay-upper", "overlay-lower", "scoped-overlay-lower", "quota-overlay-lower"])(
-  "%s: kernel metadata follows retained bytes across truncate and fresh opens", async kind => {
+it.each(["memory", "scoped", "quota", "overlay-upper", "overlay-lower", "scoped-overlay-lower", "quota-overlay-lower", "nested-overlay-lower"]
+  .flatMap(kind => ["readers", "lookup-only", "lookup-only-unreadable"].map(lifetime => ({ kind, lifetime }))))(
+  "$kind / $lifetime: kernel metadata follows retained bytes across truncate and fresh opens", async ({ kind, lifetime }) => {
     vi.stubGlobal("process", Object.defineProperties(Object.create(process), {
       platform: { value: "linux" }, getuid: { value: () => 1000 }, getgid: { value: () => 1000 },
     }));
@@ -58,16 +59,40 @@ it.each(["memory", "scoped", "quota", "overlay-upper", "overlay-lower", "scoped-
       : memory;
     if (kind.startsWith("scoped")) core = scopeFuseFileSystem(core, () => {}, new AbortController().signal);
     if (kind.startsWith("quota")) core = createQuotaFuseFileSystem(core, { maxBytes: 1024 });
+    const mutation = core;
+    const outerUpper = kind.startsWith("nested") ? createMemoryFuseFileSystem() : undefined;
+    if (outerUpper) core = createOverlayFuseFileSystem({ upper: outerUpper, lower: core });
     const copyUp = kind.endsWith("lower"), retainedSize = copyUp ? 3n : 0n;
     const open = vi.spyOn(core, "open"), release = vi.spyOn(core, "release");
     const mount = await mountFuseFileSystem(core, "/mount");
     try {
+      if (lifetime !== "readers") {
+        if (lifetime === "lookup-only-unreadable") await createNodeFsBridge(memory).chmod("/f", 0o200);
+        const old = (await request("lookup")).attr!.ino;
+        expect(open).not.toHaveBeenCalled();
+        if (lifetime === "lookup-only-unreadable") await createNodeFsBridge(memory).chmod("/f", 0o600);
+        await createNodeFsBridge(mutation).truncate("/f", 0);
+        if (lifetime === "lookup-only-unreadable") await createNodeFsBridge(memory).chmod("/f", 0o200);
+        expect((await request("getattr", old)).attr?.size).toBe(retainedSize);
+        const fresh = (await request("lookup")).attr!;
+        expect(fresh.size).toBe(0n);
+        expect(fresh.ino === old).toBe(!copyUp);
+        await createNodeFsBridge(memory).truncate("/f", 2);
+        expect((await request("getattr", old)).attr?.size).toBe(2n);
+        expect((await request("getattr", fresh.ino)).attr?.size).toBe(copyUp ? 0n : 2n);
+        const forget = vi.spyOn(core, "forget");
+        receive({ op: "forget", id: ++id, ino: old, count: copyUp ? 1n : 2n } as NativeKernelEvent);
+        await new Promise(resolve => setImmediate(resolve));
+        expect(forget).toHaveBeenCalledTimes(1);
+        expect((await request("getattr", old)).errno).toBeDefined();
+        return;
+      }
       const old = (await request("lookup")).attr!.ino;
       const first = (await request("open", old)).fh!;
       const firstToken = await open.mock.results.at(-1)!.value;
       const second = (await request("open", old)).fh!;
       const secondToken = await open.mock.results.at(-1)!.value;
-      await createNodeFsBridge(core).truncate("/f", 0);
+      await createNodeFsBridge(mutation).truncate("/f", 0);
       // Linux fstat may omit FUSE_GETATTR_FH, even before another path lookup.
       expect((await request("getattr", old)).attr?.size).toBe(retainedSize);
       expect((await request("getattr", old, first)).attr?.size).toBe(retainedSize);
@@ -80,7 +105,7 @@ it.each(["memory", "scoped", "quota", "overlay-upper", "overlay-lower", "scoped-
       expect((await request("read", fresh.ino, current)).bytes).toEqual(new Uint8Array());
       expect((await request("getattr", old)).attr?.size).toBe(retainedSize);
       expect(await request("release", old, first)).toEqual({});
-      expect(release.mock.calls.some(([, token]) => token === firstToken)).toBe(false);
+      expect(release.mock.calls.filter(([, token]) => token === firstToken)).toHaveLength(1);
       expect((await request("getattr", old)).attr?.size).toBe(retainedSize);
       expect((await request("read", old, second)).bytes).toEqual(new TextEncoder().encode(copyUp ? "abc" : ""));
       expect(await request("release", old, second)).toEqual({});
@@ -98,6 +123,6 @@ it.each(["memory", "scoped", "quota", "overlay-upper", "overlay-lower", "scoped-
       }
       expect((await request("lookup")).attr?.ino).toBe(fresh.ino);
       expect(await request("release", fresh.ino, current)).toEqual({});
-    } finally { await mount.destroy(); await memory.destroy(); await empty.destroy(); }
+    } finally { await mount.destroy(); await memory.destroy(); await empty.destroy(); await outerUpper?.destroy(); }
   },
 );

@@ -1,6 +1,6 @@
 import { finishCleanup } from "../../contracts/cleanup.js";
-import { registerFuseIdentity, resolveFuseIdentity } from "../fuse-identity.js";
-import type { FuseBatchFile, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseOpenOptions, FusePublicationOptions, FusePublishedEntry, FuseRemovalReceipt, FuseRevision, FuseStat, FuseTreeCleanup, ResolvedFusePath } from "../../contracts/fuse.js";
+import { fuseGetattrBacking, registerFuseIdentity, resolveFuseIdentity, type FuseIdentityOptions } from "../fuse-identity.js";
+import type { FuseBatchFile, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseGetattrOptions, FuseInode, FuseMutationOptions, FuseOpenOptions, FusePublicationOptions, FusePublishedEntry, FuseRemovalReceipt, FuseRevision, FuseStat, FuseTreeCleanup, ResolvedFusePath } from "../../contracts/fuse.js";
 import type { ByteSource } from "../../contracts/io.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
@@ -839,16 +839,20 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       await admitSynchronization(entry, (mask & 2) !== 0, options);
       await access(entry, mask, options);
     },
-    async getattr(ino, fh, options = {}) {
-      options.signal?.throwIfAborted();
+    async getattr(ino, fh, options: FuseGetattrOptions & FuseIdentityOptions = {}) {
+      const { [fuseGetattrBacking]: backings, ...controls } = options;
+      controls.signal?.throwIfAborted();
       const held = fh === undefined ? undefined : file(ino, fh), entry = held?.node ?? node(ino);
-      const side = held?.side ?? selected(entry), expected = options.expected === undefined ? undefined : revisions.get(options.expected);
+      const backing = backings?.get(core);
+      const side = held?.side ?? (backing === undefined ? selected(entry)
+        : backing === entry.lower ? entry.lower : backing === entry.upper ? entry.upper : fail("EBADF"));
+      const expected = options.expected === undefined ? undefined : revisions.get(options.expected);
       const lowerChange = side.identity && lowerChanges.get(side.identity.domain)?.get(side.identity.node);
       if (options.expected !== undefined && (!expected || expected.side.core !== side.core
         || expected.lowerChange !== lowerChange
         || expected.generation !== undefined && expected.generation !== generation)) fail("EAGAIN");
       const stat = await side.core.getattr(side.ino, held?.fh, { ...metadataOptions(options), ...(expected ? { expected: expected.revision } : {}) });
-      const qualified = qualify(entry, side, stat, await visibleLinkCount(entry, side, stat, options));
+      const qualified = qualify(entry, side, stat, await visibleLinkCount(entry, side, stat, controls));
       if (expected && side.identity && whiteouts.size) await side.core.getattr(side.ino, held?.fh, { ...metadataOptions(options), expected: expected.revision });
       options.signal?.throwIfAborted();
       if (expected && (expected.nlink !== qualified.nlink || !held && (selected(entry).core !== side.core || selected(entry).ino !== side.ino)
@@ -1747,8 +1751,10 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   };
   if (!upper.publishBatch) delete core.publishBatch;
   if (!upper.readAll && !lower.readAll) delete core.readAll;
-  registerFuseIdentity(core, (ino, options) => {
-    const side = selected(node(ino)); return resolveFuseIdentity(side.core, side.ino, options);
+  registerFuseIdentity(core, (ino, options: FuseIdentityOptions) => {
+    const side = selected(node(ino));
+    options[fuseGetattrBacking]?.set(core, side);
+    return resolveFuseIdentity(side.core, side.ino, options);
   });
   registerFuseCensus(core, (inodes, limits, controls, admission) => {
     controls.signal?.throwIfAborted();

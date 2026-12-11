@@ -229,7 +229,7 @@ test("HTTP GraphQL output uses native bot, empty enum and reaction shapes", asyn
 });
 
 test("HTTP rejects unsupported flags before any request or mutation", async () => {
-  for (const args of [["issue", "create", "-R", "owner/repo", "--title", "Title", "--project", "Planning"], ["repo", "edit", "-R", "owner/repo", "--unknown-option"], ["pr", "list", "-R", "owner/repo", "--json", "invented"]]) {
+  for (const args of [["repo", "edit", "-R", "owner/repo", "--unknown-option"], ["pr", "list", "-R", "owner/repo", "--json", "invented"]]) {
     const h = harness(() => json([]));
     const result = await h.run(args);
     assert.equal(result.exitCode, 1, args.join(" "));

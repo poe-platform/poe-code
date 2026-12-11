@@ -1,3 +1,4 @@
+import { handleRemoteCreateMetadataCommand, prepareRemoteProjectChanges } from "./remote-metadata.js";
 import { loadGraphqlFields, needsGraphqlField } from "./graphql.js";
 import { handleRemoteAdmin } from "./remote-admin.js";
 import { handleRemoteProjectCommand } from "./remote-project.js";
@@ -77,6 +78,8 @@ export async function handleRemoteCommand(
   command: string,
   rawArgs: readonly string[],
 ): Promise<number> {
+  const createResult = await handleRemoteCreateMetadataCommand(env, command, rawArgs);
+  if (createResult !== undefined) return createResult;
   const cryptoResult = await handleRemoteCryptoCommand(env, command, rawArgs);
   if (cryptoResult !== undefined) return cryptoResult;
   const miscResult = await handleRemoteMiscCommand(env, command, rawArgs);
@@ -102,7 +105,7 @@ export async function handleRemoteCommand(
     { short: "F", long: "body-file", type: "string" },
     ...(["pr", "issue"].includes(command) && ["create", "edit"].includes(sub) ? [
       { short: "a", long: "assignee", type: "string[]" as const }, { short: "r", long: "reviewer", type: "string[]" as const }, { short: "m", long: "milestone", type: "string" as const },
-      { long: "remove-milestone", type: "boolean" as const }, ...["add-label", "remove-label", "add-assignee", "remove-assignee", "add-reviewer", "remove-reviewer"].map(long => ({ long, type: "string[]" as const })),
+      { long: "remove-milestone", type: "boolean" as const }, ...["add-label", "remove-label", "add-assignee", "remove-assignee", "add-reviewer", "remove-reviewer", "add-project", "remove-project"].map(long => ({ long, type: "string[]" as const })),
     ] : []),
     ...(["pr", "issue"].includes(command) && ["close", "reopen"].includes(sub) ? [{ short: "c", long: "comment", type: "string" as const }, { short: "r", long: "reason", type: "string" as const }] : []),
     ...(command === "pr" && ["merge", "close"].includes(sub) ? [{ short: "d", long: "delete-branch", type: "boolean" as const }] : []),
@@ -130,8 +133,8 @@ export async function handleRemoteCommand(
   const bool = (name: string) => getBoolFlag(parsed, name);
   const operations: Record<string, Record<string, string>> = {
     repo: { view: "", list: "limit visibility public private internal fork source archived no-archived language topic", edit: "description homepage default-branch enable-issues enable-wiki enable-projects enable-discussions delete-branch-on-merge allow-squash-merge allow-rebase-merge allow-merge-commit visibility enable-auto-merge enable-merge-commit enable-squash-merge enable-rebase-merge template add-topic remove-topic", delete: "", archive: "", unarchive: "", rename: "" },
-    pr: { create: "title body body-file head base draft", view: "comments", list: "limit state base head label author assignee search draft app", diff: "name-only patch color", checks: "required watch fail-fast interval", comment: "body body-file edit-last delete-last create-if-none", close: "comment delete-branch", reopen: "comment", lock: "reason", unlock: "", review: "approve request-changes comment body body-file", merge: "squash rebase merge auto disable-auto match-head-commit subject body body-file delete-branch", edit: "title body body-file base add-label remove-label add-assignee remove-assignee add-reviewer remove-reviewer milestone remove-milestone" },
-    issue: { view: "comments", list: "limit state label author assignee search", comment: "body body-file edit-last delete-last create-if-none", create: "title body body-file label assignee", edit: "title body body-file add-label remove-label add-assignee remove-assignee milestone remove-milestone", close: "reason comment", reopen: "comment", lock: "reason", unlock: "" },
+    pr: { create: "title body body-file head base draft", view: "comments", list: "limit state base head label author assignee search draft app", diff: "name-only patch color", checks: "required watch fail-fast interval", comment: "body body-file edit-last delete-last create-if-none", close: "comment delete-branch", reopen: "comment", lock: "reason", unlock: "", review: "approve request-changes comment body body-file", merge: "squash rebase merge auto disable-auto match-head-commit subject body body-file delete-branch", edit: "title body body-file base add-label remove-label add-assignee remove-assignee add-reviewer remove-reviewer milestone remove-milestone add-project remove-project" },
+    issue: { view: "comments", list: "limit state label author assignee search", comment: "body body-file edit-last delete-last create-if-none", create: "title body body-file label assignee", edit: "title body body-file add-label remove-label add-assignee remove-assignee milestone remove-milestone add-project remove-project", close: "reason comment", reopen: "comment", lock: "reason", unlock: "" },
     search: { code: "limit owner language filename extension match", issues: "limit state author assignee label owner match visibility updated created sort order", prs: "limit state author assignee label owner match visibility updated created sort order draft merged base head", repos: "limit owner language visibility updated created sort order", commits: "limit author owner sort order" },
     release: { view: "", list: "limit exclude-drafts exclude-pre-releases", create: "title notes body body-file draft prerelease target", edit: "title notes target tag draft prerelease latest", delete: "" },
     run: { view: "log log-failed job verbose exit-status", list: "limit branch status user event workflow commit created", cancel: "", rerun: "failed", delete: "" },
@@ -476,13 +479,20 @@ export async function handleRemoteCommand(
     const body = await bodyText(); if (body !== undefined) patch.body = body;
     if (flag("base") !== undefined && isPr) patch.base = flag("base");
     if (flag("milestone") && bool("remove-milestone")) throw new Error("conflicting milestone options");
-    if (!Object.keys(patch).length && !["milestone", "remove-milestone", "add-label", "remove-label", "add-assignee", "remove-assignee", "add-reviewer", "remove-reviewer"].some(name => parsed.flags.has(name))) throw new Error("at least one edit flag is required");
-    if (Object.keys(patch).length) await mutate(itemPath, "PATCH", patch);
+    if (!Object.keys(patch).length && !["milestone", "remove-milestone", "add-label", "remove-label", "add-assignee", "remove-assignee", "add-reviewer", "remove-reviewer", "add-project", "remove-project"].some(name => parsed.flags.has(name))) throw new Error("at least one edit flag is required");
+    let milestone: Data | null | undefined;
     if (flag("milestone") || bool("remove-milestone")) {
-      const milestone = bool("remove-milestone") ? null : (await list(`${repoPath}/milestones?state=all`, undefined, limits.maxItems)).find(item => item.title === flag("milestone"));
+      milestone = bool("remove-milestone") ? null : (await list(`${repoPath}/milestones?state=all`, undefined, limits.maxItems)).find(item => item.title === flag("milestone"));
       if (milestone === undefined) throw new Error(`milestone ${flag("milestone")} not found`);
-      await mutate(issuePath, "PATCH", { milestone: milestone?.number ?? null });
     }
+    let updateProjects: ((contentId: string) => Promise<void>) | undefined;
+    if (parsed.flags.has("add-project") || parsed.flags.has("remove-project")) {
+      raw ??= await get(itemPath);
+      if (typeof raw.node_id !== "string" || !raw.node_id) throw new Error("GitHub node ID missing");
+      updateProjects = await prepareRemoteProjectChanges(request, host === "github.com" ? "https://api.github.com/graphql" : `https://${host}/api/graphql`, repoName, parsed, limits.maxItems, raw.node_id);
+    }
+    if (Object.keys(patch).length) await mutate(itemPath, "PATCH", patch);
+    if (milestone !== undefined) await mutate(issuePath, "PATCH", { milestone: milestone?.number ?? null });
     const labels = getStringArrayFlag(parsed, "add-label");
     if (labels.length) await mutate(`${issuePath}/labels`, "POST", { labels });
     for (const label of getStringArrayFlag(parsed, "remove-label")) await mutate(`${issuePath}/labels/${encodeURIComponent(label)}`, "DELETE");
@@ -495,6 +505,7 @@ export async function handleRemoteCommand(
       const reviewers = getStringArrayFlag(parsed, flagName);
       if (reviewers.length) await mutate(`${itemPath}/requested_reviewers`, method, { reviewers: reviewers.filter(value => !value.includes("/")), team_reviewers: reviewers.filter(value => value.includes("/")).map(value => value.split("/").at(-1)) });
     }
+    if (updateProjects) await updateProjects(String(raw!.node_id));
     return 0;
   }
   if (command === "release") {

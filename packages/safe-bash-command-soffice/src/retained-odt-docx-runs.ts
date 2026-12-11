@@ -20,9 +20,20 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   let format = 0n, depth = 0, hasRuns = false;
   // Low bits: bold, italic, explicit upright. Remaining bits: size in DOCX half-points.
   for (let at = 0; at < content.count; at++) {
-    const token = await content.token(at);
+    const token = await content.token(at), name = token.kind === "start-name" ? await content.name(token.range) : "";
+    // Counted spaces inherit the current run even without adjacent lexical text.
+    if (token.kind === "text" || token.kind === "start-name" && name === "s") {
+      if (face) {
+        await families.set(BigInt(token.range.start * 2), BigInt(face.position));
+        await families.set(BigInt(token.range.start * 2 + 1), BigInt(face.size));
+        hasRuns = true;
+      }
+      const color = await paint.get(BigInt(at));
+      if (color) { await colors.set(BigInt(token.range.start), color); hasRuns = true; }
+      if (format) { await formats.set(BigInt(token.range.start), format); hasRuns = true; }
+    }
     if (token.kind === "start-name") {
-      const first = at, name = await content.name(token.range);
+      const first = at;
       while (++at < content.count && (await content.token(at)).kind !== "start-end") { /* Opening attributes. */ }
       if (at === content.count) break;
       if ((await content.token(at)).empty) continue;
@@ -40,15 +51,6 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       format = await scopes.get(BigInt(--depth * 3)) ?? 0n;
       const size = Number(await scopes.get(BigInt(depth * 3 + 2)) ?? 0n);
       face = size ? {position: Number(await scopes.get(BigInt(depth * 3 + 1))), size} : undefined;
-    } else if (token.kind === "text") {
-      if (face) {
-        await families.set(BigInt(token.range.start * 2), BigInt(face.position));
-        await families.set(BigInt(token.range.start * 2 + 1), BigInt(face.size));
-        hasRuns = true;
-      }
-      const color = await paint.get(BigInt(at));
-      if (color) { await colors.set(BigInt(token.range.start), color); hasRuns = true; }
-      if (format) { await formats.set(BigInt(token.range.start), format); hasRuns = true; }
     }
   }
   return hasRuns ? {fonts: formats, colors, families} : undefined;

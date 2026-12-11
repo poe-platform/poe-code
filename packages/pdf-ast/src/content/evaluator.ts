@@ -1067,6 +1067,8 @@ export interface PdfContentEvaluationOptions {
   readonly resourcesDict?: PdfCosDict | undefined;
   readonly annotations?: readonly PdfLinkAnnotation[] | undefined;
   readonly skipImages?: boolean | undefined;
+  /** Original encoded glyph span and its equivalent TJ displacement for content editing. */
+  readonly onTextGlyph?: ((token: PdfCosString, offset: number, byteLength: number, bbox: PdfRect, displacement: number) => void) | undefined;
   /** Intrinsic mesh geometry and shading surfaces, admitted before allocation.
    * Resource decoding and color/function state have separate owners. */
   readonly onShadingAllocation?: ((bytes: number) => void) | undefined;
@@ -2135,6 +2137,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
             const fontAscent = font?.ascent ?? metrics.ascender / 1000;
             const fontDescent = font?.descent ?? metrics.descender / 1000;
             const scaleH = st.horizScale / 100;
+            let byteOffset = 0;
             let decodedStep=decoded.next();
             while(!decodedStep.done){
               if(!("charCode" in decodedStep.value)){decodedStep=decoded.next(yield decodedStep.value);continue;}
@@ -2368,6 +2371,9 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 const corners = [[x0, y0], [x0, y1], [x1, y0], [x1, y1]].map(([x, y]) => transformPoint(totalMatrix, x!, y!));
                 bbox = [Math.min(...corners.map(p => p[0])), Math.min(...corners.map(p => p[1])), Math.max(...corners.map(p => p[0])), Math.max(...corners.map(p => p[1]))];
               }
+              params.onTextGlyph?.(token, byteOffset, item.byteLength, bbox,
+                -(vertical ? verticalAdvance : advance1000) - (st.fontSize === 0 ? 0 : spacing * 1000 / st.fontSize));
+              byteOffset += item.byteLength;
               yield* emit({ kind: "glyph", value: {
                 // Empty or separately painted glyphs must not use fallback outlines,
                 // but their PDF rendering mode still determines text visibility.

@@ -3,10 +3,12 @@ import {
   cosString,
   type PdfContentNode,
   type PdfCosDict,
+  type PdfCosNumber,
+  type PdfCosString,
   type PdfRgbColor,
   type PdfTextCommand,
 } from "../ast.js";
-import { evaluateContentStreamToDisplayList } from "../content/evaluator.js";
+import { evaluateContentStreamSteps, evaluateContentStreamToDisplayList } from "../content/evaluator.js";
 import type { ParsedCosDocument } from "../cos/parser.js";
 import { encodeWinAnsiBytes } from "../fonts/standard14.js";
 
@@ -44,14 +46,6 @@ function multiplyMatrix(m1: Matrix6, m2: Matrix6): Matrix6 {
   ];
 }
 
-function invertPoint(ctm: Matrix6, x: number, y: number): readonly [number, number] {
-  const det = ctm[0] * ctm[3] - ctm[1] * ctm[2];
-  if (Math.abs(det) < 1e-9) return [x, y];
-  const dx = x - ctm[4];
-  const dy = y - ctm[5];
-  return [(ctm[3] * dx - ctm[2] * dy) / det, (-ctm[1] * dx + ctm[0] * dy) / det];
-}
-
 export function redactPageContentAst(params: {
   readonly pageIndex: number;
   readonly width: number;
@@ -64,6 +58,35 @@ export function redactPageContentAst(params: {
 }): PdfContentNode[] {
   const { regions } = params;
   if (regions.length === 0) return [...params.nodes];
+
+  // Evaluate in page order so inherited fonts, spacing, and transforms stay intact.
+  // Only covered bytes become TJ advances; surviving bytes keep their font encoding.
+  const redactedText = new Map<PdfCosString, { offset: number; items: (PdfCosString | PdfCosNumber)[] }>();
+  const evaluation = evaluateContentStreamSteps({
+    ...params,
+    skipImages: true,
+    onTextGlyph(token, offset, byteLength, bbox, displacement) {
+      if (!regions.some(region => boxesIntersect(bbox, region))) return;
+      let replacement = redactedText.get(token);
+      if (!replacement) {
+        replacement = { offset: 0, items: [] };
+        redactedText.set(token, replacement);
+      }
+      if (offset > replacement.offset) replacement.items.push(cosString(token.bytes.slice(replacement.offset, offset)));
+      const last = replacement.items.at(-1);
+      if (last?.kind === "number") replacement.items[replacement.items.length - 1] = cosNumber(last.value + displacement);
+      else replacement.items.push(cosNumber(displacement));
+      replacement.offset = offset + byteLength;
+    },
+  });
+  while (!evaluation.next().done) { /* Glyph spans are collected by onTextGlyph. */ }
+  const replaceToken = (token: PdfCosString): (PdfCosString | PdfCosNumber)[] => {
+    const replacement = redactedText.get(token);
+    if (!replacement) return [token];
+    return replacement.offset < token.bytes.length
+      ? [...replacement.items, cosString(token.bytes.slice(replacement.offset))]
+      : replacement.items;
+  };
 
   const filterNodes = (nodes: readonly PdfContentNode[], initialCtm: Matrix6): PdfContentNode[] => {
     const out: PdfContentNode[] = [];
@@ -102,38 +125,16 @@ export function redactPageContentAst(params: {
         node,
       ];
       if (node.kind === "text-object") {
-        const singleDl = evaluateContentStreamToDisplayList({
-          pageIndex: params.pageIndex,
-          width: params.width,
-          height: params.height,
-          nodes: evalNodes,
-          cosDoc: params.cosDoc,
-          resourcesDict: params.resourcesDict,
-        });
-        const anyHit = singleDl.glyphs.some(g => regions.some(r => boxesIntersect(g.bbox, r)));
-        if (!anyHit) {
-          out.push(node);
-          continue;
-        }
-        const survivingGlyphs = singleDl.glyphs.filter(
-          g => !regions.some(r => boxesIntersect(g.bbox, r))
-        );
-        if (survivingGlyphs.length > 0) {
-          const rebuiltCommands: PdfTextCommand[] = [];
-          for (const g of survivingGlyphs) {
-            const [localX, localY] = invertPoint(curCtm, g.bbox[0], g.baselineY);
-            rebuiltCommands.push({ kind: "font", fontName: g.fontName || "F1", size: g.fontSize });
-            rebuiltCommands.push({
-              kind: "matrix",
-              matrix: [1, 0, 0, 1, localX, localY],
-            });
-            rebuiltCommands.push({
-              kind: "show-text",
-              token: cosString(encodeWinAnsiBytes(g.unicode)),
-            });
+        const commands = node.commands.map((command): PdfTextCommand => {
+          if (command.kind === "show-text" && redactedText.has(command.token)) {
+            return { kind: "show-text-array", items: replaceToken(command.token) };
           }
-          out.push({ kind: "text-object", commands: rebuiltCommands });
-        }
+          if (command.kind === "show-text-array" && command.items.some(item => item.kind === "string" && redactedText.has(item))) {
+            return { ...command, items: command.items.flatMap(item => item.kind === "string" ? replaceToken(item) : [item]) };
+          }
+          return command;
+        });
+        out.push({ ...node, commands });
         continue;
       }
       if (node.kind === "xobject" || node.kind === "inline-image") {

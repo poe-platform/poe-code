@@ -729,3 +729,21 @@ name-keyed (no ROS) despite the Type0 / Identity-H / CIDFontType0C PDF wrapper.
 `mupdf-name-keyed-cff.png` is the native MuPDF 72-DPI rendering; subsetting
 and cleaning leave these pixels unchanged. Poppler 24.02 independently
 confirms the same glyphs and placement.
+
+### JPEG 2000 invoice scan
+
+`invoice-lossless.j2k` is a synthetic 800×320 RGB invoice with two text lines
+and three solid color swatches, encoded losslessly with Pillow/OpenJPEG.
+Its 38,301-byte codestream exercises coefficient backing locality on realistic
+scan dimensions. Native OpenJPEG's RGBA SHA-256 is
+`5ad244fad9070850df54c72eaa5b16e1661f590b08c6f7beaa6be4333aca9d25`.
+
+`rgb-wavelet-lossy.j2k` is a synthetic 129×73 RGB grid encoded with Pillow's
+OpenJPEG encoder (`no_jp2=True, irreversible=True`). For each `(x, y)`, the
+channels are `(13*x + 7*y) % 256`, `(3*x + 17*y) % 256`, and
+`(11*x + 5*y) % 256`. It exercises the irreversible 9/7 wavelet with odd edges.
+Native OpenJPEG's RGBA SHA-256 is
+`bfa9806bda9ede7873cfea900b9daedf963ac94752a7a0a73069e1a004d3e067`.
+The original buffered PDF.js decoder's RGBA SHA-256 is
+`fea5dafb84e1d03b6f9e373d81aece4905f85eea03f44595fd8047fcc8eb1a32`;
+the stored wavelet regression preserves those pixels exactly.

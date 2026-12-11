@@ -90,7 +90,7 @@ it("uses caller storage for growing precinct trees and releases scratch on a lat
   try {
     await expect(PdfRetainedJpx.open(source, { coefficientStorage: {
       allocate(length) {
-        if (length === size * size * 4) throw stopped;
+        if (allocations.includes(count * 8) && length >= size * size * 4) throw stopped;
         allocations.push(length);
         return storage.allocate(length);
       },

@@ -120,7 +120,8 @@ export class PdfRetainedJpx {
       cache = bytes.slice();
       cacheStart = position;
     }
-    if (options.coefficientStorage) charge(4096 * 14 + 2048);
+    const pageBytes = 4096;
+    if (options.coefficientStorage) charge(pageBytes * 14 + 2048);
     const clamped = new Uint8ClampedArray(1);
     // Five bit-model arrays can each span the current and neighboring page.
     // Two spare pages cover coefficient/output windows without backend thrashing.
@@ -138,7 +139,19 @@ export class PdfRetainedJpx {
         let oldest = 0;
         for (let i = 1; i < pages.length; i++) if (pages[i]!.used < pages[oldest]!.used) oldest = i;
         const page = pages.splice(oldest, 1)[0]!;
-        if (page.dirty) await storage.write(page.position, page.bytes, selected);
+        if (page.dirty) {
+          await storage.write(page.position, page.bytes, selected);
+          // Drain nearby dirty windows while the backing page is resident.
+          // Otherwise later evictions reload it just to update another quarter.
+          const start = Math.floor(page.position / 16384) * 16384;
+          for (const nearby of pages) {
+            if (nearby.dirty && nearby.position >= start && nearby.position + nearby.bytes.length <= start + 16384) {
+              options.signal?.throwIfAborted();
+              await storage.write(nearby.position, nearby.bytes, selected);
+              nearby.dirty = false;
+            }
+          }
+        }
       }
       const borrowed = await storage.read(position, length, selected);
       if (borrowed.length !== length)
@@ -182,7 +195,14 @@ export class PdfRetainedJpx {
           if (request.kind === "vector-allocate") {
             if (!Number.isSafeInteger(request.length) || request.length < 0)
               throw new PdfError("E_LIMIT", "Invalid JPEG 2000 plane size");
-            const position = storage.allocate(request.length),
+            // Align large vectors so cache windows never straddle backing pages.
+            const padding = request.length >= 32768 ? pageBytes - 1 : 0;
+            if (!Number.isSafeInteger(request.length + padding))
+              throw new PdfError("E_LIMIT", "Invalid JPEG 2000 plane size");
+            const allocatedPosition = storage.allocate(request.length + padding);
+            if (!Number.isSafeInteger(allocatedPosition) || allocatedPosition < 0)
+              throw new PdfError("E_LIMIT", "Invalid JPEG 2000 plane allocation");
+            const position = padding ? Math.ceil(allocatedPosition / pageBytes) * pageBytes : allocatedPosition,
               zeros = new Uint8Array(Math.min(4096, request.length));
             if (
               !Number.isSafeInteger(position) ||
@@ -203,13 +223,13 @@ export class PdfRetainedJpx {
           } else {
             const { vector, index } = request,
               offset = index * vector.bytesPerElement,
-              pageOffset = Math.floor(offset / 4096) * 4096,
+              pageOffset = Math.floor(offset / pageBytes) * pageBytes,
               position = vector.position + pageOffset;
             const page =
               pages.find((page) => page.position === position) ??
               (await loadPage(
                 position,
-                Math.min(4096, vector.length * vector.bytesPerElement - pageOffset),
+                Math.min(pageBytes, vector.length * vector.bytesPerElement - pageOffset),
                 requests
               ));
             page.used = requests;

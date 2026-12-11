@@ -8128,17 +8128,32 @@ class Transform {
         (yield* jpxVectorCopy(items,k,rowBuffer,bufferPadding,bufferPadding + width));
       }
     }
-    // Read adjacent columns together to amortize strided coefficient-page I/O.
-    // Local columns share a fixed 64 KiB allowance. Taller images retain four
-    // paged columns so the external-page working set stays bounded as well.
+    if (this.storedPlanes && width * height * 4 > 32768 && height > 1) {
+      // Sweep each vertical lifting stage across rows. Column-at-a-time reads
+      // repeatedly evict the same coefficient pages on small backing caches.
+      // The padded plane stays in caller storage, including its mirrored halo.
+      this.onAllocation?.(256);
+      const padded = yield* jpxVectorAllocate((height + 2 * bufferPadding) * width, 4, true);
+      yield* jpxVectorCopy(padded, bufferPadding * width, items, 0, width * height);
+      for (let edge = 0; edge < bufferPadding; edge++) {
+        const top = (bufferPadding + 1 + edge) * width;
+        const bottom = (bufferPadding + height - 2 - edge) * width;
+        yield* jpxVectorCopy(padded, (bufferPadding - 1 - edge) * width, padded, top, top + width);
+        yield* jpxVectorCopy(padded, (bufferPadding + height + edge) * width, padded, bottom, bottom + width);
+      }
+      yield* this.filter(padded, bufferPadding, height, width);
+      yield* jpxVectorCopy(items, 0, padded, bufferPadding * width, (bufferPadding + height) * width);
+      return {width, height, items};
+    }
+    // Small stored planes fit the page cache; keep their column scratch local
+    // within a fixed 64 KiB allowance, avoiding extra scalar backing requests.
     const columnBytes = (height + 2 * bufferPadding) * 4;
-    const storedColumns = this.storedPlanes && columnBytes > 65536;
-    let numBuffers = storedColumns ? 4 : this.storedPlanes
+    let numBuffers = this.storedPlanes
       ? Math.min(16, Math.floor(65536 / columnBytes)) : 16;
     const colBuffers = [];
     for (i = 0; i < numBuffers; i++) {
-      this.onAllocation?.((storedColumns ? 0 : columnBytes) + 128);
-      colBuffers.push((yield* jpxVectorAllocate(height + 2 * bufferPadding,4,storedColumns)));
+      this.onAllocation?.(columnBytes + 128);
+      colBuffers.push((yield* jpxVectorAllocate(height + 2 * bufferPadding,4,false)));
     }
     let b,
       currentBuffer = 0;
@@ -8182,86 +8197,67 @@ class Transform {
   }
 }
 class IrreversibleTransform extends Transform {
-  *filter(x, offset, length) {
+  *filter(x, offset, length, stride = 1) {
     const len = length >> 1;
-    offset |= 0;
-    let j, n, current, next;
     const alpha = -1.586134342059924;
     const beta = -0.052980118572961;
     const gamma = 0.882911075530934;
     const delta = 0.443506852043971;
     const K = 1.230174104914001;
     const K_ = 1 / K;
-    j = offset - 3;
-    for (n = len + 4; n--; j += 2) {
-      (yield* jpxVectorUpdate(x,j,"*",K_));
-    }
-    j = offset - 2;
-    current = delta * (yield* jpxVectorRead(x,j - 1));
-    for (n = len + 3; n--; j += 2) {
-      next = delta * (yield* jpxVectorRead(x,j + 1));
-      (yield* jpxVectorWrite(x,j,K * (yield* jpxVectorRead(x,j)) - current - next));
-      if (n--) {
-        j += 2;
-        current = delta * (yield* jpxVectorRead(x,j + 1));
-        (yield* jpxVectorWrite(x,j,K * (yield* jpxVectorRead(x,j)) - current - next));
-      } else {
-        break;
+    for (let j = offset - 3, n = len + 4; n--; j += 2) {
+      for (let column = 0; column < stride; column++) {
+        yield* jpxVectorUpdate(x, j * stride + column, "*", K_);
       }
     }
-    j = offset - 1;
-    current = gamma * (yield* jpxVectorRead(x,j - 1));
-    for (n = len + 2; n--; j += 2) {
-      next = gamma * (yield* jpxVectorRead(x,j + 1));
-      (yield* jpxVectorUpdate(x,j,"-",current + next));
-      if (n--) {
-        j += 2;
-        current = gamma * (yield* jpxVectorRead(x,j + 1));
-        (yield* jpxVectorUpdate(x,j,"-",current + next));
-      } else {
-        break;
+    for (let j = offset - 2, n = len + 3; n--; j += 2) {
+      for (let column = 0; column < stride; column++) {
+        const at = j * stride + column;
+        const current = delta * (yield* jpxVectorRead(x, at - stride));
+        const next = delta * (yield* jpxVectorRead(x, at + stride));
+        yield* jpxVectorWrite(x, at, K * (yield* jpxVectorRead(x, at)) - current - next);
       }
     }
-    j = offset;
-    current = beta * (yield* jpxVectorRead(x,j - 1));
-    for (n = len + 1; n--; j += 2) {
-      next = beta * (yield* jpxVectorRead(x,j + 1));
-      (yield* jpxVectorUpdate(x,j,"-",current + next));
-      if (n--) {
-        j += 2;
-        current = beta * (yield* jpxVectorRead(x,j + 1));
-        (yield* jpxVectorUpdate(x,j,"-",current + next));
-      } else {
-        break;
+    for (let j = offset - 1, n = len + 2; n--; j += 2) {
+      for (let column = 0; column < stride; column++) {
+        const at = j * stride + column;
+        const current = gamma * (yield* jpxVectorRead(x, at - stride));
+        const next = gamma * (yield* jpxVectorRead(x, at + stride));
+        yield* jpxVectorUpdate(x, at, "-", current + next);
       }
     }
-    if (len !== 0) {
-      j = offset + 1;
-      current = alpha * (yield* jpxVectorRead(x,j - 1));
-      for (n = len; n--; j += 2) {
-        next = alpha * (yield* jpxVectorRead(x,j + 1));
-        (yield* jpxVectorUpdate(x,j,"-",current + next));
-        if (n--) {
-          j += 2;
-          current = alpha * (yield* jpxVectorRead(x,j + 1));
-          (yield* jpxVectorUpdate(x,j,"-",current + next));
-        } else {
-          break;
-        }
+    for (let j = offset, n = len + 1; n--; j += 2) {
+      for (let column = 0; column < stride; column++) {
+        const at = j * stride + column;
+        const current = beta * (yield* jpxVectorRead(x, at - stride));
+        const next = beta * (yield* jpxVectorRead(x, at + stride));
+        yield* jpxVectorUpdate(x, at, "-", current + next);
+      }
+    }
+    for (let j = offset + 1, n = len; n--; j += 2) {
+      for (let column = 0; column < stride; column++) {
+        const at = j * stride + column;
+        const current = alpha * (yield* jpxVectorRead(x, at - stride));
+        const next = alpha * (yield* jpxVectorRead(x, at + stride));
+        yield* jpxVectorUpdate(x, at, "-", current + next);
       }
     }
   }
 }
 class ReversibleTransform extends Transform {
-  *filter(x, offset, length) {
+  *filter(x, offset, length, stride = 1) {
     const len = length >> 1;
-    offset |= 0;
-    let j, n;
-    for (j = offset, n = len + 1; n--; j += 2) {
-      (yield* jpxVectorUpdate(x,j,"-",(yield* jpxVectorRead(x,j - 1)) + (yield* jpxVectorRead(x,j + 1)) + 2 >> 2));
+    for (let j = offset, n = len + 1; n--; j += 2) {
+      for (let column = 0; column < stride; column++) {
+        const at = j * stride + column;
+        yield* jpxVectorUpdate(x, at, "-", (yield* jpxVectorRead(x, at - stride)) + (yield* jpxVectorRead(x, at + stride)) + 2 >> 2);
+      }
     }
-    for (j = offset + 1, n = len; n--; j += 2) {
-      (yield* jpxVectorUpdate(x,j,"+",(yield* jpxVectorRead(x,j - 1)) + (yield* jpxVectorRead(x,j + 1)) >> 1));
+    for (let j = offset + 1, n = len; n--; j += 2) {
+      for (let column = 0; column < stride; column++) {
+        const at = j * stride + column;
+        yield* jpxVectorUpdate(x, at, "+", (yield* jpxVectorRead(x, at - stride)) + (yield* jpxVectorRead(x, at + stride)) >> 1);
+      }
     }
   }
 }

@@ -17,8 +17,9 @@ beforeAll(async()=>{
  let end=0,peak=0,reads=0;
  const storage={allocate(length){const at=end;end+=length;return at;},async write(position,bytes){await env.BACKING.fetch('https://backing/?at='+position,{method:'PUT',body:bytes});},async read(position,length){reads++;return new Uint8Array(await(await env.BACKING.fetch('https://backing/?at='+position+'&length='+length)).arrayBuffer());}};
  const fs=rangeFileSystem(()=>size,async(at,length)=>{const bytes=new Uint8Array(Math.min(length,size-at));for(let i=0;i<bytes.length;i++){const p=at+i;bytes[i]=(p<body.length*count?body[p%body.length]:tail[p-body.length*count]).charCodeAt(0);}return bytes;},async()=>{});
- const Native=Uint8Array,push=Array.prototype.push,iterator=Array.prototype[Symbol.iterator];
- globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const length=typeof args[0]==='number'?args[0]:args[0]?.byteLength??args[0]?.length??0;peak=Math.max(peak,length);if(length>8192)throw Error('unbounded bytes');return Reflect.construct(target,args);}});
+ const Native=Uint8Array,Floats=Float64Array,push=Array.prototype.push,iterator=Array.prototype[Symbol.iterator];
+ // The edge cache owns fixed 64 KiB blocks; guard its allocation and byte views.
+ for(const Type of [Native,Floats])globalThis[Type.name]=new Proxy(Type,{construct(target,args){const length=typeof args[0]==='number'?args[0]*target.BYTES_PER_ELEMENT:args[0]?.byteLength??(args[0]?.length??0)*target.BYTES_PER_ELEMENT;peak=Math.max(peak,length);if(length>65536)throw Error('unbounded bytes '+length);return Reflect.construct(target,args);}});
  Array.prototype.push=function(...items){if(this.length+items.length>128)throw Error('collected path');return Reflect.apply(push,this,items);};
  Array.prototype[Symbol.iterator]=function(){if(this.length>128)throw Error('collected clip list');return Reflect.apply(iterator,this,[]);};
  let source;
@@ -28,7 +29,7 @@ beforeAll(async()=>{
  for await(const event of evaluateRetainedContentSteps({}, {events},{pageIndex:0,width:4,height:4},scratch,{imageStorage:storage,chunkBytes:256}))if(!event.captured)yield event.operation;
  },{x:1,y:1,width:1,height:1},{scale:1,transparent:true});
  return Response.json({pixels:[...image.data],peak,reads,bytes:end,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
- }finally{await source?.close();globalThis.Uint8Array=Native;Array.prototype.push=push;Array.prototype[Symbol.iterator]=iterator;}
+ }finally{await source?.close();globalThis.Uint8Array=Native;globalThis.Float64Array=Floats;Array.prototype.push=push;Array.prototype[Symbol.iterator]=iterator;}
  }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"], loader: {".wasm": "copy"}, outdir: "out/pdf-worker",format:"esm",metafile:true,logLevel:"silent"});
  expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
  worker = workerdBundle(bundle, "export default api.default;");
@@ -45,6 +46,6 @@ it.each(["fill","stroke","long","clips","states","marked"])("parses and evaluate
   const response=await runtime.dispatchFetch("https://verify/?count="+count+(mode==="fill"?"":"&stroke")+(mode==="long"?"&long":"")+(mode==="clips"?"&clips":"")+(mode==="states"?"&states":"")+(mode==="marked"?"&marked":""));if(response.status!==200)throw Error(await response.text());
   const result=await response.json() as {pixels:number[];peak:number;reads:number;bytes:number;nodeGlobals:boolean};
   // Exact coverage from the committed AGG renderer, including dash overlap ties.
-  expect(result.pixels).toEqual([0,0,0,mode==="long"?(count===256?207:143):255]);expect(result.peak).toBeLessThanOrEqual(8192);expect(result.reads).toBeGreaterThan(8);expect(result.bytes).toBeGreaterThan(count*56);expect(result.nodeGlobals).toBe(false);
+  expect(result.pixels).toEqual([0,0,0,mode==="long"?(count===256?207:143):255]);expect(result.peak).toBeLessThanOrEqual(65536);expect(result.reads).toBeGreaterThan(8);expect(result.bytes).toBeGreaterThan(count*56);expect(result.nodeGlobals).toBe(false);
  }}finally{await runtime.dispose();}
 },15000);

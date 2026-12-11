@@ -143,17 +143,44 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   }
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["draw:frame", "text:a"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["draw:frame", "text:a", "text:page-number"].includes(await name(token))) { hasRuns = true; break; }
   }
   const docxRuns = async (end: string) => {
-    let hyperlink = false;
+    let hyperlink = false, pageField = false;
     for (;;) {
       signal.throwIfAborted();
       const next = await tokens.next();
       if (next.done) return;
       const token = next.value;
       if (token.kind === "end-name" && await name(token) === end) return;
-      if (token.kind === "start-name" && await name(token) === "text:a") {
+      if (token.kind === "start-name" && await name(token) === "text:page-number") {
+        let attribute = "", selection = "current", adjustment = "0", format = "1", empty = false;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind === "attribute-value" && ["text:select-page", "text:page-adjust", "style:num-format"].includes(attribute)) {
+            let value = "";
+            // These enumerated values never require retaining an unbounded attribute.
+            if (part.range.length <= 32) for await (const bytes of xml.value(part.range, true)) value += decoder.decode(bytes);
+            if (attribute === "text:select-page") selection = value;
+            if (attribute === "text:page-adjust") adjustment = value;
+            if (attribute === "style:num-format") format = value;
+          }
+        }
+        pageField = selection === "current" && Number(adjustment) === 0;
+        if (pageField) {
+          const numbering = format === "i" ? "roman" : format === "I" ? "ROMAN" : format === "a" ? "alphabetic" : format === "A" ? "ALPHABETIC" : "";
+          await markup(`<w:fldSimple w:instr=" PAGE${numbering ? ` \\* ${numbering}` : ""} " w:dirty="true">`);
+          if (empty) { await markup("<w:r><w:t></w:t></w:r></w:fldSimple>"); pageField = false; }
+        }
+      } else if (token.kind === "end-name" && await name(token) === "text:page-number") {
+        if (pageField) await markup("</w:fldSimple>");
+        pageField = false;
+      } else if (token.kind === "start-name" && await name(token) === "text:a") {
         const opening = await options.docx!.hyperlink(xml, tokens);
         hyperlink = Boolean(opening);
         if (hyperlink) await markup(opening);

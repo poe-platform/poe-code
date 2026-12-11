@@ -14,7 +14,7 @@ export class FileFailure extends Error {
 }
 
 export class Work {
-  readonly documentCache = new PagedStorageCache(16);
+  readonly documentCache = new PagedStorageCache();
   private units = 0;
   private nextYield = 4096;
   private closed = false;

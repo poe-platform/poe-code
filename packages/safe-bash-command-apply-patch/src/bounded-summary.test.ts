@@ -3,12 +3,22 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createApplyPatchCommand } from "./index.js";
+import { defaultStorageCacheBytes, PagedStorage } from "@poe-code/safe-fs/storage";
 
 for (const mode of ["success", "quota", "sink"] as const) test(`large success summaries remain staged and bounded: ${mode}`, async t => {
   const fs = createMemoryFuseFileSystem();
   const names = Array.from({ length: 180 }, (_, index) => `${"é".repeat(100)}${index}`);
   const expected = "Success. Updated the following files:\n" + names.map(name => `A ${name}\n`).join("");
   const expectedBytes = new TextEncoder().encode(expected);
+  const append = PagedStorage.prototype.append;
+  t.mock.method(PagedStorage.prototype, "append", function(this: PagedStorage, bytes: Uint8Array) {
+    if (new TextDecoder().decode(bytes) === "Success. Updated the following files:\n") {
+      assert.equal(Reflect.get(this, "maxPages") * Reflect.get(this, "pageBytes"), defaultStorageCacheBytes,
+        "summary storage must inherit the SafeFS budget");
+      assert.ok(Reflect.get(this, "cache"), "summary must retain the shared document cache");
+    }
+    return append.call(this, bytes);
+  });
   const encode = TextEncoder.prototype.encode;
   t.mock.method(TextEncoder.prototype, "encode", function(this: TextEncoder, text = "") {
     assert.ok(text.length <= 16384, "output must not encode the whole summary at once");

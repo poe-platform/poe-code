@@ -1,6 +1,6 @@
 import { readFuseDirectory, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { afterEach, beforeEach, mock } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { IndexedDocument } from "safe-bash-diff-engine/document";
@@ -9,6 +9,17 @@ import { parseDocument } from "./stored-parser.js";
 import { createApplyPatchCommand } from "./index.js";
 import { Work } from "./shared.js";
 import { settings } from "./options.js";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
+
+beforeEach(() => {
+  const write = PagedStorage.prototype.write;
+  mock.method(PagedStorage.prototype, "write", function(this: PagedStorage, ...args: Parameters<typeof write>) {
+    // Only metadata has an independent cache; keep document storage unchanged.
+    if (!Reflect.get(this, "cache")) Reflect.set(this, "maxPages", 2);
+    return write.apply(this, args);
+  });
+});
+afterEach(() => mock.restoreAll());
 
 for (const kind of ["add", "update"] as const) test(`patch ${kind} descriptors spill instead of retaining line and hunk arrays`, async t => {
   const fs = createMemoryFuseFileSystem();

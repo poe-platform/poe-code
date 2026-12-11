@@ -24,8 +24,10 @@ limits. Shell input limits include the patch and physical target reads, includin
 the safety rechecks before publication.
 
 Patch payloads, target snapshots, line indexes and replacements use bounded caches
-backed by your injected filesystem. Documents and the success summary share a
-256 KiB resident-page budget across all files. Long patch and target lines are matched and copied in blocks, including
+backed by your injected filesystem. Documents and the success summary share one
+SafeFS `defaultStorageCacheBytes` resident-page budget across all files. Metadata
+has one independent cache with the same default, so total resident page payload
+is bounded by twice that byte budget. Caches allocate pages lazily. Long patch and target lines are matched and copied in blocks, including
 whitespace and Unicode normalization. Publication uses retained staging writes and
 atomic conditional replacement, preserving existing file identity and hardlinks.
 Backends need retained reads and confined atomic mutations. Retained staging

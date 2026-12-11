@@ -51,7 +51,7 @@ export class PatchMetadata implements PatchCollections<StoredText> {
   private readonly hunkCodec: Codec<ParsedHunk<StoredText>>;
 
   constructor(document: IndexedDocument, private readonly work: Work) {
-    this.storage = new PagedStorage(work.context, 8);
+    this.storage = new PagedStorage(work.context);
     this.close = this.storage.close.bind(this.storage);
     work.context.registerCleanup?.(this.close);
     this.textCodec = {

@@ -4,8 +4,10 @@ import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createApplyPatchCommand } from "./index.js";
 import { Work } from "./shared.js";
+import { limitDocumentCache } from "./helpers.test-support.js";
 
 for (const ending of ["\n", "\r\n"]) test(`patch input retains long payload lines in caller storage: ${JSON.stringify(ending)}`, async t => {
+  limitDocumentCache(t, 2);
   const fs = createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
   const block = new Uint8Array(16384).fill(120);
@@ -43,7 +45,8 @@ for (const ending of ["\n", "\r\n"]) test(`patch input retains long payload line
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["file"]);
 });
 
-for (const failure of ["source", "cancel"] as const) test(`patch staging cleans up before mutation on ${failure}`, async () => {
+for (const failure of ["source", "cancel"] as const) test(`patch staging cleans up before mutation on ${failure}`, async t => {
+  limitDocumentCache(t, 2);
   const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   await writeFuseFile(fs, "/file", new TextEncoder().encode("unchanged\n"));

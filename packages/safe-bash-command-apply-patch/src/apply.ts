@@ -303,7 +303,7 @@ class Invocation {
     const { context, work } = this;
     work.check();
     context.registerCleanup?.(work.close);
-    const summary = new PagedStorage(context, 2, work.documentCache);
+    const summary = new PagedStorage(context, undefined, work.documentCache);
     this.documents.add(summary);
     let summaryBytes = 0;
     try {

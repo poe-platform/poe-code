@@ -4,9 +4,11 @@ import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { createApplyPatchCommand } from "./index.js";
-import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { defaultStorageCacheBytes, PagedStorage } from "@poe-code/safe-fs/storage";
+import { limitDocumentCache } from "./helpers.test-support.js";
 
-test("many live targets share a fixed aggregate document cache", async t => {
+for (const pages of [undefined, 2]) test(`many live targets share a fixed aggregate document cache: ${pages ?? "default"}`, async t => {
+  if (pages !== undefined) limitDocumentCache(t, pages);
   const fs = createMemoryFuseFileSystem();
   const block = new Uint8Array(32768).fill(120);
   let patch = "*** Begin Patch\n";
@@ -18,14 +20,16 @@ test("many live targets share a fixed aggregate document cache", async t => {
   }
   patch += "*** End Patch\n";
   const stores = new Set<PagedStorage>();
-  let peak = 0;
-  const resident = () => [...stores].reduce((sum, storage) => sum + (Reflect.get(storage, "pages") as Map<unknown, unknown>).size * 16384, 0);
+  let documentPeak = 0, metadataPeak = 0;
+  const resident = (shared: boolean) => [...stores].filter(storage => !!Reflect.get(storage, "cache") === shared)
+    .reduce((sum, storage) => sum + (Reflect.get(storage, "pages") as Map<unknown, unknown>).size * Reflect.get(storage, "pageBytes"), 0);
   for (const key of ["read", "write"] as const) {
     const original = PagedStorage.prototype[key];
     t.mock.method(PagedStorage.prototype, key, async function(this: PagedStorage, ...args: unknown[]) {
       stores.add(this);
       const result = await Reflect.apply(original, this, args);
-      peak = Math.max(peak, resident());
+      documentPeak = Math.max(documentPeak, resident(true));
+      metadataPeak = Math.max(metadataPeak, resident(false));
       return result;
     });
   }
@@ -38,8 +42,12 @@ test("many live targets share a fixed aggregate document cache", async t => {
   });
   assert.equal(result.exitCode, 0, diagnostic);
   assert.ok(stores.size >= 160, "test must cover independent original and replacement stores");
-  assert.ok(peak <= 24 * 16384, `aggregate resident pages grew to ${peak} bytes`);
-  assert.equal(resident(), 0);
+  const documentBytes = pages === undefined ? defaultStorageCacheBytes : pages * 16384;
+  assert.equal(new Set([...stores].map(storage => Reflect.get(storage, "cache")).filter(Boolean)).size, 1,
+    "all documents and the summary must share one cache");
+  assert.ok(documentPeak <= documentBytes, `shared resident pages grew to ${documentPeak} bytes`);
+  assert.ok(metadataPeak <= defaultStorageCacheBytes, `metadata resident pages grew to ${metadataPeak} bytes`);
+  assert.equal(resident(true) + resident(false), 0);
   assert.equal(summary, "Success. Updated the following files:\n" + Array.from({ length: 40 }, (_, index) => `M /file${index}\n`).join(""));
   for (let index = 0; index < 40; index++) {
     assert.equal(new TextDecoder().decode((await readFuseFile(fs, `/file${index}`)).subarray(-5)), "\nnew\n");
@@ -47,7 +55,8 @@ test("many live targets share a fixed aggregate document cache", async t => {
   assert.equal((await readFuseDirectory(fs, "/")).length, 40);
 });
 
-for (const failure of ["none", "write", "cancel"] as const) test(`target processing uses bounded reads and conditional streamed output: failure=${failure}`, async () => {
+for (const failure of ["none", "write", "cancel"] as const) test(`target processing uses bounded reads and conditional streamed output: failure=${failure}`, async t => {
+  limitDocumentCache(t, 2);
   const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const block = new Uint8Array(16384).fill(120);

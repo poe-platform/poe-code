@@ -2,6 +2,17 @@ import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { CommandRegistry, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { PagedStorageCache } from "@poe-code/safe-fs/storage";
+import type { TestContext } from "node:test";
+
+/** Force eviction without scaling command fixtures to the production budget. */
+export function limitDocumentCache(t: TestContext, pages: number): void {
+  const acquire = PagedStorageCache.prototype.acquire;
+  t.mock.method(PagedStorageCache.prototype, "acquire", function(this: PagedStorageCache) {
+    Reflect.set(this, "maxPages", pages);
+    return acquire.call(this);
+  });
+}
 
 export async function fixture(files: Record<string, string | Uint8Array> = {}) {
   const fs = createMemoryFuseFileSystem();

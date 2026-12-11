@@ -39,7 +39,7 @@ export function parseCommandArgs(
 
   const recordValue = (schema: FlagSchema, value: string | boolean) => {
     if (schema.type === "boolean") {
-      flags.set(schema.long, Boolean(value));
+      flags.set(schema.long, typeof value === "boolean" ? value : value !== "false" && value !== "0");
       return;
     }
     const strVal = String(value);
@@ -68,11 +68,7 @@ export function parseCommandArgs(
         const name = token.slice(2, eqIdx);
         const val = token.slice(eqIdx + 1);
         const schema = byLong.get(name) ?? { long: name, type: "string" };
-        if (schema.type === "boolean") {
-          recordValue(schema, val !== "false" && val !== "0");
-        } else {
-          recordValue(schema, val);
-        }
+        recordValue(schema, val);
         i++;
         continue;
       }

@@ -1,4 +1,5 @@
 import { resolvePath } from "@poe-code/safe-fs/core";
+import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { RetainedSlide, renderRetainedSlide } from "./retained-slide.js";
@@ -101,6 +102,35 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         return {name,source};
       }
     } finally { await owner.xml.close(); }
+    return undefined;
+  };
+  // Undefined inherits; an explicit background (including noFill) stops inheritance.
+  const background = async (index: OfficeXml): Promise<string | null | undefined> => {
+    for await (const common of index.elements(0,index.count,['cSld'])) {
+      for await (const bg of index.elements(common.open+1,common.end,['bg'],true)) {
+        for await (const properties of index.elements(bg.open+1,bg.end,['bgPr'])) {
+          for await (const fill of index.elements(properties.open+1,properties.end,['solidFill'])) {
+            for await (const color of index.elements(fill.open+1,fill.end,['srgbClr'],true)) {
+              const range = await index.attribute(color,'val');
+              if (!range || range.length > 64) throw new Error('Invalid PPTX background color');
+              const rgb = await attributeText(index,color,'val');
+              if (rgb?.length !== 6 || !Array.from(rgb).every(char => '0123456789abcdefABCDEF'.includes(char)))
+                throw new Error('Invalid PPTX background color');
+              let opacity = 1;
+              for await (const alpha of index.elements(color.open+1,color.end,['alpha'],true)) {
+                const value = await index.attribute(alpha,'val'), amount = value ? await numeric(index,value) : undefined;
+                if (amount === undefined || amount < 0 || amount > 100000) throw new Error('Invalid PPTX background alpha');
+                opacity = amount/100000;
+              }
+              if (!opacity) return null;
+              // The page backdrop is white; blend only the background, never its content.
+              return [0,2,4].map(offset => formatPdfNumber(1-opacity+opacity*parseInt(rgb.slice(offset,offset+2),16)/255)).join(' ');
+            }
+          }
+        }
+        return null;
+      }
+    }
     return undefined;
   };
   const visibleShape = async (index: OfficeXml, shape: OfficeElement, inherited: boolean) => {
@@ -209,6 +239,18 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     const index=await open(await span(row,2)),xml=index.xml;let failed=true;
     try{
       let paragraphs=0,shapeIndex=0; const presentation=pdf?new RetainedSlide(storage,signal):undefined;
+      if (pdf) {
+        let fill = await background(index), path = await key(row);
+        for (const type of ['slideLayout','slideMaster'] as const) {
+          if (fill !== undefined) break;
+          const part = await inheritedPart(path,type); if (!part) break;
+          const parent = await open(part.source);
+          try { fill = await background(parent); }
+          finally { await parent.xml.close(); }
+          path = part.name;
+        }
+        if (fill) await pdf.append(`q\n${fill} rg\n0 0 ${formatPdfNumber(slideCx/12700)} ${formatPdfNumber(slideCy/12700)} re f\nQ\n`);
+      }
       if(slide&&!markup&&!pdf)await result.add(slideGap);
       const text=async(index:OfficeXml,element:OfficeElement)=>{
         const xml=index.xml;

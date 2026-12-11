@@ -87,6 +87,7 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
   const controllers = new Map<bigint, AbortController>();
   const earlyInterrupts = new Set<bigint>();
   const pending = new Set<Promise<void>>();
+  const releases = new Set<Promise<void>>();
   let nextInode = 1n, nextHandle = 0n;
   let native: NativeSession | undefined;
   let ownerSocket: Socket | undefined;
@@ -222,6 +223,12 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
           break;
         case "open": case "opendir": {
           if ((event.flags & (fsConstants.O_WRONLY | fsConstants.O_RDWR)) !== 0) throw new FsError("EROFS");
+          // Linux close can return before RELEASE finishes closing the backing
+          // handle. Drain admitted releases across all inodes before quota admission.
+          if (event.op === "open" && releases.size) {
+            await Promise.allSettled(releases);
+            signal.throwIfAborted();
+          }
           if (++nextHandle > U64_MAX) throw new FsError("ENOSPC");
           const id = nextHandle, owner = inode;
           const handle: Handle = event.op === "open"
@@ -384,7 +391,8 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
       if (closing) return;
       const operation = dispatch(event);
       pending.add(operation);
-      void operation.finally(() => pending.delete(operation)).catch(recordCleanup);
+      if (event.op === "release") releases.add(operation);
+      void operation.finally(() => { pending.delete(operation); releases.delete(operation); }).catch(recordCleanup);
     } catch (error) {
       recordCleanup(error);
       void destroy().catch(() => {});

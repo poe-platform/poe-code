@@ -203,5 +203,20 @@
     "stdout": "YmVmb3JlCmxvY2FsPTEgYT03Cg==",
     "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogbG9jYWw6IGE6IHJlYWRvbmx5IHZhcmlhYmxlCg==",
     "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; arr=(a b c); IFS=':'; x=${!arr[@]}; y=\\\"${!arr[@]}\\\"; z=${arr[@]}; q=\\\"${arr[@]}\\\"; star=\\\"${arr[*]}\\\"; echo \\\"<$x><$y><$z><$q><$star>\\\"\"],{},null,null,null]": {
+    "stdout": "PDAgMSAyPjwwOjE6Mj48YSBiIGM+PGEgYiBjPjxhOmI6Yz4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; arr=(a b c); IFS=''; x=${!arr[@]}; y=\\\"${!arr[@]}\\\"; z=${arr[@]}; q=\\\"${arr[@]}\\\"; star=\\\"${arr[*]}\\\"; echo \\\"<$x><$y><$z><$q><$star>\\\"\"],{},null,null,null]": {
+    "stdout": "PDAgMSAyPjwwIDEgMj48YSBiIGM+PGEgYiBjPjxhYmM+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; arr=(a b c); IFS=' '; x=${!arr[@]}; y=\\\"${!arr[@]}\\\"; z=${arr[@]}; q=\\\"${arr[@]}\\\"; star=\\\"${arr[*]}\\\"; echo \\\"<$x><$y><$z><$q><$star>\\\"\"],{},null,null,null]": {
+    "stdout": "PDAgMSAyPjwwIDEgMj48YSBiIGM+PGEgYiBjPjxhIGIgYz4K",
+    "stderr": "",
+    "status": 0
   }
 }

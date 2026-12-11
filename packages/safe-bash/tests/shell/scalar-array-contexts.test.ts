@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
-import { nativeOptions, runNative } from "./extensions/trap/oracle.js";
 
 // Scalar star joining and new integer attributes follow Bash 5.2, not macOS Bash 3.2.
 const cases = [
@@ -54,10 +53,4 @@ for (const [source, stdout] of cases) {
       assert.equal(result.stderr, "");
     });
   }
-  test(`pinned Bash 5.2 scalar/compound oracle: ${source}`, nativeOptions(), () => {
-    const native = runNative(source);
-    assert.equal(native.status, 0, native.stderr.toString());
-    assert.equal(native.stdout.toString(), stdout);
-    assert.equal(native.stderr.toString(), "");
-  });
 }

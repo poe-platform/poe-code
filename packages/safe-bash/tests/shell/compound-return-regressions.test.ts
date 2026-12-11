@@ -5,7 +5,6 @@ import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { predicateCommands } from "../../src/commands/predicates.js";
 import { setup } from "./helpers.js";
-import { nativeOptions, runNative } from "./extensions/trap/oracle.js";
 
 const compounds = [
   'if true; then return 5; fi',
@@ -14,7 +13,7 @@ const compounds = [
   '{ return 5; }',
   'for ((i=0; i<3; i++)); do return 5; done',
 ];
-const cases: Array<[string, string, boolean?]> = [];
+const cases: Array<[string, string]> = [];
 for (const body of compounds) {
   for (const call of ['f 1', 'f > /result', 'res=$(f); saved=$?; echo "res=$res status=$saved"', 'say async; f', `f() { say async; ${body}; echo UNREACHABLE; }; f`]) {
     cases.push([`return from ${body} via ${call}`, `f() { ${body}; echo UNREACHABLE; }; ${call}; echo status=$?; g() { echo clean; }; g; echo done`]);
@@ -32,15 +31,15 @@ for (const local of ['local a=1', 'local a=1 b=2', 'local -a arr', 'local arr=(1
   cases.push([`local eligibility ${local}`, `value='two words'; cnt=0; f() { echo before; ${local}; echo after; }; while [ $cnt -lt 1 ]; do f 1; cnt=$((cnt+1)); done; echo cnt=$cnt`]);
 }
 for (const ifs of [':', '', ' ']) {
-  cases.push([`array assignment joining IFS=${ifs}`, `arr=(a b c); IFS='${ifs}'; x=\${!arr[@]}; y="\${!arr[@]}"; z=\${arr[@]}; q="\${arr[@]}"; star="\${arr[*]}"; echo "<$x><$y><$z><$q><$star>"`, true]);
+  cases.push([`array assignment joining IFS=${ifs}`, `arr=(a b c); IFS='${ifs}'; x=\${!arr[@]}; y="\${!arr[@]}"; z=\${arr[@]}; q="\${arr[@]}"; star="\${arr[*]}"; echo "<$x><$y><$z><$q><$star>"`]);
 }
 for (const maxExpansionBytes of [65536, undefined]) {
-  for (const [name, source, modernBash = false] of cases) {
-    test(`${name} (expansion budget ${maxExpansionBytes})`, modernBash ? nativeOptions() : {}, async () => {
+  for (const [name, source] of cases) {
+    test(`${name} (expansion budget ${maxExpansionBytes})`, async () => {
       // Host Bash is an oracle only; all product execution uses the memory VFS.
       // Array-key scalar joining differs between macOS Bash 3.2 and pinned GNU Bash 5.2.
       const oracleSource = `say() { echo "$@"; }; ${source.replace('> /result', '> /dev/null')}`;
-      const oracle = modernBash ? runNative(oracleSource) : recordedNative(import.meta.url, 0, '/bin/bash', ['--noprofile', '--norc', '-c', oracleSource], { encoding: 'utf8' });
+      const oracle = recordedNative(import.meta.url, 0, '/bin/bash', ['--noprofile', '--norc', '-c', oracleSource], { encoding: 'utf8' });
       assert.equal(oracle.error, undefined);
       const { shell, commands } = setup({ limits: { maxCommands: 1000, ...(maxExpansionBytes === undefined ? {} : { maxExpansionBytes }) } });
       for (const command of [...basicCommands(), ...predicateCommands()]) commands.register(command);

@@ -497,7 +497,6 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
             return call("TDIST", [...args, literal(imported.endsWith(".RT") ? 1 : 2)]);
           const distributions: Readonly<Record<string, readonly [number, string, string]>> = {
             "CHISQDIST": [3, "R.PCHISQ", "R.DCHISQ"],
-            "COM.MICROSOFT.F.DIST": [4, "R.PF", "R.DF"],
             "COM.MICROSOFT.T.DIST": [3, "R.PT", "R.DT"],
             "COM.MICROSOFT.NEGBINOM.DIST": [4, "R.PNBINOM", "NEGBINOMDIST"],
             "COM.MICROSOFT.NORM.S.DIST": [2, "R.DNORM", "NORMSDIST"]
@@ -518,7 +517,6 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
           const call = (name: string, args: readonly FormulaNode[]): FormulaNode => node({ kind: "call", start, end: offset, name, spelling: name, args });
           if (imported === "T.INV" && args.length === 2) return call("R.QT", [args[0]!, call("TRUNC", [args[1]!])]);
           const distributions: Readonly<Record<string, readonly [number, string, string]>> = {
-            "F.DIST": [4, "R.PF", "R.DF"],
             "T.DIST": [3, "R.PT", "R.DT"],
           };
           const distribution = distributions[imported];

@@ -1,6 +1,7 @@
 /** Released XLSX/OpenFormula statistical renames and namespaces. */
 export const excelStatisticsNames: Readonly<Record<string,string>> = {
   "F.INV": "_xlfn.F.INV",
+  "F.DIST": "_xlfn.F.DIST",
   "CHISQ.DIST": "_xlfn.CHISQ.DIST",
   "LOGNORM.DIST": "_xlfn.LOGNORM.DIST",
   "BINOM.INV": "_xlfn.BINOM.INV",
@@ -196,6 +197,7 @@ export const excelStatisticsImports: Readonly<Record<string,string>> = {
   "Z.TEST": "ZTEST"
 };
 export const odfStatisticsNames: Readonly<Record<string,string>> = {
+  "F.DIST": "COM.MICROSOFT.F.DIST",
   "LOGNORM.DIST": "COM.MICROSOFT.LOGNORM.DIST",
   "BINOM.INV": "COM.MICROSOFT.BINOM.INV",
   "PROBBLOCK": "ORG.GNUMERIC.PROBBLOCK",

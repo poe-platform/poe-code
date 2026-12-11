@@ -10,6 +10,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   }])),
   ...statisticsFunctionDescriptors,
   ...dateFinanceFunctionDescriptors,
+  "F.DIST": {
+    "signature": "fffb",
+    "flags": "GNM_FUNC_SIMPLE",
+    "group": "fn-stat"
+  },
   "CHISQ.DIST": {
     "signature": "ffb",
     "flags": "GNM_FUNC_SIMPLE",

@@ -68,6 +68,11 @@ export const distributionFunctions: Readonly<Record<string, FunctionImplementati
   EXPONDIST:(a,h) => { const x = numberArg(a,0,h), rate = numberArg(a,1,h); return x < 0 || rate <= 0 ? error('#NUM!') : numericResult(distributionValue('exp',numberArg(a,2,h) ? 'p' : 'd',x,[1 / rate],true,false,h)); },
   GAMMADIST:(a,h) => { const x = numberArg(a,0,h), shape = numberArg(a,1,h); return x < 0 || shape <= 0 ? error('#NUM!') : numericResult(distributionValue('gamma',numberArg(a,3,h) ? 'p' : 'd',x,[shape,numberArg(a,2,h)],true,false,h)); },
   GAMMAINV:(a,h) => { const shape = numberArg(a,1,h), scale=numberArg(a,2,h); return shape <= 0 || scale<=0 ? error('#NUM!') : numericResult(distributionValue('gamma','q',numberArg(a,0,h),[shape,scale],true,false,h)); },
+  'F.DIST':(a,h) => {
+    const x = numberArg(a,0,h), p = [Math.trunc(numberArg(a,1,h)),Math.trunc(numberArg(a,2,h))];
+    if (x < 0 || p.some(df => df < 1 || df > 1e10)) return error('#NUM!');
+    return numericResult(distributionValue('f',numberArg(a,3,h) ? 'p' : 'd',x,p,true,false,h));
+  },
   FDIST:(a,h) => { const x = numberArg(a,0,h), p = [fakeFloor(numberArg(a,1,h)),fakeFloor(numberArg(a,2,h))]; return x < 0 || p.some(n => n < 1) ? error('#NUM!') : numericResult(distributionValue('f','p',x,p,false,false,h)); },
   'F.INV':(a,h) => {
     const p = [Math.trunc(numberArg(a,1,h)),Math.trunc(numberArg(a,2,h))];

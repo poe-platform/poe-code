@@ -12,6 +12,8 @@ it.each<[FormulaGrammar,string,string]>([
 ])('imports released statistical spelling %#',(grammar,source,name)=> { const parsed=parseExpression(source,{grammar,position}); expect(parsed.ok && parsed.document.root.kind==='call' && parsed.document.root.name).toBe(name); });
 it.each<[string,FormulaGrammar,string]>([
  ['=NORMDIST(1,0,1,TRUE)',excelGrammar,'=_xlfn.NORM.DIST(1,0,1,TRUE)'],
+ ['=F.DIST(0.8,2.4,3,TRUE)',excelGrammar,'=_xlfn.F.DIST(0.8,2.4,3,TRUE)'],
+ ['=F.DIST(0.7,4,2.4,A1)',odfGrammar,'of:=COM.MICROSOFT.F.DIST(0.7;4;2.4;[.A1])'],
  ['=TDIST(1,2,2)',odfGrammar,'of:=LEGACY.TDIST(1;2;2)'],
  ['=ADTEST(A1:A10)',excelGrammar,'=_xlfngnumeric.ADTEST(A1:A10)'],
  ['=R.QNORM(0.3,1,2)',excelGrammar,'=_xlfn.NORM.INV(0.3,1,2)'],
@@ -30,7 +32,7 @@ it.each([
  ['=_xlfngnumeric.R.QT(0.975,1.9)','=R.QT(0.975,1.9)'],
  ['=_xlfn.BINOM.INV(8,0.4,0.3)','=BINOM.INV(8,0.4,0.3)'],
  ['=_xlfn.CHISQ.DIST(2,4,TRUE)','=CHISQ.DIST(2,4,TRUE)'],
- ['=_xlfn.F.DIST(2,4,6,FALSE)','=R.DF(2,4,6)'],
+ ['=_xlfn.F.DIST(2,4,6,FALSE)','=F.DIST(2,4,6,FALSE)'],
  ['=_xlfn.T.DIST(2,4,A1)','=IF(NOT(A1),R.DT(2,TRUNC(4)),R.PT(2,TRUNC(4)))'],
  ['=_xlfn.LOGNORM.DIST(2,0,1,TRUE)','=LOGNORM.DIST(2,0,1,TRUE)'],
  ['=_xlfn.NEGBINOM.DIST(2,4,0.3,FALSE)','=NEGBINOM.DIST(2,4,0.3,FALSE)'],
@@ -42,7 +44,7 @@ it.each([
 it.each([
  ['of:=CHISQDIST(2;4)','=R.PCHISQ(2,4)'],
  ['of:=CHISQDIST(2;4;FALSE())','=R.DCHISQ(2,4)'],
- ['of:=COM.MICROSOFT.F.DIST(2;4;6;TRUE())','=R.PF(2,4,6)'],
+ ['of:=COM.MICROSOFT.F.DIST(2;4;6;TRUE())','=F.DIST(2,4,6,TRUE)'],
  ['of:=COM.MICROSOFT.LOGNORM.DIST(2;0;1;TRUE())','=LOGNORM.DIST(2,0,1,TRUE)'],
  ['of:=COM.MICROSOFT.NEGBINOM.DIST(2;4;0.3;FALSE())','=NEGBINOMDIST(2,4,0.3)'],
  ['of:=COM.MICROSOFT.T.DIST(2;4;TRUE())','=R.PT(2,4)'],

@@ -1488,7 +1488,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       async function* expandedRows() {
         for await (const run of rowExceptions()) yield* expandAxes([run]);
       }
-      const addresses = storage ? new IntegerTable(storage, 128) : new Map<bigint, bigint>();
+      const addresses = storage ? new IntegerTable(storage) : new Map<bigint, bigint>();
       const coordinate = (row: number, column: number) => BigInt(row) << 14n | BigInt(column);
       const borderExtent = odfBorderExtent(sheet, charge);
       let inputCellCount = 0, usedRow = borderExtent?.endRow ?? 0, usedColumn = borderExtent?.endColumn ?? 0;

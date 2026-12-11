@@ -159,7 +159,11 @@ including UTF-8 and both UTF-16 byte orders, without full decoded byte/string
 copies. Keep the source open until the operation settles. With engine `workingFiles`,
 the directory and member indexes, shared strings, worksheet row XML, duplicate-cell
 positions, shared-formula definitions, row/column metadata and captured default
-heights use caller-backed scratch storage with bounded transfer windows and caches. Rows
+heights use caller-backed scratch storage with bounded transfer windows and caches.
+Cell ordinal and coordinate indexes each inherit safe-fs `IntegerTable`’s entry
+limit and span all sheets; shared-string lookup and export coordinate indexes
+inherit the same limit. These entry caches are separate from the caller’s
+`workingFiles.cacheBytes` page budget and the 16 KiB record transfer windows. Rows
 replay through schema recognition and cell decoding in source order. Parts also
 used as opaque metadata preserve that role's original XML. Individual rows,
 strings, parser tokens and other metadata remain resident. Scalar conversions

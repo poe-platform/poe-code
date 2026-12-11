@@ -12,7 +12,7 @@ export function createSharedStringStorage(context: CapabilityContext, acceptsNam
   let index: IntegerTable | undefined, streamedRoot: XmlElement | undefined;
   let rawStart = 0, rawEnd = 0, count = 0;
   const { storage, check, serial, append, read } = createXlsxRecords(context, () => { index = undefined; streamedRoot = undefined; });
-  index = new IntegerTable(storage, 128);
+  index = new IntegerTable(storage);
   const accept = (node: XmlElement) => serial(async () => { const address = await append(node); await index!.set(BigInt(count), BigInt(address)); check(); count++; });
   const streamElements: NonNullable<XmlStreamLimits['streamElements']> = {
     matches(_node, parent, depth) { return depth === 2 && parent?.localName === 'sst' && acceptsNamespace(parent.namespace); },

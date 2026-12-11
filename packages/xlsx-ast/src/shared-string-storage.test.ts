@@ -58,7 +58,7 @@ it.each(['tree', 'decoded', 'retained-alias'].flatMap(mode => [false, true].map(
   expect(actualDiagnostics).toEqual(expectedDiagnostics); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
-it('replays shared strings beyond the index cache with bounded borrowed transfers and owned rich text', async () => {
+it('replays shared strings with bounded borrowed transfers and owned rich text', async () => {
   const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(16384), payloads: Uint8Array[] = [];
   let saved: ReturnType<typeof createSharedStringStorage> | undefined, pending = 0, reads = 0, writes = 0;
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: '', extensions: [], async readSource(_source, ctx) {

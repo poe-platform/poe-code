@@ -13,7 +13,7 @@ export function createXlsxCellStorage(context: CapabilityContext) {
   // A bounded value cache shares style snapshots even when callers copy objects.
   const styles = new Map<string, number>();
   const { storage, check, serial, append, read } = createXlsxRecords(context, () => { ordinals = undefined; coordinates = undefined; styles.clear(); });
-  ordinals = new IntegerTable(storage, 128); coordinates = new IntegerTable(storage, 128);
+  ordinals = new IntegerTable(storage); coordinates = new IntegerTable(storage);
   const base = (sheet: number) => BigInt(sheet) << 34n;
   async function decode(pointer: bigint): Promise<Cell> {
     const { value: [cell, value, cache, style] } = await read<Record>(Number(pointer));

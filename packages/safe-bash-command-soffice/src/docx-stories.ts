@@ -157,7 +157,7 @@ export class DocxStoryLines<Image = never> {
   private line = "";
   private textX = 0;
   private width = 0;
-  private lineHeight = 15;
+  private lineHeight = 0;
   private usedHeight = 0;
   private style: DocxStoryStyle = {};
   constructor(private readonly maximum: number, private readonly height: number) {
@@ -182,7 +182,7 @@ export class DocxStoryLines<Image = never> {
           this.width = typeof font === "string" ? measureStandard14TextWidth(tail, font, size) : font.measureTextWidth(tail, size);
         } else this.endLine();
       }
-      this.lineHeight = Math.max(this.lineHeight, size * 1.15);
+      this.lineHeight = Math.max(this.lineHeight, style.size === undefined ? 15 : size * 1.15);
       if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
       this.line += char; this.width += width;
     }
@@ -196,15 +196,15 @@ export class DocxStoryLines<Image = never> {
     if (this.width + width > this.maximum && (this.line || this.runs.length)) this.endLine();
     this.flushText();
     this.runs.push({image, x: this.width, width, height});
-    this.width += width; this.textX = this.width; this.lineHeight = Math.max(this.lineHeight, height + 4);
+    this.width += width; this.textX = this.width; this.lineHeight = Math.max(this.lineHeight, 15, height + 4);
     if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
   }
-  endLine(height = this.lineHeight): void {
+  endLine(height = this.lineHeight || 15): void {
     if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     this.flushText();
     this.lines.push({height, runs: this.runs});
     this.usedHeight += height;
-    this.runs = []; this.width = 0; this.textX = 0; this.lineHeight = 15;
+    this.runs = []; this.width = 0; this.textX = 0; this.lineHeight = 0;
   }
 }
 

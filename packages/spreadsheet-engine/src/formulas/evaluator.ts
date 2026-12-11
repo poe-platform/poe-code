@@ -190,6 +190,28 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     }
     return { kind: "matrix", rows };
   }
+  function* storedRangeValues(value: Reference): IterableIterator<CellValue> {
+    const area = (value.lastRow - value.firstRow + 1) * (value.lastColumn - value.firstColumn + 1);
+    for (const sheet of value.sheets) {
+      tick();
+      const index = indexes.get(sheet)!;
+      if (area <= index.size) {
+        for (let row = value.firstRow; row <= value.lastRow; row++) for (let column = value.firstColumn; column <= value.lastColumn; column++) {
+          tick();
+          if (index.has(`${row}:${column}`)) yield read(sheet, row, column);
+        }
+      } else {
+        // Include temporary TABLE inputs and preserve matrix()'s evaluation order.
+        const cells: Cell[] = [];
+        for (const cell of index.values()) {
+          tick();
+          if (cell.row >= value.firstRow && cell.row <= value.lastRow && cell.column >= value.firstColumn && cell.column <= value.lastColumn) cells.push(cell);
+        }
+        cells.sort((a, b) => { tick(); return a.row - b.row || a.column - b.column; });
+        for (const cell of cells) yield read(sheet, cell.row, cell.column);
+      }
+    }
+  }
   function monetaryOperand(value: CellValue): CellValue {
     if (value.kind !== "string" || !value.value.includes("$")) return value;
     const number = matchNumber(value.value, { context, book, tick });
@@ -367,24 +389,12 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           }
           if (v.kind === "range" && (v.lastRow - v.firstRow + 1) * (v.lastColumn - v.firstColumn + 1) * v.sheets.length >
             v.sheets.reduce((count, sheet) => count + indexes.get(sheet)!.size, 0)) {
-            // Blank coordinates do not contribute to SUM/PRODUCT. Visit stored
-            // cells in the same sheet/row/column order as matrix(), including
-            // temporary TABLE inputs, and evaluate the entire range before
-            // propagating its first error.
+            // Evaluate the entire range before propagating its first error.
             let failed = false;
-            for (const sheet of v.sheets) {
-              const cells: Cell[] = [];
-              for (const cell of indexes.get(sheet)!.values()) {
-                tick();
-                if (cell.row >= v.firstRow && cell.row <= v.lastRow && cell.column >= v.firstColumn && cell.column <= v.lastColumn) cells.push(cell);
-              }
-              cells.sort((a, b) => { tick(); return a.row - b.row || a.column - b.column; });
-              for (const cell of cells) {
-                const item = read(sheet, cell.row, cell.column);
-                if (failed) continue;
-                if (item.kind === "error") { failure ??= item; failed = true; }
-                else if (item.kind === "number") values.push(item.value);
-              }
+            for (const item of storedRangeValues(v)) {
+              if (failed) continue;
+              if (item.kind === "error") { failure ??= item; failed = true; }
+              else if (item.kind === "number") values.push(item.value);
             }
             return;
           }
@@ -413,7 +423,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         book, context, position, array, tick,
         ...(onDiagnostic === undefined ? {} : { diagnostic: onDiagnostic }),
         evaluate: (child, retainReference = wantReference, permitNonScalar = false, aggregate = false) => evaluate(child, position, array || permitNonScalar, names, retainReference, aggregate),
-        scalar: value => scalar(value, position), matrix, read,
+        scalar: value => scalar(value, position), matrix, storedRangeValues, read,
         cell: (sheet, row, column) => indexes.get(sheet)?.get(`${row}:${column}`),
         fetchCell: (sheet, row, column) => {
           tick();

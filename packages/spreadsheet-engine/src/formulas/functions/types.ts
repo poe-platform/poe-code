@@ -21,6 +21,7 @@ export interface FunctionHost {
   evaluate(node: FormulaNode, wantReference?: boolean, permitNonScalar?: boolean, aggregate?: boolean): Value;
   scalar(value: Value): CellValue;
   matrix(value: Value): Matrix;
+  storedRangeValues(value: Reference): Iterable<CellValue>;
   cell(sheet: Sheet, row: number, column: number): Cell | undefined;
   fetchCell(sheet: Sheet, row: number, column: number): Cell;
   read(sheet: Sheet, row: number, column: number): CellValue;

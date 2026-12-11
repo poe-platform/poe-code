@@ -1,9 +1,19 @@
 import type { CellValue } from "@poe-code/spreadsheet-ast";
-import { error, numericResult, sum } from "../values.js";
+import { blank, error, numericResult, sum } from "../values.js";
 import { criterion } from "./database.js";
 import type { FunctionHost, FunctionImplementation, Matrix, SpecialForm, Value } from "./types.js";
 
 function aggregate(name: string, values: Value, ranges: readonly Value[], conditions: readonly CellValue[], host: FunctionHost): Value {
+  if (name === "COUNTIF" && values.kind === "range") {
+    let missing = values.sheets.length * (values.lastRow - values.firstRow + 1) * (values.lastColumn - values.firstColumn + 1), count = 0;
+    for (const cell of host.storedRangeValues(values)) {
+      host.tick(); missing--;
+      if (criterion(cell, conditions[0]!, host, true)) count++;
+    }
+    // Missing coordinates remain part of the logical range, including blank matches.
+    if (missing && criterion(blank, conditions[0]!, host, true)) count += missing;
+    return numericResult(count);
+  }
   const actual = host.matrix(values), matrices = ranges.map(value => host.matrix(value));
   const height = actual.rows.length, width = actual.rows[0]?.length ?? 0;
   if (matrices.some(matrix => matrix.rows.length !== height || matrix.rows.some(row => row.length !== width))) return error("#VALUE!");

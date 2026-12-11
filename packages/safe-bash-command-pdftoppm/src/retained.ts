@@ -78,7 +78,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
           if(plan.singleFile)break;
           continue;
         }
-        const imageStorage = new PagedStorage({ fs: context.fs, cwd: directory, env: {}, signal }, 4);
+        const imageStorage = new PagedStorage({ fs: context.fs, cwd: directory, env: {}, signal });
         let pageFailed = false;
         let pixelIterator: AsyncIterator<Uint8Array> | undefined;
         try {

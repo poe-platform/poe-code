@@ -3,6 +3,7 @@ import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test, vi } from "vitest";
+import { PagedStorage, defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, PdfRetainedPage, decodePng, encodePng, encodeJpeg, cosName, cosStream, cosDict, cosArray, cosNumber, dictSet } from "@poe-code/pdf-ast";
@@ -280,22 +281,52 @@ test("retained Cairo preserves publication exit code and missing-parent diagnost
   assert.equal(f.counts().published, 0); await f.clean();
 });
 
-for (const cairo of [false, true]) for (const failure of ["none", "write", "cancel"]) test(`retained raster spills decoded images to caller storage (Cairo=${cairo}, failure=${failure})`, async () => {
+for (const [command, flags] of [
+  [createPdftoppmCommand, ["-png"]],
+  [createPdftocairoCommand, ["-png"]],
+  [createPdftocairoCommand, ["-ps"]],
+  [createPdftocairoCommand, ["-eps"]],
+] as const) test(`retained ${command().name} ${flags[0]} inherits the image cache budget`, async () => {
+  const f = await fixture(pdf(), [...flags, "-r", "72", "in.pdf", "-"]);
+  const reference = new PagedStorage({ fs: f.fs, cwd: "/", env: {}, signal: f.controller.signal });
+  const stores = new Set<PagedStorage>(), evaluate = PdfRetainedPage.prototype.evaluateSteps;
+  const spy = vi.spyOn(PdfRetainedPage.prototype, "evaluateSteps").mockImplementation(function (this: PdfRetainedPage, ...args) {
+    const storage = args[1]?.imageStorage;
+    assert.ok(storage instanceof PagedStorage);
+    assert.equal(Reflect.get(storage, "maxPages"), Reflect.get(reference, "maxPages"));
+    assert.equal(Reflect.get(storage, "maxPages") * Reflect.get(storage, "pageBytes"), defaultStorageCacheBytes);
+    stores.add(storage);
+    return evaluate.apply(this, args);
+  });
+  try {
+    assert.equal((await command().execute(f.context)).exitCode, 0);
+    assert.ok(stores.size > 0);
+    for (const storage of stores) assert.equal(Reflect.get(storage, "pages").size, 0);
+    await f.clean();
+  } finally { spy.mockRestore(); await reference.close(); }
+});
+
+for (const [cairo, format] of [[false, "-png"], [true, "-png"], [true, "-ps"], [true, "-eps"]] as const) for (const failure of ["none", "write", "cancel"]) test(`retained raster spills decoded images to caller storage (Cairo=${cairo}, format=${format}, failure=${failure})`, async () => {
   const document = PdfDocument.create(), page = document.addPage([16, 16]);
   const data = Uint8Array.from({ length: 257 * 129 * 4 }, (_, at) => at % 4 === 3 ? 255 : at * 31 % 256);
   page.drawImage(document.embedPng(encodePng({ width: 257, height: 129, data })), { x: 0, y: 0, width: 16, height: 16 });
-  const input = document.save(), args = ["-png", "-r", "72", "in.pdf", "-"], f = await fixture(input, args);
+  const input = document.save(), args = [format, "-r", "72", "in.pdf", "-"], f = await fixture(input, args);
   const expected = await (cairo ? runPdftocairoCli : runPdftoppmCli)(args, new Map([["in.pdf", input]]));
   const reason = new Error("pixel backing failure");
-  const base = f.context.fs; const anonymous = new Set<unknown>(); let spills = 0, closed = 0, largestWrite = 0;
+  const base = f.context.fs; const anonymous = new Set<unknown>(); let spills = 0, closed = 0, largestWrite = 0, pixelWrites = 0;
+  let pixels: PagedStorage | undefined;
   f.context.fs = new Proxy(Object.create(base) as typeof base, { get(_target, key) {
     if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
       const entry = await base.createAnonymous!(...args); anonymous.add(entry.fh); spills++; return entry;
     };
     if (key === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
       largestWrite = Math.max(largestWrite, args[3].length);
-      if (failure === "write") throw reason;
-      if (failure === "cancel") f.controller.abort(reason);
+      if (pixels && args[1] === Reflect.get(pixels, "descriptor")?.fh) {
+        pixelWrites++;
+        assert.ok(Reflect.get(pixels, "pages").size <= Reflect.get(pixels, "maxPages"));
+        if (failure === "write") throw reason;
+        if (failure === "cancel") f.controller.abort(reason);
+      }
       return base.write!(...args);
     };
     if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
@@ -303,13 +334,25 @@ for (const cairo of [false, true]) for (const failure of ["none", "write", "canc
     };
     const value = Reflect.get(base, key); return typeof value === "function" ? value.bind(base) : value;
   } });
-  const execute = async () => (cairo ? createPdftocairoCommand() : createPdftoppmCommand()).execute(f.context);
-  if (failure === "none") {
-    assert.equal((await execute()).exitCode, 0);
-    assert.deepEqual(new Uint8Array(Buffer.concat(f.stdout)), expected.stdoutBytes);
-  } else { await assert.rejects(execute, error => error === reason); assert.equal(f.stdout.length, 0); }
-  assert.ok(spills > 0, "decoded images must spill through injected safe-fs"); assert.equal(closed, spills);
-  assert.ok(largestWrite <= 65536); await f.clean();
+  const budget = new PagedStorage({ fs: f.fs, cwd: "/", env: {}, signal: f.controller.signal }, 1);
+  const evaluate = PdfRetainedPage.prototype.evaluateSteps;
+  const spy = vi.spyOn(PdfRetainedPage.prototype, "evaluateSteps").mockImplementation(function (this: PdfRetainedPage, ...args) {
+    const storage = args[1]?.imageStorage;
+    assert.ok(storage instanceof PagedStorage);
+    pixels = storage;
+    Reflect.set(storage, "maxPages", Reflect.get(budget, "maxPages"));
+    return evaluate.apply(this, args);
+  });
+  try {
+    const execute = async () => (cairo ? createPdftocairoCommand() : createPdftoppmCommand()).execute(f.context);
+    if (failure === "none") {
+      assert.equal((await execute()).exitCode, 0);
+      assert.deepEqual(new Uint8Array(Buffer.concat(f.stdout)), expected.stdoutBytes);
+    } else { await assert.rejects(execute, error => error === reason); assert.equal(f.stdout.length, 0); }
+    assert.ok(pixelWrites > 0, "decoded images must spill through injected safe-fs"); assert.equal(closed, spills);
+    assert.ok(pixels); assert.equal(Reflect.get(pixels, "pages").size, 0);
+    assert.ok(largestWrite <= 65536); await f.clean();
+  } finally { spy.mockRestore(); await budget.close(); }
 });
 
 for(const args of [["-svg","in.pdf"],["-svg","in.pdf","custom.SVG"],["-svg","-","-"],["-svg","-f","2","in.pdf","out"]])test(`retained Cairo SVG preserves bytes ${args.join(" ")}`,async()=>{const input=pdf(),files=new Map([[args.includes("-")?"-":"in.pdf",input]]),expected=await runPdftocairoCli(args,files),f=await fixture(input,args,args.includes("-"));assert.equal((await createPdftocairoCommand().execute(f.context)).exitCode,expected.exitCode);for(const [name,bytes] of files)if(name!=="in.pdf"&&name!=="-")assert.deepEqual(await readFuseFile(f.fs, "/"+name),bytes);if(expected.stdoutBytes)assert.deepEqual(new Uint8Array(Buffer.concat(f.stdout)),expected.stdoutBytes);await f.clean();});

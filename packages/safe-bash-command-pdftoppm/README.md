@@ -58,8 +58,14 @@ Raster output uses retained PDF reads, fixed-size pixel windows and caller-backe
 staging in `TMPDIR` (default `/tmp`). All pages finish rendering before output
 publication, and each file is published atomically. Use an external filesystem
 backend for large documents. Decoded image pixels and resampling levels use a
-64 KiB cache with caller-backed spill storage, released after each page. Other
-resources and nested paint captures retain their current memory requirements.
+single lazy page cache per rendered page, bounded by SafeFS
+`defaultStorageCacheBytes`, with caller-backed spill storage. Its resident page
+payload is at most `floor(defaultStorageCacheBytes / pageBytes) * pageBytes`;
+page width remains 16 KiB. The cache is released before the next page. This
+budget also applies to Cairo PS/EPS image storage; it is not a whole-command
+memory limit. PDF source/index caches, resources and nested paint captures
+retain their own memory requirements, and memory filesystem backends also
+retain spilled bytes.
 Cairo PDF output copies selected pages through caller-backed storage, preserves
 metadata, and streams the staged result to stdout or atomic file publication.
 PDF crops select a top-left rectangle in points, preserve the source paper size

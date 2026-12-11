@@ -49,7 +49,7 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
      const raster=await drainCooperativeSteps(parsePdftoppmArgsSteps([...plan.forwardedArgs,"--",plan.inputPath],true),signal);
      if(!("inputPath" in raster))throw new PdfError("E_CAPABILITY","Invalid PostScript rendering options");
      const { dpiX, dpiY } = raster;
-     const imageStorage=new PagedStorage({fs:context.fs,cwd:directory,env:{},signal},4);
+     const imageStorage=new PagedStorage({fs:context.fs,cwd:directory,env:{},signal});
      let pageFailed=false;
      try{
       const bitmap=await renderRetainedPagePixels(page,storage,{dpiX,dpiY,signal,imageStorage,tileSize:256,

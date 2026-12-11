@@ -4,7 +4,26 @@
     "noEmit": true,
     "types": [
       "node"
-    ]
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "safe-bash-contracts": [
+        "node_modules/safe-bash-contracts/dist/index.d.ts",
+        "../../node_modules/safe-bash-contracts/dist/index.d.ts"
+      ],
+      "safe-bash-contracts/*": [
+        "node_modules/safe-bash-contracts/dist/*.d.ts",
+        "../../node_modules/safe-bash-contracts/dist/*.d.ts"
+      ],
+      "@poe-code/safe-fs/contracts": [
+        "node_modules/@poe-code/safe-fs/dist/contracts/index.d.ts",
+        "../../node_modules/@poe-code/safe-fs/dist/contracts/index.d.ts"
+      ],
+      "@poe-code/safe-fs/contracts/*": [
+        "node_modules/@poe-code/safe-fs/dist/contracts/*.d.ts",
+        "../../node_modules/@poe-code/safe-fs/dist/contracts/*.d.ts"
+      ]
+    }
   },
   "include": [
     "src/**/*.ts"

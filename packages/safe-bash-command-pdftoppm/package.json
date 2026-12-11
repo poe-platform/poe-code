@@ -31,16 +31,16 @@
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --external:@poe-code/pdf-ast --external:@poe-code/pdf --external:pdf-lib --external:@pdf-lib/fontkit --external:@poe-code/image-ast --external:@poe-code/office-package --external:@poe-code/office-package/* --outfile=dist/index.js && cp -R src/testing dist/",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "lint": "eslint src && npm run typecheck",
-    "test": "cd ../.. && vitest run packages/safe-bash-command-pdftoppm",
-    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-pdftoppm",
+    "lint": "eslint src vitest.config.ts && npm run typecheck",
+    "test": "cd ../.. && vitest run --config packages/safe-bash-command-pdftoppm/vitest.config.ts",
+    "test:unit": "cd ../.. && vitest run --config packages/safe-bash-command-pdftoppm/vitest.config.ts",
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "devDependencies": {
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.7",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.10",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.5",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.7",
     "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.4",
     "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.3",
     "esbuild": "0.28.1"

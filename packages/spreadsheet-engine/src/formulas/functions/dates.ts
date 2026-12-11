@@ -270,7 +270,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (unit === "md") start.setUTCDate(start.getUTCDate() + from.getUTCDate() - adjusted.getUTCDate());
     return numericResult(dayCount(start, end, 1));
   }) as FunctionImplementation])),
-  ...Object.fromEntries(["WORKDAY", "NETWORKDAYS", "WORKDAY.INTL", "NETWORKDAYS.INTL"].map(name => [name, ((a, h) => {
+  ...Object.fromEntries(["WORKDAY", "EXCEL.WORKDAY", "NETWORKDAYS", "WORKDAY.INTL", "NETWORKDAYS.INTL"].map(name => [name, ((a, h) => {
     const international = name.endsWith(".INTL"), network = name.startsWith("NETWORKDAYS");
     if (scalarArg(a, 0, h).kind === "boolean" || scalarArg(a, 1, h).kind === "boolean") return error("#VALUE!");
     const start = Math.floor(numberArg(a, 0, h) + (network || international ? 0 : 0.5 / 86400)), input = numberArg(a, 1, h);
@@ -331,6 +331,8 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
       return numericResult(start > end ? -result : result);
     }
     let remaining = Math.abs(Math.trunc(input)); const step = input < 0 ? -1 : 1;
+    // Excel accepts unchanged serial zero; native WORKDAY retains its Gregorian year bound.
+    if (name !== "WORKDAY" && start === 0 && remaining === 0) return numericResult(0);
     if (weekend.every(n => n !== 0) && remaining) return error("#VALUE!");
     if (remaining) while (weekend[date.getUTCDay()] !== 0) { h.tick(); date.setUTCDate(date.getUTCDate() - step); }
     while (remaining) { h.tick(); date.setUTCDate(date.getUTCDate() + step); if (working(date)) remaining--; }

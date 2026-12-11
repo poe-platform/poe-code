@@ -649,7 +649,7 @@ it("retains all released signatures and implementations plus supported compatibi
   const names = [...released.map(row => row[0]), "WORKDAY.INTL", "NETWORKDAYS.INTL"].sort();
   expect(Object.keys(dateFinanceFunctionDescriptors).sort()).toEqual(names);
   // Excel ACCRINTM and OpenFormula/Excel PDURATION retain distinct semantics.
-  expect(Object.keys(implementation).sort()).toEqual([...names, "EXCEL.DATEDIF", "EXCEL.ACCRINTM", "ODF.PDURATION", "EXCEL.PDURATION"].sort());
+  expect(Object.keys(implementation).sort()).toEqual([...names, "EXCEL.DATEDIF", "EXCEL.ACCRINTM", "ODF.PDURATION", "EXCEL.PDURATION", "EXCEL.WORKDAY"].sort());
   expect(functionDescriptors["ODF.PDURATION"]).toEqual({
     signature: "fff", flags: "GNM_FUNC_SIMPLE", group: "fn-financial"
   });

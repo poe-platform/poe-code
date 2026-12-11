@@ -1,5 +1,7 @@
 /** Released XLSX implementation-status prefixes and OpenFormula renames. */
 export const excelDateFinanceNames = {
+  "EXCEL.WORKDAY": "WORKDAY",
+  "WORKDAY": "_xlfngnumeric.WORKDAY",
   "EXCEL.ACCRINTM": "ACCRINTM",
   "ACCRINTM": "_xlfngnumeric.ACCRINTM",
   "UNIX2DATE": "_xlfngnumeric.UNIX2DATE",

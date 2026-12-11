@@ -2,6 +2,7 @@ import * as esbuild from "esbuild";
 import path from "node:path";
 import * as fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { copyTerminalPngAssets } from "../../terminal-pilot/scripts/build-assets.mjs";
 import { resolveConsumerGraph } from "../../../scripts/bundle-graph.mjs";
 import { canonicalFs } from "../../package-lint/dist/bundle-policy.js";
@@ -15,12 +16,14 @@ const distDir = path.join(packageDir, "dist");
 
 // Read workspace package names and create source aliases (same approach as root bundle.mjs)
 const packagesDir = path.join(rootDir, "packages");
+const { workspaces } = JSON.parse(await readFile(path.join(rootDir, "package.json"), "utf8"));
 const workspaceDirs = await readdir(packagesDir, { withFileTypes: true });
 const workspaceAliases = {};
 const workspacePackageNames = new Set();
 const workspaceNpmDeps = new Set();
 
 for (const dir of workspaceDirs.filter((d) => d.isDirectory())) {
+  if (!workspaces.includes("packages/*") && !workspaces.includes(`packages/${dir.name}`)) continue;
   const pkgPath = path.join(packagesDir, dir.name, "package.json");
   let pkgContents;
   try {
@@ -108,7 +111,7 @@ await esbuild.build({
 
 await copyTerminalPngAssets(
   fs,
-  path.join(rootDir, "packages", "terminal-png", "assets"),
+  path.resolve(path.dirname(createRequire(new URL("../../terminal-pilot/package.json", import.meta.url)).resolve("terminal-png")), "../assets"),
   path.join(packageDir, "assets")
 );
 

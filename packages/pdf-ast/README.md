@@ -146,8 +146,8 @@ widgets are preserved and reported through `onWarning`.
 `PdfFileSource.open(fs, path, options)` provides retained random-access input
 using the caller's safe-fs. `read(position, maxBytes)` returns owned bytes up to
 `chunkBytes`, and `stream(position, length)` yields ranges under consumer
-backpressure. Always close the source in `finally`. The default range cache is
-256 KiB with 64 KiB chunks; `maxInputBytes` rejects oversized inputs before any
+backpressure. Always close the source in `finally`. The range cache inherits `defaultStorageCacheBytes` from `safe-fs/storage`
+(currently 4 MiB), with separate 64 KiB chunks; `maxInputBytes` rejects oversized inputs before any
 payload read. Sources require retained-read support and never reopen a pathname
 or fall back to whole-file reads. `releaseCache()` drops cached ranges after
 accepted reads while keeping the same retained identity, so inactive inputs need

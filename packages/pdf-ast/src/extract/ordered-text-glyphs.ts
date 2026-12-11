@@ -1,8 +1,7 @@
-import { IntegerTable } from "@poe-code/safe-fs/storage";
 import { TYPE3_WORD_BYTES, type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
 import type {PdfPixelStorage} from '../ast.js';
 import type {PdfIndexStorage} from '../cos/object-index.js';
-import {appendStoredRecord,readStoredRecord} from '../content/stored-record.js';
+import {appendTextGlyphRecord,readTextGlyphRecord} from './text-glyph-record.js';
 import {PdfTextRuns,compareTextRuns,type PdfTextRunGlyph,PdfTextAccentNormalizer,textDirection,sameTextLine,textWordBreak,PdfTextWordSpacing,PdfTextGlyphOrder,mergeBBox,textGlyphVisible,textGlyphKeys,coincidentTextGeometry} from './text-glyphs.js';
 import {glyphText,glyphFontName,sameReplacement,sameGlyphText,type PdfTextGlyph} from './stored-text-glyphs.js';
 import {PdfTextRecordOrder,type PdfTextRecordOrderOptions} from './text-record-order.js';
@@ -19,12 +18,38 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
   let firstRecord=-1,lastRecord=-1,type3=false,horizontal=true;
   async function* records(){
     let pending:PdfTextGlyph|undefined,work=0;
-    // Store collision chains with the glyph records, using the same storage
-    // budget and fixed page cache as extraction. Hash matches are checked exactly.
-    const seen = new IntegerTable(backing, 64);
-    // Spend the same 64 KiB on 4096 packed heads and a 16 KiB negative filter.
-    // Four slots per bucket absorb ordinary page text without sparse radix writes.
-    // Evicted heads spill to the bounded table; record chains still compare exactly.
+    // The fixed 64 KiB front cache avoids most backing lookups. Spill heads
+    // occupy a dense, half-full hash table rather than sparse radix nodes.
+    // Growth rehashes one entry at a time in caller-accounted backing.
+    let spillStart = 0, spillCapacity = 0, spillCount = 0;
+    async function spillSlot(hash: number): Promise<{position: number; head: number}> {
+      let slot = (Math.imul(hash, 2654435761) >>> 0) % spillCapacity;
+      for (let probes = 0; ; probes++) {
+        if (probes && probes % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+        signal.throwIfAborted();
+        const position = spillStart + slot * 16, bytes = await backing.read(position, 16, {signal});
+        const entry = new DataView(bytes.buffer, bytes.byteOffset, 16), key = entry.getFloat64(0);
+        if (!key || key === hash + 1) return {position, head: key ? entry.getFloat64(8) : 0};
+        slot = (slot + 1) % spillCapacity;
+      }
+    }
+    async function spillHead(hash: number, head: number): Promise<void> {
+      if (!spillCapacity || (spillCount + 1) * 2 > spillCapacity) {
+        const previousStart = spillStart, previousCapacity = spillCapacity;
+        spillCapacity = Math.max(1024, spillCapacity * 2);
+        spillStart = backing.allocate(spillCapacity * 16); spillCount = 0;
+        for (let slot = 0; slot < previousCapacity; slot++) {
+          if (slot % 64 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted(); }
+          const bytes = await backing.read(previousStart + slot * 16, 16, {signal});
+          const entry = new DataView(bytes.buffer, bytes.byteOffset, 16), key = entry.getFloat64(0);
+          if (key) await spillHead(key - 1, entry.getFloat64(8));
+        }
+      }
+      const entry = await spillSlot(hash);
+      if (!entry.head) spillCount++;
+      view.setFloat64(0, hash + 1); view.setFloat64(8, head);
+      await backing.write(entry.position, buffer.subarray(0, 16), {signal});
+    }
     const seenHashes = new Uint32Array(4096), seenHeads = new Float64Array(4096);
     const seenBits = new Uint8Array(16384);
     const accents = new PdfTextAccentNormalizer();
@@ -33,7 +58,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       if(!prefix.length&&(glyph.actualText!==undefined||glyph.storedActualText))return;
       if(!textGlyphVisible({...glyph,unicode:prefix},options))return;
       const normalized = accents.push(glyph);
-      if (normalized !== glyph) { glyph = normalized; prefix = glyph.unicode; }
+      if (normalized !== glyph) { glyph = normalized; prefix = glyph.unicode.slice(0, 2); }
       if(textDirection(glyph, options.preserveMirroredOrder).diagonal&&(prefix===' '||prefix==='\t'))return;
       let textHash = 0;
       for await (const text of glyphText(glyph, signal)) for (let i = 0; i < text.length; i++) textHash = Math.imul(textHash ^ text.charCodeAt(i), 16777619) >>> 0;
@@ -48,12 +73,12 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
         }
         const low = hash & 131071, high = hash >>> 15;
         if (!head && (seenBits[low >>> 3]! & (1 << (low & 7))) && (seenBits[high >>> 3]! & (1 << (high & 7)))) {
-          head = Number(await seen.get(BigInt(hash)) ?? 0n);
+          if (spillCapacity) head = (await spillSlot(hash)).head;
         }
         if (ownHash === undefined) { ownHash = hash; duplicateNext = head; }
         for (let position = head; position;) {
           signal.throwIfAborted();
-          const previous = (await readStoredRecord<PdfTextGlyph & { duplicateNext: number }>(backing, position, signal)).value;
+          const previous = (await readTextGlyphRecord(backing, position, signal)).value;
           if (coincidentTextGeometry(previous, glyph) && await sameGlyphText(previous, glyph, signal)) return;
           position = previous.duplicateNext;
         }
@@ -64,14 +89,14 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       order.observe(value);
       type3 ||= value.type3FontSize!==undefined;
       horizontal &&= !value.vertical&&value.matrix[0]>0&&value.matrix[1]===0;
-      lastRecord=await appendStoredRecord(backing,value,lastRecord,signal);if(firstRecord===-1)firstRecord=lastRecord;
+      lastRecord=await appendTextGlyphRecord(backing,value,lastRecord,signal);if(firstRecord===-1)firstRecord=lastRecord;
       const hash = ownHash!, bucket = (hash & 1023) * 4;
       let slot = bucket + ((hash >>> 10) & 3);
       for (let candidate = bucket; candidate < bucket + 4; candidate++) {
         if (!seenHeads[candidate] || seenHashes[candidate] === hash) { slot = candidate; break; }
       }
       if (seenHeads[slot] && seenHashes[slot] !== hash) {
-        await seen.set(BigInt(seenHashes[slot]!), BigInt(seenHeads[slot]!));
+        await spillHead(seenHashes[slot]!, seenHeads[slot]!);
       }
       seenHashes[slot] = hash; seenHeads[slot] = lastRecord;
       for (const bit of [hash & 131071, hash >>> 15]) seenBits[bit >>> 3]! |= 1 << (bit & 7);
@@ -95,7 +120,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
     let glyph = decoded.get(position);
     if (glyph) decoded.delete(position);
     else {
-      glyph = (await readStoredRecord<PdfTextGlyph & PdfTextRunGlyph>(backing,position,signal)).value;
+      glyph = (await readTextGlyphRecord(backing,position,signal)).value;
       if (decoded.size === 64) decoded.delete(decoded.keys().next().value!);
     }
     decoded.set(position,glyph);
@@ -113,7 +138,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
         // The operation ceiling also yields on runtimes whose clock freezes between I/O.
         signal.throwIfAborted();if(++work%64===0&&(work%1024===0||performance.now()-lastYield>=8)){await new Promise<void>(resolve=>setTimeout(resolve,0));signal.throwIfAborted();lastYield=performance.now();}
         const request=step.value;reply=undefined;
-        if(request.kind==='glyph'){const record=await readStoredRecord<PdfTextGlyph>(backing,request.position,signal);reply={glyph:record.value,next:record.next};}
+        if(request.kind==='glyph'){const record=await readTextGlyphRecord(backing,request.position,signal);reply={glyph:record.value,next:record.next};}
         else if(request.kind==='read'){
           const bytes=await backing.read(base+request.index*TYPE3_WORD_BYTES,TYPE3_WORD_BYTES,{signal}),data=new DataView(bytes.buffer,bytes.byteOffset,TYPE3_WORD_BYTES);
           reply=Array.from({length:TYPE3_WORD_BYTES/8},(_,i)=>data.getFloat64(i*8)) as Type3Word;
@@ -123,7 +148,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
         }else{
           let first=true;
           for(let position=request.first;position!==request.end;){
-            const record=await readStoredRecord<PdfTextGlyph>(backing,position,signal);
+            const record=await readTextGlyphRecord(backing,position,signal);
             yield {...record.value,lineStart:first&&request.lineStart,wordStart:first&&request.wordStart};first=false;position=record.next;
           }
         }

@@ -11,18 +11,23 @@ function glyph(unicode: string, x = 10, y = 100): PdfPlacedGlyph {
     advanceWidth: 5, matrix: [1, 0, 0, 1, x, y], fontSize: 10, fontName: "Helvetica", color: { r: 0, g: 0, b: 0 } };
 }
 
-it("preserves exact collision chains after packed duplicate heads spill and reload", async () => {
+it("preserves exact collision chains after the duplicate spill table grows", async () => {
   // The first two strings have the same full 32-bit hash. Every string below
   // shares its cache bucket at this geometry, forcing dirty-head eviction.
   const strings = ["]P4,<$\\-", "i6XS<(e'", "bucket1461", "bucket1663", "bucket3153", "bucket3311",
     "bucket4493", "bucket7272", "bucket10009", "bucket10100", "bucket11288", "bucket13390"];
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
-  const index = await PdfRawTextIndex.create([...strings, ...strings, ...[...strings].reverse()].map(text => glyph(text)),
+  function* input() {
+    for (const text of strings) yield glyph(text);
+    for (let i = 0; i < 5000; i++) yield glyph("X", 10 + i % 64 * 10, 1000 - Math.floor(i / 64) * 12);
+    for (const text of [...strings, ...[...strings].reverse()]) yield glyph(text);
+  }
+  const index = await PdfRawTextIndex.create(input(),
     { fs, directory: "/scratch" }, { mode: "layout", maxWorkingBytes: 524288 });
   try {
     let text = "";
     for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const part of word.text()) text += part;
-    expect(text.length).toBe(strings.join("").length);
+    expect(text.length).toBe(strings.join("").length + 5000);
     for (const value of strings) expect(text.split(value)).toHaveLength(2);
   } finally { await index.close(); await fs.destroy?.(); }
 });
@@ -62,4 +67,19 @@ it("compares full stored Unicode, preserving distinct suffixes and ActualText", 
     expect([text + other, other + text]).toContain(output);
   } finally { await index.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+it("keeps normalized combining sequences in backing instead of the decoded prefix", async () => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const marks = "\u0301".repeat(5000);
+  try {
+    const index = await PdfRawTextIndex.create([glyph("a"), { ...glyph(marks, 12), advanceWidth: 0 }],
+      { fs, directory: "/scratch" }, { mode: "layout", maxWorkingBytes: 524288 });
+    try {
+      let text = "";
+      for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const part of word.text()) text += part;
+      expect(text).toBe("a" + marks);
+    } finally { await index.close(); }
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  } finally { await fs.destroy(); }
 });

@@ -1,4 +1,4 @@
-import { docxMarginNames, type DocxPageSize } from "./docx-page-size.js";
+import { docxPageNumberFormats, docxMarginNames, type DocxPageSize } from "./docx-page-size.js";
 import {DocxCellLines} from "./docx-cell-lines.js";
 import {docxRunWidth} from "./docx-run-size.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -22,6 +22,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   pageBackground?: string | undefined;
   pageSize: DocxPageSize = { width: 612, height: 792 };
   pageNumberStart: number | undefined;
+  pageNumberFormat: string | undefined;
+  private readonly pageNumberFormats: IntegerTable;
   private readonly pageNumberStarts: IntegerTable;
   private readonly pageSizes: IntegerTable;
   private readonly storySections: IntegerTable;
@@ -58,6 +60,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.pageSizes = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
     this.pageNumberStarts = new IntegerTable(storage);
+    this.pageNumberFormats = new IntegerTable(storage);
     this.tableWidths = new IntegerTable(storage);
     this.tableBorders = new IntegerTable(storage);
     this.outlines = new IntegerTable(storage);
@@ -335,7 +338,15 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const value = await this.pageNumberStarts.get(BigInt(snapshot.firstBlock + index));
     return value ? Number(value - 1n) : undefined;
   }
+  async pageNumberFormatAt(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined> {
+    const value = await this.pageNumberFormats.get(BigInt(snapshot.firstBlock + index));
+    return value ? docxPageNumberFormats[Number(value - 1n)] : undefined;
+  }
   private async record(kind: number, first: number, length: number, columns: number): Promise<void> {
+    if (this.pageNumberFormat !== undefined) {
+      await this.pageNumberFormats.set(BigInt(this.count), BigInt(Math.max(0, docxPageNumberFormats.indexOf(this.pageNumberFormat))) + 1n);
+      this.pageNumberFormat = undefined;
+    }
     if (this.pageNumberStart !== undefined) {
       await this.pageNumberStarts.set(BigInt(this.count), BigInt(this.pageNumberStart) + 1n);
       this.pageNumberStart = undefined;

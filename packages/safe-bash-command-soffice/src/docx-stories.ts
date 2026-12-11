@@ -1,3 +1,4 @@
+import { formatCounter } from "./retained-docx-numbering.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
@@ -99,12 +100,12 @@ export class DocxStoryContent<Image = never> {
   }
 }
 
-export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number): DocxStoryLine<Image>[] {
+export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal"): DocxStoryLine<Image>[] {
   const result: DocxStoryLine<Image>[] = [];
   let lines = new DocxStoryLines<Image>(width, height), usedHeight = 0;
   for (const part of parts) {
     if ("text" in part) lines.add(part.text, part);
-    else if ("field" in part) lines.add(String(part.field === "PAGE" ? page : total));
+    else if ("field" in part) lines.add(part.field === "PAGE" ? formatCounter(page, pageNumberFormat) : String(total));
     else if ("image" in part) lines.addImage(part.image, part.width, part.height);
     else {
       result.push(...lines.lines);
@@ -112,7 +113,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       const row: DocxStoryLine<Image>[] = [{height: 15, runs: []}];
       let x = 0;
       for (const cell of part.row) {
-        for (const [index, line] of renderDocxStory(cell.parts, cell.width, height - usedHeight, page, total).entries()) {
+        for (const [index, line] of renderDocxStory(cell.parts, cell.width, height - usedHeight, page, total, pageNumberFormat).entries()) {
           const target = row[index] ??= {height: 15, runs: []};
           target.height = Math.max(target.height, line.height);
           target.runs.push(...line.runs.map(run => ({...run, x: x + run.x})));
@@ -199,18 +200,18 @@ export class DocxStoryLines<Image = never> {
   }
 }
 
-export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page, margins = stories?.margins, sectionPage = page) {
+export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page, margins = stories?.margins, sectionPage = page, pageNumberFormat = "decimal") {
   if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
   const selected = sectionPage === 1 && stories.titlePage !== false && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
   const storyWidth = width - margins.left - margins.right;
   const contentWidth = stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2);
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
-  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total);
-  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total);
+  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat);
+  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat);
   // Reserve the widest page number before placing body content.
-  const headerHeight = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total).reduce((sum, line) => sum + line.height, 0);
-  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total).reduce((sum, line) => sum + line.height, 0);
+  const headerHeight = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat).reduce((sum, line) => sum + line.height, 0);
+  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat).reduce((sum, line) => sum + line.height, 0);
   const headerY = height - margins.header;
   const footerY = margins.footer - 1 + footer.reduce((sum, line) => sum + line.height, 0);
   const top = Math.min(height - margins.top - 11, headerHeight ? headerY - headerHeight - 16 : height - 11);

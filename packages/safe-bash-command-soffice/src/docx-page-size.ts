@@ -1,6 +1,8 @@
 import { docxStoryMargin, type DocxStories } from "./docx-stories.js";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
+export const docxPageNumberFormats = ["decimal", "lowerRoman", "upperRoman", "lowerLetter", "upperLetter"];
+
 export function docxPageNumberStart(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
   value = value.trim();
@@ -26,6 +28,7 @@ export interface DocxPageSize {
   height: number;
   margins?: DocxStories["margins"] | undefined;
   pageNumberStart?: number | undefined;
+  pageNumberFormat?: string;
 }
 
 export const docxMarginNames = ["top", "bottom", "left", "right", "header", "footer"] as const;
@@ -54,7 +57,8 @@ export function docxPageSizes(document: XmlElement) {
         margins[name] = docxStoryMargin(declarations[0]?.attributes.find(entry => entry.localName === name)?.value, margins[name]);
       const numbering = section.children.find(child => child.localName === "pgNumType");
       size = {margins, width: docxPageDimension(attribute("w"), 612), height: docxPageDimension(attribute("h"), 792),
-        pageNumberStart: docxPageNumberStart(numbering?.attributes.find(entry => entry.localName === "start")?.value)};
+        pageNumberStart: docxPageNumberStart(numbering?.attributes.find(entry => entry.localName === "start")?.value),
+        pageNumberFormat: numbering?.attributes.find(entry => entry.localName === "fmt")?.value ?? "decimal"};
       sections.push(size);
     }
     if (block.localName === "p") sizes.set(block, size);

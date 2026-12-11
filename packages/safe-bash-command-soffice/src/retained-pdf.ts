@@ -1,4 +1,5 @@
-import { sameDocxPageSize } from "./docx-page-size.js";
+import { formatCounter } from "./retained-docx-numbering.js";
+import { docxPageNumberFormats, sameDocxPageSize } from "./docx-page-size.js";
 import { retainCellLines } from "./retained-cell-lines.js";
 import { docxPageBorderLines } from "./docx-page-borders.js";
 import { docxTableBorderLines } from "./docx-table-borders.js";
@@ -28,12 +29,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let pageBlock = 0;
   const pageBlocks = new IntegerTable(storage);
   const initialPageNumber = snapshot.count ? await text.pageNumberStartAt?.(snapshot, 0) ?? 1 : 1;
-  const pageNumbers = new IntegerTable(storage), sectionPages = new IntegerTable(storage);
+  const pageNumbers = new IntegerTable(storage), sectionPages = new IntegerTable(storage), pageNumberFormats = new IntegerTable(storage);
+  const initialPageNumberFormat = snapshot.count ? await text.pageNumberFormatAt?.(snapshot, 0) ?? "decimal" : "decimal";
+  let pageNumberFormat = initialPageNumberFormat;
   let sectionIndex = initialSize.sectionIndex ?? 0, sectionStart = 1;
   let stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
   let pageNumber = initialPageNumber;
   let hasPageFields = false;
-  let page = 1, layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins);
+  let page = 1, layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat);
   let {contentWidth, left} = layout;
   let y = layout.top, column = 0, previousAfter = 0, pageNotes: string[] = [];
   const columnLeft = () => left + column * (contentWidth + (stories?.columnGap ?? 0));
@@ -51,10 +54,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
     }
     await pageNumbers.set(BigInt(page), BigInt(pageNumber));
+    await pageNumberFormats.set(BigInt(page), BigInt(Math.max(0, docxPageNumberFormats.indexOf(pageNumberFormat))));
     await pageBlocks.set(BigInt(page), BigInt(pageBlock));
     await sectionPages.set(BigInt(page), BigInt(page + 1 - sectionStart));
     await pdf.finishPage({width, height});
-    layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart);
+    layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat);
     y = layout.top; column = 0; previousAfter = 0;
   };
   const nextColumn = async () => {
@@ -71,7 +75,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   ({width, height} = initialSize);
   pageBlock = 0;
   pageNumber = initialPageNumber;
-  layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart);
+  pageNumberFormat = initialPageNumberFormat;
+  layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat);
   ({contentWidth, left} = layout);
   y = layout.top;
   for (let block = measuring ? snapshot.count - 1 : 0; measuring ? block >= 0 : block < snapshot.count; block += measuring ? -1 : 1) {
@@ -84,7 +89,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (!measuring && (y !== layout.top || column)) await finishPage();
       currentSize = dimensions;
       ({width, height} = dimensions);
-      layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart);
+      layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat);
       ({contentWidth, left} = layout);
       y = layout.top; column = 0; previousAfter = 0;
     }
@@ -97,16 +102,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const atTop = y === layout.top;
       sectionIndex = dimensions.sectionIndex ?? 0; sectionStart = page;
       stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
-      layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, 1);
+      layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat);
       ({contentWidth, left} = layout);
       if (atTop || measuring) y = layout.top;
     }
     if (!measuring) pageBlock = block;
     const numberStart = await text.pageNumberStartAt?.(snapshot, block);
-    if (!measuring && numberStart !== undefined) {
+    const numberFormat = await text.pageNumberFormatAt?.(snapshot, block);
+    if (!measuring && (numberStart !== undefined || numberFormat !== undefined)) {
       const atTop = y === layout.top;
-      pageNumber = numberStart;
-      layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart);
+      pageNumber = numberStart ?? pageNumber;
+      pageNumberFormat = numberFormat ?? pageNumberFormat;
+      layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat);
       ({contentWidth, left} = layout);
       if (atTop) y = layout.top;
     }
@@ -266,7 +273,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
               const length = Math.min(bytes.length - offset, nextImage && !nextImage.done ? nextImage.value.textOffset - position : Infinity, (active ? active.start + active.length : next?.start ?? Infinity) - position);
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
-              if (value) await paint(active?.pageField ? String(pageNumber) : value, !!active?.bold, active?.italic);
+              if (value) await paint(active?.pageField ? formatCounter(pageNumber, pageNumberFormat) : value, !!active?.bold, active?.italic);
               offset += length; position += length;
             }
           }
@@ -369,7 +376,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         while (measurementStyle && !measurementStyle.done && measurementStyle.value.start + measurementStyle.value.length <= position) measurementStyle = await measurementStyles!.next();
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
         const runSize = active?.size ?? size;
-        const display = active?.pageField ? String(pageNumber + storyPageCount - 1) : active?.smallCaps ? character.toUpperCase() : character;
+        const display = active?.pageField ? formatCounter(pageNumber + storyPageCount - 1, pageNumberFormat) : active?.smallCaps ? character.toUpperCase() : character;
         const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         if (!character.trim()) {
           await finishWord();
@@ -570,7 +577,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
               };
               const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-              if (active?.pageField) await draw(String(pageNumber));
+              if (active?.pageField) await draw(formatCounter(pageNumber, pageNumberFormat));
               else for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                 const value = decoder.decode(bytes, { stream: true });
                 await draw(value);
@@ -630,11 +637,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     signal.throwIfAborted();
     const {width, height} = (await pdf.pageSize(page - 1))!;
     const number = Number(await pageNumbers.get(BigInt(page)));
+    const pageNumberFormat = docxPageNumberFormats[Number(await pageNumberFormats.get(BigInt(page)))]!;
     const size = await text.pageSizeAt?.(snapshot, Number(await pageBlocks.get(BigInt(page))));
     const stories = text.sectionStories ? await text.sectionStories(size?.sectionIndex ?? 0) : text.stories;
     const sectionPage = Number(await sectionPages.get(BigInt(page)));
-    const before = docxStoryLayout(width, height, stories, page, storyPageCount, number, size?.margins, sectionPage);
-    const after = docxStoryLayout(width, height, stories, page, pdf.pageCount, number, size?.margins, sectionPage);
+    const before = docxStoryLayout(width, height, stories, page, storyPageCount, number, size?.margins, sectionPage, pageNumberFormat);
+    const after = docxStoryLayout(width, height, stories, page, pdf.pageCount, number, size?.margins, sectionPage, pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
       return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount);
   }
@@ -652,7 +660,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (imageSection !== size?.sectionIndex) {
       storyImages.clear(); imageSection = size?.sectionIndex;
     }
-    const finalLayout = docxStoryLayout(width, height, stories, page, total, Number(await pageNumbers.get(BigInt(page))), size?.margins, sectionPage);
+    const pageNumberFormat = docxPageNumberFormats[Number(await pageNumberFormats.get(BigInt(page)))]!;
+    const finalLayout = docxStoryLayout(width, height, stories, page, total, Number(await pageNumbers.get(BigInt(page))), size?.margins, sectionPage, pageNumberFormat);
     for (const kind of ["header", "footer"] as const) {
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
       for (const line of finalLayout[kind]) {

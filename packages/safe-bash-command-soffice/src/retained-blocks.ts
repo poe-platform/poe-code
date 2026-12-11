@@ -18,6 +18,7 @@ export interface RetainedTextBlocks {
   readonly pageBackground?: string | undefined;
   readonly pageSize?: DocxPageSize;
   pageSizeAt?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxPageSize>;
+  pageNumberFormatAt?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
   pageNumberStartAt?(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined>;
   readonly hasKeepNext?: boolean;
   keepNext?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;

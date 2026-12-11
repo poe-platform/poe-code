@@ -17,6 +17,7 @@ export interface DocBlock {
   outline?: {level: number; title: string};
   pageSize?: DocxPageSize;
   pageNumberStart?: number;
+  pageNumberFormat?: string;
   indent?: DocxIndent | undefined;
   tabStops?: DocxTabStop[] | undefined;
   paragraphFill?: string | undefined;

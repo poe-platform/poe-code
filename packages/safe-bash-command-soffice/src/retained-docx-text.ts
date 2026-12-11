@@ -417,7 +417,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const sectionSize = async (section: OfficeElement | undefined) => {
     if (documentBlocks) {
       documentBlocks.pageNumberStart = undefined;
+      documentBlocks.pageNumberFormat = "decimal";
       if (section) for await (const numbering of xml.elements(section.open + 1, section.end, ["pgNumType"], true)) {
+        const format = await xml.attribute(numbering, "fmt");
+        if (format && format.length <= 64) {
+          const span = await retainXmlText(storage, xml.xml.read(format), signal, false);
+          documentBlocks.pageNumberFormat = new TextDecoder().decode(await storage.read(span.position, span.size));
+        }
         const range = await xml.attribute(numbering, "start");
         if (!range) continue;
         if (range.length > 64) throw new Error("Invalid DOCX page number start");

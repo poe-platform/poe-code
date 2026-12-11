@@ -97,7 +97,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await append("\\row}\n");
       }
     } else {
-      await append("{\\pard\\plain ");
+      const alignment = await document.alignment(snapshot, block);
+      await append(`{\\pard\\plain\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"} `);
       await content(document.streamBlock(snapshot, block), document.styles(snapshot, block));
       await append("\\par}\n");
     }

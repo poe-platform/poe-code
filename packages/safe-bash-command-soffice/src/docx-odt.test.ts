@@ -40,6 +40,66 @@ function inspect(bytes: Uint8Array) {
   return {parts, content, styles};
 }
 const modes = ["async", "file", "command"] as const;
+
+it("preserves an all-merged table's grid, styled text and trailing picture", async () => {
+  const image = readZipArchiveEntries(fixture).get("word/media/image1.png")!;
+  const source = createStoredZipArchive({
+    "word/document.xml": encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="1440"/><w:gridCol w:w="2880"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:rPr><w:b/><w:color w:val="123456"/></w:rPr><w:t>Before</w:t></w:r><w:r><w:drawing><wp:inline><wp:extent cx="457200" cy="457200"/><a:blip r:embed="image"/></wp:inline></w:drawing></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>'),
+    "word/_rels/document.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="image" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>'),
+    "word/media/image1.png": image
+  });
+  const result = await convert("command", source);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content, parts} = inspect(result.output);
+  assert.equal(content.filter(node => node.localName === "table-column").length, 2);
+  assert.equal(content.filter(node => node.localName === "covered-table-cell").length, 1);
+  const cell = content.find(node => node.localName === "table-cell")!;
+  assert.equal(attr(cell, "number-columns-spanned"), "2");
+  assert.deepEqual(cell.children[0]!.children.map(node => node.localName), ["span", "frame"]);
+  assert.equal(cell.children[0]!.children[0]!.text, "Before");
+  assert.ok(content.some(node => attr(node, "font-weight") === "bold" && attr(node, "color") === "#123456"));
+  const frame = content.find(node => node.localName === "frame")!;
+  assert.equal(attr(frame, "width"), "36pt");
+  assert.equal(attr(frame, "height"), "36pt");
+  assert.deepEqual(parts.get(attr(content.find(node => node.localName === "image")!, "href")!), image);
+});
+
+for (const name of ["merged-table", "docx-odt-merged-wide"]) it(`preserves the supplied ${name} horizontal merge and column widths`, async () => {
+  const source = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt/${name}.docx`, import.meta.url)));
+  const result = await convert("command", source);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output);
+  const rows = content.filter(node => node.localName === "table-row");
+  assert.deepEqual(rows.map(row => row.children.map(cell => cell.localName)), [
+    ["table-cell", "covered-table-cell"], ["table-cell", "table-cell"]
+  ]);
+  assert.equal(attr(rows[0]!.children[0]!, "number-columns-spanned"), "2");
+  assert.deepEqual(rows[1]!.children.map(cell => [...elements(cell)].map(node => node.text).join("")), ["LEFT", "RIGHT"]);
+  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["216pt", "216pt"]);
+  assert.ok(content.some(node => node.localName === "table-properties" && attr(node, "width") === "432pt"));
+});
+
+it("keeps ordinary cells at their grid positions across multiple merged rows", async () => {
+  const cell = (label: string, span = 1) => `<w:tc><w:tcPr><w:gridSpan w:val="${span}"/><w:shd w:fill="123456"/></w:tcPr><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>${label}</w:t></w:r></w:p></w:tc>`;
+  const source = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="1440"/><w:gridCol w:w="2880"/><w:gridCol w:w="4320"/></w:tblGrid>
+    <w:tr>${cell("MERGED", 2)}${cell("RIGHT")}</w:tr>
+    <w:tr>${cell("LEFT")}${cell("MERGED", 2)}</w:tr>
+    <w:tr>${cell("ALL", 3)}</w:tr>
+    <w:tr>${cell("LEFT")}${cell("MIDDLE")}${cell("RIGHT")}</w:tr>
+    </w:tbl></w:body></w:document>`)});
+  const result = await convert("file", source);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output);
+  const rows = content.filter(node => node.localName === "table-row");
+  assert.deepEqual(rows.map(row => row.children.map(cell => cell.localName === "covered-table-cell" ? "covered" : attr(cell, "number-columns-spanned") ?? "1")), [
+    ["2", "covered", "1"], ["1", "2", "covered"], ["3", "covered", "covered"], ["1", "1", "1"]
+  ]);
+  assert.deepEqual(rows.map(row => row.children.map(cell => [...elements(cell)].map(node => node.text).join(""))), [
+    ["MERGED", "", "RIGHT"], ["LEFT", "MERGED", ""], ["ALL", "", ""], ["LEFT", "MIDDLE", "RIGHT"]
+  ]);
+  assert.equal(content.filter(node => attr(node, "font-weight") === "bold").length, 8);
+  assert.equal(content.filter(node => attr(node, "background-color") === "#123456").length, 8);
+});
 async function convert(mode: typeof modes[number], input: Uint8Array, format = "odt") {
   const fs = createMemoryFuseFileSystem(), previous = encode("previous"), source = input.slice();
   await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", previous);

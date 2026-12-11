@@ -339,7 +339,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     await this.rows.set(BigInt(this.rowCount * 4 + 1), BigInt(count));
     await this.rows.set(BigInt(this.rowCount * 4 + 2), repeatHeader ? 1n : 0n);
     await this.rows.set(BigInt(this.rowCount * 4 + 3), BigInt(exactHeight === undefined ? 0 : exactHeight + 1)); this.rowCount++;
-    this.columns = Math.max(this.columns, count); this.rowFirst = this.cellCount;
+    let columns = count;
+    for (let cell = this.rowFirst; cell < this.cellCount; cell++) columns += Number(await this.cellColSpans.get(BigInt(cell)) || 1n) - 1;
+    this.columns = Math.max(this.columns, columns); this.rowFirst = this.cellCount;
   }
   async endTable(preserveEmpty = false, rows = this.rowCount - this.tableFirst, columnWidths?: number[], borders?: DocxTableBorders, indent = 0, alignment = 0n): Promise<void> {
     if (!preserveEmpty && rows === 0) return;

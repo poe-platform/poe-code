@@ -689,6 +689,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (!root) throw new Error(`Invalid DOCX ${kind} part`);
             } finally { await story.xml.close(); }
             lines.finish(); selected[kind] = lines.parts;
+            if (kind === "header") selected.headerPresent = true;
           }
           for (const page of [1, 2, 3]) docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, stories, page);
           await documentBlocks.setSectionStories(storyIndex++, stories);
@@ -959,19 +960,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           for await (const grid of xml.elements(block.open + 1, block.end, ["tblGrid", "tr"])) {
             if (await xml.name(grid.name) === "tr") break;
-            const fixed = !!geometry;
             geometry ??= new DocxTableWidths();
-            let columns = 0;
             for await (const width of xml.elements(grid.open + 1, grid.end, ["gridCol"], true)) {
-              geometry.add("gridCol", await tableAttribute(width, "w")); columns++;
-            }
-            // An automatic table's grid describes logical columns, not physical
-            // cells. Keep the existing layout for merged rows until spans are
-            // represented by the renderer; rectangular picture tables use the grid.
-            if (!fixed) for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
-              let cells = 0;
-              for await (const ignoredCell of xml.elements(row.open + 1, row.end, ["tc"])) cells++;
-              if (cells !== columns) {geometry = undefined; break;}
+              geometry.add("gridCol", await tableAttribute(width, "w"));
             }
           }
         }
@@ -1052,7 +1043,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const layout = await retainDocxCell(xml, cell, storage, signal, block, paragraphProperties?.alignments, paragraph => text(paragraph, true));
               const cellText = layout ? {position: 0, size: 0} : await text(cell, true);
               await addImages(cell, true, cellText.trim);
-              await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan); cells++;
+              await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan); cells += colSpan;
             } else if (markup) {
               if (!cells) {
                 if (!rows) await table.add(await literal(html ? "<table>\n" : "<w:tbl>"));

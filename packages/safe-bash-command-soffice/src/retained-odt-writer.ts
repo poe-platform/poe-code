@@ -110,6 +110,15 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await append(styles, "</style:page-layout>");
       await append(masters, '<style:master-page style:name="Page" style:page-layout-name="Layout">');
       if (stories) for (const kind of ["header", "footer"] as const) {
+        if (kind === "header") {
+          for (const [suffix, selected] of [["", stories], ["-left", stories.even], ["-first", stories.titlePage ? stories.first : undefined]] as const) {
+            if (!selected) continue;
+            if (selected.headerPresent || selected.header.length) {
+              await append(masters, `<style:header${suffix}>`); await story(selected.header); await append(masters, `</style:header${suffix}>`);
+            } else await append(masters, `<style:header${suffix} style:display="false"/>`);
+          }
+          continue;
+        }
         await append(masters, `<style:${kind}>`); await story(stories[kind]); await append(masters, `</style:${kind}>`);
         if (stories.even) { await append(masters, `<style:${kind}-left>`); await story(stories.even[kind]); await append(masters, `</style:${kind}-left>`); }
         if (stories.first?.[kind].length) { await append(masters, `<style:${kind}-first>`); await story(stories.first[kind]); await append(masters, `</style:${kind}-first>`); }
@@ -131,11 +140,13 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (row === table.headerRows && row > 0) await append(body, "</table:table-header-rows>");
         await append(body, "<table:table-row>");
         for (let column = 0; column < await table.cells(row); column++) {
+          const colSpan = await table.colSpan?.(row, column) ?? 1;
           const fill = await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties fo:padding="0pt"${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
-          await append(body, `<table:table-cell table:style-name="${name}" office:value-type="string"><text:p>`);
+          await append(body, `<table:table-cell table:style-name="${name}" office:value-type="string"${colSpan > 1 ? ` table:number-columns-spanned="${colSpan}"` : ""}><text:p>`);
           await styledText(body, table.streamCell(row, column), table.styles!(row, column));
           if (table.images) for await (const image of table.images(row, column)) await picture(body, image);
           await append(body, "</text:p></table:table-cell>");
+          for (let covered = 1; covered < colSpan; covered++) await append(body, "<table:covered-table-cell/>");
         }
         await append(body, "</table:table-row>");
       }

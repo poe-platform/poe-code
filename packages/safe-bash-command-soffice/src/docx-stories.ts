@@ -18,8 +18,9 @@ export interface DocxStories<Image = Uint8Array> {
   columnGap?: number;
   columnCount?: number;
   titlePage?: boolean;
-  first?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[] };
-  even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[] };
+  first?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean };
+  even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean };
+  headerPresent?: boolean;
   header: DocxStoryPart<Image>[];
   footer: DocxStoryPart<Image>[];
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };

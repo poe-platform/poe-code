@@ -204,6 +204,13 @@ export function distributionValue(family: string, operation: string, x: number, 
   const lo = typeof d.minimum === 'number' ? d.minimum : d.minimum(p), hi = typeof d.maximum === 'number' ? d.maximum : d.maximum(p);
   if (x === (log ? -Infinity : 0)) return lower ? lo : hi;
   if (x === (log ? 0 : 1)) return lower ? hi : lo;
+  if (family === 't' && p[0] === 1) {
+    // The Cauchy inverse avoids squaring a finite quantile in the beta CDF.
+    // Use the smaller tail so upper and logarithmic probabilities retain precision.
+    const small = log ? x <= -Math.LN2 : x <= .5;
+    const tail = log ? Math.exp(small ? x : logComplement(x)) : small ? x : 1 - x;
+    return tail === .5 ? 0 : (small === lower ? -1 : 1) / Math.tan(Math.PI * tail);
+  }
   if (family === 'nbinom' && log) {
     const converted = lower ? Math.exp(x) : -Math.expm1(x);
     // Released qnbinom checks its converted probability against the original

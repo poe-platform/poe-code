@@ -1585,11 +1585,15 @@ private mode(mode: number | undefined, fallback: number, syscall: string, path: 
 private resizeNode(node: FileNode, length: number, syscall: string, path: string): void {
     this.admitSize(node, length, syscall, path);
     if (length !== node.byteLength) {
-      const allocation = length > node.byteLength
-        ? this.writableAllocation(node, length, syscall, path)
-        : this.allocate(length, syscall, path);
+      let allocation = node.allocation;
+      if (length > node.byteLength) {
+        allocation = this.writableAllocation(node, length, syscall, path);
+      } else if (allocation.shared || length <= allocation.data.byteLength / 4) {
+        // Compact geometrically, leaving room between shrink and growth thresholds.
+        allocation = this.allocate(length, syscall, path);
+      }
       try {
-        if (allocation === node.allocation) allocation.data.fill(0, node.byteLength, length);
+        if (allocation === node.allocation) allocation.data.fill(0, Math.min(node.byteLength, length), Math.max(node.byteLength, length));
         else allocation.data.set(node.data.subarray(0, length));
       } catch (error) {
         if (allocation !== node.allocation) allocation.release();

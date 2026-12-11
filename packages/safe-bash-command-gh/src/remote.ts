@@ -125,7 +125,10 @@ export async function handleRemoteCommand(
       { short: "l", long: "language", type: "string" as const }, { long: "topic", type: "string[]" as const },
       ...(sub === "edit" ? [{ short: "d", long: "description", type: "string" as const }, { short: "h", long: "homepage", type: "string" as const }, { long: "template", type: "boolean" as const }, { long: "add-topic", type: "string[]" as const }, { long: "remove-topic", type: "string[]" as const }] : []),
     ] : []),
-    ...(command === "label" ? [{ short: "c", long: "color", type: "string" as const }, { short: "d", long: "description", type: "string" as const }, { short: "n", long: "name", type: "string" as const }] : []),
+    ...(command === "ruleset" ? [{ short: "o", long: "org", type: "string" as const }, { long: "parents", type: "boolean" as const }] : []),
+    ...(["codespace", "cs"].includes(command) ? [{ short: "c", long: "codespace", type: "string" as const }] : []),
+    ...(command === "gist" ? [{ short: "f", long: "filename", type: "string" as const }, { short: "r", long: "raw", type: "boolean" as const }, { long: "files", type: "boolean" as const }, { long: "secret", type: "boolean" as const }] : []),
+    ...(command === "label" ? [{ short: "f", long: "force", type: "boolean" as const },{ short: "c", long: "color", type: "string" as const }, { short: "d", long: "description", type: "string" as const }, { short: "n", long: "name", type: "string" as const }] : []),
     ...(["secret", "variable"].includes(command) ? [{ short: "o", long: "org", type: "string" as const }, { short: "e", long: "env", type: "string" as const }, { short: "a", long: "app", type: "string" as const }] : []),
   ];
   const parsed = parseCommandArgs(rawArgs.slice(1), schemas);
@@ -139,11 +142,11 @@ export async function handleRemoteCommand(
     release: { view: "", list: "limit exclude-drafts exclude-pre-releases", create: "title notes body body-file draft prerelease target", edit: "title notes target tag draft prerelease latest", delete: "" },
     run: { view: "log log-failed job verbose exit-status", list: "limit branch status user event workflow commit created", cancel: "", rerun: "failed", delete: "" },
     workflow: { view: "yaml ref", list: "limit all", enable: "", disable: "", run: "ref raw-field field json" },
-    gist: { view: "", list: "limit", delete: "" }, label: { list: "limit", create: "color description", edit: "name color description", delete: "" },
+    gist: { view: "filename raw files", list: "limit public secret", delete: "" }, label: { list: "limit", create: "color description force", edit: "name color description", delete: "" },
     secret: { list: "limit org env app", delete: "org env app", remove: "org env app" },
     variable: { list: "limit org env", get: "org env", set: "body body-file org env visibility", delete: "org env" },
     cache: { list: "limit key ref sort order", delete: "ref all" }, "ssh-key": { list: "limit type", delete: "type" }, "gpg-key": { list: "limit", delete: "" },
-    org: { list: "limit" }, ruleset: { list: "limit", view: "" }, codespace: { list: "limit", view: "", delete: "", stop: "" }, cs: { list: "limit", view: "", delete: "", stop: "" },
+    org: { list: "limit" }, ruleset: { list: "limit org parents", view: "org parents" }, codespace: { list: "limit", view: "codespace", delete: "codespace", stop: "codespace" }, cs: { list: "limit", view: "codespace", delete: "codespace", stop: "codespace" },
   };
   if (!(command in operations)) unsupported();
   if (!sub || sub === "help" || sub === "--help" || sub === "-h" || parsed.help) {
@@ -161,7 +164,7 @@ export async function handleRemoteCommand(
   }
   if (command !== "search" && parsed.positionals.length > 1) throw new Error("too many positional arguments");
   if (parsed.passthrough.length && command !== "search") unsupported(`${command} ${sub} --`);
-  let selector = parsed.positionals[0];
+  let selector = ["codespace", "cs"].includes(command) ? flag("codespace") ?? parsed.positionals[0] : parsed.positionals[0];
   let repoFlag = parsed.repoFlag;
   let host = context.env.GH_HOST ?? backend.defaultHost;
   if ((command === "pr" || command === "issue") && selector?.startsWith("https://")) {
@@ -171,7 +174,7 @@ export async function handleRemoteCommand(
     repoFlag ??= `${url.host}/${parts[0]}/${parts[1]}`;
     selector = parts[3];
   }
-  const global = ["search", "gist", "ssh-key", "gpg-key", "org", "codespace", "cs"].includes(command) || command === "repo" && sub === "list" || ["secret", "variable"].includes(command) && Boolean(flag("org"));
+  const global = ["search", "gist", "ssh-key", "gpg-key", "org", "codespace", "cs"].includes(command) || command === "repo" && sub === "list" || ["secret", "variable", "ruleset"].includes(command) && Boolean(flag("org"));
   let repoPath = "";
   let repoName = "";
   if (!global) {
@@ -590,15 +593,26 @@ export async function handleRemoteCommand(
   }
   if (command === "gist") {
     if (sub === "list") {
-      const data = await list("gists");
+      if (bool("public") && bool("secret")) throw new Error("--public and --secret cannot be combined");
+      const data = await list("gists", undefined, undefined, item => (!bool("public") || item.public === true) && (!bool("secret") || item.public === false));
       await emit(data, undefined, () => lines(data, item => `${item.id}\t${item.description ?? ""}\t${item.public ? "public" : "secret"}`));
       return 0;
     }
     if (!selector) throw new Error("gist ID required");
-    const path = `gists/${encodeURIComponent(selector)}`;
+    const gistId = selector.startsWith("https://") ? new URL(selector).pathname.split("/").filter(Boolean).at(-1)! : selector;
+    const path = `gists/${encodeURIComponent(gistId)}`;
     if (sub === "delete") return mutate(path, "DELETE");
     const data = await get(path);
-    await emit(data, undefined, () => Object.values(object(data.files)).map(file => String(object(file).content ?? "")).join("\n") + "\n");
+    const files = object(data.files);
+    if (bool("files")) { await writeOut(Object.keys(files).join("\n") + "\n"); return 0; }
+    const selected = flag("filename") ? [files[flag("filename")!]] : Object.values(files);
+    if (selected.some(file => file === undefined)) throw new Error(`gist file ${flag("filename")} not found`);
+    const contents: string[] = [];
+    for (const value of selected) {
+      const file = object(value);
+      contents.push(file.truncated && typeof file.raw_url === "string" ? decodeUtf8((await request(file.raw_url, "GET", undefined, "text/plain")).body) : String(file.content ?? ""));
+    }
+    await emit(data, undefined, () => contents.join("\n") + "\n");
     return 0;
   }
   if (command === "org" || command === "ssh-key" || command === "gpg-key" || command === "codespace" || command === "cs") {
@@ -617,13 +631,19 @@ export async function handleRemoteCommand(
   if (command === "label") {
     const path = `${repoPath}/labels`;
     if (sub === "list") {
-      const data = await list(path);
+      const data = (await list(path)).map(item => ({ ...item, id: item.node_id, isDefault: item.default }));
       await emit(data, ["id", "name", "color", "description", "isDefault"], () => lines(data, item => `${item.name}\t${item.description ?? ""}\t#${item.color}`));
       return 0;
     }
     if (!selector) throw new Error("label name required");
     if (sub === "delete") return mutate(`${path}/${encodeURIComponent(selector)}`, "DELETE");
-    return mutate(sub === "create" ? path : `${path}/${encodeURIComponent(selector)}`, sub === "create" ? "POST" : "PATCH", { name: sub === "create" ? selector : flag("name"), new_name: flag("name"), color: flag("color"), description: flag("description") });
+    let create = sub === "create";
+    if (create && bool("force")) {
+      const labels = await list(path, undefined, limits.maxItems + 1);
+      if (labels.length > limits.maxItems) throw new Error("label selection exceeds maxItems");
+      create = !labels.some(label => String(label.name).toLowerCase() === selector!.toLowerCase());
+    }
+    return mutate(create ? path : `${path}/${encodeURIComponent(selector)}`, create ? "POST" : "PATCH", { ...(create ? { name: selector } : { new_name: flag("name") }), color: flag("color"), description: flag("description") });
   }
   if (command === "secret" || command === "variable") {
     const resource = command === "secret" ? "secrets" : "variables";
@@ -658,9 +678,9 @@ export async function handleRemoteCommand(
     return 0;
   }
   if (command === "ruleset") {
-    const path = `${repoPath}/rulesets`;
-    if (sub === "list") { const data = await list(path); await emit(data, undefined, () => lines(data, item => `${item.id}\t${item.name}\t${item.enforcement}`)); }
-    else { if (!selector) throw new Error("ruleset ID required"); const data = await get(`${path}/${encodeURIComponent(selector)}`); await emit(data, undefined, () => `${data.name}\n${JSON.stringify(data.rules, null, 2)}\n`); }
+    const path = flag("org") ? `orgs/${encodeURIComponent(flag("org")!)}/rulesets` : `${repoPath}/rulesets`;
+    if (sub === "list") { const data = await list(query(path, { includes_parents: String(getBoolFlag(parsed, "parents", true)) })); await emit(data, undefined, () => lines(data, item => `${item.id}\t${item.name}\t${item.enforcement}`)); }
+    else { if (!selector) throw new Error("ruleset ID required"); const data = await get(query(`${path}/${encodeURIComponent(selector)}`, { includes_parents: String(getBoolFlag(parsed, "parents", true)) })); data.html_url = optionalObject(optionalObject(data._links).html).href; await emit(data, undefined, () => `${data.name}\n${JSON.stringify(data.rules, null, 2)}\n`); }
     return 0;
   }
   return unsupported();

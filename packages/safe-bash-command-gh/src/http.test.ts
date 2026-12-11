@@ -483,3 +483,46 @@ test("HTTP empty edits and conflicting metadata fail without simulated success",
     assert.equal(h.requests.length, 0);
   }
 });
+
+test("HTTP gist filters and file selection preserve existing flags", async () => {
+  const h = harness(request => new URL(request.url).pathname === '/gists'
+    ? json([{ id: 'private', public: false }, { id: 'public', public: true }])
+    : json({ files: { 'a.txt': { filename: 'a.txt', content: 'A' }, 'b.txt': { filename: 'b.txt', content: 'B' } } }));
+  const listing = await h.run(['gist', 'list', '--public', '--limit', '1', '--json', 'id']);
+  assert.equal(listing.exitCode, 0, listing.stderr);
+  assert.deepEqual(JSON.parse(listing.stdout), [{ id: 'public' }]);
+  const view = await h.run(['gist', 'view', 'public', '-f', 'b.txt', '--raw']);
+  assert.equal(view.exitCode, 0, view.stderr);
+  assert.equal(view.stdout, 'B\n');
+  const files = await h.run(['gist', 'view', 'public', '--files']);
+  assert.equal(files.exitCode, 0, files.stderr);
+  assert.equal(files.stdout, 'a.txt\nb.txt\n');
+});
+
+test("HTTP label force updates an existing label and projects native list fields", async () => {
+  const h = harness(request => request.method === 'GET' ? json([{ node_id: 'LA_1', name: 'bug', default: true }]) : json({ name: 'bug' }));
+  const update = await h.run(['label', 'create', 'bug', '-R', 'owner/repo', '-c', 'aabbcc', '--force']);
+  assert.equal(update.exitCode, 0, update.stderr);
+  assert.equal(h.requests.at(-1)?.method, 'PATCH');
+  const listing = await h.run(['label', 'list', '-R', 'owner/repo', '--json', 'id,isDefault']);
+  assert.equal(listing.exitCode, 0, listing.stderr);
+  assert.deepEqual(JSON.parse(listing.stdout), [{ id: 'LA_1', isDefault: true }]);
+});
+
+test("HTTP ruleset organization scopes and codespace selectors keep native flags", async () => {
+  const h = harness(request => {
+    const url = new URL(request.url);
+    if (url.pathname === '/orgs/team/rulesets') {
+      assert.equal(url.searchParams.get('includes_parents'), 'false');
+      return json([{ id: 8, name: 'Protected', enforcement: 'active' }]);
+    }
+    assert.equal(url.pathname, '/user/codespaces/example/stop');
+    assert.equal(request.method, 'POST');
+    return { status: 204, headers: {}, body: new Uint8Array() };
+  });
+  const rules = await h.run(['ruleset', 'list', '-o', 'team', '--parents=false', '--json', 'id']);
+  assert.equal(rules.exitCode, 0, rules.stderr);
+  assert.deepEqual(JSON.parse(rules.stdout), [{ id: 8 }]);
+  const stop = await h.run(['codespace', 'stop', '-c', 'example']);
+  assert.equal(stop.exitCode, 0, stop.stderr);
+});

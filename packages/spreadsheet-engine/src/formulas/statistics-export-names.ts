@@ -1,5 +1,7 @@
 /** Released XLSX/OpenFormula statistical renames and namespaces. */
 export const excelStatisticsNames: Readonly<Record<string,string>> = {
+  "T.DIST.RT": "_xlfn.T.DIST.RT",
+  "T.DIST.2T": "_xlfn.T.DIST.2T",
   "F.INV": "_xlfn.F.INV",
   "F.DIST": "_xlfn.F.DIST",
   "CHISQ.DIST": "_xlfn.CHISQ.DIST",

@@ -79,6 +79,14 @@ export const distributionFunctions: Readonly<Record<string, FunctionImplementati
     return p.some(n => n < 1) ? error('#NUM!') : numericResult(distributionValue('f','q',numberArg(a,0,h),p,true,false,h));
   },
   FINV:(a,h) => { const p = [fakeFloor(numberArg(a,1,h)),fakeFloor(numberArg(a,2,h))]; return p.some(n => n < 1) ? error('#NUM!') : numericResult(distributionValue('f','q',numberArg(a,0,h),p,false,false,h)); },
+  'T.DIST.RT':(a,h) => {
+    const x = numberArg(a,0,h), df = Math.trunc(numberArg(a,1,h));
+    return df < 1 ? error('#NUM!') : numericResult(distributionValue('t','p',x,[df],false,false,h));
+  },
+  'T.DIST.2T':(a,h) => {
+    const x = numberArg(a,0,h), df = Math.trunc(numberArg(a,1,h));
+    return x < 0 || df < 1 ? error('#NUM!') : numericResult(2 * distributionValue('t','p',x,[df],false,false,h));
+  },
   TDIST:(a,h) => { const x = numberArg(a,0,h), df = numberArg(a,1,h), tails = numberArg(a,2,h); return df < 1 || tails !== 1 && tails !== 2 || tails === 2 && x < 0 ? error('#NUM!') : numericResult(tails * distributionValue('t','p',Math.abs(x),[df],x < 0,false,h)); },
   TINV:(a,h) => { const df = Math.trunc(numberArg(a,1,h)); return df < 1 ? error('#NUM!') : numericResult(distributionValue('t','q',numberArg(a,0,h) / 2,[df],false,false,h)); },
   POISSON:(a,h) => { const x = fakeFloor(numberArg(a,0,h)), mean = numberArg(a,1,h); return x < 0 || mean < 0 ? error('#NUM!') : numericResult(distributionValue('pois',numberArg(a,2,h) ? 'p' : 'd',x,[mean],true,false,h)); },

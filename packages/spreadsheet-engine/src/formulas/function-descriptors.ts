@@ -10,6 +10,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   }])),
   ...statisticsFunctionDescriptors,
   ...dateFinanceFunctionDescriptors,
+  ...Object.fromEntries(["T.DIST.RT", "T.DIST.2T"].map(name => [name, {
+    signature: "ff", flags: "GNM_FUNC_SIMPLE", group: "fn-stat"
+  }])),
   "F.DIST": {
     "signature": "fffb",
     "flags": "GNM_FUNC_SIMPLE",

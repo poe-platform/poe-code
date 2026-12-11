@@ -29,7 +29,7 @@ function aggregate(name: string, values: Value, ranges: readonly Value[], condit
   if (name.startsWith("COUNT")) return numericResult(count);
   if (name.startsWith("AVERAGE")) return numbers.length ? numericResult(sum(numbers, host.tick) / numbers.length) : error("#DIV/0!");
   if (name.startsWith("MIN") || name.startsWith("MAX")) {
-    if (!numbers.length) return error("#DIV/0!");
+    if (!numbers.length) return numericResult(0);
     let result = numbers[0]!; for (const value of numbers) { host.tick(); result = name.startsWith("MIN") ? Math.min(result, value) : Math.max(result, value); } return numericResult(result);
   }
   return numericResult(sum(numbers, host.tick));

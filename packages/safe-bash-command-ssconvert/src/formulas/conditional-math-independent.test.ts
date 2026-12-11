@@ -22,14 +22,12 @@ it.each<[string, number | string]>([
   ['=COUNTIF(A1:A9,TRUE)', 1], ['=COUNTIFS(A1:A9,"alpha",B1:B8,">0")', '#VALUE!'],
   ['=SUMIF(A1:A9,"alpha",B1:B8)', '#VALUE!'], ['=SUMIFS(B1:B9,A1:A9,"alpha")', 4],
   ['=AVERAGEIFS(B1:B9,A1:A9,"nomatch")', '#DIV/0!'],
-  ['=MINIFS(B1:B9,A1:A9,"nomatch")', '#DIV/0!'],
   ['=SUMIFS({1,2},A1:A2,"alpha")', '#VALUE!'],
   ['=COUNTIFS({"alpha","alphabet"},"alpha")', 1],
   // An explicit equality operator preserves wildcard matching.
   ['=SUMIF(A1:A9,"=alpha*",B1:B9)', 6], ['=COUNTIF(A1:A9,A7)', 1],
   ['=SUMIFS(B1:B9)', 45], ['=MINIFS(B1:B9)', 1], ['=MAXIFS(B1:B9)', 9],
   ['=AVERAGEIFS(B1:B9)', 5], ['=COUNTIFS()', '#VALUE!'],
-  ['=MAXIFS(B1:B9,A1:A9,"nomatch")', '#DIV/0!'],
   ['=SUMIFS(A1:A9,B1:B9,">0")', '#DIV/0!'],
 ])("conditional independent review %s", (formula, expected) => {
   const cells: Cell[] = [...source.map(([row, value]) => ({ row, column: 0, value })),

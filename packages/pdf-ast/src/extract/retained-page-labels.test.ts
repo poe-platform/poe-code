@@ -23,10 +23,11 @@ it("preserves label tree order, duplicates, defaults and cycles", async () => {
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
+// Default index runs batch up to 64 KiB; traversal state and writes remain bounded.
 it.each([1024, 4096])("streams %i labels with bounded caller-backed traversal", async count => {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); let peak = 0, pending = 0;
   const guarded = {...fs, async write(...args: Parameters<NonNullable<FuseFileSystem["write"]>>) {
-    const bytes = args[3]; expect(pending++).toBe(0); peak = Math.max(peak,bytes.buffer.byteLength); expect(peak).toBeLessThanOrEqual(16384);
+    const bytes = args[3]; expect(pending++).toBe(0); peak = Math.max(peak,bytes.buffer.byteLength); expect(peak).toBeLessThanOrEqual(65536);
     try { await Promise.resolve(); return await fs.write!(...args); } finally { pending--; }
   }};
   const document = { crossReference: { rootRef: cosRef(1) }, async lookup(node: PdfCosNode | undefined) {

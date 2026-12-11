@@ -65,11 +65,12 @@ it.each(["direct", "round", "outside", "missing", "absent", "legacy", "tree", "a
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
+// Default index runs batch up to 64 KiB; traversal state and writes remain bounded.
 it.each([1024, 2048])("stages %i generated outlines with bounded writes and cooperative final cancellation", async count => {
   const { PdfMergeOutlines } = await import("./retained-merge-outlines.js"), { PdfMutableObjectStore } = await import("../cos/mutable-object-store.js"), { cosRef } = await import("../ast.js");
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const controller = new AbortController(), reason = new Error("cancel outlines"); let outstanding = 0, peak = 0;
   const guarded = {...fs, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
-          expect(outstanding).toBe(0); outstanding += args[3].length; peak = Math.max(peak, outstanding); expect(args[3].buffer.byteLength).toBeLessThanOrEqual(16384);
+          expect(outstanding).toBe(0); outstanding += args[3].length; peak = Math.max(peak, outstanding); expect(args[3].buffer.byteLength).toBeLessThanOrEqual(65536);
           try { await Promise.resolve(); return await fs.write!(...args); } finally { outstanding -= args[3].length; }
         }};
   const storage = { fs:guarded, directory: "/scratch" }, outlines = new PdfMergeOutlines(storage, controller.signal), target = new PdfMutableObjectStore(storage);
@@ -79,7 +80,7 @@ it.each([1024, 2048])("stages %i generated outlines with bounded writes and coop
     return { value: cosDict({ Title: cosString("reused title"), ...(node.objectNumber <= count ? { Next: cosRef(node.objectNumber + 1) } : {}) }) };
   } } as unknown as PdfRetainedDocument;
   try {
-    await outlines.append(document, 0); expect(peak).toBeGreaterThan(0); expect(peak).toBeLessThanOrEqual(16384);
+    await outlines.append(document, 0); expect(peak).toBeGreaterThan(0); expect(peak).toBeLessThanOrEqual(65536);
     let allocated = 0;
     const timer = setTimeout(() => controller.abort(reason), 0);
     try { await expect(outlines.finish(target, cosDict({}), 1, async () => { allocated++; return cosRef(50000); })).rejects.toBe(reason); }

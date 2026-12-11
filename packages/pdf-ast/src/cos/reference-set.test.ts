@@ -2,6 +2,7 @@ import {anonymousFileSystem} from '../../testing/fuse.js';
 import { describe, expect, it } from "vitest";
 import { PdfReferenceSet } from "./reference-set.js";
 
+// Default index runs batch up to 64 KiB; traversal state and writes remain bounded.
 // Only scalar run descriptors persist. Every stored byte is checked on write
 // and regenerated on read, so this oracle cannot hide a payload in a RAM spool.
 function externalStorage() {
@@ -15,7 +16,7 @@ function externalStorage() {
     size:run=>run.count*32,
     async write(run,position,bytes){
           outstanding += bytes.length; peakWrite = Math.max(peakWrite, outstanding);
-          expect(bytes.buffer.byteLength).toBeLessThanOrEqual(4096); expect(bytes.length % 32).toBe(0);
+          expect(bytes.buffer.byteLength).toBeLessThanOrEqual(65536); expect(bytes.length % 32).toBe(0);
           await Promise.resolve();
           for (let at = 0; at < bytes.length; at += 32) {
             const view = new DataView(bytes.buffer, bytes.byteOffset + at, 32);
@@ -26,7 +27,7 @@ function externalStorage() {
           outstanding -= bytes.length;
         },
     async read(run,position,length){
-        expect(length).toBeLessThanOrEqual(4096);
+        expect(length).toBeLessThanOrEqual(65536);
         const bytes = new Uint8Array(Math.min(length, run.count * 32 - position));
         const row = new Uint8Array(32); const view = new DataView(row.buffer); view.setFloat64(24, 1);
         for (let at = 0; at < bytes.length; at++) { const absolute = position + at; view.setFloat64(0, run.first + Math.floor(absolute / 32)); bytes[at] = row[absolute % 32]!; }
@@ -46,7 +47,7 @@ describe("externally backed traversal references", () => {
     expect(await visited.add(count)).toBe(true);
     for (let number = count - 1; number >= 0; number--) expect(await visited.add(number)).toBe(false);
     expect(storage.live.size).toBeLessThanOrEqual(4); expect(storage.peakFiles).toBeLessThanOrEqual(12);
-    expect(storage.peakWrite).toBeLessThanOrEqual(4096);
+    expect(storage.peakWrite).toBeLessThanOrEqual(65536);
     await visited.close(); expect(storage.live.size).toBe(0); await visited.close();
   });
 

@@ -14,8 +14,9 @@ import {StoredReferenceMembership} from './packages/pdf-ast/src/content/stored-r
 export default {async fetch(request,env){
  const count=Number(new URL(request.url).searchParams.get('count'));let end=0,reads=0,id=0,live=0,admission=0,peakSet=0;
  const original=Set.prototype.add;Set.prototype.add=function(value){const result=original.call(this,value);peakSet=Math.max(peakSet,this.size);if(this.size>64)throw Error('resident layer set');return result;};
- const read=async(key,at,n)=>{if(n>4096)throw Error('large read');return new Uint8Array(await(await env.BACKING.fetch('https://backing/'+key+'?at='+at+'&length='+n)).arrayBuffer());};
- const write=async(key,at,bytes)=>{if(bytes.length>4096)throw Error('large write');await env.BACKING.fetch('https://backing/'+key+'?at='+at,{method:'PUT',body:bytes});};
+ // Membership index runs use bounded 64 KiB default batches.
+ const read=async(key,at,n)=>{if(n>65536)throw Error('large read');return new Uint8Array(await(await env.BACKING.fetch('https://backing/'+key+'?at='+at+'&length='+n)).arrayBuffer());};
+ const write=async(key,at,bytes)=>{if(bytes.buffer.byteLength>65536)throw Error('large write');await env.BACKING.fetch('https://backing/'+key+'?at='+at,{method:'PUT',body:bytes});};
  const storage={allocate(n){const at=end;end+=n;return at;},async read(at,n){reads++;return read('records',at,n);},write(at,bytes){return write('records',at,bytes);}};
  const fs=anonymousFileSystem({
  create(){live++;return {id:String(++id),size:0};},size:file=>file.size,

@@ -495,7 +495,7 @@ mod tests {
             .unwrap()
             .revision
             .unwrap();
-        let (view, _) =
+        let (view, descriptor) =
             ZipCheckerDescriptor::mount(&fs, stage.entry.ino, stage.fh, &revision).unwrap();
         let open = FuseOpenOptions {
             access: FuseAccess::Read,
@@ -512,10 +512,15 @@ mod tests {
         .unwrap();
         fs.write(stage.entry.ino, stage.fh, 0, b"x", &Default::default())
             .unwrap();
-        assert!(
-            view.read(reader.path.entry.ino, reader.fh, 0, 3, &Default::default())
-                .unwrap_err()
-                .starts_with("ESTALE:")
+        let error = view
+            .read(reader.path.entry.ino, reader.fh, 0, 3, &Default::default())
+            .unwrap_err();
+        assert_eq!(error, "EAGAIN: retained revision changed");
+        assert_eq!(descriptor.position(), 0);
+        assert_eq!(
+            fs.read(stage.entry.ino, stage.fh, 0, 3, &Default::default())
+                .unwrap(),
+            b"xbc"
         );
         reader.release(&Default::default()).unwrap();
         run_fuse_future(view.destroy()).unwrap();

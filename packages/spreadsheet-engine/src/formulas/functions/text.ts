@@ -342,11 +342,11 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const value = scalarArg(args, 0, host); if (value.kind === "number" || value.kind === "boolean") return value;
     const text = rendered(value).trimStart();
     if (text.length === 0) return numericResult(0);
-    // Excel ignores spaces/tabs and any grouping before the decimal separator.
+    // Excel ignores spaces, tabs, line feeds and grouping before the decimal separator.
     let source = "", decimalSeen = false;
     for (const c of text) {
       host.tick();
-      if (c === " " || c === "\t") continue;
+      if (c === " " || c === "\t" || c === "\n") continue;
       if (c === separator) decimalSeen = true;
       if (c === grouping) {
         if (decimalSeen) return error("#VALUE!");

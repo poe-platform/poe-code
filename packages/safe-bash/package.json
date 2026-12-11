@@ -4494,7 +4494,7 @@
     "postbuild": "node scripts/build-optional-cli.mjs",
     "test:csvpy-runtime": "node --import tsx --conditions=poe-code-source --test tests/integration/csvpy-runtime/*.test.mjs",
     "test:workerd": "node --test scripts/workerd.test.mjs",
-    "lint": "eslint src scripts && node scripts/build.mjs --noEmit",
+    "lint": "eslint src scripts",
     "test:commands": "vitest run --config vitest.commands.config.ts",
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },

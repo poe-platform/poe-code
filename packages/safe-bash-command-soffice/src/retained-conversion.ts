@@ -1,4 +1,4 @@
-import {scopeFuseFileSystem,resolveFusePublicationTarget,mkdirFusePath} from "@poe-code/safe-fs/runtime-core";
+import {scopeFuseFileSystem,resolveFusePublicationTarget,resolveFusePath,mkdirFusePath} from "@poe-code/safe-fs/runtime-core";
 import { applyPdfFilter } from "./pdf-filter.js";
 import { retainPptxText } from "./retained-pptx.js";
 import { retainDocxText } from "./retained-docx-text.js";
@@ -273,13 +273,13 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           yield new Uint8Array(await storage.read(source.position + offset, Math.min(16384, source.size - offset)));
         }
       })();
-      await publish(context, path, chunks);
+      await publish(context, path, chunks, source.size);
     }
     return { exitCode: stderr ? 1 : 0 };
   });
 }
 
-async function publish(context: Context, path: string, chunks: AsyncIterable<Uint8Array>): Promise<void> {
+async function publish(context: Context, path: string, chunks: AsyncIterable<Uint8Array>, size: number): Promise<void> {
   const {signal}=context,fs=scopeFuseFileSystem(context.fs,()=>{},signal);
   context.registerCleanup?.(()=>fs.destroy());
   let failed=false;
@@ -288,7 +288,45 @@ async function publish(context: Context, path: string, chunks: AsyncIterable<Uin
     const target=await resolveFusePublicationTarget(fs,path,{signal}),expected=target.entry;
     if(expected&&expected.attr.type!=="file")throw new FsError("EISDIR",{path});
     if(expected&&expected.attr.revision===undefined)throw new FsError("ENOTSUP",{path});
-    const source=(async function*(){for await(const bytes of chunks){await writeFileOutput(context,bytes,async()=>{});yield bytes;}})();
+    // Paged reads can flush dirty scratch pages. Finish them before publication
+    // holds the quota mutation queue; its producer must only read sealed bytes.
+    let source: AsyncIterable<Uint8Array>;
+    // Match the retained page cache ceiling without requiring scratch for small outputs.
+    if (size <= 1024 * 1024) {
+      const buffered = new Uint8Array(size);
+      let offset = 0;
+      for await (const bytes of chunks) {
+        await writeFileOutput(context, bytes, async () => {});
+        buffered.set(bytes, offset); offset += bytes.length;
+      }
+      source = (async function* () {
+        for (let offset = 0; offset < buffered.length; offset += 16384) yield buffered.subarray(offset, offset + 16384);
+      })();
+    } else {
+      if (!fs.createAnonymous || !fs.write) throw new FsError("ENOTSUP", { path });
+      const parent = await resolveFusePath(fs, resolvePath(context.cwd, context.env.TMPDIR || "."), { signal });
+      const file = await fs.createAnonymous(parent.ino, 0o600, { signal });
+      let position = 0;
+      for await (const bytes of chunks) {
+        await writeFileOutput(context, bytes, async () => {});
+        for (let offset = 0; offset < bytes.length;) {
+          const count = await fs.write(file.ino, file.fh, BigInt(position), bytes.subarray(offset), { signal });
+          if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length - offset) throw new FsError("EIO", { path });
+          offset += count; position += count;
+        }
+      }
+      await fs.flush?.(file.ino, file.fh, { signal });
+      source = (async function* () {
+        for (let offset = 0; offset < size;) {
+          signal.throwIfAborted();
+          const maximum = Math.min(16384, size - offset);
+          const bytes = await fs.read(file.ino, file.fh, BigInt(offset), maximum, { signal });
+          if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > maximum) throw new FsError("EIO", { path });
+          offset += bytes.length;
+          yield bytes;
+        }
+      })();
+    }
     await fs.publish(target.parent,target.name,source,{expected:expected?.attr.revision??null,ancestors:target.ancestors,
       preserveIdentity:expected!==undefined,...(expected?.attr.mode===undefined?{}:{mode:expected.attr.mode&0o7777}),signal});
   }catch(error){failed=true;throw error;}

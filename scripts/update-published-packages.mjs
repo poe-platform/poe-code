@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import semver from "semver";
+
+export async function updatePublishedPackages(root, metadata, refreshLock) {
+  const manifests = new Map();
+  const names = new Map();
+  for (const directory of fs.readdirSync(path.join(root, "packages"))) {
+    const file = path.join(root, "packages", directory, "package.json");
+    if (!fs.existsSync(file)) continue;
+    const original = fs.readFileSync(file, "utf8");
+    const manifest = JSON.parse(original);
+    const name = manifest.name.startsWith("@poe-platform/") || !manifest.private
+      ? manifest.name : "@poe-platform/" + directory;
+    const entry = { directory, file, original, manifest, name };
+    manifests.set(directory, entry);
+    names.set(manifest.name, entry);
+    names.set(name, entry);
+  }
+  const fields = ["dependencies", "devDependencies", "optionalDependencies"];
+  const selected = new Set();
+  const pending = [manifests.get("safe-bash")];
+  assert.ok(pending[0], "Missing packages/safe-bash/package.json");
+  while (pending.length) {
+    const entry = pending.pop();
+    if (selected.has(entry)) continue;
+    selected.add(entry);
+    for (const field of fields) for (const name of Object.keys(entry.manifest[field] ?? {})) {
+      const dependency = names.get(name);
+      if (dependency?.manifest.private) pending.push(dependency);
+    }
+  }
+  const requests = new Map();
+  const edits = [];
+  for (const entry of selected) for (const field of fields) {
+    for (const [name, pin] of Object.entries(entry.manifest[field] ?? {})) {
+      const dependency = names.get(name);
+      if (!selected.has(dependency) || ["file:", "link:", "workspace:"].some(prefix => pin.startsWith(prefix))) continue;
+      const registry = ["safe-fs", "safe-js", "safe-bash"].includes(dependency.directory)
+        ? "https://registry.npmjs.org/" : "https://npm.pkg.github.com/";
+      requests.set(dependency.name, { name: dependency.name, registry });
+      edits.push({ entry, field, name, pin, dependency, registry });
+    }
+  }
+  const queue = [...requests.values()];
+  const releases = new Map();
+  await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
+    while (queue.length) {
+      const { name, registry } = queue.pop();
+      const release = await metadata(name, registry);
+      assert.ok(release.name === name && semver.valid(release.version), "Invalid registry metadata for " + name);
+      releases.set(name, release);
+    }
+  }));
+  const changes = [];
+  for (const { entry, field, name, pin, dependency, registry } of edits) {
+    const release = releases.get(dependency.name);
+    const version = pin.startsWith("npm:") ? pin.slice(pin.lastIndexOf("@") + 1)
+      : pin.startsWith("https://") ? new URL(pin).pathname.split("/").at(-1).slice(dependency.directory.length + 1, -4) : pin;
+    const current = semver.minVersion(version);
+    assert.ok(!current || !semver.gt(current, release.version), name + " has a newer pin than the registry latest version");
+    let next = `npm:${dependency.name}@${release.version}`;
+    if (registry === "https://registry.npmjs.org/") {
+      const url = `https://registry.npmjs.org/${dependency.name}/-/${dependency.directory}-${release.version}.tgz`;
+      assert.equal(release.dist?.tarball, url, "Invalid npm tarball metadata for " + dependency.name);
+      next = url;
+    }
+    if (pin !== next) {
+      entry.manifest[field][name] = next;
+      changes.push(`${path.relative(root, entry.file)}: ${name} ${pin} → ${next}`);
+    }
+    const profile = entry.manifest.poeCode?.integration?.privateWorkspaces?.[name];
+    if (profile) {
+      profile.version = release.version;
+      profile.dependencies = release.dependencies ?? {};
+      profile.devDependencies = release.devDependencies ?? {};
+    }
+  }
+  const changed = [...selected].filter(entry => JSON.stringify(JSON.parse(entry.original)) !== JSON.stringify(entry.manifest));
+  for (const entry of changed) {
+    assert.equal(fs.readFileSync(entry.file, "utf8"), entry.original, "Manifest changed during registry lookup: " + entry.file);
+  }
+  for (const entry of changed) fs.writeFileSync(entry.file, JSON.stringify(entry.manifest, null, 2) + "\n");
+  const rootManifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const locks = changed.map(entry => path.dirname(entry.file)).filter(directory => fs.existsSync(path.join(directory, "package-lock.json")));
+  if (changed.some(entry => (rootManifest.workspaces ?? []).some(pattern => path.matchesGlob("packages/" + entry.directory, pattern)))) locks.unshift(root);
+  for (const directory of new Set(locks)) await refreshLock(directory);
+  return changes;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  assert.equal(process.argv.length, 2, "Usage: npm run update:safe-bash");
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  let githubToken;
+  const changes = await updatePublishedPackages(root, async (name, registry) => {
+    const headers = {};
+    if (registry === "https://npm.pkg.github.com/") {
+      githubToken ??= process.env.GH_PACKAGES_TOKEN || process.env.NODE_AUTH_TOKEN || execFileSync("gh", ["auth", "token"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+      headers.authorization = "Bearer " + githubToken;
+    }
+    const response = await fetch(registry + encodeURIComponent(name), { headers });
+    assert.ok(response.ok, `${name}: registry lookup failed (${response.status})`);
+    const packument = await response.json();
+    const release = packument.versions?.[packument["dist-tags"]?.latest];
+    assert.ok(release, "No published latest version for " + name);
+    return release;
+  }, directory => {
+    const modules = path.join(directory, "node_modules");
+    if (fs.lstatSync(modules, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(modules);
+    execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], {
+      cwd: directory, stdio: "inherit", env: { ...process.env, ...(githubToken ? { GH_PACKAGES_TOKEN: githubToken, NODE_AUTH_TOKEN: githubToken } : {}) }
+    });
+  });
+  console.log(changes.join("\n") || "Safe Bash package pins are already current.");
+  if (changes.length) console.log("Updated Safe Bash package pins and affected locks. Run the affected package checks before pushing.");
+}

@@ -150,7 +150,8 @@
     "test:ci:cached": "node scripts/build-workspaces.mjs --test-unit --ci-group=cached",
     "install:isolated": "node scripts/install-isolated.mjs",
     "verify:safe-bash-profiles": "node scripts/verify-safe-bash-profiles.mjs",
-    "test:install-lifecycle": "vitest run --config vitest.install.config.ts"
+    "test:install-lifecycle": "vitest run --config vitest.install.config.ts",
+    "update:safe-bash": "node scripts/update-published-packages.mjs"
   },
   "bin": {
     "poe": "dist/bin.cjs",

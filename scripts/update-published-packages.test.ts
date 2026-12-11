@@ -1,0 +1,54 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { vol, fs as memoryFs } from "memfs";
+import { updatePublishedPackages } from "./update-published-packages.mjs";
+vi.mock("node:fs", async () => ({ default: (await import("memfs")).fs }));
+const write = (file: string, value: unknown) => memoryFs.writeFileSync(file, JSON.stringify(value));
+const read = (file: string) => JSON.parse(memoryFs.readFileSync(file, "utf8") as string);
+beforeEach(() => {
+  vol.reset();
+  vol.fromJSON({
+    "/repo/package.json": JSON.stringify({name:"poe-code",workspaces:["packages/local"],dependencies:{engine:"npm:@poe-platform/engine@0.0.1",local:"*",typescript:"^5.0.0"}}),
+    "/repo/package-lock.json": "{}",
+    "/repo/packages/safe-bash/package.json": JSON.stringify({name:"@poe-platform/safe-bash",private:true,version:"1.0.6",dependencies:{"@poe-code/safe-fs":"npm:@poe-platform/safe-fs@1.0.1",engine:"npm:@poe-platform/engine@0.0.1"},peerDependencies:{engine:"^0.0.1"},poeCode:{integration:{privateWorkspaces:{engine:{version:"0.0.1",portable:true,dependencies:{old:"1"}}}}}}),
+    "/repo/packages/safe-fs/package.json": JSON.stringify({name:"@poe-code/safe-fs",private:true,version:"1.0.1"}),
+    "/repo/packages/engine/package.json": JSON.stringify({name:"engine",private:true,version:"0.0.1"})
+  });
+});
+const metadata = vi.fn(async (name: string, registry: string) => ({name,version:name.endsWith("safe-fs")?"1.0.7":"0.0.2",dist:{tarball:registry+name+"/-/"+name.split("/").at(-1)+(name.endsWith("safe-fs")?"-1.0.7.tgz":"-0.0.2.tgz")},dependencies:{new:"2"}}));
+it("updates all manifests from each owning registry, preserving local workspaces, peers and unrelated data", async () => {
+  metadata.mockClear(); const refresh=vi.fn();
+  await updatePublishedPackages("/repo", metadata, refresh);
+  expect(metadata.mock.calls).toEqual(expect.arrayContaining([["@poe-platform/engine","https://npm.pkg.github.com/"],["@poe-platform/safe-fs","https://registry.npmjs.org/"]]));
+  expect(metadata).toHaveBeenCalledTimes(2);
+  expect(read("/repo/package.json").dependencies).toEqual({engine:"npm:@poe-platform/engine@0.0.1",local:"*",typescript:"^5.0.0"});
+  const local=read("/repo/packages/safe-bash/package.json");
+  expect(local.dependencies["@poe-code/safe-fs"]).toBe("https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz");
+  expect(local.peerDependencies).toEqual({engine:"^0.0.1"});
+  expect(local.poeCode.integration.privateWorkspaces.engine).toEqual({version:"0.0.2",portable:true,dependencies:{new:"2"},devDependencies:{}});
+  expect(refresh).not.toHaveBeenCalled();
+});
+it("writes nothing when any registry lookup fails", async () => {
+  const before=vol.toJSON();const refresh=vi.fn();
+  await expect(updatePublishedPackages("/repo",async()=>{throw new Error("registry 403");},refresh)).rejects.toThrow("403");
+  expect(vol.toJSON()).toEqual(before);expect(refresh).not.toHaveBeenCalled();
+});
+it("does not downgrade a pin newer than the registry latest tag", async () => {
+  const root=read("/repo/packages/safe-bash/package.json");root.dependencies.engine="npm:@poe-platform/engine@0.0.9";write("/repo/packages/safe-bash/package.json",root);
+  await expect(updatePublishedPackages("/repo",metadata,vi.fn())).rejects.toThrow("newer");
+  expect(read("/repo/packages/safe-bash/package.json")).toEqual(root);
+});
+it("rejects metadata for another package before editing", async () => {
+  await expect(updatePublishedPackages("/repo",async()=>({name:"wrong",version:"1.0.0"}),vi.fn())).rejects.toThrow("metadata");
+  expect(read("/repo/package.json").dependencies.engine).toBe("npm:@poe-platform/engine@0.0.1");
+});
+it("does not update third-party dependencies or packages outside Safe Bash's closure", async () => {
+  const source=read("/repo/packages/safe-bash/package.json");source.dependencies.typescript="^5.0.0";write("/repo/packages/safe-bash/package.json",source);
+  await updatePublishedPackages("/repo",metadata,vi.fn());
+  expect(read("/repo/packages/safe-bash/package.json").dependencies.typescript).toBe("^5.0.0");
+  expect(read("/repo/package.json").dependencies.engine).toBe("npm:@poe-platform/engine@0.0.1");
+});
+it("refreshes an affected package lock after all version lookups succeed", async () => {
+  write("/repo/packages/safe-bash/package-lock.json",{});const refresh=vi.fn();
+  await updatePublishedPackages("/repo",metadata,refresh);
+  expect(refresh).toHaveBeenCalledWith("/repo/packages/safe-bash");
+});

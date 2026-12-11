@@ -421,7 +421,9 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         };
         let offset=0;
         // A table cell can contain paragraphs with distinct default run styles.
-        const paragraphs=await index.name(element.name)==='tc'
+        const cellParagraphs=await index.name(element.name)==='tc'
+          && !(await index.elements(element.open+1,element.end,['p']).next()).done;
+        const paragraphs=cellParagraphs
           ?index.elements(element.open+1,element.end,['p']):[element];
         for await(const paragraph of paragraphs){
           const defaultColor=await textStyles?.defaultProperty('color',index,paragraph,shape??element);

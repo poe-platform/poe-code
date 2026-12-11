@@ -11,7 +11,7 @@ const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr
 const document = (directions: (string | undefined)[], content = run("ABCDEF"), height: number | null = 3000) => createStoredZipArchive({
   "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>
   <w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${directions.map(() => '<w:gridCol w:w="2400"/>').join("")}</w:tblGrid>
-  <w:tr><w:trPr>${height === null ? "" : `<w:trHeight w:val="${height}" w:hRule="exact"/>`}</w:trPr>${directions.map(direction => `<w:tc><w:tcPr>${direction === undefined ? "" : `<w:textDirection w:val="${direction}"/>`}</w:tcPr><w:p>${content}</w:p></w:tc>`).join("")}</w:tr>
+  <w:tr><w:trPr>${height === null ? "" : `<w:trHeight w:val="${height}" w:hRule="exact"/>`}</w:trPr>${directions.map(direction => `<w:tc><w:tcPr><w:shd w:fill="EBF0F7"/>${direction === undefined ? "" : `<w:textDirection w:val="${direction}"/>`}</w:tcPr><w:p>${content}</w:p></w:tc>`).join("")}</w:tr>
   </w:tbl><w:p>${run("After")}</w:p></w:body></w:document>`)
 });
 async function convert(input: Uint8Array, route: typeof routes[number]) {

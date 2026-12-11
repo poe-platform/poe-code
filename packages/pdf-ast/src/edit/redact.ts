@@ -187,6 +187,14 @@ export function redactPageContentAst(params: {
               minY = Math.min(minY, seg.y);
               maxX = Math.max(maxX, seg.x);
               maxY = Math.max(maxY, seg.y);
+              if (seg.kind === "cubic") {
+                // A Bezier stays within its control-point bounds, even when
+                // both endpoints lie outside the redaction region.
+                minX = Math.min(minX, seg.x1, seg.x2);
+                minY = Math.min(minY, seg.y1, seg.y2);
+                maxX = Math.max(maxX, seg.x1, seg.x2);
+                maxY = Math.max(maxY, seg.y1, seg.y2);
+              }
             } else if (seg.kind === "rect") {
               minX = Math.min(minX, seg.x);
               minY = Math.min(minY, seg.y);

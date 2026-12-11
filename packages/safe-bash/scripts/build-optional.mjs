@@ -206,6 +206,7 @@ export async function buildOptionalPackage({ rootDir, compile, fileSystem = fs }
   };
   const optionalSource = (filename, declaration) => {
     for (const [name, profile] of Object.entries(profiles)) for (const [route, target] of Object.entries(profile.optionalModules ?? {})) {
+      if (coreManifest.devDependencies?.[name]?.startsWith("npm:")) continue;
       if (typeof target !== "string" || !target.startsWith("./dist/") || !target.endsWith(".js")) throw new Error(`Invalid optional module target: ${name}`);
       const destination = path.resolve(core, declaration ? declarationTarget(target) : target);
       if (!below(dist, destination) || !optionalOwned(destination)) throw new Error(`Private optional module must retain optional ownership: ${target}`);
@@ -271,6 +272,11 @@ export async function buildOptionalPackage({ rootDir, compile, fileSystem = fs }
     const profile = profiles[name];
     const route = specifier === name ? "." : "." + specifier.slice(name.length);
     if (profile.optionalModules?.[route]) {
+      if (coreManifest.devDependencies?.[name]?.startsWith("npm:")) {
+        const { source } = privateRoute(name, route, declaration);
+        regular(source);
+        return specifier;
+      }
       const target = path.resolve(core, declaration ? declarationTarget(profile.optionalModules[route]) : profile.optionalModules[route]);
       optionalSource(target, declaration);
       pending.push({ filename: target, asset: false });

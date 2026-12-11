@@ -1949,6 +1949,17 @@ for (const published of [false, true]) for (const coreOwned of [false, true]) te
   manifest.version = "1.0.0";
   manifest.devDependencies = { ...manifest.devDependencies, "@poe-code/safe-fs": "*" };
   if (published) manifest.devDependencies = { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0", "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2" };
+  if (published && !coreOwned) {
+    manifest.devDependencies["safe-bash-command-yes"] = "npm:@poe-platform/safe-bash-command-yes@0.0.1";
+    manifest.poeCode = { integration: { privateWorkspaces: { "safe-bash-command-yes": { optionalModules: { ".": "./dist/commands/yes/index.js" } } } } };
+    owned.memory.writeFileSync(core + "/src/commands/yes/index.ts", 'export { yes } from "safe-bash-command-yes";\n');
+    const command = "/owned/node_modules/safe-bash-command-yes";
+    owned.memory.mkdirSync(command + "/dist", { recursive: true });
+    owned.memory.writeFileSync(command + "/package.json", JSON.stringify({ name: "@poe-platform/safe-bash-command-yes", version: "0.0.1", type: "module", exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } } }));
+    owned.memory.writeFileSync(command + "/dist/index.d.ts", "export declare const yes: number;\n");
+    owned.memory.writeFileSync(command + "/dist/index.js", 'export { yes } from "./private.js";\n');
+    owned.memory.writeFileSync(command + "/dist/private.js", "export const yes = 7;\n");
+  }
   manifest.exports = { ".": { import: "./dist/index.js", types: "./dist/index.d.ts" } };
   if (coreOwned) {
     manifest.files = manifest.files.filter(value => value !== "!dist/commands/yes");
@@ -1978,7 +1989,7 @@ for (const published of [false, true]) for (const coreOwned of [false, true]) te
   assert.equal(calls, 1);
   assert.equal(compilerResult.status, 0, owned.output.join(""));
   assert.equal(result.status, 0);
-  assert.equal(result.files.length, coreOwned ? 4 : 8);
+  assert.equal(result.files.length, coreOwned ? 4 : published ? 6 : 8);
   assert.ok(result.files.includes("entrypoints/yes.js"));
   assert.ok(result.files.includes("entrypoints/yes.d.ts"));
   if (coreOwned) assert.match(owned.memory.readFileSync(core + "/dist/opt-in/entrypoints/yes.js", "utf8"), /from "@poe-platform\/safe-bash\/yes"/);

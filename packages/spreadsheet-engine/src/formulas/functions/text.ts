@@ -365,13 +365,14 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
     }
     return replaceByteText(byteTextArg(args, 0, host), byteTextArg(args, 3, host), start, count, host.context.limits.outputBytes, host.tick);
   }) satisfies FunctionImplementation])),
-  SUBSTITUTE: (args, host) => {
+  ...Object.fromEntries(["SUBSTITUTE", "EXCEL.SUBSTITUTE"].map(name => [name, ((args, host) => {
     const source = byteTextArg(args, 0, host), search = byteTextArg(args, 1, host), replacement = byteTextArg(args, 2, host);
     const count = numberArg(args, 3, host, 0);
-    if (args[3] !== undefined && count <= 0) return error("#VALUE!");
+    // Excel treats an explicit empty instance as zero, but an absent instance replaces all.
+    if ((name === "EXCEL.SUBSTITUTE" ? args.length > 3 : args[3] !== undefined) && count <= 0) return error("#VALUE!");
     const instance = Math.trunc(Math.min(2147483647, count));
     return byteStringValue(substituteByteText(source, search, replacement, instance, host.context.limits.outputBytes, host.tick), host.tick, host.context.limits.outputBytes);
-  },
+  }) satisfies FunctionImplementation])),
   T: (args, host) => { const value = scalarArg(args, 0, host); return value.kind === "string" || value.kind === "byte-string" ? value : str(""); },
   VALUE: (args, host) => {
     const value = scalarArg(args, 0, host);

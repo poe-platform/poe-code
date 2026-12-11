@@ -34,6 +34,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "FIND": "_xlfngnumeric.FIND",
   "EXCEL.SEARCH": "SEARCH",
   "SEARCH": "_xlfngnumeric.SEARCH",
+  "EXCEL.SUBSTITUTE": "SUBSTITUTE",
+  "SUBSTITUTE": "_xlfngnumeric.SUBSTITUTE",
   "EXCEL.POWER": "POWER",
   "POWER": "_xlfngnumeric.POWER",
   "EXCEL.MMULT": "MMULT",

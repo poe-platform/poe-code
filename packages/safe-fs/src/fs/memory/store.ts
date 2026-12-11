@@ -107,6 +107,8 @@ const EMPTY_DIR_KEYS: string[] = [];
 
 const EMPTY_DIR_VALS: MemoryNode[] = [];
 
+const MAX_EMPTY_DIRECTORY_CAPACITY = 64;
+
 class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
   cache: MemoryCache | undefined;
   _generation = 0;
@@ -217,8 +219,14 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
     this.size--;
     this._generation++;
     // Bound enumeration by live entries; each rebuild is paid for by deletions.
-    if (this.size === 0) this._next = 0;
-    else if (this.size * 2 <= this._next) this._rebuild(this._keys.length);
+    if (this.size === 0) {
+      this._next = 0;
+      // Keep small-directory churn cheap without retaining peak listing buffers.
+      if (this._keys.length > MAX_EMPTY_DIRECTORY_CAPACITY) {
+        this._keys = EMPTY_DIR_KEYS;
+        this._vals = EMPTY_DIR_VALS;
+      }
+    } else if (this.size * 2 <= this._next) this._rebuild(this._keys.length);
     if (census && copies && node.type !== "directory") {
       const count = census.counts.get(node)! - BigInt(copies);
       if (count) census.counts.set(node, count);
@@ -240,9 +248,14 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
     if (this.cache) this.cache.census = undefined;
     if (this._next > 0) {
       this._index.clear();
-      for (let i = 0; i < this._next; i++) {
-        this._keys[i] = "";
-        this._vals[i] = DUMMY_POOL_FILE_NODE;
+      if (this._keys.length > MAX_EMPTY_DIRECTORY_CAPACITY) {
+        this._keys = EMPTY_DIR_KEYS;
+        this._vals = EMPTY_DIR_VALS;
+      } else {
+        for (let i = 0; i < this._next; i++) {
+          this._keys[i] = "";
+          this._vals[i] = DUMMY_POOL_FILE_NODE;
+        }
       }
       this._next = 0;
       this.size = 0;

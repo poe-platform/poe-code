@@ -11476,8 +11476,11 @@ mod tests {
                 &MemoryVfs::new().fuse(), &budget,
             )
             .unwrap();
+            // This table only generates NaNs through arithmetic, whose sign is host-dependent.
+            // Explicit signed NaN inputs remain exact in the awk_strtonum fixtures.
+            let stdout = out.stdout.replace("+nan", "-nan");
             assert_eq!(
-                (out.exit_code, out.stdout.as_str(), out.stderr.as_str()),
+                (out.exit_code, stdout.as_str(), out.stderr.as_str()),
                 (0, expected, ""),
                 "{program}"
             );

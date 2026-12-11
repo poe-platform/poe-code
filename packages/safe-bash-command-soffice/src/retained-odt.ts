@@ -100,11 +100,11 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const bytes = encoder.encode(text);
     await add({ position: await storage.append(bytes), size: bytes.length });
   };
-  const escaped = async (span: SofficeSnapshot): Promise<SofficeSnapshot> => {
+  const escaped = async (span: SofficeSnapshot, attribute = false): Promise<SofficeSnapshot> => {
     const position = storage.allocate(0), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     let size = 0;
     const emit = async (text: string) => {
-      const bytes = encoder.encode(html ? escapeHtmlText(text) : text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"));
+      const bytes = encoder.encode(html || attribute ? escapeHtmlText(text) : text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"));
       for (let offset = 0; offset < bytes.length; offset += 16384) {
         signal.throwIfAborted(); await storage.append(bytes.subarray(offset, offset + 16384));
       }
@@ -160,7 +160,18 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         const color = await runs?.colors.get(BigInt(token.range.start));
         const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
           (format >> 3n ? `<w:sz w:val="${format >> 3n}"/>` : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
-        await markup(`<w:r>${properties ? `<w:rPr>${properties}</w:rPr>` : ""}<w:t xml:space="preserve">`);
+        const familySize = Number(await runs?.families.get(BigInt(token.range.start * 2 + 1)) ?? 0n);
+        await markup("<w:r>");
+        if (properties || familySize) {
+          await markup("<w:rPr>");
+          if (familySize) {
+            const family = await escaped({position: Number(await runs!.families.get(BigInt(token.range.start * 2))), size: familySize}, true);
+            await markup('<w:rFonts w:ascii="'); await add(family);
+            await markup('" w:hAnsi="'); await add(family); await markup('"/>');
+          }
+          await markup(properties + "</w:rPr>");
+        }
+        await markup('<w:t xml:space="preserve">');
         await add(await escaped(span));
         await markup("</w:t></w:r>");
       }

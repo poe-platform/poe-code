@@ -1,10 +1,11 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
+import type { SofficeSnapshot } from "./retained-input.js";
 import type { RetainedXml } from "@poe-code/office-xml";
 import { OfficeXml } from "./retained-office-xml.js";
 import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
 
-export interface OdtDocxRuns { readonly fonts: IntegerTable; readonly colors: IntegerTable }
+export interface OdtDocxRuns { readonly fonts: IntegerTable; readonly colors: IntegerTable; readonly families: IntegerTable }
 
 /** Resolve run properties once; scope stacks and text offsets stay in caller storage. */
 export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<OdtDocxRuns | undefined> {
@@ -13,7 +14,8 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   if (definitions) await definitions.retain();
   const font = await retainOdtFonts(content, definitions, storage, signal);
   const paint = await retainOdtColors(content, definitions, storage, signal);
-  const colors = new IntegerTable(storage);
+  const colors = new IntegerTable(storage), families = new IntegerTable(storage);
+  let face: SofficeSnapshot | undefined;
   const formats = new IntegerTable(storage), scopes = new IntegerTable(storage);
   let format = 0n, depth = 0, hasRuns = false;
   // Low bits: bold, italic, explicit upright. Remaining bits: size in DOCX half-points.
@@ -24,19 +26,30 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       while (++at < content.count && (await content.token(at)).kind !== "start-end") { /* Opening attributes. */ }
       if (at === content.count) break;
       if ((await content.token(at)).empty) continue;
-      await scopes.set(BigInt(depth++), format);
+      await scopes.set(BigInt(depth * 3), format);
+      await scopes.set(BigInt(depth * 3 + 1), BigInt(face?.position ?? 0));
+      await scopes.set(BigInt(depth++ * 3 + 2), BigInt(face?.size ?? 0));
       if (name === "p" || name === "h" || name === "span") {
         const element = {name: token.range, first, open: at, end: at, body: {start: 0, length: 0}};
-        const resolved = await font(element, name === "span" ? "text" : "paragraph", name === "span" ? {bold: Boolean(format & 1n), size: format >> 3n ? Number(format >> 3n) / 2 : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : undefined);
+        const resolved = await font(element, name === "span" ? "text" : "paragraph", name === "span" ? {face, bold: Boolean(format & 1n), size: format >> 3n ? Number(format >> 3n) / 2 : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : undefined);
+        face = resolved.face;
         const size = resolved.size === undefined ? 0n : BigInt(Math.max(1, Math.round(resolved.size * 2)));
         format = (size << 3n) | (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n);
       }
-    } else if (token.kind === "end-name" && depth) format = await scopes.get(BigInt(--depth)) ?? 0n;
-    else if (token.kind === "text") {
+    } else if (token.kind === "end-name" && depth) {
+      format = await scopes.get(BigInt(--depth * 3)) ?? 0n;
+      const size = Number(await scopes.get(BigInt(depth * 3 + 2)) ?? 0n);
+      face = size ? {position: Number(await scopes.get(BigInt(depth * 3 + 1))), size} : undefined;
+    } else if (token.kind === "text") {
+      if (face) {
+        await families.set(BigInt(token.range.start * 2), BigInt(face.position));
+        await families.set(BigInt(token.range.start * 2 + 1), BigInt(face.size));
+        hasRuns = true;
+      }
       const color = await paint.get(BigInt(at));
       if (color) { await colors.set(BigInt(token.range.start), color); hasRuns = true; }
       if (format) { await formats.set(BigInt(token.range.start), format); hasRuns = true; }
     }
   }
-  return hasRuns ? {fonts: formats, colors} : undefined;
+  return hasRuns ? {fonts: formats, colors, families} : undefined;
 }

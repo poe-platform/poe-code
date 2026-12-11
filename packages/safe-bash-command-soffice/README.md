@@ -33,7 +33,9 @@ Asynchronous ODT-to-DOCX conversion preserves the selected page dimensions, marg
 and header separately from body text, including Unicode text and inherited master-page selection. Body
 paragraphs and spans retain inherited bold and italic formatting, including explicit
 normal overrides, nested spans, and table-cell text. Authored font sizes survive
-DOCX export, including mixed-size spans, inherited defaults, and half-point sizes.
+DOCX export, including mixed-size spans, inherited defaults, and half-point sizes. Font families
+retain their original names through paragraph defaults, named style inheritance,
+font-face declarations, and nested inline overrides.
 Asynchronous DOCX-to-ODT conversion accepts `--convert-to odt` and `odt:writer8`.
 It preserves body text, page headers and footers, embedded PNG/JPEG bytes and sizes,
 basic tables, paragraph alignment and spacing, and inline text formatting in a

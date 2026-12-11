@@ -1,3 +1,4 @@
+import type { SofficeSnapshot } from "./retained-input.js";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { OfficeElement } from "./retained-office-xml.js";
 import { OfficeXml, SpanMap } from "./retained-office-xml.js";
@@ -6,8 +7,9 @@ import { retainXmlText } from "./retained-xml-text.js";
 /** Style names and inheritance records remain in caller-owned paged storage. */
 export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
   const paragraphs = new SpanMap(storage, signal), spans = new SpanMap(storage, signal);
+  const contentFaces = new SpanMap(storage, signal), styleFaces = new SpanMap(storage, signal);
   let count = 0;
-  const defaults: {size?: number; bold?: boolean; italic?: boolean} = {};
+  const defaults: {size?: number; bold?: boolean; italic?: boolean; face?: SofficeSnapshot} = {};
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
     return range ? retainXmlText(storage, owner.xml.read(range), signal, false) : undefined;
@@ -19,9 +21,47 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
     for await (const bytes of owner.xml.value(range, true)) result += new TextDecoder().decode(bytes);
     return result;
   };
+  // DOCX names remain source spans, including unavailable fonts. Select the first
+  // CSS family without splitting a quoted name at an embedded comma.
+  const face = async (owner: OfficeXml, element: OfficeElement): Promise<SofficeSnapshot | undefined> => {
+    const range = await owner.attribute(element, "font-family");
+    if (!range) return undefined;
+    const position = storage.allocate(0);
+    let length = 0;
+    for await (const bytes of owner.xml.value(range, true)) {
+      signal.throwIfAborted(); await storage.append(bytes); length += bytes.length;
+    }
+    let first = -1, last = 0, quote = 0;
+    for (let offset = 0; offset < length; offset += 16384) {
+      signal.throwIfAborted();
+      const bytes = await storage.read(position + offset, Math.min(16384, length - offset));
+      for (let index = 0; index < bytes.length; index++) {
+        const byte = bytes[index]!, at = offset + index;
+        const space = byte === 32 || byte === 9 || byte === 10 || byte === 13;
+        if (first < 0) {
+          if (space) continue;
+          quote = byte === 34 || byte === 39 ? byte : 0;
+          first = at + Number(Boolean(quote));
+          if (quote) { last = first; continue; }
+        } else if (quote && byte === quote) return at > first ? {position: position + first, size: at - first} : undefined;
+        if (!quote && byte === 44) return last > first ? {position: position + first, size: last - first} : undefined;
+        if (quote || !space) last = at + 1;
+      }
+    }
+    return first >= 0 && last > first ? {position: position + first, size: last - first} : undefined;
+  };
+  for (const owner of [styles, content]) if (owner) {
+    for await (const declaration of owner.elements(0, owner.count, ["font-face"], true)) {
+      const name = await key(owner, declaration, "name"), family = await face(owner, declaration);
+      if (name && family) await (owner === content ? contentFaces : styleFaces).set(name, family);
+    }
+  }
   const font = async (owner: OfficeXml, element: OfficeElement) => {
-    const result: {size?: number; bold?: boolean; italic?: boolean} = {};
+    const result: {size?: number; bold?: boolean; italic?: boolean; face?: SofficeSnapshot} = {};
     for await (const properties of owner.elements(element.open + 1, element.end, ["text-properties"], true)) {
+      const name = await key(owner, properties, "font-name");
+      const family = (name ? await (owner === content ? contentFaces : styleFaces).get(name) : undefined) ?? await face(owner, properties);
+      if (family) result.face = family;
       const weight = await value(owner, properties, "font-weight");
       if (weight === "bold" || weight === "normal") result.bold = weight === "bold";
       else if (weight && ["100", "200", "300", "400", "500", "600", "700", "800", "900"].includes(weight)) result.bold = Number(weight) >= 600;
@@ -53,8 +93,8 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       }
     }
   }
-  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {size: number | undefined; bold: boolean | undefined; italic: boolean | undefined}) => {
-    let size: number | undefined, bold: boolean | undefined, italic: boolean | undefined;
+  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; face?: SofficeSnapshot | undefined}) => {
+    let size: number | undefined, bold: boolean | undefined, italic: boolean | undefined, face: SofficeSnapshot | undefined;
     let name = await key(content, element, "style-name");
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
@@ -66,12 +106,13 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       name = undefined;
       for await (const style of owner.elements(first, first + record.size, ["style"], true)) {
         const resolved = await font(owner, style);
-        size ??= resolved.size; bold ??= resolved.bold; italic ??= resolved.italic;
-        if (size !== undefined && bold !== undefined && italic !== undefined) return {size, bold, italic};
+        size ??= resolved.size; bold ??= resolved.bold; italic ??= resolved.italic; face ??= resolved.face;
+        if (size !== undefined && bold !== undefined && italic !== undefined && face !== undefined) return {size, bold, italic, face};
         name = await key(owner, style, "parent-style-name");
       }
     }
-    return {size: size ?? inherited?.size ?? (family === "paragraph" ? defaults.size : undefined),
+    return {face: face ?? inherited?.face ?? (family === "paragraph" ? defaults.face : undefined),
+      size: size ?? inherited?.size ?? (family === "paragraph" ? defaults.size : undefined),
       bold: bold ?? inherited?.bold ?? (family === "paragraph" ? defaults.bold : undefined),
       italic: italic ?? inherited?.italic ?? (family === "paragraph" ? defaults.italic : undefined)};
   };

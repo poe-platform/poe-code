@@ -279,6 +279,18 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         top = baseline - descents[rowIndex]! - rowGap;
       }
       box.width = widths.reduce((sum, width) => sum + width, 0) + columnGap * (columns - 1);
+    } else if (node.localName === "limUpp") {
+      const children = [...node.children];
+      const properties = children[0]?.localName === "limUppPr" ? children.shift() : undefined;
+      if (properties?.children.length) unsupported("limUpp properties");
+      if (children.length !== 2 || children[0]?.localName !== "e" || children[1]?.localName !== "lim") unsupported("limUpp operands");
+      const base = visit(children[0], size, normal), limit = visit(children[1], size * 0.6, normal);
+      const width = Math.max(base.width, limit.width);
+      place(base, (width - base.width) / 2, 0);
+      // WASM's centered upper script is 60% size, 12.3pt above a 12pt base.
+      // Taller operands extend the column upward instead of overlapping the limit.
+      place(limit, (width - limit.width) / 2, Math.max(size * 1.025, base.ascent + limit.descent + size * 0.005));
+      box.width = width;
     } else if (node.localName === "nary") {
       const [properties, lower, upper, operand] = node.children;
       if (node.children.length !== 4 || properties?.localName !== "naryPr" || lower?.localName !== "sub" ||

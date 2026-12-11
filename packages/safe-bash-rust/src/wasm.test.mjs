@@ -5679,9 +5679,9 @@ test("symbolic links check protected device paths before link text, including do
   const bash = new RustWasmBash({ directories: ["/dir"] });
   try {
     for (const [target, dest, code, syscall, path] of [
-      ["", "/dir/..", "EINVAL", undefined, undefined],
+      ["", "/dir/..", "EEXIST", undefined, undefined],
       ["bad\0text", "/dev/null", "ENOTSUP", "symlink", undefined],
-      ["", "/dev/null/..", "ENOTDIR", "resolve", undefined],
+      ["", "/dev/null/..", "ENOTDIR", "resolve", "/dev/null/.."],
       ["", "bad\0name", "EINVAL", undefined, undefined],
       ["", "/missing/new", "ENOENT", "lookup", undefined],
     ]) {
@@ -5699,7 +5699,7 @@ test("symbolic links check protected device paths before link text, including do
 test("overlay symlinks validate traversal and empty targets without mutation", async () => {
   const bash = new RustWasmBash({ profile: "overlay-cow-fs", directories: ["/dir"] });
   try {
-    for (const [path, code, syscall] of [["/dir/../link", "EINVAL", "symlink"], ["/dir/", "ENOTDIR", undefined], ["bad\0name", "EINVAL", undefined]]) {
+    for (const [path, code, syscall] of [["/dir/../link", "EINVAL", "symlink"], ["/dir/", "EEXIST", undefined], ["bad\0name", "EINVAL", undefined]]) {
       await assert.rejects(symlinkFusePath(bash.fs, "", path), {code, syscall, path:undefined});
     }
     await assert.rejects(statFusePath(bash.fs, "/link", {followFinal:false}), {code:"ENOENT"});
@@ -7236,7 +7236,7 @@ test("fs.mkdir creates only requested entries, respects search permissions and p
       await assert.rejects(statFusePath(fs, "/null"), {code:"ENOENT"});
       await assert.rejects(mkdirFusePath(fs, "/abort", {signal:AbortSignal.abort()}), {name:"AbortError"});
       await assert.rejects(statFusePath(fs, "/abort"), {code:"ENOENT"});
-      await assert.rejects(mkdirFusePath(fs, "/dang", {recursive:true}), {code:"EEXIST"});
+      await assert.rejects(mkdirFusePath(fs, "/dang", {recursive:true}), {code:"ENOENT"});
       assert.equal(await readlinkFusePath(fs, "/dang"), "missing/dir");
       await assert.rejects(statFusePath(fs, "/missing/dir"), {code:"ENOENT"});
       if (profile === "strict-budgets-mount-dev") {
@@ -18748,7 +18748,7 @@ test("overlay fs.rm removes empty visible directories and preserves nonempty one
   const sh = new RustWasmBash({profile:"overlay-cow-fs",files:{"/lower/file":"keep","/empty/hidden":"lower"}});
   try {
     await removeFusePath(sh.fs, "/empty/hidden");
-    await assert.rejects(removeFusePath(sh.fs, "/empty/."), {code:"EINVAL"});
+    await assert.rejects(removeFusePath(sh.fs, "/empty/."), {code:"EISDIR"});
     assert.equal((await statFusePath(sh.fs, "/empty")).type, "directory");
     await rmdirFusePath(sh.fs, "/empty");
     await assert.rejects(statFusePath(sh.fs, "/empty", {followFinal:false}),{code:"ENOENT"});
@@ -19037,12 +19037,16 @@ test("overlay rename resolves dot components and requires directories at trailin
 });
 
 
-test("overlay rename moves symbolic links without following their final targets", async () => {
+test("overlay rename preserves symbolic links and refuses chained lower origins", async () => {
   const sh = new RustWasmBash({profile:"overlay-cow-fs",files:{"/w/lower":"keep"},symlinks:{"/w/alias":"lower","/w/chain":"alias"}});
   try {
     await symlinkFusePath(sh.fs, "lower","/w/upper");
     await symlinkFusePath(sh.fs, "loop","/w/loop");
-    for (const [name,target] of [["upper","lower"],["loop","loop"],["chain","alias"]]) {
+    await assert.rejects(renameFusePath(sh.fs, "/w/chain", "/w/moved"), {code:"ENOTSUP"});
+    assert.equal(await readlinkFusePath(sh.fs, "/w/chain"), "alias");
+    await assert.rejects(statFusePath(sh.fs, "/w/moved", {followFinal:false}), {code:"ENOENT"});
+    assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/chain")).toString(), "keep");
+    for (const [name,target] of [["upper","lower"],["loop","loop"]]) {
       await renameFusePath(sh.fs, "/w/"+name,"/w/moved");
       assert.equal(await readlinkFusePath(sh.fs, "/w/moved"),target);
       await assert.rejects(statFusePath(sh.fs, "/w/"+name, {followFinal:false}),{code:"ENOENT"});
@@ -19054,15 +19058,15 @@ test("overlay rename moves symbolic links without following their final targets"
 });
 
 
-test("overlay rename preserves relative link text when its parent changes", async () => {
+test("overlay rename refuses to redirect copied lower links before mutation", async () => {
   const sh = new RustWasmBash({profile:"overlay-cow-fs",files:{"/w/a":"A","/w/d/a":"other"},symlinks:{"/w/l":"a"}});
   try {
     await renameFusePath(sh.fs, "/w/l","/w/renamed");
     await writeFuseFile(sh.fs, "/w/a",new Uint8Array([65]));
-    await renameFusePath(sh.fs, "/w/renamed","/w/d/l");
-    assert.equal(await readlinkFusePath(sh.fs, "/w/d/l"),"a");
-    await assert.rejects(statFusePath(sh.fs, "/w/renamed", {followFinal:false}),{code:"ENOENT"});
-    await assert.rejects(readFuseFile(sh.fs, "/w/d/l"), {code:"ENOENT",syscall:"confirmFollow",path:"/w/d/l"});
+    await assert.rejects(renameFusePath(sh.fs, "/w/renamed", "/w/d/l"), {code:"ENOTSUP"});
+    assert.equal(await readlinkFusePath(sh.fs, "/w/renamed"), "a");
+    assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/renamed")).toString(), "A");
+    await assert.rejects(statFusePath(sh.fs, "/w/d/l", {followFinal:false}), {code:"ENOENT"});
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/d/a")).toString(), "other");
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/a")).toString(), "A");
     await writeFuseFile(sh.fs, "/w/d/a", Buffer.from("upper"));

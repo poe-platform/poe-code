@@ -1,3 +1,4 @@
+import type { DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
@@ -9,7 +10,7 @@ type Node = DefaultTreeAdapterMap["node"];
 
 export interface DocBlock {
   indent?: DocxIndent | undefined;
-  tabStops?: number[] | undefined;
+  tabStops?: DocxTabStop[] | undefined;
   spaceBefore?: number;
   spaceAfter?: number;
   footnotes?: string[];

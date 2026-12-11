@@ -1,6 +1,6 @@
 import { docxPageBorderLines } from "./docx-page-borders.js";
 import { docxTableBorderLines } from "./docx-table-borders.js";
-import { nextDocxTab } from "./docx-tab-stops.js";
+import { nextDocxTab, docxTabLeader } from "./docx-tab-stops.js";
 import { docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
 import { docxStoryLayout } from "./docx-stories.js";
@@ -161,6 +161,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let measurementStyle = await measurementStyles?.next();
     let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = size, descent = size * 0.25;
     let gapUnits = 0, gapPosition = 0, whitespace = false;
+    let tab = -1, spanUnits = 0, decimalUnits: number | undefined, wordDecimal: number | undefined;
+    const finishTab = async () => {
+      if (tab < 0) return;
+      // Tab records reuse the otherwise unused ascent/descent slots for span metrics.
+      await words.set(BigInt(tab * 8 + 3), BigInt(spanUnits));
+      await words.set(BigInt(tab * 8 + 4), BigInt(decimalUnits ?? spanUnits));
+      tab = -1; spanUnits = 0; decimalUnits = undefined;
+    };
+    const tabPosition = async (word: number, position: number) => nextDocxTab(tabStops, position, contentWidth,
+      Number(await words.get(BigInt(word * 8 + 3))) / unitScale,
+      Number(await words.get(BigInt(word * 8 + 4))) / unitScale);
     const finishWord = async () => {
       if (!wordBytes) return;
       await words.set(BigInt(count * 8), BigInt(start)); await words.set(BigInt(count * 8 + 1), BigInt(wordBytes));
@@ -170,7 +181,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await words.set(BigInt(count * 8 + 5), BigInt(gapUnits));
       await words.set(BigInt(count * 8 + 6), BigInt(gapPosition));
       await words.set(BigInt(count * 8 + 7), 0n);
-      count++; wordBytes = 0; wordUnits = 0; ascent = size; descent = size * 0.25;
+      if (tab >= 0) {
+        if (spanUnits) spanUnits += gapUnits;
+        if (decimalUnits === undefined && wordDecimal !== undefined) decimalUnits = spanUnits + wordDecimal;
+        spanUnits += wordUnits;
+      }
+      count++; wordBytes = 0; wordUnits = 0; wordDecimal = undefined; ascent = size; descent = size * 0.25;
     };
     const scan = async (value: string) => {
       for (const character of value) {
@@ -182,6 +198,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (!character.trim()) {
           await finishWord();
           if (character === "\t" && tabStops.length) {
+            await finishTab(); tab = count;
             for (const [field, value] of [position, 1, 0, size * 1000, size * 250, 0, position, 1].entries())
               await words.set(BigInt(count * 8 + field), BigInt(value));
             count++; gapUnits = 0; whitespace = true; position += bytes; continue;
@@ -192,6 +209,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           whitespace = true;
           if (character === "\n") {
+            await finishTab();
             // A zero-length word marks a forced line boundary, including blank lines.
             await words.set(BigInt(count * 8), BigInt(position));
             await words.set(BigInt(count * 8 + 1), 0n);
@@ -210,13 +228,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           ascent = Math.max(ascent, (math?.ascent ?? 1) * runSize);
           descent = Math.max(descent, (math?.descent ?? (active?.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25)) * runSize);
           if (!wordBytes) start = position;
+          if (character === "." && wordDecimal === undefined) wordDecimal = wordUnits;
           wordBytes += bytes; wordUnits += units;
         }
         position += bytes;
       }
     };
     for await (const bytes of text.streamBlock(snapshot, block)) { await scan(decoder.decode(bytes, { stream: true })); await yieldTurn(signal); }
-    await scan(decoder.decode()); await finishWord();
+    await scan(decoder.decode()); await finishWord(); await finishTab();
     const notes = await text.footnotes?.(snapshot, block) ?? [];
     if (notes.length) {
       let lines = 1, units = 0, mathHeight = 0;
@@ -225,7 +244,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const space = sized ? Number(await words.get(BigInt(word * 8 + 5))) : columns ? docxColumnTextWidth(" ", heading) : 1;
         if (next) mathHeight += Math.max(0, Number(await words.get(BigInt(word * 8 + 3))) / 1000 - size) + Math.max(0, Number(await words.get(BigInt(word * 8 + 4))) / 1000 - size * 0.25);
         if (await words.get(BigInt(word * 8 + 7))) {
-          units = (nextDocxTab(tabStops, lineIndent(lines === 1) + units / unitScale, contentWidth) - lineIndent(lines === 1)) * unitScale;
+          units = (await tabPosition(word, lineIndent(lines === 1) + units / unitScale) - lineIndent(lines === 1)) * unitScale;
         }
         else if (!next) { lines++; units = 0; }
         else if (units && units + space + next > lineMaximum(lines === 1)) { lines++; units = next; }
@@ -244,7 +263,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let units = 0, ascent = size, descent = size * 0.25;
       while (end < count) {
         if (await words.get(BigInt(end * 8 + 7))) {
-          units = (nextDocxTab(tabStops, lineIndent(firstLine) + units / unitScale, contentWidth) - lineIndent(firstLine)) * unitScale;
+          units = (await tabPosition(end, lineIndent(firstLine) + units / unitScale) - lineIndent(firstLine)) * unitScale;
           end++; continue;
         }
         const next = Number(await words.get(BigInt(end * 8 + 2)));
@@ -275,7 +294,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for (let word = first; word < end; word++) {
         if (await words.get(BigInt(word * 8 + 7))) {
           await finishLink();
-          x = columnLeft() + nextDocxTab(tabStops, x - columnLeft(), contentWidth);
+          const next = columnLeft() + await tabPosition(word, x - columnLeft());
+          const offset = Number(await words.get(BigInt(word * 8)));
+          while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
+          const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+          const runSize = active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
+          const rise = active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0;
+          const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), docxRunWidth(".", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily));
+          if (leader) {
+            const color = active?.color;
+            const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
+            if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
+            if (rise) await pdf.append(`${rise} Ts\n`);
+            await pdf.text(leader, heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily);
+            if (rise) await pdf.append("0 Ts\n");
+          }
+          x = next;
           await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
           continue;
         }

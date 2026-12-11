@@ -6,7 +6,7 @@ import { isBinaryWordInput } from "./binary-word.js";
 import { DocxRunFonts, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { docxPageBreaks } from "./docx-page-breaks.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
-import { addDocxTabStop, nextDocxTab } from "./docx-tab-stops.js";
+import { addDocxTabStop, nextDocxTab, docxTabLeader, type DocxTabStop } from "./docx-tab-stops.js";
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxRunUnderline } from "./docx-underline.js";
@@ -324,9 +324,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const indentation = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "ind");
       let indent = pdf && indentation ? docxIndent(attribute(indentation, "left"), attribute(indentation, "firstLine"), attribute(indentation, "hanging")) : undefined;
       const lineSpacing = spacing ? docxLineSpacing(attribute(spacing, "line"), attribute(spacing, "lineRule")) : undefined;
-      const tabStops: number[] = [];
+      const tabStops: DocxTabStop[] = [];
       if (pdf) for (const tab of element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "tabs")?.children ?? [])
-        if (tab.localName === "tab") addDocxTabStop(tabStops, attribute(tab, "val"), attribute(tab, "pos"));
+        if (tab.localName === "tab") addDocxTabStop(tabStops, attribute(tab, "val"), attribute(tab, "pos"), attribute(tab, "leader"));
       const firstBlock = blocks.length;
       let text = "", footnotes: string[] = [];
       let styles: NonNullable<DocBlock["styles"]> = [];
@@ -372,15 +372,15 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           text += "\ufffc";
           if (math.display) flush();
         }
-        else if (run.localName === "t") {
-          if (pdf && (fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri)) styles.push({start: text.length, end: text.length + run.text.length, bold, italic, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri});
-          text += run.text;
+        else if (run.localName === "t" || run.localName === "tab") {
+          const value = run.localName === "tab" ? "\t" : run.text;
+          if (pdf && (fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri)) styles.push({start: text.length, end: text.length + value.length, bold, italic, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri});
+          text += value;
         }
         else if (pdf && run.localName === "footnoteReference") {
           footnotes.push(...resolveNote(run)); text += `[${noteNumber}]`;
           if (footnotes.length * 15 > height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
         }
-        else if (run.localName === "tab") text += "\t";
         else if (run.localName === "br" && attribute(run, "type") === "page") { flush(); blocks.push({kind: "pageBreak"}); }
         else if (run.localName === "br" || run.localName === "cr") text += "\n";
         else if (run.localName === "drawing" || run.localName === "pict") {
@@ -753,6 +753,27 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const tabStops = block.tabStops?.length ? block.tabStops : undefined;
       const columns = stories?.columnGap !== undefined, sized = !!tabStops || !!stories || alignment !== undefined || styles.some(style => style.size !== undefined || style.fontFamily !== undefined);
       const maximum = columns || sized ? Math.floor(layout.contentWidth * unitScale) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
+      // Scan only the following tab-delimited span; do not buffer it or cross a hard break.
+      const measureTab = (start: number, styleIndex: number) => {
+        let width = 0, decimal: number | undefined, gap = 0, whitespace = false;
+        for (let offset = start; offset < text.length;) {
+          const char = String.fromCodePoint(text.codePointAt(offset)!);
+          if (char === "\t" || char === "\n") break;
+          while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
+          const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
+          const runSize = active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
+          if (!char.trim()) {
+            if (width && !whitespace) gap = docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily);
+            whitespace = true;
+          } else {
+            width += gap; gap = 0; whitespace = false;
+            if (char === "." && decimal === undefined) decimal = width;
+            width += active?.start === offset && active.math ? active.math.width * runSize : docxRunWidth(char, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily);
+          }
+          offset += char.length;
+        }
+        return {width, decimal: decimal ?? width};
+      };
       const lineWidths: number[] = [];
       const lineIndent = (first: boolean) => (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
       if (lineIndent(true) >= layout.contentWidth || lineIndent(false) >= layout.contentWidth) throw new Error("Unsupported DOCX paragraph indent: no text width");
@@ -776,7 +797,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (!char.trim()) {
             finishWord();
             if (char === "\t" && tabStops) {
-              units = (nextDocxTab(tabStops, lineIndent(lines.length === 0) + units / unitScale, layout.contentWidth) - lineIndent(lines.length === 0)) * unitScale;
+              const span = measureTab(offset + 1, styleIndex);
+              units = (nextDocxTab(tabStops, lineIndent(lines.length === 0) + units / unitScale, layout.contentWidth, span.width, span.decimal) - lineIndent(lines.length === 0)) * unitScale;
               line += (line ? " " : "") + "\t";
               space = 0; whitespace = true; offset += char.length; continue;
             }
@@ -840,8 +862,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const [index, word] of words.entries()) {
             if (tabStops && word === "\t") {
               finishLink();
-              x = left() + nextDocxTab(tabStops, x - left(), layout.contentWidth);
               offset = text.indexOf("\t", offset) + 1;
+              const span = measureTab(offset, styleIndex);
+              const next = left() + nextDocxTab(tabStops, x - left(), layout.contentWidth, span.width, span.decimal);
+              while (styles[styleIndex] && styles[styleIndex]!.end <= offset - 1) styleIndex++;
+              const active = styles[styleIndex] && styles[styleIndex]!.start <= offset - 1 ? styles[styleIndex] : undefined;
+              const runSize = active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
+              const rise = active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0;
+              font = doc.embedStandardFont(docxFontName(active?.fontFamily, heading || active?.bold, active?.italic));
+              const leader = docxTabLeader(tabStops, x - left(), next - left(), font.widthOfTextAtSize(".", paintSize));
+              const paint = active?.color;
+              if (leader) page.drawText(leader, {x, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
+              x = next;
               continue;
             }
             if (index && !(tabStops && words[index - 1] === "\t")) {

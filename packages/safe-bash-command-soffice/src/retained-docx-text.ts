@@ -5,7 +5,7 @@ import { docxExactRowHeight } from "./docx-row-height.js";
 import { retainDocxPageBreaks } from "./retained-docx-page-breaks.js";
 import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
-import { addDocxTabStop } from "./docx-tab-stops.js";
+import { addDocxTabStop, type DocxTabStop } from "./docx-tab-stops.js";
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxRunUnderline } from "./docx-underline.js";
@@ -844,7 +844,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             indent = docxIndent(values[0], values[1], values[2]);
           }
         }
-        const tabStops: number[] = [];
+        const tabStops: DocxTabStop[] = [];
         if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
           for await (const tabs of xml.elements(properties.open + 1, properties.end, ["tabs"])) {
             for await (const tab of xml.elements(tabs.open + 1, tabs.end, ["tab"], true)) {
@@ -856,7 +856,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
                 return value;
               };
-              addDocxTabStop(tabStops, await attribute("val"), await attribute("pos"));
+              addDocxTabStop(tabStops, await attribute("val"), await attribute("pos"), await attribute("leader"));
             }
           }
         }

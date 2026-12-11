@@ -5,8 +5,8 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
-const document = (text: string, stops = [4320], properties = "", section = "") => createStoredZipArchive({
-  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:tabs>${stops.map(position => `<w:tab w:val="left" w:pos="${position}"/>`).join("")}</w:tabs>${properties}</w:pPr><w:r><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r></w:p>${section}</w:body></w:document>`)
+const document = (text: string, stops = [4320], properties = "", section = "", alignment: string | readonly string[] = "left") => createStoredZipArchive({
+  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:tabs>${stops.map((position, index) => `<w:tab w:val="${typeof alignment === "string" ? alignment : alignment[index]}" w:pos="${position}"/>`).join("")}</w:tabs>${properties}</w:pPr><w:r><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r></w:p>${section}</w:body></w:document>`)
 });
 
 for (const mode of ["sync", "async", "command"] as const) {
@@ -41,6 +41,55 @@ for (const mode of ["sync", "async", "command"] as const) {
       positions.push(right.matrix[4]);
     }
     assert.equal(positions[1]! - positions[0]!, 144);
+  });
+
+  for (const alignment of ["right", "center", "decimal"]) {
+    for (const split of [false, true]) it(`aligns ${alignment} tabs across ${split ? "styled runs" : "one run"} (${mode})`, async () => {
+      const number = split ? '12</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t>3.45' : "123.45";
+      const chars = await glyphs(document(`Anchor\t${number}`, [5760], "", '<w:sectPr><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr>', alignment));
+      const digits = chars.slice(6), first = digits[0]!, last = digits.at(-1)!;
+      const right = last.matrix[4] + last.advanceWidth;
+      const anchor = alignment === "right" ? right : alignment === "center" ? (first.matrix[4] + right) / 2 : digits.find(g => g.unicode === ".")!.matrix[4];
+      assert.ok(Math.abs(anchor - 360) < 0.02, `${alignment} anchor ${anchor}`);
+      assert.equal(chars.map(g => g.unicode).join(""), "Anchor123.45");
+      assert.equal(new Set(chars.map(g => g.baselineY)).size, 1);
+    });
+
+    it(`measures all words up to the next tab or hard break (${mode}, ${alignment})`, async () => {
+      const chars = await glyphs(document('A\t12 3.45\t67.89</w:t><w:br/><w:t>B\t42', [2880, 5760], "", "", alignment));
+      const first = chars.slice(1, 8), second = chars.slice(8, 13), third = chars.slice(14);
+      for (const [span, stop] of [[first, 198], [second, 342], [third, 198]] as const) {
+        const start = span[0]!.matrix[4], end = span.at(-1)!.matrix[4] + span.at(-1)!.advanceWidth;
+        const anchor = alignment === "center" ? (start + end) / 2 : alignment === "decimal" ? span.find(g => g.unicode === ".")?.matrix[4] ?? end : end;
+        assert.ok(Math.abs(anchor - stop) < 0.02, `${alignment} anchor ${anchor}, expected ${stop}`);
+      }
+      assert.equal(new Set(chars.slice(0, 13).map(g => g.baselineY)).size, 1);
+      assert.equal(third[0]!.baselineY, chars[0]!.baselineY - 15);
+    });
+
+    it(`bounds oversized ${alignment} spans and stops without losing text (${mode})`, async () => {
+      const text = "Anchor\t" + "W".repeat(120) + "\tEnd";
+      const chars = await glyphs(document(text, [-1440, 720, 999999], "", "", alignment));
+      assert.equal(chars.map(g => g.unicode).join(""), text.split("\t").join(""));
+      assert.ok(chars.every(g => Number.isFinite(g.matrix[4]) && g.matrix[4] >= 54 && g.matrix[4] < 558));
+    });
+  }
+
+  it(`mixes stop alignments and continues on the half-inch grid (${mode})`, async () => {
+    const chars = await glyphs(document("A\tB\tC\tD.5\tE", [1440, 2880, 5760], "", "", ["left", "center", "decimal"]));
+    const at = (letter: string) => chars.find(g => g.unicode === letter)!;
+    assert.equal(at("B").matrix[4], 126);
+    assert.ok(Math.abs(at("C").matrix[4] + at("C").advanceWidth / 2 - 198) < 0.02);
+    assert.ok(Math.abs(at(".").matrix[4] - 342) < 0.02);
+    assert.equal(at("E").matrix[4], 378);
+    assert.equal(new Set(chars.map(g => g.baselineY)).size, 1);
+  });
+
+  it(`advances empty aligned spans to the next stop (${mode})`, async () => {
+    const chars = await glyphs(document("A\t\tB", [2880, 5760], "", "", ["right", "decimal"]));
+    const last = chars.at(-1)!;
+    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 342) < 0.02);
+    assert.equal(last.baselineY, chars[0]!.baselineY);
   });
 
   it(`keeps ordinary spaces ordinary (${mode})`, async () => {
@@ -99,8 +148,8 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.equal(chars.find(g => g.unicode === "E")!.matrix[4], 162);
   });
 
-  for (const position of ["", "NaN", "1.5", "9007199254740992"]) it(`rejects invalid stop position atomically (${mode}, ${position})`, async () => {
-    const result = await convert(createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document><w:body><w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="${position}"/></w:tabs></w:pPr><w:r><w:t>Left</w:t><w:tab/><w:t>Right</w:t></w:r></w:p></w:body></w:document>`)}));
+  for (const alignment of ["left", "right", "center", "decimal"]) for (const position of ["", "NaN", "1.5", "9007199254740992"]) it(`rejects invalid stop position atomically (${mode}, ${alignment}, ${position})`, async () => {
+    const result = await convert(createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document><w:body><w:p><w:pPr><w:tabs><w:tab w:val="${alignment}" w:pos="${position}"/></w:tabs></w:pPr><w:r><w:t>Left</w:t><w:tab/><w:t>Right</w:t></w:r></w:p></w:body></w:document>`)}));
     assert.notEqual(result.exitCode, 0);
     assert.ok(result.stderr.includes("DOCX tab stops"), result.stderr);
   });
@@ -112,8 +161,8 @@ for (const mode of ["sync", "async", "command"] as const) {
   });
 }
 
-for (const failure of ["output limit", "cancellation"] as const) it(`preserves tabbed source and existing PDF on ${failure}`, async () => {
-  const input = document("Left\tRight"), previous = Uint8Array.of(1, 2, 3);
+for (const alignment of ["left", "right", "center", "decimal"]) for (const failure of ["output limit", "cancellation"] as const) it(`preserves ${alignment}-tabbed source and existing PDF on ${failure}`, async () => {
+  const input = document("Left\tRight", [4320], "", "", alignment), previous = Uint8Array.of(1, 2, 3);
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
   if (failure === "cancellation") controller.abort();

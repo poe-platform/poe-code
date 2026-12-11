@@ -237,6 +237,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     const r = numberArg(a, 0, h), n = Math.floor(numberArg(a, 1, h)); return r <= 0 || n < 1 ? error("#NUM!") : numericResult(name === "EFFECT" ? growthDelta(r / n, n) : growthDelta(r, 1 / n) * n);
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["DOLLARDE", "DOLLARFR"].map(name => [name, ((a, h) => {
+    if (a.some(value => value !== undefined && h.scalar(value).kind === "boolean")) return error("#VALUE!");
     const x = numberArg(a, 0, h), denominator = Math.floor(numberArg(a, 1, h)); if (denominator < 0) return error("#NUM!"); if (denominator === 0) return error("#DIV/0!");
     const digits = 1 + Math.floor(Math.log10(denominator - .5)), whole = Math.floor(Math.abs(x)), fraction = Math.abs(x) - whole;
     return numericResult(Math.sign(x) * (whole + fraction * (name === "DOLLARDE" ? 10 ** digits / denominator : denominator / 10 ** digits)));

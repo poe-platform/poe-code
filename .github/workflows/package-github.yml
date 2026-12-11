@@ -98,12 +98,26 @@ jobs:
           const versions = result.status === 0 ? (Array.isArray(response) ? response : [response]) : [];
           const latest = semver.maxSatisfying(versions, '*');
           if (latest && semver.gte(latest, manifest.version)) manifest.version = semver.inc(latest, 'patch');
+          if (process.env.PACKAGE === 'safe-bash') manifest.gitHead = process.env.GITHUB_SHA;
           writeFileSync(filename, JSON.stringify(manifest, null, 2) + '\n');
           console.log(`Publishing ${manifest.name}@${manifest.version}`);
           NODE
       - name: Publish to GitHub Packages
         if: inputs.publish
-        run: npm publish "./packages/$PACKAGE" --ignore-scripts --registry=https://npm.pkg.github.com
+        run: |-
+          if [ "$PACKAGE" = safe-bash ]; then
+            sudo apt-get update
+            sudo apt-get install --yes pigz
+            mkdir -p out
+            npm pack ./packages/safe-bash --ignore-scripts --json --pack-destination out > out/safe-bash-pack.json
+            archive="out/$(node -p 'JSON.parse(require("node:fs").readFileSync("out/safe-bash-pack.json", "utf8"))[0].filename')"
+            gzip -dc "$archive" | pigz -11 -I 1 -b 1024 -p 4 -n -c > out/safe-bash.tgz
+            cmp <(gzip -dc "$archive") <(gzip -dc out/safe-bash.tgz)
+            test "$(stat -c %s out/safe-bash.tgz)" -lt "$((256 * 1024 * 1024))"
+            npm publish ./out/safe-bash.tgz --ignore-scripts --registry=https://npm.pkg.github.com
+          else
+            npm publish "./packages/$PACKAGE" --ignore-scripts --registry=https://npm.pkg.github.com
+          fi
       - name: Verify published version
         if: inputs.publish
         run: |

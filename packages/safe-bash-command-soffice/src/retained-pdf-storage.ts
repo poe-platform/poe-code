@@ -5,6 +5,8 @@ import { ParsedCosDocument, embedTrueTypeFontInCos, type ParsedTrueTypeFont } fr
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
 import { pdfPageIndices } from "./pdf-filter.js";
+import { pdfaCjkFont, pdfaMetadata, pdfaStandardFont, usePdfa } from "./pdfa.js";
+import { finalizeRetainedPdfa } from "./pdfa-flatten.js";
 import { RetainedPdfTags } from "./retained-pdf-tags.js";
 import { docxImageRotationMatrix } from "./docx-image-rotation.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
@@ -277,6 +279,8 @@ export class RetainedPdf {
       else if (requestedVersion === 20) version = "2.0";
     }
   }
+  const archival = usePdfa(filterOptions);
+  if (archival) version = "1.4";
   const object = (objectNumber: number, value: PdfRetainedOutputObject["value"]): PdfRetainedOutputObject => ({ objectNumber, generationNumber: 0, value });
   async function* kids() {
     yield encoder.encode(`<< /Type /Pages /Count ${outputPages} /Kids [`);
@@ -294,6 +298,15 @@ export class RetainedPdf {
     const ref = embedTrueTypeFontInCos(fontObjects, font, resource.glyphs);
     fontResources += `/${resource.name} ${ref.objectNumber} 0 R `;
   }
+  const archiveFonts = new Map<ReturnType<typeof docxFontName>, ReturnType<typeof pdfaStandardFont>>();
+  if (archival) for (const name of new Set<ReturnType<typeof docxFontName>>(["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique", ...standardFonts])) {
+    signal.throwIfAborted();
+    archiveFonts.set(name, pdfaStandardFont(fontObjects, name));
+  }
+  const metadata = archival ? pdfaMetadata(fontObjects, {producer: "@poe-code/pdf-ast", ...(!copied ? {title, creator} : {})}) : {};
+  const unicodeDictionary = cosDict({Type: cosName("Font"), Subtype: cosName("Type0"), BaseFont: cosName("HeiseiMin-W3"), Encoding: cosName("UniJIS-UTF16-H"),
+    DescendantFonts: cosArray([cosDict({Subtype: cosName("CIDFontType0"), BaseFont: cosName("HeiseiMin-W3"), CIDSystemInfo: cosDict({Registry: cosString("Adobe"), Ordering: cosString("Japan1"), Supplement: cosNumber(6)})})]), ToUnicode: cosRef(unicodeFont + 3)});
+  const archivalUnicode = archival && unicode ? pdfaCjkFont(fontObjects, unicodeDictionary) : undefined;
   fontObjects.objects.delete(lastFontObject);
   const outlineRoot = Math.max(lastFontObject, ...fontObjects.objects.keys()) + 1;
   const structureRoot = outlineRoot + outlineCount + 1;
@@ -336,11 +349,11 @@ export class RetainedPdf {
   }
   let kidsLength = 0; for await (const bytes of kids()) kidsLength += bytes.length;
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
-    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
+    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
       ...(tags ? {StructTreeRoot: cosRef(structureRoot), MarkInfo: cosDict({Marked: {kind: "boolean", value: true}})} : {}) }));
     yield { objectNumber: 2, generationNumber: 0, body: { length: kidsLength, chunks: kids() } };
     yield object(3, cosDict({ Producer: cosString("@poe-code/pdf-ast"), ...(!copied ? { ...(title === undefined ? {} : {Title: cosString(title)}), Creator: cosString(creator) } : {}) }));
-    for (const [index, name] of (["Helvetica", "Helvetica-Bold"] as const).entries()) yield object(4 + index, createStandard14FontDict(name));
+    for (const [index, name] of (["Helvetica", "Helvetica-Bold"] as const).entries()) yield object(4 + index, archiveFonts.get(name) ?? createStandard14FontDict(name));
     for (let index = 0; index < outputPages; index++) {
       const page = selectedPages?.[index] ?? index;
       async function* pageBody() {
@@ -382,10 +395,10 @@ export class RetainedPdf {
       if (alpha) yield {...object(number + 1, cosDict({...common, ColorSpace: cosName("DeviceGray")})), stream: {length: width * height, chunks: read(alpha, width * height)}};
     }
     for (const [index, name] of (["Helvetica-Oblique", "Helvetica-BoldOblique"] as const).entries())
-      yield object(italicFont + index, createStandard14FontDict(name));
-    for (const [index, name] of [...standardFonts].entries()) yield object(italicFont + 2 + index, createStandard14FontDict(name));
+      yield object(italicFont + index, archiveFonts.get(name) ?? createStandard14FontDict(name));
+    for (const [index, name] of [...standardFonts].entries()) yield object(italicFont + 2 + index, archiveFonts.get(name) ?? createStandard14FontDict(name));
     if (unicode) {
-      yield object(unicodeFont, cosDict({Type: cosName("Font"), Subtype: cosName("Type0"), BaseFont: cosName("HeiseiMin-W3"), Encoding: cosName("UniJIS-UTF16-H"), DescendantFonts: cosArray([cosRef(unicodeFont + 1)]), ToUnicode: cosRef(unicodeFont + 3)}));
+      yield object(unicodeFont, archivalUnicode ?? cosDict({Type: cosName("Font"), Subtype: cosName("Type0"), BaseFont: cosName("HeiseiMin-W3"), Encoding: cosName("UniJIS-UTF16-H"), DescendantFonts: cosArray([cosRef(unicodeFont + 1)]), ToUnicode: cosRef(unicodeFont + 3)}));
       yield object(unicodeFont + 1, cosDict({Type: cosName("Font"), Subtype: cosName("CIDFontType0"), BaseFont: cosName("HeiseiMin-W3"), CIDSystemInfo: cosDict({Registry: cosString("Adobe"), Ordering: cosString("Japan1"), Supplement: cosNumber(6)}), FontDescriptor: cosRef(unicodeFont + 2), DW: cosNumber(1000)}));
       yield object(unicodeFont + 2, cosDict({Type: cosName("FontDescriptor"), FontName: cosName("HeiseiMin-W3"), Flags: cosNumber(6), FontBBox: cosArray([-123, -257, 1001, 910].map(value => cosNumber(value))), ItalicAngle: cosNumber(0), Ascent: cosNumber(880), Descent: cosNumber(-120), CapHeight: cosNumber(880), StemV: cosNumber(80)}));
       const prefix = encoder.encode(`/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Unicode def\n/CMapType 2 def\n3 begincodespacerange\n<0000> <D7FF>\n<E000> <FFFF>\n<D800DC00> <DBFFDFFF>\nendcodespacerange\n`);
@@ -406,7 +419,12 @@ export class RetainedPdf {
     if (tags) yield* tags.objects(structureRoot, outputPages, selectedPages);
   }
   const output = new ByteChain(storage, signal);
-  for await (const bytes of serializeRetainedCosDocumentChunks({ objects: objects(), version, rootRef: cosRef(1), infoRef: cosRef(3), signal, chunkBytes: 16384 }, { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || context.cwd) })) await output.append(bytes);
+  for await (const bytes of serializeRetainedCosDocumentChunks({ objects: objects(), version, rootRef: cosRef(1), infoRef: cosRef(3), idArray: fontObjects.idArray, signal, chunkBytes: 16384 }, { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || context.cwd) })) await output.append(bytes);
+  if (archival) {
+    const final = new ByteChain(storage, signal);
+    for await (const bytes of finalizeRetainedPdfa(readChain(storage, output.first, signal), storage, context)) await final.append(bytes);
+    return {size: final.size, read: () => readChain(storage, final.first, signal)};
+  }
   return { size: output.size, read: () => readChain(storage, output.first, signal) };
   }
 }

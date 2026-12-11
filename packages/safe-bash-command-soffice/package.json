@@ -19,7 +19,10 @@
     "LICENSE",
     "LICENSE.Liberation",
     "LICENSE.DejaVu",
-    "LICENSE.Caladea"
+    "LICENSE.Caladea",
+    "LICENSE.PDFium",
+    "LICENSE.ICC",
+    "LICENSE.Noto"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
@@ -60,7 +63,10 @@
       "safe-bash": [
         "./LICENSE.Liberation",
         "./LICENSE.DejaVu",
-        "./LICENSE.Caladea"
+        "./LICENSE.Caladea",
+        "./LICENSE.PDFium",
+        "./LICENSE.ICC",
+        "./LICENSE.Noto"
       ]
     },
     "scriptTests": [

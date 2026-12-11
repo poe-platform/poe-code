@@ -8,6 +8,7 @@ import { formatCounter } from "./retained-docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
 import { PdfOutline } from "./pdf-outline.js";
 import { PdfParagraphTags, useTaggedPdf } from "./pdf-tags.js";
+import { usePdfa } from "./pdfa.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderLines, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTableBorder, docxTableEdges, docxTableBorderLines, type DocxTableBorders } from "./docx-table-borders.js";
@@ -1873,8 +1874,8 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
           return value && typeof value === "object" && "value" in value ? value.value : value;
         };
         const encrypt = unwrap("EncryptFile"), password = unwrap("DocumentOpenPassword");
-        if ((encrypt !== undefined && encrypt !== false && encrypt !== "false") ||
-            (password !== undefined && password !== "")) {
+        if (!usePdfa(convertSpec.slice(optionsStart + 1)) && ((encrypt !== undefined && encrypt !== false && encrypt !== "false") ||
+            (password !== undefined && password !== ""))) {
           return { exitCode: 1, stdout: "", stderr: "Error: PDF password encryption (EncryptFile/DocumentOpenPassword) is not supported; use a PDF encryption tool to protect the output.\n" };
         }
         const option = filterData?.SinglePageSheets;

@@ -1,4 +1,5 @@
 import { PdfOutline } from "./pdf-outline.js";
+import { usePdfa, writePdfa } from "./pdfa.js";
 import { useTaggedPdf, writePdfStructure } from "./pdf-tags.js";
 import { PdfDocument, dictGet, dictDelete, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
 
@@ -71,6 +72,7 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8
       else if (verVal === 17) pdfDoc.setVersion("1.7");
       else if (verVal === 20) pdfDoc.setVersion("2.0");
     }
+    if (usePdfa(filterOptions)) writePdfa(pdfDoc);
     bytes = pdfDoc.save();
   }
   return bytes;

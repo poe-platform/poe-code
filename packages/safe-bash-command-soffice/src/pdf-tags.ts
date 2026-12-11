@@ -1,6 +1,8 @@
 import { cosArray, cosDict, cosName, cosNumber, cosString, dictGet, dictSet, parseContentOperators, type PdfContentNode, type PdfDocument, type PdfPage } from "@poe-code/pdf-ast";
+import { usePdfa } from "./pdfa.js";
 
 export function useTaggedPdf(filterOptions?: string): boolean {
+  if (usePdfa(filterOptions)) return true;
   if (!filterOptions?.trim().startsWith("{")) return false;
   try {
     const option = JSON.parse(filterOptions).UseTaggedPDF;

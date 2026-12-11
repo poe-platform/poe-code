@@ -150,6 +150,7 @@ jobs:
           NODE
           cp package-lock.json ../expected-lock.json
           npm ci --ignore-scripts --no-audit --no-fund --cache ../fresh-cache
+          npm install --ignore-scripts --no-audit --no-fund --cache ../fresh-cache
           cmp package-lock.json ../expected-lock.json
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';

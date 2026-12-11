@@ -13,6 +13,9 @@ export function publicBundledManifest(manifest) {
     delete result.dependencies?.[name];
     delete result.optionalDependencies?.[name];
   }
+  // npm's publish-time normalization recreates '*' dependency requests from this list.
+  delete result.bundleDependencies;
+  delete result.bundledDependencies;
   return result;
 }
 
@@ -33,6 +36,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     // npm pack needs dependency entries to include the files. Once packed, those
     // entries make Bun resolve private aliases even though their bytes are bundled.
     fs.writeFileSync(filename, JSON.stringify(publicBundledManifest(manifest), null, 2) + "\n");
+    // Runtime and declaration entrypoints live in dist. Keep their dependency
+    // tree there so npm cannot prune it as undeclared package dependencies.
+    const modules = path.join(staging, "package/node_modules");
+    if (fs.existsSync(modules)) {
+      const destination = path.join(staging, "package/dist/node_modules");
+      assert.ok(!fs.existsSync(destination), "Bundled runtime destination already exists");
+      fs.renameSync(modules, destination);
+    }
     execFileSync("tar", ["-czf", archive, "-C", staging, "package"]);
     const bytes = fs.readFileSync(archive);
     records[0].size = bytes.length;

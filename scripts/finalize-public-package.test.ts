@@ -13,7 +13,7 @@ describe("standalone public npm artifacts", () => {
     };
     const result = publicBundledManifest(manifest);
     expect(result.dependencies).toEqual({ "@poe-platform/safe-fs": "1.0.15" });
-    expect(result.bundleDependencies).toEqual(manifest.bundleDependencies);
+    expect(result.bundleDependencies).toBeUndefined();
     expect(manifest.dependencies["@poe-code/xml-ast"]).toBe("npm:@poe-platform/xml-ast@0.0.1");
   });
 
@@ -25,7 +25,12 @@ describe("standalone public npm artifacts", () => {
       peerDependencies: { yaml: "2.9.0" },
       peerDependenciesMeta: { yaml: { optional: true } }
     };
-    expect(publicBundledManifest(manifest)).toEqual({ ...manifest, optionalDependencies: {} });
+    expect(publicBundledManifest(manifest)).toEqual({
+      dependencies: manifest.dependencies,
+      optionalDependencies: {},
+      peerDependencies: manifest.peerDependencies,
+      peerDependenciesMeta: manifest.peerDependenciesMeta
+    });
   });
 
   it("keeps ordinary unbundled npm dependencies intact", () => {

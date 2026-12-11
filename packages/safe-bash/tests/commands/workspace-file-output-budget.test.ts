@@ -43,7 +43,7 @@ const fixtures: Record<string, Uint8Array> = {
 
 function createSqliteWithoutSerializer(): CommandDefinition {
   const database = new DatabaseSync(":memory:");
-  const command = createSqlite3Command({ engine: { exec(sql) {
+  const command = createSqlite3Command({ engine: { exec(sql: string) {
     const statement = database.prepare(sql);
     const columns = statement.columns().map(column => column.name);
     if (columns.length === 0) { statement.run(); return []; }

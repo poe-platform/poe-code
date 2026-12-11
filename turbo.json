@@ -193,7 +193,6 @@
         "tsconfig.json",
         "tsconfig.build.json",
         "integration-boundaries.json",
-        "integration-type-inputs.json",
         "!tests/commands/xan-author-20260828/**",
         "!tests/commands/xan-independent-20260828/**",
         "!tests/commands/xan-module-review-20260828/**",

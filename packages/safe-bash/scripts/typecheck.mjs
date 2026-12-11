@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -9,15 +8,14 @@ import { buildForTypecheck, verifyTypecheckInputs, requireBuiltPackage, parseTyp
 import { checkCurrentConsumerTypes, checkSourceConsumerTypes, createBuiltPackageBinding, stageStandaloneConsumerPackage } from "./typecheck-consumers.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const { build, consumersOnly, sourceDependencies, compilerTimeout, reportPath } = parseTypecheckArguments(process.argv.slice(2));
+const { build, consumersOnly, compilerTimeout, reportPath } = parseTypecheckArguments(process.argv.slice(2));
 if (reportPath) { assert.equal(existsSync(reportPath), false, "typecheck report output must not exist"); mkdirSync(reportPath, { recursive: true }); }
-const report = { startedAt: new Date().toISOString(), node: process.version, buildRequested: build, consumersOnly, sourceDependencies, compilerTimeoutMs: compilerTimeout, builds: 0, phases: [], runtimeExecutions: 0 };
-const temporary = mkdtempSync(join(realpathSync(tmpdir()), "safe-bash-typecheck-"));
+const report = { startedAt: new Date().toISOString(), node: process.version, buildRequested: build, consumersOnly, compilerTimeoutMs: compilerTimeout, builds: 0, phases: [], runtimeExecutions: 0 };
+mkdirSync(join(root, "out"), { recursive: true });
+const temporary = mkdtempSync(join(root, "out", "typecheck-"));
 const compiler = createRequire(import.meta.url).resolve("typescript/bin/tsc");
-const historicalCompiler = fileURLToPath(new URL("./historical-type-models.mjs", import.meta.url));
 const compile = (label, compilerArgs) => {
-  const historical = ["source-and-tests", "historical-build-first-consumer"].includes(label);
-  const args = label === "build" ? compilerArgs : [historical ? historicalCompiler : compiler, ...(historical && sourceDependencies ? ["--source-dependencies"] : []), ...compilerArgs];
+  const args = label === "build" ? compilerArgs : [compiler, ...compilerArgs];
   const result = spawnSync(process.execPath, args, { cwd: root, env: { ...process.env, TSX_DISABLE_CACHE: "1" }, encoding: "utf8", timeout: compilerTimeout, maxBuffer: 32 * 1024 * 1024 });
   const bound = value => {
     const text = typeof value === "string" ? value : String(value ?? "");
@@ -59,14 +57,13 @@ try {
   const binding = createBuiltPackageBinding(root);
   report.candidateBinding = { metadataSha256: binding.metadataSha256, declarations: [...binding.declarations].map(([path, sha256]) => ({ path, sha256 })) };
   const global = consumersOnly ? null : compile("source-and-tests", ["--noEmit"]);
-  const historical = compile("historical-build-first-consumer", ["--noEmit", "-p", "tests/commands/table-text-stress/shared-stdin-review/tsconfig.consumer.json"]);
   const standalone = await stageStandaloneConsumerPackage(root, temporary);
   report.standaloneBinding = { qualification: standalone.qualification, metadataSha256: standalone.binding.metadataSha256,
     declarations: [...standalone.binding.declarations], filesystem: { metadataSha256: standalone.binding.filesystem.metadataSha256,
       declarations: [...standalone.binding.filesystem.declarations] } };
   report.sourceConsumers = checkSourceConsumerTypes(root, temporary, compile, standalone.binding, standalone);
   report.consumers = checkCurrentConsumerTypes(root, temporary, compile, standalone.binding, standalone);
-  const passed = (!global || global.status === 0) && historical.status === 0 && report.sourceConsumers.passed && report.consumers.passed;
+  const passed = (!global || global.status === 0) && report.sourceConsumers.passed && report.consumers.passed;
   report.status = passed ? "typecheck-passed-not-runtime-acceptance" : "typecheck-failed";
   process.exitCode = passed ? 0 : 2;
 } catch (error) {
@@ -76,5 +73,5 @@ try {
 } finally {
   rmSync(temporary, { recursive: true, force: true }); report.cleaned = !existsSync(temporary); report.finishedAt = new Date().toISOString();
   if (reportPath) writeFileSync(join(reportPath, "report.json"), JSON.stringify(report, null, 2) + "\n");
-  console.log(JSON.stringify({ status: report.status, builds: report.builds, currentConsumerGroups: report.consumers?.groups.length ?? 0, heldEvidenceInputs: report.inputs?.standaloneAdmission.heldEvidence.length ?? 0, runtimeExecutions: 0, cleaned: report.cleaned }));
+  console.log(JSON.stringify({ status: report.status, builds: report.builds, currentConsumerGroups: report.consumers?.groups.length ?? 0, currentConsumerInputs: report.inputs?.currentConsumers ?? 0, runtimeExecutions: 0, cleaned: report.cleaned }));
 }

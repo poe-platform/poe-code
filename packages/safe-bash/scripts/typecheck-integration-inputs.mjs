@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { join, posix } from "node:path";
-
-const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 
 export function assertLiteralInputPath(path) {
   assert.equal(typeof path, "string", "input path must be a literal string");
@@ -44,50 +41,4 @@ export function readRegularInput(root, path, maximum, fileSystem = fs, boundarie
   const stat = fileSystem.lstatSync(absolute);
   assert.ok(stat.isFile() && stat.size <= maximum, `unadmitted type-input file or size: ${path}`);
   return fileSystem.readFileSync(absolute);
-}
-
-function literal(path, boundaries) {
-  assertAdmittedInputPath(path, boundaries);
-  const parts = path.split("/");
-  assert.ok(path.startsWith("tests/") && parts.length >= 3, `nonliteral type-input path: ${path}`);
-}
-
-export function readIntegrationTypeInputs(root, boundaries, fileSystem = fs) {
-  const data = JSON.parse(readRegularInput(root, "integration-type-inputs.json", 100000, fileSystem, boundaries));
-  assert.equal(data.version, 1);
-  assert.ok(Array.isArray(data.cohorts));
-  const entries = [];
-  for (const cohort of data.cohorts) {
-    assert.ok(typeof cohort.name === "string" && typeof cohort.reason === "string" && cohort.reason.length > 0);
-    literal(cohort.owner.path, boundaries);
-    assert.ok(cohort.owner.path.endsWith(".json"));
-    assert.ok(Array.isArray(cohort.entries));
-    for (const entry of cohort.entries) {
-      literal(entry.path, boundaries);
-      assert.ok((entry.path.endsWith(".ts") || entry.path.endsWith(".mts")) && !entry.path.endsWith(".test.ts"), `maintained tests cannot be captured type data: ${entry.path}`);
-    }
-    const ownerBytes = readRegularInput(root, cohort.owner.path, 1048576, fileSystem, boundaries);
-    assert.equal(ownerBytes.length, cohort.owner.bytes, `owner size changed: ${cohort.owner.path}`);
-    assert.equal(sha256(ownerBytes), cohort.owner.sha256, `owner changed: ${cohort.owner.path}`);
-    const owner = JSON.parse(ownerBytes);
-    assert.ok([null, "inputs", "fixtures", "finalCensus"].includes(cohort.owner.members));
-    const members = cohort.owner.members === null ? owner : owner[cohort.owner.members];
-    assert.ok(Array.isArray(members));
-    for (const entry of cohort.entries) {
-      const records = members.filter(member => member.path === entry.ownerPath);
-      assert.equal(records.length, 1, `missing or ambiguous owning record: ${entry.path}`);
-      assert.equal(records[0].sha256, entry.sha256, `owner does not bind fixture: ${entry.path}`);
-      const bytes = readRegularInput(root, entry.path, 50000, fileSystem, boundaries);
-      assert.equal(bytes.length, entry.bytes, `fixture size changed: ${entry.path}`);
-      assert.equal(sha256(bytes), entry.sha256, `fixture changed: ${entry.path}`);
-      entries.push({ path: entry.path, classification: "frozen-evidence", sha256: entry.sha256, owner: cohort.owner.path });
-    }
-  }
-  assert.equal(new Set(entries.map(entry => entry.path)).size, entries.length, "duplicate type-input classification");
-  return {
-    entries,
-    standaloneEntries: entries.filter(entry => entry.path.endsWith(".mts")),
-    capturedPaths: entries.filter(entry => entry.path.endsWith(".ts")).map(entry => entry.path),
-    cohorts: data.cohorts.map(cohort => ({ name: cohort.name, reason: cohort.reason, owner: cohort.owner, count: cohort.entries.length })),
-  };
 }

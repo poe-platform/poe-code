@@ -3,16 +3,12 @@ import js from '@eslint/js';
 import eslintConfigPrettier from 'eslint-config-prettier';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
-import { fileURLToPath } from 'node:url';
-import { loadBoundaries, lintExclusions } from './packages/safe-bash/scripts/integration-inputs.mjs';
 
 const tsFiles = ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'];
 const jsFiles = ['**/*.js', '**/*.cjs', '**/*.mjs'];
-const safeBashRoot = fileURLToPath(new URL('./packages/safe-bash/', import.meta.url));
 
 
-function policyConfig(safeBashInputs) {
-  return tseslint.config(
+export default tseslint.config(
   {
     ignores: [
       'dist/**',
@@ -45,8 +41,6 @@ function policyConfig(safeBashInputs) {
       'packages/git-rust/target/**',
       'packages/safe-bash-rust/target/**',
       'packages/safe-bash/src/commands/xan',
-      ...safeBashInputs.files.map(path => `packages/safe-bash/${path}`),
-      ...safeBashInputs.directories.map(path => `packages/safe-bash/${path}/**`),
       'output/**',
       ...nonCodeDirectoryIgnores,
     ],
@@ -280,6 +274,3 @@ function policyConfig(safeBashInputs) {
     },
   }
 );
-}
-
-export default policyConfig(lintExclusions(safeBashRoot, loadBoundaries(safeBashRoot)));

@@ -49,30 +49,3 @@ export function discoverTests(root, boundaries, fileSystem = fs) {
   assert.ok(files.length > 0, "No test files found");
   return files;
 }
-
-export function readTypecheckInventories(root, boundaries, fileSystem = fs) {
-  const directory = "tests/plugins/qualified-current-release";
-  const [captured, staged, inventory] = ["captured-types.json", "staged-types.json", "inventory.json"].map(name =>
-    JSON.parse(readRegularInput(root, `${directory}/${name}`, 300000, fileSystem, boundaries)));
-  return { captured, staged, inventory, paths: [
-    ...captured.entries.map(entry => entry.path),
-    ...staged.entries.map(entry => entry.path),
-    ...inventory.entries.filter(entry => ["frozen-evidence", "frozen-oracle"].includes(entry.classification)).map(entry => entry.path),
-  ] };
-}
-
-export function lintExclusions(root, boundaries, fileSystem = fs) {
-  const config = JSON.parse(readRegularInput(root, "tsconfig.json", 300000, fileSystem, boundaries));
-  const inventory = JSON.parse(readRegularInput(root, "integration-lint-inventory.json", 1048576, fileSystem, boundaries));
-  const types = JSON.parse(readRegularInput(root, "integration-type-inputs.json", 100000, fileSystem, boundaries));
-  const standalone = JSON.parse(readRegularInput(root, "tests/plugins/qualified-current-release/inventory.json", 300000, fileSystem, boundaries));
-  const directories = [nativeData, ...boundaries.heldEvidenceDirectories, ...boundaries.fixtureDirectories.map(fixture => fixture.path)];
-  const files = [
-    ...config.exclude.filter(path => !["dist", "node_modules", ...directories].includes(path)),
-    ...inventory.records.flatMap(record => [...record.members, ...record.symlinks ?? []].map(member => member.path)),
-    ...types.cohorts.flatMap(cohort => cohort.entries.map(entry => entry.path)),
-    ...standalone.entries.filter(entry => ["frozen-evidence", "frozen-oracle"].includes(entry.classification)).map(entry => entry.path),
-  ];
-  for (const path of files) assertLiteralInputPath(path);
-  return { files: [...new Set(files)], directories };
-}

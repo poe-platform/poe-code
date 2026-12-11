@@ -5,11 +5,25 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createFsFromVolume, Volume } from "memfs";
-import { discoverTests, integrationExclusions, loadBoundaries, lintExclusions } from "./integration-inputs.mjs";
+import { discoverTests, integrationExclusions, loadBoundaries } from "./integration-inputs.mjs";
 import { parseTestExecution, runTests } from "./test.mjs";
 import { planTestPhases, planTestShards, validateShardArguments } from "./test-shards.mjs";
+import { verifyTypecheckInputs } from "./typecheck-inputs.mjs";
+import { currentConsumerPaths, currentSourceConsumerGroups } from "../tests/plugins/qualified-current-release/consumers.mjs";
 
 const owner = "fixture producer";
+
+test("type inputs require current consumers without historical inventories", () => {
+  const current = [...new Set([...currentConsumerPaths(), ...currentSourceConsumerGroups.flatMap(group => group.files)])];
+  const fileSystem = createFsFromVolume(Volume.fromJSON(Object.fromEntries([
+    ["/package/integration-boundaries.json", JSON.stringify({ version: 1, heldSourceFiles: [], heldEvidenceDirectories: [], fixtureDirectories: [] })],
+    ["/package/tsconfig.json", JSON.stringify({ include: ["src/**/*.ts", "tests/**/*.test.ts"], exclude: [] })],
+    ...current.map(path => ["/package/" + path, "export {};"]),
+  ])));
+  assert.equal(verifyTypecheckInputs("/package", fileSystem).currentConsumers, currentConsumerPaths().length);
+  fileSystem.unlinkSync("/package/" + current[0]);
+  assert.throws(() => verifyTypecheckInputs("/package", fileSystem));
+});
 
 function shardFixture() {
   const selected = ["tests/safe-a.test.ts", "tests/safe-b.test.ts", "tests/native.test.ts"];
@@ -397,18 +411,4 @@ test("current discovery reads exclusion metadata without historical fixture owne
     "/package/integration-boundaries.json": JSON.stringify(boundaries),
   }));
   assert.deepEqual(loadBoundaries("/package", fileSystem), boundaries);
-});
-
-test("lint exclusions use recorded paths without authenticating historical captures", () => {
-  const boundaries = { version: 1, heldSourceFiles: [], heldEvidenceDirectories: [], fixtureDirectories: [] };
-  const fileSystem = createFsFromVolume(Volume.fromJSON({
-    "/package/tsconfig.json": JSON.stringify({ exclude: ["dist", "node_modules", "tests/capture/source.ts"] }),
-    "/package/integration-lint-inventory.json": JSON.stringify({ records: [{ members: [{ path: "tests/capture/old.mjs" }] }] }),
-    "/package/integration-type-inputs.json": JSON.stringify({ cohorts: [] }),
-    "/package/tests/plugins/qualified-current-release/inventory.json": JSON.stringify({ entries: [] }),
-  }));
-  assert.deepEqual(lintExclusions("/package", boundaries, fileSystem), {
-    files: ["tests/capture/source.ts", "tests/capture/old.mjs"],
-    directories: ["tests/commands/regex-execution/continuation/artifacts/native"],
-  });
 });

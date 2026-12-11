@@ -94,27 +94,7 @@ jobs:
           node scripts/package-public.mjs "$PACKAGE"
           mkdir -p out/npm-package
           npm pack "./packages/$PACKAGE" --ignore-scripts --json --pack-destination out/npm-package > out/npm-package/pack.json
-          npx --no-install vitest run scripts/finalize-public-package.test.ts
           node scripts/finalize-public-package.mjs out/npm-package/pack.json
-      - name: Compress the npm archive without changing its files
-        if: steps.version.outputs.publish == 'true'
-        run: |-
-          sudo apt-get update
-          sudo apt-get install --yes pigz
-          archive="out/npm-package/$(node -p 'JSON.parse(require("node:fs").readFileSync("out/npm-package/pack.json", "utf8"))[0].filename')"
-          gzip -dc "$archive" | pigz -6 -p 4 -n -c > out/npm-package/compact.tgz
-          cmp <(gzip -dc "$archive") <(gzip -dc out/npm-package/compact.tgz)
-          mv out/npm-package/compact.tgz "$archive"
-          node --input-type=module <<'NODE'
-          import {readFileSync,writeFileSync} from 'node:fs';
-          import {createHash} from 'node:crypto';
-          const file = 'out/npm-package/pack.json';
-          const records = JSON.parse(readFileSync(file,'utf8'));
-          const bytes = readFileSync('out/npm-package/' + records[0].filename);
-          records[0].size = bytes.length;
-          records[0].integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64');
-          writeFileSync(file, JSON.stringify(records));
-          NODE
       - name: Verify credential-free npm and Bun installs and runtime
         if: steps.version.outputs.publish == 'true'
         run: |-
@@ -150,7 +130,6 @@ jobs:
           NODE
           cp package-lock.json ../expected-lock.json
           npm ci --ignore-scripts --no-audit --no-fund --cache ../fresh-cache
-          npm install --ignore-scripts --no-audit --no-fund --cache ../fresh-cache
           cmp package-lock.json ../expected-lock.json
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';

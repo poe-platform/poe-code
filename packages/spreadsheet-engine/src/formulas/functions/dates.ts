@@ -1,7 +1,8 @@
 import { timezonePeriod } from "./timezones.js";
 import { SsconvertError } from "../../contracts.js";
 import { error, numericResult } from "../values.js";
-import { collect, numberArg, textArg } from "./common.js";
+import { collect, numberArg, scalarArg, textArg } from "./common.js";
+import { matchNumber } from "./text.js";
 import { fakeFloor } from "./floating-point.js";
 import type { FunctionHost, FunctionImplementation } from "./types.js";
 
@@ -120,7 +121,15 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const date = gregorian(Math.trunc(year), month, day);
     return date.getUTCFullYear() < 1582 || date.getUTCFullYear() >= 11900 ? error("#NUM!") : numericResult(dateSerial(date, h));
   },
-  DATEVALUE: (a, h) => { const n = numberArg(a, 0, h); return numericResult(n >= 2147483647 || n < -2147483648 ? 2147483647 : Math.floor(n + 0.5 / 86400)); },
+  DATEVALUE: (a, h) => {
+    const value = scalarArg(a, 0, h);
+    if (value.kind === "error") return value;
+    if (value.kind !== "string") return error("#VALUE!");
+    const matched = matchNumber(value.value, h);
+    if (matched === undefined) return error("#VALUE!");
+    const n = Number(matched);
+    return numericResult(n >= 2147483647 || n < -2147483648 ? 2147483647 : Math.floor(n + 0.5 / 86400));
+  },
   TIMEVALUE: (a, h) => { const n = numberArg(a, 0, h); return numericResult(n - Math.trunc(n)); },
   TIME: (a, h) => {
     const seconds = Math.trunc(numberArg(a, 0, h)) * 3600 + Math.trunc(numberArg(a, 1, h)) * 60 + Math.trunc(numberArg(a, 2, h));

@@ -1,6 +1,6 @@
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { PdfDocument } from "../document.js";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosNumber, cosRef, cosStream } from "../ast.js";
 import { PdfMutableObjectStore } from "./mutable-object-store.js";
@@ -42,3 +42,24 @@ for (const streamed of [false, true]) for (const incremental of [false, true]) {
     expect(PdfDocument.load(input).cos.objects.has(orphan.objectNumber)).toBe(true);
   });
 }
+
+
+it.each([512, 2048])("sweeps %i scattered reachable objects without rebuilding membership indexes", async count => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const storage = { fs, directory: "/scratch" }, store = new PdfMutableObjectStore(storage);
+  const number = (index: number) => index * 8191 % 65521 + 1;
+  let requested = 0;
+  try {
+    for (let i = 0; i < count; i++) await store.set({ objectNumber: number(i), generationNumber: 0,
+      value: cosDict({ Next: cosRef(number((i + 1) % count)), Root: cosRef(1) }) });
+    await store.set({ objectNumber: 70000, generationNumber: 0, value: cosNumber(-1) });
+    const read = fs.read.bind(fs);
+    const spy = vi.spyOn(fs, "read").mockImplementation((...args) => { requested += args[3]; return read(...args); });
+    try { await discardUnreachableRetainedObjects(store, storage, { rootRef: cosRef(1) }, new AbortController().signal); }
+    finally { spy.mockRestore(); }
+    expect(await store.get(70000)).toBeUndefined();
+    let visited = 0; for await (const ignored of store.identities()) { void ignored; visited++; }
+    expect(visited).toBe(count);
+    expect(requested).toBeLessThan(count * 16384);
+  } finally { await store.close(); await fs.destroy(); }
+});

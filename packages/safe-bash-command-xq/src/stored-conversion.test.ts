@@ -2,10 +2,19 @@ import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createXqCommand } from "./index.js";
 
-for (const scenario of ["success", "cancel", "write", "early"] as const) test(`xq converts generated XML through caller-backed pages (${scenario})`, async () => {
+for (const scenario of ["success", "cancel", "write", "early"] as const) test(`xq converts generated XML through caller-backed pages (${scenario})`, async t => {
+  // Keep spill and cancellation coverage independent of the shared default.
+  const allocate = PagedStorage.prototype.allocate;
+  t.mock.method(PagedStorage.prototype, "allocate", function (this: PagedStorage, length: number) {
+    Reflect.set(this, "maxPages", 2);
+    const cache = Reflect.get(this, "cache");
+    if (cache) Reflect.set(cache, "maxPages", 2);
+    return allocate.call(this, length);
+  });
   const fs = createMemoryFuseFileSystem(), encoder = new TextEncoder(), controller = new AbortController(), failure = new Error("conversion backing failed");
   const core = fs;
   let inputFinished = false;

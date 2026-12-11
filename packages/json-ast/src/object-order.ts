@@ -7,7 +7,7 @@ import {readJsonNumber} from "./json-number.js";
  * array indexes precede other names in numeric order. The source tape is never
  * changed. Indexes, collision chains and insertion order use caller storage. */
 export async function indexJsonObjects(tree: BackedJson, scratch: PagedStorage, cooperate: (units?: number) => Promise<void>) {
-  const first = new IntegerTable(scratch, 64), next = new IntegerTable(scratch, 64);
+  const first = new IntegerTable(scratch), next = new IntegerTable(scratch);
   const pointer = async (position: number): Promise<number> => {
     const bytes = await scratch.read(position, 8);
     return new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0, true);
@@ -28,7 +28,7 @@ export async function indexJsonObjects(tree: BackedJson, scratch: PagedStorage, 
     await cooperate();
     const header = await tree.describe(position);
     if (header.kind === "object") {
-      const hashes = new IntegerTable(scratch, 64), numeric = new IntegerTable(scratch, 64);
+      const hashes = new IntegerTable(scratch), numeric = new IntegerTable(scratch);
       let head = 0, tail = 0;
       for (let key = position + 32; key < header.end;) {
         await cooperate();

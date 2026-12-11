@@ -24,7 +24,7 @@ export interface DocBlock {
   lineSpacing?: DocxLineSpacing | undefined;
   keepLines?: boolean;
   keepNext?: boolean;
-  kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore";
+  kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore" | "columnBreak";
   text?: string;
   alignment?: "center" | "right" | undefined;
   preformatted?: boolean;

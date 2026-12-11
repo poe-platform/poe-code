@@ -48,7 +48,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     y = layout.top; column = 0; previousAfter = 0;
   };
   const nextColumn = async () => {
-    if (text.stories?.columnGap !== undefined && column === 0) { column = 1; y = layout.top; previousAfter = 0; }
+    if (column + 1 < (text.stories?.columnCount ?? 1)) { column++; y = layout.top; previousAfter = 0; }
     else await finishPage();
   };
   // Reverse measurement accumulates each chain once in caller storage. Oversized
@@ -74,7 +74,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       y = layout.top; column = 0; previousAfter = 0;
     }
     const pageBreak = await text.pageBreak?.(snapshot, block);
-    if (pageBreak && !measuring && (pageBreak === "always" || y !== layout.top || column)) await finishPage();
+    if (pageBreak && !measuring) {
+      if (pageBreak === "column") await nextColumn();
+      else if (pageBreak === "always" || y !== layout.top || column) await finishPage();
+    }
     const numberStart = await text.pageNumberStartAt?.(snapshot, block);
     if (!measuring && numberStart !== undefined) {
       const atTop = y === layout.top;

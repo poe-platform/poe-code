@@ -28,6 +28,58 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
 }
 
 for (const route of routes) {
+  it(`renders the three-column reproduction once in reading order (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL("./fixtures/three-columns.docx", import.meta.url)));
+    const result = await convert(input, route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output);
+    assert.equal(pdf.pageCount, 1);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(glyphs.map(g => g.unicode).join(""), "Three-column marker" + Array.from({length: 45}, (_, i) => `Column flow ${i}`).join(""));
+    for (const glyph of glyphs) {
+      const column = Math.floor((glyph.bbox[0] - 90) / 156);
+      assert.ok(column >= 0 && column < 3);
+      assert.ok(glyph.bbox[2] <= 90 + column * 156 + 120);
+    }
+  });
+  for (const gap of [0, 720, 1200]) it(`flows across three equal columns and pages with gap ${gap} (${route})`, async () => {
+    const paragraphs = Array.from({length: 110}, (_, i) => `Row ${i}`);
+    const result = await convert(document(paragraphs.map(p).join(""), `<w:cols w:num="3" w:space="${gap}"/>`), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output), width = (486 - 2 * gap / 20) / 3;
+    assert.equal(pdf.pageCount, 2);
+    for (let page = 0; page < pdf.pageCount; page++) {
+      const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
+      const expected = paragraphs.slice(page * 96, (page + 1) * 96);
+      assert.equal(glyphs.map(g => g.unicode).join(""), expected.join(""));
+      let offset = 0;
+      for (const [index, text] of expected.entries()) {
+        const run = glyphs.slice(offset, offset + text.length); offset += text.length;
+        const left = 54 + Math.floor(index / 32) * (width + gap / 20);
+        assert.ok(Math.abs(run[0]!.matrix[4] - left) < 0.01);
+        assert.ok(run.every(g => g.baselineY === 709 - index % 32 * 20));
+        assert.ok(run.every(g => g.bbox[2] <= left + width));
+      }
+    }
+  });
+  for (const count of [1, 2, 3]) it(`honors explicit breaks across ${count} columns (${route})`, async () => {
+    const body = '<w:p><w:r>' + ["First", "Second", "Third", "Fourth"].map(text => `<w:t>${text}</w:t>`).join('<w:br w:type="column"/>') + '</w:r></w:p>';
+    const result = await convert(document(body, `<w:cols w:num="${count}" w:space="720"/>`), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output), width = (486 - (count - 1) * 36) / count;
+    assert.equal(pdf.pageCount, Math.ceil(4 / count));
+    for (let page = 0; page < pdf.pageCount; page++) {
+      const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
+      const labels = ["First", "Second", "Third", "Fourth"].slice(page * count, (page + 1) * count);
+      assert.equal(glyphs.map(g => g.unicode).join(""), labels.join(""));
+      let offset = 0;
+      for (const [column, label] of labels.entries()) {
+        assert.equal(glyphs[offset]!.matrix[4], 54 + column * (width + 36));
+        assert.equal(glyphs[offset]!.baselineY, 709);
+        offset += label.length;
+      }
+    }
+  });
   // Synthetic Pandoc paragraphs; the two-column copy was edited with `docx sections set --columns 2`.
   for (const variant of ["one", "two"]) it(`preserves native ${variant}-column geometry (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/columns-${variant}.docx`, import.meta.url)));
@@ -123,7 +175,7 @@ for (const route of routes) {
   });
   for (const [name, body, cols] of [
     ["unequal widths", p("Body"), '<w:cols w:num="2" w:equalWidth="0"><w:col w:w="2000"/><w:col w:w="4000"/></w:cols>'],
-    ["three columns", p("Body"), '<w:cols w:num="3"/>'],
+    ["four columns", p("Body"), '<w:cols w:num="4"/>'],
     ["separator", p("Body"), '<w:cols w:num="2" w:sep="1"/>'],
     ["invalid gap", p("Body"), '<w:cols w:num="2" w:space="99999"/>'],
     ["section transitions", `<w:p><w:pPr>${section(columns)}</w:pPr></w:p>${p("Body")}`, columns],
@@ -131,7 +183,6 @@ for (const route of routes) {
     ["explicit column widths", p("Body"), '<w:cols w:num="2"><w:col w:w="4000"/><w:col w:w="4000"/></w:cols>'],
     ["negative gap", p("Body"), '<w:cols w:num="2" w:space="-20"/>'],
     ["duplicate columns", p("Body"), columns + columns],
-    ["column break", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', columns],
     ["table", `<w:tbl><w:tr><w:tc>${p("Cell")}</w:tc></w:tr></w:tbl>`, columns],
     ["rtl columns", p("Body"), `${columns}<w:bidi/>`]
   ]) it(`rejects unsupported ${name} atomically (${route})`, async () => {

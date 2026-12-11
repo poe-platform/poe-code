@@ -1,12 +1,12 @@
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 
-/** Only ordinary, equal-width two-column sections are supported. */
+/** Only ordinary, equal-width two- or three-column sections are supported. */
 export function docxColumnGap(num: string | undefined, equal: string | undefined, separator: string | undefined, space: string | undefined, explicit: boolean): number | undefined {
   const count = num === undefined ? 1 : Number(num);
-  if (![1, 2].includes(count) || num !== undefined && (!num || [...num].some(c => c < "0" || c > "9")) ||
+  if (![1, 2, 3].includes(count) || num !== undefined && (!num || [...num].some(c => c < "0" || c > "9")) ||
       equal !== undefined && !["1", "true", "on"].includes(equal) || explicit ||
       separator !== undefined && !["0", "false", "off"].includes(separator))
-    throw new Error("Unsupported DOCX columns: expected one or two equal-width columns without a separator");
+    throw new Error("Unsupported DOCX columns: expected one, two or three equal-width columns without a separator");
   if (count === 1) return undefined;
   const gap = space === undefined ? 36 : Number(space) / 20;
   if (!Number.isFinite(gap) || gap < 0 || space !== undefined && (!space || [...space].some(c => c < "0" || c > "9")))
@@ -18,7 +18,7 @@ export function validateDocxColumnElement(name: string, value?: string): void {
   if (["tbl", "drawing", "pict", "object", "footnoteReference", "endnoteReference", "framePr"].includes(name) ||
       ["bidi", "rtlGutter"].includes(name) && !["0", "false", "off"].includes(value ?? "") ||
       name === "textDirection" && value !== "lrTb" || name === "vAlign" && value !== "top" ||
-      name === "type" && value !== "nextPage" || name === "br" && value === "column")
+      name === "type" && value !== "nextPage")
     throw new Error(`Unsupported DOCX columns: ${name}`);
 }
 

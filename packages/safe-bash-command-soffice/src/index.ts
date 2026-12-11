@@ -459,7 +459,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           text += resolveNotes.get(run.localName)!(run);
           if (pendingFootnotes.length * 15 > height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
         }
-        else if (run.localName === "br" && attribute(run, "type") === "page") { flush(); blocks.push({kind: "pageBreak"}); }
+        else if (run.localName === "br" && ["page", "column"].includes(attribute(run, "type") ?? "")) { flush(); blocks.push({kind: attribute(run, "type") === "column" ? "columnBreak" : "pageBreak"}); }
         else if (run.localName === "br" || run.localName === "cr") text += "\n";
         else if (run.localName === "drawing" || run.localName === "pict") {
           flush();
@@ -832,7 +832,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
 
   const ensureSpace = (needed: number) => {
     if (y - needed < layout.bottom + (pageNotes.length ? pageNotes.length * 15 + 10 : 0)) {
-      if (stories?.columnGap !== undefined && column === 0) column = 1;
+      if (column + 1 < (stories?.columnCount ?? 1)) column++;
       else { finishNotes(); page = addPage(); column = 0; }
       y = layout.top; previousAfter = 0;
     }
@@ -861,6 +861,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       else { page = addPage(); y = layout.top; column = 0; previousAfter = 0; }
     }
 
+    if (block.kind === "columnBreak") {
+      if (!measuring) {
+        if (column + 1 < (stories?.columnCount ?? 1)) column++;
+        else { finishNotes(); page = addPage(); column = 0; }
+        y = layout.top; previousAfter = 0;
+      }
+      continue;
+    }
     if (block.kind === "pageBreak" || block.kind === "pageBreakBefore") {
       if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); page = addPage(); y = layout.top; column = 0; previousAfter = 0; }
     }

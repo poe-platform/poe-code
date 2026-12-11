@@ -463,7 +463,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
       }
-      let columnGap: number | undefined;
+      let columnGap: number | undefined, columnCount = 1;
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
         let count = 0;
         for await (const cols of xml.elements(section.open + 1, section.end, ["cols"], true)) {
@@ -471,7 +471,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           let explicit = false;
           for await (const ignored of xml.elements(cols.open + 1, cols.end, ["col"], true)) { explicit = true; break; }
           const gap = docxColumnGap(await value(xml, cols, "num"), await value(xml, cols, "equalWidth"), await value(xml, cols, "sep"), await value(xml, cols, "space"), explicit);
-          if (gap !== undefined) columnGap = gap;
+          if (gap !== undefined) { columnGap = gap; columnCount = Number(await value(xml, cols, "num")); }
         }
       }
       if (columnGap !== undefined) {
@@ -484,7 +484,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       }
       if (hasStories || hasMargins || columnGap !== undefined) {
-        const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+        const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap, columnCount}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
         const settings = await names.get(await literal("word/settings.xml"));
         if (hasStories && settings) {
           const owner = await open(settings);
@@ -1100,25 +1100,28 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (await paragraphProperties?.breaks.get(BigInt(block.first))) await documentBlocks!.addPageBreak(true);
         const firstBlock = documentBlocks?.snapshot().count;
         async function* segments() {
-          if (!documentBlocks) { yield {element: block, pageBreak: false}; return; }
+          if (!documentBlocks) { yield {element: block, pageBreak: undefined}; return; }
           let first = block.open;
           for await (const item of xml.elements(block.open + 1, block.end, ["drawing", "pict", "br", "oMathPara"], true)) {
             const name = await xml.name(item.name);
+            let breakType: string | undefined;
             if (name === "br") {
               const type = await xml.attribute(item, "type");
-              let value = "";
-              if (type?.length === 4) for await (const bytes of xml.xml.read(type)) value += new TextDecoder().decode(bytes);
-              if (value !== "page") continue;
+              if (type && type.length <= 6) {
+                breakType = "";
+                for await (const bytes of xml.xml.read(type)) breakType += new TextDecoder().decode(bytes);
+              }
             }
-            if (item.first > first + 1) yield {element: {...block, open: first, end: item.first}, pageBreak: false};
-            yield {element: {...block, open: item.first - 1, end: item.end + 1}, pageBreak: name === "br"};
+            if (name === "br" && breakType !== "page" && breakType !== "column") continue;
+            if (item.first > first + 1) yield {element: {...block, open: first, end: item.first}, pageBreak: undefined};
+            yield {element: {...block, open: item.first - 1, end: item.end + 1}, pageBreak: breakType};
             first = item.end;
           }
-          if (first < block.end) yield {element: {...block, open: first}, pageBreak: false};
+          if (first < block.end) yield {element: {...block, open: first}, pageBreak: undefined};
         }
         let firstSegment = true;
         for await (const segment of segments()) {
-          if (segment.pageBreak) { await documentBlocks!.addPageBreak(); continue; }
+          if (segment.pageBreak) { await documentBlocks!.addPageBreak(false, segment.pageBreak === "column"); continue; }
           const element = segment.element;
           segmentNotes = [];
           const value = await text(element, !!documentBlocks, true, block), list = firstSegment ? paragraphList : undefined;

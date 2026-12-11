@@ -221,10 +221,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       yield {pageField: !!bytes[91], start: view.getFloat64(0) + shift, length: view.getFloat64(8), bold: !!view.getFloat64(16), italic: !!view.getFloat64(24), strike: !!bytes[86], underline: !!bytes[87], uri: view.getFloat64(40) ? {position: view.getFloat64(32), size: view.getFloat64(40)} : undefined, math, color, highlight: !!bytes[88], smallCaps: !!bytes[90], fontFamily: docxFontFamilies[bytes[89]! - 1], verticalAlign, size: view.getFloat64(72) || undefined};
     }
   }
-  async addPageBreak(before = false): Promise<void> { await this.record(before ? 5 : 4, 0, 0, 0); }
-  async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | undefined> {
+  async addPageBreak(before = false, column = false): Promise<void> { await this.record(column ? 6 : before ? 5 : 4, 0, 0, 0); }
+  async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | "column" | undefined> {
     const kind = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4));
-    return kind === 4n ? "always" : kind === 5n ? "before" : undefined;
+    return kind === 4n ? "always" : kind === 5n ? "before" : kind === 6n ? "column" : undefined;
   }
   async addImage(span: SofficeSnapshot, width: number, height: number, rotation: number, flipHorizontal = false, flipVertical = false, crop?: RetainedImage["crop"], pagePosition?: RetainedImage["pagePosition"], cellTextOffset?: number): Promise<void> {
     const pointer = this.storage.allocate(88), bytes = new Uint8Array(88), view = new DataView(bytes.buffer);

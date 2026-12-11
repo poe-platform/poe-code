@@ -15,6 +15,7 @@ export interface DocxStoryLine<Image> {
 
 export interface DocxStories<Image = Uint8Array> {
   columnGap?: number;
+  columnCount?: number;
   first?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[] };
   even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[] };
   header: DocxStoryPart<Image>[];
@@ -202,7 +203,7 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   const {margins} = stories;
   const selected = page === 1 && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
   const storyWidth = width - margins.left - margins.right;
-  const contentWidth = stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap) / 2;
+  const contentWidth = stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2);
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
   const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total);
@@ -237,13 +238,13 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       seen.add(key);
     }
   }
-  let columnGap: number | undefined;
+  let columnGap: number | undefined, columnCount = 1;
   for (const section of sections) {
     const columns = section.children.filter(child => child.localName === "cols");
     if (columns.length > 1) throw new Error("Unsupported DOCX duplicate columns");
     for (const cols of columns) {
       const gap = docxColumnGap(attribute(cols, "num"), attribute(cols, "equalWidth"), attribute(cols, "sep"), attribute(cols, "space"), cols.children.length > 0);
-      if (gap !== undefined) columnGap = gap;
+      if (gap !== undefined) { columnGap = gap; columnCount = Number(attribute(cols, "num")); }
     }
   }
   if (columnGap !== undefined) {
@@ -256,7 +257,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     throw new Error("Unsupported DOCX first-page header/footer in multiple sections");
   const section = sections[0]!;
   const settings = entries.get("word/settings.xml");
-  const stories: DocxStories = {...(columnGap === undefined ? {} : {columnGap}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+  const stories: DocxStories = {...(columnGap === undefined ? {} : {columnGap, columnCount}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
   if (section.children.some(element => element.localName === "titlePg" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""))) stories.first = {header: [], footer: []};
   if (settings && [...elements(parseXml(new TextDecoder().decode(settings)))].some(element => element.localName === "evenAndOddHeaders" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""))) stories.even = {header: [], footer: []};
   for (const [index, section] of sections.entries()) {

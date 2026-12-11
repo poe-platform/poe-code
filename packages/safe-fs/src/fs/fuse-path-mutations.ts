@@ -152,6 +152,14 @@ export async function rmdirFusePath(fs: FuseFileSystem, path: FusePath, options:
     const rmdir = fs.rmdir;
     options.signal?.throwIfAborted();
     if (!rmdir) throw new FsError("ENOTSUP");
+    const { name } = splitPath(fs, path, options);
+    if (name.length === 2 && name[0] === 46 && name[1] === 46) {
+      // Resolve before refusing so traversal and confinement errors take precedence.
+      // The parent named by ".." contains the directory traversed to reach it.
+      const entry = await resolveFusePath(fs, path, options);
+      await finishCleanup(entry.forget, true);
+      throw new FsError("ENOTEMPTY");
+    }
     parent = await resolveFuseParent(fs, path, options);
     await rmdir.call(fs, parent.ino, parent.name, options);
   } catch (error) {

@@ -15,7 +15,9 @@ for (const suffix of [".", ".."] as const) for (const operation of ["rmdir", "re
   try {
     await assert.rejects(mutate(`/file/${suffix}`), { code: "ENOTDIR" });
     await assert.rejects(mutate(`/missing/${suffix}`), { code: "ENOENT" });
-    await assert.rejects(mutate(`/directory/${suffix}`), { code: operation === "rename" ? "EBUSY" : "EINVAL" });
+    await assert.rejects(mutate(`/directory/${suffix}`), {
+      code: operation === "rename" ? "EBUSY" : operation === "rmdir" && suffix === ".." ? "ENOTEMPTY" : "EINVAL",
+    });
     assert.deepEqual(await readFuseFile(memory, "/file"), bytes("unchanged"));
     assert.equal((await statFusePath(memory, "/directory")).type, "directory");
     await assert.rejects(statFusePath(memory, "/renamed"), { code: "ENOENT" });

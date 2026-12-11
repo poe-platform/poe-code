@@ -1,0 +1,91 @@
+name: Publish qualified GitHub package
+on:
+  workflow_dispatch:
+    inputs:
+      asset_id:
+        description: Repository release asset containing the checked npm tarball
+        type: string
+        required: true
+      integrity:
+        description: SHA-512 integrity recorded after package qualification
+        type: string
+        required: true
+      source_sha:
+        description: Verified source commit recorded in the tarball gitHead
+        type: string
+        required: true
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: qualified-package-${{ inputs.asset_id }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NODE_AUTH_TOKEN: ${{ github.token }}
+      ASSET_ID: ${{ inputs.asset_id }}
+      EXPECTED_INTEGRITY: ${{ inputs.integrity }}
+      SOURCE_SHA: ${{ inputs.source_sha }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .nvmrc
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://npm.pkg.github.com
+          scope: "@poe-platform"
+      - name: Download the qualified repository artifact
+        run: |
+          mkdir -p out/qualified
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" -H 'Accept: application/octet-stream' > out/qualified/package.tgz
+          gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE_SHA...$GITHUB_SHA" --jq .status > out/qualified/source-status
+      - name: Verify artifact integrity and source
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { readFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          assert.equal(process.env.SOURCE_SHA.length, 40);
+          assert.ok([...process.env.SOURCE_SHA].every(character => '0123456789abcdef'.includes(character)));
+          const artifact = readFileSync('out/qualified/package.tgz');
+          assert.ok(artifact.length < 256 * 1024 * 1024, 'GitHub package size limit');
+          assert.equal('sha512-' + createHash('sha512').update(artifact).digest('base64'), process.env.EXPECTED_INTEGRITY);
+          assert.ok(['ahead', 'identical'].includes(readFileSync('out/qualified/source-status', 'utf8').trim()), 'Source must be an ancestor of this workflow revision');
+          const manifest = JSON.parse(execFileSync('tar', ['-xOf', 'out/qualified/package.tgz', 'package/package.json'], { encoding: 'utf8' }));
+          assert.ok(manifest.name.startsWith('@poe-platform/'));
+          assert.equal(manifest.gitHead, process.env.SOURCE_SHA);
+          assert.equal(manifest.publishConfig.registry, 'https://npm.pkg.github.com');
+          console.log(`Qualified ${manifest.name}@${manifest.version} from ${manifest.gitHead}`);
+          NODE
+      - name: Publish to GitHub Packages
+        run: npm publish out/qualified/package.tgz --ignore-scripts --registry=https://npm.pkg.github.com
+      - name: Verify registry integrity and source
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { execFileSync, spawnSync } from 'node:child_process';
+          import { setTimeout } from 'node:timers/promises';
+          const manifest = JSON.parse(execFileSync('tar', ['-xOf', 'out/qualified/package.tgz', 'package/package.json'], { encoding: 'utf8' }));
+          for (let attempt = 0; ; attempt++) {
+            const result = spawnSync('npm', ['view', `${manifest.name}@${manifest.version}`, '--json', '--registry=https://npm.pkg.github.com'], { encoding: 'utf8' });
+            if (result.error) throw result.error;
+            if (result.status === 0) {
+              const published = JSON.parse(result.stdout);
+              assert.equal(published.version, manifest.version);
+              assert.equal(published.gitHead, process.env.SOURCE_SHA);
+              assert.equal(published.dist.integrity, process.env.EXPECTED_INTEGRITY);
+              console.log(`Verified ${published.name}@${published.version}: ${published.dist.integrity}`);
+              break;
+            }
+            assert.ok(attempt < 5, result.stderr);
+            await setTimeout(5000);
+          }
+          NODE

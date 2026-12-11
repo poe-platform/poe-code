@@ -388,9 +388,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       }
       let columnWidths: number[] | undefined;
       const properties = element.children.find(child => child.localName === "tblPr");
-      if (pdf && properties?.children.some(child => child.localName === "tblLayout" && attribute(child, "type") === "fixed")) {
+      const grid = element.children.find(child => child.localName === "tblGrid")?.children.filter(child => child.localName === "gridCol");
+      if (pdf && (properties?.children.some(child => child.localName === "tblLayout" && attribute(child, "type") === "fixed") || grid?.length && rows.every(row => row.length === grid.length))) {
         const geometry = new DocxTableWidths();
-        for (const width of properties.children.filter(child => child.localName === "tblW")) geometry.add("tblW", attribute(width, "w"), attribute(width, "type"));
+        for (const width of properties?.children.filter(child => child.localName === "tblW") ?? []) geometry.add("tblW", attribute(width, "w"), attribute(width, "type"));
         for (const width of element.children.find(child => child.localName === "tblGrid")?.children ?? [])
           if (width.localName === "gridCol") geometry.add("gridCol", attribute(width, "w"));
         for (const cell of tableRows[0]?.children.filter(child => child.localName === "tc") ?? []) {

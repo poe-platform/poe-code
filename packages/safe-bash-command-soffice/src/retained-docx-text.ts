@@ -461,7 +461,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         margins[name] = docxStoryMargin(value, margins[name]);
       }
     }
-    let dimensions: DocxPageSize = {width: 612, height: 792, margins};
+    let dimensions: DocxPageSize = {width: 612, height: 792, ...(section ? {margins} : {})};
     if (section) for await (const size of xml.elements(section.open + 1, section.end, ["pgSz"], true)) {
       const dimension = async (name: string, fallback: number) => {
         const range = await xml.attribute(size, name);

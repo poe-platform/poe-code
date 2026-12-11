@@ -1,3 +1,4 @@
+import { docxStyleFonts } from "./docx-style-fonts.js";
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
@@ -108,6 +109,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   }
   const headingStyleIds = new Set<string>(["title", "subtitle"]);
   const stylesBytes = entries.get("word/styles.xml");
+  const styleFonts = docxStyleFonts(stylesBytes);
   if (stylesBytes) {
     const stylesXml = new TextDecoder().decode(stylesBytes);
     for (const st of stylesXml.matchAll(/<((?:[A-Za-z0-9_-]+:)?style)\b([^>]*?)>([\s\S]*?)<\/\1>/g)) {
@@ -229,7 +231,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         let {bold, italic, strike, underline, color, highlight, verticalAlign, size, uri} = current;
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
-          bold = false; italic = false; strike = false; underline = false; color = undefined; highlight = false; verticalAlign = undefined; size = undefined;
+          ({bold, italic} = styleFonts(element, run)); strike = false; underline = false; color = undefined; highlight = false; verticalAlign = undefined; size = undefined;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;

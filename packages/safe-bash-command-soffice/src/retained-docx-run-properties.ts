@@ -28,14 +28,18 @@ async function attribute(document: RetainedXmlDocument, node: RetainedXmlNode, n
 }
 async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Promise<boolean> {
   const value = await attribute(document, node, "val");
-  return !value || ["true", "1", "on"].includes(await small(document.text(value)));
+  if (!value) return true;
+  const setting = await small(document.text(value));
+  if (["true", "1", "on"].includes(setting)) return true;
+  if (["false", "0", "off"].includes(setting)) return false;
+  throw new Error("Invalid DOCX run property on/off value");
 }
 
-/** Index display-only caps by source text position, using bounded backing storage. */
-export async function retainDocxCaps(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext): Promise<IntegerTable | undefined> {
+/** Index display-only caps, bold and italic by source text position, using bounded backing storage. */
+export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext): Promise<IntegerTable | undefined> {
   let found = false;
   for (const source of [xml, styles]) {
-    if (source) for await (const ignored of source.elements(0, source.count, ["caps"], true, true)) { found = true; break; }
+    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "b", "i"], true, true)) { found = true; break; }
   }
   if (!found) return undefined;
   const open = (source: OfficeXml) => openRetainedXmlDocument(source.xml.read({start: 0, length: source.xml.byteLength}), {
@@ -45,18 +49,20 @@ export async function retainDocxCaps(xml: OfficeXml, styles: OfficeXml | undefin
   let definitions: RetainedXmlDocument | undefined, failed = true;
   try {
     definitions = styles ? await open(styles) : undefined;
-    const names = new SpanMap(storage, context.signal), caps = new IntegerTable(storage), scopes = new IntegerTable(storage);
+    const names = new SpanMap(storage, context.signal), runProperties = new IntegerTable(storage), scopes = new IntegerTable(storage);
     const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of source) { context.signal.throwIfAborted(); await storage.append(bytes); size += bytes.length; }
       return {position, size};
     };
-    let defaultCaps = false, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
+    let defaults = 0n, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
     if (definitions) {
-      const defaults = await child(definitions, definitions.root, "docDefaults");
-      const properties = await child(definitions, await child(definitions, defaults, "rPrDefault"), "rPr");
-      const value = await child(definitions, properties, "caps");
-      if (value) defaultCaps = await enabled(definitions, value);
+      const documentDefaults = await child(definitions, definitions.root, "docDefaults");
+      const properties = await child(definitions, await child(definitions, documentDefaults, "rPrDefault"), "rPr");
+      for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n]] as const) {
+        const value = await child(definitions, properties, name);
+        if (value && await enabled(definitions, value)) defaults |= bit;
+      }
       for await (const style of definitions.children(definitions.root)) {
         if (style.kind !== "element" || !await word(definitions, style, "style")) continue;
         const id = await attribute(definitions, style, "styleId");
@@ -70,14 +76,17 @@ export async function retainDocxCaps(xml: OfficeXml, styles: OfficeXml | undefin
       const entry = id && await names.get(await retain(owner.text(id)));
       return entry && definitions ? definitions.node(entry.position) : undefined;
     };
-    const inherit = async (style: RetainedXmlNode | undefined, active: boolean) => {
+    const inherit = async (style: RetainedXmlNode | undefined, active: bigint) => {
       for (let visited = 0; style && definitions; visited++) {
         if (visited % 64 === 0) await yieldTurn(context.signal);
         if (visited >= styleCount) throw new Error("Invalid DOCX style inheritance cycle");
-        const property = await child(definitions, await child(definitions, style, "rPr"), "caps");
+        const properties = await child(definitions, style, "rPr");
         // Word run properties in styles toggle the inherited value; direct
         // formatting below assigns it, including an explicit false reset.
-        if (property && await enabled(definitions, property)) active = !active;
+        for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n]] as const) {
+          const property = await child(definitions, properties, name);
+          if (property && await enabled(definitions, property)) active ^= bit;
+        }
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
       return active;
@@ -87,20 +96,22 @@ export async function retainDocxCaps(xml: OfficeXml, styles: OfficeXml | undefin
       context.signal.throwIfAborted();
       if (++count % 256 === 0) await yieldTurn(context.signal);
       if (node.kind !== "element") continue;
-      let active = depth > 1 ? await scopes.get(BigInt(depth - 1)) === 1n : defaultCaps;
+      let active = depth > 1 ? await scopes.get(BigInt(depth - 1)) ?? defaults : defaults;
       if (await word(document, node, "p")) {
         const selector = await child(document, await child(document, node, "pPr"), "pStyle");
-        active = await inherit(await lookup(document, selector) ?? defaultStyle, defaultCaps);
+        active = await inherit(await lookup(document, selector) ?? defaultStyle, defaults);
       } else if (await word(document, node, "r")) {
         const properties = await child(document, node, "rPr");
         active = await inherit(await lookup(document, await child(document, properties, "rStyle")), active);
-        const property = await child(document, properties, "caps");
-        if (property) active = await enabled(document, property);
-      } else if (active && await word(document, node, "t")) await caps.set(BigInt(node.name.start), 1n);
-      await scopes.set(BigInt(depth), active ? 1n : 0n);
+        for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n]] as const) {
+          const property = await child(document, properties, name);
+          if (property) active = await enabled(document, property) ? active | bit : active & ~bit;
+        }
+      } else if (await word(document, node, "t")) await runProperties.set(BigInt(node.name.start), active | 8n);
+      await scopes.set(BigInt(depth), active);
     }
     failed = false;
-    return caps;
+    return runProperties;
   } finally {
     try { await definitions?.close().catch(error => { if (!failed) throw error; }); }
     finally { await document.close().catch(error => { if (!failed) throw error; }); }

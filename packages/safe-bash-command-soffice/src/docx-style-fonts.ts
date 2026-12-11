@@ -1,0 +1,50 @@
+import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
+
+function word(node: XmlElement, name: string): boolean {
+  return node.localName === name && ["http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main"].includes(node.namespace);
+}
+function child(node: XmlElement | undefined, name: string): XmlElement | undefined {
+  return node?.children.find(entry => word(entry, name));
+}
+function attribute(node: XmlElement | undefined, name: string): string | undefined {
+  return node?.attributes.find(entry => entry.localName === name && ["http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main"].includes(entry.namespace))?.value;
+}
+function enabled(node: XmlElement): boolean {
+  const value = attribute(node, "val");
+  if ([undefined, "1", "true", "on"].includes(value)) return true;
+  if (["0", "false", "off"].includes(value!)) return false;
+  throw new Error("Invalid DOCX run property on/off value");
+}
+
+export function docxStyleFonts(bytes: Uint8Array | undefined) {
+  const styles = bytes ? parseXml(new TextDecoder().decode(bytes)) : undefined;
+  const definitions = new Map<string, XmlElement>();
+  let defaultStyle: XmlElement | undefined;
+  for (const style of styles?.children ?? []) {
+    if (!word(style, "style")) continue;
+    const id = attribute(style, "styleId");
+    if (id) definitions.set(id, style);
+    if (attribute(style, "type") === "paragraph" && ["1", "true", "on"].includes(attribute(style, "default") ?? "")) defaultStyle = style;
+  }
+  const defaults = child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr");
+  const inherit = (style: XmlElement | undefined, name: string, active: boolean) => {
+    for (let count = 0; style; count++) {
+      if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
+      const property = child(child(style, "rPr"), name);
+      if (property && enabled(property)) active = !active;
+      style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
+    }
+    return active;
+  };
+  return (paragraph: XmlElement, run: XmlElement): {bold: boolean; italic: boolean} => {
+    const paragraphStyle = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
+    const properties = child(run, "rPr");
+    const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
+    const resolve = (name: string) => {
+      const fallback = child(defaults, name), direct = child(properties, name);
+      const inherited = inherit(characterStyle, name, inherit(paragraphStyle, name, fallback ? enabled(fallback) : false));
+      return direct ? enabled(direct) : inherited;
+    };
+    return {bold: resolve("b"), italic: resolve("i")};
+  };
+}

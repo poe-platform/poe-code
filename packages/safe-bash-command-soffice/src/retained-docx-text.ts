@@ -1,6 +1,6 @@
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
-import { retainDocxCaps } from "./retained-docx-caps.js";
+import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
@@ -182,7 +182,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return {bold, italic, strike, underline, color, highlight, verticalAlign, size};
   };
-  let caps: Awaited<ReturnType<typeof retainDocxCaps>>;
+  let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
   let segmentNotes: string[] = [], referenceCount = 0, resolvedNotes = 0;
   let resolveNote: ((reference: OfficeElement) => Promise<SofficeSnapshot>) | undefined;
   const text = async (element: OfficeElement, preserveStyles = false, trim = true, linkScope = element): Promise<SofficeSnapshot & { trim?: number; styles?: SofficeSnapshot }> => {
@@ -205,7 +205,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       else if (name === "t" && run.end !== run.open) span = await retainXmlText(storage, xml.xml.read(run.body), signal, false);
       else if (name !== "t" && run.end === run.open) span = name === "tab" ? tab : newline;
       if (!span) continue;
-      if (name === "t" && await caps?.get(BigInt(run.name.start)) === 1n) {
+      const inherited = name === "t" ? await runProperties?.get(BigInt(run.name.start)) ?? 0n : 0n;
+      if (inherited & 1n) {
         const source = span, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
         span = await retain((async function* () {
           for await (const bytes of read(source)) yield encoder.encode(decoder.decode(bytes, {stream: true}).toUpperCase());
@@ -219,6 +220,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bold = false; italic = false; strike = false; underline = false; color = undefined; highlight = false; verticalAlign = undefined; size = undefined; styledOwner = current?.first ?? -1;
           if (current) ({bold, italic, strike, underline, color, highlight, verticalAlign, size} = await runStyle(current));
         }
+        if (inherited & 8n) { bold = Boolean(inherited & 2n); italic = Boolean(inherited & 4n); }
         while (link && !link.done && link.value.end < run.first) link = await links.next();
         const linked = link && !link.done && link.value.first < run.first ? link.value : undefined;
         if ((linked?.first ?? -1) !== linkedOwner) {
@@ -503,11 +505,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         await output.add(await literal(`</li>\n</${list.ordered ? "ol" : "ul"}>\n`));
       }
     };
-    if (documentBlocks && !styles) caps = await retainDocxCaps(xml, undefined, storage, context);
+    if (documentBlocks && !styles) runProperties = await retainDocxRunProperties(xml, undefined, storage, context);
     if ((markup || documentBlocks) && document && styles) {
       const owner = await open(styles); let styleFailed = true;
       try {
-        if (documentBlocks) caps = await retainDocxCaps(xml, owner, storage, context);
+        if (documentBlocks) runProperties = await retainDocxRunProperties(xml, owner, storage, context);
         for await (const style of owner.elements(0, owner.count, ["style"])) {
           const id = await owner.attribute(style, "styleId"); if (!id?.length) continue;
           const key = await retainLower(storage, owner.xml.read(id), signal), idKind = await classify(key);

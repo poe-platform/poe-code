@@ -48,9 +48,50 @@ describe.each(["WORKDAY", "WORKDAY.INTL"])("%s input types", name => {
   });
 });
 
-it.each(["NETWORKDAYS", "NETWORKDAYS.INTL"])("preserves %s boolean coercion", name => {
-  expect(calculate(`=${name}(TRUE,2)`)).toEqual({ kind: "number", value: 2 });
-  expect(calculate(`=${name}(2,TRUE)`)).toEqual({ kind: "number", value: -2 });
-  expect(calculate(`=${name}(FALSE,2)`)).toEqual({ kind: "error", value: "#NUM!" });
-  expect(calculate(`=${name}(2,FALSE)`)).toEqual({ kind: "error", value: "#NUM!" });
+describe.each(["NETWORKDAYS", "NETWORKDAYS.INTL"])("%s input types", name => {
+  it.each(["TRUE,61", "FALSE,61", "61,TRUE", "61,FALSE"])("rejects literal boolean dates: %s", args => {
+    expect(calculate(`=${name}(${args})`)).toEqual({ kind: "error", value: "#VALUE!" });
+  });
+
+  it.each([
+    [true, 0], [false, 0], [true, 1], [false, 1]
+  ] as const)("rejects boolean %s in date argument %i from stored and formula cells", (value, argument) => {
+    for (const formula of [undefined, value ? "=1=1" : "=1=0"]) {
+      const cells: Cell[] = [
+        { row: 0, column: 0, value: { kind: "number", value: 61 } },
+        { row: 0, column: 1, value: { kind: "number", value: 61 } },
+        { row: 0, column: 2, formula: `=${name}(A1,B1)`, value: { kind: "blank" } }
+      ];
+      cells[argument] = { row: 0, column: argument, ...(formula ? { formula } : {}),
+        value: formula ? { kind: "blank" } : { kind: "boolean", value } };
+      const result = recalculateWorkbook({ sheets: [{ id: "s", name: "S", cells }] }, context, true);
+      expect(result.sheets[0]!.cells).toMatchObject([
+        ...cells.slice(0, 2).map(cell => cell.column === argument
+          ? { ...cell, value: { kind: "boolean", value } } : cell),
+        { ...cells[2], value: { kind: "error", value: "#VALUE!" } }
+      ]);
+    }
+  });
+
+  it.each([[1, 61, 44], [61, 1, -44], [61, 61, 1]])("preserves numeric dates %i to %i", (start, end, value) => {
+    expect(calculate(`=${name}(A1,B1)`, [
+      { row: 0, column: 0, value: { kind: "number", value: start } },
+      { row: 0, column: 1, value: { kind: "number", value: end } }
+    ])).toEqual({ kind: "number", value });
+  });
+
+  it.each([0, 1])("propagates an error from date argument %i", argument => {
+    const cells: Cell[] = [
+      { row: 0, column: 0, value: { kind: "number", value: 61 } },
+      { row: 0, column: 1, value: { kind: "number", value: 61 } }
+    ];
+    cells[argument] = { row: 0, column: argument, formula: "=1/0", value: { kind: "blank" } };
+    expect(calculate(`=${name}(A1,B1)`, cells)).toEqual({ kind: "error", value: "#DIV/0!" });
+  });
+
+  it("preserves weekend and holiday exclusions", () => {
+    const holidays = name.endsWith(".INTL") ? "1,{45667}" : "{45667}";
+    expect(calculate(`=${name}(DATE(2025,1,9),DATE(2025,1,12),${holidays})`))
+      .toEqual({ kind: "number", value: 1 });
+  });
 });

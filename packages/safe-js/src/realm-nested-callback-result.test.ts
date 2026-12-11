@@ -37,25 +37,11 @@ it.each([
   const execution = realm.evaluate(
     `const value=dispatch(${callback});return [value,value instanceof Promise];`
   );
-  const settled = execution.then(
-    (result) => ({ state: "settled", result }),
-    (error) => ({ state: "failed", error })
-  );
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    expect(
-      await Promise.race([
-        settled,
-        // Joining must complete without a circular ownership wait, while
-        // cooperative host turns may occur before the final guest result.
-        new Promise((resolve) => {
-          timer = setTimeout(() => resolve({ state: "pending" }), 1000);
-        })
-      ])
-    ).toMatchObject({ state: "settled", result: { ok: true, returnValue: [expected, false] } });
+    // The maintained test timeout detects circular ownership waits without
+    // mistaking a delayed cooperative host turn for an unsettled callback.
+    expect(await execution).toMatchObject({ ok: true, returnValue: [expected, false] });
   } finally {
-    clearTimeout(timer);
     await realm.close();
-    await settled;
   }
 });

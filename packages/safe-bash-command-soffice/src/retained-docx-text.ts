@@ -330,23 +330,29 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return 0;
   };
+  const sections = xml.elements(0, xml.count, ["sectPr"])[Symbol.asyncIterator]();
+  let currentSection: IteratorResult<OfficeElement>;
+  const sectionSize = async (section: OfficeElement | undefined) => {
+    let dimensions = {width: 612, height: 792};
+    if (section) for await (const size of xml.elements(section.open + 1, section.end, ["pgSz"], true)) {
+      const dimension = async (name: string, fallback: number) => {
+        const range = await xml.attribute(size, name);
+        if (!range) return fallback;
+        if (range.length > 64) throw new Error("Invalid DOCX page dimension");
+        let value = "";
+        for await (const bytes of xml.xml.read(range)) value += new TextDecoder().decode(bytes);
+        return docxPageDimension(value, fallback);
+      };
+      dimensions = {width: await dimension("w", 612), height: await dimension("h", 792)};
+    }
+    return dimensions;
+  };
   let numberingXml: OfficeXml | undefined, numberingStyles: OfficeXml | undefined;
   let failed = true;
   try {
     if (documentBlocks) {
-      for await (const section of xml.elements(0, xml.count, ["sectPr"])) {
-        for await (const size of xml.elements(section.open + 1, section.end, ["pgSz"], true)) {
-          const dimension = async (name: string, fallback: number) => {
-            const range = await xml.attribute(size, name);
-            if (!range) return fallback;
-            if (range.length > 64) throw new Error("Invalid DOCX page dimension");
-            let value = "";
-            for await (const bytes of xml.xml.read(range)) value += new TextDecoder().decode(bytes);
-            return docxPageDimension(value, fallback);
-          };
-          documentBlocks.pageSize = {width: await dimension("w", 612), height: await dimension("h", 792)};
-        }
-      }
+      currentSection = await sections.next();
+      documentBlocks.pageSize = await sectionSize(currentSection.value);
       const value = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<string | undefined> => {
         const range = await owner.attribute(element, name);
         if (!range) return undefined;
@@ -688,6 +694,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (markup) await output.add(await literal(html ? `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(markup.title)}</title></head><body>\n` : docxDocumentPrefix));
     async function* blocks() {
       for await (const block of xml.elements(0, xml.count, ["p", "tbl"], !!documentBlocks)) {
+        if (documentBlocks) while (!currentSection.done && block.first > currentSection.value.end) {
+          currentSection = await sections.next();
+          documentBlocks.pageSize = await sectionSize(currentSection.value);
+        }
+
         let pictures = false;
         if (documentBlocks && await xml.name(block.name) === "tbl") {
           if (await pageBreaks?.get(BigInt(block.first))) await documentBlocks.addPageBreak(true);

@@ -40,6 +40,7 @@ export class RetainedPdf {
   private readonly encoder = new TextEncoder();
   private readonly outlines: IntegerTable;
   private outlineCount = 0;
+  private readonly pageSizes: IntegerTable;
   private readonly pages: IntegerTable;
   private readonly images: IntegerTable;
   private readonly pageImages: IntegerTable;
@@ -57,6 +58,7 @@ export class RetainedPdf {
   constructor(private readonly storage: PagedStorage, private readonly context: RetainedSofficeContext) {
     this.signal = context.signal;
     this.outlines = new IntegerTable(storage);
+    this.pageSizes = new IntegerTable(storage);
     this.pages = new IntegerTable(storage); this.images = new IntegerTable(storage); this.pageImages = new IntegerTable(storage);
     this.page = new ByteChain(storage, this.signal);
     this.annotations = new ByteChain(storage, this.signal);
@@ -148,13 +150,25 @@ export class RetainedPdf {
       await this.outlines.set(BigInt(this.outlineCount * 4 + offset), BigInt(value));
     this.outlineCount++;
   }
-  async finishPage(): Promise<void> {
+  async finishPage(size?: {width: number; height: number}): Promise<void> {
+    if (size) {
+      const pointer = this.storage.allocate(16), bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
+      view.setFloat64(0, size.width); view.setFloat64(8, size.height);
+      await this.storage.write(pointer, bytes);
+      await this.pageSizes.set(BigInt(this.pageCount), BigInt(pointer));
+    }
     await this.pageAnnotations.set(BigInt(this.pageCount), BigInt(this.annotations.first));
     this.annotations = new ByteChain(this.storage, this.signal);
     await this.pageImages.set(BigInt(this.pageCount * 4), BigInt(this.pageImageFirst));
     await this.pageImages.set(BigInt(this.pageCount * 4 + 1), BigInt(this.imageCount - this.pageImageFirst)); this.pageImageFirst = this.imageCount;
     await this.pages.set(BigInt(this.pageCount * 2), BigInt(this.page.first)); await this.pages.set(BigInt(this.pageCount * 2 + 1), BigInt(this.page.size)); this.pageCount++;
     this.page = new ByteChain(this.storage, this.signal);
+  }
+  async pageSize(index: number): Promise<{width: number; height: number} | undefined> {
+    const pointer = Number(await this.pageSizes.get(BigInt(index)));
+    if (!pointer) return undefined;
+    const bytes = await this.storage.read(pointer, 16), view = new DataView(bytes.buffer, bytes.byteOffset, 16);
+    return {width: view.getFloat64(0), height: view.getFloat64(8)};
   }
   async decoratePages(draw: (page: number, total: number) => Promise<void>): Promise<void> {
     for (let index = 0; index < this.pageCount; index++) {
@@ -189,6 +203,7 @@ export class RetainedPdf {
     await this.append(`${formatPdfNumber(width)} 0 0 ${formatPdfNumber(height)} ${formatPdfNumber(x)} ${formatPdfNumber(y)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
   }
   async save(options: {title?: string; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
+    const pageSize = this.pageSize.bind(this);
     const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, standardFonts, embeddedFonts, outlines, outlineCount} = this;
     const unicode = unicodeMappings.size > 0;
     const {title, creator, filterOptions, width = 612, height = 792} = options;
@@ -277,7 +292,8 @@ export class RetainedPdf {
     for (let index = 0; index < outputPages; index++) {
       const page = selectedPages?.[index] ?? index;
       async function* pageBody() {
-        yield encoder.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /Body 4 0 R /Heading 5 0 R /Italic ${italicFont} 0 R /BoldItalic ${italicFont + 1} 0 R ${fontResources}${unicode ? `/Unicode ${unicodeFont} 0 R ` : ""}>> /XObject << `);
+        const size = await pageSize(page) ?? {width, height};
+        yield encoder.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${size.width} ${size.height}] /Resources << /Font << /Body 4 0 R /Heading 5 0 R /Italic ${italicFont} 0 R /BoldItalic ${italicFont + 1} 0 R ${fontResources}${unicode ? `/Unicode ${unicodeFont} 0 R ` : ""}>> /XObject << `);
         for (const offset of [0, 2]) {
           const first = Number(await pageImages.get(BigInt(page * 4 + offset))), count = Number(await pageImages.get(BigInt(page * 4 + offset + 1)));
           for (let image = first; image < first + count; image++) yield encoder.encode(`/Image${image} ${6 + outputPages * 2 + image * 2} 0 R `);

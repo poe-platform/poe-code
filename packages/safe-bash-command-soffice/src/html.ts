@@ -12,6 +12,7 @@ type Node = DefaultTreeAdapterMap["node"];
 
 export interface DocBlock {
   outline?: {level: number; title: string};
+  pageSize?: {width: number; height: number};
   indent?: DocxIndent | undefined;
   tabStops?: DocxTabStop[] | undefined;
   paragraphFill?: string | undefined;

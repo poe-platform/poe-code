@@ -36,7 +36,7 @@ import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotatio
 import { footnoteLines, validateNoteElement } from "./docx-footnotes.js";
 import { parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
-import { docxPageDimension } from "./docx-page-size.js";
+import { docxPageDimension, docxPageSizes } from "./docx-page-size.js";
 import { decodeJpegImage } from "@poe-code/image-ast";
 import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
 import { isCsvNumber } from "./csv-number.js";
@@ -172,7 +172,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.namespace !== "http://www.w3.org/2000/xmlns/" && attr.localName === name)?.value;
   const background = root.children.find(child => child.localName === "document")?.children.find(child => child.localName === "background");
   const pageBackground = pdf ? docxPageBackground(background && attribute(background, "color")) : undefined;
-  const section = [...pptxElements(root, "sectPr")].at(-1);
+  const pageSizes = docxPageSizes(root);
+  const section = [...pptxElements(root, "sectPr")][0];
   const size = section?.children.find(child => child.localName === "pgSz");
   const width = docxPageDimension(size && attribute(size, "w"), 612);
   const height = docxPageDimension(size && attribute(size, "h"), 792);
@@ -191,7 +192,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       if (paint) pageBorders[edge] = paint;
     }
   }
-  const contentWidth = docxStoryLayout(width, height, stories).contentWidth;
+  let contentWidth = docxStoryLayout(width, height, stories).contentWidth;
   const endnotes: DocBlock[] = [];
   const resolveNotes = new Map<string, (reference: XmlElement) => string>();
   let remainingNotes = 0, pendingFootnotes: string[] = [];
@@ -250,6 +251,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const pending = [...root.children].reverse();
   while (pending.length) {
     const element = pending.pop()!;
+    const first = blocks.length, pageSize = pageSizes.get(element);
+    if (pageSize) contentWidth = docxStoryLayout(pageSize.width, pageSize.height, stories).contentWidth;
     if ((element.localName === "p" || element.localName === "tbl") && pageBreakBefore(element)) blocks.push({kind: "pageBreakBefore"});
     if (element.localName === "tbl" && !(pdf && ([...pptxElements(element, "drawing")].length || [...pptxElements(element, "pict")].length))) {
       if (pdf && ([...pptxElements(element, "oMath")].length || [...pptxElements(element, "oMathPara")].length)) throw new Error("Unsupported DOCX equation in table");
@@ -461,6 +464,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (bottomBorder) blocks.at(-1)!.bottomBorder = bottomBorder;
       }
     } else pending.push(...[...element.children].reverse());
+    if (pageSize) for (let index = first; index < blocks.length; index++) blocks[index]!.pageSize = pageSize;
   }
   if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
   if (endnotes.length) blocks.push({kind: "pageBreak"}, ...endnotes);
@@ -781,10 +785,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const keeps = new Map<number, number>();
   let work = 0;
   for (const measuring of blocks.some(block => block.keepNext || block.keepLines) ? [true, false] : [false]) {
+  ({width, height} = blocks[0]?.pageSize ?? {width, height});
+  layout = docxStoryLayout(width, height, stories, 1, storyPageCount);
+  y = layout.top;
   for (let blockIndex = measuring ? blocks.length - 1 : 0; measuring ? blockIndex >= 0 : blockIndex < blocks.length; blockIndex += measuring ? -1 : 1) {
     const block = blocks[blockIndex]!;
     if (measuring && (!(block.keepLines || block.keepNext || blocks[blockIndex - 1]?.keepNext) || (block.kind !== "heading" && block.kind !== "paragraph"))) continue;
     if (++work % 32 === 0) yield undefined;
+    const size = block.pageSize;
+    if (size && (size.width !== width || size.height !== height)) {
+      if (!measuring) {
+        finishNotes();
+        if (y === layout.top && !column) doc.removePage(doc.pageCount - 1);
+      }
+      ({width, height} = size);
+      if (measuring) layout = docxStoryLayout(width, height, stories, 1, storyPageCount);
+      else { page = addPage(); y = layout.top; column = 0; previousAfter = 0; }
+    }
+
     if (!measuring && !block.pagePosition) {
       y -= Math.max(0, (block.spaceBefore ?? 0) - previousAfter);
       previousAfter = 0;
@@ -1008,7 +1026,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         y -= advance - extraAbove + borderHeight;
       }
       if (measuring) {
-        const next = keeps.get(blockIndex + 1);
+        const nextSize = blocks[blockIndex + 1]?.pageSize;
+        const next = !nextSize || nextSize.width === width && nextSize.height === height ? keeps.get(blockIndex + 1) : undefined;
         if (block.keepNext && next !== undefined) measuredNeed = Math.max(measuredNeed,
           measuredHeight + Math.max(block.spaceAfter ?? (heading ? 4 : 5), blocks[blockIndex + 1]!.spaceBefore ?? 0) + next);
         keeps.set(blockIndex, measuredNeed + (block.footnotes?.length ? block.footnotes.length * 15 + 10 : 0));
@@ -1186,8 +1205,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   }
   if (stories) for (let index = 0; index < doc.pageCount; index++) {
     yield;
-    const finalLayout = docxStoryLayout(width, height, stories, index + 1, doc.pageCount);
     const page = doc.getPage(index);
+    const finalLayout = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount);
     for (const kind of ["header", "footer"] as const) {
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
       for (const line of finalLayout[kind]) {

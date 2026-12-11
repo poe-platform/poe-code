@@ -18,6 +18,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   pageBorders?: DocxPageBorders;
   pageBackground?: string | undefined;
   pageSize = { width: 612, height: 792 };
+  private readonly pageSizes: IntegerTable;
   private readonly blocks: IntegerTable;
   private readonly outlines: IntegerTable;
   private readonly notes: IntegerTable;
@@ -39,6 +40,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private rowFirst = 0;
   private columns = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
+    this.pageSizes = new IntegerTable(storage);
     this.tableWidths = new IntegerTable(storage);
     this.tableBorders = new IntegerTable(storage);
     this.outlines = new IntegerTable(storage);
@@ -264,8 +266,14 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     }
     if (preserveEmpty || rows > 0) await this.record(2, this.tableFirst, rows, Math.max(1, this.columns));
   }
+  async pageSizeAt(snapshot: RetainedTextSnapshot, index: number): Promise<{width: number; height: number}> {
+    const key = (snapshot.firstBlock + index) * 2;
+    return {width: Number(await this.pageSizes.get(BigInt(key))) / 20, height: Number(await this.pageSizes.get(BigInt(key + 1))) / 20};
+  }
   private async record(kind: number, first: number, length: number, columns: number): Promise<void> {
     for (const [offset, value] of [kind, first, length, columns].entries()) await this.blocks.set(BigInt(this.count * 4 + offset), BigInt(value));
+    await this.pageSizes.set(BigInt(this.count * 2), BigInt(Math.round(this.pageSize.width * 20)));
+    await this.pageSizes.set(BigInt(this.count * 2 + 1), BigInt(Math.round(this.pageSize.height * 20)));
     this.count++;
   }
   async isHeading(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {

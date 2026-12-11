@@ -1,6 +1,7 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { RetainedTextSnapshot } from "./retained-blocks.js";
+import type { DocxTabStop } from "./docx-tab-stops.js";
 
 /** Decoded text and line spans use caller backing; no line length affects memory. */
 export class RetainedPlainText {
@@ -14,7 +15,7 @@ export class RetainedPlainText {
   async retain(position: number, size: number, plainText: boolean, markdown: boolean): Promise<RetainedTextSnapshot> {
     const { storage, signal, pages, blocks } = this, firstPage = this.page, firstBlock = this.count;
     const decoder = new TextDecoder(), encoder = new TextEncoder(), buffer = new Uint8Array(4096);
-    let used = 0, length = 0, start = 0, prefix = "", visible = false, trimStart = -1, trimEnd = 0, pendingCr = false;
+    let used = 0, length = 0, start = 0, prefix = "", visible = false, hasTab = false, trimStart = -1, trimEnd = 0, pendingCr = false;
     const flush = async () => {
       if (!used) return;
       const at = storage.allocate(used); await storage.write(at, buffer.subarray(0, used));
@@ -23,6 +24,7 @@ export class RetainedPlainText {
     const character = async (value: string) => {
       const before = length, bytes = encoder.encode(value);
       if (prefix.length < 2) prefix += value;
+      hasTab ||= value === "\t";
       for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
       if (value.trim().length) {
         visible = true;
@@ -34,9 +36,9 @@ export class RetainedPlainText {
         const heading = markdown && prefix === "# ";
         await blocks.set(BigInt(this.count * 3), BigInt(heading ? trimStart < 0 ? length : trimStart : start));
         await blocks.set(BigInt(this.count * 3 + 1), BigInt(heading ? trimStart < 0 ? length : trimEnd : length));
-        await blocks.set(BigInt(this.count * 3 + 2), plainText ? 2n : heading ? 1n : 0n); this.count++;
+        await blocks.set(BigInt(this.count * 3 + 2), (plainText ? 2n : heading ? 1n : 0n) | (hasTab ? 4n : 0n)); this.count++;
       }
-      start = length; prefix = ""; visible = false; trimStart = -1; trimEnd = length;
+      start = length; prefix = ""; visible = false; hasTab = false; trimStart = -1; trimEnd = length;
     };
     const consume = async (text: string) => {
       for (const value of text) {
@@ -60,7 +62,11 @@ export class RetainedPlainText {
     return { firstPage, firstBlock, count: this.count - firstBlock };
   }
   async isHeading(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
-    return await this.blocks.get(BigInt((snapshot.firstBlock + index) * 3 + 2)) === 1n;
+    return ((await this.blocks.get(BigInt((snapshot.firstBlock + index) * 3 + 2)) ?? 0n) & 1n) !== 0n;
+  }
+  async tabStops(snapshot: RetainedTextSnapshot, index: number, width: number): Promise<DocxTabStop[]> {
+    if (!((await this.blocks.get(BigInt((snapshot.firstBlock + index) * 3 + 2)) ?? 0n) & 4n)) return [];
+    return plainTextTabStops(width);
   }
   async *stream(snapshot: RetainedTextSnapshot, separator = "\n"): AsyncGenerator<Uint8Array> {
     for (let index = 0; index < snapshot.count; index++) {
@@ -70,7 +76,7 @@ export class RetainedPlainText {
   }
   async *styles(snapshot: RetainedTextSnapshot, index: number) {
     const block = BigInt((snapshot.firstBlock + index) * 3);
-    if (await this.blocks.get(block + 2n) !== 2n) return;
+    if (!((await this.blocks.get(block + 2n) ?? 0n) & 2n)) return;
     const length = Number(await this.blocks.get(block + 1n)) - Number(await this.blocks.get(block));
     yield { start: 0, length, bold: false, italic: false, fontFamily: "Courier" as const, size: 10 };
   }
@@ -85,4 +91,12 @@ export class RetainedPlainText {
       yield new Uint8Array(await storage.read(at + offset % 4096, size)); offset += size;
     }
   }
+}
+
+/** Writer's TXT import uses 709-twip (1.25 cm) default stops. */
+export function plainTextTabStops(width: number): DocxTabStop[] {
+  const distance = 709 / 20;
+  return Array.from({length: Math.ceil(width / distance)}, (_, index) => ({
+    position: Math.min((index + 1) * distance, width), alignment: "left"
+  }));
 }

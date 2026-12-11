@@ -27,7 +27,7 @@ export interface RetainedTextBlocks {
   paragraphFill?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   bottomBorder?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxParagraphBorder | undefined>;
-  tabStops?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxTabStop[]>;
+  tabStops?(snapshot: RetainedTextSnapshot, index: number, width: number): Promise<DocxTabStop[]>;
   indent?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined>;
   lineSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxLineSpacing | undefined>;
   readonly hasKeepLines?: boolean;

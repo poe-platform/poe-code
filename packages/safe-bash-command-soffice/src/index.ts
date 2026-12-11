@@ -55,6 +55,8 @@ import { xlsxSheets, xlsxHtmlIndex, xlsxHtmlRows } from "./xlsx-sheets.js";
 import { xlsxDisplayText, xlsxDateSerial } from "./xlsx-dates.js";
 import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "./xlsx-parts.js";
 import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix, isWordPackage, wordMainContentTypes } from "./docx-parts.js";
+import { pdfaCjkData } from "./pdfa-cjk-data.js";
+import { plainTextTabStops } from "./retained-plain.js";
 import { tryRetainedTextConversion } from "./retained-conversion.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { rtfTextSteps } from "./rtf-text.js";
@@ -77,7 +79,7 @@ import {
 import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfDocument, rgb, cosNumber, cosDict, cosString, encodeWinAnsiChar } from "@poe-code/pdf-ast";
+import { PdfDocument, rgb, cosNumber, cosDict, cosString, encodeWinAnsiChar, decodeFlate } from "@poe-code/pdf-ast";
 
 export interface SofficeLimits {
   readonly maxInputBytes: number;
@@ -861,11 +863,13 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
 function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false}: {width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: DocxPageBorders | undefined; tagged?: boolean} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const embeddedFonts = new Map<Uint8Array, ReturnType<typeof doc.embedFont>>();
+  let cjkFont: ReturnType<typeof doc.embedFont> | undefined;
   const runFont = (family?: DocxFontFamily, bold = false, italic = false, text = "") => {
     let embedded = family === "NotoSerif" || family === "Caladea" || family === "Carlito" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family) : undefined;
     for (const character of text) {
       if (encodeWinAnsiChar(character) !== 63 || character === "?") continue;
       const selected = docxPdfFont(character, bold, italic, family);
+      if (selected === "cjk") return cjkFont ??= doc.embedFont(decodeFlate(Uint8Array.from(atob(pdfaCjkData), char => char.charCodeAt(0))));
       if (typeof selected !== "string") embedded = selected;
     }
     if (!embedded) return doc.embedStandardFont(docxFontName(family, bold, italic));
@@ -2270,6 +2274,8 @@ function* runSofficeSteps(
             : { kind: "paragraph", text: l }
         );
         if (targetExt === "pdf") {
+          // Plain text uses the default Letter page with 54-point side margins.
+          if (!isHtml) for (const block of blocks) if (block.text?.includes("\t")) block.tabStops = plainTextTabStops(612 - 2 * 54);
           // Writer HTML uses 2cm horizontal and 1cm vertical page margins, in twips.
           const stories: DocxStories[] | undefined = isHtml ? [{header: [], footer: [],
             margins: {left: 1134 / 20, right: 1134 / 20, top: 567 / 20, bottom: 567 / 20, header: 0, footer: 0}}] : undefined;

@@ -380,7 +380,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const bidi = await docxBidiParagraph(text, snapshot, block, heading, signal);
     const outline = await text.outline?.(snapshot, block);
     const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
-    const tabStops = await text.tabStops?.(snapshot, block) ?? [];
+    const tabStops = await text.tabStops?.(snapshot, block, contentWidth) ?? [];
     let sized = !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));

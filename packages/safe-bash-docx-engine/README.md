@@ -40,6 +40,13 @@ The [test index](../../docs/docx/acceptance-matrix.md) links
 to maintained regressions; the [specification](../../docs/specs/docx.md) describes
 the proposed contract.
 
+`docx fields set input.docx --field 1 --checked true -o checked.docx` fills an
+enabled legacy `FORMCHECKBOX`; use `false` to clear it. `fields list` reports the
+effective `checked` state, with the current override taking precedence over the
+default. Labels, defaults and other form settings stay unchanged. The SDK and
+ordered batches accept the same Boolean `checked` argument. Modern SDT checkboxes
+continue to use `controls set`.
+
 `docx revisions accept input.docx --all -o accepted.docx` and `revisions reject`
 support complete, non-overlapping tracked text moves within one story. Accept
 keeps the destination text; reject keeps the source. Both remove the paired move

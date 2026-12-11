@@ -4,6 +4,7 @@ import { validateDocxInvocation, type DocxInvocation } from "./invocation.js";
 import { xmlValue } from "./create-content.js";
 import { dialectForNamespace } from "./dialect.js";
 import { parseFields, type ParsedField } from "./field-parser.js";
+import { fieldCheckbox } from "./field-checkbox.js";
 import { editFieldInstruction } from "./field-instruction.js";
 import { addDocumentFields } from "./field-creation.js";
 import { addressKey, LocationIndex, type DocumentScope } from "./location-index.js";
@@ -21,7 +22,7 @@ import { SemanticValidationError } from "./validation.js";
 import { assertLegacyTextFieldEditable } from "./field-form-text.js";
 
 export interface FieldListData {
-  readonly items: readonly { readonly location: Location<"field">; readonly form: "simple" | "complex"; readonly kind: string; readonly instruction: string; readonly result: string; readonly update: boolean; readonly locked: boolean; readonly nested: readonly Location<"field">[] }[];
+  readonly items: readonly { readonly location: Location<"field">; readonly form: "simple" | "complex"; readonly kind: string; readonly instruction: string; readonly result: string; readonly update: boolean; readonly locked: boolean; readonly checked?: boolean; readonly nested: readonly Location<"field">[] }[];
 }
 export type FieldEditOperation = "fields.add" | "fields.set" | "toc.add" | "toc.set" | "captions.add" | "captions.set";
 export type FieldEditRequest = { [K in FieldEditOperation]: { readonly operation: K; readonly options: DocxOperationArguments<K>; readonly input?: PublicationInput } }[FieldEditOperation];
@@ -87,7 +88,7 @@ export async function inspectDocumentFields(input: Uint8Array, options: DocxOper
   const invocation = validateDocxInvocation({ operation: "fields.list", inputs: ["document"], options }, settings.budget);
   const budget = settings.budget.lower(Object.fromEntries((options.limit ?? []).map(i => [i.name, i.value])));
   const { items, all } = await openFields(input, invocation, { ...settings, budget });
-  const data: FieldListData = { items: items.map(({ location, field }) => ({ location, form: field.form, kind: field.kind, instruction: field.instruction, result: field.result, update: field.update, locked: field.locked,
+  const data: FieldListData = { items: items.map(({ location, field }) => ({ location, form: field.form, kind: field.kind, instruction: field.instruction, result: field.result, update: field.update, locked: field.locked, ...(field.kind === "FORMCHECKBOX" ? { checked: fieldCheckbox(field).checked } : {}),
     nested: field.nested.flatMap(f => all.filter(l => l.value.story === location.value.story && JSON.stringify(l.value.path) === JSON.stringify(f.path))) })) };
   budget.check("serializedOutput", new TextEncoder().encode(JSON.stringify({ version: 1, operation: "fields.list", ok: true, data, affected: 0, locations: data.items.map(i => i.location), warnings: [], errors: [] }) + "\n").length);
   return data;
@@ -104,7 +105,15 @@ export async function editDocumentFields(input: Uint8Array, request: FieldEditRe
   const budget = settings.budget.lower(Object.fromEntries((options.limit ?? []).map(i => [i.name, i.value])));
   const { archive, graph, editors, items, all, main } = await openFields(input, invocation, { ...settings, budget });
   assertDocumentEditable(archive, { ...settings, budget });
+  const checkboxes = new Map<ParsedField, ReturnType<typeof fieldCheckbox>>();
   for (const { field } of items) {
+    if (options.checked !== undefined) {
+      if (field.kind !== "FORMCHECKBOX" || field.unsafe || field.unsupported || field.locked) throw new UnsupportedEditError("Checked edits require an enabled, unlocked legacy checkbox field.");
+      const checkbox = fieldCheckbox(field);
+      if (!checkbox.enabled) throw new UnsupportedEditError("Disabled legacy checkbox fields cannot be filled.");
+      checkboxes.set(field, checkbox);
+      continue;
+    }
     if (field.kind === "FORMTEXT") assertLegacyTextFieldEditable(field, options, budget);
     else if (field.formData) throw new UnsupportedEditError("Form definitions cannot be edited as ordinary field caches.");
     if (!["AUTHOR", "CREATEDATE", "MERGEFIELD", "PAGE", "NUMPAGES", "REF", "PAGEREF", "SEQ", "TOC", "FORMTEXT"].includes(field.kind) || field.unsafe || options.result !== undefined && field.unsupported || !field.separated)
@@ -118,9 +127,14 @@ export async function editDocumentFields(input: Uint8Array, request: FieldEditRe
     if (field.instructionNested) throw new UnsupportedEditError("Nested instruction edits are unsupported.");
     instructions.set(field, editFieldInstruction(field.instruction, options));
   }
-  const changed = items.filter(({ field }) => options.result !== undefined && options.result !== field.result || options.update !== undefined && options.update !== field.update || instructions.has(field) && instructions.get(field) !== field.instruction);
+  const changed = items.filter(({ field }) => options.checked !== undefined && (!checkboxes.get(field)!.checkedNode || options.checked !== checkboxes.get(field)!.checked) || options.result !== undefined && options.result !== field.result || options.update !== undefined && options.update !== field.update || instructions.has(field) && instructions.get(field) !== field.instruction);
   for (const { field, editor } of changed) {
     await budget.checkpoint();
+    const checkbox = checkboxes.get(field);
+    if (checkbox) {
+      if (checkbox.checkedNode) editor.setQualifiedAttribute(checkbox.checkedNode, { namespace: checkbox.box.namespace, localName: "val" }, String(options.checked));
+      else editor.insertChildren(checkbox.box, `<w:checked xmlns:w="${checkbox.box.namespace}" w:val="${options.checked}"/>`);
+    }
     const instruction = instructions.get(field);
     if (instruction !== undefined && instruction !== field.instruction) {
       if (field.form === "simple") editor.setAttribute(field.node, { namespace: field.node.namespace, localName: "instr" }, instruction);

@@ -217,6 +217,7 @@ export function getDocxOperationSchema(id: string, transport: "sdk" | "cli" | "b
     { properties: { mode: { enum: ["text", "structure"] }, scope: { enum: ["body", "headers", "footers", "footnotes", "endnotes", "comments", "text-boxes", "all-stories"] } }, required: ["mode"] },
   ] });
   if (id === "controls.repeat" && transport === "cli") conditions.push({ oneOf: [{ required: ["dataFile"] }, { required: ["dataJson"] }] });
+  if (id === "fields.set") conditions.push({ not: { allOf: [{ required: ["checked"] }, { anyOf: ["result", "update", "kind", "target", "levels"].map(name => ({ required: [name] })) }] } });
   if (id === "controls.set") conditions.push({ oneOf: ["text", "checked", "choice", "date", "file"].map(name => ({ required: [name] })) });
   if (id === "text.replace") conditions.push({ anyOf: [
     { properties: { trackChanges: { const: true } }, required: ["trackChanges", "author", "timestamp"] },

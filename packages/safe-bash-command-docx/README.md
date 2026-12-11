@@ -10,6 +10,13 @@ shell.use(docxCommands());
 
 The engine receives invocation arguments, cancellation signals, and the shell's native `FuseFileSystem`. File access and output stay within the virtual shell. Known edit refusals report the operation, a specific reason, and command guidance in stderr and JSON while keeping the input unchanged and publishing no edited document. For example, a paragraph containing an ordinary named bookmark requires inspecting it with `docx bookmarks list` and using `docx bookmarks remove` explicitly before retrying paragraph removal.
 
+`docx fields set input.docx --field 1 --checked true -o checked.docx` fills an
+enabled legacy `FORMCHECKBOX`; use `false` to clear it. `fields list` reports the
+effective `checked` state, with the current override taking precedence over the
+default. Labels, defaults and other form settings stay unchanged. The SDK and
+ordered batches accept the same Boolean `checked` argument. Modern SDT checkboxes
+continue to use `controls set`.
+
 `docx revisions accept input.docx --all -o accepted.docx` and `revisions reject`
 support complete, non-overlapping tracked text moves within one story. Accept
 keeps the destination text; reject keeps the source. Both remove the paired move

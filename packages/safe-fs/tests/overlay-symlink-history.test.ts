@@ -4,6 +4,28 @@ import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
 import { createNodeFsBridge } from "../src/node/filesystem.js";
 
+it("renames dangling lower symlinks while preserving their lower authority", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const low = createNodeFsBridge(lower), high = createNodeFsBridge(upper);
+  const overlay = createOverlayFuseFileSystem({ upper, lower }), bridge = createNodeFsBridge(overlay);
+  try {
+    await low.symlink("missing", "/source");
+    await bridge.rename("/source", "/renamed");
+    expect(await bridge.readlink("/renamed")).toBe("missing");
+    await expect(bridge.lstat("/source")).rejects.toMatchObject({ code: "ENOENT" });
+    await bridge.link("/renamed", "/alias");
+    await high.writeFile("/missing", "upper");
+    await expect(bridge.readFile("/renamed", "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(bridge.readFile("/alias", "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    await low.writeFile("/missing", "lower");
+    expect(await bridge.readFile("/renamed", "utf8")).toBe("upper");
+    await bridge.unlink("/renamed");
+    expect(await bridge.readFile("/alias", "utf8")).toBe("upper");
+    await low.unlink("/source");
+    await expect(bridge.readFile("/alias", "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  } finally { await overlay.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
 it.each(["file", "dir", "."])("repeated renames of a relative link to %s keep relocation work bounded", async target => {
   const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
   const low = createNodeFsBridge(lower), overlay = createOverlayFuseFileSystem({ upper, lower });

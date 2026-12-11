@@ -393,15 +393,19 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       const bytes = await lower.readlink(side.ino, options);
       let target: string;
       try { target = decoder.decode(bytes); } catch { return fail("ENOTSUP"); }
-      const resolved = await resolveFusePath(lower, entry.path, options);
-      let failed = false, canonical: string;
-      try {
-        canonical = decoder.decode(resolved.canonicalPath.bytes());
-        if (canonical !== normalizePath(target, dirname(entry.path))) fail("ENOTSUP");
-        for (const binding of resolved.ancestors) if (binding.ino !== side.ino
-          && (await lower.getattr(binding.ino, undefined, metadataOptions(options))).type === "symlink") fail("ENOTSUP");
-      } catch (error) { failed = true; throw error; }
-      finally { await finishCleanup(resolved.forget, failed); }
+      const canonical = normalizePath(target, dirname(entry.path));
+      let resolved: ResolvedFusePath | undefined;
+      try { resolved = await resolveFusePath(lower, entry.path, options); }
+      catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
+      if (resolved) {
+        let failed = false;
+        try {
+          if (decoder.decode(resolved.canonicalPath.bytes()) !== canonical) fail("ENOTSUP");
+          for (const binding of resolved.ancestors) if (binding.ino !== side.ino
+            && (await lower.getattr(binding.ino, undefined, metadataOptions(options))).type === "symlink") fail("ENOTSUP");
+        } catch (error) { failed = true; throw error; }
+        finally { await finishCleanup(resolved.forget, failed); }
+      }
       retained = true;
       return { source, target, canonical, moves: [] };
     } finally { if (!retained) await finishCleanup(source.forget, true); }
@@ -1044,6 +1048,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         if (before.type !== "file" && before.type !== "symlink") return fail("ENOTSUP");
         if (source.boundary !== destination.boundary) return fail("EXDEV");
         let existing: Node | undefined;
+        let copiedOrigin: LinkOrigin | undefined;
         try {
           try { existing = await acquire(destination, bytes, options); }
           catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
@@ -1080,13 +1085,27 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           const expected = originallyUpper ? revisions.get(options.expected!)?.revision
             : existing === source ? backingSource.copy?.attr.revision : null;
           if (existing && (originallyUpper || existing === source) && !expected) return fail("ENOTSUP");
+          const origin = linkOrigins.get(source);
+          if (origin) {
+            if (normalizePath(origin.target, destination.path) !== movedPath(origin.canonical, origin.moves)) fail("ENOTSUP");
+            copiedOrigin = { ...origin, moves: [...origin.moves], source: await resolveFusePath(lower,
+              origin.source.canonicalPath, { ...options, followFinal: false }) };
+            if (copiedOrigin.source.ino !== origin.source.ino) fail("EAGAIN");
+          }
           const linked = await upper.link!(backingSource.ino, backingParent.ino, bytes, { ...controls, expected: expected! });
           try {
             const result = adoptUpper(destination, bytes, name, linked);
+            if (copiedOrigin) {
+              linkOrigins.set(result, copiedOrigin); result.references++;
+              copiedOrigin = undefined;
+            }
             invalidate();
             return describe(result, qualify(result, result.upper!, linked.attr));
           } catch (error) { await cleanupAfterFailure(() => upper.forget(linked.ino, 1)); throw error; }
-        } finally { if (existing) await cleanupAfterFailure(() => forget(existing!, 1)); }
+        } finally {
+          if (copiedOrigin) await cleanupAfterFailure(copiedOrigin.source.forget);
+          if (existing) await cleanupAfterFailure(() => forget(existing!, 1));
+        }
       }); } finally { for (const entry of retained) await cleanupAfterFailure(() => forget(entry, 1)); }
     },
     async createAnonymous(parent, mode, options = {}) {

@@ -6,6 +6,7 @@ import type { FsOptions } from "../../contracts/filesystem.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
 import { isPathWithin, normalizePath, dirname } from "../../contracts/virtual-path.js";
 import { scopeFuseFileSystem } from "../fuse-scoped.js";
+import { removeFuseEntry } from "../fuse-path-mutations.js";
 import { resolveFusePath, resolveOwningLayerOperand } from "../fuse-runtime.js";
 import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensuses, registerFuseCensus } from "../fuse-atomic.js";
 import { copyFuseStat } from "../fuse-stat.js";
@@ -203,7 +204,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     // unknown directory count without scanning; preserve zero for removed inodes.
     if (stat.type === "directory" && stat.nlink !== 0n) stat = { ...stat, nlink: 1n };
     const upperStat = side.core === upper ? stat : fuseAtomicInspections.get(upper)?.getattr(upper.root);
-    const admission = { treeRemoval: false, recursiveRemoval: false, snapshotRmdir: false,
+    const admission = { treeRemoval: false, recursiveRemoval: stat.type === "directory", snapshotRmdir: false,
       conditionalRemoval: stat.type === "directory" && upperStat?.conditionalRemoval === true
         && fuseAtomicInspections.has(upper) && fuseAtomicInspections.has(lower),
       treeCleanup: stat.type === "directory" && upperStat?.treeCleanup === true && !!upper.prepareTreeCleanup,
@@ -1257,7 +1258,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           if (observed.type !== "directory") fail("ENOTDIR");
           const low = entry.lower && await lower.getattr(entry.lower.ino, undefined, metadataOptions(options));
           const dh = await core.opendir(entry.ino, options);
-          try { if ((await core.readdir(entry.ino, dh, 0n, 1, options)).entries.length) fail("ENOTEMPTY"); }
+          try { if ((await core.readdir(entry.ino, dh, 0n, 128, options)).entries.length) fail("ENOTEMPTY"); }
           finally { await core.releasedir(entry.ino, dh); }
           await access(parentNode, 3, options);
           const upperParent = entry.upper ? await ensureUpper(parentNode, options) : parentNode.upper;
@@ -1297,6 +1298,52 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           };
         } finally { await forget(entry, 1); }
       });
+    },
+    async removeRecursive(parent, input, options = {}) {
+      options.signal?.throwIfAborted();
+      if (options.expected !== undefined || options.returnReceipt) fail("ENOTSUP");
+      options = guarded(options);
+      const entry = await acquire(node(parent), input, options);
+      let failed = false;
+      try {
+        try { await core.rmdir!(parent, input, options); return; }
+        catch (error) { options.signal?.throwIfAborted(); if (!isFsError(error, "ENOTEMPTY")) throw error; }
+        // Upper deletion invalidates or shifts its cookies. Drain it from zero,
+        // closing each handle before mutating that backing directory.
+        while (entry.upper) {
+          options.signal?.throwIfAborted();
+          const side = entry.upper, dh = await upper.opendir(side.ino, options);
+          let page, readFailed = false;
+          try {
+            page = await upper.readdir(side.ino, dh, 0n, 64, options);
+            if (!Array.isArray(page.entries) || typeof page.eof !== "boolean"
+              || page.entries.length > 64 || !page.entries.length && !page.eof) fail("EIO");
+          } catch (error) { readFailed = true; throw error; }
+          finally { await finishCleanup(() => upper.releasedir(side.ino, dh), readFailed); }
+          if (!page.entries.length) break;
+          for (const child of page.entries)
+            await removeFuseEntry(core, entry.ino, child.name, { ...options, recursive: true, force: true });
+        }
+        // Whiteouts leave the lower directory unchanged. Keep its own live
+        // handle and cookies while filtering names through current visibility.
+        const dh = await core.opendir(entry.ino, options);
+        let readFailed = false;
+        try {
+          const held = directory(entry.ino, dh);
+          const cursor: DirectoryCursor = { ordinal: 0n, phase: 1, offset: 0n, anchor: 0n, distance: 0n, window: 1n };
+          while (cursor.phase < 2) {
+            options.signal?.throwIfAborted();
+            const children = await readDirectory(held, cursor, 64, options);
+            for (const child of children)
+              await removeFuseEntry(core, entry.ino, child.name, { ...options, recursive: true, force: true });
+          }
+        } catch (error) { readFailed = true; throw error; }
+        finally { await finishCleanup(() => core.releasedir(entry.ino, dh), readFailed); }
+        // Reopen and inspect both layers: a concurrent new child must never be
+        // hidden by publishing the directory's whiteout.
+        await core.rmdir!(parent, input, options);
+      } catch (error) { failed = true; throw error; }
+      finally { await finishCleanup(() => forget(entry, 1), failed); }
     },
     rename(parent, input, destination, newInput, options = {}) {
       options = guarded(options);

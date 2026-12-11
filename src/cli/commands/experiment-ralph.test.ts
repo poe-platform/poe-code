@@ -4941,7 +4941,7 @@ vi.mock("@poe-code/safe-fs/node", async (importOriginal) => ({
 
 
 
-vi.mock("../../../packages/agent-harness-tools/src/default-filesystem.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../../packages/agent-harness-tools/src/default-filesystem.ts")>()),
-  openDefaultFileSystem: async () => (await import("./testing/filesystem.js")).core
+vi.mock("@poe-code/safe-fs/fs/real", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@poe-code/safe-fs/fs/real")>()),
+  openRealFuseFileSystem: async () => (await import("./testing/filesystem.js")).core
 }));

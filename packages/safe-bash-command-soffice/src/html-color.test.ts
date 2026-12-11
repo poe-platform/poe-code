@@ -17,9 +17,9 @@ const cases = [
     html: '<p>Before <span style="color:#ff0000">Red <span style="color:#0000ff">Blue</span> RedAgain <span style="color:broken">Inherited</span></span> After</p>' +
       '<p style="color:invalid">Default</p><p style="color:#00ff00">Green</p><p>Reset</p>' +
       '<h1>Heading <span style="color:#ff0000">RedHeading</span> HeadingReset</h1>',
-    runs: [["Before", [38, 38, 38]], ["Red", [255, 0, 0]], ["Blue", [0, 0, 255]],
-      ["RedAgain Inherited", [255, 0, 0]], ["After Default", [38, 38, 38]], ["Green", [0, 255, 0]],
-      ["Reset", [38, 38, 38]], ["Heading", [26, 38, 71]], ["RedHeading", [255, 0, 0]], ["HeadingReset", [26, 38, 71]]]
+    runs: [["Before", [0, 0, 0]], ["Red", [255, 0, 0]], ["Blue", [0, 0, 255]],
+      ["RedAgain Inherited", [255, 0, 0]], ["After Default", [0, 0, 0]], ["Green", [0, 255, 0]],
+      ["Reset", [0, 0, 0]], ["Heading", [26, 38, 71]], ["RedHeading", [255, 0, 0]], ["HeadingReset", [26, 38, 71]]]
   }
 ] as const;
 

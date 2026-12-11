@@ -37,7 +37,7 @@ export interface CommandProfile {
   readonly libraryVersion?: string;
   /** Default is the captured C/UTC reference's ASCII listing channel. */
   readonly listingEncoding?: "ascii" | "utf8";
-  /** GOption STRING values use the captured process locale, unlike positional filenames. */
+  /** Override GOption STRING decoding; registered commands default to the injected LC_CTYPE locale. */
   readonly argumentEncoding?: "ascii" | "utf8";
 }
 export type CommandArgument = string | Uint8Array;

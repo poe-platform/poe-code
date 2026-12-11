@@ -1,4 +1,6 @@
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
+import { converterLocale } from "@poe-code/spreadsheet-engine/locale/runtime";
+import { isSsconvertError } from "./contracts.js";
 import { snapshotRuntimeFunctions } from "./formulas/runtime-functions.js";
 import { snapshotFormats } from "./codecs/format-provider.js";
 import { createResourceIO, type ResourceIOOptions } from "./io/index.js";
@@ -120,15 +122,27 @@ export function createCommandBindings(
             return { exitCode: 1 };
           }
           const cwd = await owner.acquire(() => resolveVfsCwd(context.cwd, context.env.PWD, context.fs, owner.signal), () => {});
+          const environment = {
+            ...binding.environment,
+            cwd,
+            env: Object.freeze({ ...context.env })
+          };
+          let argumentEncoding = binding.profile?.argumentEncoding;
+          if (argumentEncoding === undefined) {
+            try {
+              argumentEncoding = converterLocale(environment).endsWith(".UTF-8") ? "utf8" : "ascii";
+            } catch (error) {
+              if (!isSsconvertError(error)) throw error;
+              await standardError.write(new TextEncoder().encode(`${error.message}\n`));
+              owner.signal.throwIfAborted();
+              return { exitCode: error.exitCode };
+            }
+          }
           engine = await createEngine({
             ...binding,
             workingFiles: { fs: context.fs, directory: binding.workingFiles?.directory ?? cwd,
               ...(binding.workingFiles?.cacheBytes === undefined ? {} : { cacheBytes: binding.workingFiles.cacheBytes }) },
-            environment: {
-              ...binding.environment,
-              cwd,
-              env: Object.freeze({ ...context.env })
-            },
+            environment,
             limits: { ...binding.limits, inputBytes },
             filesystem: createResourceIO({
               ...binding.io,
@@ -178,7 +192,7 @@ export function createCommandBindings(
               stderr: standardError,
               registerCleanup: (cleanup) => owner.registerCleanup(cleanup)
             },
-            binding.profile
+            { ...binding.profile, argumentEncoding }
           );
         } finally {
           try {

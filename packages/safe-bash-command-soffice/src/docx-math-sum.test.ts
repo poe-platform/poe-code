@@ -9,9 +9,9 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 const run = (text: string) => `<m:r><m:t>${text}</m:t></m:r>`;
 const properties = '<m:chr m:val="∑"/><m:limLoc m:val="undOvr"/>';
 const sum = (settings = properties, operand = run("i")) => `<m:nary><m:naryPr>${settings}</m:naryPr><m:sub>${run("i=1")}</m:sub><m:sup>${run("3")}</m:sup><m:e>${operand}</m:e></m:nary>`;
-const document = (equation: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
+const document = (equation: string, prose = false) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
   '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body><w:p>' +
-  `<m:oMath>${equation}</m:oMath></w:p></w:body></w:document>`)});
+  `${prose ? '<w:r><w:t>Before </w:t></w:r>' : ""}<m:oMath>${equation}</m:oMath>${prose ? '<w:r><w:t> after</w:t></w:r>' : ""}</w:p></w:body></w:document>`)});
 
 for (const mode of ["command", "async", "sync"] as const)
 for (const sample of ["reference", "hidden", "lower hidden", "upper hidden", "nested"] as const)
@@ -35,6 +35,7 @@ it(`preserves summation hierarchy (${mode}, ${sample})`, async () => {
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `∑${hideLower ? "" : "i=1"}${hideUpper ? "" : "3"}${sample === "nested" ? "xy" : "i"}`);
     assert.ok(pdf.extractText("raw").includes("∑"), "sum remains searchable Unicode");
     const operator = glyphs[0]!, operand = glyphs.at(-1)!;
+    assert.ok(operator.fontName.includes("OpenSymbol"), operator.fontName);
     assert.ok(operator.fontSize > 16 && operator.fontSize < 19, "large summation symbol");
     assert.ok(operand.bbox[0] > operator.bbox[2], "operand clears the sum");
     const limits = glyphs.filter(glyph => glyph.fontSize < 8);
@@ -57,6 +58,49 @@ it(`preserves summation hierarchy (${mode}, ${sample})`, async () => {
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
   } finally { await fs.destroy(); }
+});
+
+for (const sample of ["math-sum", "hidden"])
+it(`matches WASM summation ink, clearance and occupied box (${sample})`, async () => {
+  const input = readFileSync(new URL(`./fixtures/math-sum/${sample}.docx`, import.meta.url));
+  const files = new Map([["/input.docx", new Uint8Array(input)]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/input.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const actual = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
+  const expected = PdfDocument.load(readFileSync(new URL(`./fixtures/math-sum/${sample === "hidden" ? "hidden-wasm" : "wasm"}.pdf`, import.meta.url)))
+    .getPage(0).evaluateDisplayList().glyphs;
+  for (const index of [0, actual.length - 1]) {
+    const a = actual[index]!, e = expected[index]!;
+    assert.equal(a.unicode, e.unicode);
+    assert.equal(a.fontSize, e.fontSize);
+    assert.ok(Math.abs(a.baselineY - e.baselineY) < 0.15, `baseline ${a.baselineY} vs ${e.baselineY}`);
+    assert.ok(Math.abs(a.matrix[4] - e.matrix[4]) < 0.15, `x ${a.matrix[4]} vs ${e.matrix[4]}`);
+  }
+  assert.ok(actual[0]!.fontName.includes("OpenSymbol"));
+  assert.ok(Math.abs(actual[0]!.bbox[2] - actual[0]!.bbox[0] - (expected[0]!.bbox[2] - expected[0]!.bbox[0])) < 0.05);
+});
+
+for (const hidden of [false, true])
+it(`keeps neighboring prose clear of the mathematical sum (hidden=${hidden})`, async () => {
+  const equation = sum(properties + (hidden ? '<m:subHide/><m:supHide/>' : ""));
+  const outputs = [];
+  for (const prose of [false, true]) {
+    const files = new Map([["/input.docx", document(equation, prose)]]);
+    const result = await runSofficeCli(["--convert-to", "pdf", "/input.docx"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    outputs.push(PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs);
+  }
+  const plain = outputs[0]!, inline = outputs[1]!;
+  assert.equal(inline.map(g => g.unicode).join(""), `Before ${hidden ? "∑i" : "∑i=13i"} after`);
+  const start = inline.findIndex(g => g.unicode === "∑"), symbol = inline[start]!;
+  for (const [index, glyph] of plain.entries()) {
+    const next = inline[start + index]!;
+    assert.equal(next.baselineY, glyph.baselineY);
+    assert.ok(Math.abs(next.matrix[4] - symbol.matrix[4] - (glyph.matrix[4] - plain[0]!.matrix[4])) < 0.001);
+  }
+  assert.ok(inline[start - 1]!.bbox[2] <= symbol.bbox[0]);
+  assert.ok(inline[start + plain.length]!.bbox[0] >= inline[start + plain.length - 1]!.bbox[2]);
+  assert.equal(inline[0]!.baselineY, inline.at(-1)!.baselineY);
 });
 
 for (const settings of [properties + '<m:subHide m:val="invalid"/>', properties + '<m:grow m:val="1"/>', '<m:chr m:val="∏"/>', '<m:chr m:val="∫"/>', properties + '<m:chr m:val="∑"/>'])

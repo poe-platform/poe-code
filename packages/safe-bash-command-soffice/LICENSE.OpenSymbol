@@ -1,8 +1,8 @@
 OpenSymbol 102.12, LibreOffice contributors (MPL 2.0).
 
-This package contains a subset of the +, minus and equality glyphs. The minus
+This package contains a subset of the +, minus, equality and summation glyphs. The minus
 outline is duplicated for source ASCII hyphens so PDF selection preserves both
-Unicode minus and hyphen characters. Subsetting used fonttools 4.69.1.
+Unicode minus and hyphen characters. Subsetting used fonttools 4.60.2.
 
 Canonical source (including the original font and its MPL license):
 https://github.com/LibreOffice/core/tree/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1/extras/source/truetype/symbol

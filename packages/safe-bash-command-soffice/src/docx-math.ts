@@ -364,17 +364,22 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       if (settings.get("chr") !== "∑") unsupported("nary operator");
       const sub = ["1", "true", "on"].includes(settings.get("subHide") ?? "0") ? undefined : visit(lower, size * 0.6);
       const sup = ["1", "true", "on"].includes(settings.get("supHide") ?? "0") ? undefined : visit(upper, size * 0.6);
-      const body = visit(operand, size), font = docxPdfFont("∑", false, false, docxMathFont);
-      if (typeof font === "string") unsupported("summation font");
+      const body = visit(operand, size), font = docxMathSymbolFont();
       // Match the WASM operator and limit proportions at the independent 12pt size.
       const symbolSize = size * 17.5 / 12, symbolY = -size * 1.6 / 12;
-      const symbolWidth = font.measureTextWidth("∑", symbolSize);
+      // SmMathSymbolNode occupies its glyph rectangle plus SmFace's 1/20-em
+      // border, rather than the font-wide ascender/descender. The operator gap
+      // is SmFormat's 20% of the base size, measured from the right ink border.
+      const outline = font.getGlyphOutline(0x2211).filter(point => "x" in point);
+      const border = symbolSize / 20;
+      const symbolWidth = Math.max(...outline.map(point => point.x)) * symbolSize + border;
       const width = Math.max(symbolWidth, sub?.width ?? 0, sup?.width ?? 0);
-      place({width: symbolWidth, ascent: symbolSize * font.ascender / 1000, descent: -symbolSize * font.descender / 1000,
-        display: false, runs: [{text: "∑", italic: false, x: 0, y: 0, size: symbolSize}], bars: []}, (width - symbolWidth) / 2, symbolY);
+      place({width: symbolWidth, ascent: Math.max(...outline.map(point => point.y)) * symbolSize + border,
+        descent: -Math.min(...outline.map(point => point.y)) * symbolSize + border,
+        display: false, runs: [{text: "∑", italic: false, symbol: true, x: 0, y: 0, size: symbolSize}], bars: []}, (width - symbolWidth) / 2, symbolY);
       if (sub) place(sub, (width - sub.width) / 2, -Math.max(size * 10.65 / 12, sub.ascent + size * 0.35));
       if (sup) place(sup, (width - sup.width) / 2, Math.max(size * 13.85 / 12, sup.descent + size));
-      place(body, width + size * 0.25, 0);
+      place(body, width + size * 0.2, 0);
     } else if (node.localName === "rad") {
       const properties = node.children[0]?.localName === "radPr" ? node.children[0] : undefined;
       const children = properties ? node.children.slice(1) : node.children;

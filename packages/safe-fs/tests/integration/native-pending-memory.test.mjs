@@ -9,7 +9,9 @@ import { test } from "node:test";
 const execute = promisify(execFile);
 const require = createRequire(import.meta.url);
 
-for (const operation of ["real", "seek"]) test(`repeated Worker termination releases pending native ${operation} promise allocations`, { timeout: 30000 }, async context => {
+// Two-CPU Linux ARM64 hosts need over 30 seconds for the full Worker workload.
+// Leave headroom for contention, plus compilation and cleanup outside the child.
+for (const operation of ["real", "seek"]) test(`repeated Worker termination releases pending native ${operation} promise allocations`, { timeout: 150000 }, async context => {
   if (process.platform !== "linux" || !process.report.getReport().header.glibcVersionRuntime) {
     return context.skip("live allocation accounting requires Linux/glibc");
   }
@@ -23,7 +25,7 @@ for (const operation of ["real", "seek"]) test(`repeated Worker termination rele
     fileURLToPath(new URL("fixtures/allocator-stats.c", import.meta.url)), "-o", observer],
   { env: { ...process.env, TMPDIR: directory } });
   const { stdout, stderr } = await execute(process.execPath, ["--expose-gc",
-    fileURLToPath(new URL("fixtures/native-pending-memory.mjs", import.meta.url)), observer, operation], { timeout: 25000 });
+    fileURLToPath(new URL("fixtures/native-pending-memory.mjs", import.meta.url)), observer, operation], { timeout: 120000, killSignal: "SIGKILL" });
   context.diagnostic(stdout.trim());
   assert.equal(stderr, "");
 });

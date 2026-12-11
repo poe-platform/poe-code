@@ -455,6 +455,11 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
   }
 };
 export const textSpecialForms: Readonly<Record<string, SpecialForm>> = {
+  // Excel CHAR preserves array arguments even when its caller consumes a value.
+  "EXCEL.CHAR": (nodes, host) => evaluateFunctionArguments("f", nodes, {
+    ...host, array: true,
+    evaluate: (node, reference) => host.evaluate(node, reference, true)
+  }, textFunctions.CHAR!),
   ...Object.fromEntries(["TEXTAFTER", "TEXTBEFORE"].map(name => [name, ((nodes, host) => {
     if (nodes.length < 2 || nodes.length > 6) return error("#N/A");
     let fallback: Value | undefined;

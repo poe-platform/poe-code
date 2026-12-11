@@ -472,11 +472,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
-  "CHAR": {
+  ...Object.fromEntries(["CHAR", "EXCEL.CHAR"].map(name => [name, {
     "signature": "f",
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
-  },
+  }])),
   "UNICHAR": {
     "signature": "f",
     "flags": "GNM_FUNC_SIMPLE",

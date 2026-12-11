@@ -24,6 +24,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "CELL": "_xlfngnumeric.CELL",
   "EXCEL.COUNT": "COUNT",
   "COUNT": "_xlfngnumeric.COUNT",
+  "EXCEL.CHAR": "CHAR",
+  "CHAR": "_xlfngnumeric.CHAR",
   "EXCEL.LOWER": "LOWER",
   "LOWER": "_xlfngnumeric.LOWER",
   "EXCEL.UPPER": "UPPER",

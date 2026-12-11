@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as originalPrompt from "../../toolcraft-design/dist/prompts/interactive/test-helpers.js";
-import * as originalDriver from "../../toolcraft-design/dist/explorer/runtime.test-helpers.js";
+import { tsImport } from "tsx/esm/api";
+const originalPrompt = await tsImport("../../toolcraft-design/src/prompts/interactive/test-helpers.ts", import.meta.url);
+const originalDriver = await tsImport("../../terminal-pilot/src/toolcraft-design/explorer/runtime.test-helpers.ts", import.meta.url);
 
 test("prompt test harness preserves stream shape, options and live captured arrays",async()=>{
   const native=await import("toolcraft-design-rust/prompts/interactive/test-helpers");

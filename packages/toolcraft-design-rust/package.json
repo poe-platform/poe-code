@@ -849,7 +849,8 @@
     "typescript": "5.9.3",
     "vitest": "4.1.11",
     "@poe-code/frontmatter-rust": "*",
-    "toolcraft-template-rust": "*"
+    "toolcraft-template-rust": "*",
+    "tsx": ">=4.21.0"
   },
   "files": [
     "dist",

@@ -1429,7 +1429,9 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
             const origin = linkOrigins.get(link);
             if (!origin) continue;
             const destination = after + link.path.slice(before.length);
-            const moves = origin.target.startsWith("/") ? origin.moves : [...origin.moves, { source: before, destination: after }];
+            // Renaming a link cannot move a resolved target. Keep directory
+            // moves even when only a suffix of the followed operand needs them.
+            const moves = !directory || origin.target.startsWith("/") ? origin.moves : [...origin.moves, { source: before, destination: after }];
             if (normalizePath(origin.target, dirname(destination)) !== movedPath(origin.canonical, moves)) fail("ENOTSUP");
             movedOrigins.push({ origin, moves });
           }

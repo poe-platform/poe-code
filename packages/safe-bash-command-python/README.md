@@ -1,7 +1,18 @@
 # Python for Safe Bash
 
-Run Python commands against your shell's virtual filesystem, with explicit runtime,
-package, and host-service configuration through Safe Bash's public exports.
+Run Python commands against your shell's virtual filesystem. `pythonCommands()`
+includes CPython 3.12.0 as WebAssembly, its embedded standard library, and the WASI
+shim. It needs Node.js, but no host Python, pip, shell, credentials, or runtime
+download. AST extraction, JSON, ordinary virtual-file imports, and synchronous
+`unittest` tests run in the embedded interpreter.
+
+The WASI build can import `asyncio`, but creating its event loop fails with
+`OSError: [Errno 58] Not supported` because sockets are unavailable. Subprocesses,
+native extension packages, and host networking are unavailable too. Third-party
+libraries are not included; use an explicitly configured runtime for scripts
+that need them.
+
+For a separately configured interpreter, use `pythonExecutorCommands()`:
 
 ```ts
 import { Shell } from "@poe-platform/safe-bash";

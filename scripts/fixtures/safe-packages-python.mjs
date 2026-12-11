@@ -1,6 +1,6 @@
 import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
-import { Shell, FsError, pythonExecutorCommands as rootPython } from '@poe-platform/safe-bash';
+import { Shell, FsError, pythonCommands, pythonExecutorCommands as rootPython } from '@poe-platform/safe-bash';
 import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/core';
 import { FsError as ContractError } from '@poe-platform/safe-bash/contracts';
 import { pythonExecutorCommands, PythonFailure } from '@poe-platform/safe-bash/commands/python/executor';
@@ -14,6 +14,39 @@ assert.equal(PythonFailure, EntryFailure);
 assert.equal(FsError, ContractError);
 assert.equal(typeof createNodePythonWorker, 'function');
 assert.equal(typeof createPythonWorkerRequest, 'function');
+// Exercise the installed default interpreter, including its WASM and embedded
+// standard library. An injected executor cannot detect missing runtime packages.
+const wasiFs = createMemoryFuseFileSystem();
+const wasiShell = new Shell({ fs: wasiFs, cwd: '/', env: {} }).use(pythonCommands());
+try {
+  await writeFuseFile(wasiFs, '/helper.py', new TextEncoder().encode('answer = 42'));
+  await writeFuseFile(wasiFs, '/stdlib.py', new TextEncoder().encode(`import ast, asyncio, json, pathlib, unittest, helper
+tree = ast.parse("async def answer(): return 42")
+class StandardLibraryTest(unittest.TestCase):
+    def test_ast(self):
+        self.assertEqual(tree.body[0].name, "answer")
+        self.assertEqual(helper.answer, 42)
+suite = unittest.defaultTestLoader.loadTestsFromTestCase(StandardLibraryTest)
+result = unittest.TextTestRunner().run(suite)
+assert result.wasSuccessful()
+print(json.dumps([node.name for node in ast.walk(tree) if isinstance(node, ast.AsyncFunctionDef)]))
+`));
+  const result = await wasiShell.exec('python3 /stdlib.py');
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, '["answer"]\n');
+  assert.ok(result.stderr.includes('Ran 1 test'), result.stderr);
+  const failed = await wasiShell.exec('python -c "import unittest; unittest.TestCase().assertEqual(1, 2)"');
+  assert.equal(failed.exitCode, 1);
+  assert.ok(failed.stderr.includes('AssertionError: 1 != 2'), failed.stderr);
+  for (const code of ['import asyncio; asyncio.new_event_loop()', "import subprocess; subprocess.run([\"python3\", \"-V\"])"]) {
+    const unsupported = await wasiShell.exec("python3 -c '" + code + "'");
+    assert.equal(unsupported.exitCode, 1);
+    assert.ok(unsupported.stderr.includes('OSError: [Errno 58]'), unsupported.stderr);
+  }
+} finally {
+  await wasiShell.dispose();
+  await wasiFs.destroy();
+}
 // Load the actual packed worker asset without downloading a Python runtime.
 const worker = createNodePythonWorker({ trustedPython: true,
   runtimeModuleURL: 'data:text/javascript,export async function loadPyodide(){throw new Error("packed-runtime-reached")}',

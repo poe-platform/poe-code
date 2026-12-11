@@ -7,6 +7,7 @@ import { openRetainedXml, resolveOfficeResources, type RetainedXml, type XmlLexi
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { escapeHtmlText } from "./html.js";
 import { retainXmlText } from "./retained-xml-text.js";
+import { retainOdtHeader } from "./retained-odt-header.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 interface OdtOutput { readonly paragraphSeparator?: string; readonly htmlTitle?: string; readonly docx?: boolean; readonly blocks?: RetainedOfficeBlocks }
@@ -15,7 +16,7 @@ interface OdtOutput { readonly paragraphSeparator?: string; readonly htmlTitle?:
 export async function retainOdtText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, options: OdtOutput = {}): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec();
   const limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
-  let content: SofficeSnapshot | undefined;
+  let content: SofficeSnapshot | undefined, styles: SofficeSnapshot | undefined;
   const resources = new SpanMap(storage, signal);
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
@@ -26,21 +27,27 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         if (entry.name === "content.xml" || options.blocks) { await storage.append(bytes); size += bytes.length; }
       }
       if (entry.name === "content.xml") content = { position, size };
+      if (options.blocks && entry.name === "styles.xml") styles = { position, size };
       if (options.blocks) {
         const name = new TextEncoder().encode(entry.name);
         await resources.set({position: await storage.append(name), size: name.length}, {position, size});
       }
     }
   });
-  const retained = content ?? { position: storage.allocate(0), size: 0 };
-  const xml = await openRetainedXml((async function* () {
+  const open = (retained: SofficeSnapshot) => openRetainedXml((async function* () {
     for (let offset = 0; offset < retained.size; offset += 16384) {
       signal.throwIfAborted();
       yield new Uint8Array(await storage.read(retained.position + offset, Math.min(16384, retained.size - offset)));
     }
   })(), { signal, workingStorage: { fs: context.fs, directory: context.cwd } });
+  const xml = await open(content ?? { position: storage.allocate(0), size: 0 });
   let failed = true;
   try {
+    if (styles && options.blocks) {
+      const styleXml = await open(styles);
+      try { await retainOdtHeader(xml, styleXml, storage, signal, options.blocks); }
+      finally { await styleXml.close(); }
+    }
     if (options.blocks) {
       await retainOdtBlocks(xml, storage, signal, options.blocks, resources);
       failed = false;

@@ -98,20 +98,32 @@ export class PdfFileSource {
       const parent = await resolveFusePath(owned, directory, io);
       if (parent.attr.type !== "directory") throw new PdfError("E_CAPABILITY", "PDF staging parent must be a directory");
       const file = await owned.createAnonymous(parent.ino, 0o600, io);
-      let written = 0;
-      const stream: AsyncIterable<Uint8Array> = Symbol.asyncIterator in input
-        ? input : { async *[Symbol.asyncIterator]() { yield* input; } };
-      for await (const bytes of readBytes(stream, signal)) {
-        if (bytes.length > Math.min(maxInputBytes, Number.MAX_SAFE_INTEGER) - written) throw new PdfError("E_LIMIT", "PDF input byte limit exceeded");
-        for (let position = 0; position < bytes.length;) {
-          const chunk = new Uint8Array(bytes.subarray(position, Math.min(bytes.length, position + chunkBytes)));
-          const count = await owned.write(file.ino, file.fh, BigInt(written + position), chunk, io);
+      const buffer = new Uint8Array(chunkBytes);
+      let written = 0, buffered = 0;
+      const flush = async () => {
+        for (let position = 0; position < buffered;) {
+          const chunk = buffer.slice(position, buffered);
+          const count = await owned.write!(file.ino, file.fh, BigInt(written), chunk, io);
           signal?.throwIfAborted();
           if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new PdfError("E_CAPABILITY", "PDF staging write made no progress");
           position += count;
+          written += count;
         }
-        written += bytes.length;
+        buffered = 0;
+      };
+      const stream: AsyncIterable<Uint8Array> = Symbol.asyncIterator in input
+        ? input : { async *[Symbol.asyncIterator]() { yield* input; } };
+      for await (const bytes of readBytes(stream, signal)) {
+        if (bytes.length > Math.min(maxInputBytes, Number.MAX_SAFE_INTEGER) - written - buffered) throw new PdfError("E_LIMIT", "PDF input byte limit exceeded");
+        for (let position = 0; position < bytes.length;) {
+          const count = Math.min(bytes.length - position, chunkBytes - buffered);
+          buffer.set(bytes.subarray(position, position + count), buffered);
+          position += count;
+          buffered += count;
+          if (buffered === chunkBytes) await flush();
+        }
       }
+      await flush();
       const expected = await owned.getattr(file.ino, file.fh, io);
       if (expected.type !== "file" || expected.size !== BigInt(written)) throw new PdfError("E_CAPABILITY", "PDF staging size mismatch");
       return new PdfFileSource(owned, file.ino, file.fh, written, chunkBytes, Math.floor(cacheBytes / chunkBytes), signal, expected);

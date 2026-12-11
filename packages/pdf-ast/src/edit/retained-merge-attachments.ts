@@ -30,7 +30,7 @@ export class PdfMergeAttachments {
         catch (error) { failed = true; throw error; }
         finally { await reader.close().catch(error => { if (!failed) throw error; }); }
       }
-      const source = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, encoded(), { signal });
+      const source = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, encoded(), { signal, chunkBytes: 16384 });
       let failed = false;
       try {
         await this.objects.set({ objectNumber: ++this.count, generationNumber: 0, value: cosDict({ Name: cosString(attachment.name) }),

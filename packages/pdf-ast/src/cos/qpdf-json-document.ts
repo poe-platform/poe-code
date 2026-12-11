@@ -252,7 +252,7 @@ export class QpdfJsonDocument {
                   this.storage.fs,
                   this.storage.directory,
                   decoded(),
-                  { signal: this.signal }
+                  { signal: this.signal, chunkBytes: 8192 }
                 );
                 raw = { length: staged.size, chunks: staged.stream(0, staged.size, this.signal) };
               } else if (

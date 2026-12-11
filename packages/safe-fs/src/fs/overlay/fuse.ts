@@ -74,7 +74,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   const copiedBoundaries = new Set<Node>(), linkOrigins = new Map<Node, LinkOrigin>();
   const revisionCache = new Map([upper, lower].map(layer => [layer, new WeakMap<FuseRevision, FuseRevision>()]));
   const cleanups = new WeakMap<FuseTreeCleanup, Node>();
-  let generation = 0;
+  let generation = 0, visibilityGeneration = 0;
   let cleanupFailure: unknown;
   const cleanupAfterFailure = async (operation: () => Promise<void>): Promise<void> => {
     try { await operation(); } catch (error) { cleanupFailure ??= error; }
@@ -116,18 +116,19 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     }
   };
   const lowerChildrenVisible = (entry: Node): boolean => {
-    // Retained ancestors share their visibility within a namespace generation.
-    // Rebuild iteratively after mutations, including for detached directory handles.
+    // Copy-up changes backing entries but preserves lower visibility. Share
+    // ancestry until a namespace mutation can change paths or hiding markers.
+    // Rebuild iteratively, including for detached directory handles.
     const pending: Node[] = [];
     let ancestor: Node | undefined = entry;
-    while (ancestor && ancestor.visibility?.generation !== generation) {
+    while (ancestor && ancestor.visibility?.generation !== visibilityGeneration) {
       pending.push(ancestor); ancestor = ancestor.parent;
     }
     let visible = ancestor?.visibility?.children ?? true;
     for (let index = pending.length - 1; index >= 0; index--) {
       const current = pending[index]!;
       visible = visible && !whiteouts.has(current.path) && !opaque.has(current.path);
-      current.visibility = { generation, children: visible };
+      current.visibility = { generation: visibilityGeneration, children: visible };
     }
     return visible;
   };
@@ -463,7 +464,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       if (before.type !== "file" && upper.setattr) {
         entry.upper.copy = { ...copied, attr: await upper.setattr(copied.ino, times, undefined, options) };
       }
-      invalidate();
+      // Directory handles and revisions still expire after a backing copy.
+      generation++;
       return entry.upper;
     } catch (error) {
       if (origin && !linkOrigins.has(entry)) await finishCleanup(origin.source.forget, true);
@@ -519,7 +521,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     }
     return result;
   };
-  const invalidate = (): void => { generation++; };
+  const invalidate = (): void => { generation++; visibilityGeneration++; };
   const keepCleanup = (entry: Node, backing: FuseTreeCleanup): FuseTreeCleanup => {
     entry.handles++;
     let completion: Promise<void> | undefined;
@@ -550,7 +552,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   };
   const materialize = async (entry: Node, options: FsOptions, guards: Array<() => void>, retained: Node[], copies: Array<{ entry: Node; side: Side }>): Promise<void> => {
     entry.references++; retained.push(entry);
-    if (entry.upper && (!entry.lower || !lowerVisible(entry.path))) return;
+    if (entry.upper && (!entry.lower || entry.parent && !lowerChildrenVisible(entry.parent) || whiteouts.has(entry.path))) return;
     if (entry.lower) {
       const side = entry.lower, check = inspectBinding(entry.parent?.lower, entry.name, side);
       const before = await side.core.getattr(side.ino, undefined, metadataOptions(options));

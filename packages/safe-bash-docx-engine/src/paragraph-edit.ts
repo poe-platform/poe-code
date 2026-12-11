@@ -123,7 +123,9 @@ export async function editDocumentParagraphs(input: Uint8Array, request: Paragra
     for (const index of before.value.path) { parent = node; node = node.children[index]!; ancestors.push(node); }
     if (ancestors.some(n => n.namespace === w && ["ins", "del", "moveFrom", "moveTo"].includes(n.localName)))
       throw new UnsupportedEditError("Tracked paragraph edits require explicit revision operations.");
-    xml.assertShapeEditAllowed(node);
+    // Body append validates its insertion boundary without editing earlier shapes.
+    if (request.operation !== "paragraphs.add" || node.namespace !== w || node.localName !== "body")
+      xml.assertShapeEditAllowed(node);
     const children = activeXmlChildren(xml, budget);
     assertFormattingHistoryEditable(xml.root, node, children, budget);
     const props = children(node).find(c => c.namespace === w && c.localName === "pPr");

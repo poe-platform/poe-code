@@ -56,15 +56,8 @@ native ast-grep. Capture metadata includes full ranges, single/variadic maps and
 `transformed`; repeated metavariables report the last unified occurrence.
 
 The checked-in corpus records ast-grep 0.45.3 results for TS, TSX, JS, JSON and
-YAML. Unit tests compare both command aliases and the engine against it, and
-also compare against an installed `ast-grep` or `sg`. Set `AST_GREP_BINARY` to
-select a native executable. Live stdin rewrite comparisons remove only the one
-newline added by native stdout rendering, preserving source line endings.
-
-Run `npm run test:native --workspace=safe-bash-command-ast-grep` for native JSON
-and actual file rewrites with both update flags. This integration check uses a
-cleaned temporary directory under `out`; unit tests never write source files.
-Missing native tools are reported as skipped, while recorded comparisons still run.
+YAML. Unit tests compare both command aliases and the engine against these
+recorded matches and rewrites without requiring native tools.
 
 The engine deliberately supports populated middle variadics such as
 `fn($A, $$$MID, $Z)`, including nested calls. Native 0.45.3 only matches the

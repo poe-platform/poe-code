@@ -61,8 +61,11 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
     }).join(""));
   }
   const rawFilter = records.find(r => r.record.kind === "autoFilter")?.node;
-  if (rawFilter) filters = render(rawFilter);
-  else {
+  if (rawFilter) {
+    filters = render(rawFilter);
+    // The normalized Filters record projects the raw autoFilter exported above.
+    handled.add("Filters");
+  } else {
     let selected = false;
     const operators = new Map([["eq", "equal"], ["ne", "notEqual"], ["gt", "greaterThan"], ["gte", "greaterThanOrEqual"], ["lt", "lessThan"], ["lte", "lessThanOrEqual"]]);
     const boolean = (value: string | undefined, fallback: boolean) => value === undefined ? fallback : value !== "0" && value.toLowerCase() !== "false";

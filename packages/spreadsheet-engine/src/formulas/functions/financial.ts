@@ -372,11 +372,12 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
   ...Object.fromEntries(["DB", "DDB", "VDB"].map(name => [name, ((a, h) => {
     const cost = numberArg(a, 0, h), salvage = numberArg(a, 1, h), life = numberArg(a, 2, h), start = numberArg(a, 3, h), end = name === "VDB" ? numberArg(a, 4, h) : start, factor = numberArg(a, name === "VDB" ? 5 : 4, h, name === "DB" ? 12 : 2);
     if (name === "DB") {
-      if (cost === 0 || life <= 0 || salvage / cost < 0) return error("#NUM!");
+      const period = Math.trunc(start);
+      if (cost === 0 || life <= 0 || salvage / cost < 0 || period <= 0) return error("#NUM!");
       const rate = Math.round((1 - Math.pow(salvage / cost, 1 / life)) * 1000) / 1000;
       let total = cost * rate * factor / 12;
-      if (start === 1) return numericResult(total);
-      for (let i = 1; i < life; i++) { h.tick(); if (i === start - 1) return numericResult((cost - total) * rate); total += (cost - total) * rate; }
+      if (period === 1) return numericResult(total);
+      for (let i = 1; i < life; i++) { h.tick(); if (i === period - 1) return numericResult((cost - total) * rate); total += (cost - total) * rate; }
       return numericResult((cost - total) * rate * (12 - factor) / 12);
     }
     if (name === "DDB") {

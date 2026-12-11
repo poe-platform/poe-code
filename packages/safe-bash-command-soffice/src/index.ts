@@ -965,6 +965,22 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
       catMode = true;
       continue;
     }
+    if (arg.startsWith("-env:UserInstallation=")) {
+      const value = arg.slice("-env:UserInstallation=".length);
+      try {
+        const uri = new URL(value);
+        const decoded = decodeURIComponent(value);
+        if (value.startsWith("file:///") && !uri.hostname &&
+            !value.includes("?") && !value.includes("#") && !value.includes("\\") &&
+            !Array.from(decoded).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
+          // Each invocation already has caller-owned state; no profile is opened or created.
+          continue;
+        }
+      } catch {
+        // Invalid URLs and percent escapes use the ordinary unsupported-option error.
+      }
+      return { exitCode: 1, stdout: "", stderr: `Error in option: ${arg}\n` };
+    }
     const option = arg.startsWith("--") ? arg.slice(2) : arg.startsWith("-") ? arg.slice(1) : "";
     const equals = option.indexOf("=");
     const name = equals < 0 ? option : option.slice(0, equals);

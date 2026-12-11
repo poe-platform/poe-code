@@ -459,9 +459,16 @@ export interface PdfExtractedPage {
   readonly links?: readonly PdfLinkAnnotation[] | undefined;
 }
 
+/** UTF-16 offsets into the containing semantic node’s visible text. */
+export interface PdfSemanticLink {
+  readonly start: number;
+  readonly end: number;
+  readonly uri: string;
+}
+
 export type PdfSemanticNode =
-  | { readonly kind: "heading"; readonly level: 1 | 2 | 3 | 4 | 5 | 6; readonly text: string }
-  | { readonly kind: "paragraph"; readonly text: string; readonly links?: readonly PdfLinkAnnotation[] | undefined }
+  | { readonly kind: "heading"; readonly level: 1 | 2 | 3 | 4 | 5 | 6; readonly text: string; readonly links?: readonly PdfSemanticLink[] | undefined }
+  | { readonly kind: "paragraph"; readonly text: string; readonly links?: readonly PdfSemanticLink[] | undefined }
   | { readonly kind: "list"; readonly ordered: boolean; readonly start?: number; readonly items: string[] }
   | { readonly kind: "code-block"; readonly text: string }
   | { readonly kind: "table"; readonly headers: readonly string[]; readonly rows: readonly (readonly string[])[] }

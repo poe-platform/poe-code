@@ -93,7 +93,9 @@ describe("Layer 2 & Layer 3 Unified PdfDocument SDK, Extraction, Editing, Redact
     const semantic = reloaded.toSemanticAst();
     expect(semantic.some(n => n.kind === "heading" && n.text.includes("QUARTERLY FINANCIAL REPORT"))).toBe(true);
     expect(semantic.some(n => n.kind === "table")).toBe(true);
-    expect(semantic.some(n => n.kind === "link" && n.uri === "https://poe.com/docs")).toBe(true);
+    // Annotation Contents is metadata, not visible text on this blank rectangle.
+    expect(semantic.some(n => n.kind === "link")).toBe(false);
+    expect(reloaded.getPage(0).getDisplayList().annotations[0]?.uri).toBe("https://poe.com/docs");
 
     // Redact the confidential token on page 0
     const rPage = reloaded.getPage(0);

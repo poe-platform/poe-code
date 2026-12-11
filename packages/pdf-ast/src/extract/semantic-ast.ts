@@ -1,4 +1,4 @@
-import type { PdfDisplayList, PdfExtractedPage, PdfExtractedTable, PdfSemanticNode } from "../ast.js";
+import type { PdfDisplayList, PdfExtractedPage, PdfExtractedTable, PdfLinkAnnotation, PdfSemanticLink, PdfSemanticNode, PdfTextBlock } from "../ast.js";
 
 function parseOrderedListPrefix(text: string): { start: number; body: string } | undefined {
   let pos = 0;
@@ -17,6 +17,35 @@ function parseOrderedListPrefix(text: string): { start: number; body: string } |
     if (Number.isSafeInteger(start)) return { start, body: text.slice(pos + 2).trimStart() };
   }
   return undefined;
+}
+
+function blockLinks(block: PdfTextBlock, annotations: readonly PdfLinkAnnotation[]): PdfSemanticLink[] {
+  if (!annotations.some(annotation => annotation.uri)) return [];
+  const links: { start: number; end: number; uri: string }[] = [];
+  const text = block.lines.map(line => line.text).join(" ");
+  let offset = text.trimStart().length - text.length;
+  let previous: PdfLinkAnnotation | undefined;
+  for (const line of block.lines) {
+    for (const word of line.words) {
+      for (const glyph of word.glyphs) {
+        const x = (glyph.bbox[0] + glyph.bbox[2]) / 2;
+        const y = (glyph.bbox[1] + glyph.bbox[3]) / 2;
+        const annotation = annotations.find(link => link.uri
+          && x >= Math.min(link.rect[0], link.rect[2]) && x <= Math.max(link.rect[0], link.rect[2])
+          && y >= Math.min(link.rect[1], link.rect[3]) && y <= Math.max(link.rect[1], link.rect[3]));
+        const end = offset + glyph.unicode.length;
+        if (annotation?.uri && glyph.unicode.length > 0) {
+          const last = links.at(-1);
+          if (last && previous === annotation) last.end = end;
+          else links.push({ start: offset, end, uri: annotation.uri });
+        }
+        previous = annotation;
+        offset = end;
+      }
+      offset++; // Spaces inserted between extracted words and lines.
+    }
+  }
+  return links;
 }
 
 export function buildSemanticAstFromPages(
@@ -47,7 +76,8 @@ export function buildSemanticAstFromPages(
       if (block.kind === "heading") {
         const fontSize = block.lines[0]?.words[0]?.glyphs[0]?.fontSize ?? 16;
         const level: 1 | 2 | 3 | 4 | 5 | 6 = fontSize >= 22 ? 1 : fontSize >= 18 ? 2 : 3;
-        nodes.push({ kind: "heading", level, text });
+        const links = blockLinks(block, dl?.annotations ?? []);
+        nodes.push({ kind: "heading", level, text, ...(links.length ? { links } : {}) });
       } else if (block.kind === "list-item" || parseOrderedListPrefix(text) !== undefined) {
         for (const line of block.lines) {
           const lineText = line.text.trim();
@@ -77,7 +107,8 @@ export function buildSemanticAstFromPages(
           }
         }
       } else {
-        nodes.push({ kind: "paragraph", text });
+        const links = blockLinks(block, dl?.annotations ?? []);
+        nodes.push({ kind: "paragraph", text, ...(links.length ? { links } : {}) });
       }
     }
 
@@ -90,15 +121,6 @@ export function buildSemanticAstFromPages(
     }
 
     if (dl) {
-      for (const annot of dl.annotations) {
-        if (annot.uri) {
-          nodes.push({
-            kind: "link",
-            text: annot.contents ?? annot.uri,
-            uri: annot.uri,
-          });
-        }
-      }
       for (const img of dl.images) {
         nodes.push({
           kind: "image",

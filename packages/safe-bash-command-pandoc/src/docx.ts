@@ -96,10 +96,27 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
       }
     }
     function* blocks(node: XmlElement, part: string): IterableIterator<Paragraph | Table> {
-      for (const child of contentChildren(node, part)) {
-        if (child.namespace !== node.namespace) continue;
-        if (child.localName === "p") yield model.store.paragraph(model.store.ref(part, child));
-        else if (child.localName === "tbl") yield model.store.table(model.store.ref(part, child));
+      // Flow each text box after its anchor paragraph, using the selected MCE branch only.
+      const pending = [{children: contentChildren(node, part), inParagraph: false}];
+      while (pending.length) {
+        ctx.checkpoint();
+        const frame = pending.at(-1)!;
+        const next = frame.children.next();
+        if (next.done) {pending.pop(); continue;}
+        const child = next.value;
+        const word = child.namespace === node.namespace;
+        let inParagraph = frame.inParagraph;
+        if (!inParagraph && word && child.localName === "p") {
+          yield model.store.paragraph(model.store.ref(part, child));
+          inParagraph = true;
+        } else if (!inParagraph && word && child.localName === "tbl") {
+          yield model.store.table(model.store.ref(part, child));
+          continue;
+        } else if (inParagraph && word && child.localName === "txbxContent") inParagraph = false;
+        else if (!inParagraph || !(word && ["r", "hyperlink", "pict"].includes(child.localName) ||
+          child.namespace === "urn:schemas-microsoft-com:vml" && ["group", "shape", "rect", "roundrect", "textbox"].includes(child.localName))) continue;
+        ctx.charge("retainedBytes", 64);
+        pending.push({children: contentChildren(child, part), inParagraph});
       }
     }
     const child = (node: XmlElement | undefined, name: string, part = model.part.partname.toString()): XmlElement | undefined =>
@@ -193,8 +210,10 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
         return children.length === 1 && children[0]!.namespace === namespace && children[0]!.localName === name ? children[0] : undefined;
       };
       const node = p.store.node(p.ref);
-      if (onlyChild(onlyChild(onlyChild(node, "pPr"), "pBdr"), "bottom") ||
-          onlyChild(onlyChild(onlyChild(node, "r"), "pict"), "rect", "urn:schemas-microsoft-com:vml")) return {t: "HorizontalRule"};
+      const rectangle = onlyChild(onlyChild(onlyChild(node, "r"), "pict"), "rect", "urn:schemas-microsoft-com:vml");
+      if (onlyChild(onlyChild(onlyChild(node, "pPr"), "pBdr"), "bottom") || rectangle &&
+          !activeModelChildren(p.store, p.ref.part)(rectangle).some(child => child.namespace === rectangle.namespace && child.localName === "textbox"))
+        return {t: "HorizontalRule"};
       const inlines: Inline[] = [];
       let field: {start: number; instructions: string[]; target: string | null | undefined} | undefined;
       for (const child of contentChildren(node, p.ref.part)) {

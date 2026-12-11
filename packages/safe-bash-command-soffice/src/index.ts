@@ -1,3 +1,4 @@
+import { odtPdfBlocks } from "./odt-blocks.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
 import { PdfOutline } from "./pdf-outline.js";
@@ -1399,10 +1400,11 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document"): Ui
   return new TextEncoder().encode(html);
 }
 
-function parseOdtBlocks(zipBytes: Uint8Array): DocBlock[] {
+function parseOdtBlocks(zipBytes: Uint8Array, pdf = false): DocBlock[] {
   const entries = readZipArchiveEntries(zipBytes);
   const contentXml = entries.get("content.xml");
   if (!contentXml) return [{ kind: "paragraph", text: "" }];
+  if (pdf) return odtPdfBlocks(contentXml, entries);
   const xml = new TextDecoder().decode(contentXml);
   const blocks: DocBlock[] = [];
   const stripTags = (s: string) => unescapeXml(s.replace(/<[^>]+>/g, "").trim());
@@ -1817,7 +1819,7 @@ function* runSofficeSteps(
         const blocks = docx
           ? docx.blocks
           : [".odt", ".ods", ".odp"].some(ext => lowerIn.endsWith(ext))
-            ? parseOdtBlocks(inputBytes)
+            ? parseOdtBlocks(inputBytes, targetExt === "pdf" && lowerIn.endsWith(".odt"))
             : parseRtfBlocks(inputBytes);
         if (targetExt === "pdf") {
           outBytes = yield* renderBlocksToPdf(blocks, stem, docx);

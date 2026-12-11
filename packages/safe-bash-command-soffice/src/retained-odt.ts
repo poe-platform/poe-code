@@ -1,3 +1,5 @@
+import { SpanMap } from "./retained-office-xml.js";
+import { retainOdtBlocks } from "./retained-odt-blocks.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
 import { createZipCodec } from "@poe-code/office-package/zip";
@@ -14,15 +16,20 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
   const { signal } = context, codec = createZipCodec();
   const limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   let content: SofficeSnapshot | undefined;
+  const resources = new SpanMap(storage, signal);
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
       const position = storage.allocate(0);
       let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) {
         signal.throwIfAborted();
-        if (entry.name === "content.xml") { await storage.append(bytes); size += bytes.length; }
+        if (entry.name === "content.xml" || options.blocks) { await storage.append(bytes); size += bytes.length; }
       }
       if (entry.name === "content.xml") content = { position, size };
+      if (options.blocks) {
+        const name = new TextEncoder().encode(entry.name);
+        await resources.set({position: await storage.append(name), size: name.length}, {position, size});
+      }
     }
   });
   const retained = content ?? { position: storage.allocate(0), size: 0 };
@@ -34,6 +41,11 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
   })(), { signal, workingStorage: { fs: context.fs, directory: context.cwd } });
   let failed = true;
   try {
+    if (options.blocks) {
+      await retainOdtBlocks(xml, storage, signal, options.blocks, resources);
+      failed = false;
+      return {position: storage.allocate(0), size: 0};
+    }
     const result = await extract(xml, storage, signal, options);
     failed = false;
     return result;
@@ -49,7 +61,6 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const separator = { position: await storage.append(separatorBytes), size: separatorBytes.length };
   const tab = { position: await storage.append(Uint8Array.of(9)), size: 1 };
   const add = async (span: SofficeSnapshot) => {
-    if (options.blocks) return;
     await spans.set(BigInt(count * 2), BigInt(span.position));
     await spans.set(BigInt(count * 2 + 1), BigInt(span.size));
     count++; size += span.size;
@@ -100,7 +111,6 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     }
   }
   const table = async () => {
-    options.blocks?.beginTable();
     let rows = 0;
     for (;;) {
       const next = await tokens.next();
@@ -116,7 +126,6 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (token.kind === "end-name" && tag === "table:table-row") break;
         if (token.kind !== "start-name" || tag !== "table:table-cell" || !await opening()) continue;
         const cell = await retainXmlText(storage, textUntil(tag), signal);
-        await options.blocks?.cell(cell);
         if (!cells) {
           if (!rows) {
             if (structured) await markup(html ? "<table>\n" : "<w:tbl>"); else if (blocks) await add(separator);
@@ -129,10 +138,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         else await add(cell);
         cells++;
       }
-      await options.blocks?.endRow();
       if (structured && cells) await markup(html ? "</tr>\n" : "</w:tr>");
     }
-    await options.blocks?.endTable();
     if (structured && rows) await markup(html ? "</table>\n" : "</w:tbl>");
   };
   try {
@@ -146,7 +153,6 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (tag === "table:table") { await table(); continue; }
       const block = await retainXmlText(storage, textUntil(tag), signal);
       if (block.size) {
-        await options.blocks?.paragraph(block, tag === "text:h");
         if (html) {
           const element = tag === "text:h" ? "h1" : "p";
           await markup(`<${element}>`); await add(await escaped(block)); await markup(`</${element}>\n`);
@@ -162,7 +168,6 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const fallback = await retainXmlText(storage, (async function* () {
       for await (const token of xml.tokens()) if (token.kind === "text") yield* xml.read(token.range);
     })(), signal);
-    await options.blocks?.paragraph(fallback, false);
     if (!structured) return fallback;
     await markup(html ? "<p>" : "<w:p><w:r><w:t>"); await add(await escaped(fallback)); await markup(html ? "</p>\n" : "</w:t></w:r></w:p>");
   }

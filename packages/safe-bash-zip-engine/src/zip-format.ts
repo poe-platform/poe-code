@@ -191,8 +191,9 @@ function format(method: number, flags: number, version: number): void {
     return;
   }
   if (method !== 0 && method !== 8 && method !== 12) fail("ZIP unsupported compression method");
-  // Info-ZIP uses version 10 for STORE, including members with descriptors.
-  if (version < (method === 12 ? 46 : method === 8 ? 20 : 10) || version > 20 && version !== 45 && version !== 46) fail("ZIP unsupported extraction version (including ZIP64)");
+  // Info-ZIP uses 1.0 for STORE with descriptors; Android writers also label
+  // DEFLATE as 1.0. Admit the known codec while still checking its flags and data.
+  if (version < (method === 12 ? 46 : 10) || version > 20 && version !== 45 && version !== 46) fail("ZIP unsupported extraction version (including ZIP64)");
 }
 
 function dosModified(date: number, time: number): Date {
@@ -293,7 +294,9 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
   const readEntry = async (offset: number, validated = false) => {
     if (offset + 46 > centralEnd || (await view.getUint32(offset, true)) !== 0x02014b50) fail("ZIP truncated or invalid central header");
     const versionMadeBy = (await view.getUint16(offset + 4, true));
-    const version = (await view.getUint16(offset + 6, true));
+    // Some Unix writers also put the host identifier in the extraction-version
+    // field. The ZIP specification version is its low byte, as in version-made-by.
+    const version = (await view.getUint16(offset + 6, true)) & 0xff;
     const flags = (await view.getUint16(offset + 8, true));
     const method = (await view.getUint16(offset + 10, true));
     format(method, flags, version);
@@ -335,7 +338,7 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     if (method === 0 && compressedSize !== size + (flags & 1 ? 12 : 0)) fail("ZIP stored size mismatch");
     const name = nameFrom(rawName, flags, centralMetadata, limits);
     if (local + 30 > centralStart || (await view.getUint32(local, true)) !== 0x04034b50) fail("ZIP invalid local header span");
-    if ((await view.getUint16(local + 4, true)) !== version || (await view.getUint16(local + 6, true)) !== flags || (await view.getUint16(local + 8, true)) !== method || (await view.getUint16(local + 10, true)) !== dosTime || (await view.getUint16(local + 12, true)) !== dosDate) fail("ZIP central/local metadata mismatch");
+    if (((await view.getUint16(local + 4, true)) & 0xff) !== version || (await view.getUint16(local + 6, true)) !== flags || (await view.getUint16(local + 8, true)) !== method || (await view.getUint16(local + 10, true)) !== dosTime || (await view.getUint16(local + 12, true)) !== dosDate) fail("ZIP central/local metadata mismatch");
     const localNameLength = (await view.getUint16(local + 26, true));
     const localExtraLength = (await view.getUint16(local + 28, true));
     const payloadStart = local + 30 + localNameLength + localExtraLength;

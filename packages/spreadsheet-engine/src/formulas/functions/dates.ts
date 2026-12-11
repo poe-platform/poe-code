@@ -116,7 +116,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   DATE: (a, h) => {
     let year = numberArg(a, 0, h); const month = Math.floor(numberArg(a, 1, h)); let day = Math.floor(numberArg(a, 2, h));
     if (year < 0 || year >= 10000 || Math.abs(month) > 120000) return error("#NUM!");
-    if (year < 1000) year += 1900;
+    if (year < 1900) year += 1900;
     if (day < -32768 || day >= 32768) day = 32767;
     const date = gregorian(Math.trunc(year), month, day);
     return date.getUTCFullYear() < 1582 || date.getUTCFullYear() >= 11900 ? error("#NUM!") : numericResult(dateSerial(date, h));

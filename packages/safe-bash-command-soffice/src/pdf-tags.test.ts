@@ -182,7 +182,7 @@ for (const route of ["sync", "async", "command"] as const) {
     assert.ok(largest <= 16384, `largest storage write: ${largest}`);
   });
   it(`connects paragraph continuations only to selected pages (${route})`, async () => {
-    const bytes = await convert(document(paragraph("Continuation words ".repeat(200))), {UseTaggedPDF: true, PageRange: "2"});
+    const bytes = await convert(document(paragraph("Continuation words ".repeat(400))), {UseTaggedPDF: true, PageRange: "2"});
     const entries = await inspect(bytes);
     assert.equal(entries.length, 1);
     assert.equal(entries[0]!.role, "P");

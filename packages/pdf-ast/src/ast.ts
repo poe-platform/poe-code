@@ -462,7 +462,7 @@ export interface PdfExtractedPage {
 export type PdfSemanticNode =
   | { readonly kind: "heading"; readonly level: 1 | 2 | 3 | 4 | 5 | 6; readonly text: string }
   | { readonly kind: "paragraph"; readonly text: string; readonly links?: readonly PdfLinkAnnotation[] | undefined }
-  | { readonly kind: "list"; readonly ordered: boolean; readonly items: string[] }
+  | { readonly kind: "list"; readonly ordered: boolean; readonly start?: number; readonly items: string[] }
   | { readonly kind: "code-block"; readonly text: string }
   | { readonly kind: "table"; readonly headers: readonly string[]; readonly rows: readonly (readonly string[])[] }
   | { readonly kind: "link"; readonly text: string; readonly uri: string }

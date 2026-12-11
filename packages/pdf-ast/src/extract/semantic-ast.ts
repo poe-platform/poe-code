@@ -1,6 +1,6 @@
 import type { PdfDisplayList, PdfExtractedPage, PdfExtractedTable, PdfSemanticNode } from "../ast.js";
 
-function parseOrderedListPrefix(text: string): string | undefined {
+function parseOrderedListPrefix(text: string): { start: number; body: string } | undefined {
   let pos = 0;
   while (pos < text.length) {
     const c = text.charCodeAt(pos);
@@ -13,7 +13,8 @@ function parseOrderedListPrefix(text: string): string | undefined {
   if (pos === 0 || pos >= text.length) return undefined;
   const sep = text[pos];
   if ((sep === "." || sep === ")") && text[pos + 1] === " ") {
-    return text.slice(pos + 2).trimStart();
+    const start = Number(text.slice(0, pos));
+    if (Number.isSafeInteger(start)) return { start, body: text.slice(pos + 2).trimStart() };
   }
   return undefined;
 }
@@ -54,13 +55,13 @@ export function buildSemanticAstFromPages(
           const orderedBody = parseOrderedListPrefix(lineText);
           const isBullet =
             lineText.startsWith("•") || lineText.startsWith("-") || lineText.startsWith("*");
-          const isOrdered = orderedBody !== undefined;
           const last = nodes[nodes.length - 1];
           if (orderedBody !== undefined) {
-            if (last?.kind === "list" && last.ordered) {
-              last.items.push(orderedBody);
+            if (last?.kind === "list" && last.ordered &&
+                (last.start ?? 1) + last.items.length === orderedBody.start) {
+              last.items.push(orderedBody.body);
             } else {
-              nodes.push({ kind: "list", ordered: true, items: [orderedBody] });
+              nodes.push({ kind: "list", ordered: true, start: orderedBody.start, items: [orderedBody.body] });
             }
           } else if (isBullet) {
             const cleaned = lineText.slice(1).trimStart();

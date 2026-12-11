@@ -172,7 +172,7 @@ export const pdfReader: ReaderCapability = Object.freeze({
           if (block.ordered) {
             blocks.push({
               t: "OrderedList",
-              c: [[1, "Decimal", "Period"], items],
+              c: [[block.start ?? 1, "Decimal", "Period"], items],
             });
           } else {
             blocks.push({

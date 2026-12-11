@@ -3,7 +3,7 @@ import type { Cell, NamedExpression, Sheet, Workbook } from "@poe-code/spreadshe
 import type { FormulaNode, ParsePosition } from "./ast.js";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
 import { parseExpression } from "./parser.js";
-import { parseNamedExpression } from "./named-expressions.js";
+import { parseNamedExpression, resolveFunctionName } from "./named-expressions.js";
 import { resolveTableColumn } from "./table-columns.js";
 import { gnumericGrammar, sylkGrammar } from "./conventions.js";
 import { binary, numeric, numericResult } from "./values.js";
@@ -186,10 +186,10 @@ export function buildDependencyGraph(
       }
       if (node.kind === "call" && ["INDIRECT", "OFFSET", "EXCEL.OFFSET"].includes(node.name)) for (const value of staticRanges(node, position, names, depth)) range(cell, value);
       if (node.kind === "binary" && node.op === ":") for (const value of staticRanges(node, position, names, depth)) range(cell, value);
-      if (node.kind === "name" && (node.workbook === undefined || node.workbook === "")) {
-        const name = named(node, position);
+      if (node.kind === "call" || node.kind === "name" && (node.workbook === undefined || node.workbook === "")) {
+        const name = node.kind === "call" ? resolveFunctionName(book, node.name, position.sheet) : named(node, position);
         if (name && !names.has(name)) {
-          pending.push({ node: parseNamedExpression(name, book, parse, tick, maximumDepth, node.relocation), position, names: new Set([...names, name]), depth: depth + 1 });
+          pending.push({ node: parseNamedExpression(name, book, parse, tick, maximumDepth, node.kind === "name" ? node.relocation : undefined), position, names: new Set([...names, name]), depth: depth + 1 });
         }
       }
       const children = node.kind === "unary" || node.kind === "parentheses" ? [node.child] : node.kind === "binary" ? [node.left, node.right] : node.kind === "invoke" ? [node.callee, ...node.args] : node.kind === "call" ? node.args : node.kind === "array" ? node.rows.flat() : [];

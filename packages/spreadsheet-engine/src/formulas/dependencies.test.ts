@@ -71,3 +71,13 @@ it("tracks references in an immediate LAMBDA body and its argument list", () => 
   expect(result.dependents.get(body)).toEqual(new Set([formula]));
   expect(result.dependents.get(argument)).toEqual(new Set([formula]));
 });
+
+it("tracks workbook function bodies and call-site arguments before any evaluation", () => {
+  const body: Cell = { row: 0, column: 0, value: { kind: "number", value: 1 } };
+  const argument: Cell = { row: 0, column: 1, value: { kind: "number", value: 2 } };
+  const formula: Cell = { row: 0, column: 2, value: { kind: "number", value: 3 }, formula: "=add(B1)" };
+  const result = graph({ names: [{ name: "add", expression: "=LAMBDA(x,x+$A$1)" }],
+    sheets: [{ id: "s", name: "S", cells: [body, argument, formula] }] }, () => {});
+  expect(result.precedents.get(formula)).toEqual(new Set([body, argument]));
+  expect(result.dependents.get(body)).toEqual(new Set([formula]));
+});

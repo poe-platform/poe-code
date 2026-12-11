@@ -8,7 +8,7 @@ import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
 import type { FormulaNode, ParsePosition } from "./ast.js";
 import { parseExpression } from "./parser.js";
 import { buildDependencyGraph, type CalculationRange } from "./dependencies.js";
-import { parseNamedExpression } from "./named-expressions.js";
+import { parseNamedExpression, resolveFunctionName } from "./named-expressions.js";
 import { resolveTableColumn } from "./table-columns.js";
 import { localReferenceRange } from "./local-references.js";
 import { resolveLabelReference } from "./label-references.js";
@@ -67,6 +67,9 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   const results = new Map<Cell, CellValue>(), visiting = new Set<Cell>();
   const iterationResults: { cell: Cell; change: number }[] = [];
   const functionEmptyValues = new WeakSet<Value>();
+  // A non-invoked closure is an invalid cell value. Keep its callable metadata
+  // private so published runtime-function callbacks retain their Value contract.
+  const lambdas = new WeakMap<Value, { parameters: readonly string[]; body: FormulaNode; locals: ReadonlyMap<string, Value> }>();
   // Identity preserves omission through local bindings without changing blank arithmetic.
   const omittedArgument: CellValue = { kind: "blank" };
   const cleared = new Set<Cell>(), tablePending = new Set<Cell>();
@@ -345,21 +348,16 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         if (node.kind === "call" && node.args.length < 2) return error("#VALUE!");
         if (node.kind === "call" && node.name === "REDUCE" && node.args.length !== 3) return error("#VALUE!");
         if (node.kind === "call" && node.name === "MAKEARRAY" && node.args.length !== 3) return error("#VALUE!");
-        let callee = node.kind === "invoke" ? node.callee : node.args[node.args.length - 1]!;
+        const expression = node.kind === "invoke" ? node.callee : node.args[node.args.length - 1]!;
         const args = node.kind === "invoke" ? node.args : node.args.slice(0, -1);
-        while (callee.kind === "parentheses") { tick(); callee = callee.child; }
-        if ((scan || node.kind === "call" && node.name === "REDUCE") && (callee.kind !== "call" || callee.name !== "LAMBDA")) {
-          const value = evaluate(callee, position, true, names, true, false, locals);
-          return value.kind === "error" ? value : error("#VALUE!");
-        }
-        if (callee.kind !== "call" || callee.name !== "LAMBDA" || callee.args.length !== (scan ? 2 : args.length) + 1 || args.length > 253) return error("#VALUE!");
-        const parameters = new Set<string>();
-        for (const binding of callee.args.slice(0, -1)) {
-          if (binding.kind !== "name" || binding.sheet !== undefined || binding.workbook !== undefined || parameters.has(binding.name.toUpperCase())) return error("#VALUE!");
-          parameters.add(binding.name.toUpperCase());
-        }
-        const scope = new Map(locals);
-        const body = callee.args[callee.args.length - 1]!;
+        if (activeCell) dynamicCells.add(activeCell);
+        const value = evaluate(expression, position, array, names, true, false, locals);
+        const callee = lambdas.get(value);
+        if (!callee) return value.kind === "error" ? value : error("#VALUE!");
+        if (callee.parameters.length !== (scan ? 2 : args.length) || args.length > 253) return error("#VALUE!");
+        const parameters = callee.parameters;
+        const scope = new Map(callee.locals);
+        const body = callee.body;
         if (scan) {
           let accumulator: Value = args.length === 2 ? evaluate(args[0]!, position, true, names, true, false, locals) : numericResult(0);
           const source = evaluate(args[args.length - 1]!, position, true, names, true, false, locals);
@@ -468,6 +466,25 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           scope.set(parameter, argument.kind === "omitted" ? omittedArgument : evaluate(argument, position, array, names, true, false, locals));
         }
         return evaluate(body, position, array, names, wantReference, aggregate, scope);
+      }
+      // Local function values shadow other names; built-ins retain their normal dispatch.
+      // Call spellings are normalized by importers, unlike native named expressions.
+      const local = locals?.has(node.name);
+      const named = !local && !context.runtimeFunctions?.[node.name] ? resolveFunctionName(book, node.name, position.sheet) : undefined;
+      if (local || named) {
+        const callee: FormulaNode = { kind: "name", name: local ? node.name : named!.name, start: node.start, end: node.end };
+        return evaluate({ kind: "invoke", callee, args: node.args, start: node.start, end: node.end }, position, array, names, wantReference, aggregate, locals);
+      }
+      if (node.name === "LAMBDA") {
+        if (node.args.length < 1 || node.args.length > 254) return error("#VALUE!");
+        const parameters = new Set<string>();
+        for (const binding of node.args.slice(0, -1)) {
+          if (binding.kind !== "name" || binding.sheet !== undefined || binding.workbook !== undefined || parameters.has(binding.name.toUpperCase())) return error("#VALUE!");
+          parameters.add(binding.name.toUpperCase());
+        }
+        const value = error("#VALUE!");
+        lambdas.set(value, { parameters: [...parameters], body: node.args[node.args.length - 1]!, locals: new Map(locals) });
+        return value;
       }
       if (node.name === "ISOMITTED") {
         if (node.args.length !== 1) return error("#VALUE!");

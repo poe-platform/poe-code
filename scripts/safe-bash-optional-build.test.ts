@@ -18,6 +18,30 @@ const root = "/repo";
 const core = root + "/packages/safe-bash";
 const optional = core;
 
+it("exposes YqLimits without requiring the optional YAML peer", () => {
+  const filename = new URL("../packages/safe-bash/src/optional.ts", import.meta.url).pathname;
+  const source = ts.createSourceFile(filename, readFileSync(filename, "utf8"), ts.ScriptTarget.Latest, true);
+  const exported = source.statements.find(statement => ts.isExportDeclaration(statement)
+    && statement.exportClause && ts.isNamedExports(statement.exportClause)
+    && statement.exportClause.elements.some(element => element.name.text === "YqLimits"));
+  expect(exported).toBeDefined();
+  const consumer = filename + ".consumer.mts";
+  const text = exported!.getText(source);
+  const options = { strict: true, skipLibCheck: false, noEmit: true, types: [],
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext };
+  const host = ts.createCompilerHost(options);
+  const readFile = host.readFile;
+  const fileExists = host.fileExists;
+  host.readFile = path => path === consumer ? text : path.includes("/node_modules/yaml/") ? undefined : readFile(path);
+  host.fileExists = path => path === consumer || !path.includes("/node_modules/yaml/") && fileExists(path);
+  host.getSourceFile = (path, version) => {
+    const contents = host.readFile(path);
+    return contents === undefined ? undefined : ts.createSourceFile(path, contents, version, true);
+  };
+  const program = ts.createProgram([consumer], options, host);
+  expect(ts.getPreEmitDiagnostics(program).map(diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"))).toEqual([]);
+});
+
 it.each(["admitted", "linked", "filesystem-link", "unqualified-link", "filesystem-hidden", "drift", "source", "symlink", "alias", "published", "published-version", "published-identity"])("copies admitted private optional implementations while preserving public contracts: %s", async defect => {
   const { volume, options } = fixture();
   const name = "safe-bash-command-fixture";

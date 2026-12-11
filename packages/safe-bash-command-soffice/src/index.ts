@@ -2092,7 +2092,7 @@ function* runSofficeSteps(
         const blocks = docx
           ? docx.blocks
           : [".odt", ".ods", ".odp"].some(ext => lowerIn.endsWith(ext))
-            ? parseOdtBlocks(inputBytes, targetExt === "pdf" && lowerIn.endsWith(".odt"))
+            ? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)))
             : parseRtfBlocks(inputBytes);
         if (targetExt === "pdf") {
           outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx,

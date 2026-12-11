@@ -126,7 +126,23 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       break;
     }
   };
-  for await (const element of index.elements(0, index.count, ["p", "h", "table", "frame"], true)) {
+  let presentation = false;
+  async function* elements() {
+    for await (const body of index.elements(0, index.count, ["presentation"])) {
+      presentation = true;
+      let slides = 0;
+      for await (const page of index.elements(body.open + 1, body.end, ["page"], true)) {
+        if (await attribute(page, "visibility") === "hidden") continue;
+        if (slides++) await blocks.addPageBreak();
+        for await (const element of index.elements(page.open + 1, page.end, ["p", "h", "table", "notes"], true)) {
+          if (await index.name(element.name) !== "notes") yield element;
+        }
+      }
+      return;
+    }
+    yield* index.elements(0, index.count, ["p", "h", "table", "frame"], true);
+  }
+  for await (const element of elements()) {
     const tag = await index.name(element.name);
     if (tag === "frame") { await frame(element); continue; }
     if (tag === "table") {
@@ -157,5 +173,5 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
     await paragraph(first, element.end, tag === "h", element);
   }
-  if (!blocks.snapshot().count) await blocks.paragraph(await text(0, index.count), false);
+  if (!blocks.snapshot().count && !presentation) await blocks.paragraph(await text(0, index.count), false);
 }

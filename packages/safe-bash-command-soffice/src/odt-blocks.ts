@@ -36,7 +36,18 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     blocks.push({kind: "image", imageBytes, imageMargins: margins(attribute(element, "style-name")), ...odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"))});
   };
   const visit = (element: XmlElement) => {
-    if (element.localName === "frame") { frame(element); return; }
+    if (element.localName === "presentation") {
+      let slides = 0;
+      for (const page of element.children) {
+        if (page.localName !== "page" || attribute(page, "visibility") === "hidden") continue;
+        if (slides++) blocks.push({kind: "pageBreak"});
+        for (const child of page.children) visit(child);
+      }
+      if (!blocks.length) blocks.push({kind: "paragraph", text: ""});
+      return;
+    }
+    if (element.localName === "notes") return;
+    if (element.localName === "frame" && element.children.some(child => child.localName === "image")) { frame(element); return; }
     if (element.localName === "p" || element.localName === "h") {
       const firstBlock = blocks.length;
       let text = "";
@@ -60,9 +71,10 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     }
     if (element.localName === "table") {
       const rows: string[][] = [];
+      const text = (element: XmlElement): string => element.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" || part.kind === "cdata" ? part.text : "").join("");
       const row = (element: XmlElement) => {
         if (element.localName === "table-row") {
-          const cells = element.children.filter(child => child.localName === "table-cell").map(cell => cell.text.trim());
+          const cells = element.children.filter(child => child.localName === "table-cell").map(cell => text(cell).trim());
           if (cells.length) rows.push(cells);
         } else for (const child of element.children) row(child);
       };

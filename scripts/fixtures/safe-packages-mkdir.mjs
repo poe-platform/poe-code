@@ -15,10 +15,6 @@ const fs = new Proxy(backing, {
       const attr = await target.getattr(...args);
       return args[0] === existing.ino ? { ...attr, implicitDirectory: implicit } : attr;
     };
-    if (property === "getattr") return async (...args) => {
-      const attr = await target.getattr(...args);
-      return { ...attr, implicitDirectory: attr.type === "directory" && args[0] !== target.root };
-    };
     if (property === "mkdir") return async (parent, name, mode, options) => {
       calls.push({ name, mode, options });
       const entry = await target.lookup(parent, name, options);

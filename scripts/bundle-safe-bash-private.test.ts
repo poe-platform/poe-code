@@ -220,10 +220,11 @@ it("shares canonical command factories across shell entrypoints", async () => {
         import * as ${name}Entry from "@poe-platform/safe-bash/commands/${name}";`).join("\n")}
       export const identities = [${names.map(name => {
         const title = name[0]!.toUpperCase() + name.slice(1);
-        return `[api, core, browser, ${name}Entry].every(entry =>
-          entry.create${title}Command === ${name}.create${title}Command &&
-          entry.create${title}Commands === ${name}.create${title}Commands &&
-          entry.${name}Commands === ${name}.${name}Commands)`;
+        // Static property access lets esbuild discard unrelated command exports.
+        return ["api", "core", "browser", `${name}Entry`].map(entry => `
+          ${entry}.create${title}Command === ${name}.create${title}Command &&
+          ${entry}.create${title}Commands === ${name}.create${title}Commands &&
+          ${entry}.${name}Commands === ${name}.${name}Commands`).join(" && ");
       }).join(",")}];
       export const commands = [api.createEnableCommand().name, api.createLsCommand().name,
         api.createTrashCommand().name, api.createBasencCommand().name];

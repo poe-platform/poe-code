@@ -65,21 +65,21 @@ it.each([false, true])("cleans staged pixels when the consumer returns and prese
 });
 
 it.each([32, 128])("uses fixed driver scratch and scalar external pixel storage at %i pixels", async dimension => {
-  const chunkBytes = 1024, tileSize = 16; let size = 0, live = false, writing = false, reads = 0, peak = 0;
+  const chunkBytes = 1024, tileSize = 16; let size = 0, written = 0, live = false, writing = false, reads = 0, peak = 0;
   const fs = anonymousFileSystem({
     create() { expect(live).toBe(false); live = true; return null; }, size: () => size,
-    async write(_state, at, bytes) { expect(at).toBe(size); expect(writing).toBe(false); writing = true; peak = Math.max(peak, bytes.buffer.byteLength); expect(bytes.every(value => value === 255)).toBe(true); await Promise.resolve(); size += bytes.length; writing = false; },
+    async write(_state, at, bytes) { expect(at).toBeGreaterThanOrEqual(0); expect(writing).toBe(false); writing = true; peak = Math.max(peak, bytes.buffer.byteLength); expect(bytes.every(value => value === 255)).toBe(true); await Promise.resolve(); size = Math.max(size, at + bytes.length); written += bytes.length; writing = false; },
     async read(_state, at, length) { reads++; expect(length).toBeLessThanOrEqual(chunkBytes); return new Uint8Array(Math.min(length, size - at)).fill(255); },
     async release() { live = false; }
   });
   const page = { async attributes() { return { mediaBox: [0, 0, dimension, dimension], rotation: 0 }; },
     async *evaluateSteps(_storage: unknown, options: { chunkBytes: number }) { expect(options.chunkBytes).toBe(chunkBytes); expect(writing).toBe(false); yield* []; } } as unknown as import("../retained-document.js").PdfRetainedPage;
-  const image = await renderRetainedPagePixels(page, { fs, directory: "/external" }, { scale: 1, tileSize, chunkBytes, maxPixelWorkingBytes: tileSize * tileSize * 4 + chunkBytes * 13 });
+  const image = await renderRetainedPagePixels(page, { fs, directory: "/external" }, { scale: 1, tileSize, chunkBytes, maxPixelWorkingBytes: tileSize * tileSize * 4 + chunkBytes * 6 });
   let total = 0;
   for await (const chunk of image.pixels) { expect(chunk.every(value => value === 255)).toBe(true); total += chunk.length;
     const before = reads; await Promise.resolve(); expect(reads).toBe(before); chunk.fill(0); }
   expect(reads).toBeLessThanOrEqual(dimension * dimension * 4 / chunkBytes);
-  expect(total).toBe(dimension * dimension * 4); expect(size).toBe(total); expect(peak).toBeLessThanOrEqual(chunkBytes); expect(live).toBe(false);
+  expect(total).toBe(dimension * dimension * 4); expect(size).toBe(total); expect(written).toBe(total); expect(peak).toBeLessThanOrEqual(chunkBytes); expect(live).toBe(false);
 });
 
 it("admits driver scratch before page access and preserves producer errors through cleanup", async () => {

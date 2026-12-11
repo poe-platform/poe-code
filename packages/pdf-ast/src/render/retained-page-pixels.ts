@@ -1,7 +1,8 @@
 import type { PdfRetainedPage } from "../retained-document.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfRetainedPageEvaluationOptions } from "../content/retained-page.js";
-import { PdfFileSource } from "../source.js";
+import { readBytes } from "@poe-code/safe-fs/contracts";
+import { resolveFusePath, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { PdfStagingStorage } from "../staging-budget.js";
 import { PdfError } from "../errors.js";
 import { StoredOperationsWriter } from "../content/stored-operations.js";
@@ -19,11 +20,11 @@ export interface PdfRetainedPixels {
   readonly pixels: AsyncIterable<Uint8Array>;
 }
 
-/** Render one bounded window at a time into caller-backed tile storage, then
- * read transformed pixels without allocating the full page or collecting paints.
+/** Render one bounded window at a time into caller-backed row storage, then
+ * stream transformed pixels without allocating the full page or collecting paints.
  * With caller-owned image backing, evaluate once and replay stored paints per
  * tile. Otherwise replay evaluation. Nested captures/resources retain their own
- * admission contracts. Tile storage is acquired lazily and owned by the iterator. */
+ * admission contracts. Pixel storage is acquired lazily and owned by the iterator. */
 export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: PdfIndexStorage,
   options: PdfRetainedPixelOptions = {}): Promise<PdfRetainedPixels> {
   const { signal } = options; signal?.throwIfAborted();
@@ -31,8 +32,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
   const maximum = options.maxPixelWorkingBytes ?? Infinity;
   if (!Number.isSafeInteger(tileSize) || tileSize < 1 || !Number.isSafeInteger(chunkBytes) || chunkBytes < 4
     || (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0))) throw new RangeError("Invalid retained pixel limits");
-  const cachePages = Math.min(8, Math.max(1, Math.floor((maximum - tileSize * tileSize * 4) / chunkBytes) - 5));
-  const scratch = tileSize * tileSize * 4 + chunkBytes * (5 + cachePages);
+  const scratch = tileSize * tileSize * 4 + chunkBytes * 6;
   if (!Number.isSafeInteger(scratch) || scratch > maximum) throw new PdfError("E_LIMIT", "PDF pixel driver working byte limit exceeded");
   const attributes = await page.attributes(); signal?.throwIfAborted();
   const [x0, y0, x1, y1] = attributes.mediaBox;
@@ -62,7 +62,9 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
   const output = options.cropRect ? getBitmapCropRect(rotated.width, rotated.height, options.cropRect) : { x: 0, y: 0, ...rotated };
   const shared = new PdfStagingStorage(storage, options.maxStagingBytes);
   async function* pixels(): AsyncGenerator<Uint8Array, void, void> {
-    let source: PdfFileSource | undefined, failed = false;
+    const owned = scopeFuseFileSystem(shared.fs, () => {}, signal ?? new AbortController().signal);
+    const io = signal ? { signal } : {};
+    let failed = false;
     async function* tiles() {
       let work = 0;
       const samplerCache: RetainedImageSamplerCache = {};
@@ -85,44 +87,85 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
     }
     const producer = tiles();
     try {
-      source = await PdfFileSource.fromStream(shared.fs, shared.directory, producer, { chunkBytes, cacheBytes: chunkBytes, ...(signal ? { signal } : {}) });
-      const cache = new Map<number, Uint8Array>();
-      let buffer = new Uint8Array(chunkBytes - chunkBytes % 4), used = 0, work = 0;
-      for (let y = 0; y < output.height; y++) for (let x = 0; x < output.width; x++) {
-        if (++work % 16384 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
-        signal?.throwIfAborted();
-        const dx = x + output.x, dy = y + output.y;
-        const cx = rotation === 90 ? dy : rotation === 180 ? crop.width - 1 - dx : rotation === 270 ? crop.width - 1 - dy : dx;
-        const cy = rotation === 90 ? crop.height - 1 - dx : rotation === 180 ? crop.height - 1 - dy : rotation === 270 ? dx : dy;
-        const sx = resample ? Math.min(width - 1, Math.floor(((crop.x + cx) / width) * width)) : crop.x + cx;
-        const sy = resample ? Math.min(height - 1, Math.floor(((crop.y + cy) / targetHeight) * height)) : crop.y + cy;
-        const tx = Math.floor(sx / tileSize) * tileSize, ty = Math.floor(sy / tileSize) * tileSize;
-        const tw = Math.min(tileSize, width - tx), th = Math.min(tileSize, height - ty);
-        const offset = (ty * width + tx * th + (sy - ty) * tw + sx - tx) * 4;
-        for (let channel = 0; channel < 4; channel++) {
-          const position = offset + channel;
-          const cachedAt = Math.floor(position / chunkBytes) * chunkBytes;
-          let cached = cache.get(cachedAt);
-          if (cached) cache.delete(cachedAt);
-          else {
-            // Row traversal revisits adjacent tiles. Retain a fixed set of owned
-            // blocks rather than reopening the same tile on every output row.
-            if (cache.size === cachePages) cache.delete(cache.keys().next().value!);
-            cached = await source.read(cachedAt, chunkBytes, signal);
-          }
-          cache.set(cachedAt, cached);
-          buffer[used++] = cached[position - cachedAt]!;
+      if (!owned.createAnonymous || !owned.write) throw new PdfError("E_CAPABILITY", "PDF staging requires anonymous retained storage");
+      const parent = await resolveFusePath(owned, shared.directory, io);
+      if (parent.attr.type !== "directory") throw new PdfError("E_CAPABILITY", "PDF staging parent must be a directory");
+      const file = await owned.createAnonymous(parent.ino, 0o600, io);
+      const sampleX = (x: number) => resample ? Math.min(width - 1, Math.floor(((crop.x + x) / width) * width)) : crop.x + x;
+      const sampleY = (y: number) => resample ? Math.min(height - 1, Math.floor(((crop.y + y) / targetHeight) * height)) : crop.y + y;
+      // Find the output interval sampling this source tile. Binary search uses
+      // the same rounding as pixel sampling, including fractional DPI edges.
+      const boundary = (end: number, at: number, sample: (value: number) => number) => {
+        let start = 0;
+        while (start < end) {
+          const middle = start + Math.floor((end - start) / 2);
+          if (sample(middle) < at) start = middle + 1;
+          else end = middle;
         }
-        if (used === buffer.length) { yield buffer; buffer = new Uint8Array(buffer.length); used = 0; }
+        return start;
+      };
+      const buffer = new Uint8Array(chunkBytes - chunkBytes % 4);
+      let tx = 0, ty = 0, work = 0;
+      for await (const tile of readBytes(producer, signal)) {
+        const tw = Math.min(tileSize, width - tx), th = Math.min(tileSize, height - ty);
+        const left = boundary(crop.width, tx, sampleX), right = boundary(crop.width, tx + tw, sampleX);
+        const top = boundary(crop.height, ty, sampleY), bottom = boundary(crop.height, ty + th, sampleY);
+        const x0 = rotation === 90 ? crop.height - bottom : rotation === 180 ? crop.width - right : rotation === 270 ? top : left;
+        const x1 = rotation === 90 ? crop.height - top : rotation === 180 ? crop.width - left : rotation === 270 ? bottom : right;
+        const y0 = rotation === 90 ? left : rotation === 180 ? crop.height - bottom : rotation === 270 ? crop.width - right : top;
+        const y1 = rotation === 90 ? right : rotation === 180 ? crop.height - top : rotation === 270 ? crop.width - left : bottom;
+        // Scatter each transformed tile directly into row-major caller storage.
+        // Every output byte is written once; no row-sized buffer or page cache.
+        for (let dy = Math.max(y0, output.y); dy < Math.min(y1, output.y + output.height); dy++) {
+          const end = Math.min(x1, output.x + output.width);
+          for (let dx = Math.max(x0, output.x); dx < end;) {
+            const start = dx;
+            let used = 0;
+            while (dx < end && used < buffer.length) {
+              if (++work % 16384 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+              signal?.throwIfAborted();
+              const cx = rotation === 90 ? dy : rotation === 180 ? crop.width - 1 - dx : rotation === 270 ? crop.width - 1 - dy : dx;
+              const cy = rotation === 90 ? crop.height - 1 - dx : rotation === 180 ? crop.height - 1 - dy : rotation === 270 ? dx : dy;
+              const offset = ((sampleY(cy) - ty) * tw + sampleX(cx) - tx) * 4;
+              for (let channel = 0; channel < 4; channel++) buffer[used++] = tile[offset + channel]!;
+              dx++;
+            }
+            const position = ((dy - output.y) * output.width + start - output.x) * 4;
+            for (let written = 0; written < used;) {
+              const count = await owned.write(file.ino, file.fh, BigInt(position + written), buffer.subarray(written, used), io);
+              signal?.throwIfAborted();
+              if (!Number.isSafeInteger(count) || count <= 0 || count > used - written) throw new PdfError("E_CAPABILITY", "PDF staging write made no progress");
+              written += count;
+            }
+          }
+        }
+        tx += tileSize;
+        if (tx >= width) { tx = 0; ty += tileSize; }
       }
-      if (used) yield buffer.subarray(0, used);
+      const size = output.width * output.height * 4;
+      const stat = await owned.getattr(file.ino, file.fh, io);
+      if (stat.type !== "file" || stat.size !== BigInt(size)) throw new PdfError("E_CAPABILITY", "PDF staging size mismatch");
+      for (let position = 0; position < size;) {
+        signal?.throwIfAborted();
+        const chunk = new Uint8Array(Math.min(buffer.length, size - position));
+        let filled = 0;
+        while (filled < chunk.length) {
+          const bytes = await owned.read(file.ino, file.fh, BigInt(position + filled), chunk.length - filled, io);
+          signal?.throwIfAborted();
+          if (bytes.length === 0) throw new PdfError("E_PARSE", "Unexpected end of retained PDF pixels");
+          if (bytes.length > chunk.length - filled) throw new PdfError("E_CAPABILITY", "PDF backend exceeded requested range");
+          chunk.set(bytes, filled); filled += bytes.length;
+        }
+        position += chunk.length;
+        yield chunk;
+      }
     } catch (error) { failed = true; throw error; }
     finally {
       // Cancellation can settle the spool before evaluation releases decoded
       // content. Retire the owned producer before its caller closes storage.
       try { await producer.return(); }
       catch (error) { if (!failed) { failed = true; await Promise.reject(error); } }
-      finally { try { await source?.close(); } catch (error) { if (!failed) await Promise.reject(error); } }
+      finally { try { await owned.destroy(); } catch (error) { if (!failed) await Promise.reject(error); } }
     }
   }
   return { width: output.width, height: output.height, pixels: pixels() };

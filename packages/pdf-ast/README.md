@@ -100,15 +100,15 @@ existing synchronous representation.
 
 `await renderRetainedPagePixels(page, storage, options)` returns
 `{ width, height, pixels }` with row-major RGBA chunks. It replays retained page
-operations into fixed-size windows, stages tiles on caller storage, and applies
-crop boxes, quarter-turn rotation, output cropping and asymmetric DPI without a
-full-page pixel allocation. Consume `pixels` directly or pass it to
-`encodeRetainedPng`; stopping consumption cleans the temporary pixels. Use an
+operations into fixed-size windows and writes their transformed pixels directly
+to row-major caller storage. Crop boxes, quarter-turn rotation, output cropping
+and asymmetric DPI require no full-page pixel allocation. Consume `pixels`
+directly or pass it to `encodeRetainedPng`; stopping consumption cleans the temporary pixels. Use an
 external backend for large pages. `tileSize` defaults to 128 and `chunkBytes` to
 65536. `maxPixelWorkingBytes` admits driver scratch, excluding rasterizer window
 surfaces and evaluator resources; individual decoded resources and metadata
-still need bounded ownership. Up to eight tile blocks are retained within that
-budget to avoid rereading them for each output row. With caller-owned image
+still need bounded ownership. Each output byte is staged once and read once,
+with fixed driver scratch independent of page width. With caller-owned image
 backing, page operations are evaluated once and replayed per tile. A compact,
 caller-backed bounds index skips off-tile fills and nonpainting glyphs without
 reloading their paint records. Otherwise evaluation repeats. Both paths use

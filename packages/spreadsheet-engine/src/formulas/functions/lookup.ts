@@ -104,6 +104,20 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
       return value.kind === "blank" ? numericResult(0) : value;
     })), host);
   }) satisfies FunctionImplementation])),
+  EXPAND: (args, host) => {
+    const source = args[0]!;
+    if (source.kind === "range" && source.sheets.length !== 1) return error("#VALUE!");
+    const size = dimensions(source);
+    const height = Math.trunc(numberArg(args, 1, host, size.height)), width = Math.trunc(numberArg(args, 2, host, size.width));
+    if (height < size.height || width < size.width || height > 1048576 || width > 16384) return error("#VALUE!");
+    if (height * width > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+    const pad = args[3] === undefined ? error("#N/A") : host.scalar(args[3]);
+    return admitMatrix(Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => {
+      if (row >= size.height || column >= size.width) { host.tick(); return pad; }
+      const value = entry(source, row, column, host);
+      return value.kind === "blank" ? numericResult(0) : value;
+    })), host);
+  },
   SEQUENCE: (args, host) => {
     if (!args.length) return error("#N/A");
     const height = Math.floor(numberArg(args, 0, host, 1)), width = Math.floor(numberArg(args, 1, host, 1));

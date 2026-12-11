@@ -72,6 +72,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "SEQUENCE": "_xlfn.SEQUENCE",
   "HSTACK": "_xlfn.HSTACK",
   "VSTACK": "_xlfn.VSTACK",
+  "EXPAND": "_xlfn.EXPAND",
   "CHOOSECOLS": "_xlfn.CHOOSECOLS",
   "CHOOSEROWS": "_xlfn.CHOOSEROWS",
   "TEXTSPLIT": "_xlfn.TEXTSPLIT",

@@ -7,11 +7,16 @@ import { statFusePath } from '../src/fs/fuse-runtime.js';
 import { createNodeFsBridge } from '../src/node/filesystem.js';
 
 test.each(['overlay', 'scope', 'quota'].flatMap(wrapper =>
-  ['file', 'directory'].flatMap(type => ['/target', '/a/b/target'].flatMap(path =>
-    (path === '/target' ? ['/'] : ['/', '/a', '/a/b']).map(parent => ({ wrapper, type, parent, path }))))))(
-  'rejected $type truncate preserves parent metadata at $path through $wrapper with upper $parent', async ({ wrapper, type, parent, path }) => {
+  [
+    { type: 'file', limits: { maxFileBytes: 32 }, size: 1024, code: 'EFBIG' },
+    { type: 'directory', limits: { maxFileBytes: 32 }, size: 1, code: 'EISDIR' },
+    ...[1024, 4096, 65536].map(maxRetainedBytes => ({ type: 'file', limits: { maxRetainedBytes }, size: 1048576, code: 'ENOSPC' })),
+    { type: 'file', limits: { maxBytes: 4096 }, size: 1048576, code: 'ENOSPC' },
+  ].flatMap(scenario => ['/target', '/a/b/target'].flatMap(path =>
+    (path === '/target' ? ['/'] : ['/', '/a', '/a/b']).map(parent => ({ wrapper, ...scenario, parent, path }))))))(
+  '$code truncate ($limits) preserves parent metadata at $path through $wrapper with upper $parent', async ({ wrapper, type, limits, size, code, parent, path }) => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
-    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem({ maxFileBytes: 32 });
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(limits);
     const low = createNodeFsBridge(lower), high = createNodeFsBridge(upper);
     await low.mkdir('/a/b', { recursive: true });
     if (type === 'file') await low.writeFile(path, 'initial');
@@ -19,7 +24,7 @@ test.each(['overlay', 'scope', 'quota'].flatMap(wrapper =>
     await high.mkdir(parent, { recursive: true });
     const overlay = createOverlayFuseFileSystem({ lower, upper });
     const fs = wrapper === 'scope' ? scopeFuseFileSystem(overlay, () => {}, new AbortController().signal)
-      : wrapper === 'quota' ? createQuotaFuseFileSystem(overlay, { maxBytes: 4096 }) : overlay;
+      : wrapper === 'quota' ? createQuotaFuseFileSystem(overlay, { maxBytes: 2097152 }) : overlay;
     const bridge = createNodeFsBridge(fs);
     try {
       const paths = path === '/target' ? ['/', path] : ['/', '/a', '/a/b', path];
@@ -28,8 +33,8 @@ test.each(['overlay', 'scope', 'quota'].flatMap(wrapper =>
       const upperBefore = await statFusePath(upper, parent);
       const publish = vi.spyOn(upper, 'publish'), mkdir = vi.spyOn(upper, 'mkdir');
       clock.mockReturnValue(2000);
-      await expect(bridge.truncate(path, type === 'file' ? 1024 : 1))
-        .rejects.toMatchObject({ code: type === 'file' ? 'EFBIG' : 'EISDIR' });
+      await expect(bridge.truncate(path, size))
+        .rejects.toMatchObject({ code });
       for (const [index, path] of paths.entries()) {
         const stat = before[index]!;
         expect(await statFusePath(fs, path)).toMatchObject({ size: stat.size, mtimeNs: stat.mtimeNs, ctimeNs: stat.ctimeNs });

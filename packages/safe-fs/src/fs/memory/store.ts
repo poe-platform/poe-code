@@ -1236,7 +1236,14 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
           if (mask & 2) {
             const size = (node.type === "file" ? BigInt(node.byteLength) : 0n) + growth;
             if (size > BigInt(Number.MAX_SAFE_INTEGER)) return fail("EFBIG", "access");
-            this.ledger.fileSize(Number(size), "access", "");
+            const file = node.type === "file" ? node : undefined;
+            const length = Number(size);
+            this.admitSize(file, length, "access", "");
+            // A growth allocation coexists with the old buffer until commit.
+            // Unshared spare capacity needs no additional retained bytes.
+            if (!file || growth > 0n && (file.allocation.shared || length > file.allocation.data.byteLength)) {
+              this.ledger.check(length, 0, "access", "");
+            }
           }
         }
       },

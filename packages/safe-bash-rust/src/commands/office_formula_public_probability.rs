@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Public spreadsheet-engine probability.ts and scientific.ts calculation order.
-use super::super::{financial::options::normal::exp, math::logarithm::log};
+use super::super::{
+    financial::options::normal::exp,
+    math::{javascript_log1p::log1p, logarithm::log},
+};
 use super::Value;
 
 pub(super) fn log_gamma(mut x: f64, work: &mut usize) -> Option<f64> {
@@ -132,7 +135,7 @@ pub(super) fn calculate(name: &str, values: [f64; 5], work: &mut usize) -> Optio
             total = if maximum == f64::NEG_INFINITY {
                 maximum
             } else {
-                maximum + exp(total.min(term) - maximum).ln_1p()
+                maximum + log1p(exp(total.min(term) - maximum))
             };
             k += 1.;
         }
@@ -297,4 +300,24 @@ pub(super) fn factorial(n: u32, work: &mut usize) -> Option<f64> {
         significant |= 1;
     }
     Some(significant as f64 * f64::from_bits(((1023 + 64 * (top - 1)) as u64) << 52))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn cumulative_hypergeometric_retains_javascript_bits() {
+        // Exact public spreadsheet-engine distributionValue results.
+        for (values, bits) in [
+            ([99., 121., 120., 156., 1.], 0x3fefec00a412c220),
+            ([8., 11., 34., 164., 1.], 0x3fefffe8a4ba597d),
+            ([48., 92., 129., 340., 1.], 0x3feffd2505c579d7),
+        ] {
+            let Some(super::Value::Number(value)) =
+                super::calculate("HYPGEOMDIST", values, &mut 100_000)
+            else {
+                panic!("numeric cumulative hypergeometric probability")
+            };
+            assert_eq!(value.to_bits(), bits, "{values:?}: {value}");
+        }
+    }
 }

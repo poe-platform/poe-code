@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { RustWasmBash } from "./index.js";
 
-test("financial XLSX caches retain exact JavaScript values through Wasm", {skip: !WebAssembly.Suspending}, async () => {
+test("financial and probability XLSX caches retain exact JavaScript values through Wasm", {skip: !WebAssembly.Suspending}, async () => {
   // Values from the public-command financial fixtures, including the four
   // cumulative-interest cases affected by native Darwin's host math.
   const cases = [
@@ -15,6 +15,10 @@ test("financial XLSX caches retain exact JavaScript values through Wasm", {skip:
     ["EFFECT(.05,2)", "0.050625"],
     ["XIRR({-1000,1100},{0,365},1)", "0.09999999999999999"],
     ["PRICE(36526,36892,.05,97,100,2.9)", "0.0923375165799408"],
+    // CSV uses the legacy function name for HYPGEOM.DIST.
+    ["HYPGEOMDIST(99,121,120,156,TRUE)", "0.9975588993602891"],
+    ["HYPGEOMDIST(8,11,34,164,TRUE)", "0.9999888627378791"],
+    ["HYPGEOMDIST(48,92,129,340,TRUE)", "0.9996514427874058"],
   ];
   const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {

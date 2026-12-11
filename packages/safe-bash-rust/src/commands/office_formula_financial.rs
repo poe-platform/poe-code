@@ -19,8 +19,7 @@ mod daycount;
 #[path = "office_formula_exponential.rs"]
 mod exponential;
 
-#[path = "office_formula_financial_log1p.rs"]
-mod logarithm;
+use super::math::javascript_log1p as logarithm;
 
 #[path = "office_formula_goal_seek.rs"]
 mod goal_seek;

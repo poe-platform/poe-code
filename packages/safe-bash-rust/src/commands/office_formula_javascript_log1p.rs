@@ -4,9 +4,9 @@
 // Permission to use, copy, modify, and distribute this software is freely
 // granted, provided that this notice is preserved.
 
-// Financial growth uses JavaScript Math.log1p rounding, unlike the spreadsheet
+// Public-package calculations use JavaScript Math.log1p rounding, unlike the spreadsheet
 // LN1P function's higher-precision series in office_formula_log1p.rs.
-pub(super) fn log1p(x: f64) -> f64 {
+pub(in super::super) fn log1p(x: f64) -> f64 {
     if x == -1. {
         return f64::NEG_INFINITY;
     }

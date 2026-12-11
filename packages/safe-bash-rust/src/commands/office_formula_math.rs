@@ -3,6 +3,8 @@ use safe_bash_command_awk::power::EXP_TABLE;
 mod cbrt;
 #[path = "office_formula_expm1.rs"]
 pub(super) mod expm1;
+#[path = "office_formula_javascript_log1p.rs"]
+pub(super) mod javascript_log1p;
 #[path = "office_formula_log1p.rs"]
 mod log1p;
 #[path = "office_formula_logarithm.rs"]

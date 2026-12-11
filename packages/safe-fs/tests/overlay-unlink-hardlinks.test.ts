@@ -131,3 +131,116 @@ test("guarded metadata rejects an alias unlink during its backing observation", 
     expect(await fs.getattr(file.ino)).toMatchObject({ nlink: 2n, ctimeNs: 2100000000n });
   } finally { observation.mockRestore(); await fs.forget(file.ino, 1); }
 });
+
+for (const type of ["file", "symlink"] as const) {
+  test.each(["unlink", "rename", "replace", "move parent"])(`lower ${type} link counts follow external %s of a hidden binding`, async operation => {
+    const { fs, lower, seed, bridge, clock } = await fixture();
+    await seed.mkdir("/hidden");
+    if (type === "file") await seed.writeFile("/survivor", "content");
+    else await seed.symlink("target", "/survivor");
+    await seed.link("/survivor", "/hidden/alias");
+    const survivor = await fs.lookup(fs.root, bytes("survivor"));
+    const handle = type === "file" ? await fs.open(survivor.ino) : undefined;
+    try {
+      clock.mockReturnValue(2100);
+      await bridge.unlink("/hidden/alias");
+      expect(await fs.getattr(survivor.ino, handle)).toMatchObject({ nlink: 1n, ctimeNs: 2100000000n });
+      clock.mockReturnValue(3200);
+      if (operation === "unlink") await seed.unlink("/hidden/alias");
+      else if (operation === "rename") await seed.rename("/hidden/alias", "/moved");
+      else if (operation === "move parent") await seed.rename("/hidden", "/moved");
+      else {
+        await seed.unlink("/hidden/alias");
+        await seed.writeFile("/hidden/alias", "replacement");
+      }
+      const expected = operation === "rename" || operation === "move parent" ? 2n : 1n;
+      const backing = await statFusePath(lower, "/survivor", { followFinal: false });
+      expect(backing.nlink).toBe(expected);
+      expect(await fs.getattr(survivor.ino, handle)).toMatchObject({ nlink: expected });
+      expect((await bridge.lstat("/survivor")).nlink).toBe(Number(expected));
+      if (expected === 2n) {
+        expect((await bridge.lstat(operation === "rename" ? "/moved" : "/moved/alias")).nlink).toBe(2);
+      }
+      expect(await statFusePath(lower, "/survivor", { followFinal: false })).toEqual(backing);
+      if (type === "file") expect(await bridge.readFile("/survivor", "utf8")).toBe("content");
+      else expect(await bridge.readlink("/survivor")).toBe("target");
+      await expect(bridge.lstat("/hidden/alias")).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      if (handle) await fs.release(survivor.ino, handle);
+      await fs.forget(survivor.ino, 1);
+    }
+  });
+}
+
+test("hidden bindings are counted again when restored and independently across aliases", async () => {
+  const { fs, seed, bridge } = await fixture();
+  await bridge.unlink("/alias");
+  await bridge.unlink("/other/last");
+  expect((await bridge.stat("/file")).nlink).toBe(1);
+  await seed.rename("/alias", "/moved");
+  expect((await bridge.stat("/file")).nlink).toBe(2);
+  await seed.rename("/moved", "/alias");
+  expect((await bridge.stat("/file")).nlink).toBe(1);
+  await seed.unlink("/other/last");
+  expect((await bridge.stat("/file")).nlink).toBe(1);
+  const file = await fs.lookup(fs.root, bytes("file"));
+  try {
+    const receipt = await fs.unlink!(fs.root, bytes("file"), { returnReceipt: true });
+    expect(receipt?.entry.nlink).toBe(0n);
+    expect((await fs.getattr(file.ino)).nlink).toBe(0n);
+    await seed.rename("/alias", "/resurrected");
+    expect((await fs.getattr(file.ino)).nlink).toBe(1n);
+    expect((await bridge.stat("/resurrected")).nlink).toBe(1);
+  } finally { await fs.forget(file.ino, 1); }
+});
+
+test("moving a hidden binding's parent invalidates overlay metadata revisions", async () => {
+  const { fs, seed, bridge } = await fixture();
+  await bridge.unlink("/other/last");
+  const file = await fs.lookup(fs.root, bytes("file"));
+  try {
+    await seed.rename("/other", "/moved");
+    await expect(fs.getattr(file.ino, undefined, { expected: file.attr.revision! })).rejects.toMatchObject({ code: "EAGAIN" });
+    const after = await fs.getattr(file.ino);
+    expect(after.nlink).toBe(3n);
+    expect(after.revision).not.toBe(file.attr.revision);
+  } finally { await fs.forget(file.ino, 1); }
+});
+
+test("hiding lower aliases does not admit identity-preserving copy-up", async () => {
+  const { fs, bridge } = await fixture();
+  await bridge.unlink("/alias"); await bridge.unlink("/other/last");
+  expect(await statFusePath(fs, "/file")).toMatchObject({ nlink: 1n, preserveIdentityPublication: false });
+});
+
+test.each(["unlink", "rename"])("nested overlay link counts follow a backing %s", async operation => {
+  const { fs: lower, seed } = await fixture();
+  const upper = createMemoryFuseFileSystem(), fs = createOverlayFuseFileSystem({ upper, lower });
+  try {
+    const bridge = createNodeFsBridge(fs);
+    await bridge.unlink("/alias");
+    if (operation === "unlink") await seed.unlink("/alias");
+    else await seed.rename("/alias", "/moved");
+    expect((await bridge.stat("/file")).nlink).toBe(operation === "unlink" ? 2 : 3);
+  } finally { await fs.destroy(); await upper.destroy(); }
+});
+
+test("guarded metadata rejects a backing change during hidden-binding reconciliation", async () => {
+  const { fs, lower, seed, bridge } = await fixture();
+  await bridge.unlink("/alias");
+  const file = await fs.lookup(fs.root, bytes("file"));
+  const lookup = lower.lookup;
+  let raced = false;
+  const observation = vi.spyOn(lower, "lookup").mockImplementation(async (parent, name, options) => {
+    if (!raced && new TextDecoder().decode(name) === "alias") {
+      raced = true;
+      await seed.unlink("/other/last");
+    }
+    return lookup(parent, name, options);
+  });
+  try {
+    await expect(fs.getattr(file.ino, undefined, { expected: file.attr.revision! })).rejects.toMatchObject({ code: "EAGAIN" });
+    expect(raced).toBe(true);
+    expect((await fs.getattr(file.ino)).nlink).toBe(1n);
+  } finally { observation.mockRestore(); await fs.forget(file.ino, 1); }
+});

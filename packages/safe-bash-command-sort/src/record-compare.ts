@@ -77,24 +77,49 @@ async function keyView(line: View, key: SortKey, separator: number | undefined, 
   return line.slice(start, Math.max(start, end));
 }
 
+async function* transformedChunks(view: View, flags: ReadonlySet<string>): AsyncGenerator<Uint8Array> {
+  const fold = flags.has("f"), dictionary = flags.has("d"), printing = flags.has("i");
+  for await (const chunk of view.chunks()) {
+    const output = new Uint8Array(chunk.length);
+    let used = 0;
+    for (let byte of chunk) {
+      if (fold && byte >= 97 && byte <= 122) byte -= 32;
+      const keep = dictionary ? blank(byte) || digit(byte) || alpha(byte) : !printing || byte >= 32 && byte <= 126;
+      if (keep) output[used++] = byte;
+    }
+    if (used) yield output.subarray(0, used);
+  }
+}
+
 async function transformed(view: View, flags: ReadonlySet<string>, resources: SortStorage): Promise<{ view: View; close(): Promise<void> }> {
   if (!flags.has("f") && !flags.has("d") && !flags.has("i")) return { view, close: async () => {} };
   const storage = resources.acquire();
   const offset = storage.allocate(0);
   let length = 0;
   try {
-    for await (const chunk of view.chunks()) {
-      const output = new Uint8Array(chunk.length);
-      let used = 0;
-      for (let byte of chunk) {
-        if (flags.has("f") && byte >= 97 && byte <= 122) byte -= 32;
-        const keep = flags.has("d") ? blank(byte) || digit(byte) || alpha(byte) : !flags.has("i") || byte >= 32 && byte <= 126;
-        if (keep) output[used++] = byte;
-      }
-      await storage.append(output.subarray(0, used)); length += used;
+    for await (const chunk of transformedChunks(view, flags)) {
+      await storage.append(chunk); length += chunk.length;
     }
     return { view: new View(new SortRecord(length, undefined, storage, offset), view.work), close: () => resources.release(storage) };
   } catch (error) { await resources.release(storage); throw error; }
+}
+
+/** Filtering can leave unequal or empty pages. Compare only matching spans,
+ * retaining at most one transformed page per operand and no scratch store. */
+async function transformedCompare(left: View, right: View, flags: ReadonlySet<string>): Promise<number> {
+  const first = transformedChunks(left, flags), second = transformedChunks(right, flags);
+  try {
+    let a = await first.next(), b = await second.next(), x = 0, y = 0;
+    while (!a.done && !b.done) {
+      const length = Math.min(a.value.length - x, b.value.length - y);
+      const order = compareByteArrays(a.value.subarray(x, x + length), b.value.subarray(y, y + length));
+      if (order) return order;
+      x += length; y += length;
+      if (x === a.value.length) { a = await first.next(); x = 0; }
+      if (y === b.value.length) { b = await second.next(); y = 0; }
+    }
+    return a.done ? b.done ? 0 : -1 : 1;
+  } finally { try { await second.return(undefined); } finally { await first.return(undefined); } }
 }
 
 async function bytesCompare(left: View, right: View): Promise<number> {
@@ -297,6 +322,12 @@ export async function compareLargeKeys(
       while (blank(await a.at(first))) first++;
       while (blank(await b.at(second))) second++;
       a = a.slice(first); b = b.slice(second);
+    }
+    if (!locale && !["R", "g", "M", "V", "n", "h"].some(flag => flags.has(flag))) {
+      const order = flags.has("f") || flags.has("d") || flags.has("i")
+        ? await transformedCompare(a, b, flags) : await bytesCompare(a, b);
+      if (order) return flags.has("r") ? -order : order;
+      continue;
     }
     const first = await transformed(a, flags, resources);
     let second: Awaited<ReturnType<typeof transformed>> | undefined;

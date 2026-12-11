@@ -84,5 +84,5 @@ for (const extension of ["txt", "md"]) test(`${extension} exports readable DOCX 
   }
   const cat = await runSofficeCli(["--headless", "--cat", output], new Map([[output, bytes]]));
   assert.equal(cat.exitCode, 0, cat.stderr);
-  assert.equal(cat.stdout, "\uFEFFHeading\nHello <world> & café\n");
+  assert.equal(cat.stdout, `\uFEFF${extension === "txt" ? "# " : ""}Heading\nHello <world> & café\n`);
 });

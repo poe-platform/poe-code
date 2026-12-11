@@ -218,7 +218,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         const rich = input.toLowerCase().endsWith(".rtf"), text = rich ? rtf : plain, parsed = rich ? parsedRtf : parsedPlain;
         let retained = parsed.get(source);
         try {
-          if (!retained) { retained = await text.retain(source.position, source.size, format === "pdf" && input.toLowerCase().endsWith(".txt")); parsed.set(source, retained); }
+          if (!retained) { retained = await text.retain(source.position, source.size, format === "pdf" && input.toLowerCase().endsWith(".txt"), input.toLowerCase().endsWith(".md")); parsed.set(source, retained); }
         } catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;

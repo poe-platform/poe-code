@@ -111,3 +111,29 @@ it("preserves run colors independently of mixed sizes and explicit breaks", asyn
   }
   assert.ok(label(glyphs, "Blue")[0]!.baselineY < glyphs[0]!.baselineY);
 });
+
+
+it("preserves the reference subscript's relative size and displacement", async () => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/presentation-subscript.pptx", import.meta.url)));
+  const glyphs = await convert(input);
+  const before = label(glyphs, "Before"), target = label(glyphs, "Target"), after = label(glyphs, "After");
+  assert.ok(Math.abs(target[0]!.fontSize - 10.403) < 0.06);
+  assert.ok(Math.abs(before[0]!.baselineY - target[0]!.baselineY - 4.507) < 0.02);
+  near(before[0]!.baselineY, after[0]!.baselineY);
+  assert.equal(after[0]!.fontSize, 18);
+});
+
+for (const size of [18, 30]) it(`lays out ${size}pt subscripts with normal resets and reduced advances`, async () => {
+  const sub = `<a:r><a:rPr baseline="-25000"/><a:t>WW</a:t></a:r>`;
+  const reset = `<a:r><a:rPr baseline="0"/><a:t>ii</a:t></a:r>`;
+  const paragraphs = `<a:p><a:pPr><a:defRPr sz="${size * 100}"/></a:pPr>${run("ii")}${sub}${reset}${run(" next")}</a:p>`;
+  const width = measureStandard14TextWidth("iiii next", "Helvetica", size) + measureStandard14TextWidth("WW", "Helvetica", size * 0.58) + 1;
+  const glyphs = await convert(deck(paragraphs, Math.ceil(width)));
+  const target = label(glyphs, "WW"), next = label(glyphs, "next");
+  near(target[0]!.fontSize, size * 0.58);
+  near(target[0]!.baselineY, glyphs[0]!.baselineY - size * 0.25);
+  near(next[0]!.baselineY, glyphs[0]!.baselineY);
+  near(glyphs[4]!.baselineY, glyphs[0]!.baselineY);
+  assert.equal(glyphs[4]!.fontSize, size);
+  near(glyphs[4]!.matrix[4], target.at(-1)!.matrix[4] + target.at(-1)!.advanceWidth);
+});

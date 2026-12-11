@@ -502,7 +502,12 @@ it.each([
   const root = process.cwd();
   const pkg = JSON.parse(readFileSync(path.join(root, "packages", directory, "package.json"), "utf8"));
   expect(pkg.private).toBe(true);
-  expect(pkg.dependencies).toEqual({});
+  const manifest = JSON.parse(readFileSync(path.join(root, "packages/safe-bash/package.json"), "utf8"));
+  const profiles = manifest.poeCode.integration.privateWorkspaces;
+  for (const [name, specifier] of Object.entries(pkg.dependencies)) {
+    expect(["safe-bash-checksum-engine", "safe-bash-byte-codec-engine", "safe-bash-compression-engine"]).toContain(name);
+    expect(specifier).toBe(`npm:@poe-platform/${name}@${profiles[name].version}`);
+  }
   const result = await build({
     entryPoints: [path.join(root, "packages", directory, "dist/index.js")],
     bundle: true, packages: "external", platform: "browser", format: "esm",
@@ -511,6 +516,11 @@ it.each([
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
   expect(imports.filter(entry => !["safe-bash-contracts", "safe-bash-checksum-engine", "safe-bash-byte-codec-engine", "safe-bash-compression-engine"].some(
     name => entry.path === name || entry.path.startsWith(name + "/")))).toEqual([]);
+  for (const entry of imports) {
+    const name = entry.path.split("/")[0]!;
+    if (name === "safe-bash-contracts") continue;
+    expect(pkg.dependencies[name] ?? pkg.devDependencies[name]).toBe(`npm:@poe-platform/${name}@${profiles[name].version}`);
+  }
   expect(Object.keys(result.metafile!.inputs)).toHaveLength(1);
   const portable = await build({
     entryPoints: [path.join(root, "packages", directory, "dist/index.js")],

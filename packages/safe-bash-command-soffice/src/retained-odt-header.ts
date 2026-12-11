@@ -1,3 +1,4 @@
+import {odtLength} from "./odt-length.js";
 import type { RetainedXml } from "@poe-code/office-xml";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { DocxStoryContent } from "./docx-stories.js";
@@ -6,7 +7,7 @@ import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
-/** Resolve the initial Writer master page, its dimensions and page-bounded header. */
+/** Resolve the initial Writer master page, its dimensions, margins and page-bounded header. */
 export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks): Promise<void> {
   const content = new OfficeXml(contentXml, storage, signal), styles = new OfficeXml(stylesXml, storage, signal);
   await content.retain(); await styles.retain();
@@ -64,6 +65,26 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     if (span) for await (const element of styles.elements(span.position, span.position + span.size, ["master-page"], true)) { master = element; break; }
   }
   if (!master) return;
+  const margins = {top: 72 - 11, bottom: 54, left: 54, right: 54, header: 36, footer: 36};
+  let hasMargins = false;
+  const applyMargins = async (properties: OfficeElement) => {
+    const read = async (name: string) => {
+      const range = await styles.attribute(properties, name);
+      if (!range) return undefined;
+      if (range.length > 64) throw new Error("Invalid ODT page margin");
+      let value = "";
+      for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+      const points = odtLength(value);
+      if (points < 0) throw new Error("Invalid ODT page margin");
+      hasMargins = true;
+      return points;
+    };
+    const all = await read("margin");
+    for (const side of ["top", "bottom", "left", "right"] as const)
+      margins[side] = await read("margin-" + side) ?? all ?? margins[side];
+  };
+  for await (const layout of styles.elements(0, styles.count, ["default-page-layout"], true))
+    for await (const properties of styles.elements(layout.open + 1, layout.end, ["page-layout-properties"], true)) await applyMargins(properties);
   const layoutName = await key(styles, master, "page-layout-name");
   if (layoutName) {
     const layouts = new SpanMap(storage, signal);
@@ -73,6 +94,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     }
     const layout = await layouts.get(layoutName);
     if (layout) for await (const properties of styles.elements(layout.position, layout.position + layout.size, ["page-layout-properties"], true)) {
+      await applyMargins(properties);
       for (const dimension of ["width", "height"] as const) {
         const range = await styles.attribute(properties, `page-${dimension}`);
         if (!range) continue;
@@ -87,6 +109,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       break;
     }
   }
+  if (hasMargins) blocks.stories = {header: [], footer: [], margins};
   for await (const header of styles.elements(master.open + 1, master.end, ["header"], true)) {
     const display = await styles.attribute(header, "display");
     if (display && display.length === 5) {
@@ -94,7 +117,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       for await (const bytes of styles.xml.read(display)) value += new TextDecoder().decode(bytes);
       if (value === "false") return;
     }
-    const story = new DocxStoryContent<SofficeSnapshot>(blocks.pageSize.width - 108, blocks.pageSize.height);
+    const story = new DocxStoryContent<SofficeSnapshot>(blocks.pageSize.width - margins.left - margins.right, blocks.pageSize.height);
     for await (const paragraph of styles.elements(header.open + 1, header.end, ["p", "h"], true)) {
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
         const token = await styles.token(index);
@@ -110,9 +133,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       }
       story.endLine();
     }
-    // Preserve the existing body baseline (72pt from the top); story layout
-    // reserves more room when the header needs multiple lines.
-    blocks.stories = {header: story.parts, footer: [], margins: {top: 72 - 11, bottom: 54, left: 54, right: 54, header: 36, footer: 36}};
+    blocks.stories = {header: story.parts, footer: [], margins};
     return;
   }
 }

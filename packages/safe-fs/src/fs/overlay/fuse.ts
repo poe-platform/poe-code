@@ -1420,7 +1420,14 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           const commitWhiteouts = prepareWhiteouts([...(sourceWhiteout ? [before] : []), ...(targetWhiteout || directory && entry.lower ? [after] : [])], [before, after], directory);
           await materialize(entry, options, guards, retained, copies);
           const movedOrigins: Array<{ origin: LinkOrigin; moves: LinkOrigin["moves"] }> = [];
-          for (const [link, origin] of linkOrigins) if (isPathWithin(before, link.path)) {
+          // Copied links retain their ancestors through dependents. Inspect only
+          // the moved subtree, even when unrelated links retain lower proofs.
+          const links = [entry];
+          while (links.length) {
+            const link = links.pop()!;
+            for (const child of link.dependents) links.push(child);
+            const origin = linkOrigins.get(link);
+            if (!origin) continue;
             const destination = after + link.path.slice(before.length);
             const moves = origin.target.startsWith("/") ? origin.moves : [...origin.moves, { source: before, destination: after }];
             if (normalizePath(origin.target, dirname(destination)) !== movedPath(origin.canonical, moves)) fail("ENOTSUP");

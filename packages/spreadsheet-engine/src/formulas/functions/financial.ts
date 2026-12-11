@@ -292,7 +292,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     // DISC uses European clipping; other financial functions retain their released monthly-day contracts.
     const days = name === "DISC" && basis === 4 ? dayCount(from, to, basis) : monthlyDays(from, to, basis, h), year = basis === 1 ? leapYear(from.getUTCFullYear()) ? 366 : 365 : basis === 3 ? 365 : 360;
     if (days < 0 || days === 0 && name !== "ACCRINTM") return error("#NUM!");
-    if (name === "ACCRINTM") return x <= 0 || y <= 0 ? error("#NUM!") : numericResult(x * y * days / year);
+    if (name === "ACCRINTM") return x <= 0 || y <= 0 ? error("#NUM!") : numericResult(basis === 1 ? x * y * yearFraction(from, to, basis) : x * y * days / year);
     if (name === "INTRATE") return x === 0 ? error("#NUM!") : numericResult((y - x) / x * year / days);
     if (name === "RECEIVED") return 1 - y * days / year === 0 ? error("#NUM!") : numericResult(x / (1 - y * days / year));
     if (name === "PRICEDISC") return numericResult(y * (1 - x * days / year));

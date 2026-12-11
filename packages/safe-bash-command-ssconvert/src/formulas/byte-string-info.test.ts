@@ -16,6 +16,10 @@ it("retains native text categories through TYPE/N/T/CELL and numerical argument 
       { code: "perl-regex", severity: "warning", message: "Variable length lookbehind is experimental" },
       { code: "perl-regex", severity: "warning", message: "Variable length lookbehind is experimental" }
     ]);
-    expect(new Uint8Array(chunks.flatMap(b => [...b]))).toEqual(bytes(byteStringInfoCase.stdoutHex));
+    // Keep the native byte capture, correcting only its trailing ISODD/ISEVEN
+    // pair: Excel returns #VALUE! for both functions on these nonnumeric strings.
+    const expected = byteStringInfoCase.stdoutHex.replaceAll(
+      "2c46414c53452c2356414c554521", "2c2356414c5545212c2356414c554521");
+    expect(new Uint8Array(chunks.flatMap(b => [...b]))).toEqual(bytes(expected));
   } finally { await engine.dispose(); }
 });

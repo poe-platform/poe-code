@@ -19,12 +19,12 @@ function calculate(formula: string, cells: readonly Cell[] = []): CellValue {
 }
 
 it.each<[string, CellValue]>([
-  ['=ISODD("3suffix")', b(true)], ['=ISODD("  -3.9suffix")', b(true)],
-  ['=ISODD("2suffix")', b(false)], ['=ISODD("word")', b(false)],
-  // value_get_as_float delegates to C-locale go_strtod, not ECMAScript whitespace parsing.
-  ['=ISODD(" 3")', b(false)], ['=ISODD(" 3")', b(false)],
-  ['=ISODD("\t3suffix")', b(true)], ['=ISODD("3 suffix")', b(true)],
-  ['=ISODD("+ 3")', b(false)], ['=ISODD("0x3")', b(false)],
+  ['=ISODD("3suffix")', e("#VALUE!")], ['=ISODD("  -3.9suffix")', e("#VALUE!")],
+  ['=ISODD("2suffix")', e("#VALUE!")], ['=ISODD("word")', e("#VALUE!")],
+  // Both parity functions use the shared numeric-text validation.
+  ['=ISODD(" 3")', b(true)], ['=ISODD(" 3")', b(true)],
+  ['=ISODD("\t3suffix")', e("#VALUE!")], ['=ISODD("3 suffix")', e("#VALUE!")],
+  ['=ISODD("+ 3")', e("#VALUE!")], ['=ISODD("0x3")', e("#VALUE!")],
   ["=ISODD(-3.9)", b(true)], ["=ISEVEN(-2.9)", b(true)],
   ["=N(A1)", n(0)], ["=N(TRUE)", n(1)], ["=N(FALSE)", n(0)],
   ['=N("word")', n(0)], ['=N("25%")', n(0)], ["=N(1/0)", e("#DIV/0!")],

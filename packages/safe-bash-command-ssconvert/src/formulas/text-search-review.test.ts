@@ -34,19 +34,16 @@ it.each<[string, CellValue]>([
   expect(recalculateWorkbook(book, context).sheets[0]!.cells[0]!.value).toEqual(expected);
 });
 
-// ISODD obtains raw strings through go_strtod; whitespace accepted by the
-// captured C locale differs from ECMAScript parseFloat's Unicode whitespace.
-it.each<[string, boolean]>([
-  [" ", true], ["\t", true], ["\n", true], ["\r", true], ["\v", true], ["\f", true],
-  ["\u0085", false], ["\u00a0", false], ["\u1680", false], ["\u2000", false],
-  ["\u2028", false], ["\u2029", false], ["\u202f", false], ["\u3000", false],
-  ["\ufeff", false], [" \u00a0", false]
-])("independently checks C-locale raw parity whitespace %j", (prefix, expected) => {
+// Leading whitespace must not let a numeric prefix hide invalid trailing text.
+it.each([
+  " ", "\t", "\n", "\r", "\v", "\f", "\u0085", "\u00a0", "\u1680", "\u2000",
+  "\u2028", "\u2029", "\u202f", "\u3000", "\ufeff", " \u00a0"
+])("rejects invalid numeric text after leading whitespace %j", prefix => {
   const formula = `=ISODD("${prefix}-3.9suffix")`;
   const book: Workbook = { sheets: [{ id: "s", name: "Sheet1", cells: [
     { row: 0, column: 0, formula, value: n(999), formulaDirty: true }
   ] }] };
-  expect(recalculateWorkbook(book, context).sheets[0]!.cells[0]!.value).toEqual({ kind: "boolean", value: expected });
+  expect(recalculateWorkbook(book, context).sheets[0]!.cells[0]!.value).toEqual(e("#VALUE!"));
 });
 
 it.each<[string, CellValue]>([

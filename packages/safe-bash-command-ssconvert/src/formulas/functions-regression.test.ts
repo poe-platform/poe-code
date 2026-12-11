@@ -75,7 +75,7 @@ it.each<[string, CellValue]>([
   ['=ISNA(#N/A)', boolean(true)], ['=ISNA(1/0)', boolean(false)],
   ['=ISNONTEXT(1)', boolean(true)], ['=ISNONTEXT("")', boolean(false)],
   ['=ISNUMBER(1)', boolean(true)], ['=ISNUMBER(TRUE)', boolean(false)],
-  ['=ISODD(-3.9)', boolean(true)], ['=ISODD("x")', boolean(false)],
+  ['=ISODD(-3.9)', boolean(true)], ['=ISODD("x")', error("#VALUE!")],
   ['=ISREF(A1)', boolean(true)], ['=ISREF(1)', boolean(false)],
   ['=ISTEXT("")', boolean(true)], ['=ISTEXT(#VALUE!)', boolean(false)],
   ['=N("text")', number(0)], ['=N(#VALUE!)', error("#VALUE!")],

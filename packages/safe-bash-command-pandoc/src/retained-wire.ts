@@ -1,4 +1,4 @@
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import type {BackedJson} from "./backed-json.js";
 import type {backedJsonOrder} from "./backed-json-order.js";
 import type {ExecutionContext} from "./execution.js";
@@ -54,7 +54,7 @@ export async function* retainedValues(tree: BackedJson, order: Order, root: numb
 /** Match jsonReader's contextual translation checks before normalization. The
  * enum index records only translated positions, including unknown enum names. */
 export async function validateRetainedWire(tree: BackedJson, order: Order, scratch: PagedStorage, context: ExecutionContext): Promise<IntegerTable> {
-  const enums = new IntegerTable(scratch, 64);
+  const enums = new IntegerTable(scratch);
   const fail = async (position: number, message: string, suffix = ""): Promise<never> => {
     throw new PandocError("E_AST", "read", message, "json", await retainedPath(tree, position, false, false) + suffix);
   };

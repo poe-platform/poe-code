@@ -4,7 +4,7 @@ import {BackedJson} from "./backed-json.js";
 import {streamRetainedDocument} from "./stream-retained.js";
 import {backedJsonOrder} from "./backed-json-order.js";
 import {appendDelimitedJson} from "./backed-delimited-json.js";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {DelimitedParser} from "./delimited-parser.js";
 import {PandocError} from "./errors.js";
 import type {ExecutionContext} from "./execution.js";
@@ -42,12 +42,12 @@ export async function streamDelimited(
 ): Promise<void> {
   const retained = Number.isFinite(context.limits.retainedBytes);
   const references = Number.isFinite(context.limits.references) || retained;
-  const cacheBytes = working.cacheBytes ?? 1024 * 1024;
-  if (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384 !== 0)
+  const cacheBytes = working.cacheBytes;
+  if (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384 !== 0))
     context.fail("E_OPTION", "Working storage cacheBytes must be a positive multiple of 16384");
   if (typeof working.directory !== "string" || !working.directory.startsWith("/"))
     context.fail("E_OPTION", "Working storage requires an absolute caller filesystem directory");
-  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, cacheBytes / 16384);
+  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   const release = context.onClose(() => storage.close());
   let failure: {reason: unknown} | undefined;
   try {
@@ -145,7 +145,7 @@ export async function streamDelimited(
       if (Number.isFinite(context.limits.depth) || Number.isFinite(context.limits.nodes) || Number.isFinite(context.limits.text) || references) {
         // Depth can fail inside the generated cell structure before later
         // attribute/span charges. Replay that normalization in caller storage.
-        const pages = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, cacheBytes / 16384);
+        const pages = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, cacheBytes === undefined ? undefined : cacheBytes / 16384);
         const retire = context.onClose(() => pages.close());
         try {
           const tree = new BackedJson(pages, units => context.cooperate(units));

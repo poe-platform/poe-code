@@ -1,4 +1,4 @@
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import type {BackedText, TextRange} from "./backed-text.js";
 
 /** Collision-checked UTF-16 keys; both keys and bucket chains use caller storage. */
@@ -6,7 +6,7 @@ export class BackedTextSet {
   private readonly buckets: IntegerTable;
   private first = 0;
   private last = 0;
-  constructor(private readonly storage: PagedStorage, private readonly text: BackedText) {this.buckets = new IntegerTable(storage, 64);}
+  constructor(private readonly storage: PagedStorage, private readonly text: BackedText) {this.buckets = new IntegerTable(storage);}
   private async hash(source: Iterable<string> | AsyncIterable<string>): Promise<{bucket: bigint; units: number}> {
     let hash = 2166136261, units = 0;
     for await (const chunk of source) {

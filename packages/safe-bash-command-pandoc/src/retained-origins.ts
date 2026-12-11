@@ -1,4 +1,4 @@
-import {IntegerTable,type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable,type PagedStorage} from "@poe-code/safe-fs/storage";
 import type {BackedJson} from "./backed-json.js";
 
 /** Preserve the buffered Lua adapter's structural sharing: an image target keeps
@@ -9,10 +9,10 @@ export class RetainedOrigins {
   constructor(private readonly storage:PagedStorage,private readonly cooperate:(units?:number)=>Promise<void>){}
   async source(target:number):Promise<number>{return this.current===undefined ? 1 : Number(await this.current.get(BigInt(target)) ?? 0n);}
   async inherited(target:number):Promise<boolean>{return await this.source(target)>0;}
-  async seed(target:number,source:number):Promise<void>{this.current ??= new IntegerTable(this.storage,64);await this.current.set(BigInt(target),BigInt(source));}
-  clear():void {this.current=new IntegerTable(this.storage,64);}
+  async seed(target:number,source:number):Promise<void>{this.current ??= new IntegerTable(this.storage);await this.current.set(BigInt(target),BigInt(source));}
+  clear():void {this.current=new IntegerTable(this.storage);}
   copy(): (before:number,after:number)=>Promise<void> {
-    const previous=this.current,next=new IntegerTable(this.storage,64);this.current=next;
+    const previous=this.current,next=new IntegerTable(this.storage);this.current=next;
     return async(before,after)=>{const source=previous===undefined ? 1n : await previous.get(BigInt(before)) ?? 0n;if(source)await next.set(BigInt(after),source);};
   }
   private async equal(before:BackedJson,left:number,after:BackedJson,right:number):Promise<boolean> {
@@ -47,7 +47,7 @@ export class RetainedOrigins {
     return target;
   }
   private async indexKeys(tree: BackedJson, node: number): Promise<IntegerTable> {
-    const keys = new IntegerTable(this.storage, 64), end = (await tree.describe(node)).end;
+    const keys = new IntegerTable(this.storage), end = (await tree.describe(node)).end;
     for (let key = node + 32; key < end;) {
       const value = (await tree.describe(key)).end, hash = await this.hash(tree, key);
       const bytes = new Uint8Array(24), view = new DataView(bytes.buffer);
@@ -102,7 +102,7 @@ export class RetainedOrigins {
     }
   }
   async transfer(before:BackedJson,after:BackedJson,metadata?:BackedJson):Promise<void> {
-    const next=new IntegerTable(this.storage,64);let top=0;
+    const next=new IntegerTable(this.storage);let top=0;
     const push=async(left:number,right:number)=>{
       await this.cooperate();
       const bytes=new Uint8Array(24),view=new DataView(bytes.buffer);

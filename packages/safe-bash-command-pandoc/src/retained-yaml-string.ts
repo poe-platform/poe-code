@@ -14,7 +14,7 @@
  * TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
  * THIS SOFTWARE.
  */
-import type {PagedStorage} from "safe-bash-io-engine/storage";
+import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import type {BackedText, TextRange} from "./backed-text.js";
 import type {RetainedSourceText, SourceRange} from "./retained-source-text.js";
 import {resolveRetainedYamlScalar} from "./retained-yaml-scalar.js";

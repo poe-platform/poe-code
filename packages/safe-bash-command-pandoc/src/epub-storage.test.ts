@@ -1,7 +1,7 @@
 import * as fuse from "@poe-code/safe-fs/core";
 import {afterEach, expect, it, vi} from "vitest";
 import { readFuseFile, createMemoryFuseFileSystem, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/core";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {defaultStorageCacheBytes, PagedStorage} from "@poe-code/safe-fs/storage";
 import {createZipCodec} from "@poe-code/office-package/zip";
 import {createCompressionCodec} from "@poe-code/compression";
 import {readDocument, convert, convertToOutput} from "./engine.js";
@@ -125,7 +125,8 @@ it("uses the command's injected filesystem for EPUB backing instead of collectin
   vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("whole-file reads forbidden"));
   const open = vi.spyOn(fs, "createAnonymous");
   let output = "", errors = "";
-  const result = await createPandocCommand({limits: {retainedBytes: 2 * 1024 * 1024}}).execute({
+  // One archive cache and two XML caches for each of the three XML parts.
+  const result = await createPandocCommand({limits: {retainedBytes: 7 * defaultStorageCacheBytes + 64 * 1024}}).execute({
     command: "pandoc", args: ["-f", "epub", "-t", "plain", "/book.epub"], cwd: "/", env: {}, fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}},
@@ -191,7 +192,8 @@ it("uses injected EPUB backing for command file destinations as well as stdout",
   const read = vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("whole-file input forbidden"));
   let errors = "";
   const stdout = vi.fn(async () => {});
-  const result = await createPandocCommand({limits: {retainedBytes: 2 * 1024 * 1024}}).execute({
+  // One archive cache and two XML caches for each of the three XML parts.
+  const result = await createPandocCommand({limits: {retainedBytes: 7 * defaultStorageCacheBytes + 64 * 1024}}).execute({
     command: "pandoc", args: ["-f", "epub", "-t", "plain", "/book.epub", "-o", "/book.txt"], cwd: "/", env: {}, fs,
     signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {write: stdout},
     stderr: {async write(bytes) {errors += new TextDecoder().decode(bytes);}}

@@ -1,7 +1,7 @@
 import {expect, it} from "vitest";
 import {isAlias, isMap, isPair, isScalar, isSeq, parseDocument} from "yaml";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {RetainedYamlValues} from "./retained-yaml-value.js";
 import type {TextRange} from "./backed-text.js";

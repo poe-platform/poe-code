@@ -1,4 +1,4 @@
-import type {PagedStorage} from "safe-bash-io-engine/storage";
+import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import type {BackedJson} from "./backed-json.js";
 import type {AdapterContext} from "./types.js";
 import {PandocError} from "./errors.js";

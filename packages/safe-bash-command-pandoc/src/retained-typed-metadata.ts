@@ -1,4 +1,4 @@
-import {IntegerTable, PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson} from "./backed-json.js";
 import {validateBackedPandoc} from "./backed-pandoc.js";
 import {RetainedJsonOptions} from "./retained-json-options.js";
@@ -10,14 +10,14 @@ import type {ConversionOptions, WorkingStorageOptions} from "./types.js";
  * Snapshot frames, enum indexes and the wire tape all use caller backing. */
 export async function retainTypedMetadata(value: NonNullable<ConversionOptions["metadata"]>, context: ExecutionContext, working: WorkingStorageOptions, scratch: PagedStorage) {
   const snapshot = await RetainedJsonOptions.acquire(value, context, working, scratch, "ast");
-  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, (working.cacheBytes ?? 1048576) / 16384);
+  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   const release = context.onClose(() => close());
   let closing: Promise<void> | undefined;
   const close = () => closing ??= storage.close().finally(release);
   const source = snapshot.tree, tree = new BackedJson(storage, units => context.cooperate(units));
   let failure: {reason: unknown} | undefined;
   try {
-    const enums = new IntegerTable(scratch, 64);
+    const enums = new IntegerTable(scratch);
     await validateBackedPandoc(source, scratch, context, async position => {await enums.set(BigInt(position), 1n);}, false, snapshot.invalidPrototypes);
     let position = source.rootPosition, closingContainer = false;
     while (position) {

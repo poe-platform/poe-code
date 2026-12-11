@@ -1,4 +1,4 @@
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import type {BackedJson} from "./backed-json.js";
 import type {AdapterContext} from "./types.js";
 import {readJsonNumber, JsonNumberError} from "./json-number.js";
@@ -117,8 +117,8 @@ export async function validateBackedPandoc(tree: BackedJson, scratch: PagedStora
     const columns = (await tree.describe(await element(position, 2))).children;
     const section = async (rows: number, rowHeads = 0): Promise<void> => {
       const count = (await tree.describe(rows)).children;
-      const occupied = new IntegerTable(scratch, 64);
-      const expiry = new IntegerTable(scratch, 64);
+      const occupied = new IntegerTable(scratch);
+      const expiry = new IntegerTable(scratch);
       let rowIndex = 0, covered = 0;
       for await (const row of tree.children(rows)) {
         covered -= Number(await expiry.get(BigInt(rowIndex)) ?? 0n);

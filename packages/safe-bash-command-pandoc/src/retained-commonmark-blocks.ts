@@ -1,5 +1,5 @@
 import {simpleTableColumns, multilineTable} from "safe-bash-markdown-engine/gfm-syntax";
-import type {PagedStorage} from "safe-bash-io-engine/storage";
+import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import type {AdapterContext} from "safe-bash-markdown-engine/types";
 import {taskSymbol} from "./gfm-syntax.js";
 import {asciiPunctuation, fencedDivAttributes, normalizeLabel} from "./commonmark-syntax.js";

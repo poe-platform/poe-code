@@ -1,6 +1,6 @@
 import {markdownListMarker} from "./markdown-list-marker.js";
 import {emitRetainedOutput, reserveRetainedOutput} from "./retained-output-budgets.js";
-import {IntegerTable, PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, emptyText, type TextRange} from "./backed-text.js";
 import type {BackedJson} from "./backed-json.js";
 import type {ExecutionContext} from "./execution.js";
@@ -35,7 +35,7 @@ class MarkdownTape {
   constructor(private readonly tree: BackedJson, private readonly storage: PagedStorage,
     private readonly context: ExecutionContext, private readonly options: ConversionOptions, private readonly selection: FormatSelection) {
     this.text = new BackedText(storage, units => context.cooperate(units));
-    this.buckets = new IntegerTable(storage, 64);
+    this.buckets = new IntegerTable(storage);
   }
   private async record(value: unknown): Promise<number> {
     const payload = new TextEncoder().encode(JSON.stringify(value)), bytes = new Uint8Array(8 + payload.length);
@@ -840,7 +840,7 @@ class MarkdownTape {
 }
 
 export async function writeRetainedMarkdown(tree: BackedJson, context: ExecutionContext, working: WorkingStorageOptions, options: ConversionOptions, selection: FormatSelection): Promise<void> {
-  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, (working.cacheBytes ?? 1048576) / 16384);
+  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   const release = context.onClose(() => storage.close()); let failure: {reason: unknown} | undefined;
   try {
     const writer = new MarkdownTape(tree, storage, context, options, selection), result = await writer.render();

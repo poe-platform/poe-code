@@ -17,7 +17,7 @@ import {createFormatRegistry} from "./formats.js";
 import {writeRetainedHtml} from "./retained-html.js";
 import {transformRetainedJson} from "./retained-transforms.js";
 import {RetainedOrigins} from "./retained-origins.js";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {assertRetainedPlainMath, writeRetainedPlain} from "./retained-plain.js";
 import {type RetainedDocumentSidecars, readRetainedJson} from "./retained-json.js";
 import {PandocError} from "./errors.js";
@@ -73,7 +73,7 @@ export async function streamRetainedDocument(load: () => Promise<Awaited<ReturnT
   };
   try {
     if((target==="rtf" || target==="odt" || target==="html5" && options.embedResources) && (options.metadata !== undefined || options.filters?.some(request=>request.kind==="lua"))) {
-      originStorage=new PagedStorage({fs:working.fs,cwd:working.directory,env:{},signal:context.signal??new AbortController().signal},(working.cacheBytes??1048576)/16384);
+      originStorage=new PagedStorage({fs:working.fs,cwd:working.directory,env:{},signal:context.signal??new AbortController().signal},working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
       const owned=originStorage;releaseOrigins=context.onClose(()=>owned.close());
       origins=new RetainedOrigins(originStorage,units=>context.cooperate(units));
     }
@@ -122,7 +122,7 @@ export async function streamRetainedDocument(load: () => Promise<Awaited<ReturnT
       if (request.kind === "json") await checkImageOrigins(document.tree, context);
       if (request.kind === "json") await preflight(() => document!.chunks(), undefined, false);
       const signal = context.signal ?? new AbortController().signal;
-      const response = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal}, (working.cacheBytes ?? 1024 * 1024) / 16384);
+      const response = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal}, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
       const release = context.onClose(() => response.close());
       const start = response.allocate(0);
       let length = 0, pendingWrite = 0, filterFailure: {reason: unknown} | undefined;

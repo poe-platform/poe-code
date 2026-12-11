@@ -2,7 +2,7 @@ import {markdownNativeSpan, scanMarkdownRawAttribute} from "./commonmark-inlines
 import {scanMarkdownRawTex} from "./commonmark-inlines.js";
 import {scanMarkdownCitation} from "./commonmark-inlines.js";
 import {RetainedCommonMarkSyntax} from "./retained-commonmark-syntax.js";
-import type {PagedStorage} from "safe-bash-io-engine/storage";
+import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import type {AdapterContext} from "safe-bash-markdown-engine/types";
 import {asciiPunctuation, fencedDivAttributes, digit, entity, letter, normalizeLabel} from "./commonmark-syntax.js";
 import {unicodePunctuation, unicodeWhitespace} from "./commonmark-characters.js";

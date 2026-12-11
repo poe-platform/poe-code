@@ -1,7 +1,7 @@
 import * as fuse from "@poe-code/safe-fs/core";
 import {afterEach, expect, it, vi} from "vitest";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText} from "./backed-text.js";
 import {BackedTextOrder} from "./backed-text-order.js";
 

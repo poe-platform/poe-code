@@ -2,7 +2,7 @@ import {expect, it} from "vitest";
 import {createRequire} from "node:module";
 import {dirname, join} from "node:path";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText} from "./backed-text.js";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {foldRetainedYamlFlow, type YamlFoldOptions} from "./retained-yaml-fold.js";

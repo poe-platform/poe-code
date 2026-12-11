@@ -1,5 +1,5 @@
 import {RetainedOrigins} from "./retained-origins.js";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {RetainedSourceText, type SourceRange} from "./retained-source-text.js";
 import {RetainedRtfAst, type RtfValue} from "./retained-rtf-ast.js";
 import {BackedJson} from "./backed-json.js";
@@ -10,12 +10,12 @@ import type {InputSource, WorkingStorageOptions} from "./types.js";
 
 /** MediaWiki source, parser continuations and document nodes stay in caller storage. */
 export async function readRetainedMediawiki(inputs: readonly InputSource[], context: ExecutionContext, working: WorkingStorageOptions, fileScope = false, onReaderStarted?: (index: number) => void) {
-  const cache = working.cacheBytes ?? 1048576;
-  if (!Number.isSafeInteger(cache) || cache < 16384 || cache % 16384) context.fail("E_OPTION", "Working storage cacheBytes must be a positive multiple of 16384");
+  const cache = working.cacheBytes;
+  if (cache !== undefined && (!Number.isSafeInteger(cache) || cache < 16384 || cache % 16384)) context.fail("E_OPTION", "Working storage cacheBytes must be a positive multiple of 16384");
   if (typeof working.directory !== "string" || !working.directory.startsWith("/")) context.fail("E_OPTION", "Working storage requires an absolute caller filesystem directory");
   const owner = {fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal};
-  const source = new PagedStorage(owner, cache / 16384), records = new PagedStorage(owner, cache / 16384), nodes = new PagedStorage(owner, cache / 16384), wire = new PagedStorage(owner, cache / 16384);
-  const combined = new PagedStorage(owner, cache / 16384);
+  const source = new PagedStorage(owner, cache === undefined ? undefined : cache / 16384), records = new PagedStorage(owner, cache === undefined ? undefined : cache / 16384), nodes = new PagedStorage(owner, cache === undefined ? undefined : cache / 16384), wire = new PagedStorage(owner, cache === undefined ? undefined : cache / 16384);
+  const combined = new PagedStorage(owner, cache === undefined ? undefined : cache / 16384);
   const stores = [source, records, nodes, wire, combined];
   let closing: Promise<void> | undefined;
   const close = () => closing ??= (async () => {let error: unknown; for (const store of stores) {try {await store.close();} catch (reason) {error ??= reason;}} release(); if (error) throw error;})();
@@ -260,7 +260,7 @@ export async function readRetainedMediawiki(inputs: readonly InputSource[], cont
     const document = await readRetainedJson({chunks: (async function* () {
       for (let offset = 0; offset < length; offset += 16384) yield await combined.read(begin + offset, Math.min(16384, length - offset));
     })()}, context, working, false, false);
-    const originStorage = new PagedStorage(owner, cache / 16384);
+    const originStorage = new PagedStorage(owner, cache === undefined ? undefined : cache / 16384);
     const releaseOrigins = context.onClose(() => originStorage.close());
     const origins = new RetainedOrigins(originStorage, units => context.cooperate(units)); origins.clear();
     const blocks = (await document.tree.property(document.tree.rootPosition, "blocks"))!;

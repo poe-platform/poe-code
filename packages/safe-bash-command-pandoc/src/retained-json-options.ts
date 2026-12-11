@@ -1,5 +1,5 @@
 import {PandocError} from "./errors.js";
-import {IntegerTable, PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson} from "./backed-json.js";
 import {BackedText, type TextRange} from "./backed-text.js";
 import type {ExecutionContext} from "./execution.js";
@@ -19,7 +19,7 @@ export class RetainedJsonOptions {
     this.release = context.onClose(() => this.close());
   }
   static async acquire(value: object, context: ExecutionContext, working: WorkingStorageOptions, scratch: PagedStorage, layers: boolean | "ast" = false): Promise<RetainedJsonOptions> {
-    const result = new RetainedJsonOptions(new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, (working.cacheBytes ?? 1048576) / 16384), context);
+    const result = new RetainedJsonOptions(new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384), context);
     try {await result.snapshot(value, scratch, layers); return result;}
     catch (error) {try {await result.close();} catch { /* Preserve admission failure. */ } throw error;}
   }
@@ -44,7 +44,7 @@ export class RetainedJsonOptions {
       return key;
     };
     const ast = layers === "ast";
-    if (ast) this.invalidPrototypes = new IntegerTable(scratch, 64);
+    if (ast) this.invalidPrototypes = new IntegerTable(scratch);
     let cells = 0, attributes = 0, nodes = 0, textUnits = 0;
     const fail = async (frame: number, key?: string | number, message = "Invalid shape", code: "E_AST" | "E_LIMIT" = "E_AST"): Promise<never> => {
       let path = key === undefined ? "" : typeof key === "number" ? `[${key}]` : `.${key}`;

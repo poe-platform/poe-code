@@ -1,4 +1,4 @@
-import type {PagedStorage} from "safe-bash-io-engine/storage";
+import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import type {LuaStorage, LuaReference, StoredLuaValue} from "./lua-storage.js";
 
 export interface LuaPrototypeOptions {

@@ -1,4 +1,4 @@
-import type {PagedStorage} from "safe-bash-io-engine/storage";
+import type {PagedStorage} from "@poe-code/safe-fs/storage";
 
 export interface SourceRange {start: number; end: number}
 /** Random-access UTF-16 source spans. Only one small decoded page stays resident. */

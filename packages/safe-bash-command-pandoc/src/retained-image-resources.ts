@@ -1,6 +1,6 @@
 import {retainedLocalResourceTarget, retainedResourceSuffix} from "./retained-resource-target.js";
 import type {readRetainedRtfDocument} from "./retained-rtf-document.js";
-import {IntegerTable, PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import type {BackedJson} from "./backed-json.js";
 import type {backedJsonOrder} from "./backed-json-order.js";
 import {BackedText} from "./backed-text.js";
@@ -14,10 +14,10 @@ type Span = {position: number; length: number};
 /** Retain image identity and admitted bytes independently of format validation. */
 export async function prepareRetainedImageResources(tree: BackedJson, order: Awaited<ReturnType<typeof backedJsonOrder>>, context: ExecutionContext,
   working: WorkingStorageOptions, options: ConversionOptions, origin: ResourceOrigin | ((node:number)=>Promise<ResourceOrigin>) = {}, embedded?: Pick<Awaited<ReturnType<typeof readRetainedRtfDocument>>["resources"], "count" | "ids" | "maxIdLength" | "get">) {
-  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, (working.cacheBytes ?? 1048576) / 16384);
+  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   const release = context.onClose(() => storage.close()), text = new BackedText(storage, units => context.cooperate(units));
   const identities = new BackedTextSet(storage, text);
-  const allocatedNames = new BackedTextSet(storage, text), encodedNameLengths = new IntegerTable(storage, 64);
+  const allocatedNames = new BackedTextSet(storage, text), encodedNameLengths = new IntegerTable(storage);
   const allocateName = async (base: string): Promise<string> => {
     let name = base; const dot = base.lastIndexOf(".");
     for (let index = 2; await allocatedNames.has(await text.from([name])); index++) {
@@ -26,10 +26,10 @@ export async function prepareRetainedImageResources(tree: BackedJson, order: Awa
     }
     await allocatedNames.add(await text.from([name])); return name;
   };
-  const targets = new BackedTextSet(storage, text), paths = new BackedTextSet(storage, text), targetSpans = new IntegerTable(storage, 64), pathSpans = new IntegerTable(storage, 64);
-  const admittedReferences = new IntegerTable(storage, 64), publishedReferences = new IntegerTable(storage, 64);
-  const inputSpans = new IntegerTable(storage, 64), inputIdentities = new IntegerTable(storage, 64), resourceSpans = new IntegerTable(storage, 64);
-  const nodeTargets = new IntegerTable(storage, 64), nodeResources = new IntegerTable(storage, 64);
+  const targets = new BackedTextSet(storage, text), paths = new BackedTextSet(storage, text), targetSpans = new IntegerTable(storage), pathSpans = new IntegerTable(storage);
+  const admittedReferences = new IntegerTable(storage), publishedReferences = new IntegerTable(storage);
+  const inputSpans = new IntegerTable(storage), inputIdentities = new IntegerTable(storage), resourceSpans = new IntegerTable(storage);
+  const nodeTargets = new IntegerTable(storage), nodeResources = new IntegerTable(storage);
   const originAt=(node:number)=>typeof origin==="function"?origin(node):Promise.resolve(origin);
   const targetKey=async(node:number):Promise<bigint>=>{
     const cached = await nodeTargets.get(BigInt(node));
@@ -284,7 +284,7 @@ export async function prepareRetainedImageResources(tree: BackedJson, order: Awa
   return {
     async assertReferenced() {
       if (embedded?.count) {
-        const used = new IntegerTable(storage, 64); let count = 0;
+        const used = new IntegerTable(storage); let count = 0;
         for await (const image of images()) {
           const identity = await inputIdentities.get(await targetKey(image.target));
           if (identity === undefined) continue;
@@ -293,7 +293,7 @@ export async function prepareRetainedImageResources(tree: BackedJson, order: Awa
         if (count !== embedded.count) throw new PandocError("E_RESOURCE", "convert", "Unreferenced RTF resource; embedded fonts/objects unsupported", "rtf");
       }
       if (!fs || context.resources) return;
-      const used = new IntegerTable(storage, 64);
+      const used = new IntegerTable(storage);
       for await (const image of images()) {
         const record = Number(await targetSpans.get(await targetKey(image.target)) ?? 0n);
         if (!record) continue;

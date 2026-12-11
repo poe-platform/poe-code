@@ -1,4 +1,4 @@
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson} from "./backed-json.js";
 import type {TextRange} from "./backed-text.js";
 import type {RetainedSourceText, SourceRange} from "./retained-source-text.js";
@@ -27,7 +27,7 @@ export async function readRetainedYamlMetadata(source: RetainedSourceText, range
     if (value.units > limit) return undefined;
     let result = ""; for await (const chunk of text.chunks(value)) result += chunk; return result;
   };
-  const orders = new IntegerTable(scratch, 64);
+  const orders = new IntegerTable(scratch);
   const order = async (ref: number) => {
     const saved = await orders.get(BigInt(ref)); if (saved !== undefined) return Number(saved);
     let radix = 0, ordinary = 0, tail = 0;
@@ -58,7 +58,7 @@ export async function readRetainedYamlMetadata(source: RetainedSourceText, range
   };
   const supported = async (ref: number) => !["null", "undefined", "merge"].includes((await graph.get(ref)).kind);
   const build = async (ref: number, number?: number) => {
-    const tree = new BackedJson(output, cooperate), active = new IntegerTable(scratch, 64); let top = 0;
+    const tree = new BackedJson(output, cooperate), active = new IntegerTable(scratch); let top = 0;
     const push = async (op: number, a = 0) => {const job = scratch.allocate(24); await put(job, [top, op, a]); top = job;};
     const primitive = async (tag: "MetaString" | "MetaBool", value: string | boolean | TextRange) => {
       await tree.begin("object"); await tree.key("t"); await tree.value(tag); await tree.key("c");
@@ -105,7 +105,7 @@ export async function readRetainedYamlMetadata(source: RetainedSourceText, range
     }
     return tree.rootPosition;
   };
-  const temporary = new BackedJson(output, cooperate), tree = new BackedJson(output, cooperate), prototypes = new IntegerTable(scratch, 64);
+  const temporary = new BackedJson(output, cooperate), tree = new BackedJson(output, cooperate), prototypes = new IntegerTable(scratch);
   const copy = async (root: number, target: BackedJson, strip: boolean) => {
     let top = 0;
     const push = async (op: number, a = 0, b = 0, c = 0) => {const job = scratch.allocate(40); await put(job, [top, op, a, b, c]); top = job;};

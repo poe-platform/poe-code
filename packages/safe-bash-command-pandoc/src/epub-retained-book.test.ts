@@ -3,7 +3,7 @@ import {EpubManifest} from "./epub-manifest.js";
 import * as epubXml from "./epub-xml.js";
 import {afterEach, expect, it, vi} from "vitest";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createZipCodec} from "@poe-code/office-package/zip";
 import {createCompressionCodec} from "@poe-code/compression";
 import {readZipArchiveEntries} from "@poe-code/office-package/zip-sync";

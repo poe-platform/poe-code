@@ -2,7 +2,7 @@ import {createRequire} from "node:module";
 import {expect, it} from "vitest";
 import {parseDocument} from "yaml";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {RetainedYamlValues} from "./retained-yaml-value.js";
 import {renderRetainedYamlKey} from "./retained-yaml-render.js";

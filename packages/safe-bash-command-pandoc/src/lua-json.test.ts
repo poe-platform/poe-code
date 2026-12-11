@@ -1,6 +1,6 @@
 import {expect, it} from "vitest";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson} from "./backed-json.js";
 import {LuaStorage} from "./lua-storage.js";
 import {LuaJsonBridge} from "./lua-json.js";

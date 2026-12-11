@@ -3,7 +3,7 @@ import {createRequire} from "node:module";
 import {dirname, join} from "node:path";
 import {Document} from "yaml";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText} from "./backed-text.js";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {renderRetainedYamlFlowString, type YamlFlowStringOptions} from "./retained-yaml-string.js";

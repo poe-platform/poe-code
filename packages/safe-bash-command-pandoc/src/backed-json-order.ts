@@ -1,11 +1,11 @@
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import type {BackedJson} from "./backed-json.js";
 import {readJsonNumber} from "./json-number.js";
 
 /** JavaScript object enumeration emits array-index keys first in numeric order.
  * Build that order in caller storage instead of sorting a resident key array. */
 export async function backedJsonOrder(tree: BackedJson, scratch: PagedStorage, cooperate: (units?: number) => Promise<void>) {
-  const first = new IntegerTable(scratch, 64), next = new IntegerTable(scratch, 64);
+  const first = new IntegerTable(scratch), next = new IntegerTable(scratch);
   const pointer = async (position: number): Promise<number> => {
     const bytes = await scratch.read(position, 8);
     return new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0, true);

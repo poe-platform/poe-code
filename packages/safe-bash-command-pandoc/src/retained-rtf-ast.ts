@@ -1,4 +1,4 @@
-import type {PagedStorage} from "safe-bash-io-engine/storage";
+import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, type TextRange} from "./backed-text.js";
 import type {BackedJson} from "./backed-json.js";
 

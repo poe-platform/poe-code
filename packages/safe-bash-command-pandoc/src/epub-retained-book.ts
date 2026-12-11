@@ -4,7 +4,7 @@ import {selectEpubTokens} from "./epub-control-tokens.js";
 import type {RetainedXmlDocument, RetainedXmlNode} from "@poe-code/office-xml/retained-xml-document";
 import {characters, equal, literal} from "@poe-code/office-xml/retained-values";
 import {ZipDirectoryIndex} from "@poe-code/office-package/zip";
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {EpubManifest, type ManifestItem} from "./epub-manifest.js";
 import {BackedTextSet} from "./backed-text-set.js";
 import {openEpubArchive} from "./epub-archive.js";

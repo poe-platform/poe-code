@@ -1,4 +1,4 @@
-import type {IntegerTable} from "safe-bash-io-engine/storage";
+import type {IntegerTable} from "@poe-code/safe-fs/storage";
 import type {BackedJson} from "./backed-json.js";
 import type {backedJsonOrder} from "./backed-json-order.js";
 import type {ExecutionContext} from "./execution.js";

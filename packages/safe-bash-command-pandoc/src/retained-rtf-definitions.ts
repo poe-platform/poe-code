@@ -1,5 +1,5 @@
 import {decodeRtfText} from "./rtf-text.js";
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, type TextRange} from "./backed-text.js";
 import {rtfError, type RtfToken} from "./rtf-syntax.js";
 import {runControls, layoutControls} from "./rtf-profile.js";
@@ -22,7 +22,7 @@ export class RetainedRtfDefinitions {
   private colorCount = 0;
   constructor(private readonly syntax: RetainedRtfSyntax, private readonly storage: PagedStorage, private readonly context: AdapterContext) {
     this.text = new BackedText(storage, units => context.cooperate(units));
-    this.fonts = new IntegerTable(storage, 64); this.colors = new IntegerTable(storage, 64); this.styles = new IntegerTable(storage, 64);
+    this.fonts = new IntegerTable(storage); this.colors = new IntegerTable(storage); this.styles = new IntegerTable(storage);
   }
   /** Notes inherit a snapshot; later declarations in either reader remain local. */
   async fork(): Promise<RetainedRtfDefinitions> {
@@ -211,7 +211,7 @@ export class RetainedRtfDefinitions {
     }
   }
   async *controls(id: number): AsyncGenerator<Word> {
-    const seen = new IntegerTable(this.storage, 64);
+    const seen = new IntegerTable(this.storage);
     let stack = 0, depth = 0;
     while (true) {
       await this.context.cooperate(); this.context.bound("depth", ++depth);

@@ -1,6 +1,6 @@
 import {plainListPrefix} from "./plain-writer.js";
 import {emitRetainedOutput, reserveRetainedOutput} from "./retained-output-budgets.js";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, emptyText, type TextRange} from "./backed-text.js";
 import type {backedJsonOrder} from "./backed-json-order.js";
 import type {BackedJson} from "./backed-json.js";
@@ -345,7 +345,7 @@ export async function assertRetainedPlainMath(tree: BackedJson, order: Awaited<R
 }
 
 export async function writeRetainedPlain(tree: BackedJson, context: ExecutionContext, working: WorkingStorageOptions, options: ConversionOptions): Promise<void> {
-  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, (working.cacheBytes ?? 1048576) / 16384);
+  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   const release = context.onClose(() => storage.close());
   let failure: {reason: unknown} | undefined;
   try {

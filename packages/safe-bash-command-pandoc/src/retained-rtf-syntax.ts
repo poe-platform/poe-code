@@ -1,4 +1,4 @@
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {hexDigit, rtfError} from "./rtf-syntax.js";
 import type {ExecutionContext} from "./execution.js";
 import type {InputSource, WorkingStorageOptions} from "./types.js";
@@ -28,13 +28,13 @@ export class RetainedRtfSyntax {
   private length = 0;
   private constructor(private readonly context: ExecutionContext, working: WorkingStorageOptions) {
     const owner = {fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal};
-    const pages = (working.cacheBytes ?? 1048576) / 16384;
+    const pages = working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384;
     this.source = new PagedStorage(owner, pages); this.tape = new PagedStorage(owner, pages);
     this.release = context.onClose(() => this.close());
   }
   static async acquire(input: InputSource, context: ExecutionContext, working: WorkingStorageOptions, onInputAcquired?: () => void): Promise<RetainedRtfSyntax> {
-    const bytes = working.cacheBytes ?? 1048576;
-    if (!Number.isSafeInteger(bytes) || bytes < 16384 || bytes % 16384) context.fail("E_OPTION", "Working storage cacheBytes must be a positive multiple of 16384");
+    const bytes = working.cacheBytes;
+    if (bytes !== undefined && (!Number.isSafeInteger(bytes) || bytes < 16384 || bytes % 16384)) context.fail("E_OPTION", "Working storage cacheBytes must be a positive multiple of 16384");
     if (typeof working.directory !== "string" || !working.directory.startsWith("/")) context.fail("E_OPTION", "Working storage requires an absolute caller filesystem directory");
     const result = new RetainedRtfSyntax(context, working);
     try {

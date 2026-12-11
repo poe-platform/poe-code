@@ -1,7 +1,7 @@
 import type {RetainedDocumentSidecars} from "./retained-json.js";
 import {emitRetainedOutput, reserveRetainedOutput} from "./retained-output-budgets.js";
 import type {backedJsonOrder} from "./backed-json-order.js";
-import {IntegerTable, PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, emptyText, type TextRange} from "./backed-text.js";
 import {BackedTextSet} from "./backed-text-set.js";
 import type {BackedJson} from "./backed-json.js";
@@ -41,7 +41,7 @@ class LatexTape {
     private readonly context: ExecutionContext, private readonly options: ConversionOptions, private readonly order: Awaited<ReturnType<typeof backedJsonOrder>>, private readonly sidecars?: RetainedDocumentSidecars) {
     this.text = new BackedText(storage, units => context.cooperate(units));
     this.keys = new BackedTextSet(storage, this.text);
-    this.labels = new IntegerTable(storage, 64); this.targets = new IntegerTable(storage, 64); this.counts = new IntegerTable(storage, 64);
+    this.labels = new IntegerTable(storage); this.targets = new IntegerTable(storage); this.counts = new IntegerTable(storage);
   }
   private async record(value: unknown): Promise<number> {
     const payload = new TextEncoder().encode(JSON.stringify(value)), bytes = new Uint8Array(8 + payload.length);
@@ -566,7 +566,7 @@ class LatexTape {
 }
 
 export async function writeRetainedLatex(tree: BackedJson, context: ExecutionContext, working: WorkingStorageOptions, options: ConversionOptions, order: Awaited<ReturnType<typeof backedJsonOrder>>, sidecars?: RetainedDocumentSidecars): Promise<void> {
-  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, (working.cacheBytes ?? 1048576) / 16384);
+  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   const release = context.onClose(() => storage.close()); let failure: {reason: unknown} | undefined;
   try {
     const writer = new LatexTape(tree, storage, context, options, order, sidecars), result = await writer.render();

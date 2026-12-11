@@ -14,7 +14,7 @@
  * TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
  * THIS SOFTWARE.
  */
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import type {BackedText, TextRange} from "./backed-text.js";
 import type {RetainedSourceText, SourceRange} from "./retained-source-text.js";
 
@@ -38,7 +38,7 @@ export async function foldRetainedYamlFlow(source: RetainedSourceText, range: So
   const step = Math.max(1 + minimum, 1 + width - indent);
   if (length <= step) return original();
   const char = (index: number) => index >= 0 && index < length ? source.unit(range.start + index) : Promise.resolve("");
-  const escaped = new IntegerTable(scratch, 64);
+  const escaped = new IntegerTable(scratch);
   let first = 0, last = 0, restart = 0;
   const write = async (ref: number, values: number[]) => {
     const bytes = new Uint8Array(values.length * 8), view = new DataView(bytes.buffer);

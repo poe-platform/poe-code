@@ -1,7 +1,7 @@
 import {expect, it} from "vitest";
 import {Parser} from "yaml";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {RetainedYamlCst} from "./retained-yaml-cst.js";
 import {RetainedYamlSyntaxError} from "./retained-yaml-scalar.js";

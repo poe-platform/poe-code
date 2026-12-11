@@ -1,4 +1,4 @@
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson} from "./backed-json.js";
 import {parseBackedJson} from "./backed-json-parser.js";
 import {applyRetainedLuaFilter} from "./lua-retained-filter.js";
@@ -13,11 +13,11 @@ export async function applyLuaStream(load:LuaScriptLoader | LuaFilterOptions | L
   if(request.kind!=="lua")throw new PandocError("E_CAPABILITY","convert","This capability supports Lua filters only");
   const working=context.workingFiles;
   if(!working)throw new PandocError("E_CAPABILITY","convert","Streaming Lua filters require caller workingFiles");
-  const cache=working.cacheBytes??1048576;
-  if(!Number.isSafeInteger(cache) || cache<16384 || cache%16384 || !working.directory.startsWith("/"))throw new PandocError("E_OPTION","convert","Invalid Lua working storage options");
+  const cache=working.cacheBytes;
+  if(cache !== undefined && (!Number.isSafeInteger(cache) || cache<16384 || cache%16384) || !working.directory.startsWith("/"))throw new PandocError("E_OPTION","convert","Invalid Lua working storage options");
   const signal=context.signal??streams.signal,cooperate=(units?:number)=>context.cooperate(units);
   const owner={fs:working.fs,cwd:working.directory,env:{},signal};
-  const stores=Array.from({length:3},()=>new PagedStorage(owner,cache/16384));
+  const stores=Array.from({length:3},()=>new PagedStorage(owner,cache === undefined ? undefined : cache / 16384));
   const input=new BackedJson(stores[0]!,cooperate),output=new BackedJson(stores[1]!,cooperate),scratch=stores[2]!;
   let failure:{reason:unknown} | undefined;
   const operation=(async()=>{

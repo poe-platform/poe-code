@@ -1,5 +1,5 @@
 import {ZipDirectoryIndex} from "@poe-code/office-package/zip";
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedTextSet} from "./backed-text-set.js";
 import {epubFailure} from "./epub-xml.js";
 import type {RetainedRtfAst, RtfValue} from "./retained-rtf-ast.js";

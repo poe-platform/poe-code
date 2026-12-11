@@ -7,7 +7,7 @@ import {BackedTextSet} from "./backed-text-set.js";
 import {RetainedOrigins} from "./retained-origins.js";
 import {AstError} from "./ast.js";
 import {PandocError} from "./errors.js";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {RetainedSourceText, type SourceRange} from "./retained-source-text.js";
 import {RetainedRtfAst} from "./retained-rtf-ast.js";
 import {expandPandocTabs} from "./commonmark.js";
@@ -66,12 +66,12 @@ async function frontmatter(source: RetainedSourceText, range: SourceRange, conte
 /** Markdown source, YAML frontmatter and joined operands use caller storage. */
 export async function readRetainedCommonMark(inputs: readonly InputSource[], context: ExecutionContext, working: WorkingStorageOptions,
   extensions: Readonly<Record<string, boolean>>, fileScope = false, onReaderError?: (error: PandocError) => void) {
-  const cache = working.cacheBytes ?? 1048576;
-  if (!Number.isSafeInteger(cache) || cache < 16384 || cache % 16384) context.fail("E_OPTION", "Working storage cacheBytes must be a positive multiple of 16384");
+  const cache = working.cacheBytes;
+  if (cache !== undefined && (!Number.isSafeInteger(cache) || cache < 16384 || cache % 16384)) context.fail("E_OPTION", "Working storage cacheBytes must be a positive multiple of 16384");
   if (typeof working.directory !== "string" || !working.directory.startsWith("/")) context.fail("E_OPTION", "Working storage requires an absolute caller filesystem directory");
   const owner = {fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal};
-  const sourceStore = new PagedStorage(owner, cache / 16384), tape = new PagedStorage(owner, cache / 16384), nodes = new PagedStorage(owner, cache / 16384), wireStore = new PagedStorage(owner, cache / 16384);
-  const combined = new PagedStorage(owner, cache / 16384);
+  const sourceStore = new PagedStorage(owner, cache === undefined ? undefined : cache / 16384), tape = new PagedStorage(owner, cache === undefined ? undefined : cache / 16384), nodes = new PagedStorage(owner, cache === undefined ? undefined : cache / 16384), wireStore = new PagedStorage(owner, cache === undefined ? undefined : cache / 16384);
+  const combined = new PagedStorage(owner, cache === undefined ? undefined : cache / 16384);
   const stores = [sourceStore, tape, nodes, wireStore, combined]; let closing: Promise<void> | undefined;
   const close = () => closing ??= (async () => {let error: unknown; for (const store of stores) {try {await store.close();} catch (reason) {error ??= reason;}} release(); if (error) throw error;})();
   const release = context.onClose(close);
@@ -125,7 +125,7 @@ export async function readRetainedCommonMark(inputs: readonly InputSource[], con
       const input = inputs[source - 1]!;
       return fileScope ? input : {...input, source: input.source ?? `input[${source - 1}]`};
     };
-    const originStorage = new PagedStorage(owner, cache / 16384);
+    const originStorage = new PagedStorage(owner, cache === undefined ? undefined : cache / 16384);
     const releaseOrigins = context.onClose(() => originStorage.close());
     const astOrigins = new RetainedOrigins(originStorage, units => context.cooperate(units)); astOrigins.clear();
     const origins = new RetainedOrigins(originStorage, units => context.cooperate(units)); origins.clear();

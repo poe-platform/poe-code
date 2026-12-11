@@ -1,5 +1,5 @@
 import {PandocError} from "./errors.js";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {defaultStorageCacheBytes, PagedStorage} from "@poe-code/safe-fs/storage";
 import {createZipCodec, ZipDirectoryIndex, type ZipLimits, type ZipSource, type ZipEntry, type ZipStreamEntry} from "@poe-code/office-package/zip";
 import {createCompressionCodec} from "@poe-code/compression";
 import {epubFailure} from "./epub-xml.js";
@@ -15,16 +15,16 @@ export async function openEpubArchive(input: Input | StreamingInput, ctx: Adapte
       return epubFailure(ctx, input.source ?? "archive", message, message.includes("limit") ? "E_LIMIT" : "E_PARSE");
     }}, {rejectDuplicateNames: true});
     const working = ctx.workingFiles;
-    const cacheBytes = working?.cacheBytes ?? 1024 * 1024;
-    if (working && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384 !== 0 || !working.directory.startsWith("/")))
+    const cacheBytes = working?.cacheBytes;
+    if (working && (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384 !== 0) || !working.directory.startsWith("/")))
       {throw new PandocError("E_OPTION", ctx.operation ?? "read", "Invalid working storage configuration");}
-    const storage = working ? new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal}, cacheBytes / 16384) : undefined;
+    const storage = working ? new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal}, cacheBytes === undefined ? undefined : cacheBytes / 16384) : undefined;
     const release = storage && ctx.onClose?.(() => storage.close());
     const close = async () => {try {await storage?.close();} finally {release?.();}};
     try {
     let source: ZipSource | undefined;
     if (storage) {
-      ctx.charge("retainedBytes", cacheBytes);
+      ctx.charge("retainedBytes", cacheBytes ?? defaultStorageCacheBytes);
       const position = storage.allocate(0);
       let size = 0;
       const chunks = "chunks" in input ? input.chunks : [input.bytes];

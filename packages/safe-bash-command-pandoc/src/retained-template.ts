@@ -1,6 +1,6 @@
 import {retainInput} from "./retained-input.js";
 import type {RetainedJsonOptions} from "./retained-json-options.js";
-import type {PagedStorage} from "safe-bash-io-engine/storage";
+import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, emptyText, type TextRange} from "./backed-text.js";
 import type {ExecutionContext} from "./execution.js";
 import type {InputSource} from "./types.js";

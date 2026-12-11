@@ -1,4 +1,4 @@
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson} from "./backed-json.js";
 import {RetainedRtfSyntax} from "./retained-rtf-syntax.js";
 import {readRetainedRtf} from "./retained-rtf-reader.js";
@@ -11,7 +11,7 @@ import type {InputSource, WorkingStorageOptions} from "./types.js";
 export async function readRetainedRtfDocument(input: InputSource, context: ExecutionContext, working: WorkingStorageOptions, onInputAcquired?: () => void) {
   const syntax = await RetainedRtfSyntax.acquire(input, context, working, onInputAcquired);
   const owner = {fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal};
-  const pages = (working.cacheBytes ?? 1048576) / 16384;
+  const pages = working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384;
   const storage = new PagedStorage(owner, pages), wire = new PagedStorage(owner, pages);
   let document: Awaited<ReturnType<typeof readRetainedJson>> | undefined, closing: Promise<void> | undefined;
   const close = (): Promise<void> => closing ??= (async () => {

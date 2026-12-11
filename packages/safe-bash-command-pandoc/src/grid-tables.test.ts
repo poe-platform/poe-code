@@ -52,7 +52,7 @@ it("reads grids within block quotes and leaves fenced grids literal", async () =
 
 it.each([source, source.replace("+========+=======+", "+--------+-------+"), source + "after"])("matches the retained reader for %j", async text => {
 
-  const {PagedStorage} = await import("safe-bash-io-engine/storage");
+  const {PagedStorage} = await import("@poe-code/safe-fs/storage");
   const {ExecutionContext} = await import("./execution.js");
   const {RetainedSourceText} = await import("./retained-source-text.js");
   const {RetainedCommonMarkBlocks} = await import("./retained-commonmark-blocks.js");

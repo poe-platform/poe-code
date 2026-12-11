@@ -6,8 +6,8 @@ import {createPandocCommand} from "./command.js";
 import runtime from "./fengari.generated.js";
 
 // This suite checks Lua semantics; lua-storage.test.ts covers paged I/O.
-vi.mock("safe-bash-io-engine/storage", async importOriginal => {
-  const actual = await importOriginal<typeof import("safe-bash-io-engine/storage")>();
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const actual = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
   return { ...actual, PagedStorage: class {
     private bytes = new Uint8Array(16384);
     private end = 8;

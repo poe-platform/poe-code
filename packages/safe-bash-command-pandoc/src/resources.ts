@@ -1,4 +1,4 @@
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import { PandocError } from "./errors.js";
 import {htmlImageSources, type HtmlImageSource} from "./html.js";
 import {renderedDocumentMetadata} from "./metadata.js";
@@ -306,11 +306,11 @@ export class ResourceSession {
           const working = ctx.context.workingFiles;
           const backed = !embedImages && working && fs.writeStream;
           if (backed && !this.storage) {
-            const cacheBytes = working.cacheBytes ?? 1024 * 1024;
-            if (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)
+            const cacheBytes = working.cacheBytes;
+            if (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384))
               ctx.fail("E_OPTION", "Working storage cacheBytes must be a positive multiple of 16384");
             if (!working.directory.startsWith("/")) ctx.fail("E_OPTION", "Working storage requires an absolute caller filesystem directory");
-            const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: ctx.signal ?? new AbortController().signal}, cacheBytes / 16384);
+            const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: ctx.signal ?? new AbortController().signal}, cacheBytes === undefined ? undefined : cacheBytes / 16384);
             ctx.onClose(() => storage.close());
             this.storage = storage;
           }

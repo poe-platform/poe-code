@@ -1,7 +1,7 @@
 import type {RetainedDocumentSidecars} from "./retained-json.js";
 import {emitRetainedOutput, reserveRetainedOutput} from "./retained-output-budgets.js";
 import type {backedJsonOrder} from "./backed-json-order.js";
-import {IntegerTable, PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, emptyText, type TextRange} from "./backed-text.js";
 import {BackedTextOrder} from "./backed-text-order.js";
 import type {BackedJson} from "./backed-json.js";
@@ -40,8 +40,8 @@ class RtfTape {
     private readonly image: (node: number) => Promise<RetainedRtfImage>, private readonly validateResources?: () => Promise<void>, private readonly sidecars?: RetainedDocumentSidecars) {
     this.text = new BackedText(storage, units => context.cooperate(units));
     this.fonts = new BackedTextOrder(storage, this.text); this.colors = new BackedTextOrder(storage, this.text);
-    this.fontRanks = new IntegerTable(storage, 64); this.colorRanks = new IntegerTable(storage, 64);
-    this.lists = new IntegerTable(storage, 64); this.listNodes = new IntegerTable(storage, 64);
+    this.fontRanks = new IntegerTable(storage); this.colorRanks = new IntegerTable(storage);
+    this.lists = new IntegerTable(storage); this.listNodes = new IntegerTable(storage);
   }
   private async record(value: unknown): Promise<number> {
     const payload = new TextEncoder().encode(JSON.stringify(value)), bytes = new Uint8Array(8 + payload.length);
@@ -465,7 +465,7 @@ class RtfTape {
 }
 
 export async function writeRetainedRtf(tree: BackedJson, context: ExecutionContext, working: WorkingStorageOptions, options: ConversionOptions, order: Awaited<ReturnType<typeof backedJsonOrder>>, image: (node: number) => Promise<RetainedRtfImage>, validateResources?: () => Promise<void>, sidecars?: RetainedDocumentSidecars): Promise<void> {
-  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, (working.cacheBytes ?? 1048576) / 16384);
+  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   const release = context.onClose(() => storage.close()); let failure: {reason: unknown} | undefined;
   try {
     const writer = new RtfTape(tree, storage, context, options, order, image, validateResources, sidecars), result = await writer.render();

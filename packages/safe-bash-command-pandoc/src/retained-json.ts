@@ -2,7 +2,7 @@ import {retainInput} from "./retained-input.js";
 import {validateRetainedWire} from "./retained-wire.js";
 import {reserveRetainedAstBudgets, type RetainedAstUsage} from "./retained-ast-budgets.js";
 import {retainedUtf8} from "./retained-utf8.js";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson} from "./backed-json.js";
 import {parseBackedJson} from "./backed-json-parser.js";
 import {validateBackedPandoc} from "./backed-pandoc.js";
@@ -14,13 +14,13 @@ import type {InputSource, WorkingStorageOptions} from "./types.js";
 
 /** Own a validated, replayable Pandoc wire document in caller storage. */
 export async function readRetainedJson(input: InputSource, context: ExecutionContext, working: WorkingStorageOptions, chargeInput = true, chargeAst = true, onInputDecoded?: () => void, decodeInput = chargeInput, decoderInputReserved = false) {
-  const cacheBytes = working.cacheBytes ?? 1024 * 1024;
-  if (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)
+  const cacheBytes = working.cacheBytes;
+  if (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384))
     context.fail("E_OPTION", "Working storage cacheBytes must be a positive multiple of 16384");
   if (typeof working.directory !== "string" || !working.directory.startsWith("/"))
     context.fail("E_OPTION", "Working storage requires an absolute caller filesystem directory");
   const owner = {fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal};
-  const storage = new PagedStorage(owner, cacheBytes / 16384), scratch = new PagedStorage(owner, cacheBytes / 16384);
+  const storage = new PagedStorage(owner, cacheBytes === undefined ? undefined : cacheBytes / 16384), scratch = new PagedStorage(owner, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   const cleanup = context.onClose(async () => {try {await storage.close();} finally {await scratch.close();}});
   const tree = new BackedJson(storage, units => context.cooperate(units));
   const chunks = "bytes" in input ? [input.bytes] : input.chunks;

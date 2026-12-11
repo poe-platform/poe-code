@@ -2,7 +2,7 @@ import {retainInput} from "./retained-input.js";
 import {retainTypedMetadata} from "./retained-typed-metadata.js";
 import {RetainedJsonOptions} from "./retained-json-options.js";
 import {RetainedTemplate} from "./retained-template.js";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, emptyText, type TextRange} from "./backed-text.js";
 import type {ExecutionContext} from "./execution.js";
 import type {ConversionOptions, WorkingStorageOptions} from "./types.js";
@@ -27,8 +27,8 @@ export class RetainedOptions {
   }
   static async acquire(context: ExecutionContext, working: WorkingStorageOptions, options: ConversionOptions): Promise<RetainedOptions | undefined> {
     if (options.metadata === undefined && options.metadataJson === undefined && options.variables === undefined && !options.template && !options.includeInHeader?.length && !options.includeBeforeBody?.length && !options.includeAfterBody?.length) return undefined;
-    const pages = (working.cacheBytes ?? 1048576) / 16384;
-    if (!Number.isSafeInteger(pages) || pages < 1) context.fail("E_OPTION", "Working storage cacheBytes must be a positive multiple of 16384");
+    const pages = working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384;
+    if (pages !== undefined && (!Number.isSafeInteger(pages) || pages < 1)) context.fail("E_OPTION", "Working storage cacheBytes must be a positive multiple of 16384");
     if (typeof working.directory !== "string" || !working.directory.startsWith("/")) context.fail("E_OPTION", "Working storage requires an absolute caller filesystem directory");
     const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, pages);
     const result = new RetainedOptions(storage, context);

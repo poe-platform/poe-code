@@ -3,7 +3,7 @@ import type {prepareRetainedImageResources} from "./retained-image-resources.js"
 import {retainedImageLength} from "./image-dimensions.js";
 import {encodeXML} from "entities";
 import {RetainedOdtPackage} from "./retained-odt-package.js";
-import {IntegerTable, PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, emptyText, type TextRange} from "./backed-text.js";
 import type {BackedJson} from "./backed-json.js";
 import type {ExecutionContext} from "./execution.js";
@@ -17,9 +17,9 @@ type Job = {op: string; node?: number; mode?: string; style?: string; level?: nu
 /** ODT XML continuations and package members stay in caller backing storage. */
 export async function writeRetainedOdt(tree: BackedJson, context: ExecutionContext, working: WorkingStorageOptions, options: ConversionOptions, resources: Awaited<ReturnType<typeof prepareRetainedImageResources>>): Promise<void> {
   const signal = context.signal ?? new AbortController().signal;
-  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal}, (working.cacheBytes ?? 1048576) / 16384);
+  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal}, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   const release = context.onClose(() => storage.close()), text = new BackedText(storage, units => context.cooperate(units));
-  const mediaManifest = emptyText(), images = new IntegerTable(storage, 64); let imageCount = 0;
+  const mediaManifest = emptyText(), images = new IntegerTable(storage); let imageCount = 0;
   const content = emptyText(), styles = await text.from(odtBaseStyles.values());
   let top = 0, serial = 0, noteSerial = 0, failure: {reason: unknown} | undefined;
   const fail = (message: string, code: "E_PARSE" | "E_UNSUPPORTED_FEATURE" = "E_PARSE"): never => {throw new PandocError(code, "convert", message, "odt");};

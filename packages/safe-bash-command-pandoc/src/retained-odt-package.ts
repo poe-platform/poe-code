@@ -1,6 +1,6 @@
 import {createZipCodec, type ZipLimits, type ZipSealedArchive} from "@poe-code/office-package/zip";
 import {createCompressionCodec} from "@poe-code/compression";
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import type {ExecutionContext} from "./execution.js";
 import {PandocError} from "./errors.js";
 
@@ -10,7 +10,7 @@ export class RetainedOdtPackage {
   private readonly members: IntegerTable;
   private count = 0;
   constructor(private readonly storage: PagedStorage, private readonly context: ExecutionContext) {
-    this.members = new IntegerTable(storage, 64);
+    this.members = new IntegerTable(storage);
   }
   async addSource(name: string, source: AsyncIterable<Uint8Array>): Promise<void> {
     const start = this.storage.allocate(0);

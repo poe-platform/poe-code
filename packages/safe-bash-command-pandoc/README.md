@@ -278,7 +278,7 @@ instead of a complete payload. Its CSV/TSV → HTML, Pandoc JSON and plain text 
 page cache and the caller’s safe-fs backing storage for source data and table
 widths; individual fields can exceed the cache. `workingFiles` supplies a native
 `FuseFileSystem` as `fs` (for example, `createMemoryFuseFileSystem()`), an
-absolute `directory`, and optional `cacheBytes` (one MiB by default, in 16 KiB
+absolute `directory`, and optional `cacheBytes` (inherits safe-fs `defaultStorageCacheBytes`, in 16 KiB
 pages). Use an external filesystem backend for large data: a memory filesystem
 still retains the backing bytes in RAM. No host scratch directory is used.
 Pandoc JSON stores tree nodes, parent links, subtree boundaries and string contents
@@ -295,7 +295,7 @@ finite output budgets. Retained JSON conversions support finite `inputBytes`, `o
 `compressedBytes`, `expandedBytes`, `resources`, `resourceBytes`, `tableRows`,
 `tableColumns`, `tableFieldText`, `tableCells`, `attributes`, `depth`, `nodes`, and `text`,
 line endings, and the same non-transforming options as the table path. It uses
-two page caches of at most `cacheBytes` each, plus fixed small index caches.
+two page caches of at most `cacheBytes` each, plus integer-table caches using shared defaults.
 JSON/RTF/CSV/TSV → JSON, plain, HTML, RST, CommonMark/GFM, LaTeX, RTF and ODT
 retain finite `references` limits through SDK and command. This includes supported
 writer options, metadata, streamed JSON/Lua filters, templates/includes and image
@@ -330,7 +330,7 @@ JSON `metadataFiles` merge into retained generations before filters. File conten
 merge keys, duplicate-key indexes and recursive map/list work stay in caller
 storage; null deletion, last-key-wins JSON parsing and native number conversion
 are preserved. One file is retired before the next is acquired. Merging uses at
-most seven page caches, each bounded by `cacheBytes`, plus fixed index caches.
+most seven page caches, each bounded by `cacheBytes`, plus integer-table caches using shared defaults.
 `metadataJson` option layers share one retained snapshot and merge directly from
 it after metadata files, before filters. They add two page caches independently
 of layer count and do not count resident option values as input bytes. The SDK
@@ -380,21 +380,21 @@ still uses up to five. Plain text accepts `wrap` and `columns` on these paths.
 JSON → JSON/plain/HTML also supports `shiftHeadingLevelBy` and `stripComments` through
 caller-backed rewrite jobs and scalar slices. Rewrites run after filters, retain
 both generations only until the old one is retired, and use at most four page
-caches plus fixed small index caches. Metadata remains unchanged by these block
+caches plus integer-table caches using shared defaults. Metadata remains unchanged by these block
 transformations, matching the convenience converter.
 Single-input JSON → HTML retains writer calls, output, heading identifiers,
 footnotes, attributes and table occupancy in caller storage. It supports the
 existing HTML constructors, URL/attribute policy, raw-content diagnostics,
 `standalone`, `toc`, `numberSections`, `ascii` and line endings. Unicode heading
 normalization and duplicate identifiers stay bounded even for long text. Rendering
-uses three page caches plus fixed small indexes; filter validation still uses up
+uses three page caches plus integer-table caches using shared defaults; filter validation still uses up
 to five. The SDK and command select this path with the same options.
 JSON and CSV/TSV → CommonMark/GFM retain writer continuations, intermediate text,
 code fences, link-reference collision indexes and table-span occupancy in caller
 storage. Markdown aliases and extension switches, wrapping, task markers, rich
 tables, loss diagnostics and post-filter transforms preserve the existing writer
 behavior. Long targets, code runs and nesting do not grow resident writer state;
-the document pair and writer use three page caches plus fixed small indexes.
+the document pair and writer use three page caches plus integer-table caches using shared defaults.
 JSON and CSV/TSV → RST also retain writer continuations, source-name collision
 checks, identifiers, notes, tables and output in caller storage. Existing roles,
 list-table rules, indentation, projections and diagnostics remain available; long
@@ -451,6 +451,10 @@ EPUB reads also accept `workingFiles` through `readDocument` and `convert`.
 Streamed archives and expanded ZIP members use the bounded page cache and caller
 backing storage, including ZIP names, span validation and member locations;
 unused members are still CRC-checked. XML parts feed the parser incrementally.
+Retained-byte admission charges the archive cache and, for each XML part, twice
+the effective cache budget plus an 8 KiB working buffer. The effective budget is
+`workingFiles.cacheBytes ?? defaultStorageCacheBytes`; XML preserves explicit
+caller budgets.
 For `convertToOutput` from EPUB to plain text, HTML, Markdown, RST, LaTeX, RTF,
 ODT or JSON with `workingFiles`, XML trees,
 chapter/note ASTs, publication metadata and navigation use caller backing storage;

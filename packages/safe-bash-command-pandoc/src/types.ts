@@ -292,7 +292,7 @@ export interface StreamingOutputCapability {
 export interface WorkingStorageOptions {
   readonly fs: import("@poe-code/safe-fs/core").FuseFileSystem;
   readonly directory: string;
-  /** Bounded page cache, in multiples of 16384. Defaults to one MiB. */
+  /** Bounded page cache, in multiples of 16384. Defaults to safe-fs defaultStorageCacheBytes. */
   readonly cacheBytes?: number;
 }
 export interface OutputConversionContext extends ConversionContext {

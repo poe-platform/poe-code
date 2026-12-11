@@ -4,7 +4,7 @@ import {codeLanguage, highlightCode, highlightCss} from "./html-highlight.js";
 import type {RetainedDocumentSidecars} from "./retained-json.js";
 import {emitRetainedOutput, reserveRetainedOutput} from "./retained-output-budgets.js";
 import type {RetainedOptions} from "./retained-options.js";
-import {IntegerTable, PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, emptyText, type TextRange} from "./backed-text.js";
 import {BackedTextSet} from "./backed-text-set.js";
 import type {BackedJson} from "./backed-json.js";
@@ -45,7 +45,7 @@ class HtmlTape {
     private readonly context: ExecutionContext, private readonly options: ConversionOptions, private readonly resource?: HtmlResource, private readonly sidecars?: RetainedDocumentSidecars) {
     this.text = new BackedText(storage, units => context.cooperate(units));
     this.reserved = new BackedTextSet(storage, this.text); this.headings = new BackedTextSet(storage, this.text);
-    this.sectionByNode = new IntegerTable(storage, 64); this.sections = new IntegerTable(storage, 64); this.notes = new IntegerTable(storage, 64);
+    this.sectionByNode = new IntegerTable(storage); this.sections = new IntegerTable(storage); this.notes = new IntegerTable(storage);
   }
   private async embeddedUrl(source: AsyncIterable<Uint8Array>): Promise<TextRange> {
     const context = this.context;
@@ -704,7 +704,7 @@ class HtmlTape {
 }
 
 export async function writeRetainedHtml(tree: BackedJson, context: ExecutionContext, working: WorkingStorageOptions, options: ConversionOptions, includes?: RetainedOptions, resource?: HtmlResource, sidecars?: RetainedDocumentSidecars): Promise<void> {
-  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, (working.cacheBytes ?? 1048576) / 16384);
+  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   const release = context.onClose(() => storage.close());
   let failure: {reason: unknown} | undefined;
   try {

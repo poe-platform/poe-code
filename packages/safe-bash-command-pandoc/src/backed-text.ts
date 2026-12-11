@@ -1,4 +1,4 @@
-import type {PagedStorage} from "safe-bash-io-engine/storage";
+import type {PagedStorage} from "@poe-code/safe-fs/storage";
 
 export type TextRange = {first: number; last: number; units: number};
 export const emptyText = (): TextRange => ({first: 0, last: 0, units: 0});

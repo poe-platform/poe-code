@@ -1,5 +1,5 @@
 import {PandocError} from "./errors.js";
-import type {PagedStorage} from "safe-bash-io-engine/storage";
+import type {PagedStorage} from "@poe-code/safe-fs/storage";
 
 export type LuaReference = {readonly kind: "string" | "table" | "function"; readonly id: number};
 export type LuaInteger = {readonly kind: "integer"; readonly value: number};

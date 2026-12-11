@@ -1,4 +1,4 @@
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import type {EpubManifest, ManifestItem} from "./epub-manifest.js";
 import {epubFailure} from "./epub-xml.js";
 import type {AdapterContext} from "./types.js";

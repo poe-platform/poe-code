@@ -1,4 +1,4 @@
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {rtfError, type RtfToken} from "./rtf-syntax.js";
 import {runControls, layoutControls} from "./rtf-profile.js";
 import type {RetainedRtfSyntax} from "./retained-rtf-syntax.js";
@@ -17,7 +17,7 @@ export class RetainedRtfLists {
   private readonly legacyIds: IntegerTable;
   private legacyCount = 0;
   constructor(private readonly syntax: RetainedRtfSyntax, private readonly storage: PagedStorage, private readonly context: AdapterContext) {
-    this.lists = new IntegerTable(storage, 64); this.overrides = new IntegerTable(storage, 64); this.legacyIds = new IntegerTable(storage, 64);
+    this.lists = new IntegerTable(storage); this.overrides = new IntegerTable(storage); this.legacyIds = new IntegerTable(storage);
   }
   /** The existing note reader inherits definitions/overrides but starts a new
    * legacy-label registry. Inherited negative IDs may be shadowed inside a note. */

@@ -5,7 +5,7 @@ import {retainedHeadingIdentifier} from "./retained-heading-identifier.js";
 import {headingAttributes} from "./heading-attributes.js";
 import {translate} from "./json.js";
 import {nativeDivBlocks} from "./html.js";
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import type {AdapterContext} from "./types.js";
 import {fencedDivAttributes, letter} from "./commonmark-syntax.js";
 import {RetainedCommonMarkBlocks} from "./retained-commonmark-blocks.js";
@@ -21,7 +21,7 @@ export async function assembleRetainedCommonMark(
   extensions: Readonly<Record<string, boolean>>,
   imageTarget?: (target: RtfValue, line: number) => Promise<void>,
   noteRoot = parser.root, active: readonly number[] = [], initialDepth = 1, citationsState = {note: 0},
-  identifiers = new BackedTextSet(tape, ast.text), gfmCounts = new IntegerTable(tape, 64)
+  identifiers = new BackedTextSet(tape, ast.text), gfmCounts = new IntegerTable(tape)
 ): Promise<RtfValue> {
   const source = parser.source, definitions = parser.lookup.bind(parser);
   const literal = async (range: SourceRange) => ast.string(await ast.text.from(source.chunks(range)));

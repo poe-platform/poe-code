@@ -1,5 +1,5 @@
 import {ZipDirectoryIndex} from "@poe-code/office-package/zip";
-import type {PagedStorage} from "safe-bash-io-engine/storage";
+import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText} from "./backed-text.js";
 
 export interface ManifestItem {

@@ -14,7 +14,7 @@
  * TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
  * THIS SOFTWARE.
  */
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, emptyText, type TextRange} from "./backed-text.js";
 import {BackedTextSet} from "./backed-text-set.js";
 import type {RetainedSourceText, SourceRange} from "./retained-source-text.js";
@@ -65,7 +65,7 @@ export class RetainedYamlValues {
   private readonly names: BackedTextSet;
   private readonly presentations: IntegerTable;
   constructor(private readonly storage: PagedStorage, private readonly cooperate: (units?: number) => Promise<void>) {
-    this.text = new BackedText(storage, cooperate); this.tree = new RetainedYamlCst(storage, cooperate); this.names = new BackedTextSet(storage, this.text); this.presentations = new IntegerTable(storage, 64);
+    this.text = new BackedText(storage, cooperate); this.tree = new RetainedYamlCst(storage, cooperate); this.names = new BackedTextSet(storage, this.text); this.presentations = new IntegerTable(storage);
   }
   private async read(ref: number, size: number): Promise<number[]> {
     const bytes = await this.storage.read(ref, size * 8), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
@@ -145,7 +145,7 @@ export class RetainedYamlValues {
     return maximum;
   }
   private async resolveAliases(root: number): Promise<void> {
-    const anchors = new IntegerTable(this.storage, 64), stack = await this.tree.list(root);
+    const anchors = new IntegerTable(this.storage), stack = await this.tree.list(root);
     while (await this.tree.count(stack)) {
       const ref = (await this.tree.pop(stack))!, node = await this.get(ref);
       if (node.kind === "alias") {
@@ -208,7 +208,7 @@ export class RetainedYamlValues {
   /** JavaScript property coercion used by merge insertion. Ordinary collection
    * keys use YAML presentation instead, supplied by the renderer callback. */
   private async *jsKeyChunks(ref: number): AsyncGenerator<string> {
-    const pending = await this.tree.list(await this.tree.create({value: ref})), active = new IntegerTable(this.storage, 64);
+    const pending = await this.tree.list(await this.tree.create({value: ref})), active = new IntegerTable(this.storage);
       while (await this.tree.count(pending)) {
         const job = await this.tree.get((await this.tree.pop(pending))!);
         if (job.key === 1) {await active.set(BigInt(job.value!), 0n); continue;}
@@ -253,8 +253,8 @@ export class RetainedYamlValues {
    * aliases resolve without consuming the ordinary alias budget, matching YAML's
    * toJS path. The callback renders a collection key with YAML presentation. */
   async convert(root: number, renderKey: (ref: number) => Promise<TextRange>): Promise<number> {
-    const converted = new IntegerTable(this.storage, 64), merging = new IntegerTable(this.storage, 64);
-    const identities = new BackedTextSet(this.storage, this.text), properties = new IntegerTable(this.storage, 64);
+    const converted = new IntegerTable(this.storage), merging = new IntegerTable(this.storage);
+    const identities = new BackedTextSet(this.storage, this.text), properties = new IntegerTable(this.storage);
     const nil = await this.create({kind: "null"}), missing = await this.create({kind: "undefined"});
     const result = this.storage.allocate(8); let top = 0;
     const push = async (op: number, a = 0, b = 0, c = 0, d = 0, e = 0) => {

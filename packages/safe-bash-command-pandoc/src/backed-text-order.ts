@@ -1,4 +1,4 @@
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedTextSet} from "./backed-text-set.js";
 import type {BackedText, TextRange} from "./backed-text.js";
 
@@ -13,7 +13,7 @@ export class BackedTextOrder {
   private length = 0;
   private sorted = true;
   constructor(private readonly storage: PagedStorage, private readonly text: BackedText) {
-    this.keys = new BackedTextSet(storage, text); this.records = new IntegerTable(storage, 64);
+    this.keys = new BackedTextSet(storage, text); this.records = new IntegerTable(storage);
   }
   async add(value: TextRange): Promise<number> {
     const identity = await this.keys.add(value);

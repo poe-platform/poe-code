@@ -45,7 +45,7 @@ it("charges every cell against the table quota", async () => {
 
 it.each([source, source.replace("Header   Right\n-------  -------\n", ""), source.replace("abc      xyz", "abc      xyz\nmore     text"), source + "\nAfter", source.trimEnd().split("\n").map(line => "> " + line).join("\n")])("matches the retained reader for %j", async text => {
 
-  const {PagedStorage} = await import("safe-bash-io-engine/storage");
+  const {PagedStorage} = await import("@poe-code/safe-fs/storage");
   const {ExecutionContext} = await import("./execution.js");
   const {RetainedSourceText} = await import("./retained-source-text.js");
   const {RetainedCommonMarkBlocks} = await import("./retained-commonmark-blocks.js");

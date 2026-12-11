@@ -1,7 +1,7 @@
 import * as fuse from "@poe-code/safe-fs/core";
 import {afterEach, expect, it, vi} from "vitest";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {openRetainedXmlDocument} from "@poe-code/office-xml/retained-xml-document";
 import {ExecutionContext} from "./execution.js";
 import {parseEpubXml, xhtmlTree} from "./epub-xml.js";

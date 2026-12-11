@@ -1,5 +1,5 @@
 import {retainedUtf8} from "./retained-utf8.js";
-import {IntegerTable, PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson} from "./backed-json.js";
 import {BackedText} from "./backed-text.js";
 import {BackedTextSet} from "./backed-text-set.js";
@@ -17,7 +17,7 @@ type RetainedDocument = Awaited<ReturnType<typeof readRetainedJson>>;
  * arbitrarily long keys, strings, lists and nested maps. */
 export async function mergeRetainedMetadata(document: RetainedDocument, input: {source: InputSource} | {tree: BackedJson; root: number; typed?: boolean}, context: ExecutionContext, working: WorkingStorageOptions): Promise<RetainedDocument> {
   const owner = {fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal};
-  const pages = (working.cacheBytes ?? 1048576) / 16384;
+  const pages = working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384;
   const raw = "tree" in input ? undefined : new PagedStorage(owner, pages), scratch = new PagedStorage(owner, pages), output = new PagedStorage(owner, pages);
   const close = async () => {
     let failure: {reason: unknown} | undefined;
@@ -92,7 +92,7 @@ export async function mergeRetainedMetadata(document: RetainedDocument, input: {
     const overlayRoot = "tree" in input ? input.root : overlay.rootPosition;
     if ((await overlay.describe(overlayRoot)).kind !== "object") option("JSON metadata must be an object");
     const text = new BackedText(scratch, cooperate), keys = new BackedTextSet(scratch, text);
-    const values = new IntegerTable(scratch, 64), first = new IntegerTable(scratch, 64), identities = new IntegerTable(scratch, 64), used = new IntegerTable(scratch, 64);
+    const values = new IntegerTable(scratch), first = new IntegerTable(scratch), identities = new IntegerTable(scratch), used = new IntegerTable(scratch);
     const identity = async (tree: BackedJson, key: number, parent: number) => keys.add(await text.from((async function* () {
       yield `${parent}:`; yield* tree.scalarChunks(key);
     })()));

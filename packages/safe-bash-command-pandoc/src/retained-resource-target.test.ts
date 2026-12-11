@@ -1,6 +1,6 @@
 import {expect, it, vi} from "vitest";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson} from "./backed-json.js";
 import {ExecutionContext} from "./execution.js";
 import {localResourceTarget} from "./resources.js";

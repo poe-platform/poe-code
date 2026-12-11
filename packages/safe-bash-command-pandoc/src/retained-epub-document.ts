@@ -1,4 +1,4 @@
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson} from "./backed-json.js";
 import {readRetainedEpubBook} from "./epub-retained-book.js";
 import {readRetainedJson} from "./retained-json.js";
@@ -12,7 +12,7 @@ import type {InputSource, WorkingStorageOptions} from "./types.js";
  * archive and caller-backed resource index remain owned until writers finish. */
 export async function readRetainedEpubDocument(input: InputSource, context: ExecutionContext, working: WorkingStorageOptions) {
   const owner = {fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal};
-  const pages = (working.cacheBytes ?? 1048576) / 16384;
+  const pages = working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384;
   const storage = new PagedStorage(owner, pages), wire = new PagedStorage(owner, pages);
   let book: Awaited<ReturnType<typeof readRetainedEpubBook>> | undefined;
   let document: Awaited<ReturnType<typeof readRetainedJson>> | undefined, closing: Promise<void> | undefined;

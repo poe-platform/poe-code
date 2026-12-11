@@ -1,6 +1,6 @@
 import {expect, it} from "vitest";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
-import {PagedStorage} from "safe-bash-io-engine/storage";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {ExecutionContext} from "./execution.js";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {RetainedCommonMarkSyntax} from "./retained-commonmark-syntax.js";

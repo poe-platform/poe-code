@@ -1,4 +1,4 @@
-import {IntegerTable, PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson} from "./backed-json.js";
 import {backedJsonOrder} from "./backed-json-order.js";
 import {readJsonNumber} from "./json-number.js";
@@ -29,7 +29,7 @@ async function* withoutComments(source: AsyncIterable<string>): AsyncGenerator<s
 export async function transformRetainedJson(source: BackedJson, context: ExecutionContext, working: WorkingStorageOptions,
   options: Pick<ConversionOptions, "stripComments" | "shiftHeadingLevelBy">, copied?: (before:number,after:number)=>Promise<void>): Promise<Awaited<ReturnType<typeof readRetainedJson>>> {
   const owner = {fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal};
-  const pages = (working.cacheBytes ?? 1048576) / 16384;
+  const pages = working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384;
   const storage = new PagedStorage(owner, pages), scratch = new PagedStorage(owner, pages);
   const release = context.onClose(async () => {try {await storage.close();} finally {await scratch.close();}});
   const close = async () => {
@@ -41,7 +41,7 @@ export async function transformRetainedJson(source: BackedJson, context: Executi
   };
   try {
     const tree = new BackedJson(storage, units => context.cooperate(units));
-    const replacements = new IntegerTable(scratch, 64), aliases = new IntegerTable(scratch, 64);
+    const replacements = new IntegerTable(scratch), aliases = new IntegerTable(scratch);
     let top = 0;
     // op 0 copies a node, op 1 advances siblings, op 2 closes a container.
     const push = async (op: number, node: number, end = 0) => {

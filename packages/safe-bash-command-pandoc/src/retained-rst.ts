@@ -1,6 +1,6 @@
 import {wireEnums} from "./retained-ast-budgets.js";
 import {emitRetainedOutput, reserveRetainedOutput} from "./retained-output-budgets.js";
-import {IntegerTable, PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, emptyText, type TextRange} from "./backed-text.js";
 import {BackedTextSet} from "./backed-text-set.js";
 import type {BackedJson} from "./backed-json.js";
@@ -37,7 +37,7 @@ class RstTape {
   constructor(private readonly tree: BackedJson, private readonly storage: PagedStorage, private readonly context: ExecutionContext, private readonly options: ConversionOptions) {
     this.text = new BackedText(storage, units => context.cooperate(units));
     this.used = new BackedTextSet(storage, this.text); this.targets = new BackedTextSet(storage, this.text); this.keys = new BackedTextSet(storage, this.text);
-    this.labels = new IntegerTable(storage, 64); this.counts = new IntegerTable(storage, 64);
+    this.labels = new IntegerTable(storage); this.counts = new IntegerTable(storage);
   }
   private async record(value: unknown): Promise<number> {
     const payload = new TextEncoder().encode(JSON.stringify(value)), bytes = new Uint8Array(8 + payload.length);
@@ -481,7 +481,7 @@ class RstTape {
 }
 
 export async function writeRetainedRst(tree: BackedJson, context: ExecutionContext, working: WorkingStorageOptions, options: ConversionOptions): Promise<void> {
-  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, (working.cacheBytes ?? 1048576) / 16384);
+  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   const release = context.onClose(() => storage.close()); let failure: {reason: unknown} | undefined;
   try {
     const writer = new RstTape(tree, storage, context, options), result = await writer.render();

@@ -4,7 +4,7 @@ import {BackedTextSet} from "./backed-text-set.js";
 import {retainedHeadingIdentifier} from "./retained-heading-identifier.js";
 import type {RetainedXmlDocument, RetainedXmlNode} from "@poe-code/office-xml/retained-xml-document";
 import {characters, equal, literal} from "@poe-code/office-xml/retained-values";
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {RetainedRtfAst, type RtfValue} from "./retained-rtf-ast.js";
 import {PandocError} from "./errors.js";
 import type {AdapterContext} from "./types.js";
@@ -313,7 +313,7 @@ export async function readRetainedXhtml(xml: RetainedXmlDocument, ast: RetainedR
     }
     const rows = async (parent: number, group: "head" | "body" | "foot", inferred = false): Promise<[number, RtfValue, RtfValue]> => {
       let count = 0, retainedCount = 0;
-      const retainedRows = new IntegerTable(storage, 64);
+      const retainedRows = new IntegerTable(storage);
       await retainedRows.set(0n, 0n);
       for await (const child of children(parent)) if (names[(await get(child, F.Count))[F.Tag]!] === "tr") {
         for await (const cell of children(child)) if (["td", "th"].includes(names[(await get(cell, F.Count))[F.Tag]!]!)) {retainedCount++; break;}
@@ -357,7 +357,7 @@ export async function readRetainedXhtml(xml: RetainedXmlDocument, ast: RetainedR
         rowHeads = !regular || rowHeads !== undefined && rowHeads !== prefix ? 0 : prefix;
       }
       rowHeads ??= 0;
-      const result = await ast.array(), intermediate = await ast.array(), occupied = new IntegerTable(storage, 64); let columns = 0;
+      const result = await ast.array(), intermediate = await ast.array(), occupied = new IntegerTable(storage); let columns = 0;
       index = 0;
       for await (const child of children(parent)) {
         const row = await get(child, F.Count); if (names[row[F.Tag]!] !== "tr") continue;

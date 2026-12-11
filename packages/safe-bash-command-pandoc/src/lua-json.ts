@@ -1,4 +1,4 @@
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import type {BackedJson} from "./backed-json.js";
 import type {LuaStorage, LuaReference, StoredLuaValue} from "./lua-storage.js";
 import {readJsonNumber, JsonNumberError} from "./json-number.js";
@@ -14,7 +14,7 @@ export class LuaJsonBridge {
   private readonly objects: IntegerTable;
   private marker: Promise<LuaReference> | undefined;
   constructor(private readonly heap: LuaStorage, private readonly scratch: PagedStorage, private readonly cooperate: (units?: number) => Promise<void>) {
-    this.objects = new IntegerTable(scratch, 64);
+    this.objects = new IntegerTable(scratch);
   }
   async markObject(value:StoredLuaValue):Promise<void> {
     if(typeof value==="object" && value.kind==="table") await this.objects.set(BigInt(value.id),1n);
@@ -120,7 +120,7 @@ export class LuaJsonBridge {
     if (tail) await output.text(tail);
   }
   async write(value: StoredLuaValue, output: BackedJson): Promise<void> {
-    const active = new IntegerTable(this.scratch, 64), marker = await this.nullKey();
+    const active = new IntegerTable(this.scratch), marker = await this.nullKey();
     const key=(text:string)=>this.heap.string([new TextEncoder().encode(text)]);
     const tagKey=await key("t"),contentKey=await key("c"),metaMap=await key("MetaMap");
     let frame = 0;

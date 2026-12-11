@@ -1,4 +1,4 @@
-import type {PagedStorage} from "safe-bash-io-engine/storage";
+import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import type {SourceRange} from "./retained-source-text.js";
 
 const types = ["alias", "anchor", "block-map", "block-scalar", "block-scalar-header", "block-seq", "byte-order-mark", "comma", "comment", "directive", "directive-line", "doc-end", "doc-mode", "doc-start", "document", "double-quoted-scalar", "explicit-key-ind", "flow-collection", "flow-error-end", "flow-map-end", "flow-map-start", "flow-seq-end", "flow-seq-start", "map-value-ind", "newline", "scalar", "seq-item-ind", "single-quoted-scalar", "space", "tag"] as const;

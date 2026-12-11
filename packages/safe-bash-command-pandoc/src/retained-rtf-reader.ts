@@ -1,6 +1,6 @@
 import type {RetainedAstUsage} from "./retained-ast-budgets.js";
 import {PandocError} from "./errors.js";
-import {IntegerTable, type PagedStorage} from "safe-bash-io-engine/storage";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {RetainedRtfAst, type RtfValue} from "./retained-rtf-ast.js";
 import {RetainedRtfDefinitions} from "./retained-rtf-definitions.js";
 import {RetainedRtfLists, type RtfListLevel} from "./retained-rtf-lists.js";
@@ -40,7 +40,7 @@ class RetainedRtfReader {
   constructor(private readonly syntax: RetainedRtfSyntax, private readonly storage: PagedStorage, private readonly context: AdapterContext) {
     this.ast = new RetainedRtfAst(storage, units => context.cooperate(units));
     this.definitions = new RetainedRtfDefinitions(syntax, storage, context); this.lists = new RetainedRtfLists(syntax, storage, context);
-    this.pictures = new IntegerTable(storage, 64);
+    this.pictures = new IntegerTable(storage);
   }
   private parameter(token: Word, min = 0, max = 2147483647): number {
     if (token.parameter === undefined || token.parameter < min || token.parameter > max) rtfError(this.context, `Invalid RTF ${token.name} parameter`, "E_PARSE", token.offset);

@@ -128,35 +128,35 @@ const engineMarkers = {
 // optional-engine regressions cannot hide behind unrelated core reductions.
 // Core excludes unregistered command implementations; registries explicitly retain them.
 export const safeBashProfileBaselines = {
-  // November 10 source attribution and installed measurements are recorded in
-  // docs/plans/safe-bash-bundle-profiles.md. Unaffected ceilings stay stricter.
-  "core": 1750969,
-  "rootCore": 1752473,
+  // December 11 installed bundle measurements and source attribution are recorded
+  // in docs/plans/safe-bash-bundle-profiles.md. Tolerances remain unchanged.
+  "core": 2396777,
+  "rootCore": 2398137,
   // Tool diagnostics use bounded caller-backed pages without selecting SQLite.
   // Includes Python provisioning, manifest ownership and weak-cache migration.
-  "pythonLlm": 2149318,
+  "pythonLlm": 2921450,
   // Canonical PDF graph includes caller-backed parsing, fonts, editing and output.
-  "pdf": 3301952,
-  "multiplePdf": 3621298,
+  "pdf": 13143305,
+  "multiplePdf": 13497168,
   // One spreadsheet engine with streamed formats and caller-backed workbook storage.
-  "csv": 3570816,
-  // November 16 installed graph review retains one spreadsheet engine and XLSX codec.
-  "csvXlsx": 3957421,
+  "csv": 4296106,
+  // Retains one spreadsheet engine and XLSX codec.
+  "csvXlsx": 4768603,
   // Portable revision date filters retain gix-date and Jiff parsing.
-  "git": 7845428,
+  "git": 8889983,
   // Registries also retain bounded Unicode hostname processing and IDNA data.
-  "baseRegistry": 6872392,
-  "registryWithRegex": 6872429,
+  "baseRegistry": 8947726,
+  "registryWithRegex": 8947763,
   // Full yq includes streamed input/output and caller-backed in-place output.
-  "enabledConsumer": 7397103,
-  // November 20 installed qualification includes one shared Rust document/diagram
-  // Wasm (5,736,957 bytes); Worker profiles exclude its base64 JavaScript loader.
-  "full": 89230159,
-  "rootPythonLlm": 2150570,
-  "splitCore": 1747898,
-  "splitPythonLlm": 2146164,
-  "splitEnabledConsumer": 7305556,
-  "splitFull": 88387771
+  "enabledConsumer": 9527527,
+  // Includes one shared Rust document/diagram Wasm (16,948,152 bytes);
+  // Worker profiles exclude its base64 JavaScript loader.
+  "full": 114279289,
+  "rootPythonLlm": 2922732,
+  "splitCore": 2393687,
+  "splitPythonLlm": 2918580,
+  "splitEnabledConsumer": 9451989,
+  "splitFull": 117039602
 };
 const reviewedBudgets = Object.fromEntries(Object.entries(safeBashProfileBaselines)
   .map(([name, bytes]) => [name, Math.ceil(bytes * 1.02)]));

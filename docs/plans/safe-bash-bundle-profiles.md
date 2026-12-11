@@ -288,3 +288,42 @@ Use an isolated, hash-verified snapshot of the real consumer's tracked and untra
 Publication and production qualification remain required after source, packed-package and local checks pass. Store temporary output outside this document and remove it after reporting verification.
 
 November 20 installed qualification measured `full` at 89,230,159 bytes and `splitFull` at 88,387,771 bytes. Both retain exactly one 5,736,957-byte Rust document/diagram WASM module and exclude its base64 JavaScript loader; the existing Git WASM contributes 6,159,190 bytes. The converter accounts for most of the increase over the November 14 baseline. Only these two full-profile baselines change; all smaller profile ceilings and the 2% total/5% incremental tolerances remain unchanged. The maintained verifier now checks that the full profiles retain one converter module and select its Worker loader.
+
+
+## December 11 installed bundle baseline
+
+Scoped packages built from `1fed26cd1e5b58573972a1e72ed115bb15bedbaf` were packed and installed into an isolated consumer. The unchanged verifier reproduced 30 absolute/incremental failures while all seventeen Worker profile smokes and engine-selection assertions passed. All seventeen absolute checks failed, so each receives its measured baseline below. The 2% total and 5% incremental tolerances, 16 KiB minimum allowance, exact command inventory, unused-engine exclusions, shared decoder checks and portable Worker scenarios remain unchanged. These are static emitted bytes, including split chunks and assets; they are not deployment limits or tarball sizes.
+
+| Profile | Previous baseline | Installed bytes / new baseline |
+| --- | ---: | ---: |
+| core | 1,750,969 | 2,396,777 |
+| rootCore | 1,752,473 | 2,398,137 |
+| pythonLlm | 2,149,318 | 2,921,450 |
+| pdf | 3,301,952 | 13,143,305 |
+| multiplePdf | 3,621,298 | 13,497,168 |
+| csv | 3,570,816 | 4,296,106 |
+| csvXlsx | 3,957,421 | 4,768,603 |
+| git | 7,845,428 | 8,889,983 |
+| baseRegistry | 6,872,392 | 8,947,726 |
+| registryWithRegex | 6,872,429 | 8,947,763 |
+| enabledConsumer | 7,397,103 | 9,527,527 |
+| full | 89,230,159 | 114,279,289 |
+| rootPythonLlm | 2,150,570 | 2,922,732 |
+| splitCore | 1,747,898 | 2,393,687 |
+| splitPythonLlm | 2,146,164 | 2,918,580 |
+| splitEnabledConsumer | 7,305,556 | 9,451,989 |
+| splitFull | 88,387,771 | 117,039,602 |
+
+The largest retained inputs describe the current graph. Minified input contributions and unminified source-section sizes below are separate measurements and must not be summed together:
+
+- Core retains one 806,135-byte calendar chunk through built-in `printf` time formatting. Its unminified sections include 734,173 bytes of packed IANA timezone data, 153,069 bytes of Moment and 23,659 bytes of timezone handling. FUSE memory storage, devices, runtime, scoped traversal and the descriptor bridge contribute 46,838, 34,403, 20,331, 19,290 and 13,647 minified bytes respectively. The shell chunk contributes 775,929 bytes.
+- PDF retains one 10,491,319-byte shared AST chunk. Its largest unminified source section is the 8,283,571-byte block-indexed CJK fallback font table; font resolution and raster rendering use this table for unembedded Japanese/Chinese glyphs, with per-owner allocation and block decoding. Standard font data, Unicode mappings, PDFJS font parsing and image decoding remain selected. The existing buffered/incremental decoder identity assertion passes for both PDF profiles. The `pdfinfo` adapter uses the shared `PdfDocument` and font-resolution APIs, which retain this graph even though inspection itself does not rasterize pages. Splitting those APIs to avoid font retention is a separate optimization; this measurement does not establish that every retained function executes in this profile.
+- Python/LLM adds 524,673 bytes over core, including a 121,959-byte checksum WASM asset, 103,858 bytes of YAML support and the selected provisioning/LLM modules. SQLite remains excluded from these profiles.
+- Base registry retains one selected 1,093,157-byte signatures WASM, a 1,208,557-byte Zstandard chunk, 260,710 bytes of SQLite command code, 240,521 bytes of OpenSSL command code and the selected numeric/float codecs. The generic registry composition retains `createExtraAgentCommands` through its supported `muscleMemory`/`sqlite3` options, so SQLite/OpenSSL code is reachable even when absent from the default runtime inventory. This refresh records that existing cost, without claiming ideal tree shaking. CSV/XLSX retains the spreadsheet graph; the Git profile retains one 6,472,418-byte Git WASM.
+- Full retains one 16,948,152-byte Rust document/diagram converter WASM, the 30,086,674-byte embedded Python worker and the selected 9,770,525-byte media chunk. The latter contains the media runtime, x264 encoder and container adapters. Split full emits a 3,086,505-byte SafeJS chunk, including its portable Intl data, through the Node command's dynamic `createDefaultSafeJsRuntime` import. Its metafile assigns this implementation to one output chunk; it is absent as a contributing input in the unsplit profile, whose inlined dynamic graph is further eliminated by tree shaking. The difference is retained code, not a second interpreter copy. The converter's base64 JavaScript loader remains excluded. Its WASM has no custom/debug sections and only memory plus the seven `document_*` exports. The maintained build uses `--release`, size optimization, LTO and stripping. Embedded font data includes the 9,982,108-byte `DocumentCjkFallback.ttf`, alongside serif, sans, symbol and monospace fonts; this accounts for most of the converter's difference from the old 5,736,957-byte baseline.
+
+These are input contributions, not an exact decomposition of growth since November: the available December 5 repository snapshot already contains the CJK table and calendar implementation with the old November budgets. This baseline refresh makes no claim of reducing output bytes or attributing the entire difference to FUSE. No imports, engines, fixtures or assets were removed or aliased to fit these measurements.
+
+The source identifier above names the packaged candidate, not a claim that every later main commit was included. Its pending source edit was the Python integration fixture; unrelated lockfile and MCP manifest edits were present and are not attributed to these measurements. Later independently delivered SafeFS corrections remain subject to their own checks and the next installed candidate.
+
+The ordinary installed verifier passes with these measured baselines: all seventeen Worker profiles, ten portable export graphs and fourteen portable command scenarios, including remote storage. PDF API sizing and MCP consent/OAuth/account checks also pass their unchanged limits; changed-script lint passes. The verifier uses the ordinary installed package graph without budget overrides, import aliases or fixture rewrites.

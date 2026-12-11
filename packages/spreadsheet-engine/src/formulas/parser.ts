@@ -512,25 +512,11 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
             return call("IF", [cumulative, call(distribution[1], p), call(distribution[2], parameters)]);
           }
         }
-        // Released XLSX handlers run before ordinary name lookup and reorder
-        // quantiles or select density/CDF using the cumulative argument.
+        // Excel truncates T.INV degrees of freedom; native R quantiles accept fractions.
         if (grammar.excelNumericHandlers && spelling.toUpperCase().startsWith("_XLFN.")) {
           const imported = spelling.toUpperCase().slice(6);
           const call = (name: string, args: readonly FormulaNode[]): FormulaNode => node({ kind: "call", start, end: offset, name, spelling: name, args });
           if (imported === "T.INV" && args.length === 2) return call("R.QT", [args[0]!, call("TRUNC", [args[1]!])]);
-          const distributions: Readonly<Record<string, readonly [number, string, string]>> = {
-            "T.DIST": [3, "R.PT", "R.DT"],
-          };
-          const distribution = distributions[imported];
-          if (distribution && args.length === distribution[0]) {
-            const cumulative = args[args.length - 1]!, parameters = args.slice(0, -1);
-            // Excel truncates degrees of freedom; native R distributions accept fractions.
-            if (imported === "T.DIST") parameters[1] = call("TRUNC", [parameters[1]!]);
-            if (cumulative.kind === "literal" && (cumulative.value.kind === "number" || cumulative.value.kind === "boolean"))
-              return call(cumulative.value.value ? distribution[1] : distribution[2], parameters);
-            // NOT applies strict logical conversion; swap branches to retain the flag meaning.
-            return call("IF", [call("NOT", [cumulative]), call(distribution[2], parameters), call(distribution[1], parameters)]);
-          }
         }
         // Released OpenFormula import rewrites rounding modes into native calls.
         if (!prefixed && grammar.odfRoundingArguments && (name === "FLOOR" || name === "CEILING") && args.length > 0 && args.length <= 3) {

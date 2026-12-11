@@ -33,7 +33,7 @@ it.each([
  ['=_xlfn.BINOM.INV(8,0.4,0.3)','=BINOM.INV(8,0.4,0.3)'],
  ['=_xlfn.CHISQ.DIST(2,4,TRUE)','=CHISQ.DIST(2,4,TRUE)'],
  ['=_xlfn.F.DIST(2,4,6,FALSE)','=F.DIST(2,4,6,FALSE)'],
- ['=_xlfn.T.DIST(2,4,A1)','=IF(NOT(A1),R.DT(2,TRUNC(4)),R.PT(2,TRUNC(4)))'],
+ ['=_xlfn.T.DIST(2,4,A1)','=T.DIST(2,4,A1)'],
  ['=_xlfn.LOGNORM.DIST(2,0,1,TRUE)','=LOGNORM.DIST(2,0,1,TRUE)'],
  ['=_xlfn.NEGBINOM.DIST(2,4,0.3,FALSE)','=NEGBINOM.DIST(2,4,0.3,FALSE)'],
 ])('imports released statistical argument handler %s',(source,expected)=> {

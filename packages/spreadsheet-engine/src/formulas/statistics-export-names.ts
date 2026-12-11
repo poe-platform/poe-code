@@ -6,6 +6,7 @@ export const excelStatisticsNames: Readonly<Record<string,string>> = {
   "F.INV": "_xlfn.F.INV",
   "F.DIST": "_xlfn.F.DIST",
   "CHISQ.DIST": "_xlfn.CHISQ.DIST",
+  "T.DIST": "_xlfn.T.DIST",
   "LOGNORM.DIST": "_xlfn.LOGNORM.DIST",
   "BINOM.INV": "_xlfn.BINOM.INV",
   "NEGBINOM.DIST": "_xlfn.NEGBINOM.DIST",

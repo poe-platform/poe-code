@@ -9,9 +9,10 @@ import { createQpdfCommand } from "./index.js";
 it("bounds metadata-preserving selection work as unrelated pages and tag objects grow", async t => {
   t.mock.method(globalThis, "setTimeout", (callback: () => void) => { queueMicrotask(callback); return 0; });
   const measurements = [];
-  let unrelatedReads = 0;
+  let unrelatedReads = 0, opened = 0;
   const open = PdfRetainedDocument.open;
   t.mock.method(PdfRetainedDocument, "open", async (...args: Parameters<typeof open>) => {
+    opened++;
     const document = await open(...args);
     const get = document.objects.get.bind(document.objects);
     t.mock.method(document.objects, "get", async (...args: Parameters<typeof get>) => {
@@ -22,7 +23,7 @@ it("bounds metadata-preserving selection work as unrelated pages and tag objects
     return document;
   });
   for (const pageCount of [142, 284]) {
-    unrelatedReads = 0;
+    unrelatedReads = 0; opened = 0;
     const document = PdfDocument.create();
     document.setTitle("Retained selection");
     document.setAuthor("Regression fixture");
@@ -75,6 +76,7 @@ it("bounds metadata-preserving selection work as unrelated pages and tag objects
       assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
       t.diagnostic(JSON.stringify({ pageCount, counts }));
       measurements.push(counts);
+      assert.equal(opened, 1, "reuse the primary reader for information, pages and catalog");
       assert.equal(unrelatedReads, pageCount, "validate unrelated primary objects only once");
       assert.ok(counts.getattr < pageCount * 8, JSON.stringify(counts));
       assert.ok(counts.read < pageCount * 2, JSON.stringify(counts));

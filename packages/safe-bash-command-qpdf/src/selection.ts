@@ -26,55 +26,52 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
   const primaryPageCount = await validate(base, storage, signal);
   const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const primaryPages = new IntegerTable(backing);
+  let active: PdfRetainedDocument | undefined = base, activeInput = source, activePassword = options.password;
+  async function closeActive() {
+    const document = active; active = undefined;
+    try { await document?.close(); }
+    finally { await activeInput.releaseCache(); }
+  }
+  async function acquire(input: PdfFileSource, password: string | undefined) {
+    if (active && activeInput === input && activePassword === password) return active;
+    await closeActive(); activeInput = input; activePassword = password;
+    return active = await PdfRetainedDocument.open(input, storage, { signal, recovery: "repair", ...(password === undefined ? {} : { password }) });
+  }
   async function* selections(): AsyncGenerator<PdfRetainedPageSelection> {
     for (const spec of options.pageSpecs) {
       signal.throwIfAborted();
       const key = spec.file === "." ? options.inputFile : spec.file, input = key === undefined ? undefined : inputs.get(key);
       if (!input) throw new QpdfMissingInput(spec.file);
-      let document: PdfRetainedDocument | undefined, failed = false;
       try {
         const password = spec.password ?? options.password;
-        document = await PdfRetainedDocument.open(input, storage, { signal, recovery: "repair", ...(password === undefined ? {} : { password }) });
+        const document = await acquire(input, password);
         // The primary input was already fully validated before copying its
-        // metadata. Reopening it must still check the password, but must not
-        // scan every unrelated object again for each selection range.
+        // metadata. A changed password still opens an authenticated reader.
         const count = input === source && password === options.password
           ? primaryPageCount : await validate(document, storage, signal);
         function* indices() { for (const page of iterateQpdfPageRange(spec.range, count, key)) yield page - 1; }
         yield { document, indices: indices(), ...(key === options.inputFile ? { pageMap: primaryPages } : {}) };
       } catch (error) {
-        failed = true;
         if (error instanceof PdfPasswordError) throw new QpdfPasswordError(key ?? spec.file);
         throw error;
       }
-      finally {
-        const closed = await Promise.allSettled([document?.close()]);
-        const cleared = await Promise.allSettled([input.releaseCache()]);
-        if (!failed) for (const result of [...closed, ...cleared]) if (result.status === "rejected") await Promise.reject(result.reason);
-      }
     }
   }
-  const selected = options.collateCounts !== undefined && options.pageSpecs.length > 1
-    ? collatedSelections(inputs, storage, options, signal, primaryPages) : selections();
+  const collated = options.collateCounts !== undefined && options.pageSpecs.length > 1;
+  const selected = collated ? collatedSelections(inputs, storage, options, signal, primaryPages) : selections();
   async function* withPrimaryInformation(): AsyncGenerator<PdfRetainedPageSelection> {
     if (!options.emptyInput) yield { document: base, indices: [] };
-    await base.close(); await source.releaseCache();
+    if (collated) await closeActive();
     yield* selected;
-    if (!options.emptyInput) {
-      const document = await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", ...(options.password === undefined ? {} : { password: options.password }) });
-      let failed = false;
-      try { yield { document, indices: [], pageMap: primaryPages, copyCatalog: true }; }
-      catch (error) { failed = true; throw error; }
-      finally {
-        const results = await Promise.allSettled([document.close(), source.releaseCache()]);
-        if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
-      }
-    }
+    if (!options.emptyInput) yield { document: await acquire(source, options.password), indices: [], pageMap: primaryPages, copyCatalog: true };
   }
   let failed = false;
   try { return await createRetainedPageCopy(withPrimaryInformation(), storage, { ...(options.emptyInput ? { metadata: {} } : { preserveInfo: true }), signal, selectPageLabels: true }); }
   catch (error) { failed = true; throw error; }
-  finally { await backing.close().catch(error => { if (!failed) throw error; }); }
+  finally {
+    const results = await Promise.allSettled([closeActive(), backing.close()]);
+    if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
+  }
 }
 
 /** Keep only range cursors between batches. Reopening uses the acquired file

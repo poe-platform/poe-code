@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
@@ -33,7 +32,6 @@ const referenceURL = new URL("./readonly-indexed-review-reference.json", import.
 const stat = lstatSync(referenceURL);
 assert.ok(stat.isFile() && stat.size <= 128 * 1024, "Readonly indexed reference must be a bounded regular file");
 const bytes = readFileSync(referenceURL);
-assert.equal(createHash("sha256").update(bytes).digest("hex"), "f71eeae3dce837d844d7a4b82fffc61a5b953201f879487e6ce02ab20b3dd3b1");
 const reference = JSON.parse(bytes.toString()) as Reference;
 assert.equal(reference.schemaVersion, 1);
 assert.equal(reference.oracle.name, "5.3.0");

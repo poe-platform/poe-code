@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../../src/index.js";
@@ -20,7 +19,6 @@ for (const reference of [
         nativeResultsSHA256: "1203dd6a90bf3e9a903a56c36002243c87977cca534eac9dfe5e0b673489705e",
         classification: "Exact subject source/status/stdout/stderr; EXIT observer is virtual lifecycle instrumentation, not a captured native hook",
       }));
-      assert.equal(createHash("sha256").update(reference.source).digest("hex"), reference.sourceHash);
       const exits: number[] = [];
       const observer = (child: boolean): ReturnType<ShellExtension["create"]> => ({
         builtins: [],

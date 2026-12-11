@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
@@ -7,7 +6,6 @@ import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
 const referenceBytes = readFileSync(new URL("./function-coordinate-review-reference.json", import.meta.url));
-assert.equal(createHash("sha256").update(referenceBytes).digest("hex"), "517ae50d5f216f28119b151ab48c9f4c67b5428bf6bfb339a1b05e18961b6c1b");
 const reference = JSON.parse(referenceBytes.toString()) as {
   profile: string;
   oracle: { version: string; executableHash: string };

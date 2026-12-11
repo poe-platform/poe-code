@@ -8,7 +8,7 @@ let source: string;
 before(async () => {
   const result = await build({
     entryPoints: [fileURLToPath(new URL("../shell-stress/env-split-author/core-host.mjs", import.meta.url))],
-    bundle: true, platform: "node", format: "esm", target: "node22", write: false,
+    bundle: true, packages: "external", platform: "node", format: "esm", target: "node22", write: false,
   });
   source = result.outputFiles[0]!.text;
 });

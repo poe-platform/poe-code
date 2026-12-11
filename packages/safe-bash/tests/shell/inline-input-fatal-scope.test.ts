@@ -73,10 +73,6 @@ batches.push({ name: "nested inline-input fatal scope batch", cases: nestedCases
 for (const batch of batches) {
   test(batch.name, async context => {
     const execution = await runVirtualBatch(batch.cases.map(row => row.fixture)).then(result => ({ result }), (error: unknown) => ({ error }));
-    if ("result" in execution) {
-      const { before, after } = execution.result;
-      context.diagnostic(JSON.stringify({ sourceScope: "batch", sourceBefore: before.aggregate, sourceAfter: after.aggregate, timeBefore: before.time, timeAfter: after.time, revision: before.revision, sourceAdmission: before.sourceAdmission }));
-    }
     for (const [index, row] of batch.cases.entries()) {
       await context.test(row.name, () => {
         if ("error" in execution) throw execution.error;

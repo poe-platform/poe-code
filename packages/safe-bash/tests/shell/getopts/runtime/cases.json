@@ -1,0 +1,89 @@
+[
+  {
+    "id": "N01",
+    "productScript": "emit() { printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"${opt-UNSET}\" \"${OPTIND-UNSET}\" \"${OPTARG+x}\" \"${OPTARG-}\" \"${OPTERR-UNSET}\"; }\nprintf 'defaults|%s|%s\\n' \"$OPTIND\" \"$OPTERR\"\ntype -t getopts\ncommand -v getopts\ntype getopts\ncommand -V getopts\ngetopts abc opt -abc; emit direct \"$?\"\ngetopts() { printf 'shadow\\n'; }\ngetopts\ncommand getopts abc opt -abc; emit command \"$?\"\n",
+    "expectation": {
+      "stdout": "defaults|1|1\nbuiltin\ngetopts\ngetopts is a shell builtin\ngetopts is a shell builtin\ndirect|0|a|1|||1\nshadow\ncommand|0|b|1|||1\n"
+    }
+  },
+  {
+    "id": "N02",
+    "productScript": "emit() { printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"${opt-UNSET}\" \"${OPTIND-UNSET}\" \"${OPTARG+x}\" \"${OPTARG-}\" \"${OPTERR-UNSET}\"; }\nprintf 'defaults|%s|%s\\n' \"$OPTIND\" \"$OPTERR\"\nset -- -a positional\ngetopts ab: opt -b '雪🙂'; emit explicit \"$?\"\nprintf 'positionals|%s|%s\\n' \"$1\" \"$2\"\nOPTIND=1\ngetopts ab: opt; emit positional \"$?\"\n",
+    "expectation": {
+      "stdout": "defaults|1|1\nexplicit|0|b|3|x|雪🙂|1\npositionals|-a|positional\npositional|0|a|2|||1\n"
+    },
+    "env": {
+      "OPTIND": "7",
+      "OPTERR": "0"
+    }
+  },
+  {
+    "id": "N03",
+    "productScript": "emit() { printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"${opt-UNSET}\" \"${OPTIND-UNSET}\" \"${OPTARG+x}\" \"${OPTARG-}\" \"${OPTERR-UNSET}\"; }\ngetopts abc opt -abc; emit first \"$?\"\ngetopts abc opt -abc; emit continuity \"$?\"\nOPTIND=1; getopts abc opt -abc; emit plain \"$?\"\nOPTIND=$OPTIND; getopts abc opt -abc; emit same \"$?\"\n((OPTIND=1)); getopts abc opt -abc; emit arithmetic \"$?\"\nread OPTIND < ./fixtures/reset-input.data; getopts abc opt -abc; emit read \"$?\"\nfor OPTIND in 1; do :; done; getopts abc opt -abc; emit for \"$?\"\nexport OPTIND=1; getopts abc opt -abc; emit export-value \"$?\"\nexport OPTIND; getopts abc opt -abc; emit export-bare \"$?\"\nunset OPTIND; : \"${OPTIND:=1}\"; getopts abc opt -abc; emit parameter \"$?\"\n",
+    "expectation": {
+      "stdout": "first|0|a|1|||1\ncontinuity|0|b|1|||1\nplain|0|a|1|||1\nsame|0|a|1|||1\narithmetic|0|a|1|||1\nread|0|a|1|||1\nfor|0|a|1|||1\nexport-value|0|a|1|||1\nexport-bare|0|b|1|||1\nparameter|0|a|1|||1\n"
+    },
+    "fixtures": {
+      "fixtures/reset-input.data": "1\n"
+    }
+  },
+  {
+    "id": "N06",
+    "productScript": "emit() { printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"${opt-UNSET}\" \"${OPTIND-UNSET}\" \"${OPTARG+x}\" \"${OPTARG-}\" \"${OPTERR-UNSET}\"; }\ninner() { getopts ab: opt -b '雪🙂'; emit inner \"$?\"; }\nouter() {\nlocal OPTARG=local OPTERR=0\ninner\nemit local-after \"$?\"\nOPTIND=1\ngetopts a opt -z; emit suppressed \"$?\"\n}\nOPTARG=global\nouter\nemit restored \"$?\"\n",
+    "expectation": {
+      "stdout": "inner|0|b|3|x|雪🙂|0\nlocal-after|0|b|3|x|雪🙂|0\nsuppressed|0|?|2|||0\nrestored|0|?|2|x|global|1\n"
+    }
+  },
+  {
+    "id": "N07",
+    "productScript": "emit() { printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"${opt-UNSET}\" \"${OPTIND-UNSET}\" \"${OPTARG+x}\" \"${OPTARG-}\" \"${OPTERR-UNSET}\"; }\ngetopts abc opt -abc; emit parent \"$?\"\n( getopts abc opt -abc; emit subshell \"$?\" )\ncaptured=$(getopts abc opt -abc; emit substitution \"$?\")\nprintf '%s\\n' \"$captured\"\n: | { getopts abc opt -abc; emit pipeline \"$?\"; }\ngetopts abc opt -abc; emit resumed \"$?\"\n",
+    "expectation": {
+      "stdout": "parent|0|a|1|||1\nsubshell|0|b|1|||1\nsubstitution|0|b|1|||1\npipeline|0|b|1|||1\nresumed|0|b|1|||1\n"
+    }
+  },
+  {
+    "id": "N08",
+    "productScript": "emit() { printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"${opt-UNSET}\" \"${OPTIND-UNSET}\" \"${OPTARG+x}\" \"${OPTARG-}\" \"${OPTERR-UNSET}\"; }\ngetopts abcdef opt -abcdef; emit parent \"$?\"\n{ getopts abcdef opt -abcdef; emit group \"$?\"; }\nsource ./fixtures/shared-source.data\neval 'getopts abcdef opt -abcdef; emit eval \"$?\"'\ngetopts abcdef opt -abcdef; emit resumed \"$?\"\n",
+    "expectation": {
+      "stdout": "parent|0|a|1|||1\ngroup|0|b|1|||1\nsource|0|c|1|||1\neval|0|d|1|||1\nresumed|0|e|1|||1\n"
+    },
+    "fixtures": {
+      "fixtures/shared-source.data": "getopts abcdef opt -abcdef\nemit source \"$?\"\n"
+    }
+  },
+  {
+    "id": "N09",
+    "productScript": "emit() { printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"${opt-UNSET}\" \"${OPTIND-UNSET}\" \"${OPTARG+x}\" \"${OPTARG-}\" \"${OPTERR-UNSET}\"; }\nhelper() { getopts abc opt -abc; emit function \"$?\"; }\nset -- unused -abc\nshift\ngetopts abc opt; emit positional \"$?\"\nhelper -other\nprintf 'parent-argv|%s\\n' \"$1\"\nset -- -abc\ngetopts abc opt; emit set \"$?\"\n",
+    "expectation": {
+      "stdout": "positional|0|a|1|||1\nfunction|0|b|1|||1\nparent-argv|-abc\nset|0|c|2|||1\n"
+    }
+  },
+  {
+    "id": "N10",
+    "productScript": "emit() { printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"${opt-UNSET}\" \"${OPTIND-UNSET}\" \"${OPTARG+x}\" \"${OPTARG-}\" \"${OPTERR-UNSET}\"; }\ngetopts abc OPTIND -abc; emit index-alias \"$?\"\ngetopts abc opt -abc; emit continued \"$?\"\nOPTIND=1\ngetopts a: OPTARG -a '雪🙂'; emit argument-alias \"$?\"\nOPTIND=1\ngetopts a: opt -a '雪🙂'; emit unicode \"$?\"\n",
+    "expectation": {
+      "stdout": "index-alias|0|UNSET|0|||1\ncontinued|0|b|1|||1\nargument-alias|0|b|3|x|a|1\nunicode|0|a|3|x|雪🙂|1\n"
+    }
+  },
+  {
+    "id": "N11",
+    "productScript": "emit() { printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"${opt-UNSET}\" \"${OPTIND-UNSET}\" \"${OPTARG+x}\" \"${OPTARG-}\" \"${OPTERR-UNSET}\"; }\nOPTARG=old\ngetopts abc bad-name -abc; emit invalid \"$?\"\ngetopts abc opt -abc; emit next \"$?\"\ngetopts abc; emit usage \"$?\"\ngetopts abc 'bad[0]' -abc; emit array-name \"$?\"\ngetopts abc opt -abc; emit end \"$?\"\nOPTIND=1\ngetopts abc __proto__ -abc\nprintf 'prototype-key|%s|%s\\n' \"$?\" \"$__proto__\"\n",
+    "expectation": {
+      "stdout": "invalid|1|UNSET|1|||1\nnext|0|b|1|||1\nusage|2|b|1|||1\narray-name|1|b|2|||1\nend|1|?|2|||1\nprototype-key|0|a\n"
+    }
+  },
+  {
+    "id": "N16",
+    "productScript": "emit() { printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"${opt-UNSET}\" \"${OPTIND-UNSET}\" \"${OPTARG+x}\" \"${OPTARG-}\" \"${OPTERR-UNSET}\"; }\ngetopts a opt -z; emit normal \"$?\"\nOPTIND=1; OPTERR=0\ngetopts a opt -z; emit suppressed \"$?\"\nOPTIND=1; OPTERR=1\ngetopts :a opt -z; emit silent \"$?\"\nOPTIND=1\ngetopts -- a opt -a; emit delimiter \"$?\"\n",
+    "expectation": {
+      "stdout": "normal|0|?|2|||1\nsuppressed|0|?|2|||0\nsilent|0|?|2|x|z|1\ndelimiter|0|a|2|||1\n"
+    }
+  },
+  {
+    "id": "N05",
+    "productScript": "emit() { printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"${opt-UNSET}\" \"${OPTIND-UNSET}\" \"${OPTARG+x}\" \"${OPTARG-}\" \"${OPTERR-UNSET}\"; }\ninner() {\ngetopts abcd opt -abcd; emit before-local \"$?\"\nlocal OPTIND=1\ngetopts abcd opt -abcd; emit local \"$?\"\nlocal OPTIND\ngetopts abcd opt -abcd; emit repeated-local \"$?\"\n}\ngetopts abcd opt -abcd; emit parent \"$?\"\ninner -different\ngetopts abcd opt -abcd; emit resumed \"$?\"\n",
+    "expectation": {
+      "stdout": "parent|0|a|1|||1\nbefore-local|0|b|1|||1\nlocal|0|a|1|||1\nrepeated-local|0|b|1|||1\nresumed|0|b|1|||1\n"
+    }
+  }
+]

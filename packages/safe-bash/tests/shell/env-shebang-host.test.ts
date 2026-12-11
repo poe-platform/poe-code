@@ -12,7 +12,7 @@ import { ShellLimitError } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const author = join(root, "tests/shell-stress/env-shebang-author");
+const scratchRoot = join(root, "out/env-shebang");
 
 function settled(result: SpawnSyncReturns<Buffer>): void {
   assert.equal(result.error, undefined, result.error?.message);
@@ -187,8 +187,8 @@ if (process.argv[2]?.startsWith("guarded:")) {
   }
 
   test("moved root shell export resolves only within the installed package", { timeout: 10000 }, async () => {
-    await mkdir(author, { recursive: true });
-    const scratch = await mkdtemp(join(author, ".consumer-"));
+    await mkdir(scratchRoot, { recursive: true });
+    const scratch = await mkdtemp(join(scratchRoot, ".consumer-"));
     try {
       const destination = join(scratch, "node_modules/poe-code");
       await mkdir(destination, { recursive: true });

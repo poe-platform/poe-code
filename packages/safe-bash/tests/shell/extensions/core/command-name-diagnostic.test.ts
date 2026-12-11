@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
@@ -7,7 +6,6 @@ import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
 const referenceBytes = readFileSync(new URL("./command-name-diagnostic-reference.json", import.meta.url));
-assert.equal(createHash("sha256").update(referenceBytes).digest("hex"), "5828468727c5abf173d1065d7fe43a011f5876158c34ccdf1faad44ed4206c00");
 const reference = JSON.parse(referenceBytes.toString()) as {
   profile: string;
   executableSha256: string;

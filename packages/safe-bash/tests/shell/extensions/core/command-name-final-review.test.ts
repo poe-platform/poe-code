@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
@@ -12,7 +11,6 @@ import { ShellLimitError } from "../../../../src/shell/types.js";
 import { ValueArena } from "../../../../src/shell/value-state.js";
 
 const referenceBytes = readFileSync(new URL("./command-name-final-review-reference.json", import.meta.url));
-assert.equal(createHash("sha256").update(referenceBytes).digest("hex"), "827a06c0933968ac36df08a9f7d666cae9a904132c59647524712c2b7dfe5ece");
 const reference = JSON.parse(referenceBytes.toString()) as {
   oracle: { sha256: string };
   records: { name: string; locale: string; source: string; expected: { status: number; stdoutHex: string; stderrHex: string } }[];

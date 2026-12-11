@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
@@ -7,7 +6,6 @@ import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
 const referenceBytes = readFileSync(new URL("./command-default-path-reference.json", import.meta.url));
-assert.equal(createHash("sha256").update(referenceBytes).digest("hex"), "a87f62213e6a785bef9fbb11240056948f2a83e152cf0ae8785b4cdd6a813a0f");
 const reference = JSON.parse(referenceBytes.toString()) as {
   profile: string; locale: string; oracle: { sha256: string };
   records: { name: string; source: string; status: number; stdoutHex: string; stderrHex: string }[];

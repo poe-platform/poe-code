@@ -205,7 +205,7 @@ interface FrozenCase {
   productScript: string;
   expectation: { stdout: string };
   env?: Record<string, string>;
-  fixtures?: string[];
+  fixtures?: Record<string, string>;
 }
 
 for (const delimiter of ["--", '"--"', '"$delimiter"']) {
@@ -220,7 +220,7 @@ for (const delimiter of ["--", '"--"', '"$delimiter"']) {
   });
 }
 
-const frozen: { scripts: FrozenCase[] } = await import(new URL("../../getopts-independent-20260827/stage2/corpus.mjs", import.meta.url).href);
+const cases: FrozenCase[] = JSON.parse(readFileSync(new URL("./cases.json", import.meta.url), "utf8"));
 
 for (const command of ["getopts", "command getopts", "builtin getopts"]) {
   for (const readonly of [false, true]) {
@@ -243,11 +243,11 @@ done`);
   }
 }
 
-for (const item of frozen.scripts.filter(item => ["N01", "N02", "N03", "N06", "N07", "N08", "N09", "N10", "N11", "N16"].includes(item.id))) {
+for (const item of cases.filter(item => item.id !== "N05")) {
   test(`frozen nonfailure stdout profile ${item.id}, not native diagnostic byte parity`, async () => {
     const { shell, fs } = runtimeSetup();
     await mkdirFusePath(fs, "/fixtures");
-    for (const file of item.fixtures ?? []) await writeFuseFile(fs, `/${file}`, readFileSync(new URL(`../../getopts-independent-20260827/stage2/${file}`, import.meta.url)));
+    for (const [file, contents] of Object.entries(item.fixtures ?? {})) await writeFuseFile(fs, `/${file}`, new TextEncoder().encode(contents));
     const result = await shell.exec(item.productScript, item.env ? { env: item.env } : {});
     assert.equal(result.stdout, item.expectation.stdout);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -289,7 +289,7 @@ for (const arrays of [false, true]) {
 
 test("N05 correction retains function-entry snapshot and repeated local reset", async () => {
   const { shell } = runtimeSetup();
-  const item = frozen.scripts.find(item => item.id === "N05")!;
+  const item = cases.find(item => item.id === "N05")!;
   const expected = item.expectation.stdout.replace("repeated-local|0|b|1|", "repeated-local|0|a|1|");
   assert.equal((await shell.exec(item.productScript)).stdout, expected);
 });

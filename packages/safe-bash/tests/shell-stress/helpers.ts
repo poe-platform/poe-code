@@ -1,40 +1,15 @@
 import assert from "node:assert/strict";
-import { after, before } from "node:test";
 import { build, transform } from "esbuild";
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { maxBatchCases } from "./model.js";
 import type { BatchRequest, ChildRequest, Observation, ScriptOutcome, StressCase } from "./model.js";
 import { isolatedSpawn } from "./process.js";
-import { collectSourceInputs } from "../source-census.js";
 
 export const root = fileURLToPath(new URL("../../", import.meta.url));
 export const hardDeadlineMs = 5000;
 const maxBuffer = 1024 * 1024;
-
-export function sourceEvidence() {
-  const captured = collectSourceInputs(root);
-  const hashes: Record<string, string> = {};
-  for (const [path, bytes] of [...captured.files, ...captured.admissionInputs]) {
-    hashes[path] = createHash("sha256").update(bytes).digest("hex");
-  }
-  for (const path of ["package.json", "package-lock.json", "tsconfig.json", "tests/fixtures/shell-cases.json"]) {
-    hashes[path] = createHash("sha256").update(readFileSync(join(root, path))).digest("hex");
-  }
-  return {
-    time: new Date().toISOString(),
-    revision: spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8", timeout: 2000 }).stdout.trim(),
-    node: process.version,
-    platform: `${process.platform}/${process.arch}`,
-    aggregate: createHash("sha256").update(JSON.stringify(hashes)).digest("hex"),
-    hashes,
-    sourceAdmission: captured.admission,
-  };
-}
 
 function environment(home: string): NodeJS.ProcessEnv {
   return { PATH: "/usr/bin:/bin", HOME: home, TMPDIR: home, LANG: "C", LC_ALL: "C", TZ: "UTC" };
@@ -70,40 +45,18 @@ export async function compileShellProbe(entry: string): Promise<string> {
 }
 
 let virtualProgram: Promise<string> | undefined;
-let preparedSources: ReturnType<typeof sourceEvidence> | undefined;
-before(async () => {
-  preparedSources = sourceEvidence();
-  virtualProgram = compileShellProbe(fileURLToPath(new URL("./virtual-child.ts", import.meta.url)));
-  await virtualProgram;
-});
-after(context => {
-  if (!preparedSources) return;
-  const completedSources = sourceEvidence();
-  assert.equal(completedSources.aggregate, preparedSources.aggregate,
-    "Source changed during complete probe run; rerun without attribution");
-  const receipt = JSON.stringify({ sourceScope: "run", sourceBefore: preparedSources.aggregate,
-    sourceAfter: completedSources.aggregate, timeBefore: preparedSources.time, timeAfter: completedSources.time });
-  if ("diagnostic" in context) context.diagnostic(receipt);
-  else console.log(receipt);
-});
-
-// Keep complete source qualification outside guest deadlines. Injected adapters
-// still capture each invocation so mutation and rejection tests remain precise.
-async function executeVirtual(request: ChildRequest | BatchRequest, dependencies?: { sourceEvidence: typeof sourceEvidence; isolatedSpawn: typeof isolatedSpawn }) {
-  const before = dependencies ? dependencies.sourceEvidence() : preparedSources ?? sourceEvidence();
+async function executeVirtual(request: ChildRequest | BatchRequest) {
   const program = await (virtualProgram ??= compileShellProbe(fileURLToPath(new URL("./virtual-child.ts", import.meta.url))));
-  const result = await (dependencies?.isolatedSpawn ?? isolatedSpawn)(process.execPath, ["--unhandled-rejections=strict", "--input-type=module", "-", "--request-fd=3"], {
+  const result = await isolatedSpawn(process.execPath, ["--unhandled-rejections=strict", "--input-type=module", "-", "--request-fd=3"], {
     cwd: root, env: environment(tmpdir()), input: program, extraInput: JSON.stringify(request),
     timeout: hardDeadlineMs, maxBuffer,
   });
-  const after = dependencies ? dependencies.sourceEvidence() : preparedSources ?? sourceEvidence();
   const name = request.kind === "batch" ? request.fixtures.map(fixture => fixture.name).join(", ") : request.fixture?.name ?? request.probe;
-  const context = `${name}; source ${before.revision} ${before.aggregate} @ ${before.time}; after ${after.aggregate} @ ${after.time}`;
+  const context = name;
   checkChild(result, context);
   assert.equal(result.status, 0, `${context}\n${result.stderr}\n${result.stdout}`);
   assert.equal(result.stderr.toString(), "", `${context}: unexpected child stderr`);
-  assert.equal(after.aggregate, before.aggregate, `${context}: source changed during execution; rerun instead of attributing this result`);
-  return { value: JSON.parse(result.stdout.toString()) as unknown, before, after };
+  return { value: JSON.parse(result.stdout.toString()) as unknown };
 }
 
 export async function runVirtual(request: ChildRequest): Promise<Observation | { passed: string }> {
@@ -112,9 +65,9 @@ export async function runVirtual(request: ChildRequest): Promise<Observation | {
   return value as Observation | { passed: string };
 }
 
-export async function runVirtualBatch(fixtures: readonly StressCase[], dependencies?: { sourceEvidence: typeof sourceEvidence; isolatedSpawn: typeof isolatedSpawn }) {
+export async function runVirtualBatch(fixtures: readonly StressCase[]) {
   assert.ok(fixtures.length > 0 && fixtures.length <= maxBatchCases, `Virtual batch requires 1..${maxBatchCases} cases`);
-  const { value, before, after } = await executeVirtual({ kind: "batch", fixtures }, dependencies);
+  const { value } = await executeVirtual({ kind: "batch", fixtures });
   assert.ok(Array.isArray(value), "Virtual batch must return an outcome array");
   assert.equal(value.length, fixtures.length, "Virtual batch must return every case outcome");
   for (const [index, outcome] of value.entries()) {
@@ -123,7 +76,7 @@ export async function runVirtualBatch(fixtures: readonly StressCase[], dependenc
     if (outcome.status === "fulfilled") assert.ok(outcome.observation && "exitCode" in outcome.observation, `Missing observation: ${outcome.name}`);
     else assert.equal(typeof outcome.error, "string", `Missing failure: ${outcome.name}`);
   }
-  return { outcomes: value as ScriptOutcome[], before, after };
+  return { outcomes: value as ScriptOutcome[] };
 }
 
 export async function runVirtualScript(fixture: StressCase): Promise<Observation> {

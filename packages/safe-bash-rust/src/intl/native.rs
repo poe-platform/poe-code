@@ -395,14 +395,19 @@ impl ZoneFormatter {
             }
         }
         unsafe { (icu.enum_close)(ids.as_ptr()) };
-        let zone = zone?;
+        // A null zone asks ICU for the host's local timezone.
+        let zone = if name.is_empty() { Vec::new() } else { zone? };
         let pattern: Vec<_> = "xxxxx'|'z".encode_utf16().collect();
         let fmt = NonNull::new(unsafe {
             (icu.date_open)(
                 -2,
                 -2,
                 c"en_US".as_ptr(),
-                zone.as_ptr(),
+                if zone.is_empty() {
+                    std::ptr::null()
+                } else {
+                    zone.as_ptr()
+                },
                 zone.len() as i32,
                 pattern.as_ptr(),
                 pattern.len() as i32,

@@ -25,7 +25,7 @@ function createWasmInstance() {
         try {
           if (zoneName !== name) {
             zoneFormatter = new Intl.DateTimeFormat("en-US-u-ca-gregory-nu-latn", {
-              timeZone: name, year: "numeric", month: "2-digit", day: "2-digit", era: "short",
+              timeZone: name || undefined, year: "numeric", month: "2-digit", day: "2-digit", era: "short",
               hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZoneName: "short",
             });
             zoneName = name;

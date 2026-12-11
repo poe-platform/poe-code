@@ -115,7 +115,7 @@ pub fn try_run_archive_command(
             }
             Some(result)
         }
-        "unzip" => Some(cmd_unzip(args, stdin, cwd, fs, budget)),
+        "unzip" => Some(cmd_unzip(args, stdin, cwd, env, fs, budget)),
         "openssl" => Some(cmd_openssl(args, stdin, cwd, env, fs, budget)),
         "gpg" => Some(cmd_gpg(args, stdin, cwd, env, fs, budget)),
         "ssh" => Some(cmd_ssh(args, fs, budget)),
@@ -8879,7 +8879,7 @@ fn unzip_filtered(name: &str) -> String {
     out
 }
 
-fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String>, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut names_only = false;
     let mut list_table = false;
     let mut verbose_list = false;
@@ -9225,7 +9225,17 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                 let compressed = entry.payload.len() as u64;
                 total += size;
                 stored += compressed;
-                let seconds = entry.mtime.floor() as i64;
+                let mut seconds = entry.mtime.floor() as i64;
+                if entry.extended_timestamp {
+                    let zone = match env.get("TZ") {
+                        Some(zone) if zone.is_empty() => "UTC",
+                        Some(zone) => zone,
+                        None => "",
+                    };
+                    if let Some((offset, _)) = crate::intl::zone_fields(zone, seconds) {
+                        seconds += offset;
+                    }
+                }
                 let (year, month, day) =
                     crate::commands::coreutils::civil_from_days(seconds.div_euclid(86400));
                 let time = seconds.rem_euclid(86400);

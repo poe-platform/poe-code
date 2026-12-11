@@ -1,4 +1,5 @@
 import "./zip-descriptor.test.mjs";
+import "./unzip-timezone.wasm.test.mjs";
 import "./financial-cache.wasm.test.mjs";
 import "./zip-descriptor.wasm.test.mjs";
 import "./cp-ordinary-output.wasm.test.mjs";

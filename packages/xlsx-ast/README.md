@@ -3,6 +3,14 @@
 Read and write XLSX workbooks using the shared spreadsheet model and explicit
 resource limits, cancellation and host capabilities. The implementation covers
 worksheet cells, formulas, styles, names, comments and workbook metadata.
+Unencrypted XLSB workbooks are detected automatically. BIFF12 imports preserve
+sheet names/order/visibility, scalar cells, shared-string text, number formats,
+date systems and hyperlinks. Arithmetic, cell/range references and optimized SUM
+formulas remain editable and can be recalculated. Other formula tokens and unknown
+binary records fail explicitly instead of substituting cached values. Unsupported
+formatting and optional extension records produce loss diagnostics. Binary parts
+and imported cells are resident, bounded by the same ZIP, text, cell and work limits;
+range input does not copy the whole compressed archive.
 Repeated print rows and columns survive XLSX saves and cell edits, including
 sheet-local print titles alongside ordinary user-defined names.
 Worksheet saves retain Excel's `sheetFormatPr` descent metadata (`dyDescent`),

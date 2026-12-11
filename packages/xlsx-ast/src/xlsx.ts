@@ -1,3 +1,4 @@
+import { readXlsb } from "./xlsb.js";
 import { normalizeVml } from "./vml.js";
 import { odfDatabaseTables } from "./odf-database-tables.js";
 import {odfBorderExtent} from "@poe-code/spreadsheet-engine/codecs/odf-border-extent";
@@ -383,7 +384,18 @@ async function openPackage(bytes: Uint8Array | RangeSource, context: CapabilityC
     }
     return images;
   }
-  return { entries, document, relations, chartImages, charge, close };
+  async function binary(name: string): Promise<Uint8Array> {
+    const entry = await entries.get(name); if (!entry) return invalid(`missing part '${name}'`);
+    if (entry.size > bounds.maxTotalBytes - decodedBytes) limit("decoded bytes");
+    const result = new Uint8Array(entry.size); let offset = 0;
+    for await (const bytes of zip.decodeZipEntry(entry, bounds, context.signal)) {
+      if (bytes.length > result.length - offset || bytes.length > bounds.maxTotalBytes - decodedBytes) limit("decoded bytes");
+      result.set(bytes, offset); offset += bytes.length; decodedBytes += bytes.length; charge(Math.ceil(bytes.length / 512));
+    }
+    if (offset !== result.length) invalid(`truncated binary part '${name}'`);
+    return result;
+  }
+  return { entries, document, binary, relations, chartImages, charge, close };
 }
 function translateFailure(error: unknown, context: CapabilityContext): never {
   context.signal.throwIfAborted();
@@ -398,7 +410,7 @@ export async function probeXlsx(bytes: Uint8Array | RangeSource, context: Capabi
   // Native xlsx_file_probe checks member existence, without parsing workbook XML.
   try {
     const opc = await openPackage(bytes, context);
-    try { return await opc.entries.get("xl/workbook.xml") !== undefined; }
+    try { return await opc.entries.get("xl/workbook.xml") !== undefined || await opc.entries.get("xl/workbook.bin") !== undefined; }
     finally { await opc.close(); }
   }
   catch (error) {
@@ -467,6 +479,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     const workbookRelation = rootRelations.find(r => r.type === relationships + "/officeDocument");
     if (!workbookRelation || workbookRelation.external) throw new SsconvertError("io", "E No workbook stream found.");
     const workbookPath = workbookRelation.target;
+    if (workbookPath.endsWith(".bin")) return await readXlsb(opc, workbookPath, context);
     let workbook = await opc.document(workbookPath);
     if (workbook.localName !== "workbook" || !spreadsheetNamespaces.has(workbook.namespace)) return { sheets: [] };
     const workbookRelations = await opc.relations(workbookPath);

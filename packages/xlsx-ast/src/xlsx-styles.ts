@@ -7,7 +7,7 @@ import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strin
 
 const namespace = "http://www.gnumeric.org/v10.dtd";
 const knownNamespaces = new Set(Object.values(xlsxNamespaces).flat());
-const builtins: Readonly<Record<number, string>> = {
+export const xlsxBuiltinFormats: Readonly<Record<number, string>> = {
   0: "General", 1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%", 11: "0.00E+00", 12: "# ?/?", 13: "# ??/??",
   14: "[$-f8f2]m/d/yy", 15: "d-mmm-yy", 16: "d-mmm", 17: "mmm-yy", 18: "h:mm AM/PM", 19: "h:mm:ss AM/PM", 20: "h:mm", 21: "h:mm:ss", 22: "m/d/yy h:mm",
   37: "#,##0 ;(#,##0)", 38: "#,##0 ;[Red](#,##0)", 39: "#,##0.00;(#,##0.00)", 40: "#,##0.00;[Red](#,##0.00)", 45: "mm:ss", 46: "[h]:mm:ss", 47: "mmss.0", 48: "##0.0E+0", 49: "@"
@@ -161,7 +161,7 @@ export function readXlsxString(node: XmlElement | undefined, context: Capability
 export async function readXlsxStyles(root: XmlElement | undefined, theme: XmlElement | undefined, context: CapabilityContext): Promise<{ cells: readonly Style[]; normal?: Style | undefined }> {
   if (!root) return { cells: [] };
   if (root.localName !== "styleSheet" || !xlsxNamespaces.XL_NS_SS!.includes(root.namespace)) throw new SsconvertError("io", "E Invalid XLSX: unsupported styleSheet namespace");
-  const colors = themeColors(theme), formats = new Map(Object.entries(builtins).map(([id, format]) => [Number(id), format]));
+  const colors = themeColors(theme), formats = new Map(Object.entries(xlsxBuiltinFormats).map(([id, format]) => [Number(id), format]));
   const explicitFormats = new Set<number>();
   for (const fmt of children(child(root, "numFmts"), "numFmt")) {
     const id = number(attribute(fmt, "numFmtId")), code = attribute(fmt, "formatCode"); if (code === undefined) continue;

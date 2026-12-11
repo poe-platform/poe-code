@@ -189,7 +189,7 @@ const released: readonly (readonly [string, string | null, string, string])[] = 
   ],
   [
     "ISODD",
-    "S",
+    "f",
     "GNM_FUNC_SIMPLE",
     "fn-info"
   ],
@@ -393,7 +393,7 @@ const released: readonly (readonly [string, string | null, string, string])[] = 
   ],
   [
     "SHEET",
-    "|?",
+    "|A",
     "GNM_FUNC_SIMPLE",
     "fn-lookup"
   ],

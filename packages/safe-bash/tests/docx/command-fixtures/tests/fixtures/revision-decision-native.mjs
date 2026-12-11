@@ -14,7 +14,7 @@ async function execute(request) {
       limits: request.limits,
       signal,
       budget: new api.DocumentBudget(request.documentLimits, signal),
-      encoding: { order: "input", compression: "store" },
+      encoding: { order: "input", compression: "deflate" },
       stdout: {
         async write(bytes) {
           memory.appendFileSync("/output", bytes);

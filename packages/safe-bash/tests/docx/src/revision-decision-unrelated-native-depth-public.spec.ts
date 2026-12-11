@@ -123,6 +123,7 @@ for (const strict of [false, true])
             } else if (route.includes("sdk")) {
               const io = {
                 ...fresh(),
+                encoding: { order: "input", compression: "deflate" } as const,
                 stdout: {
                   async write(bytes: Uint8Array) {
                     memory.appendFileSync("/output", bytes);

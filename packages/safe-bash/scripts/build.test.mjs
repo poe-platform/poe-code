@@ -68,7 +68,7 @@ for (const defect of ["none", "public", "version", "closure", "build-closure", "
   const route = { types: "./dist/index.d.ts", workerd: "./dist/index.js", browser: "./dist/index.js", node: "./dist/index.js", default: "./dist/index.js" };
   const media = { name: "safe-bash-media-engine", version: "0.0.1", private: defect !== "public", type: "module",
     dependencies: defect === "closure" ? { forbidden: "1" } : { saxes: "^6.0.0", "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.2", "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0", "@noble/hashes": "2.4.0" },
-    devDependencies: defect === "build-closure" ? { forbidden: "*" } : { "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1", miniflare: "4.20260708.1" },
+    devDependencies: defect === "build-closure" ? { forbidden: "*" } : { "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2", miniflare: "4.20260708.1" },
     exports: { ".": { ...route, ...(defect === "source" ? { types: "./src/index.d.ts" } : {}), ...(defect === "mixed-native" ? { browser: "./dist/server.js" } : {}) } } };
   const remote = { name: "@poe-code/remote-execution", version: defect === "version" ? "0.0.1" : "0.0.2", private: true, type: "module",
     dependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0" }, exports: Object.fromEntries([".", "./protocol", "./binary", "./wire"].map(name => {
@@ -233,7 +233,7 @@ for (const profile of ["dependencies", "devDependencies"]) for (const defect of 
   const shared = "node_modules/@poe-code/office-package";
   const metadata = {
     name: "@poe-code/office-package", version: "0.0.1", type: "module",
-    dependencies: { "@poe-code/compression": "npm:@poe-platform/compression@0.0.1", "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1" },
+    dependencies: { "@poe-code/compression": "npm:@poe-platform/compression@0.0.1", "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2" },
     exports: {
       ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
       "./zip": { types: "./dist/zip.d.ts", import: "./dist/zip.js" },

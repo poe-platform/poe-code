@@ -59,7 +59,7 @@
     "NOTICE.ImageMagick"
   ],
   "devDependencies": {
-    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1",
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
     "miniflare": "4.20260708.1"
   }
 }

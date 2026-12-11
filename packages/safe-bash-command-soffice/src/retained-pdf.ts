@@ -235,7 +235,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const exactHeight = await table.exactRowHeight?.(row), height = await rowHeight(row);
         const bottom = y - height;
         const cells = await table.cells(row);
-        const tableLeft = left + (table.indent ?? 0);
+        const tableLeft = left + (table.alignment === "center" ? (contentWidth - tableWidth) / 2 :
+          table.alignment === "right" ? contentWidth - tableWidth : table.indent ?? 0);
         let fillX = tableLeft;
         for (let cell = 0; cell < cells; cell++) {
           signal.throwIfAborted();

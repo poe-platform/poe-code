@@ -1096,7 +1096,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const pointer = await tableProperties?.indents.get(BigInt(block.first));
           const bytes = pointer === undefined ? undefined : await storage.read(Number(pointer), 8);
           const indent = bytes ? new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0) : 0;
-          await documentBlocks.endTable(false, undefined, columnWidths, borders, indent);
+          await documentBlocks.endTable(false, undefined, columnWidths, borders, indent, await tableProperties?.alignments.get(BigInt(block.first)));
         }
         if (rows) {
           if (markup) { await table.add(await literal(html ? "</table>\n" : "</w:tbl>")); await output.add(await table.finish()); }

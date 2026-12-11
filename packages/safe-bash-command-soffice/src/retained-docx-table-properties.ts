@@ -5,6 +5,7 @@ import { docxTableIndent } from "./docx-table-indent.js";
 import { docxShading } from "./docx-shading.js";
 
 export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext) {
+  const alignments = new IntegerTable(storage);
   const fills = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
     const range = await owner.attribute(element, name);
@@ -74,11 +75,12 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       if (resolved && indent !== undefined && alignment !== undefined) break;
       style = await lookup(styles, style, "basedOn");
     }
+    if (alignment === "center" || alignment === "right") await alignments.set(BigInt(table.first), alignment === "center" ? 1n : 2n);
     if (indent && alignment !== "center" && alignment !== "right" && alignment !== "end") {
       const bytes = new Uint8Array(8);
       new DataView(bytes.buffer).setFloat64(0, indent);
       await indents.set(BigInt(table.first), BigInt(await storage.append(bytes)));
     }
   }
-  return {fills, indents};
+  return {fills, indents, alignments};
 }

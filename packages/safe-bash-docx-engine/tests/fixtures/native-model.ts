@@ -40,7 +40,10 @@ await executeRequest(request);
   });
   const script = result.outputFiles[0]!.text;
   return async () => {
-    const child = spawn(process.execPath, ["--expose-gc", "--input-type=module"], { stdio: ["pipe", "pipe", "pipe", "pipe"] });
+    const child = spawn(process.execPath, ["--expose-gc", "--input-type=module"], {
+      cwd: new URL("../../", import.meta.url),
+      stdio: ["pipe", "pipe", "pipe", "pipe"]
+    });
     const input = child.stdio[3] as Writable;
     const replies = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
     let stderr = "";

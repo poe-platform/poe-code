@@ -734,6 +734,16 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       for await(const frame of index.elements(0,index.count,['graphicFrame'])){
         for await(const table of index.elements(frame.open+1,frame.end,['tbl'])){
           const first=presentation?.cells.snapshot().count??0,firstCell=presentation?.cellParagraphs.count??0;presentation?.cells.beginTable();
+          const firstColumn=presentation?.columnWidths.count??0;let gridWidth=0;
+          if(presentation)for await(const grid of index.elements(table.open+1,table.end,['tblGrid'])){
+            for await(const column of index.elements(grid.open+1,grid.end,['gridCol'],true)){
+              const attribute=await index.attribute(column,'w'),width=attribute?await numeric(index,attribute):undefined;
+              const emu=width!==undefined && Number.isSafeInteger(width) && width>0?width:0;
+              await presentation.columnWidths.add([emu]);gridWidth+=emu>0?emu:NaN;
+              await yieldTurn(signal);
+            }
+          }
+          const columnCount=(presentation?.columnWidths.count??0)-firstColumn;
           for await(const row of index.elements(table.open+1,table.end,['tr'])){
             // PDF cells own their text; flattened rows are only for text/markup exports.
             const cells=presentation?undefined:new RetainedSpans(storage,signal);let cellCount=0;
@@ -746,7 +756,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             await presentation?.cells.endRow();
             if(cellCount&&cells)await paragraph(await cells.finish());
           }
-          if(presentation){await presentation.cells.endTable();if(presentation.cells.snapshot().count>first){const off=await pair(index,frame.open+1,frame.end,'off','x','y',true),extent=await pair(index,frame.open+1,frame.end,'ext','cx','cy'),ox=off?.[0]??Math.round(slideCx*0.08),oy=off?.[1]??Math.round(slideCy*0.22),cx=extent?.[0]??Math.round(slideCx*0.84),x=Math.max(24,Math.min(640,ox/slideCx*720)),width=Math.max(180,Math.min(720-x-24,cx/slideCx*720)),top=Math.max(60,Math.min(325,405-oy/slideCy*405));await presentation.tables.add([first,x,top,width,firstCell]);}}break;
+          if(presentation){await presentation.cells.endTable();if(presentation.cells.snapshot().count>first){const off=await pair(index,frame.open+1,frame.end,'off','x','y',true),extent=await pair(index,frame.open+1,frame.end,'ext','cx','cy'),ox=off?.[0]??Math.round(slideCx*0.08),oy=off?.[1]??Math.round(slideCy*0.22),cx=extent?.[0]??Math.round(slideCx*0.84),x=Math.max(24,Math.min(640,ox/slideCx*720)),width=Math.max(180,Math.min(720-x-24,cx/slideCx*720)),top=Math.max(60,Math.min(325,405-oy/slideCy*405));await presentation.tables.add([first,x,top,width,firstCell,firstColumn,columnCount,gridWidth]);}}break;
         }
       }
       if(pdf&&presentation) {

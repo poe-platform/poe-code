@@ -173,6 +173,9 @@
     },
     "./testing/native": {
       "types": "./dist/node/native-seek.d.ts",
+      "workerd": null,
+      "browser": null,
+      "worker": null,
       "import": "./dist/node/native-seek.js"
     }
   },

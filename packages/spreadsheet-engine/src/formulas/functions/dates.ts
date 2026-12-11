@@ -217,8 +217,10 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   DAYS: (a, h) => {
     const end = numberArg(a, 0, h), start = numberArg(a, 1, h), limit = dateSerial(gregorian(10000, 1, 1), h);
     if (start < 0 || end < 0 || start >= limit || end >= limit) return error("#NUM!");
-    const to = serialDate(Math.floor(end), h), from = serialDate(Math.floor(start), h);
-    return from && to ? numericResult(dayCount(from, to, 1)) : error("#VALUE!");
+    const to = Math.floor(end), from = Math.floor(start);
+    // Excel counts serial 60 even though it has no Gregorian date.
+    if (to !== 60 && !serialDate(to, h) || from !== 60 && !serialDate(from, h)) return error("#VALUE!");
+    return numericResult(to - from);
   },
   DAYS360: (a, h) => {
     const start = numberArg(a, 0, h), end = numberArg(a, 1, h);

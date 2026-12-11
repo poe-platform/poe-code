@@ -79,7 +79,25 @@ jobs:
         run: npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }}
       - name: Prepare publication manifest
         if: inputs.publish
-        run: node scripts/isolated-package.mjs pack "$PACKAGE"
+        run: |-
+          node scripts/isolated-package.mjs pack "$PACKAGE"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { spawnSync } from 'node:child_process';
+          import semver from 'semver';
+          const filename = `packages/${process.env.PACKAGE}/package.json`;
+          const manifest = JSON.parse(readFileSync(filename, 'utf8'));
+          const result = spawnSync('npm', ['view', manifest.name, 'versions', '--json', '--registry=https://npm.pkg.github.com'], { encoding: 'utf8' });
+          if (result.error) throw result.error;
+          const response = JSON.parse(result.stdout);
+          assert.ok(result.status === 0 || response.error?.code === 'E404', result.stderr);
+          const versions = result.status === 0 ? (Array.isArray(response) ? response : [response]) : [];
+          const latest = semver.maxSatisfying(versions, '*');
+          if (latest && semver.gte(latest, manifest.version)) manifest.version = semver.inc(latest, 'patch');
+          writeFileSync(filename, JSON.stringify(manifest, null, 2) + '\n');
+          console.log(`Publishing ${manifest.name}@${manifest.version}`);
+          NODE
       - name: Publish to GitHub Packages
         if: inputs.publish
         run: npm publish "./packages/$PACKAGE" --ignore-scripts --registry=https://npm.pkg.github.com
@@ -105,3 +123,7 @@ jobs:
           }
           console.log(`Verified ${manifest.name}@${manifest.version} on npm.pkg.github.com`);
           NODE
+    concurrency:
+      group: github-package-${{ inputs.package }}-${{ github.sha }}
+      queue: single
+      cancel-in-progress: false

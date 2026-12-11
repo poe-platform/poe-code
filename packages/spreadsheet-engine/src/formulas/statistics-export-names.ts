@@ -101,7 +101,7 @@ export const excelStatisticsNames: Readonly<Record<string,string>> = {
   "SIMTABLE": "_xlfngnumeric.SIMTABLE",
   "ADTEST": "_xlfngnumeric.ADTEST",
   "BETAINV": "_xlfn.BETA.INV",
-  "BINOM.DIST.RANGE": "_xlfngnumeric.BINOM.DIST.RANGE",
+  "BINOM.DIST.RANGE": "_xlfn.BINOM.DIST.RANGE",
   "BINOMDIST": "_xlfn.BINOM.DIST",
   "CHIDIST": "_xlfn.CHISQ.DIST.RT",
   "CHIINV": "_xlfn.CHISQ.INV.RT",

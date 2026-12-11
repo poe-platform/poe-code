@@ -1,4 +1,4 @@
-import { retainDocxTableShading } from "./retained-docx-table-shading.js";
+import { retainDocxTableProperties } from "./retained-docx-table-properties.js";
 import {docxCellMargin} from "./docx-cell-lines.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -271,7 +271,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     return {bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size};
   };
   let outlineLevels: Awaited<ReturnType<typeof retainDocxOutline>> | undefined;
-  let tableShading: Awaited<ReturnType<typeof retainDocxTableShading>> | undefined;
+  let tableProperties: Awaited<ReturnType<typeof retainDocxTableProperties>> | undefined;
   let paragraphProperties: Awaited<ReturnType<typeof retainDocxParagraphProperties>> | undefined;
   let fonts: Awaited<ReturnType<typeof retainDocxFonts>>;
   let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
@@ -796,6 +796,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const theme = documentBlocks && fontTheme ? await open(fontTheme) : undefined;
     try {
       if (documentBlocks && !styles) {
+        tableProperties = await retainDocxTableProperties(xml, undefined, storage, context);
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context);
         outlineLevels = await retainDocxOutline(xml, undefined, storage, context);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context, !!documentBlocks);
@@ -806,7 +807,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         try {
           if (documentBlocks) {
             paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context);
-            tableShading = await retainDocxTableShading(xml, owner, storage, context);
+            tableProperties = await retainDocxTableProperties(xml, owner, storage, context);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme);
@@ -1013,7 +1014,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 }
               }
               let colSpan = 1;
-              const inheritedFill = await tableShading?.get(BigInt(block.first));
+              const inheritedFill = await tableProperties?.fills.get(BigInt(block.first));
               let fill = inheritedFill ? (Number(inheritedFill) - 1).toString(16).padStart(6, "0") : undefined;
               let direction: "tbRl" | "btLr" | undefined;
               for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
@@ -1091,7 +1092,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           if (markup && cells) await table.add(await literal(html ? "</tr>\n" : "</w:tr>"));
         }
-        if (documentBlocks) await documentBlocks.endTable(false, undefined, columnWidths, borders);
+        if (documentBlocks) {
+          const pointer = await tableProperties?.indents.get(BigInt(block.first));
+          const bytes = pointer === undefined ? undefined : await storage.read(Number(pointer), 8);
+          const indent = bytes ? new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0) : 0;
+          await documentBlocks.endTable(false, undefined, columnWidths, borders, indent);
+        }
         if (rows) {
           if (markup) { await table.add(await literal(html ? "</table>\n" : "</w:tbl>")); await output.add(await table.finish()); }
           else await addBlock(await table.finish());

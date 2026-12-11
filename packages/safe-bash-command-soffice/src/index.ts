@@ -1,4 +1,4 @@
-import { docxTableShading } from "./docx-table-shading.js";
+import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
 import {DocxCellLines, docxCellMargin} from "./docx-cell-lines.js";
@@ -189,7 +189,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const source = new TextDecoder().decode(docXmlBytes);
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
   const paragraphProperties = docxParagraphProperties(styleRoot, root);
-  const tableShading = docxTableShading(styleRoot);
+  const tableProperties = docxTableProperties(styleRoot);
   if (pdf && !pptxElements(root, "chart").next().done)
     throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");
   const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.namespace !== "http://www.w3.org/2000/xmlns/" && attr.localName === name)?.value;
@@ -375,11 +375,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         const value = property && attribute(property, "val");
         return value === "tbRl" || value === "btLr" ? value : undefined;
       }));
-      const tableFill = pdf ? tableShading(element) : undefined;
+      const resolvedTable = pdf ? tableProperties(element) : undefined;
       const cellFills = pdf ? tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
         const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");
         return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
-          ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell") : tableFill;
+          ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell") : resolvedTable?.fill;
       })) : undefined;
       let headerRows = 0;
       for (const row of tableRows) {
@@ -417,7 +417,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         const height = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "trHeight");
         return pdf && height ? docxExactRowHeight(attribute(height, "val"), attribute(height, "hRule")) : undefined;
       });
-      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, exactRowHeights, cellStyles, cellParagraphs, cellDirections, cellVerticals, cellColSpans, borders, ...(cellFills ? {cellFills} : {})});
+      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, tableIndent: resolvedTable?.indent, exactRowHeights, cellStyles, cellParagraphs, cellDirections, cellVerticals, cellColSpans, borders, ...(cellFills ? {cellFills} : {})});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
@@ -1286,7 +1286,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const exact = block.exactRowHeights?.[rIdx] !== undefined;
         const rowTop = y;
         const rowBottom = y - height;
-        let fillX = layout.left;
+        const tableLeft = layout.left + (block.tableIndent ?? 0);
+        let fillX = tableLeft;
         block.cellFills?.[rIdx]?.forEach((fill, cIdx) => {
           const width = block.columnWidths?.[cIdx] ?? colWidth;
           if (fill) page.drawRect({x: fillX, y: rowBottom, width, height: height,
@@ -1294,10 +1295,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           fillX += width;
         });
         if (block.borders) {
-          for (const line of docxTableBorderLines(block.borders, layout.left, rowTop, tableWidth, height, colCount, first, last, block.columnWidths)) page.drawLine(line);
+          for (const line of docxTableBorderLines(block.borders, tableLeft, rowTop, tableWidth, height, colCount, first, last, block.columnWidths)) page.drawLine(line);
         } else if (rIdx === 0) {
           page.drawRect({
-            x: layout.left,
+            x: tableLeft,
             y: rowBottom,
             width: tableWidth,
             height,
@@ -1306,7 +1307,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           });
         } else {
           page.drawRect({
-            x: layout.left,
+            x: tableLeft,
             y: rowBottom,
             width: tableWidth,
             height,
@@ -1314,7 +1315,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             strokeWidth: 0.5
           });
         }
-        let cellX = layout.left;
+        let cellX = tableLeft;
         row.forEach((cellText, cIdx) => {
           if (cIdx > 0 && !block.borders) {
             page.drawLine({

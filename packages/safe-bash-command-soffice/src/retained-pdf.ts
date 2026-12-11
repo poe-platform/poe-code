@@ -235,7 +235,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const exactHeight = await table.exactRowHeight?.(row), height = await rowHeight(row);
         const bottom = y - height;
         const cells = await table.cells(row);
-        let fillX = left;
+        const tableLeft = left + (table.indent ?? 0);
+        let fillX = tableLeft;
         for (let cell = 0; cell < cells; cell++) {
           signal.throwIfAborted();
           const fill = await table.fill?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
@@ -243,12 +244,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           fillX += cellWidth;
         }
         if (table.borders) {
-          for (const line of docxTableBorderLines(table.borders, left, y, tableWidth, height, table.columns, first, last, table.columnWidths)) {
+          for (const line of docxTableBorderLines(table.borders, tableLeft, y, tableWidth, height, table.columns, first, last, table.columnWidths)) {
             signal.throwIfAborted();
             await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
           }
-        } else await pdf.append(row === 0 ? `q\n0.5 0.55 0.62 RG\n0.75 w\n${left} ${bottom} ${tableWidth} ${height} re\nS\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${left} ${bottom} ${tableWidth} ${height} re\nS\nQ\n`);
-        let x = left;
+        } else await pdf.append(row === 0 ? `q\n0.5 0.55 0.62 RG\n0.75 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n`);
+        let x = tableLeft;
         for (let cell = 0; cell < cells; cell++) {
           if (cell && !table.borders) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);
           const cellTag = await pdf.tags?.structure("TD", rowTag, await table.colSpan?.(row, cell));

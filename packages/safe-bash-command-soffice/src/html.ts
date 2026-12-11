@@ -44,6 +44,7 @@ export interface DocBlock {
   headerRows?: number;
   borders?: DocxTableBorders | undefined;
   columnWidths?: number[] | undefined;
+  tableIndent?: number | undefined;
   exactRowHeights?: (number | undefined)[];
   imageBytes?: Uint8Array;
   alt?: string;

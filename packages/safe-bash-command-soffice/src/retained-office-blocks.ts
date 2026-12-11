@@ -40,6 +40,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly spacing: IntegerTable;
   private readonly paragraphBorders: IntegerTable;
   private readonly tableWidths: IntegerTable;
+  private readonly tableIndents: IntegerTable;
   private readonly rows: IntegerTable;
   private readonly tableBorders: IntegerTable;
   private readonly cells: IntegerTable;
@@ -67,6 +68,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.pageNumberStarts = new IntegerTable(storage);
     this.pageNumberFormats = new IntegerTable(storage);
     this.tableWidths = new IntegerTable(storage);
+    this.tableIndents = new IntegerTable(storage);
     this.tableBorders = new IntegerTable(storage);
     this.outlines = new IntegerTable(storage);
     this.notes = new IntegerTable(storage);
@@ -306,8 +308,13 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     await this.rows.set(BigInt(this.rowCount * 4 + 3), BigInt(exactHeight === undefined ? 0 : exactHeight + 1)); this.rowCount++;
     this.columns = Math.max(this.columns, count); this.rowFirst = this.cellCount;
   }
-  async endTable(preserveEmpty = false, rows = this.rowCount - this.tableFirst, columnWidths?: number[], borders?: DocxTableBorders): Promise<void> {
+  async endTable(preserveEmpty = false, rows = this.rowCount - this.tableFirst, columnWidths?: number[], borders?: DocxTableBorders, indent = 0): Promise<void> {
     if (!preserveEmpty && rows === 0) return;
+    if (indent) {
+      const bytes = new Uint8Array(8);
+      new DataView(bytes.buffer).setFloat64(0, indent);
+      await this.tableIndents.set(BigInt(this.count), BigInt(await this.storage.append(bytes)));
+    }
     if (borders) {
       const bytes = new TextEncoder().encode(JSON.stringify(borders)), position = this.storage.allocate(bytes.length);
       await this.storage.write(position, bytes);
@@ -398,7 +405,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const cellImages = this.cellImages, readImage = this.readImage.bind(this);
     const cellColSpans = this.cellColSpans;
     const cellLayouts = this.cellLayouts, cellVerticals = this.cellVerticals, storage = this.storage, signal = this.signal;
-    return { rows, columns, headerRows, borders, columnWidths,
+    const indentPointer = await this.tableIndents.get(BigInt(snapshot.firstBlock + index));
+    const indentBytes = indentPointer === undefined ? undefined : await storage.read(Number(indentPointer), 8);
+    const indent = indentBytes ? new DataView(indentBytes.buffer, indentBytes.byteOffset, 8).getFloat64(0) : 0;
+    return { rows, columns, headerRows, borders, columnWidths, indent,
       async *paragraphs(row, column, width) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const firstRecord = Number(await cellLayouts.get(BigInt(cell * 2))), size = Number(await cellLayouts.get(BigInt(cell * 2 + 1)));

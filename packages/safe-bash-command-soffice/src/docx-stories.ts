@@ -8,6 +8,7 @@ import { docxImageDimension } from "./docx-image-size.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { DocxStoryTable } from "./docx-story-table.js";
 import { docxRunColor } from "./docx-color.js";
+import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 
 export interface DocxStoryStyle { size?: number; bold?: boolean; color?: string | undefined; fontFamily?: DocxFontFamily | undefined }
 
@@ -24,6 +25,8 @@ export interface DocxStories<Image = Uint8Array> {
   even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
   headerPresent?: boolean;
   footerPresent?: boolean;
+  /** ODT print-area footer minimum; DOCX uses its separate footer offset. */
+  footerMinHeight?: number;
   header: DocxStoryPart<Image>[];
   footer: DocxStoryPart<Image>[];
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
@@ -221,10 +224,28 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   const headerHeight = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat).reduce((sum, line) => sum + line.height, 0);
   const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat).reduce((sum, line) => sum + line.height, 0);
   const headerY = height - margins.header;
-  const footerY = margins.footer - 1 + footer.reduce((sum, line) => sum + line.height, 0);
+  const renderedFooterHeight = footer.reduce((sum, line) => sum + line.height, 0);
+  let footerY = margins.footer - 1 + renderedFooterHeight;
+  if (stories.footerMinHeight !== undefined && footer.length) {
+    const first = footer[0]!, last = footer.at(-1)!;
+    let ascent = 0, descent = 0;
+    for (const run of first.runs) if ("text" in run)
+      ascent = Math.max(ascent, docxParagraphAscent(run.size ?? 11, run.bold, false, run.fontFamily));
+    for (const run of last.runs) if ("text" in run) {
+      const size = run.size ?? 11;
+      descent = Math.max(descent, Math.round(docxFontHeight(size, run.bold, false, run.fontFamily) * 20) / 20
+        - docxParagraphAscent(size, run.bold, false, run.fontFamily));
+    }
+    if (!first.runs.length) ascent = docxParagraphAscent(11);
+    if (!last.runs.length) descent = Math.round(docxFontHeight(11) * 20) / 20 - docxParagraphAscent(11);
+    // The first ascent and final descent bound the footer's occupied area.
+    // Keep the existing baseline pitch; only anchor that area to the print bottom.
+    const contentHeight = ascent + renderedFooterHeight - first.height + descent;
+    footerY = margins.footer + Math.max(stories.footerMinHeight, contentHeight) - ascent + first.height - 4;
+  }
   const baselineInset = 11;
   const top = Math.min(height - margins.top - baselineInset, headerHeight ? headerY - headerHeight - 16 : height - baselineInset);
-  const bottom = Math.max(margins.bottom, footerHeight ? margins.footer + footerHeight + 8 : 3);
+  const bottom = Math.max(margins.bottom, footerHeight ? margins.footer + Math.max(footerHeight, stories.footerMinHeight ?? 0) + 8 : 3);
   if (top - bottom < 26 || header.length && headerY > height || footer.length && footerY > height)
     throw new Error("DOCX header/footer leaves no usable body area");
   return {left: margins.left, contentWidth, top, baselineInset, bottom, headerY, footerY, header, footer};

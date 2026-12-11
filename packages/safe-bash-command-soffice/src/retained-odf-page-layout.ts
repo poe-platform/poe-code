@@ -51,6 +51,6 @@ export async function retainOdfPageLayouts(styles: OfficeXml, storage: PagedStor
       }
       break;
     }
-    return {master, properties, size};
+    return {master, properties, size, layout};
   };
 }

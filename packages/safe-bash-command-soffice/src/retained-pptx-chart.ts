@@ -83,6 +83,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   }
   const series = new SlideRecords(storage, 6), points = new SlideRecords(storage, 5), categoryLabels = new SlideRecords(storage, 3);
   let minimum = 0, maximum = 0, xMinimum = 0, xMaximum = 0, categories = 0;
+  let positiveMinimum = Infinity, xPositiveMinimum = Infinity;
   for await (const entry of index.elements(data.open + 1, data.end, ["ser"])) {
     const labels = new IntegerTable(storage), cat = await child(entry, "cat"), values = await child(entry, scatter ? "yVal" : "val"), tx = await child(entry, "tx");
     const seriesFill = await fill(entry) ?? -1, overrides = new IntegerTable(storage);
@@ -148,11 +149,13 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
         const symbol = Number(await markerOverrides.get(BigInt(id)) ?? BigInt(seriesMarker));
         await points.add([x!, number, symbol, 0, pointFill]);
         xMinimum = Math.min(xMinimum, x!); xMaximum = Math.max(xMaximum, x!);
+        if (x! > 0) xPositiveMinimum = Math.min(xPositiveMinimum, x!);
       } else if (line || area || pie) {
         await ordered.set(BigInt(id), BigInt(cached.count));
         await cached.add([id, number, position, size, pointFill]);
       } else await points.add([id, number, position, size, pointFill]);
       categories = Math.max(categories, id + 1); minimum = Math.min(minimum, number); maximum = Math.max(maximum, number);
+      if (number > 0) positiveMinimum = Math.min(positiveMinimum, number);
     }
     // Missing doughnut values contribute no angle, but retain their category/color.
     if (doughnut) for (let row = 0; row < categoryLabels.count; row++) {
@@ -348,26 +351,49 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     if (!raw?.trim() || !Number.isFinite(value)) throw new Error("Invalid PPTX chart scale");
     return value;
   };
-  const renderAxis = async (valueAxis: OfficeElement | undefined, minimum: number, maximum: number, across: boolean) => {
+  const renderAxis = async (valueAxis: OfficeElement | undefined, minimum: number, maximum: number, positiveMinimum: number, across: boolean) => {
     const scaling = valueAxis && await child(valueAxis, "scaling");
     const explicitMinimum = await axisNumber(scaling, "min"), explicitMaximum = await axisNumber(scaling, "max");
-    const majorUnit = await axisNumber(valueAxis, "majorUnit");
-    minimum = explicitMinimum ?? Math.min(minimum, explicitMaximum ?? minimum);
-    maximum = explicitMaximum ?? Math.max(maximum, explicitMinimum ?? maximum);
-    // An omitted bound must still give a fixed bound outside the data some room.
-    if (minimum === maximum && explicitMinimum !== undefined && explicitMaximum === undefined) maximum += Math.abs(minimum) || 1;
-    if (minimum === maximum && explicitMaximum !== undefined && explicitMinimum === undefined) minimum -= Math.abs(maximum) || 1;
-    const range = maximum - minimum || 1, magnitude = 10 ** Math.floor(Math.log10(range / 5));
-    const step = majorUnit ?? [1, 2, 5, 10].find(value => value * magnitude >= range / 5)! * magnitude;
-    const low = explicitMinimum ?? Math.floor(minimum / step) * step, high = explicitMaximum ?? (percent ? maximum : Math.ceil(maximum / step + 0.1) * step);
-    const axis = createAxisMap({ scale: "linear", minimum: low, maximum: high, offset: across ? left : bottom, length: across ? width : height });
-    const intervals = (high - low) / step;
+    const majorUnit = await axisNumber(valueAxis, "majorUnit"), logBase = await axisNumber(scaling, "logBase");
+    let low: number, high: number, step: number, first: number, intervals: number;
+    if (logBase !== undefined) {
+      // DrawingML permits bases 2..1000. Major units on a log axis are exponents.
+      if (logBase < 2 || logBase > 1000 || (explicitMinimum !== undefined && explicitMinimum <= 0)
+        || (explicitMaximum !== undefined && explicitMaximum <= 0)) throw new Error("Invalid PPTX chart scale");
+      const logarithm = (value: number) => {
+        const exponent = Math.log(value) / Math.log(logBase), integer = Math.round(exponent);
+        return Math.abs(exponent - integer) <= Number.EPSILON * Math.max(1, Math.abs(exponent)) * 4 ? integer : exponent;
+      };
+      minimum = explicitMinimum ?? Math.min(Number.isFinite(positiveMinimum) ? positiveMinimum : explicitMaximum ?? 1, explicitMaximum ?? Infinity);
+      maximum = explicitMaximum ?? Math.max(maximum > 0 ? maximum : minimum * logBase, minimum);
+      low = explicitMinimum ?? logBase ** Math.floor(logarithm(minimum));
+      high = explicitMaximum ?? logBase ** Math.ceil(logarithm(maximum));
+      if (low === high && explicitMaximum === undefined) high *= logBase;
+      if (low === high && explicitMinimum === undefined) low /= logBase;
+      const logLow = logarithm(low), logHigh = logarithm(high);
+      if (!Number.isFinite(logLow) || !Number.isFinite(logHigh) || logHigh <= logLow) throw new Error("Invalid PPTX chart scale");
+      step = majorUnit ?? Math.max(1, Math.ceil((logHigh - logLow) / 500));
+      first = Math.ceil(logLow / step) * step;
+      intervals = (logHigh - first) / step;
+    } else {
+      minimum = explicitMinimum ?? Math.min(minimum, explicitMaximum ?? minimum);
+      maximum = explicitMaximum ?? Math.max(maximum, explicitMinimum ?? maximum);
+      // An omitted bound must still give a fixed bound outside the data some room.
+      if (minimum === maximum && explicitMinimum !== undefined && explicitMaximum === undefined) maximum += Math.abs(minimum) || 1;
+      if (minimum === maximum && explicitMaximum !== undefined && explicitMinimum === undefined) minimum -= Math.abs(maximum) || 1;
+      const range = maximum - minimum || 1, magnitude = 10 ** Math.floor(Math.log10(range / 5));
+      step = majorUnit ?? [1, 2, 5, 10].find(value => value * magnitude >= range / 5)! * magnitude;
+      low = explicitMinimum ?? Math.floor(minimum / step) * step; high = explicitMaximum ?? (percent ? maximum : Math.ceil(maximum / step + 0.1) * step);
+      first = low; intervals = (high - low) / step;
+    }
+    const axis = createAxisMap({ scale: logBase === undefined ? "linear" : "logarithmic", minimum: low, maximum: high, offset: across ? left : bottom, length: across ? width : height });
     // Bound work for manual intervals, as LibreOffice does for manual increments.
-    if (!axis.valid || !Number.isFinite(step) || step <= 0 || !Number.isFinite(intervals) || intervals > 500 || !Number.isFinite(high - low))
+    if (!axis.valid || !Number.isFinite(step) || step <= 0 || !Number.isFinite(intervals) || intervals > 500
+      || (logBase === undefined && !Number.isFinite(high - low)) || !Number.isFinite(axis.toView(low)) || !Number.isFinite(axis.toView(high)))
       throw new Error("Invalid PPTX chart scale");
-    for (let tick = 0, count = Math.floor(intervals + Number.EPSILON * Math.max(1, intervals) * 4); tick <= count; tick++) {
+    for (let tick = 0, count = Math.floor(intervals + Number.EPSILON * Math.max(1, Math.abs(intervals)) * 4); tick <= count; tick++) {
       await yieldTurn(signal);
-      const value = Math.min(high, low + tick * step), y = axis.toView(value);
+      const increment = first + tick * step, value = Math.min(high, logBase === undefined ? increment : logBase ** increment), y = axis.toView(value);
       if (across) {
         await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(y)} ${n(bottom)} m ${n(y)} ${n(bottom + height)} l S\n`);
         await label((percent ? `${Number((value * 100).toPrecision(12))}%` : Number(value.toPrecision(12)).toString()), y, bottom - fontSize * 1.3, fontSize, true);
@@ -395,8 +421,8 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     }
     if (!xAxis || !valueAxis) throw new Error("Invalid PPTX scatter axes");
   }
-  const { axis, low, high } = await renderAxis(valueAxis, minimum, maximum, horizontal);
-  const xMap = scatter ? (await renderAxis(xAxis, xMinimum, xMaximum, true)).axis : undefined;
+  const { axis, low, high } = await renderAxis(valueAxis, minimum, maximum, positiveMinimum, horizontal);
+  const xMap = scatter ? (await renderAxis(xAxis, xMinimum, xMaximum, xPositiveMinimum, true)).axis : undefined;
   const gap = Number(await property(data, "gapWidth") ?? 150);
   if (!Number.isFinite(gap) || gap < 0 || gap > 500) throw new Error("Invalid PPTX chart gap width");
   const slot = (horizontal ? height : width) / categories, barWidth = slot / ((stacked ? 1 : series.count) + gap / 100);
@@ -419,7 +445,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     let previous: { id: number; x: number; y: number } | undefined;
     const [first, count, position, size, seriesFill, markerSize] = await series.get(row),
       seriesColor = line ? palette[row % palette.length]! : color(seriesFill!, row);
-    const base = axis.baseline();
+    const base = axis.baseline(), missing = axis.isFinite(0) ? axis.toView(0) : base;
     if (area) await pdf.append(`q\n${n(left)} ${n(bottom)} ${n(width)} ${n(height)} re W n\n${seriesColor} rg\n${n(categoryX(0))} ${n(base)} m\n`);
     for (let point = first!; point < first! + count!; point++) {
       const [id, value, labelPosition, labelSize, pointFill] = await points.get(point);
@@ -433,7 +459,12 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
         state.setFloat64(offset, end);
         await storage.write(position, bytes);
       }
-      const y = axis.toView(line || area || scatter ? end : Math.max(low, Math.min(high, end)));
+      if ((!area && !axis.isFinite(end)) || (xMap && !xMap.isFinite(id!))) {
+        previous = undefined;
+        await yieldTurn(signal);
+        continue;
+      }
+      const y = area && !axis.isFinite(end) ? axis.baseline() : axis.toView(line || area || scatter ? end : Math.max(low, Math.min(high, end)));
       const base = stacked ? axis.toView(Math.max(low, Math.min(high, start))) : axis.baseline();
       const x = (horizontal ? bottom : left) + id! * slot + (slot - barWidth * (stacked ? 1 : series.count)) / 2 + (stacked ? 0 : row * barWidth);
       if (xMap) {
@@ -457,8 +488,8 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
         // the ends of a missing run, avoiding work proportional to sparse indices.
         const previousId = previous?.id ?? -1;
         if (id! > previousId + 1) {
-          await pdf.append(`${n(categoryX(previousId + 1))} ${n(axis.toView(0))} l\n`);
-          if (id! > previousId + 2) await pdf.append(`${n(categoryX(id! - 1))} ${n(axis.toView(0))} l\n`);
+          await pdf.append(`${n(categoryX(previousId + 1))} ${n(missing)} l\n`);
+          if (id! > previousId + 2) await pdf.append(`${n(categoryX(id! - 1))} ${n(missing)} l\n`);
         }
         await pdf.append(`${n(categoryX(id!))} ${n(y)} l\n`);
         previous = { id: id!, x: categoryX(id!), y };
@@ -478,7 +509,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       await yieldTurn(signal);
     }
     if (area) {
-      if (previous!.id < categories - 1) await pdf.append(`${n(categoryX(previous!.id + 1))} ${n(axis.toView(0))} l\n${n(categoryX(categories - 1))} ${n(axis.toView(0))} l\n`);
+      if (previous!.id < categories - 1) await pdf.append(`${n(categoryX(previous!.id + 1))} ${n(missing)} l\n${n(categoryX(categories - 1))} ${n(missing)} l\n`);
       await pdf.append(`${n(categoryX(categories - 1))} ${n(base)} l h f\nQ\n`);
     }
     if (legend) {

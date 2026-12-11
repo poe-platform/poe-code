@@ -66,6 +66,7 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   "EXCEL.GAMMA": numericFunctionDescriptors.GAMMA,
   "EXCEL.GAMMALN": numericFunctionDescriptors.GAMMALN,
   "EXCEL.GAMMALN.PRECISE": numericFunctionDescriptors.GAMMALN,
+  "EXCEL.POWER": { signature: "ff", flags: "GNM_FUNC_SIMPLE", group: "fn-math" },
   "EXCEL.MMULT": numericFunctionDescriptors.MMULT,
   "EXCEL.COUNT": statisticsFunctionDescriptors.COUNT!,
   "EXCEL.BESSELI": numericFunctionDescriptors.BESSELI,

@@ -182,6 +182,10 @@ export function serializeExpression(document: FormulaDocument, grammar = documen
         return (labels ? precedence < parentPrecedence : precedence <= parentPrecedence) ? "(" + text + ")" : text;
       }
       case "binary": {
+        if (value.op === "EXCEL.^") {
+          if (grammar.excelNumericHandlers) return emit({ ...value, op: "^" }, parentPrecedence);
+          return "EXCEL.POW(" + emit(value.left) + grammar.arguments + emit(value.right) + ")";
+        }
         if (value.op === "label-intersection" && grammar.id !== "gnumeric" && !grammar.internalLabels && !(grammar.quotedLabels === "openformula" && options.quotedLabel &&
           value.left.kind === "reference" && value.left.label && value.right.kind === "reference" && value.right.label))
           throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: automatic label intersection in target grammar");

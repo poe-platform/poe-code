@@ -1,4 +1,4 @@
-import { error, numericResult, numericText, product, sum } from "../values.js";
+import { error, excelPower, numericResult, numericText, product, sum } from "../values.js";
 import { collect, numberArg, scalarArg } from "./common.js";
 import { fakeFloor, fakeTrunc, nextAfter } from "./floating-point.js";
 import { capturedTrig } from "./captured-trigonometry.js";
@@ -149,6 +149,7 @@ export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const x = numberArg(args, 0, host), y = numberArg(args, 1, host);
     return x === 0 && y === 0 ? error("#DIV/0!") : numericResult(Math.atan2(y, x));
   },
+  "EXCEL.POWER": (args, host) => excelPower(numberArg(args, 0, host), numberArg(args, 1, host)),
   POWER: (args, host) => {
     const x = numberArg(args, 0, host), y = numberArg(args, 1, host), z = numberArg(args, 2, host, 1);
     if (x === 0 && y <= 0) return error(y === 0 ? "#NUM!" : "#DIV/0!");

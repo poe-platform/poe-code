@@ -488,6 +488,8 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
           prefixed = true; break;
         }
         if (!prefixed) name = grammar.functionAliases?.[name] ?? name;
+        if (name === "EXCEL.POW" && args.length === 2)
+          return node({ kind: "binary", start, end: offset, op: "EXCEL.^", left: args[0]!, right: args[1]! });
         if (grammar.odfRoundingArguments) {
           const imported = spelling.toUpperCase();
           const call = (name: string, args: readonly FormulaNode[]): FormulaNode => node({ kind: "call", start, end: offset, name, spelling: name, args });
@@ -601,7 +603,7 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       const right = expression(precedence + (op === "^" && !grammar.leftAssociativePower ? 0 : 1), stopSeparator);
       if (["union", "intersection", ":"].includes(op) && !referenceLike(right)) fail("Reference operator requires references", right.start, right.end);
       left = op === "∧" || op === "∨" ? node({ kind: "call", start: left.start, end: right.end, name: op === "∧" ? "AND" : "OR", spelling: op === "∧" ? "AND" : "OR", args: [left, right] }) :
-        node({ kind: "binary", start: left.start, end: right.end, op: op === "==" ? "=" : op === "!=" ? "<>" : op, left, right });
+        node({ kind: "binary", start: left.start, end: right.end, op: op === "^" && grammar.excelNumericHandlers ? "EXCEL.^" : op === "==" ? "=" : op === "!=" ? "<>" : op, left, right });
     }
     return left;
   }

@@ -238,7 +238,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   function mapBinary(op: string, a: Value, b: Value, position: ParsePosition, array: boolean): Value {
     const admission = { tick, maximum: context.limits.outputBytes };
     const apply = (left: CellValue, right: CellValue) => {
-      if (["+", "-", "*", "/", "^"].includes(op)) {
+      if (["+", "-", "*", "/", "^", "EXCEL.^"].includes(op)) {
         left = monetaryOperand(left); right = monetaryOperand(right);
       }
       return binary(op, left, right, admission);
@@ -333,7 +333,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         if (!array || a.kind !== "range" && a.kind !== "matrix") {
           const left = scalar(a, position);
           if (left.kind === "error") return left;
-          if (["+", "-", "*", "/", "^"].includes(node.op) && numeric(monetaryOperand(left)) === undefined) return error("#VALUE!");
+          if (["+", "-", "*", "/", "^", "EXCEL.^"].includes(node.op) && numeric(monetaryOperand(left)) === undefined) return error("#VALUE!");
         }
         return mapBinary(node.op, a, evaluate(node.right, position, array, names, undefined, undefined, locals), position, array);
       }

@@ -1,6 +1,7 @@
 import { formatA1 } from "@poe-code/spreadsheet-ast";
 import { blank, error, numericResult } from "../values.js";
 import { bool, collect, numberArg, scalarArg, str, textArg, unsupported } from "./common.js";
+import { excelGrammar } from "../conventions.js";
 import { parseExpression } from "../parser.js";
 import { serializeExpression } from "../serialization.js";
 import { excelNumericFunctionNames } from "../function-export-names.js";
@@ -36,7 +37,7 @@ function metadata(name: string, args: readonly (Value | undefined)[], host: Func
     else if (node.kind === "call") pending.push(...node.args);
     else if (node.kind === "array") for (const row of node.rows) pending.push(...row);
   }
-  const formula = serializeExpression(parsed.document, parsed.document.grammar, false, true, formulaText ? {
+  const formula = serializeExpression(parsed.document, formulaText ? excelGrammar : parsed.document.grammar, false, true, formulaText ? {
     functionName(name) {
       const exported = excelNumericFunctionNames[name] ?? name;
       return exported.startsWith("_xlfn.") ? exported.slice(6) : exported;

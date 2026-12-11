@@ -19,6 +19,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "ADDRESS": "_xlfngnumeric.ADDRESS",
   "EXCEL.COUNT": "COUNT",
   "COUNT": "_xlfngnumeric.COUNT",
+  "EXCEL.POWER": "POWER",
+  "POWER": "_xlfngnumeric.POWER",
   "EXCEL.MMULT": "MMULT",
   "EXCEL.BESSELI": "BESSELI",
   "BESSELI": "_xlfngnumeric.BESSELI",

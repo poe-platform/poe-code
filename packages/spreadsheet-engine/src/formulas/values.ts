@@ -106,6 +106,17 @@ export function difference(a: CellValue, b: CellValue): number {
   if (a.kind === "boolean" || b.kind === "boolean") return (numeric(a) ?? 0) === (numeric(b) ?? 0) ? 0 : Number.MAX_VALUE;
   return Math.abs((numeric(a) ?? 0) - (numeric(b) ?? 0));
 }
+/** Excel accepts reciprocal odd integer exponents, not arbitrary fractions. */
+export function excelPower(base: number, exponent: number): CellValue {
+  if (base === 0 && exponent <= 0) return error(exponent === 0 ? "#NUM!" : "#DIV/0!");
+  if (base < 0 && !Number.isInteger(exponent)) {
+    const root = Math.round(1 / exponent);
+    if (!Number.isSafeInteger(root) || Math.abs(root % 2) !== 1 || exponent !== 1 / root) return error("#NUM!");
+    return numericResult(-((-base) ** exponent));
+  }
+  return numericResult(base ** exponent);
+}
+
 export function binary(op: string, left: CellValue, right: CellValue,
   admission?: { readonly tick: () => void; readonly maximum: number }): CellValue {
   if (left.kind === "error") return left;
@@ -127,6 +138,7 @@ export function binary(op: string, left: CellValue, right: CellValue,
   const a = numeric(left); if (a === undefined) return error("#VALUE!");
   if (right.kind === "error") return right;
   const b = numeric(right); if (b === undefined) return error("#VALUE!");
+  if (op === "EXCEL.^") return excelPower(a, b);
   if (op === "/" && b === 0) return error("#DIV/0!");
   if (op === "^" && (a === 0 && b <= 0 || a < 0 && (!Number.isInteger(b) || b < -2147483648 || b > 2147483647))) return error("#NUM!");
   return numericResult(op === "+" ? a + b : op === "-" ? a - b : op === "*" ? a * b : op === "/" ? a / b : a ** b);

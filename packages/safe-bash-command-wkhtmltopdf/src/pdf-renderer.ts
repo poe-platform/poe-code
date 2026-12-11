@@ -132,6 +132,12 @@ interface SvgPrimitive {
   text?: string;
 }
 
+interface PngImage {
+  pngBytes: Uint8Array;
+  displayWidth: number;
+  displayHeight: number;
+}
+
 interface HtmlBlock {
   kind: "heading" | "paragraph" | "blockquote" | "code" | "list" | "table" | "hr" | "image" | "svg" | "pagebreak" | "box-start" | "box-end";
   css?: CssBox;
@@ -142,7 +148,7 @@ interface HtmlBlock {
   start?: number;
   depth?: number;
   continuation?: boolean;
-  rows?: { cells: { text: string; colspan: number }[]; header: boolean }[];
+  rows?: { cells: { content: (string | PngImage)[]; colspan: number }[]; header: boolean }[];
   links?: { text: string; href: string }[];
   pngBytes?: Uint8Array;
   displayWidth?: number;
@@ -161,6 +167,20 @@ function attribute(node: HtmlElement, name: string): string {
   return node.attrs.find(attr => attr.name === name)?.value ?? "";
 }
 
+function readPngImage(node: HtmlElement, css?: CssBox): PngImage | undefined {
+  const src = attribute(node, "src");
+  if (!src.startsWith("data:image/png;base64,")) return;
+  try {
+    const pngBytes = decodeBase64(src.slice("data:image/png;base64,".length));
+    const bitmap = decodePng(pngBytes);
+    return {
+      pngBytes,
+      displayWidth: css?.width ?? (css?.height !== undefined ? css.height * bitmap.width / bitmap.height : Number(attribute(node, "width")) || Math.min(240, bitmap.width)),
+      displayHeight: css?.height ?? (css?.width !== undefined ? css.width * bitmap.height / bitmap.width : Number(attribute(node, "height")) || Math.min(180, bitmap.height)),
+    };
+  } catch { return; }
+}
+
 const hiddenTags = new Set(["head", "script", "style", "template"]);
 const blockTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "ul", "ol", "dl", "table", "svg", "hr", "img", "blockquote", "html", "body", "div", "section", "article", "li", "dt", "dd", "tr"]);
 
@@ -171,6 +191,28 @@ function nodeText(node: HtmlNode): string {
   const text = children(node).map(nodeText).join("");
   if (node.nodeName === "td" || node.nodeName === "th") return text + "\t";
   return blockTags.has(node.nodeName) ? "\n" + text + "\n" : text;
+}
+
+function* tableCellContent(node: HtmlNode): Generator<string | PngImage> {
+  if (node.nodeName === "#text") { yield (node as DefaultTreeAdapterMap["textNode"]).value; return; }
+  if (hiddenTags.has(node.nodeName)) return;
+  if (node.nodeName === "br") { yield "\n"; return; }
+  if ("tagName" in node && node.tagName === "img") {
+    const image = readPngImage(node);
+    if (!image || !Number.isFinite(image.displayWidth) || image.displayWidth <= 0
+      || !Number.isFinite(image.displayHeight) || image.displayHeight <= 0) {
+      throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Table cell images require a valid embedded PNG with positive finite dimensions");
+    }
+    yield image;
+    return;
+  }
+  if (node.nodeName === "svg") {
+    throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "SVG content inside table cells is unsupported");
+  }
+  if (blockTags.has(node.nodeName)) yield "\n";
+  for (const child of children(node)) yield* tableCellContent(child);
+  if (node.nodeName === "td" || node.nodeName === "th") yield "\t";
+  if (blockTags.has(node.nodeName)) yield "\n";
 }
 
 // Source whitespace collapses, while only explicit br elements start a new line.
@@ -281,16 +323,8 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
       if (["h1", "h2", "h3", "h4", "h5", "h6", "pre", "blockquote", "ul", "ol", "dl", "table", "svg"].includes(tag)) checkFlattenedContent(node);
       if (tag === "hr") blocks.push({ kind: "hr" });
       else if (tag === "img") {
-        const src = attribute(node, "src");
-        if (src.startsWith("data:image/png;base64,")) {
-          try {
-            const pngBytes = decodeBase64(src.slice("data:image/png;base64,".length));
-            const bitmap = decodePng(pngBytes);
-            blocks.push({ kind: "image", pngBytes,
-              displayWidth: css?.width ?? (css?.height !== undefined ? css.height * bitmap.width / bitmap.height : Number(attribute(node, "width")) || Math.min(240, bitmap.width)),
-              displayHeight: css?.height ?? (css?.width !== undefined ? css.width * bitmap.height / bitmap.width : Number(attribute(node, "height")) || Math.min(180, bitmap.height)) });
-          } catch { /* Ignore malformed data URL images. */ }
-        }
+        const image = readPngImage(node, css);
+        if (image) blocks.push({ kind: "image", ...image });
       } else if (["h1", "h2", "h3", "h4", "h5", "h6"].includes(tag)) {
         const text = flowText(children(node));
         if (text) blocks.push({ kind: "heading", level: Number(tag[1]), text, links: extractLinks(children(node)) });
@@ -339,9 +373,25 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
           const row = queue.pop()!;
           if (row.nodeName === "tr") {
             const cells = children(row).filter((cell): cell is HtmlElement => "tagName" in cell && (cell.tagName === "td" || cell.tagName === "th"));
-            rows.push({ header: cells.some(cell => cell.tagName === "th"), cells: cells.map(cell => ({
-              text: nodeText(cell).split("\n").map(line => line.trim()).filter(Boolean).join("\n"), colspan: Math.max(1, Number(attribute(cell, "colspan")) || 1),
-            })) });
+            const parsedRow: NonNullable<HtmlBlock["rows"]>[number] = { header: cells.some(cell => cell.tagName === "th"), cells: [] };
+            for (const cell of cells) {
+              const content: (string | PngImage)[] = [];
+              let text = "";
+              const flushText = () => {
+                const lines = text.split("\n").map(line => line.trim()).filter(Boolean).join("\n");
+                if (lines) content.push(lines);
+                text = "";
+              };
+              for (const part of tableCellContent(cell)) {
+                signal.throwIfAborted();
+                yield;
+                if (typeof part === "string") text += part;
+                else { flushText(); content.push(part); }
+              }
+              flushText();
+              parsedRow.cells.push({ content, colspan: Math.max(1, Number(attribute(cell, "colspan")) || 1) });
+            }
+            rows.push(parsedRow);
           } else if (row.nodeName !== "table") queue.push(...children(row).slice().reverse());
         }
         if (rows.length) blocks.push({ kind: "table", rows });
@@ -737,7 +787,11 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             for (const row of rows) {
                 if (++cooperativeWork % 64 === 0)
                     yield;
-                const rowHeight = Math.max(20, ...row.cells.map(cell => cell.text.split("\n").length * 13 + 7));
+                const rowHeight = Math.max(20, ...row.cells.map(cell => cell.content.reduce((height, part) =>
+                    height + (typeof part === "string" ? part.split("\n").length * 13 : part.displayHeight + 4), 7)));
+                if (rowHeight > topY - bottomY && row.cells.some(cell => cell.content.some(part => typeof part !== "string"))) {
+                    throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Table rows containing images must fit on one page");
+                }
                 ensureHeight(rowHeight);
                 const rowBottom = cursorY - rowHeight;
                 let colCursor = 0;
@@ -749,9 +803,13 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     const span = Math.min(cell.colspan, colCount - colCursor);
                     const cellX = contentLeft + colCursor * colWidth;
                     const cellW = span * colWidth;
-                    const cellText = cell.text;
+                    for (const part of cell.content) {
+                        if (typeof part !== "string" && part.displayWidth > cellW - 10) {
+                            throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Table cell images must fit within their column width");
+                        }
+                    }
                     const isHeader = row.header;
-                    currentActions.push(function* (page, _doc, grayscale) {
+                    currentActions.push(function* (page, doc, grayscale) {
                         page.drawRect({
                             x: cellX,
                             y: rowBottom,
@@ -761,14 +819,28 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                             stroke: rgbColor(0.7, 0.73, 0.78, grayscale),
                             strokeWidth: 0.6,
                         });
-                        for (const [lineIndex, line] of cellText.split("\n").entries()) {
-                          yield* drawText(page, signal, line.replaceAll("\t", "   "), {
-                            x: cellX + 5,
-                            y: rowBottom + rowHeight - 14 - lineIndex * 13,
-                            size: 9.5,
-                            font: isHeader ? "Helvetica-Bold" : "Helvetica",
-                            color: rgbColor(0.1, 0.1, 0.12, grayscale),
-                          });
+                        let contentY = rowBottom + rowHeight - 4.5;
+                        for (const part of cell.content) {
+                          signal.throwIfAborted();
+                          yield;
+                          if (typeof part === "string") {
+                            for (const line of part.split("\n")) {
+                              yield* drawText(page, signal, line.replaceAll("\t", "   "), {
+                                x: cellX + 5,
+                                y: contentY - 9.5,
+                                size: 9.5,
+                                font: isHeader ? "Helvetica-Bold" : "Helvetica",
+                                color: rgbColor(0.1, 0.1, 0.12, grayscale),
+                              });
+                              contentY -= 13;
+                            }
+                          } else {
+                            page.drawImage(doc.embedPng(part.pngBytes), {
+                              x: cellX + 5, y: contentY - part.displayHeight,
+                              width: part.displayWidth, height: part.displayHeight,
+                            });
+                            contentY -= part.displayHeight + 4;
+                          }
                         }
                     });
                     colCursor += span;

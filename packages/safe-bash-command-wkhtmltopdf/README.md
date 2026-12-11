@@ -11,7 +11,11 @@ The built-in Helvetica/Courier fonts preserve selectable WinAnsi text (including
 Unicode code point before any PDF is published. Existing destinations and input
 bytes remain intact. Supply a renderer with suitable fonts for those scripts.
 HTML5 parsing excludes comments and preserves nested containers, list markers,
-and table cell content. The parser is bundled into the private command workspace
+and table cell content. Table cells preserve embedded PNG images and surrounding
+text in document order, including images inside paragraph and inline wrappers.
+Image dimensions determine row height; each row stays on one page. Images that
+exceed their column width, image rows taller than a page, malformed or unsupported
+images, and SVG content inside cells fail explicitly. The parser is bundled into the private command workspace
 along with its declarations in the Safe Bash artifact. Do not install it separately.
 
 Static CSS supports inline declarations and `<style>` rules with type, class, ID,

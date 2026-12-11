@@ -1,4 +1,4 @@
-name: Publish changed Safe packages to npm
+name: Publish the Safe packages together to npm
 on:
   push:
     branches:
@@ -184,17 +184,7 @@ on:
       - scripts/workerd-bundle.fixture.ts
       - .github/workflows/release-safe.yml
       - .github/workflows/release-safe-bash.yml
-  workflow_dispatch:
-    inputs:
-      package:
-        description: Package to check and publish
-        type: choice
-        options:
-          - safe-bash
-          - safe-fs
-          - safe-js
-          - all
-        default: safe-bash
+  workflow_dispatch: {}
 permissions:
   contents: read
   packages: read
@@ -203,9 +193,8 @@ jobs:
   select:
     runs-on: ubuntu-24.04
     outputs:
-      safe-fs: ${{ steps.changes.outputs.safe-fs }}
-      safe-js: ${{ steps.changes.outputs.safe-js }}
-      safe-bash: ${{ steps.changes.outputs.safe-bash }}
+      version: ${{ steps.changes.outputs.version }}
+      publish: ${{ steps.changes.outputs.publish }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -215,44 +204,96 @@ jobs:
           node-version-file: .nvmrc
       - id: changes
         env:
-          SELECTION: ${{ inputs.package }}
           BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
         run: |-
           node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
           import {execFileSync} from 'node:child_process';
-          import {appendFileSync} from 'node:fs';
+          import {appendFileSync,readFileSync} from 'node:fs';
           const names=['safe-fs','safe-js','safe-bash'];
-          let selected;
-          if(process.env.GITHUB_EVENT_NAME==='workflow_dispatch') selected=names.filter(name=>process.env.SELECTION==='all'||process.env.SELECTION===name);
-          else {
+          let publish=process.env.GITHUB_EVENT_NAME==='workflow_dispatch';
+          if(process.env.GITHUB_EVENT_NAME==='push') {
            execFileSync('git',['fetch','--no-tags','--depth=1','origin',process.env.BASE],{stdio:'inherit'});
            const changed=execFileSync('git',['diff','--name-only','-z',process.env.BASE,process.env.GITHUB_SHA],{encoding:'utf8'}).split('\0');
-           selected=names.filter(name=>changed.some(file=>file.startsWith('packages/'+name+'/')));
-           if(!selected.length)selected=names;
+           publish=names.some(name=>changed.some(file=>file.startsWith('packages/'+name+'/')&&file!=='packages/safe-bash/scripts/pack-dependencies.mjs'));
           }
-          for(const name of names)appendFileSync(process.env.GITHUB_OUTPUT,name+'='+selected.includes(name)+'\n');
+          appendFileSync(process.env.GITHUB_OUTPUT,'publish='+publish+'\n');
+          if(!publish)process.exit(0);
+          const metadata=await Promise.all(names.map(async name=>{
+           const response=await fetch('https://registry.npmjs.org/@poe-platform/'+name);
+           assert.equal(response.status,200);
+           return response.json();
+          }));
+          const versions=metadata.flatMap(item=>Object.values(item.versions));
+          const parts=version=>version.split('.').map(Number);
+          const stable=version=>{const values=parts(version);return values.length===3&&values.every(value=>Number.isSafeInteger(value)&&value>=0)&&values.join('.')===version;};
+          const compare=(a,b)=>{const x=parts(a),y=parts(b);return x[0]-y[0]||x[1]-y[1]||x[2]-y[2];};
+          const published=versions.map(item=>item.version).filter(stable).sort(compare).at(-1);
+          const sources=names.map(name=>JSON.parse(readFileSync('packages/'+name+'/package.json','utf8')).version);
+          assert.ok(sources.every(stable),'Expected stable source versions');
+          const source=sources.sort(compare).at(-1);
+          const resumed=[...new Set(versions.filter(item=>item.gitHead===process.env.GITHUB_SHA).map(item=>item.version))];
+          assert.ok(resumed.length<=1,'This revision has inconsistent published Safe versions');
+          const next=parts(published);next[2]++;
+          const version=resumed[0]||(compare(source,published)>0?source:next.join('.'));
+          for(const item of metadata)if(item.versions[version])assert.equal(item.versions[version].gitHead,process.env.GITHUB_SHA,'Version occupied by another source revision');
+          appendFileSync(process.env.GITHUB_OUTPUT,'version='+version+'\n');
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY,'SafeFS, SafeJS and Safe Bash release together as '+version+'.\n');
           NODE
   safe-fs:
     needs:
       - select
-    if: ${{ always() && !failure() && !cancelled() && needs.select.outputs['safe-fs'] == 'true' }}
+    if: ${{ !failure() && !cancelled() }}
     uses: ./.github/workflows/release-safe-fs.yml
     with:
-      publish: ${{ github.event_name != 'pull_request' }}
+      publish: ${{ needs.select.outputs.publish == 'true' }}
+      version: ${{ needs.select.outputs.version }}
   safe-js:
     needs:
       - select
       - safe-fs
-    if: ${{ always() && !failure() && !cancelled() && needs.select.outputs['safe-js'] == 'true' }}
+    if: ${{ !failure() && !cancelled() }}
     uses: ./.github/workflows/release-safe-js.yml
     with:
-      publish: ${{ github.event_name != 'pull_request' }}
+      publish: ${{ needs.select.outputs.publish == 'true' }}
+      version: ${{ needs.select.outputs.version }}
   safe-bash:
     needs:
       - select
       - safe-fs
       - safe-js
-    if: ${{ always() && !failure() && !cancelled() && needs.select.outputs['safe-bash'] == 'true' }}
+    if: ${{ !failure() && !cancelled() }}
     uses: ./.github/workflows/release-safe-bash.yml
     with:
-      publish: ${{ github.event_name != 'pull_request' }}
+      publish: ${{ needs.select.outputs.publish == 'true' }}
+      version: ${{ needs.select.outputs.version }}
+  verify:
+    runs-on: ubuntu-24.04
+    needs:
+      - select
+      - safe-fs
+      - safe-js
+      - safe-bash
+    if: ${{ needs.select.outputs.publish == 'true' }}
+    steps:
+      - name: Verify the complete npm release
+        env:
+          VERSION: ${{ needs.select.outputs.version }}
+        run: |-
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import {appendFileSync} from "node:fs";
+          for(const name of ["safe-fs","safe-js","safe-bash"]){
+           const response=await fetch("https://registry.npmjs.org/@poe-platform/"+name+"/"+process.env.VERSION);
+           assert.equal(response.status,200);
+           const receipt=await response.json();
+           assert.equal(receipt.version,process.env.VERSION);
+           assert.equal(receipt.gitHead,process.env.GITHUB_SHA);
+           if(name!=="safe-fs")assert.equal(receipt.dependencies["@poe-platform/safe-fs"],process.env.VERSION);
+           appendFileSync(process.env.GITHUB_STEP_SUMMARY,"@poe-platform/"+name+"@"+receipt.version+"\n\n"+receipt.dist.integrity+"\n\n");
+          }
+          NODE
+concurrency:
+  group: npm-safe-release-${{ github.ref }}
+  queue: max
+  cancel-in-progress: false

@@ -1,4 +1,4 @@
-name: Dispatch safe-fs public npm release
+name: Dispatch coordinated Safe npm release
 on:
   workflow_dispatch: {}
 permissions:
@@ -16,4 +16,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh workflow run release-safe.yml --ref main --field package=safe-fs
+        run: gh workflow run release-safe.yml --ref main

@@ -4133,7 +4133,7 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
-    "@poe-code/safe-js": "npm:@poe-platform/safe-js@0.0.3",
+    "@poe-code/safe-js": "https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-1.0.9.tgz",
     "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.2",
     "safe-bash-command-chmod": "npm:@poe-platform/safe-bash-command-chmod@0.0.2",
     "safe-bash-command-stat": "npm:@poe-platform/safe-bash-command-stat@0.0.2",
@@ -4269,7 +4269,7 @@
     "@types/node": "^22.20.1",
     "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.2",
     "safe-bash-command-yq": "npm:@poe-platform/safe-bash-command-yq@0.0.2",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.9.tgz",
     "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.3",
     "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.7",
     "safe-bash-command-truncate": "npm:@poe-platform/safe-bash-command-truncate@0.0.2",
@@ -4301,7 +4301,7 @@
     "safe-bash-command-unzip": "npm:@poe-platform/safe-bash-command-unzip@0.0.3",
     "safe-bash-command-zip": "npm:@poe-platform/safe-bash-command-zip@0.0.3",
     "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.2",
-    "safe-bash-command-curl": "npm:@poe-platform/safe-bash-command-curl@0.0.2",
+    "safe-bash-command-curl": "npm:@poe-platform/safe-bash-command-curl@0.0.3",
     "safe-bash-command-wget": "npm:@poe-platform/safe-bash-command-wget@0.0.2",
     "safe-bash-command-find": "npm:@poe-platform/safe-bash-command-find@0.0.2",
     "safe-bash-command-gzip": "npm:@poe-platform/safe-bash-command-gzip@0.0.2",
@@ -4365,7 +4365,8 @@
     "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.0",
     "safe-bash-command-mcpfs": "npm:@poe-platform/safe-bash-command-mcpfs@0.0.3",
     "esbuild": "0.28.1",
-    "miniflare": "4.20260708.1"
+    "miniflare": "4.20260708.1",
+    "@poe-code/safe-playwright-cloudflare": "npm:@poe-platform/safe-playwright-cloudflare@0.0.1"
   },
   "main": "./dist/index.js",
   "imports": {
@@ -4418,7 +4419,7 @@
   },
   "name": "@poe-platform/safe-bash",
   "dependencies": {
-    "@poe-platform/safe-fs": "1.0.1"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.9.tgz"
   },
   "private": true,
   "scripts": {
@@ -4444,7 +4445,7 @@
     "test:commands": "vitest run --config vitest.commands.config.ts",
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
-  "version": "1.0.5",
+  "version": "1.0.9",
   "files": [
     "dist",
     "!dist/optional.js",

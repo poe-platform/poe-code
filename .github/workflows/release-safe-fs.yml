@@ -5,6 +5,9 @@ on:
       publish:
         type: boolean
         default: false
+      version:
+        type: string
+        default: ""
 permissions:
   contents: read
   packages: read
@@ -15,3 +18,4 @@ jobs:
     with:
       package: safe-fs
       publish: ${{ inputs.publish }}
+      version: ${{ inputs.version }}

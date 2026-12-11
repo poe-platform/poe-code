@@ -364,7 +364,35 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           const value=await text(index,para);if(!value.size)continue;
           await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun);
         }
-        if(presentation&&paragraphs>first){
+        if(presentation){
+          let fill = -1, opacity = 1;
+          for await (const properties of index.elements(shape.open+1,shape.end,['spPr'])) {
+            let rectangle = false;
+            for await (const geometry of index.elements(properties.open+1,properties.end,['prstGeom'],true,true))
+              rectangle = await attributeText(index,geometry,'prst') === 'rect';
+            if (!rectangle) break;
+            for await (const solid of index.elements(properties.open+1,properties.end,['solidFill','noFill','ln','effectLst','effectDag'],true)) {
+              const kind = await index.name(solid.name);
+              if (kind === 'noFill') break;
+              if (kind !== 'solidFill') continue;
+              for await (const color of index.elements(solid.open+1,solid.end,['srgbClr'],true)) {
+                const range = await index.attribute(color,'val');
+                if (!range || range.length > 64) throw new Error('Invalid PPTX rectangle color');
+                const rgb = await attributeText(index,color,'val');
+                if (rgb?.length !== 6 || !Array.from(rgb).every(char => '0123456789abcdefABCDEF'.includes(char)))
+                  throw new Error('Invalid PPTX rectangle color');
+                fill = parseInt(rgb,16);
+                for await (const alpha of index.elements(color.open+1,color.end,['alpha'],true,true)) {
+                  const range = await index.attribute(alpha,'val'), amount = range ? await numeric(index,range) : undefined;
+                  if (amount === undefined || amount < 0 || amount > 100000) throw new Error('Invalid PPTX rectangle alpha');
+                  opacity = amount/100000;
+                }
+              }
+              break;
+            }
+            break;
+          }
+          if (paragraphs === first && (fill < 0 || opacity === 0)) continue;
           let leftInset=91440,topInset=45720,rightInset=91440,wrap=true,autoFit=false;
           for await(const body of index.elements(shape.open+1,shape.end,['bodyPr'],true)){
             wrap=await attributeText(index,body,'wrap')!=='none';
@@ -393,7 +421,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 angle=Number(value);
                 if(!Number.isInteger(angle)||angle < -2147483648||angle > 2147483647)throw new Error('Invalid PPTX text box rotation');
               }
-              await presentation.boxes.add([first,paragraphs-first,off[0]/12700,(slideCy-off[1])/12700,extent[0]/12700,extent[1]/12700,18,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit)]);
+              await presentation.boxes.add([first,paragraphs-first,off[0]/12700,(slideCy-off[1])/12700,extent[0]/12700,extent[1]/12700,18,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity]);
               break;
             }
             break;

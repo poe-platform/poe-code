@@ -51,6 +51,8 @@ export class RetainedPdf {
   private page: ByteChain;
   private annotations: ByteChain;
   private readonly pageAnnotations: IntegerTable;
+  private graphicsStates: ByteChain;
+  private readonly pageGraphicsStates: IntegerTable;
   private readonly unicodeCharacters: IntegerTable;
   private readonly unicodeMappings: ByteChain;
   private readonly standardFonts = new Set<ReturnType<typeof docxFontName>>();
@@ -67,10 +69,17 @@ export class RetainedPdf {
     this.page = new ByteChain(storage, this.signal);
     this.annotations = new ByteChain(storage, this.signal);
     this.pageAnnotations = new IntegerTable(storage);
+    this.graphicsStates = new ByteChain(storage, this.signal);
+    this.pageGraphicsStates = new IntegerTable(storage);
     this.unicodeCharacters = new IntegerTable(storage);
     this.unicodeMappings = new ByteChain(storage, this.signal);
   }
   async append(value: string | Uint8Array): Promise<void> { await this.page.append(typeof value === "string" ? this.encoder.encode(value) : value); }
+  async fillOpacity(opacity: number): Promise<void> {
+    const name = `Alpha${this.graphicsStates.size}`;
+    await this.graphicsStates.append(this.encoder.encode(`/${name} << /ca ${formatPdfNumber(opacity)} >> `));
+    await this.append(`/${name} gs\n`);
+  }
   async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]}, x: number, y: number): Promise<void> {
     let actual = "feff";
     for (let i = 0; i < line.text.length; i++) actual += line.text.charCodeAt(i).toString(16).padStart(4, "0");
@@ -194,6 +203,8 @@ export class RetainedPdf {
     }
     await this.pageAnnotations.set(BigInt(this.pageCount), BigInt(this.annotations.first));
     this.annotations = new ByteChain(this.storage, this.signal);
+    await this.pageGraphicsStates.set(BigInt(this.pageCount), BigInt(this.graphicsStates.first));
+    this.graphicsStates = new ByteChain(this.storage, this.signal);
     await this.pageImages.set(BigInt(this.pageCount * 4), BigInt(this.pageImageFirst));
     await this.pageImages.set(BigInt(this.pageCount * 4 + 1), BigInt(this.imageCount - this.pageImageFirst)); this.pageImageFirst = this.imageCount;
     await this.pages.set(BigInt(this.pageCount * 2), BigInt(this.page.first)); await this.pages.set(BigInt(this.pageCount * 2 + 1), BigInt(this.page.size)); this.pageCount++;
@@ -239,7 +250,7 @@ export class RetainedPdf {
   }
   async save(options: {title?: string; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const pageSize = this.pageSize.bind(this);
-    const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, standardFonts, embeddedFonts, outlines, tags} = this;
+    const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, pageGraphicsStates, standardFonts, embeddedFonts, outlines, tags} = this;
     let {outlineCount} = this;
     const unicode = unicodeMappings.size > 0;
     const {title, creator, filterOptions, width = 612, height = 792} = options;
@@ -338,7 +349,14 @@ export class RetainedPdf {
           const first = Number(await pageImages.get(BigInt(page * 4 + offset))), count = Number(await pageImages.get(BigInt(page * 4 + offset + 1)));
           for (let image = first; image < first + count; image++) yield encoder.encode(`/Image${image} ${6 + outputPages * 2 + image * 2} 0 R `);
         }
-        yield encoder.encode(`>> >> /Contents ${7 + index * 2} 0 R`);
+        yield encoder.encode('>>');
+        const graphicsStates = Number(await pageGraphicsStates.get(BigInt(page)));
+        if (graphicsStates) {
+          yield encoder.encode(' /ExtGState << ');
+          yield* readChain(storage, graphicsStates, signal);
+          yield encoder.encode('>>');
+        }
+        yield encoder.encode(` >> /Contents ${7 + index * 2} 0 R`);
         if (tags) yield encoder.encode(` /StructParents ${index}`);
         const annotations = Number(await pageAnnotations.get(BigInt(selectedPages?.[index] ?? index)));
         if (annotations) {

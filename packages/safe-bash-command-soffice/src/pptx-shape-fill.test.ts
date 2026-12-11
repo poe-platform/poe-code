@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { decodePngImage } from "@poe-code/image-ast";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const original = new Uint8Array(readFileSync(new URL("./fixtures/presentation-shape-fill.pptx", import.meta.url)));
+const solid = (color: string, alpha = 100000) => `<a:solidFill><a:srgbClr val="${color}"><a:alpha val="${alpha}"/></a:srgbClr></a:solidFill>`;
+function shape(fill: string, text = "", x = 72, y = 144, width = 288, height = 108, geometry = "rect") {
+  return `<p:sp><p:spPr><a:xfrm><a:off x="${x * 12700}" y="${y * 12700}"/><a:ext cx="${width * 12700}" cy="${height * 12700}"/></a:xfrm><a:prstGeom prst="${geometry}"/>${fill}</p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
+}
+function deck(content: string) {
+  return createStoredZipArchive({
+    "ppt/presentation.xml": encode('<p:presentation><p:sldSz cx="9144000" cy="6858000"/></p:presentation>'),
+    "ppt/slides/slide1.xml": encode(`<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree>${content}</p:spTree></p:cSld></p:sld>`)
+  });
+}
+async function convert(input: Uint8Array, format = "pdf") {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.pptx", input);
+    let stderr = "";
+    const result = await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      ...createCommandArguments(["--headless", "--convert-to", format, "--outdir", "/", "/input.pptx"]),
+      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.pdf", "input.pptx"]);
+    return PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+  } finally { await fs.destroy(); }
+}
+function pixel(raster: ReturnType<typeof decodePngImage>, x: number, y: number) {
+  const offset = (y * raster.width + x) * 4;
+  return Array.from(raster.data.subarray(offset, offset + 4));
+}
+
+it("paints the attached green rectangle at its source bounds behind its text", async () => {
+  const pdf = await convert(original), page = pdf.getPage(0);
+  assert.ok(pdf.extractText().includes("SHAPE marker"));
+  const fill = page.evaluateDisplayList().paths.find(path => path.fillColor && Math.abs(path.fillColor.g - 150 / 255) < 0.00001);
+  assert.ok(fill, "the green shape must be painted");
+  assert.deepEqual(fill.segments.find(segment => segment.kind === "rect"), {kind: "rect", x: 72, y: 288, width: 288, height: 108});
+  const raster = decodePngImage(page.renderToPng({scale: 1}));
+  for (const [x, y] of [[73, 145], [359, 251]]) assert.deepEqual(pixel(raster, x!, y!), [30, 150, 80, 255]);
+  for (const [x, y] of [[71, 144], [360, 252]]) assert.deepEqual(pixel(raster, x!, y!), [255, 255, 255, 255]);
+  assert.ok(raster.data.some((value, index) => index % 4 === 1 && value < 100), "text must remain visible over the green fill");
+});
+
+it("paints overlapping rectangles in source order, including a rectangle without text", async () => {
+  const pdf = await convert(deck(shape(solid("1E9650"), "COVERED") + shape(solid("0000FF"), "", 72, 144, 144, 108) + shape(solid("FF0000"), "TOP", 250, 170, 180, 108)));
+  const raster = decodePngImage(pdf.getPage(0).renderToPng({scale: 1}));
+  assert.deepEqual(pixel(raster, 100, 180), [0, 0, 255, 255]);
+  assert.deepEqual(pixel(raster, 240, 200), [30, 150, 80, 255]);
+  assert.deepEqual(pixel(raster, 300, 220), [255, 0, 0, 255]);
+  for (let y = 145; y < 250; y++) for (let x = 73; x < 215; x++)
+    assert.deepEqual(pixel(raster, x, y), [0, 0, 255, 255], "later fill must cover earlier text as well as its fill");
+  assert.ok(pdf.extractText().includes("TOP"));
+});
+
+for (const [name, fill] of [["no fill", "<a:noFill/>"], ["transparent", solid("FF0000", 0)], ["absent fill", ""], ["outline only", `<a:ln>${solid("FF0000")}</a:ln>`]])
+  it(`preserves underlying shapes and visible text for ${name}`, async () => {
+    const pdf = await convert(deck(shape(solid("1E9650")) + shape(fill!, "VISIBLE")));
+    const page = pdf.getPage(0), raster = decodePngImage(page.renderToPng({scale: 1}));
+    assert.equal(page.evaluateDisplayList().paths.length, 1);
+    assert.deepEqual(pixel(raster, 100, 220), [30, 150, 80, 255]);
+    assert.ok(pdf.extractText().includes("VISIBLE"));
+    assert.ok(raster.data.some((value, index) => index % 4 === 1 && value < 100), "transparent fill must not hide the text");
+  });
+
+it("composites partial transparency over prior shapes without fading its text or the next shape", async () => {
+  const pdf = await convert(deck(shape(solid("0000FF")) + shape(solid("FF0000", 50000), "VISIBLE") + shape(solid("00FF00"), "", 400)));
+  const raster = decodePngImage(pdf.getPage(0).renderToPng({scale: 1}));
+  const blended = pixel(raster, 100, 220);
+  assert.ok(Math.abs(blended[0]! - 128) <= 1 && blended[1] === 0 && Math.abs(blended[2]! - 128) <= 1);
+  assert.deepEqual(pixel(raster, 450, 220), [0, 255, 0, 255]);
+  assert.ok(raster.data.some((value, index) => index % 4 === 0 && value === 46 && raster.data[index + 1] === 51 && raster.data[index + 2] === 61), "text remains opaque");
+});
+
+it("does not paint other preset geometries as rectangles", async () => {
+  const pdf = await convert(deck(shape(solid("FF0000"), "ELLIPSE", 72, 144, 288, 108, "ellipse")));
+  assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 0);
+  assert.ok(pdf.extractText().includes("ELLIPSE"));
+});
+
+for (const filtered of [false, true]) it(`keeps opacity resources with their own page (reordered: ${filtered})`, async () => {
+  const entries = readZipArchiveEntries(deck(shape(solid("FF0000", 50000))));
+  entries.set("ppt/slides/slide2.xml", encode(`<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree>${shape(solid("0000FF"))}</p:spTree></p:cSld></p:sld>`));
+  const pdf = await convert(createStoredZipArchive(Object.fromEntries(entries)), filtered ? 'pdf:impress_pdf_Export:{"PageRange":"2,1"}' : "pdf");
+  assert.equal(pdf.pageCount, 2);
+  const translucent = pdf.getPage(filtered ? 1 : 0), opaque = pdf.getPage(filtered ? 0 : 1);
+  assert.deepEqual(pixel(decodePngImage(translucent.renderToPng({scale: 1})), 100, 220), [255, 128, 128, 255]);
+  assert.deepEqual(pixel(decodePngImage(opaque.renderToPng({scale: 1})), 100, 220), [0, 0, 255, 255]);
+});
+
+for (const fill of [solid("NOTRGB"), solid("FF0000", 100001), solid("FF0000", -1)])
+  it("rejects malformed rectangle fills without replacing existing output", async () => {
+    const fs = createMemoryFuseFileSystem(), input = deck(shape(fill)), previous = encode("previous PDF");
+    try {
+      await writeFuseFile(fs, "/input.pptx", input); await writeFuseFile(fs, "/input.pdf", previous);
+      const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {
+        filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}
+      });
+      assert.equal(result.exitCode, 1);
+      assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
+      assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    } finally { await fs.destroy(); }
+  });
+
+for (const mode of ["budget", "cancel"] as const) it(`preserves source and existing output on ${mode}`, async () => {
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = encode("previous PDF");
+  const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
+    if (mode === "cancel") controller.abort(new Error("cancel rectangle conversion"));
+    return backing.publish!(...args);
+  }};
+  try {
+    await writeFuseFile(fs, "/input.pptx", original); await writeFuseFile(fs, "/input.pdf", previous);
+    await assert.rejects(runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {
+      filesystem: fs, signal: controller.signal, limits: mode === "budget" ? {maxOutputBytes: 8} : {},
+      stdout: {async write() {}}, stderr: {async write() {}}
+    }));
+    assert.deepEqual(await readFuseFile(fs, "/input.pptx"), original);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.pdf", "input.pptx"]);
+  } finally { await backing.destroy(); }
+});

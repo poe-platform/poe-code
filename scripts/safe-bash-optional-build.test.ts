@@ -22,8 +22,8 @@ it.each(["admitted", "linked", "filesystem-link", "unqualified-link", "filesyste
   const directory = root + (published ? "/node_modules/" : "/packages/") + name;
   const reference = defect === "linked" ? "../../safe-bash-contracts/dist/command.js"
     : defect === "unqualified-link" ? "../../unadmitted/dist/command.js"
-    : defect === "filesystem-link" ? "../../safe-fs/dist/index.js"
-    : defect === "filesystem-hidden" ? "../../safe-fs/dist/hidden.js"
+    : defect === "filesystem-link" ? "../../../node_modules/@poe-platform/safe-fs/dist/index.js"
+    : defect === "filesystem-hidden" ? "../../../node_modules/@poe-platform/safe-fs/dist/hidden.js"
     : "safe-bash-contracts/command";
   volume.mkdirSync(directory + "/dist", { recursive: true });
   volume.writeFileSync(directory + "/dist/index.js", `import { commandRuntimeIdentity } from "${reference}"; export const yesCommands = () => commandRuntimeIdentity;\n`);
@@ -46,9 +46,18 @@ it.each(["admitted", "linked", "filesystem-link", "unqualified-link", "filesyste
   };
   manifest.poeCode.integration.privateWorkspaces["safe-bash-contracts"].publicAlias = defect === "alias" ? "@poe-platform/safe-bash/hidden" : "@poe-platform/safe-bash/contracts";
   volume.writeFileSync(core + "/package.json", JSON.stringify(manifest));
-  if (!["admitted", "linked", "filesystem-link", "published"].includes(defect)) await expect(buildOptionalPackage(options)).rejects.toThrow();
+  if (!["admitted", "linked", "filesystem-link", "published"].includes(defect)) {
+    await expect(buildOptionalPackage(options)).rejects.toThrow(published ? `Published dependency mismatch: ${name}` : undefined);
+  }
   else {
     await expect(buildOptionalPackage(options)).resolves.toMatchObject({ status: 0 });
+    if (published) {
+      for (const suffix of ["js", "d.ts"]) {
+        expect(volume.readFileSync(core + "/dist/opt-in/commands/yes/index." + suffix, "utf8"))
+          .toBe(`export * from "${name}";\n`);
+      }
+      return;
+    }
     expect(volume.readFileSync(core + "/dist/opt-in/commands/yes/index.js", "utf8")).toContain(defect === "filesystem-link" ? '@poe-platform/safe-fs' : '@poe-platform/safe-bash/contracts/command');
     expect(volume.readFileSync(core + "/dist/opt-in/commands/yes/index.d.ts", "utf8")).not.toContain('safe-bash-contracts');
   }
@@ -57,11 +66,14 @@ it.each(["admitted", "linked", "filesystem-link", "unqualified-link", "filesyste
 function fixture() {
   const manifest = structuredClone(bashManifest);
   // This fixture models inline optional modules; private admission is exercised separately.
+  manifest.devDependencies["safe-bash-contracts"] = "*";
   for (const profile of Object.values(manifest.poeCode.integration.privateWorkspaces) as { optionalModules?: unknown }[]) delete profile.optionalModules;
   const data: Record<string, string | Buffer> = {
     [root + "/packages/safe-bash-contracts/package.json"]: readFileSync(new URL("../packages/safe-bash-contracts/package.json", import.meta.url), "utf8"),
     [core + "/package.json"]: JSON.stringify({ ...manifest, exports: { ...manifest.exports, "./optional-host": { types: "./dist/optional-host.d.ts", import: "./dist/optional-host.js" } } }),
-    [root + "/packages/safe-fs/package.json"]: JSON.stringify(fsManifest),
+    [root + "/node_modules/@poe-platform/safe-fs/package.json"]: JSON.stringify({ ...fsManifest,
+      name: "@poe-platform/safe-fs", version: manifest.dependencies["@poe-platform/safe-fs"],
+    }),
     ...Object.fromEntries(Object.entries(configurations).map(([name, contents]) => [core + "/" + name, contents])),
     [core + "/src/optional.ts"]: "export {};\n",
     [core + "/src/commands/yes/payload.bin"]: Buffer.from([0, 255, 195, 169]),
@@ -82,8 +94,8 @@ function fixture() {
     [core + "/dist/commands/copy-identity.d.ts"]: "export {};\n",
     [core + "/dist/shell/extensions.d.ts"]: "export interface ShellExtension {}\n",
     [core + "/dist/shell/input.d.ts"]: "export {};\n",
-    [root + "/packages/safe-fs/dist/index.js"]: "export class FsError extends Error {}\n",
-    [root + "/packages/safe-fs/dist/index.d.ts"]: "export declare class FsError extends Error {}\n",
+    [root + "/node_modules/@poe-platform/safe-fs/dist/index.js"]: "export class FsError extends Error {}\n",
+    [root + "/node_modules/@poe-platform/safe-fs/dist/index.d.ts"]: "export declare class FsError extends Error {}\n",
   };
   for (const name of ["command", "value", "yield", "filesystem-output", "plugin"]) {
     data[core + `/dist/contracts/${name}.js`] = "export {};\n";
@@ -469,7 +481,7 @@ describe("optional-owned compiled graph", () => {
     const manifest = JSON.parse(volume.readFileSync(optional + "/package.json", "utf8").toString());
     delete manifest.devDependencies["@poe-code/safe-fs"];
     volume.writeFileSync(optional + "/package.json", JSON.stringify(manifest));
-    await expect(buildOptionalPackage(options)).rejects.toThrow("Missing public peer:");
+    await expect(buildOptionalPackage(options)).rejects.toThrow("Filesystem aliases must share the selected public pin");
     expect(volume.existsSync(optional + "/dist/opt-in")).toBe(false);
   });
 
@@ -654,7 +666,7 @@ describe("optional-owned compiled graph", () => {
     delete manifest.devDependencies[dependency];
     manifest.peerDependencies = { "@poe-platform/safe-bash": "1.0.0", "@poe-platform/safe-fs": "1.0.0" };
     volume.writeFileSync(optional + "/package.json", JSON.stringify(manifest));
-    await expect(buildOptionalPackage(options)).rejects.toThrow("Missing public peer:");
+    await expect(buildOptionalPackage(options)).rejects.toThrow("Filesystem aliases must share the selected public pin");
     expect(volume.existsSync(optional + "/dist/opt-in")).toBe(false);
   });
 });

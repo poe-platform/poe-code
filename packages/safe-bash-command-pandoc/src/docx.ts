@@ -25,8 +25,41 @@ async function guarded<T>(ctx: AdapterContext, action: () => Promise<T>): Promis
 }
 export const docxReader: ReaderCapability = {format: "docx", async read(input, ctx) {
   return guarded(ctx, async () => {
-    const {Document: openDocument, Paragraph, Run, NumberingGraph, numberingAttribute, numberingChild, modelText, activeModelChildren} = await import("safe-bash-docx-engine/pandoc-adapter");
+    const {Document: openDocument, Paragraph, NumberingGraph, numberingAttribute, numberingChild, modelText, activeModelChildren} = await import("safe-bash-docx-engine/pandoc-adapter");
+    const {Hyperlink} = await import("safe-bash-docx-engine");
     const model = await openDocument(input.bytes, await modelContext(ctx));
+    const warnedControls = new WeakSet<XmlElement>();
+    // Only SDT cached content is transparent. Ordinary paragraphs/tables stay scoped.
+    function* contentChildren(node: XmlElement, part: string): IterableIterator<XmlElement> {
+      const children = activeModelChildren(model.store, part);
+      const pending = [children(node)[Symbol.iterator]()];
+      while (pending.length) {
+        ctx.checkpoint();
+        const next = pending.at(-1)!.next();
+        if (next.done) {pending.pop(); continue;}
+        const child = next.value;
+        if (child.namespace !== node.namespace || child.localName !== "sdt") {yield child; continue;}
+        const properties = children(child).find(n => n.namespace === node.namespace && n.localName === "sdtPr");
+        if (properties && children(properties).some(n => n.namespace === node.namespace && n.localName === "dataBinding") && !warnedControls.has(child)) {
+          ctx.charge("retainedBytes", 32);
+          warnedControls.add(child);
+          ctx.report({code: "W_RAW_CONTENT", operation: "read", format: "docx", location: part,
+            message: "DOCX content-control binding omitted; stored cached content retained without refreshing the binding"});
+        }
+        const content = children(child).find(n => n.namespace === node.namespace && n.localName === "sdtContent");
+        if (content) {
+          ctx.charge("retainedBytes", 32);
+          pending.push(children(content)[Symbol.iterator]());
+        }
+      }
+    }
+    function* blocks(node: XmlElement, part: string): IterableIterator<Paragraph | Table> {
+      for (const child of contentChildren(node, part)) {
+        if (child.namespace !== node.namespace) continue;
+        if (child.localName === "p") yield model.store.paragraph(model.store.ref(part, child));
+        else if (child.localName === "tbl") yield model.store.table(model.store.ref(part, child));
+      }
+    }
     const child = (node: XmlElement | undefined, name: string, part = model.part.partname.toString()): XmlElement | undefined =>
       node && activeModelChildren(model.store, part)(node).find(value => value.namespace === node.namespace && value.localName === name);
     const value = (node: XmlElement | undefined, name: string) =>
@@ -70,7 +103,6 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
     const bookmarks = new Set<string>();
     const mainPart = model.part.partname.toString();
     for (const ref of [model.store.ref(mainPart, model.store.xml(mainPart).root), ...notes.values()]) {
-      const children = activeModelChildren(model.store, ref.part);
       const pending = [model.store.node(ref)];
       while (pending.length) {
         await ctx.cooperate();
@@ -85,15 +117,23 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
             identifiers.set(name, 1);
           }
         }
-        const nested = children(node);
-        ctx.charge("retainedBytes", nested.length * 8);
-        for (let index = nested.length - 1; index >= 0; index--) pending.push(nested[index]!);
+        for (const child of contentChildren(node, ref.part)) {
+          ctx.charge("retainedBytes", 8);
+          pending.push(child);
+        }
       }
     }
     const resources = new Map<string, Resource>();
     const paragraph = async (p: Paragraph): Promise<Block> => {
       const name = p.style?.name ?? "";
-      if (name.toLowerCase() === "source code") return {t: "CodeBlock", c: [attr, p.text]};
+      if (name.toLowerCase() === "source code") return {t: "CodeBlock", c: [attr, modelText(p.store.node(p.ref), node => {
+        const children: XmlElement[] = [];
+        for (const child of contentChildren(node, p.ref.part)) {
+          ctx.charge("retainedBytes", 8);
+          children.push(child);
+        }
+        return children;
+      })]};
       const onlyChild = (node: XmlElement | undefined, name: string, namespace = node?.namespace): XmlElement | undefined => {
         if (!node) return undefined;
         const children = activeModelChildren(p.store, p.ref.part)(node);
@@ -103,8 +143,7 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
       if (onlyChild(onlyChild(onlyChild(node, "pPr"), "pBdr"), "bottom") ||
           onlyChild(onlyChild(onlyChild(node, "r"), "pict"), "rect", "urn:schemas-microsoft-com:vml")) return {t: "HorizontalRule"};
       const inlines: Inline[] = [];
-      const items = p.iter_inner_content();
-      for (const child of activeModelChildren(p.store, p.ref.part)(node)) {
+      for (const child of contentChildren(node, p.ref.part)) {
         ctx.checkpoint();
         if (child.namespace !== node.namespace) continue;
         if (child.localName === "bookmarkStart") {
@@ -112,11 +151,13 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
           if (name && bookmarks.delete(name)) inlines.push({t: "Span", c: [[name, [], []], []]});
         }
         if (child.localName !== "r" && child.localName !== "hyperlink") continue;
-        const item = items.next().value!;
-        const runs = item instanceof Run ? [item] : item.runs;
+        const hyperlink = child.localName === "hyperlink" ? new Hyperlink(p.store, p.store.ref(p.ref.part, child)) : undefined;
+        const runs = hyperlink ? contentChildren(child, p.ref.part) : [child];
         const content: Inline[] = [];
-        for (const run of runs) {
+        for (const runNode of runs) {
           ctx.checkpoint();
+          if (runNode.namespace !== child.namespace || runNode.localName !== "r") continue;
+          const run = p.store.run(p.store.ref(p.ref.part, runNode));
           const children = activeModelChildren(run.store, run.ref.part);
           const node = run.store.node(run.ref);
           let text = "";
@@ -145,16 +186,16 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
               const ref = notes.get(key);
               if (!ref || activeNotes.has(key)) throw new PandocError("E_PARSE", "read", `Invalid DOCX ${kind} reference: ${id}`, "docx");
               activeNotes.add(key);
-              const blocks = await readBlocks(model.store.blocks(ref));
+              const noteBlocks = await readBlocks(blocks(model.store.node(ref), ref.part));
               activeNotes.delete(key);
               // Word separates the automatic note marker from its text with whitespace.
-              const first = blocks[0];
+              const first = noteBlocks[0];
               if (first?.t === "Para") {
                 let start = 0;
                 while (first.c[start]?.t === "Space") start++;
-                blocks[0] = {...first, c: first.c.slice(start)};
+                noteBlocks[0] = {...first, c: first.c.slice(start)};
               }
-              content.push({t: "Note", c: blocks});
+              content.push({t: "Note", c: noteBlocks});
             } else if (child.namespace === node.namespace && child.localName === "drawing") {
               await flush();
               const strict = node.namespace === "http://purl.oclc.org/ooxml/wordprocessingml/main";
@@ -201,8 +242,8 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
           }
           await flush();
         }
-        if (item instanceof Run) inlines.push(...content);
-        else inlines.push({t: "Link", c: [attr, content, [item.url || (item.fragment ? `#${item.fragment}` : ""), ""]]});
+        if (hyperlink) inlines.push({t: "Link", c: [attr, content, [hyperlink.url || (hyperlink.fragment ? `#${hyperlink.fragment}` : ""), ""]]});
+        else inlines.push(...content);
       }
       const level = name.startsWith("Heading ") ? Number(name.slice(8)) : 0;
       if (!inlines.length) {
@@ -291,7 +332,7 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
           const cell = table.logicalCell(grid.original(owner.node));
           const content: Block[] = [], group: ListFrame[] = [];
           let align: Alignment = "AlignDefault", first = true;
-          for (const item of cell.iter_inner_content()) {
+          for (const item of blocks(cell.store.node(cell.ref), cell.ref.part)) {
             if (item instanceof Paragraph) {
               const node = item.store.node(item.ref);
               if (first) {
@@ -332,7 +373,8 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
       }
       return blocks;
     };
-    return {blocks: await readBlocks(model.iter_inner_content()), metadata: {}, resources: [...resources.values()]};
+    const body = child(model.store.xml(mainPart).root, "body");
+    return {blocks: body ? await readBlocks(blocks(body, mainPart)) : [], metadata: {}, resources: [...resources.values()]};
   });
 }};
 export const docxWriter = rustDocumentWriter("docx");

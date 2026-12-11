@@ -1,6 +1,6 @@
 {
   "name": "@poe-code/mp4-ast",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Portable MP4/ISOBMFF, MKV/WebM, MPEG-TS, AVI, FLV, Y4M and multimedia container AST engine",
   "license": "MIT",

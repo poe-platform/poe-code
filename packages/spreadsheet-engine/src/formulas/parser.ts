@@ -260,6 +260,15 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
     if (depth > (options.maximumNodes ?? Infinity)) throw new SsconvertError("resource-limit", "ssconvert formula node limit exceeded");
     try {
       const c = source[offset];
+      if (source.startsWith("@name:", offset)) {
+        if (grammar.id !== "gnumeric" && !grammar.internalNames) fail("Internal live name in native formula");
+        offset += 6;
+        if (source[offset] !== '"') fail("Invalid live name");
+        const name = quoted('"', grammar.stringEscape);
+        if (!name) fail("Empty live name");
+        options.onName?.(name);
+        return node({ kind: "name", name, start, end: offset });
+      }
       if (source.startsWith("@name.", offset)) {
         if (grammar.id !== "gnumeric" && !grammar.internalNames) fail("Internal live name in native formula");
         offset += 6;
@@ -559,7 +568,7 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       if (upper === "TRUE" || upper === "FALSE") return node({ kind: "literal", start, end: offset, value: { kind: "boolean", value: upper === "TRUE" } });
       if (grammar.nativeNames) {
         const nativeName = upper.startsWith("_XLPM.") ? spelling.slice(6) : spelling;
-        if (nativeName[0] !== "_" && !isUnicodeAlpha(nativeName.codePointAt(0)!) || Array.from(nativeName).some(c => c !== "_" && !isUnicodeAlphanumeric(c.codePointAt(0)!)))
+        if (nativeName[0] !== "_" && !isUnicodeAlpha(nativeName.codePointAt(0)!) || Array.from(nativeName).some(c => c !== "_" && !(c === "." && grammar.id === "excel") && !isUnicodeAlphanumeric(c.codePointAt(0)!)))
           fail(`'${nativeName}' cannot be used as a name`, start, offset);
         let letters = 0, column = 0;
         while (letter(nativeName[letters])) { column = column * 26 + nativeName[letters]!.toUpperCase().charCodeAt(0) - 64; letters++; }
@@ -574,7 +583,7 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
             reservedR1C1 = cursor > columnStart && cursor === nativeName.length;
           }
         }
-        if (reservedR1C1 || column > 0 && column <= 16384 && digits > letters && digits === nativeName.length || nativeName.includes(".") || nativeName.includes("$")) fail(`'${nativeName}' cannot be used as a name`, start, offset);
+        if (reservedR1C1 || column > 0 && column <= 16384 && digits > letters && digits === nativeName.length) fail(`'${nativeName}' cannot be used as a name`, start, offset);
       }
       options.onName?.(spelling);
       return node({ kind: "name", start, end: offset, name: spelling });

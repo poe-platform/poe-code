@@ -173,6 +173,11 @@ export function serializeExpression(document: FormulaDocument, grammar = documen
         if (value.workbook === "" && grammar.bracketReferences && value.sheet === undefined)
           throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: global formula name in target grammar");
         if (value.workbook !== undefined && value.workbook !== "" && options.externalName) return options.externalName(value);
+        // Imported Excel names need a lossless internal spelling without
+        // relaxing native names or binding an unqualified name to a scope.
+        const nativeName = value.name.toUpperCase().startsWith("_XLPM.") ? value.name.slice(6) : value.name;
+        if (grammar.id === "gnumeric" && value.sheet === undefined && value.workbook === undefined && nativeName.includes("."))
+          return "@name:" + quoteFormulaString(value.name, '"', grammar);
         const external = value.workbook === undefined || value.workbook === "" && value.sheet !== undefined ? "" : value.workbook === "" ? "[]" : grammar.bracketReferences ? quoteFormulaString(value.workbook, "'", grammar) + "#" : grammar.stringEscape === "raw" ? workbookReference(value.workbook, grammar) : "[" + quoteFormulaString(value.workbook, "'", grammar) + "]";
         const text = external + (value.sheet ? (grammar.quoteSheetName?.(value.sheet) ?? quoteFormulaString(value.sheet, "'", grammar)) + grammar.sheetSeparator : "") + value.name;
         return grammar.bracketReferences && (value.sheet || value.workbook !== undefined) ? "[" + text + "]" : text;

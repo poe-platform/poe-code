@@ -531,7 +531,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
       const border = end === count ? bottomBorder : undefined;
       const borderHeight = border ? border.space + border.width : 0;
-      const lineNeeded = (spacingRule?.rule === "exact" ? extraAbove + descent : advance + (heading ? 2 : 1)) + borderHeight;
+      const lineNeeded = (spacingRule?.rule === "exact" ? advance * 4 / 5 - size + descent : advance + (heading ? 2 : 1)) + borderHeight;
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
       if (measuring) {
         if (keepLines || keepNext && nextNeeded || firstLine) measuredNeed = Math.max(measuredNeed, measuredHeight + lineNeeded);
@@ -552,7 +552,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const color = [0, 2, 4].map(offset => Number.parseInt(paragraphFill.slice(offset, offset + 2), 16) / 255).join(" ");
         await pdf.append(`q\n${color} rg\n${x} ${bottom} ${Math.max(0, Math.min(width, columnLeft() + contentWidth) - x)} ${Math.max(0, top - bottom)} re\nf\nQ\n`);
       }
-      y -= extraAbove;
+      // Minimum leading belongs above the natural line; exact lines use a
+      // four-fifths ascent. Restore this displacement after painting so the
+      // next line/paragraph still starts at the line-box advance.
+      const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
+        : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
+      y -= extraAbove + baselineOffset;
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0 0 0";
       let paint = defaultPaint;
       const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 9))),
@@ -680,7 +685,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const borderY = y - descent - border.space - border.width / 2;
         await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${columnLeft() + contentWidth} ${borderY} l\nS\nQ\n`);
       }
-      y -= advance - extraAbove + borderHeight; first = end < count && await words.get(BigInt(end * 9 + 2)) === 0n ? end + 1 : end;
+      y -= advance - extraAbove - baselineOffset + borderHeight; first = end < count && await words.get(BigInt(end * 9 + 2)) === 0n ? end + 1 : end;
       firstLine = false;
       await yieldTurn(signal);
       // A consumed boundary still starts a line, even at the end of the block.

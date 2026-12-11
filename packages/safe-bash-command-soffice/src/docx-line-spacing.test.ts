@@ -58,7 +58,8 @@ for (const route of routes) {
     assert.equal(pages.length, 1);
     const glyphs = pages[0]!;
     assert.equal(glyphs.map(g => g.unicode).join(""), "ABTUCD");
-    const expected = [720, 707.35, 689.7, 689.7 - advance, 684.7 - 2 * advance, 672.05 - 2 * advance];
+    const offset = properties.includes('"atLeast"') ? Math.max(0, advance - 12.65) : properties.includes('"exact"') ? advance * 4 / 5 - 11 : 0;
+    const expected = [720, 707.35, 689.7 - offset, 689.7 - advance - offset, 684.7 - 2 * advance, 672.05 - 2 * advance];
     glyphs.forEach((g, index) => assert.ok(Math.abs(g.baselineY - expected[index]!) < 0.002));
     assert.ok(glyphs.every(g => g.matrix[4] === 54));
   });
@@ -129,7 +130,7 @@ for (const route of ["sync", "soffice"] as const) it(`keeps spacing after a page
   const pages = await convert(document(paragraph('A</w:t><w:br w:type="page"/><w:t>B</w:t><w:br/><w:t>C', `<w:spacing ${spacing}/>`)), route);
   assert.equal(pages.length, 2);
   assert.equal(pages.flat().map(g => g.unicode).join(""), "ABC");
-  assert.deepEqual(pages[1]!.map(g => g.baselineY), [720, spacing.includes("atLeast") ? 690 : 694.7]);
+  assert.deepEqual(pages[1]!.map(g => g.baselineY), spacing.includes("atLeast") ? [702.65, 672.65] : [720, 694.7]);
 });
 
 for (const route of routes) it(`honors the supplied atLeast minimum (${route})`, async () => {
@@ -155,8 +156,8 @@ for (const route of ["sync", "soffice"] as const) {
     const pages = await convert(document(body), route);
     assert.equal(pages.length, 2);
     assert.equal(pages.flat().map(g => g.unicode).join(""), "Filler".repeat(34) + "ABCDE");
-    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => Math.round(g.baselineY * 100) / 100), [119.9, 89.9]);
-    assert.deepEqual(pages[1]!.map(g => Math.round(g.baselineY * 100) / 100), [720, 685, 672.35]);
+    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => Math.round(g.baselineY * 100) / 100), [102.55, 72.55]);
+    assert.deepEqual(pages[1]!.map(g => Math.round(g.baselineY * 100) / 100), [702.65, 685, 672.35]);
   });
 }
 
@@ -192,3 +193,45 @@ for (const route of ["sync", "soffice"] as const) {
     assert.ok(Math.abs(glyphs[0]!.baselineY - glyphs[10]!.baselineY - advance) < 0.002);
   });
 }
+
+// Actual LibreOffice WASM oracle: minimum height adds leading above the glyphs;
+// exact height places the baseline at four fifths of the line box.
+for (const route of ["sync", "soffice"] as const)
+for (const inherited of [false, true])
+for (const [rule, line, offset, advance] of [
+  ["atLeast", 100, 0, 12.65], ["atLeast", 600, 17.35, 30],
+  ["atLeast", 1200, 47.35, 60], ["exact", 600, 13, 30]
+] as const) it(`places baselines inside ${rule} ${line} line boxes (${route}, inherited=${inherited})`, async () => {
+  const spacing = `<w:spacing w:before="0" w:after="0" w:lineRule="${rule}" w:line="${line}"/>`;
+  const properties = inherited ? '<w:pStyle w:val="Spaced"/>' : spacing;
+  const body = paragraph("A</w:t><w:br/><w:t>B", properties)
+    + paragraph("C</w:t><w:br/><w:t>D", properties)
+    + paragraph('E</w:t><w:br w:type="page"/><w:t>F</w:t><w:br/><w:t>G', properties);
+  const input = createStoredZipArchive({
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`),
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Spaced"><w:pPr>${spacing}</w:pPr></w:style></w:styles>`)
+  });
+  const pages = await convert(input, route);
+  assert.equal(pages.length, 2);
+  assert.equal(pages.flat().map(g => g.unicode).join(""), "ABCDEFG");
+  for (const [page, letters] of pages.entries()) letters.forEach((glyph, index) => {
+    assert.ok(Math.abs(glyph.baselineY - (720 - offset - index * advance)) < 0.002,
+      `page ${page}, ${glyph.unicode}: baseline ${glyph.baselineY}`);
+  });
+});
+
+for (const route of ["sync", "soffice"] as const)
+for (const [name, first, advance] of [
+  ["auto", 82.3, 12.65], ["min5", 82.3, 12.65],
+  ["min30", 99.65, 30], ["min60", 129.65, 60], ["exact30", 96, 30]
+] as const) it(`matches supplied first-line WASM oracle (${route}, ${name})`, async () => {
+  const pages = await convert(readFileSync(new URL(`./fixtures/line-spacing/first-line-${name}.docx`, import.meta.url)), route);
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0]!.map(g => g.unicode).join(""), "First lineSecond line");
+  const baselines = [...new Set(pages[0]!.map(g => g.baselineY))];
+  assert.equal(baselines.length, 2);
+  // The existing natural baseline is 0.7pt below WASM's font ascent.
+  // Keep that metric tolerance separate from the specified line-box height.
+  assert.ok(Math.abs(792 - baselines[0]! - first) <= 0.701);
+  assert.ok(Math.abs(baselines[0]! - baselines[1]! - advance) < 0.002);
+});

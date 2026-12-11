@@ -1097,7 +1097,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
         const border = lineIndex === lines.length - 1 ? block.bottomBorder : undefined;
         const borderHeight = border ? border.space + border.width : 0;
-        const lineNeeded = (spacingRule?.rule === "exact" ? extraAbove + descent : advance + (heading ? 2 : 1)) + borderHeight;
+        const lineNeeded = (spacingRule?.rule === "exact" ? advance * 4 / 5 - size + descent : advance + (heading ? 2 : 1)) + borderHeight;
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
         if (measuring) {
           if (block.keepLines || block.keepNext && keeps.has(blockIndex + 1) || lineIndex === 0) measuredNeed = Math.max(measuredNeed, measuredHeight + lineNeeded);
@@ -1117,7 +1117,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           page.drawRect({x, y: bottom, width: Math.max(0, Math.min(width, left() + layout.contentWidth) - x), height: Math.max(0, top - bottom),
             fill: rgb(Number.parseInt(fill.slice(0, 2), 16) / 255, Number.parseInt(fill.slice(2, 4), 16) / 255, Number.parseInt(fill.slice(4, 6), 16) / 255)});
         }
-        y -= extraAbove;
+        // Match retained layout: minimum leading is above the natural line,
+        // while exact line boxes use a four-fifths ascent.
+        const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
+          : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
+        y -= extraAbove + baselineOffset;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         const lineLeft = left() + lineIndent(lineIndex === 0) + (alignment ? (layout.contentWidth - lineIndent(lineIndex === 0) - lineWidths[lineIndex]!) / (alignment === "center" ? 2 : 1) : 0);
         const contentStart = tags ? page.getContentAst().length : 0;
@@ -1212,7 +1216,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: left() + layout.contentWidth, y1: borderY, y2: borderY, strokeWidth: border.width,
             stroke: rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255)});
         }
-        y -= advance - extraAbove + borderHeight;
+        y -= advance - extraAbove - baselineOffset + borderHeight;
       }
       if (measuring) {
         const nextSize = blocks[blockIndex + 1]?.pageSize;

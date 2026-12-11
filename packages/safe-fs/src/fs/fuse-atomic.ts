@@ -5,6 +5,8 @@ import type { FsOptions } from "../contracts/filesystem.js";
 export const fuseCommitGuard = Symbol("retained FUSE commit guard");
 /** Internal accounting traversal; never authorizes file reads or mutations. */
 export const fuseQuotaCensus = Symbol("FUSE quota census");
+/** Copy-up admission includes a quota scan before publication or before resize. */
+export const fuseCopyUpCensus = Symbol("FUSE copy-up census");
 export interface FuseAtomicInspection {
   getattr(ino: FuseInode): FuseStat;
   /** Mutation-only emptiness check; does not require child read permission. */

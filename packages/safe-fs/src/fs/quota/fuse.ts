@@ -5,7 +5,7 @@ import { FsError, isFsError } from '../../contracts/errors.js';
 import type { ByteSource } from '../../contracts/io.js';
 import { readBytes } from '../../contracts/io.js';
 import { scopeFuseFileSystem } from '../fuse-scoped.js';
-import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensus, fuseQuotaCensuses } from '../fuse-atomic.js';
+import { fuseAtomicInspections, fuseCommitGuard, fuseCopyUpCensus, fuseQuotaCensus, fuseQuotaCensuses } from '../fuse-atomic.js';
 import { budgetKey } from '../../platform/transport-budget.js';
 export interface FuseQuotaOptions {
   readonly maxBytes?: number;
@@ -477,7 +477,12 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       check(controls);
       if (controls.appendBytes === undefined || !(mask & 2)) return owned.access(ino, mask, controls);
       return wrap(controls, async () => {
-        await owned.access(ino, mask, controls);
+        // Publication and resize census directory handles coexist with copied
+        // entries. Admit those backing resources before any ancestor is created.
+        const admission = controls.copyUp
+          ? { ...controls, [fuseCopyUpCensus]: limits.maxBytes !== Infinity || Reflect.get(controls, fuseCopyUpCensus) === 'resize'
+            ? 'resize' : 'publication' } : controls;
+        await owned.access(ino, mask, admission);
         const growth = controls.appendBytes!;
         if (typeof growth !== 'bigint' || growth < 0n || growth > 0xffffffffffffffffn) throw new FsError('EINVAL');
         const attr = await owned.getattr(ino, undefined, metadataOptions(controls));

@@ -2,7 +2,7 @@ import { registerFuseIdentity } from "../fuse-identity.js";
 
 import type { FuseBatchFile, FusePublicationBackup, FuseEntry, FuseRevision, FuseStat, FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseTreeCleanup, FuseModeRestore } from "../../contracts/fuse.js";
 
-import { type FuseCensusDirectories, fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensus, registerFuseCensus } from "../fuse-atomic.js";
+import { type FuseCensusDirectories, fuseAtomicInspections, fuseCommitGuard, fuseCopyUpCensus, fuseQuotaCensus, registerFuseCensus } from "../fuse-atomic.js";
 
 import { BytePath, fileOffset } from "../../contracts/object.js";
 
@@ -1255,6 +1255,27 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
                 const publication = copy.chunks > 1 ? nameBytes + copied * 2 : nameBytes + copied;
                 const resize = nameBytes + copied + (length > copied ? length : 0);
                 this.ledger.check(Math.max(publication, resize), names.length * 2 + 1, "access", "");
+                const census = Reflect.get(options, fuseCopyUpCensus);
+                if (census !== undefined && this.ledger.limits.maxMetadataUnits !== Infinity) {
+                  // Quota scans retain a handle for every ancestor. Publication
+                  // scans precede the leaf; resize scans include the whole copy.
+                  const units = (names.length - (census === "publication" ? 1 : 0)) * 2;
+                  let handles = names.length;
+                  for (let parent = node; parent !== this.root;) {
+                    const location = this.directoryLocations.get(parent);
+                    if (!location) return fail("ENOENT", "access");
+                    parent = location.parent; handles++;
+                  }
+                  this.ledger.check(0, units + handles, "access", "");
+                  const pending: Array<{ node: DirectoryNode; handles: number }> = [{ node: this.root, handles: 1 }];
+                  while (pending.length) {
+                    const directory = pending.pop()!;
+                    this.ledger.check(0, units + directory.handles, "access", "");
+                    for (const child of directory.node.entries.values()) {
+                      if (child.type === "directory") pending.push({ node: child, handles: directory.handles + 1 });
+                    }
+                  }
+                }
               } else this.ledger.check(length, 0, "access", "");
             }
           }

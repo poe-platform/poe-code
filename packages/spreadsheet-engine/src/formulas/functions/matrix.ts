@@ -63,7 +63,8 @@ function symmetric(a: number[][], host: FunctionHost): void {
 export const matrixFunctions: Readonly<Record<string, FunctionImplementation>> = {
   MUNIT: (args, host) => {
     const n = numberArg(args, 0, host);
-    return n < 1 || n > 5000 ? error("#NUM!") : output(identity(Math.trunc(n), host), host);
+    if (n < 1) return error("#VALUE!");
+    return n > 5000 ? error("#NUM!") : output(identity(Math.trunc(n), host), host);
   },
   ...Object.fromEntries(["MDETERM", "MINVERSE", "LINSOLVE", "CHOLESKY", "EIGEN", "MMULT", "EXCEL.MMULT", "MPSEUDOINVERSE"].map(name => [name, ((args, host) => {
     const multiply = name === "MMULT" || name === "EXCEL.MMULT";

@@ -74,6 +74,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "SORTBY": "_xlfn.SORTBY",
   "DROP": "_xlfn.DROP",
   "TAKE": "_xlfn.TAKE",
+  "TRIMRANGE": "_xlfn.TRIMRANGE",
   "AGGREGATE": "_xlfn.AGGREGATE",
   "SINGLE": "_xlfn.SINGLE",
   "ANCHORARRAY": "_xlfn.ANCHORARRAY",

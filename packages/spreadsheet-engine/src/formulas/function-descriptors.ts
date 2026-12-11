@@ -431,6 +431,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_RETURNS_NON_SCALAR",
     "group": "fn-lookup"
   },
+  "TRIMRANGE": {
+    "signature": "A|ff",
+    "flags": "GNM_FUNC_RETURNS_NON_SCALAR",
+    "group": "fn-lookup"
+  },
   "TAKE": {
     "signature": null,
     "flags": "GNM_FUNC_RETURNS_NON_SCALAR",

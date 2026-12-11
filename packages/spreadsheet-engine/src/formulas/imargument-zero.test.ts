@@ -55,7 +55,7 @@ it("saves zero-argument errors and dependent caches while preserving XLSX formul
   expect(after.B2).toMatchObject({ t: "e", v: 7 }); // #DIV/0!
   expect(after.B3).toMatchObject({ t: "n", v: 0 });
   expect(after.B4).toMatchObject({ t: "n", v: Math.PI / 2 });
-  expect(after.C1).toMatchObject({ f: "COMPLEX(0,0)", v: 0 });
+  expect(after.C1).toMatchObject({ f: "COMPLEX(0,0)", t: "s", v: "0" });
   expect(after.D1).toMatchObject({ f: "IMARGUMENT(C1)", t: "e", v: 7 });
   expect(after.E1).toMatchObject({ f: "D1+1", t: "e", v: 7 });
   expect(after.F1).toMatchObject({ f: "IFERROR(D1,42)", t: "n", v: 42 });

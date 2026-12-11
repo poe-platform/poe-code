@@ -5,7 +5,7 @@ it.each([
   ["GCD", 1], ["LCM", 6], ["MULTINOMIAL", 10], ["SUMSQ", 13],
   ["SUMA", 5], ["HYPOT", 3.6055512754639891], ["G_PRODUCT", 6],
   ["INVSUMINV", 1.2000000000000002], ["BITAND", 2], ["BITOR", 3],
-  ["BITXOR", 1], ["IMSUM", 5], ["IMPRODUCT", 6]
+  ["BITXOR", 1], ["IMSUM", "5"], ["IMPRODUCT", "6"]
 ] as const)("preserves scalar grouping in %s arguments", (name, ungrouped) => {
   const args = ["(A501:A502)", "GroupedRange", "((A501,A502))", "DirectSet"];
   const book = recalculateWorkbook({
@@ -24,6 +24,6 @@ it.each([
   }, true);
   for (const [row, arg] of args.entries()) {
     expect(book.sheets[0]!.cells[row]!.value, `${name}(${arg})`)
-      .toEqual(row === 3 ? { kind: "number", value: ungrouped } : { kind: "error", value: "#VALUE!" });
+      .toEqual(row === 3 ? { kind: typeof ungrouped === "string" ? "string" : "number", value: ungrouped } : { kind: "error", value: "#VALUE!" });
   }
 });

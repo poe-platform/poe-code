@@ -12,25 +12,25 @@ const context: CapabilityContext = {
 };
 
 it.each([
-  ["IMPRODUCT(A1,B1)", "number", 0],
-  ["IMPRODUCT(7,A1)", "number", 0],
-  ["IMPRODUCT(A1,7)", "number", 0],
-  ["IMPRODUCT(A1:B1)", "number", 0],
-  ["IMPRODUCT(A1:C1)", "number", 0],
-  ["IMSUB(A1,B1)", "number", 0],
-  ["IMSUB(7,A1)", "number", 7],
-  ["IMSUB(A1,7)", "number", -7],
+  ["IMPRODUCT(A1,B1)", "string", "0"],
+  ["IMPRODUCT(7,A1)", "string", "0"],
+  ["IMPRODUCT(A1,7)", "string", "0"],
+  ["IMPRODUCT(A1:B1)", "string", "0"],
+  ["IMPRODUCT(A1:C1)", "string", "0"],
+  ["IMSUB(A1,B1)", "string", "0"],
+  ["IMSUB(7,A1)", "string", "7"],
+  ["IMSUB(A1,7)", "string", "-7"],
   ['IMSUB("2+i",A1)', "string", "2+i"],
   ['IMSUB(A1,"2+i")', "string", "-2-i"],
   ['IMPRODUCT("2+i","3+i")', "string", "5+5i"],
-  ['IMSUB("2+i","3+i")', "number", -1],
+  ['IMSUB("2+i","3+i")', "string", "-1"],
   ['IMPRODUCT(A1,"")', "error", "#NUM!"],
   ['IMSUB(A1,"")', "error", "#NUM!"],
   ['IMPRODUCT(A1,"invalid")', "error", "#NUM!"],
   ['IMSUB("invalid",A1)', "error", "#NUM!"],
   ["IMPRODUCT(A1,NA())", "error", "#N/A"],
   ["IMSUB(A1,NA())", "error", "#N/A"],
-  ["IMSUM(A1,7)", "number", 7]
+  ["IMSUM(A1,7)", "string", "7"]
 ] as const)("evaluates blank complex operands in %s", (formula, kind, value) => {
   const book = recalculateWorkbook({ sheets: [{ id: "s", name: "Checks", cells: [
     { row: 0, column: 1, value: { kind: "blank" } },
@@ -54,7 +54,7 @@ it("preserves complex formulas, inputs and recalculated caches through XLSX", as
       { row, column: 4, formula: `=IMREAL(C${row + 1})+IMREAL(D${row + 1})`, value: { kind: "blank" as const } }
     ])
   ] }] };
-  const expected = [[0, 0, 0], [0, 7, 7], ["5+5i", -1, 4]];
+  const expected = [["0", "0", 0], ["0", "7", 7], ["5+5i", "-1", 4]];
   const input = await readXlsx(await createXlsxWriter("2008")(book, [], context), context);
   const calculated = recalculateWorkbook(input, context, true);
   const bytes = await createXlsxWriter("2008")(calculated, [], context);

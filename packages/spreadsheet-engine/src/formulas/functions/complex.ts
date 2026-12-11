@@ -308,7 +308,7 @@ export function parse(value: CellValue, host: FunctionHost): Complex | undefined
 }
 export function result(z: Complex, host: FunctionHost): CellValue {
   if (!Number.isFinite(z.re) || !Number.isFinite(z.im)) return error("#NUM!");
-  if (z.im === 0) return numericResult(z.re);
+  if (z.im === 0) return boundedText(rendered(numericResult(z.re)), host);
   const real = z.re === 0 ? "" : rendered(numericResult(z.re));
   const imaginary = z.im === 1 ? real ? "+" : "" : z.im === -1 ? "-" : `${real && z.im > 0 ? "+" : ""}${rendered(numericResult(z.im))}`;
   return boundedText(real + imaginary + z.unit, host);

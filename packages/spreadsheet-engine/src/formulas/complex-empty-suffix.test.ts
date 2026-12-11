@@ -9,7 +9,7 @@ it.each([
   ['=COMPLEX(3,4,"i")', "string", "3+4i"],
   ['=COMPLEX(3,4,"j")', "string", "3+4j"],
   ['=COMPLEX(0,-1,"")', "string", "-i"],
-  ['=COMPLEX(3,0,"")', "number", 3],
+  ['=COMPLEX(3,0,"")', "string", "3"],
   ['=IMABS(COMPLEX(3,4,""))', "number", 5],
   ['=COMPLEX(3,4,"I")', "error", "#VALUE!"],
   ['=COMPLEX(3,4,"J")', "error", "#VALUE!"],

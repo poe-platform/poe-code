@@ -550,8 +550,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             let preset: string | undefined;
             for await (const geometry of index.elements(properties.open+1,properties.end,['prstGeom'],true,true))
               preset = await attributeText(index,geometry,'prst');
-            if (preset !== 'rect' && preset !== 'ellipse' && preset !== 'triangle' && preset !== 'roundRect') break;
-            geometryKind = preset === 'ellipse' ? 1 : preset === 'triangle' ? 2 : preset === 'roundRect' ? 3 : 0;
+            if (preset !== 'rect' && preset !== 'ellipse' && preset !== 'triangle' && preset !== 'roundRect' && preset !== 'diamond') break;
+            geometryKind = preset === 'ellipse' ? 1 : preset === 'triangle' ? 2 : preset === 'roundRect' ? 3 : preset === 'diamond' ? 4 : 0;
             for await (const solid of index.elements(properties.open+1,properties.end,['solidFill','noFill','ln','effectLst','effectDag'],true)) {
               const kind = await index.name(solid.name);
               if (kind === 'noFill') break;

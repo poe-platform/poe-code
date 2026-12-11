@@ -251,6 +251,8 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
             await pdf.append(`${line!.map(formatPdfNumber).join(' ')} l\n${arc!.map(formatPdfNumber).join(' ')} c\n`);
           }
           await pdf.append('h f\n');
+        } else if (geometryKind === 4) {
+          await pdf.append(`${[x!,cy].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,cy].map(formatPdfNumber).join(' ')} l\n${[cx,topY!-height!].map(formatPdfNumber).join(' ')} l\nh f\n`);
         } else if (geometryKind === 2) {
           await pdf.append(`${[x!,topY!-height!].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,topY!-height!].map(formatPdfNumber).join(' ')} l\nh f\n`);
         } else await pdf.append(`${[x!,topY!-height!,width!,height!].map(formatPdfNumber).join(' ')} re f\n`);

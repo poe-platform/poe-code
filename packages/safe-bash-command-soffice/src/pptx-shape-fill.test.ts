@@ -89,9 +89,9 @@ it("composites partial transparency over prior shapes without fading its text or
 });
 
 it("does not paint other preset geometries as rectangles", async () => {
-  const pdf = await convert(deck(shape(solid("FF0000"), "DIAMOND", 72, 144, 288, 108, "diamond")));
+  const pdf = await convert(deck(shape(solid("FF0000"), "PENTAGON", 72, 144, 288, 108, "pentagon")));
   assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 0);
-  assert.ok(pdf.extractText().includes("DIAMOND"));
+  assert.ok(pdf.extractText().includes("PENTAGON"));
 });
 
 for (const filtered of [false, true]) it(`keeps opacity resources with their own page (reordered: ${filtered})`, async () => {
@@ -231,4 +231,38 @@ it("rotates translucent rounded rectangles and preserves shape and text source o
   assert.equal(fills.length, 3);
   for (let i = 0; i < 2; i++)
     assert.ok(kinds.slice(fills[i]! + 1, fills[i + 1]).includes("glyph"), "each fill precedes its text and the next shape");
+});
+
+
+it("paints the attached red diamond with four edge-center vertices at authored bounds", async () => {
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/presentation-filled-diamond.pptx", import.meta.url)));
+  const page = (await convert(input)).getPage(0), paths = page.evaluateDisplayList().paths;
+  assert.equal(paths.length, 1, "diamond must be painted");
+  assert.deepEqual(paths[0]!.fillColor, {r: 1, g: 0, b: 0});
+  assert.deepEqual(paths[0]!.segments, [
+    {kind: "move", x: 72, y: 432}, {kind: "line", x: 144, y: 468},
+    {kind: "line", x: 216, y: 432}, {kind: "line", x: 144, y: 396}, {kind: "close"}
+  ]);
+  const raster = decodePngImage(page.renderToPng({scale: 1}));
+  assert.deepEqual(pixel(raster, 144, 108), [255, 0, 0, 255]);
+  for (const [x, y] of [[73, 73], [214, 73], [73, 142], [214, 142], [71, 108], [216, 108]])
+    assert.deepEqual(pixel(raster, x!, y!), [255, 255, 255, 255]);
+});
+
+it("rotates a translucent diamond and preserves shape/text source order", async () => {
+  const pdf = await convert(deck(shape(solid("0000FF"), "BELOW", 72, 72, 144, 72)
+    + shape(solid("FF0000", 50000), "TOP", 72, 72, 144, 72, "diamond", 90)
+    + shape(solid("00FF00"), "LAST", 300, 72, 144, 72)));
+  const page = pdf.getPage(0), display = page.evaluateDisplayList();
+  assert.equal(display.paths.length, 3);
+  const raster = decodePngImage(page.renderToPng({scale: 1}));
+  assert.deepEqual(pixel(raster, 144, 130), [128, 0, 128, 255]);
+  assert.deepEqual(pixel(raster, 144, 45), [255, 128, 128, 255]);
+  assert.deepEqual(pixel(raster, 175, 130), [0, 0, 255, 255]);
+  assert.deepEqual(pixel(raster, 350, 130), [0, 255, 0, 255]);
+  assert.ok(pdf.extractText().includes("TOP"));
+  const kinds = display.operations!.map(operation => operation.kind);
+  const fills = kinds.flatMap((kind, index) => kind === "path" ? [index] : []);
+  for (let i = 0; i < fills.length; i++)
+    assert.ok(kinds.slice(fills[i]! + 1, fills[i + 1]).includes("glyph"), "each fill precedes its own text and the next fill");
 });

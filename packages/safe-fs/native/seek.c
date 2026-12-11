@@ -1325,7 +1325,7 @@ __asm__(".symver pthread_join,pthread_join@" SAFE_FUSE_GLIBC_ABI);
  X(fuse_session_mount) X(fuse_session_fd) X(fuse_session_exited) \
  X(fuse_session_receive_buf) X(fuse_session_process_buf) X(fuse_opt_free_args) \
  X(fuse_session_exit) X(fuse_session_unmount) X(fuse_session_destroy) \
- X(fuse_req_userdata) X(fuse_req_interrupt_func) X(fuse_req_interrupted) \
+ X(fuse_req_userdata) X(fuse_req_ctx) X(fuse_req_interrupt_func) X(fuse_req_interrupted) \
  X(fuse_reply_err) X(fuse_reply_none) X(fuse_reply_entry) X(fuse_reply_attr) \
  X(fuse_reply_open) X(fuse_reply_buf) X(fuse_reply_readlink) X(fuse_add_direntry)
 /* 3.17 restored struct layouts and changed the SONAME. Do not mix header ABIs
@@ -1369,6 +1369,7 @@ typedef struct Event {
 struct Mount {
   struct fuse_session *session;
   pthread_t thread;
+  pid_t serving_tid;
   pthread_mutex_t requests_lock;
   Request *requests;
   napi_threadsafe_function callback;
@@ -1439,6 +1440,12 @@ static void submit(fuse_req_t req, Event *e) {
   Mount *m = p_fuse_req_userdata(req);
   if (!e) { p_fuse_reply_err(req, ENOMEM); return; }
   if (atomic_load(&m->closing)) { free(e); p_fuse_reply_err(req, EINTR); return; }
+  /* Linux supplies the requesting task's TID, including libuv pool threads.
+   * Never queue a reply onto the JS thread blocked on this very request.
+   * Node's async recursive Dir iterator also makes synchronous descent calls. */
+  if (p_fuse_req_ctx(req)->pid == m->serving_tid) {
+    free(e); p_fuse_reply_err(req, ENOTSUP); return;
+  }
   Request *r = calloc(1, sizeof(*r));
   if (!r) { free(e); p_fuse_reply_err(req, ENOMEM); return; }
   atomic_init(&r->interrupted, false);
@@ -1809,6 +1816,7 @@ static napi_value mount_fs(napi_env env, napi_callback_info info) {
   Mount *m = calloc(1, sizeof(*m));
   if (!m) { close(descriptor); napi_throw_error(env, "ENOMEM", "FUSE mount allocation failed"); return NULL; }
   m->wake[0] = -1; m->wake[1] = -1;
+  m->serving_tid = (pid_t)syscall(SYS_gettid);
   pthread_mutex_init(&m->requests_lock, NULL); atomic_init(&m->owners, 1); atomic_init(&m->closing, false);
   const struct fuse_lowlevel_ops ops = { .init = on_init, .lookup = on_lookup,
     .forget = on_forget, .forget_multi = on_forget_multi, .getattr = on_getattr,

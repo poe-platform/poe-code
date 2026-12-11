@@ -12,11 +12,12 @@ permissions:
   packages: read
 jobs:
   retained-objects:
-    name: Retained native objects (${{ matrix.os }})
+    name: Retained native objects (${{ matrix.os }}, Node ${{ matrix.node }})
     strategy:
       fail-fast: false
       matrix:
         os: [ ubuntu-24.04, macos-15 ]
+        node: [ "22", "node" ]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +26,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version: ${{ matrix.node }}
       - name: Authenticate GitHub package reads
         run: >-
           npm config set @poe-platform:registry https://npm.pkg.github.com
@@ -40,12 +41,15 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes libfuse3-dev
+          sudo apt-get install --yes libfuse3-dev fuse3
       - run: npx --no-install turbo run build --filter="./packages/safe-fs" --force
       - name: Verify native errno fixtures and mkdir mode restoration
         run: node_modules/.bin/vitest run packages/safe-fs/tests/fuse-mkdir-mode.test.ts
       - name: Verify retained paths, metadata and cleanup
         run: node --import tsx --test --test-name-pattern='native retained'
           packages/safe-fs/tests/integration/fuse-real.test.mjs
+      - name: Verify recursive directory clients with an external watchdog
+        if: runner.os == 'Linux'
+        run: npm run test:kernel-fuse --workspace=@poe-code/safe-fs -- --test-name-pattern='async recursive opendir|forced worker teardown'
     env:
       GH_PACKAGES_TOKEN: ${{ github.token }}

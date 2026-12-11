@@ -3,6 +3,7 @@ import { mkdirFusePath, symlinkFusePath, removeFusePath, linkFusePath } from "..
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm, readFile, readdir, readlink, open, stat, lstat, writeFile } from "node:fs/promises";
 import { resolve, relative } from "node:path";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -544,6 +545,8 @@ test("forced worker teardown unmounts and closes native descriptors", { timeout:
       worker.once("message", () => resolve()); worker.once("error", reject);
     }));
     assert.equal((await readFile(directory + "/file")).toString(), "worker");
+    // A different JS thread can serve synchronous clients in this same process.
+    assert.equal(readFileSync(directory + "/file", "utf8"), "worker");
     await worker.terminate(); terminated = true;
     await waitUnmounted(directory);
     assert.deepEqual(await readdir(directory), []);
@@ -658,6 +661,41 @@ test("concurrent reads do not serialize through a filesystem-wide lock", { timeo
 });
 
 import { opendir } from "node:fs/promises";
+
+test("async recursive opendir refuses serving-thread descent without deadlocking", { timeout: 10000 }, async () => {
+  const directory = await mkdtemp(resolve(testRoot, "mount-"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir/nested", { recursive: true });
+  await writeFuseFile(fs, "/dir/nested/file", new TextEncoder().encode("nested"));
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("root"));
+  const mount = await mountFuseFileSystem(fs, directory);
+  try {
+    // The maintained runner's external watchdog also bounds a blocked JS thread.
+    await assert.rejects(async () => {
+      const dir = await opendir(directory, { recursive: true, bufferSize: 1 });
+      for await (const entry of dir) assert.ok(entry.name);
+    }, { code: "ENOTSUP" });
+    const flat = [];
+    for await (const entry of await opendir(directory, { bufferSize: 1 })) flat.push(entry.name);
+    assert.deepEqual(flat.sort(), ["dir", "file"]);
+    assert.equal(await readFile(directory + "/dir/nested/file", "utf8"), "nested");
+    const child = await execute(process.execPath, ["--input-type=module", "-e", `
+      import { opendir } from "node:fs/promises";
+      import { relative, join } from "node:path";
+      const root = process.argv[1];
+      const entries = [];
+      for await (const entry of await opendir(root, { recursive: true, bufferSize: 1 }))
+        entries.push(relative(root, join(entry.parentPath, entry.name)));
+      console.log(JSON.stringify(entries.sort()));
+    `, directory], { timeout: 5000 });
+    assert.deepEqual(JSON.parse(child.stdout), ["dir", "dir/nested", "dir/nested/file", "file"]);
+  } finally {
+    await mount.destroy();
+    await rm(directory, { recursive: true });
+  }
+  assert.equal(await mountedAt(directory), false);
+  await assert.rejects(fs.getattr(fs.root), { code: "EBADF" });
+});
 
 test("real directory continuation survives ancestor rename and buffer truncation", { timeout: 10000 }, async () => {
   const base = await mkdtemp(resolve(testRoot, "real-"));

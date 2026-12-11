@@ -58,6 +58,25 @@ For host storage, use `await openRealFuseFileSystem("/absolute/existing/director
 
 `mountFuseFileSystem(core, mountpoint)` exposes an existing core through the optional kernel FUSE binding. Native real-file operations use dedicated workers, so concurrent asynchronous Node clients in the mounting process can fill the libuv pool without blocking backend progress. Kernel mounting requires platform support and an available FUSE device. Linux builds require libfuse3 development headers; `SAFE_FS_FUSE_HEADERS` selects an explicit header directory, which the native builder hashes and verifies. The runtime must match the headers' major and minor version: builds with headers before 3.17 use `libfuse3.so.3`, and 3.17+ builds use `libfuse3.so.4` with the versioned session API. After changing libfuse versions, rebuild with the installed development headers; incompatible or missing runtimes fail with `ENOTSUP`. Retained kernel descriptors, including metadata-only `O_PATH` descriptors, keep their original backing metadata across overlay copy-up; fresh pathname lookups see the copied upper file. Kernel directory replies use bounded pages and retained directory cookies; concurrent namespace changes can shift entries or invalidate a resumed position.
 
+Kernel requests issued synchronously by the JavaScript thread serving that mount fail immediately with `ENOTSUP`: that thread cannot serve a request while waiting for its reply. This includes Node's **async** `fs.promises.opendir(path, { recursive: true })` iterator, whose nested descent uses synchronous filesystem calls. Nonrecursive async `opendir` and async file reads remain supported. Run recursive traversal in a separate client process while the mounting process stays responsive:
+
+```js
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+// mountpoint belongs to an already-mounted core in this process.
+const { stdout } = await promisify(execFile)(process.execPath, [
+  "--input-type=module", "-e", `
+    import { opendir } from "node:fs/promises";
+    import { join } from "node:path";
+    for await (const entry of await opendir(process.argv[1], { recursive: true }))
+      console.log(join(entry.parentPath, entry.name));
+  `, mountpoint,
+]);
+```
+
+The refusal is specific to the serving thread, not the whole process. A mount served by a worker thread can serve synchronous requests from another thread. Do not synchronously wait for an external client in the serving thread; use asynchronous process APIs as above. The native qualification workflow exercises recursive traversal and cleanup on Node 22 and current Node with an external watchdog.
+
 Run kernel conformance with `npm run test:kernel-fuse --workspace=@poe-code/safe-fs` after building the native addon. The runner requires Linux, an accessible `/dev/fuse`, `/usr/bin/fusermount3`, a C compiler, Python 3, and matching libfuse headers/runtime. Scratch defaults to the checkout's `out`; set `TMPDIR` to an executable, writable Linux-native filesystem (for example ext4, XFS, or tmpfs) when the checkout is on a VM host share. Host-shared filesystems such as virtiofs or 9p are not qualified for retained-descriptor and permission checks. Run without effective `CAP_DAC_OVERRIDE` or `CAP_DAC_READ_SEARCH`: ordinary unprivileged credentials work; root must drop both capabilities so permission revocation can return `EACCES`. Missing native support, incompatible scratch semantics, or permission-bypassing credentials are environment failures, not conformance passes.
 
 Node test filters pass through the maintained runner, for example `npm run test:kernel-fuse --workspace=@poe-code/safe-fs -- --test-name-pattern=lifetime`. A filtered run verifies only its selected cases. Each completed top-level test renews a 30-second progress watchdog; diagnostics alone do not renew it. Individual test deadlines remain in force. A stall, failed test, or interruption fails the command, which aborts owned FUSE connections, kills owned test processes, and removes owned mounts and scratch.

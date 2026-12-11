@@ -271,7 +271,8 @@ export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
     // With no column argument, a single-row source uses the index as a column.
     const horizontal = args.length === 2 && dims.height === 1;
     const row = horizontal ? 0 : offsets[0]!, column = horizontal ? offsets[0]! : offsets[1]!;
-    if (row < -1 || column < -1 || row >= dims.height || column >= dims.width) return error("#REF!");
+    if (row < -1 || column < -1) return error(value.kind === "matrix" ? "#VALUE!" : "#REF!");
+    if (row >= dims.height || column >= dims.width) return error("#REF!");
     // A zero argument (offset -1) selects the entire dimension.
     const firstRow = Math.max(0, row), lastRow = row === -1 ? dims.height - 1 : row;
     const firstColumn = Math.max(0, column), lastColumn = column === -1 ? dims.width - 1 : column;

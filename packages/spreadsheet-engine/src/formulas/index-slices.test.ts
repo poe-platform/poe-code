@@ -18,7 +18,24 @@ it.each([
   ['SUM(INDEX(D!A2:D8,-1,2))', "#REF!"],
   ['SUM(INDEX(D!A2:D8,0,5))', "#REF!"],
   ['SUM(INDEX(D!A2:D8,8,0))', "#REF!"],
-  ['SUM(INDEX(D!A2:D8,1,-1))', "#REF!"]
+  ['SUM(INDEX(D!A2:D8,1,-1))', "#REF!"],
+  // Excel's INDEX workbook caches #VALUE! for this negative array row.
+  ['INDEX({1,2,3;4,5,6},-1,1)', "#VALUE!"],
+  ['ERROR.TYPE(INDEX({1,2,3;4,5,6},-1,1))', 3],
+  ['INDEX({1,2,3;4,5,6},1,-1)', "#VALUE!"],
+  ['ERROR.TYPE(INDEX({1,2,3;4,5,6},1,-1))', 3],
+  ['INDEX({1,2,3},-1)', "#VALUE!"],
+  ['INDEX({1;2;3},-1)', "#VALUE!"],
+  ['INDEX({1,2,3;4,5,6},3,1)', "#REF!"],
+  ['INDEX({1,2,3;4,5,6},1,4)', "#REF!"],
+  ['ERROR.TYPE(INDEX({1,2,3;4,5,6},3,1))', 4],
+  ['INDEX({1,2,3;4,5,6},2,3)', 6],
+  ['INDEX({1,2,3;4,5,6},1,1,-1)', "#REF!"],
+  ['INDEX({1,2,3;4,5,6},1,1,0)', "#REF!"],
+  ['INDEX({1,2,3;4,5,6},1,1,2)', "#REF!"],
+  ['INDEX(D!A2:D8,1,1,-1)', "#REF!"],
+  ['INDEX(D!A2:D8,1,1,0)', "#REF!"],
+  ['INDEX(D!A2:D8,1,1,2)', "#REF!"]
 ] as const)("evaluates %s", (formula, expected) => {
   const rows = [
     ["name", "region", "qty", "price"], ["apple", "North", 10, 1.5],
@@ -37,6 +54,6 @@ it.each([
     limits: { inputBytes: 10000, outputBytes: 10000, cells: 100, sheets: 2, operations: 10000 }
   }, true);
   expect(result.sheets[0]!.cells[0]!.value).toEqual({
-    kind: typeof expected === "number" ? "number" : expected === "#REF!" ? "error" : "string", value: expected
+    kind: typeof expected === "number" ? "number" : (expected === "#REF!" || expected === "#VALUE!") ? "error" : "string", value: expected
   });
 });

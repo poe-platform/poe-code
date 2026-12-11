@@ -50,6 +50,17 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
   const handles = new Map<FuseFileHandle, FuseInode>();
   const privateHandles = new Map<FuseFileHandle, { baseline: FuseStat; generation: object; size: bigint; dirty: boolean; synchronized: boolean;
     identity?: Awaited<ReturnType<typeof resolveFuseIdentity>> }>();
+  const privateGroups = new Map<object | undefined, Map<object | string | undefined, typeof privateHandles>>();
+  const forgetPrivate = (fh: FuseFileHandle) => {
+    const held = privateHandles.get(fh);
+    if (!held) return;
+    const nodes = privateGroups.get(held.identity?.domain)!;
+    const group = nodes.get(held.identity?.node)!;
+    group.delete(fh);
+    if (!group.size) nodes.delete(held.identity?.node);
+    if (!nodes.size) privateGroups.delete(held.identity?.domain);
+    privateHandles.delete(fh);
+  };
   const releases = new Map<FuseFileHandle, Promise<void>>();
   const forgets = new Set<Promise<void>>();
   const retireObservers = new Set<(ino: FuseInode) => () => void>();
@@ -81,9 +92,14 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
   };
   // Prove baseline equivalence while this image is clean; private edits can then
   // retain the accounting group without comparing opaque historical receipts.
-  const generation = async (ino: FuseInode, fh: FuseFileHandle, controls: FsOptions = {}) => {
-    for (const held of privateHandles.values()) {
-      if (await matchesRevision(ino, fh, held.baseline.revision, controls)) return held.generation;
+  const generation = async (ino: FuseInode, fh: FuseFileHandle, identity: Awaited<ReturnType<typeof resolveFuseIdentity>>, controls: FsOptions = {}) => {
+    for (const [domain, nodes] of privateGroups) {
+      // Only equal trusted domains prove distinct nodes cannot alias. Unknown
+      // identities and other domains retain the conservative revision probes.
+      const groups = identity && domain === identity.domain ? [nodes.get(identity.node)] : nodes.values();
+      for (const group of groups) if (group) for (const held of group.values()) {
+        if (await matchesRevision(ino, fh, held.baseline.revision, controls)) return held.generation;
+      }
     }
     return {};
   };
@@ -369,8 +385,14 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     }
     const baseline = await owned.getattr(ino, fh, controls);
     checkSize(baseline.size);
-    privateHandles.set(fh, { baseline, generation: await generation(ino, fh, controls), size: baseline.size, dirty: false, synchronized });
-    privateHandles.get(fh)!.identity = await resolveFuseIdentity(owned, ino, controls);
+    const identity = await resolveFuseIdentity(owned, ino, controls);
+    const held = { baseline, generation: await generation(ino, fh, identity, controls), size: baseline.size, dirty: false, synchronized, identity };
+    privateHandles.set(fh, held);
+    let nodes = privateGroups.get(identity?.domain);
+    if (!nodes) privateGroups.set(identity?.domain, nodes = new Map());
+    let group = nodes.get(identity?.node);
+    if (!group) nodes.set(identity?.node, group = new Map());
+    group.set(fh, held);
     for (const admit of publicationAdmissions) admit();
     if (!await matchesRevision(ino, undefined, baseline.revision, controls)) {
       const state = await scan(controls);
@@ -392,7 +414,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       const attr = await owned.getattr(ino, fh);
       checkSize(attr.size);
       held.size = attr.size;
-      if (published && attr.revision !== undefined) { held.generation = await generation(ino, fh); held.baseline = attr; held.dirty = false; }
+      if (published && attr.revision !== undefined) { held.generation = await generation(ino, fh, held.identity); held.baseline = attr; held.dirty = false; }
       else if (attr.revision !== undefined && await matchesRevision(ino, fh, held.baseline.revision)) held.dirty = false;
     } catch { /* Keep admitted storage reserved when a poisoned handle cannot report metadata. */ }
   };
@@ -403,7 +425,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     destroy() {
       if (destruction) return destruction;
       closed = true;
-      return destruction = mutate(async () => { try { await owned.destroy(); } finally { references.clear(); handles.clear(); privateHandles.clear(); } });
+      return destruction = mutate(async () => { try { await owned.destroy(); } finally { references.clear(); handles.clear(); privateHandles.clear(); privateGroups.clear(); } });
     },
     async lookup(parent, name, controls = {}) { check(controls); return retain(await owned.lookup(parent, name, controls)); },
     async forget(ino, count) {
@@ -460,7 +482,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
           return fh;
         } catch (error) {
           try { await owned.release(ino, fh, { discard: true }).catch(() => {}); }
-          finally { handles.delete(fh); privateHandles.delete(fh); }
+          finally { handles.delete(fh); forgetPrivate(fh); }
           throw error;
         }
       });
@@ -477,7 +499,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
           return fh;
         } catch (error) {
           try { await owned.release(ino, fh, { discard: true }).catch(() => {}); }
-          finally { handles.delete(fh); privateHandles.delete(fh); }
+          finally { handles.delete(fh); forgetPrivate(fh); }
           throw error;
         }
       });
@@ -507,7 +529,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
           return fh;
         } catch (error) {
           try { await owned.release(ino, fh, { discard: true }).catch(() => {}); }
-          finally { handles.delete(fh); privateHandles.delete(fh); }
+          finally { handles.delete(fh); forgetPrivate(fh); }
           throw error;
         }
       });
@@ -520,7 +542,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       const retired = [...retireObservers].map(observe => observe(ino));
       const releasing = Promise.resolve().then(() => owned.release(ino, fh, options)).finally(() => {
         handles.delete(fh);
-        privateHandles.delete(fh);
+        forgetPrivate(fh);
         releases.delete(fh);
         retirementVersion++;
         for (const finish of retired) finish();
@@ -539,7 +561,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       try { assertFileSize(entry.attr.size); await remember(entry.ino, entry.fh, controls, controls.synchronization !== undefined); }
       catch (error) {
         await Promise.allSettled([owned.release(entry.ino, entry.fh, { discard: true }), owned.forget(entry.ino, 1), entry.cleanup?.close()]);
-        handles.delete(entry.fh); privateHandles.delete(entry.fh); throw error;
+        handles.delete(entry.fh); forgetPrivate(entry.fh); throw error;
       }
       retain(entry); return entry;
     }));
@@ -549,7 +571,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     try { await remember(entry.ino, entry.fh, controls); return retain(entry); }
     catch (error) {
       await Promise.allSettled([owned.release(entry.ino, entry.fh, { discard: true }), owned.forget(entry.ino, 1)]);
-      handles.delete(entry.fh); privateHandles.delete(entry.fh); throw error;
+      handles.delete(entry.fh); forgetPrivate(entry.fh); throw error;
     }
   }));
   if (owned.write) core.write = (ino, fh, offset, input, controls = {}) => {

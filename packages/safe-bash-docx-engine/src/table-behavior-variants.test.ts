@@ -1139,12 +1139,18 @@ it.each([[1,1,0],[2,1,0],[1,2,1],[2,2,1]])("row aliases width %i height %i row %
   expect(table.rows.at(row!).cells).toHaveLength(width!);
   for(const entry of table.rows.at(row!).cells)expect(entry).toBe(table.cell(0,0));
 });
-it.each(["", "<w:tblPrEx/>", cell(), `<w:sdt/><w:del/>${cell()}`])("row property container insertion boundary %j", async children => {
+it.each(["", "<w:tblPrEx/>", cell(), `<w:del/>${cell()}`])("row property container insertion boundary %j", async children => {
   const {table,store}=await open(`<w:tbl><w:tblGrid><w:gridCol/></w:tblGrid><w:tr>${children.includes("tblPrEx") ? children + cell() : children || cell()}</w:tr></w:tbl>`);
   table.rows.at(0).height=Length(914400);
   const names=store.node(table.rows.at(0).ref).children.map(n=>n.localName);
   expect(names.indexOf("trPr")).toBe(children.includes("tblPrEx") ? 1 : 0);
-  if(children.includes("<w:sdt")) expect(names).toEqual(["trPr","sdt","del","tc"]);
+  if(children.includes("<w:del")) expect(names).toEqual(["trPr","del","tc"]);
+});
+it("rejects row property edits through unsupported cell wrappers without changing XML", async () => {
+  const {table,store}=await open(`<w:tbl><w:tblGrid><w:gridCol/></w:tblGrid><w:tr><w:sdt/><w:del/>${cell()}</w:tr></w:tbl>`);
+  const before=store.xml(store.mainPart).serialize();
+  expect(() => { table.rows.at(0).height=Length(914400); }).toThrowError(expect.objectContaining({code:"unsupported-edit"}));
+  expect(store.xml(store.mainPart).serialize()).toEqual(before);
 });
 it.each([[0,3],[1,1]])("physical grid-start miss %i:%i",async(layout,column)=>{
   const {table}=await open(rectangle(layouts[layout!]!));

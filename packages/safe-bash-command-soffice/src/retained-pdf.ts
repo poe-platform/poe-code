@@ -122,6 +122,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const exact = await table.exactRowHeight?.(row);
         let height = exact ?? 22;
         if (exact === undefined) for (let cell = 0, count = await table.cells(row); cell < count; cell++) {
+          let imageHeight = 0, previousText = 0;
+          const cellWidth = table.columnWidths?.[cell] ?? width;
+          if (table.images) for await (const image of table.images(row, cell)) {
+            imageHeight += image.height * Math.min(1, Math.max(1, cellWidth - 12) / image.width) + (image.textOffset > previousText ? 16 : 0);
+            previousText = image.textOffset;
+          }
+          if (imageHeight) height = Math.max(height, imageHeight + 22);
           if (!await table.direction?.(row, cell)) continue;
           const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = table.styles?.(row, cell)[Symbol.asyncIterator]();
@@ -160,11 +167,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const bottom = y - height;
         const cells = await table.cells(row);
         if (row === 0) await pdf.append(`q\n0.92 0.94 0.97 rg\n${left} ${bottom} ${tableWidth} ${height} re\nf\nQ\n`);
-        let fillX = left;
+        let fillX = left, rowImages = false;
         for (let cell = 0; cell < cells; cell++) {
           signal.throwIfAborted();
           const fill = await table.fill?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
           if (fill) await pdf.append(`q\n${[0, 2, 4].map(offset => Number.parseInt(fill.slice(offset, offset + 2), 16) / 255).join(" ")} rg\n${fillX} ${bottom} ${cellWidth} ${height} re\nf\nQ\n`);
+          if (table.images) for await (const image of table.images(row, cell)) { rowImages = !!image; break; }
           fillX += cellWidth;
         }
         if (table.borders) {
@@ -177,9 +185,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         for (let cell = 0; cell < cells; cell++) {
           if (cell && !table.borders) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);
           const direction = await table.direction?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
+          const images = table.images?.(row, cell)[Symbol.asyncIterator]();
+          let nextImage = await images?.next(), textY = exactHeight === undefined && !rowImages ? bottom + 6 : y - 16, previousText = 0;
           const matrix = direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${y - 6}`
             : direction === "btLr" ? `0 1 -1 0 ${x + 16} ${bottom + 6}`
-            : `1 0 0 1 ${x + 6} ${exactHeight === undefined ? bottom + 6 : y - 16}`;
+            : `1 0 0 1 ${x + 6} ${textY}`;
           await pdf.append(`q\n${exactHeight === undefined && !direction ? "" : `${x} ${bottom} ${cellWidth} ${height} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
           const styles = table.styles?.(row, cell)[Symbol.asyncIterator]();
@@ -191,7 +201,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               while (style && !style.done && style.value.start + style.value.length <= position) style = await styles!.next();
               const next = style && !style.done ? style.value : undefined;
               const active = next && next.start <= position ? next : undefined;
-              const length = Math.min(bytes.length - offset, (active ? active.start + active.length : next?.start ?? Infinity) - position);
+              while (nextImage && !nextImage.done && nextImage.value.textOffset <= position) {
+                const image = nextImage.value;
+                textY -= image.height * Math.min(1, Math.max(1, cellWidth - 12) / image.width) + (image.textOffset > previousText ? 16 : 0);
+                previousText = image.textOffset;
+                await pdf.append(`1 0 0 1 ${x + 6} ${textY} Tm\n`);
+                nextImage = await images!.next();
+              }
+              const length = Math.min(bytes.length - offset, nextImage && !nextImage.done ? nextImage.value.textOffset - position : Infinity, (active ? active.start + active.length : next?.start ?? Infinity) - position);
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
               if (value) await pdf.text(active?.pageField ? String(page) : value, !!active?.bold, 10, active?.italic);
               offset += length; position += length;
@@ -200,6 +217,28 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const tail = decoder.decode();
           if (tail) await pdf.text(tail, false, 10);
           await pdf.append("ET\nQ\n");
+          let imageTop = y - 6;
+          previousText = 0;
+          if (table.images) for await (const image of table.images(row, cell)) {
+            signal.throwIfAborted();
+            if (image.textOffset > previousText) imageTop -= 16;
+            previousText = image.textOffset;
+            const retained = await retainPdfImage(storage, image, signal);
+            if (!retained) throw new Error("Invalid referenced DOCX image");
+            if (retained.jpeg) await decodeJpegToStorage({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, storage, signal);
+            const scale = Math.min(1, Math.max(1, cellWidth - 12) / image.width);
+            const imageWidth = image.width * scale, imageHeight = image.height * scale;
+            await pdf.append(`q\n${x} ${bottom} ${cellWidth} ${height} re\nW n\n`);
+            await pdf.image(retained, {
+              x: x + 6 + (image.flipHorizontal ? imageWidth : 0),
+              y: image.flipVertical ? imageTop : imageTop - imageHeight,
+              width: image.flipHorizontal ? -imageWidth : imageWidth,
+              height: image.flipVertical ? -imageHeight : imageHeight,
+              rotation: image.rotation ?? 0
+            }, image.crop);
+            await pdf.append("Q\n");
+            imageTop -= imageHeight;
+          }
           x += table.columnWidths?.[cell] ?? width;
         }
         y = bottom; await yieldTurn(signal);

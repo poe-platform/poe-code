@@ -775,6 +775,72 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       return false;
     };
     if (markup) await output.add(await literal(html ? `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(markup.title)}</title></head><body>\n` : docxDocumentPrefix));
+    const addImages = async (element: OfficeElement, inCell = false, trim = 0) => {
+      let textOffset = 0, previous = element.open;
+      for await (const drawing of xml.elements(element.open + 1, element.end, ["drawing", "pict"])) {
+        if (inCell) {
+          textOffset += (await text({...element, open: previous, end: drawing.first}, false, false)).size;
+          previous = drawing.end;
+        }
+        let reference: XmlRange | undefined;
+        for (let index = drawing.first; index < drawing.end; index++) {
+          const token = await xml.token(index);
+          if (token.kind === "attribute-name" && await xml.name(token.range) === "embed") {
+            const value = await xml.token(index + 1);
+            if (value.kind === "attribute-value") reference = value.range;
+            if (reference) break;
+          }
+        }
+        if (reference) {
+          const target = await relationships.get(await retain(xml.xml.read(reference))), media = target ? await names.get(target) : undefined;
+          if (!media && documentBlocks) throw new Error("Missing referenced DOCX image");
+          if (media && documentBlocks) {
+            const pagePosition = await retainedDocxImageAnchor(xml, drawing);
+            let width = 432, height = 226.8;
+            extent: for (const name of ["extent", "ext"]) {
+              for await (const extent of xml.elements(drawing.open + 1, drawing.end, [name], true, true)) {
+                const dimension = async (name: string, fallback: number) => {
+                  const range = await xml.attribute(extent, name);
+                  if (!range) return fallback;
+                  if (range.length > 64) throw new Error("Invalid DOCX image dimension");
+                  let value = "";
+                  for await (const bytes of xml.xml.read(range)) value += new TextDecoder().decode(bytes);
+                  return docxImageDimension(value, fallback);
+                };
+                width = await dimension("cx", 432); height = await dimension("cy", 226.8);
+                break extent;
+              }
+            }
+            let rotation = 0, transforms = 0, flipHorizontal = false, flipVertical = false;
+            for await (const transform of xml.elements(drawing.open + 1, drawing.end, ["xfrm"], true, true)) {
+              transforms++;
+              const range = await xml.attribute(transform, "rot");
+              if (range) {
+                if (range.length > 64) throw new Error("Invalid DOCX image rotation");
+                let value = "";
+                for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+                rotation = docxImageRotation(value);
+              }
+              for (const name of ["flipH", "flipV"]) {
+                const range = await xml.attribute(transform, name);
+                let value: string | undefined;
+                if (range) {
+                  if (range.length > 64) throw new Error("Unsupported DOCX image reflection");
+                  value = "";
+                  for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+                }
+                if (name === "flipH") flipHorizontal = docxImageFlip(value);
+                else flipVertical = docxImageFlip(value);
+              }
+            }
+            if (transforms > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
+            const contentWidth = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories).contentWidth;
+            if (!pagePosition && width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
+            await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, await docxImageCrop(xml, drawing), inCell ? undefined : pagePosition, inCell ? Math.max(0, textOffset - trim) : undefined);
+          } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
+        }
+      }
+    };
     async function* blocks() {
       for await (const block of xml.elements(0, xml.count, ["p", "tbl"], !!documentBlocks)) {
         if (documentBlocks) while (!currentSection.done && block.first > currentSection.value.end) {
@@ -782,16 +848,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           documentBlocks.pageSize = await sectionSize(currentSection.value);
         }
 
-        let pictures = false;
-        if (documentBlocks && await xml.name(block.name) === "tbl") {
-          if (await pageBreaks?.get(BigInt(block.first))) await documentBlocks.addPageBreak(true);
-          for await (const ignoredDrawing of xml.elements(block.open + 1, block.end, ["drawing", "pict"], true)) {
-            pictures = true; break;
-          }
-        }
-        // Image-bearing tables use the paragraph renderer to preserve content order.
-        if (pictures) yield* xml.elements(block.open + 1, block.end, ["p"], true);
-        else yield block;
+        if (documentBlocks && await xml.name(block.name) === "tbl" && await pageBreaks?.get(BigInt(block.first)))
+          await documentBlocks.addPageBreak(true);
+        yield block;
       }
     }
     for await (const block of blocks()) {
@@ -818,8 +877,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (geometry) for await (const width of xml.elements(properties.open + 1, properties.end, ["tblW"], true))
               geometry.add("tblW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
           }
-          if (geometry) for await (const grid of xml.elements(block.open + 1, block.end, ["tblGrid"]))
+          for await (const grid of xml.elements(block.open + 1, block.end, ["tblGrid"])) {
+            geometry ??= new DocxTableWidths();
             for await (const width of xml.elements(grid.open + 1, grid.end, ["gridCol"], true)) geometry.add("gridCol", await tableAttribute(width, "w"));
+          }
         }
         documentBlocks?.beginTable();
         let borders: DocxTableBorders | undefined;
@@ -870,7 +931,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   fill = docxShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed, "cell");
                 }
               }
-              await documentBlocks.cell(await text(cell, true), false, true, fill, direction); cells++;
+              const cellText = await text(cell, true);
+              await addImages(cell, true, cellText.trim);
+              await documentBlocks.cell(cellText, false, true, fill, direction); cells++;
             } else if (markup) {
               if (!cells) {
                 if (!rows) await table.add(await literal(html ? "<table>\n" : "<w:tbl>"));
@@ -1090,65 +1153,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               else await addBlock(marked, await heading(block), false, block);
             }
           }
-          for await (const drawing of xml.elements(element.open + 1, element.end, ["drawing", "pict"])) {
-            let reference: XmlRange | undefined;
-            for (let index = drawing.first; index < drawing.end; index++) {
-              const token = await xml.token(index);
-              if (token.kind === "attribute-name" && await xml.name(token.range) === "embed") {
-                const value = await xml.token(index + 1);
-                if (value.kind === "attribute-value") reference = value.range;
-                if (reference) break;
-              }
-            }
-            if (reference) {
-              const target = await relationships.get(await retain(xml.xml.read(reference))), media = target ? await names.get(target) : undefined;
-              if (!media && documentBlocks) throw new Error("Missing referenced DOCX image");
-              if (media && documentBlocks) {
-                const pagePosition = await retainedDocxImageAnchor(xml, drawing);
-                let width = 432, height = 226.8;
-                extent: for (const name of ["extent", "ext"]) {
-                  for await (const extent of xml.elements(drawing.open + 1, drawing.end, [name], true, true)) {
-                    const dimension = async (name: string, fallback: number) => {
-                      const range = await xml.attribute(extent, name);
-                      if (!range) return fallback;
-                      if (range.length > 64) throw new Error("Invalid DOCX image dimension");
-                      let value = "";
-                      for await (const bytes of xml.xml.read(range)) value += new TextDecoder().decode(bytes);
-                      return docxImageDimension(value, fallback);
-                    };
-                    width = await dimension("cx", 432); height = await dimension("cy", 226.8);
-                    break extent;
-                  }
-                }
-                let rotation = 0, transforms = 0, flipHorizontal = false, flipVertical = false;
-                for await (const transform of xml.elements(drawing.open + 1, drawing.end, ["xfrm"], true, true)) {
-                  transforms++;
-                  const range = await xml.attribute(transform, "rot");
-                  if (range) {
-                    if (range.length > 64) throw new Error("Invalid DOCX image rotation");
-                    let value = "";
-                    for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
-                    rotation = docxImageRotation(value);
-                  }
-                  for (const name of ["flipH", "flipV"]) {
-                    const range = await xml.attribute(transform, name);
-                    let value: string | undefined;
-                    if (range) {
-                      if (range.length > 64) throw new Error("Unsupported DOCX image reflection");
-                      value = "";
-                      for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
-                    }
-                    if (name === "flipH") flipHorizontal = docxImageFlip(value);
-                    else flipVertical = docxImageFlip(value);
-                  }
-                }
-                if (transforms > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
-                const contentWidth = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories).contentWidth;
-                if (!pagePosition && width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
-                await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, await docxImageCrop(xml, drawing), pagePosition);
-              } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
-            }
-          }
+          await addImages(element);
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);

@@ -95,9 +95,10 @@ it(`preserves table pictures and rejects invalid input atomically (${picture}, $
     assert.equal(display.images.length, 1);
     assert.equal(display.images[0]!.matrix[0], 144);
     assert.equal(Math.abs(display.images[0]!.matrix[3]), 72);
-    assert.equal(display.glyphs[0]!.baselineY, 720);
+    assert.equal(display.glyphs[0]!.baselineY, mode === "sync" ? 720 : 704);
     assert.equal(display.glyphs[6]!.baselineY, 616);
-    assert.equal(display.glyphs[11]!.baselineY, 596);
+    assert.equal(display.glyphs[11]!.baselineY, mode === "sync" ? 596 : 704);
+    if (mode !== "sync") assert.equal(display.glyphs[11]!.matrix[4], 312);
     const raster = decodePngImage(page.renderToPng({scale: 1}));
     let red = 0;
     for (let i = 0; i < raster.data.length; i += 4)

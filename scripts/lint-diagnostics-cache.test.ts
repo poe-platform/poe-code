@@ -12,20 +12,20 @@ function fixture() {
   return { store, subject, result, cache: createLintDiagnosticsCache({ root: "/repo", store, salt: "tool-versions" }) };
 }
 
-describe("guarded lint diagnostic caching", () => {
-  it("keeps every guard read and receipt check on a warm run and rejects changed source", async () => {
+describe("lint diagnostic caching", () => {
+  it("reads current files on a warm run and rejects changed source", async () => {
     const fileSystem = createFsFromVolume(new Volume());
     const diagnosticsCache = createLintDiagnosticsCache({ root, salt: "tools", store: createCheckCache({ directory: "/cache", fileSystem }) });
     const first = model({ "src/unit.js": "export const value = 1;" });
-    const cold = await lintRoot({ guard: first.guard, config: first.config, receiptBinding: first.binding, diagnosticsCache });
+    const cold = await lintRoot({ root, fileSystem: first.fileSystem, config: first.config,  diagnosticsCache });
     const second = model({ "src/unit.js": "export const value = 1;" });
-    const warm = await lintRoot({ guard: second.guard, config: second.config, receiptBinding: second.binding, diagnosticsCache });
+    const warm = await lintRoot({ root, fileSystem: second.fileSystem, config: second.config,  diagnosticsCache });
     expect(warm).toMatchObject({ complete: true, exitCode: 0 });
     expect(warm.cacheHits).toBeGreaterThan(0);
-    expect(warm.counters).toEqual(cold.counters);
+    expect(cold.cacheHits).toBe(0);
     expect(second.operations).toEqual(first.operations);
     const changed = model({ "src/unit.js": "unknownBinding();" });
-    expect(await lintRoot({ guard: changed.guard, config: changed.config, receiptBinding: changed.binding, diagnosticsCache })).toMatchObject({ exitCode: 1 });
+    expect(await lintRoot({ root, fileSystem: changed.fileSystem, config: changed.config,  diagnosticsCache })).toMatchObject({ exitCode: 1 });
   }, 20000);
 
   it("reuses clean diagnostics across checkout paths and invalidates source, rules and tool versions", () => {

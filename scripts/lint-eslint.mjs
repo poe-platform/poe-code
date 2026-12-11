@@ -6,8 +6,7 @@ import { createHash } from 'node:crypto';
 import { dirname, matchesGlob } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { BOUNDARY_RECEIPTS, createLintInputGuard, createLintSelection, withLintFailureDiagnostics } from './lint-input-guard.mjs';
-export { createLintSelection } from './lint-input-guard.mjs';
+import { createLintSelection } from './lint-selection.mjs';
 
 const require = createRequire(import.meta.url);
 const eslintPackage = require.resolve('eslint/package.json');
@@ -27,119 +26,61 @@ export function parseLintArguments(argv) {
   return Object.freeze({ format: values.format, maxWarnings, ...(values['no-cache'] ? { cache: false } : {}), ...(values.engine !== 'eslint' ? { engine: values.engine } : {}) });
 }
 
-export async function lintRoot({ guard, config, receiptBinding = BOUNDARY_RECEIPTS, maxWarnings = -1, diagnosticsCache, nativeBackend, independentPackages = [] }) {
+export async function lintRoot({ root, config, fileSystem = fs, maxWarnings = -1, diagnosticsCache, nativeBackend, independentPackages = [] }) {
+  const selection = createLintSelection(root, config);
   const results = [];
-  const gaps = [];
-  const receiptResults = [];
-  const directoryPins = [];
-  const scope = { configured: 0, linted: 0, ignored: 0, unconfigured: 0, ignoredDirectories: 0, heldExcluded: 0 };
-  const pending = [];
   const nativeSubjects = [];
-  let activeDirectory = null;
-  let nextEntry = 0;
-  let selection;
-  let failure = null;
-  let activePath = '';
-  let traversalFinished = false;
+  const scope = { configured: 0, linted: 0, ignored: 0, unconfigured: 0, ignoredDirectories: 0 };
   let cacheHits = 0;
   let parsingMs = 0;
+  let failure = null;
+  let activePath = '';
   const startedAt = performance.now();
-  function deny(path, error) {
-    gaps.push({ path, message: error instanceof Error ? error.message : String(error), descendantsUnknown: true });
+  async function visit(directory) {
+    const entries = fileSystem.readdirSync(root + '/' + directory, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name));
+    for (const entry of entries) {
+      const child = directory ? directory + '/' + entry.name : entry.name;
+      activePath = child;
+      const absolute = root + '/' + child;
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) {
+        if (independentPackages.includes(child) || selection.directoryIgnored(absolute)) scope.ignoredDirectories++;
+        else await visit(child);
+        continue;
+      }
+      const classification = await selection.classify(absolute);
+      if (classification !== 'configured') {
+        scope[classification]++;
+        continue;
+      }
+      assert.ok(entry.isFile(), 'Lint input must be a regular file: ' + child);
+      const stat = fileSystem.lstatSync(absolute);
+      assert.ok(stat.isFile() && !stat.isSymbolicLink() && stat.size <= 16 * 1024 * 1024, 'Lint input must be a regular file below 16 MiB: ' + child);
+      const bytes = fileSystem.readFileSync(absolute);
+      scope.configured++;
+      const subject = diagnosticsCache || nativeBackend ? { filename: absolute, bytes, configuration: await selection.eslint.calculateConfigForFile(absolute) } : undefined;
+      const cached = subject && diagnosticsCache?.read(subject);
+      if (!cached && nativeBackend?.admit(subject)) {
+        nativeSubjects.push(subject);
+        continue;
+      }
+      const started = performance.now();
+      const linted = cached ? [cached] : await selection.eslint.lintText(bytes.toString('utf8'), { filePath: absolute, warnIgnored: false });
+      parsingMs += performance.now() - started;
+      assert.ok(linted.length === 1 && linted[0].filePath === absolute, 'Lint result path changed');
+      if (cached) cacheHits++;
+      else if (subject) diagnosticsCache?.save(subject, linted[0]);
+      results.push(linted[0]);
+      scope.linted++;
+    }
   }
   try {
     assert.ok(Number.isSafeInteger(maxWarnings) && maxWarnings >= -1, 'invalid max-warnings');
-    selection = createLintSelection(guard.root, config);
-    guard.begin();
-    const receipts = guard.loadReceipts(receiptBinding);
-    const byPath = new Map(receipts.map(record => [record.path, record]));
-    for (const record of receipts) {
-      activePath = record.path;
-      receiptResults.push(await guard.verifyReceipt(record, selection));
-    }
-    pending.push('');
-    while (pending.length) {
-      const path = pending.pop();
-      activePath = path;
-      let directory;
-      try {
-        directory = guard.directory(path, true);
-        if (Object.hasOwn(directory, 'failure')) {
-          activeDirectory = { path, entries: directory.entries };
-          nextEntry = 0;
-          activePath = directory.failurePath;
-          throw directory.failure;
-        }
-      } catch (error) {
-        if (guard.snapshot().failed) throw error;
-        deny(path, error);
-        activeDirectory = null;
-        continue;
-      }
-      directoryPins.push({ path, identity: directory.identity, entriesSha256: directory.entriesSha256, entries: directory.entries.length });
-      activeDirectory = { path, entries: directory.entries };
-      nextEntry = 0;
-      for (const name of directory.entries) {
-        nextEntry++;
-        const child = path === '' ? name : path + '/' + name;
-        activePath = child;
-        const absolute = guard.root + '/' + child;
-        if (byPath.has(child)) {
-          await guard.verifyReceipt(byPath.get(child), selection);
-          continue;
-        }
-        if (independentPackages.includes(child)) {
-          scope.ignoredDirectories++;
-          continue;
-        }
-        let entry;
-        try {
-          if (guard.isHeld(child)) {
-            assert.ok(selection.directoryIgnored(absolute) && await selection.classify(absolute) !== 'configured', 'held boundary is not globally excluded');
-            scope.heldExcluded++;
-            continue;
-          }
-          entry = directory.inspections.get(name);
-          assert.ok(entry, 'missing directory entry inspection');
-          if (Object.hasOwn(entry, 'error')) throw entry.error;
-        } catch (error) {
-          if (guard.snapshot().failed) throw error;
-          deny(child, error);
-          continue;
-        }
-        if (entry.kind === 'directory') {
-          if (selection.directoryIgnored(absolute)) scope.ignoredDirectories++;
-          else pending.push(child);
-          continue;
-        }
-        const classification = await selection.classify(absolute);
-        if (classification !== 'configured') {
-          scope[classification]++;
-          continue;
-        }
-        scope.configured++;
-        const bytes = guard.read(child, 'subject');
-        const subject = diagnosticsCache || nativeBackend ? { filename: absolute, bytes, configuration: await selection.eslint.calculateConfigForFile(absolute) } : undefined;
-        const cached = subject && diagnosticsCache?.read(subject);
-        if (!cached && nativeBackend?.admit(subject)) {
-          nativeSubjects.push(subject);
-          continue;
-        }
-        const parsingStarted = performance.now();
-        const linted = cached ? [cached] : await selection.eslint.lintText(bytes.toString('utf8'), { filePath: absolute, warnIgnored: false });
-        parsingMs += performance.now() - parsingStarted;
-        assert.ok(Array.isArray(linted) && linted.length === 1 && linted[0].filePath === absolute, 'lintText subject identity changed');
-        if (cached) cacheHits++;
-        else if (subject) diagnosticsCache?.save(subject, linted[0]);
-        results.push(linted[0]);
-        scope.linted++;
-      }
-      activeDirectory = null;
-    }
+    await visit('');
     if (nativeSubjects.length) {
-      const parsingStarted = performance.now();
+      const started = performance.now();
       const linted = await nativeBackend.lint(nativeSubjects);
-      parsingMs += performance.now() - parsingStarted;
+      parsingMs += performance.now() - started;
       assert.equal(linted.length, nativeSubjects.length, 'Native lint subject count changed');
       for (const [index, result] of linted.entries()) {
         assert.equal(result.filePath, nativeSubjects[index].filename, 'Native lint subject identity changed');
@@ -149,19 +90,15 @@ export async function lintRoot({ guard, config, receiptBinding = BOUNDARY_RECEIP
       }
     }
     diagnosticsCache?.flush();
-    traversalFinished = true;
   } catch (error) {
     failure = { path: activePath, message: error instanceof Error ? error.message : String(error) };
   }
-  results.sort((left, right) => left.filePath < right.filePath ? -1 : left.filePath > right.filePath ? 1 : 0);
-  gaps.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
-  directoryPins.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
+  results.sort((left, right) => left.filePath.localeCompare(right.filePath));
   const errorCount = results.reduce((count, result) => count + result.errorCount, 0);
   const warningCount = results.reduce((count, result) => count + result.warningCount, 0);
-  const complete = traversalFinished && failure === null && gaps.length === 0;
   const tooManyWarnings = maxWarnings >= 0 && warningCount > maxWarnings;
-  const unprocessed = { directories: [...pending], entries: activeDirectory ? activeDirectory.entries.slice(nextEntry).map(name => activeDirectory.path === '' ? name : activeDirectory.path + '/' + name) : [], descendantsUnknown: !traversalFinished };
-  return { eslint: selection?.eslint, results, gaps, receipts: receiptResults, directoryPins, unprocessed, scope, counters: guard.snapshot(), complete, traversalFinished, failure, errorCount, warningCount, tooManyWarnings, exitCode: complete ? (errorCount > 0 || tooManyWarnings ? 1 : 0) : 2,
+  return { eslint: selection.eslint, results, scope, complete: failure === null, failure, errorCount, warningCount, tooManyWarnings,
+    exitCode: failure ? 2 : errorCount > 0 || tooManyWarnings ? 1 : 0,
     cacheHits, timings: { traversalMs: Math.round(performance.now() - startedAt), parsingMs: Math.round(parsingMs) } };
 }
 
@@ -175,37 +112,21 @@ export async function printLintResult(result, options, stdout, stderr) {
     if (text) stdout.write(text + '\n');
   }
   if (result.tooManyWarnings && result.errorCount === 0) stderr.write('ESLint found too many warnings (maximum: ' + options.maxWarnings + ').\n');
-  if (options.format === 'stylish' && result.complete && result.exitCode === 0 && result.warningCount === 0) {
-    stderr.write(JSON.stringify({ complete: result.complete, exitCode: result.exitCode, errorCount: result.errorCount, warningCount: result.warningCount, scope: result.scope, receiptCount: result.receipts.length, directoryCount: result.directoryPins.length, timings: result.timings, cacheHits: result.cacheHits }) + '\n');
-    return;
-  }
-  stderr.write(JSON.stringify({ complete: result.complete, exitCode: result.exitCode, errorCount: result.errorCount, warningCount: result.warningCount, scope: result.scope, counters: result.counters, bootstrapCounters: result.bootstrapCounters, receipts: result.receipts, gaps: result.gaps, failure: result.failure, directoryPins: result.directoryPins, unprocessed: result.unprocessed, timings: result.timings, cacheHits: result.cacheHits }) + '\n');
+  stderr.write(JSON.stringify({ complete: result.complete, exitCode: result.exitCode, errorCount: result.errorCount, warningCount: result.warningCount, scope: result.scope, failure: result.failure, timings: result.timings, cacheHits: result.cacheHits }) + '\n');
 }
 
 export async function main({ argv = process.argv.slice(2), root = fileURLToPath(new URL('../', import.meta.url)).slice(0, -1), fileSystem = fs, loadConfig, stdout = process.stdout, stderr = process.stderr } = {}) {
-  return withLintFailureDiagnostics(async initializationFailure => {
-    try {
+  try {
       const options = parseLintArguments(argv);
-      const bootstrap = createLintInputGuard({ root, fileSystem, bootstrap: true });
-      const packageBytes = bootstrap.read('package.json', 'configuration');
-      assert.equal(JSON.parse(packageBytes.toString('utf8')).scripts?.['lint:eslint'], 'node --max-old-space-size=1024 scripts/lint-eslint.mjs', 'Phase 2 root lint wiring is not installed');
-      const configBytes = bootstrap.read('eslint.config.js', 'configuration');
+      const packageBytes = fileSystem.readFileSync(root + '/package.json');
+      const configBytes = fileSystem.readFileSync(root + '/eslint.config.js');
       const initializationStarted = performance.now();
       const module = await (loadConfig ? loadConfig() : import(pathToFileURL(root + '/eslint.config.js').href));
-      assert.ok(module.lintInputGuard && module.lintInputGuard.root === root, 'guarded configuration context required');
-      const guard = module.lintInputGuard;
-      assert.ok(!guard.snapshot().used, 'guard already used');
-      assert.ok(guard.read('package.json', 'configuration').equals(packageBytes), 'root command changed during configuration');
-      assert.ok(guard.read('eslint.config.js', 'configuration').equals(configBytes), 'root configuration changed during loading');
-      const rootNames = guard.directory('').entries;
-      assert.ok(!rootNames.includes('eslint-suppressions.json'), 'bulk suppressions require separate compatibility review');
       const workspaces = JSON.parse(packageBytes.toString('utf8')).workspaces;
-      let independentPackages = [];
-      if (Array.isArray(workspaces) && rootNames.includes('packages')) {
-        independentPackages = guard.directory('packages').entries
-          .map(name => 'packages/' + name)
-          .filter(directory => !workspaces.some(pattern => matchesGlob(directory, pattern)));
-      }
+      const independentPackages = Array.isArray(workspaces) && fileSystem.existsSync(root + '/packages')
+        ? fileSystem.readdirSync(root + '/packages', { withFileTypes: true }).filter(entry => entry.isDirectory())
+          .map(entry => 'packages/' + entry.name).filter(directory => !workspaces.some(pattern => matchesGlob(directory, pattern)))
+        : [];
       const initializationMs = Math.round(performance.now() - initializationStarted);
       const effectiveEngine = options.engine ?? (fileSystem === fs ? 'oxlint' : 'eslint');
       let diagnosticsCache;
@@ -236,16 +157,14 @@ export async function main({ argv = process.argv.slice(2), root = fileURLToPath(
           });
         }
       }
-      const result = await lintRoot({ guard, config: module.default, maxWarnings: options.maxWarnings, diagnosticsCache, nativeBackend, independentPackages });
+      const result = await lintRoot({ root, fileSystem, config: module.default, maxWarnings: options.maxWarnings, diagnosticsCache, nativeBackend, independentPackages });
       result.timings.initializationMs = initializationMs;
-      result.bootstrapCounters = bootstrap.snapshot();
       await printLintResult(result, options, stdout, stderr);
       return result.exitCode;
     } catch (error) {
-      stderr.write(JSON.stringify({ complete: false, exitCode: 2, initializationFailure: initializationFailure(), error: error instanceof Error ? error.message : String(error) }) + '\n');
+      stderr.write(JSON.stringify({ complete: false, exitCode: 2, error: error instanceof Error ? error.message : String(error) }) + '\n');
       return 2;
     }
-  });
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) process.exitCode = await main();

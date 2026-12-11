@@ -1,3 +1,20 @@
+export type ProcessSignal = string;
+export interface Readable extends AsyncIterable<unknown> {
+  readonly destroyed: boolean;
+  once(event: "error", listener: (error: Error) => void): this;
+  once(event: "close" | "end", listener: () => void): this;
+  destroy(error?: Error): this;
+}
+export interface Writable {
+  readonly destroyed: boolean;
+  readonly writableEnded: boolean;
+  once(event: "error", listener: (error: Error) => void): this;
+  once(event: "close", listener: () => void): this;
+  write(value: string | Uint8Array): boolean;
+  end(): this;
+  destroy(error?: Error): this;
+}
+
 /** Internal HTTP message channel. The browser build never exposes stdio streams. */
 export class PassThrough implements AsyncIterable<Uint8Array> {
   destroyed = false;

@@ -1,6 +1,6 @@
 import { spawn } from "#tiny-mcp-spawn";
-import type { ChildProcessWithoutNullStreams, SpawnOptions } from "node:child_process";
-import type { Readable, Writable } from "node:stream";
+import type { ChildProcessWithoutNullStreams, SpawnOptions } from "#tiny-mcp-spawn";
+import type { Readable, Writable } from "#tiny-mcp-stream";
 import type { McpTransport, McpTransportClosedEvent } from "./internal.js";
 
 export type StdioSpawn = (
@@ -13,7 +13,7 @@ export interface StdioTransportOptions {
   command: string;
   args?: string[];
   cwd?: string;
-  env?: NodeJS.ProcessEnv;
+  env?: Record<string, string | undefined>;
   spawn?: StdioSpawn;
 }
 

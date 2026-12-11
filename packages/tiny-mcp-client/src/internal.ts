@@ -1,6 +1,6 @@
 import { assertHttpJsonBudget } from "./http-json-budget.js";
 import { PassThrough } from "#tiny-mcp-stream";
-import type { Readable, Writable } from "node:stream";
+import type { Readable, Writable, ProcessSignal } from "#tiny-mcp-stream";
 import { HttpResponseMessages } from "./http-message-validation.js";
 import { SubscriptionManager, type NotificationFilter, type SubscriptionOptions, type McpSubscription } from "./subscriptions.js";
 export type { NotificationFilter, SubscriptionOptions, McpSubscription } from "./subscriptions.js";
@@ -16,9 +16,10 @@ import {
   type StoredOAuthTokens,
 } from "mcp-oauth";
 export { fetchMcpResponse } from "mcp-oauth";
-import type { Tool as CoreTool, ContentItem as CoreContentItem, ResourceContents as CoreResourceContents, Server as TinyStdioMcpServer } from "tiny-stdio-mcp-server";
-export type { Implementation, ResourceLink, Resource, ResourceTemplate, Prompt, PromptArgument, ToolAnnotations, Icon, ContentAnnotations, ToolExecution } from "tiny-stdio-mcp-server";
-import type { Implementation, Resource, ResourceTemplate, Prompt } from "tiny-stdio-mcp-server";
+import type { Tool as CoreTool, ContentItem as CoreContentItem, ResourceContents as CoreResourceContents } from "tiny-stdio-mcp-server/types";
+import type { Server as TinyStdioMcpServer } from "tiny-stdio-mcp-server";
+export type { Implementation, ResourceLink, Resource, ResourceTemplate, Prompt, PromptArgument, ToolAnnotations, Icon, ContentAnnotations, ToolExecution } from "tiny-stdio-mcp-server/types";
+import type { Implementation, Resource, ResourceTemplate, Prompt } from "tiny-stdio-mcp-server/types";
 import {
   encodeHeaderValue,
   getParameterHeaders,
@@ -1131,7 +1132,7 @@ export const ERROR_INTERNAL = -32603;
 export interface McpTransportClosedEvent {
   reason: Error;
   code?: number;
-  signal?: NodeJS.Signals;
+  signal?: ProcessSignal;
 }
 
 export interface McpTransport {

@@ -22,11 +22,11 @@
   },
   "dependencies": {
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.1"
+    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.2"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.26.0",
-    "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.29",
+    "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",
     "tiny-oauth-test-server": "npm:@poe-platform/tiny-oauth-test-server@0.1.1",
     "tiny-stdio-mcp-test-server": "npm:@poe-platform/tiny-stdio-mcp-test-server@0.1.0"
   },
@@ -49,13 +49,21 @@
   },
   "imports": {
     "#tiny-mcp-stream": {
-      "types": "./src/stream.node.ts",
+      "types": {
+        "workerd": "./src/stream.browser.ts",
+        "browser": "./src/stream.browser.ts",
+        "default": "./src/stream.node.ts"
+      },
       "workerd": "./src/stream.browser.ts",
       "browser": "./src/stream.browser.ts",
       "default": "./src/stream.node.ts"
     },
     "#tiny-mcp-spawn": {
-      "types": "./src/spawn.node.ts",
+      "types": {
+        "workerd": "./src/spawn.browser.ts",
+        "browser": "./src/spawn.browser.ts",
+        "default": "./src/spawn.node.ts"
+      },
       "workerd": "./src/spawn.browser.ts",
       "browser": "./src/spawn.browser.ts",
       "worker": "./src/spawn.browser.ts",

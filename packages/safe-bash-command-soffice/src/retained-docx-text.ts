@@ -985,7 +985,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   fill = docxShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed, "cell");
                 }
               }
-              const layout = await retainDocxCell(xml, cell, storage, signal, paragraph => text(paragraph, true));
+              const layout = await retainDocxCell(xml, cell, storage, signal, block, paragraphProperties?.alignments, paragraph => text(paragraph, true));
               const cellText = layout ? {position: 0, size: 0} : await text(cell, true);
               await addImages(cell, true, cellText.trim);
               await documentBlocks.cell(cellText, false, true, fill, direction, layout); cells++;

@@ -151,7 +151,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const exact = await table.exactRowHeight?.(row);
         let height = exact ?? 22;
         if (exact === undefined) for (let cell = 0, count = await table.cells(row); cell < count; cell++) {
-          if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell)) height = Math.max(height, paragraph.top + 22);
+          if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell, table.columnWidths?.[cell] ?? width)) height = Math.max(height, paragraph.top + 22);
           let imageHeight = 0, previousText = 0;
           const cellWidth = table.columnWidths?.[cell] ?? width;
           if (table.images) for await (const image of table.images(row, cell)) {
@@ -222,8 +222,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           let nextImage = await images?.next(), textY = y - 16, previousText = 0;
           async function* contents() {
             let nested = false;
-            if (table!.paragraphs) for await (const paragraph of table!.paragraphs(row, cell)) { nested = true; yield paragraph; }
-            if (!nested) yield {left: 0, top: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
+            if (table!.paragraphs) for await (const paragraph of table!.paragraphs(row, cell, cellWidth)) { nested = true; yield paragraph; }
+            if (!nested) yield {left: 0, top: undefined, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
           }
           const cellLines = !direction ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - 12), signal) : undefined;
           for await (const paragraph of contents()) {
@@ -243,7 +243,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             if (chunk) await pdf.text(chunk, bold, 10, italic);
           };
-          const matrix = paragraph.top !== undefined ? `1 0 0 1 ${x + 6 + paragraph.left * (cellWidth - 12)} ${y - 16 - paragraph.top}` : direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${y - 6}`
+          const matrix = paragraph.top !== undefined ? `1 0 0 1 ${x + (paragraph.inset ?? 6 + paragraph.left * (cellWidth - 12))} ${y - 16 - paragraph.top}` : direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${y - 6}`
             : direction === "btLr" ? `0 1 -1 0 ${x + 16} ${bottom + 6}`
             : `1 0 0 1 ${x + 6} ${textY}`;
           await pdf.append(`q\n${exactHeight === undefined && !direction ? "" : `${x} ${bottom} ${cellWidth} ${height} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n`);

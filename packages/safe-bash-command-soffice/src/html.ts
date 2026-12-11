@@ -36,7 +36,7 @@ export interface DocBlock {
   cellDirections?: ("tbRl" | "btLr" | undefined)[][];
   cellFills?: (string | undefined)[][];
   cellStyles?: NonNullable<DocBlock["styles"]>[][];
-  cellParagraphs?: {left: number; top: number; text: string; styles: NonNullable<DocBlock["styles"]>}[][][];
+  cellParagraphs?: {left: number; top: number; inset?: number; alignment?: "center" | "right" | undefined; margins?: [number, number]; text: string; styles: NonNullable<DocBlock["styles"]>}[][][];
   headerRows?: number;
   borders?: DocxTableBorders | undefined;
   columnWidths?: number[] | undefined;

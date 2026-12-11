@@ -1,4 +1,6 @@
 import { docxMarginNames, type DocxPageSize } from "./docx-page-size.js";
+import {DocxCellLines} from "./docx-cell-lines.js";
+import {docxRunWidth} from "./docx-run-size.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTabAlignments, type DocxTabStop } from "./docx-tab-stops.js";
@@ -373,14 +375,40 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const cellImages = this.cellImages, readImage = this.readImage.bind(this);
     const cellLayouts = this.cellLayouts, storage = this.storage, signal = this.signal;
     return { rows, columns, headerRows, borders, columnWidths,
-      async *paragraphs(row, column) {
+      async *paragraphs(row, column, width) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const firstRecord = Number(await cellLayouts.get(BigInt(cell * 2))), size = Number(await cellLayouts.get(BigInt(cell * 2 + 1)));
-        for (let offset = 0; offset < size; offset += 56) {
+        let extraTop = 0;
+        for (let offset = 0; offset < size; offset += 88) {
           signal.throwIfAborted();
-          const bytes = await storage.read(firstRecord + offset, 56), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-          yield {left: view.getFloat64(0), top: view.getFloat64(8), text: read(view.getFloat64(16), view.getFloat64(24)),
-            styles: readStyles(view.getFloat64(32), view.getFloat64(40), -view.getFloat64(48))};
+          const bytes = await storage.read(firstRecord + offset, 88), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const position = view.getFloat64(16), length = view.getFloat64(24), stylePosition = view.getFloat64(32), styleSize = view.getFloat64(40), trim = view.getFloat64(48);
+          if (!view.getFloat64(56)) {
+            yield {left: view.getFloat64(0), top: view.getFloat64(8), text: read(position, length), styles: readStyles(stylePosition, styleSize, -trim)};
+            continue;
+          }
+          const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
+          const lines = new DocxCellLines(available), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
+          let style = await styles.next(), cursor = 0, lineNumber = 0;
+          const line = (span: {start: number; end: number; width: number}) => {
+            const alignment = view.getFloat64(64);
+            return {left: 0, inset: left + (alignment ? (available - span.width) / (alignment === 1 ? 2 : 1) : 0),
+              top: view.getFloat64(8) + extraTop + lineNumber++ * 15,
+              text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};
+          };
+          for await (const bytes of read(position, length)) {
+            signal.throwIfAborted();
+            for (const character of decoder.decode(bytes, {stream: true})) {
+              while (!style.done && style.value.start + style.value.length <= cursor) style = await styles.next();
+              const active = !style.done && style.value.start <= cursor ? style.value : undefined;
+              const point = character.codePointAt(0)!, count = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
+              for (const span of lines.add(character, count, docxRunWidth(character, 10, !!active?.bold, !!active?.italic))) yield line(span);
+              cursor += count;
+            }
+          }
+          yield line(lines.finish());
+          extraTop += (lineNumber - 1) * 15;
         }
       },
       async *images(row, column) {

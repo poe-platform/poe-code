@@ -85,8 +85,9 @@ it("keeps read-only handle acquisition available and charges paginated directory
       offset = page.entries.at(-1)!.nextOffset;
     }
     expect(names).toEqual(['a', 'b', 'c']);
-    expect(client.requests.length - before).toBe(6);
-    expect(charges - readStart).toBe(6);
+    // Three pages and two boundary probes; the final page needs no probe.
+    expect(client.requests.length - before).toBe(5);
+    expect(charges - readStart).toBe(5);
     await scoped.releasedir(dir.ino, dh);
   } finally { await scoped.destroy(); await readonly.destroy(); await backing.destroy(); }
 });

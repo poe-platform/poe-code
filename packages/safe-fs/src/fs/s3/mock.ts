@@ -51,7 +51,7 @@ interface Cursor {
 
 
 export class MockS3Client implements S3Transport {
-  readonly capabilities = Object.freeze({ conditionalPut: true, conditionalCopy: true, conditionalDelete: true, streamingRead: true, streamingWrite: true });
+  readonly capabilities = Object.freeze({ orderedList: true, conditionalPut: true, conditionalCopy: true, conditionalDelete: true, streamingRead: true, streamingWrite: true });
   private readonly buckets = new Map<string, Map<string, StoredObject>>();
   private readonly cursors = new Map<string, Cursor>();
   private readonly history: MockS3Request[] = [];

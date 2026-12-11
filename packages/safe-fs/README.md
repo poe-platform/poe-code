@@ -223,7 +223,9 @@ Overlay transfers use bounded chunks and native private storage. The upper must 
 when omitted or set to `Infinity`; positive safe integers enable finite limits.
 Namespace paths have no implicit length cap; configured manifest budgets still apply.
 
-`createS3Transport(client, capabilities?)` wraps a compatible client with explicit `streamingRead`, `streamingWrite`, `conditionalPut`, `conditionalCopy`, and `conditionalDelete` flags (all absent by default). Direct transport requests accept an optional `abortSignal`.
+`createS3Transport(client, capabilities?)` wraps a compatible client with explicit `streamingRead`, `streamingWrite`, `conditionalPut`, `conditionalCopy`, `conditionalDelete`, and `orderedList` flags (all absent by default). Direct transport requests accept an optional `abortSignal`.
+
+Set `orderedList` only when the provider guarantees that `Contents` keys and `CommonPrefixes` together paginate in UTF-8 byte order. Ordered listings need collision probes only for file prefixes beyond the current page; other transports retain per-entry checks for multi-page directories. Backend pages use `pageSize` independently of consumer batch sizes, and only the current response page is retained. The mock advertises its guaranteed ordering; the HTTP transport does not assume it for S3-compatible endpoints.
 
 For in-memory S3 simulations, `new MockS3Client({ buckets, pageSize?, now?, authorize? })` requires bucket names. `pageSize` defaults to 1,000 (range 1–1,000), `now` defaults to the current date/time, and optional `authorize(request)` can reject requests. It does not verify a real provider.
 

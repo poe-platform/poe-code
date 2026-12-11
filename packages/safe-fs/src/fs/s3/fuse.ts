@@ -8,6 +8,7 @@ import { BytePath, fileOffset } from '../../contracts/object.js';
 import { collectBytes, readBytes, toByteSource, type ByteSource } from '../../contracts/io.js';
 import { chargeScopedTransportCall } from '#safe-fs-platform';
 import { enableS3TransportBudget } from '../../platform/transport-budget.js';
+import { compareKeys } from "./key-order.js";
 import { S3RenameError } from './rename-error.js';
 import { ownedS3HeadIdentity, queryS3Head } from './head-identity.js';
 import { encodeCopySource, type S3HeadOutput, type S3ObjectSummary, type S3Transport } from './transport.js';
@@ -867,7 +868,8 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
             if (offset > held.base + BigInt(held.entries.length)) throw new FsError('EAGAIN');
             return { entries: [], eof: true };
           }
-          const pageSize = Math.min(maximum, options.pageSize ?? 1000);
+          const pageSize = Math.min(options.pageSize ?? 1000, (options.maxListEntries ?? Infinity) - held.count + 1);
+          if (pageSize < 1) throw new FsError('EFBIG');
           const page = await request(controls, () => abortable(client.listObjectsV2({ Bucket: bucket, Prefix: node.key, Delimiter: '/',
             MaxKeys: pageSize, ...(held.started && held.token ? { ContinuationToken: held.token } : {}) }, transportOptions(controls)), controls.signal));
           controls.signal?.throwIfAborted();
@@ -889,6 +891,12 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
               || item.Prefix.slice(node.key.length, -1).includes('/')) throw new FsError('EIO');
             candidates.push({ key: item.Prefix.slice(0, -1), type: 'directory' });
           }
+          const ordered = client.capabilities?.orderedList === true;
+          let lastKey = node.key;
+          if (ordered) for (const candidate of candidates) {
+            const key = candidate.key + (candidate.type === 'directory' ? '/' : '');
+            if (compareKeys(key, lastKey) > 0) lastKey = key;
+          }
           const entries: FuseDirectoryEntry[] = [];
           const seen = new Map<string, Node['type']>();
           const base = held.base + BigInt(held.entries.length);
@@ -901,9 +909,12 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
               if (previous !== candidate.type) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
               continue;
             }
-            // A complete first page contains both sides of every file/prefix collision.
-            // Partial pages still need to check names that may occur on another page.
-            if (held.started || !eof) {
+            // A complete first page proves absence without ordering guarantees.
+            // Ordered listings also prove absence before their last key: directory
+            // counterparts are earlier files; only file prefixes beyond this page
+            // need a probe. Keep those probes before issuing any directory cookies.
+            if ((held.started || !eof) && (!ordered
+              || candidate.type === 'file' && !eof && compareKeys(candidate.key + '/', lastKey) > 0)) {
               if (candidate.type === 'file') {
                 const children = await listing(candidate.key + '/', controls, '/', 'first');
                 if (children.contents.length || children.prefixes.length) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });

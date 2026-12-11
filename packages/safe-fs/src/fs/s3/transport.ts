@@ -97,6 +97,9 @@ export interface S3Client {
 }
 
 export interface S3TransportCapabilities {
+  /** LIST pages cover Contents keys and CommonPrefixes together in UTF-8 byte order.
+   * Only advertise this when the provider guarantees ordering across continuation tokens. */
+  readonly orderedList?: boolean;
   readonly streamingRead?: boolean;
   readonly streamingWrite?: boolean;
   readonly conditionalPut?: boolean;

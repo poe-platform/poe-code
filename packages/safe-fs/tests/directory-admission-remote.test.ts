@@ -4,7 +4,7 @@ import { readFuseDirectory } from "../src/fs/fuse-runtime.js";
 import type { ReadDirectoryOptions } from "../src/contracts/filesystem.js";
 import { createS3FuseFileSystem } from "../src/fs/s3/fuse.js";
 import { MockS3Client } from "../src/fs/s3/mock.js";
-import type { S3ListOutput } from "../src/fs/s3/transport.js";
+import { createS3Transport, type S3ListOutput } from "../src/fs/s3/transport.js";
 import { createWebDavFuseFileSystem } from "../src/fs/webdav/webdav.js";
 import { multistatus, resource, xmlResponse } from "./migration/fs/webdav/mock.js";
 
@@ -17,13 +17,13 @@ function s3(pages: S3ListOutput[]) {
     assert.ok(index < pages.length, "unexpected listing request after admission failed");
     return { IsTruncated: false, ...pages[index++]! };
   });
-  const fs = createS3FuseFileSystem({ transport, bucket: "bucket", prefix: "scope" });
+  const fs = createS3FuseFileSystem({ transport: createS3Transport(transport), bucket: "bucket", prefix: "scope" });
   onTestFinished(() => fs.destroy());
   return { fs, list };
 }
 const object = (name: string) => ({ Key: `scope/${name}`, Size: 0 });
 
-test("S3 caps requested pages and stops before a post-overflow request", async () => {
+test("S3 stops fetching backend pages after consumer entry overflow", async () => {
   const { fs, list } = s3([
     { Contents: [object("a")], IsTruncated: true, NextContinuationToken: "next" },
     { Contents: [object("b")], IsTruncated: true, NextContinuationToken: "never" },
@@ -31,7 +31,7 @@ test("S3 caps requested pages and stops before a post-overflow request", async (
   ]);
   await assert.rejects(readFuseDirectory(fs, "/", bounded(1)), { code: "EFBIG" });
   assert.equal(list.mock.calls.filter(([input]) => input.Prefix === "scope/").length, 2);
-  assert.ok(list.mock.calls.every(([input]) => input.MaxKeys! >= 1 && input.MaxKeys! <= 2));
+  assert.ok(list.mock.calls.every(([input]) => input.MaxKeys === (input.Prefix === "scope/" ? 1000 : 1)));
 });
 
 test("S3 excludes its directory marker and counts distinct children across pages", async () => {
@@ -40,16 +40,16 @@ test("S3 excludes its directory marker and counts distinct children across pages
     { Contents: [object("a")], CommonPrefixes: [{ Prefix: "scope/b/" }] },
   ]);
   assert.deepEqual((await readFuseDirectory(fs, "/", bounded(2))).map(entry => ({ name: new TextDecoder().decode(entry.name), type: entry.type })), [{ name: "a", type: "file" }, { name: "b", type: "directory" }]);
-  assert.ok(list.mock.calls.every(([input]) => input.MaxKeys! <= 3));
+  assert.ok(list.mock.calls.every(([input]) => input.MaxKeys === (input.Prefix === "scope/" ? 1000 : 1)));
   const empty = s3([{ Contents: [object("")] }]);
   assert.deepEqual(await readFuseDirectory(empty.fs, "/", bounded(0)), []);
-  assert.equal(empty.list.mock.calls[0]?.[0].MaxKeys, 1);
+  assert.equal(empty.list.mock.calls[0]?.[0].MaxKeys, 1000);
 });
 
 test("S3 preserves bounded default paging, service order, collisions and continuation-token validation", async () => {
   const legacy = s3([{ Contents: [object("b"), object("a")] }]);
   assert.deepEqual((await readFuseDirectory(legacy.fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["b", "a"]);
-  assert.equal(legacy.list.mock.calls.find(([input]) => input.Delimiter === "/")?.[0].MaxKeys, 128);
+  assert.equal(legacy.list.mock.calls.find(([input]) => input.Delimiter === "/")?.[0].MaxKeys, 1000);
   const collision = s3([{ Contents: [object("a")], CommonPrefixes: [{ Prefix: "scope/a/" }] }]);
   await assert.rejects(readFuseDirectory(collision.fs, "/", bounded(1)), { code: "ENOTSUP" });
   const repeated = s3([

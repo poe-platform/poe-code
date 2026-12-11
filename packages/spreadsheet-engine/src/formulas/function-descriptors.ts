@@ -678,5 +678,10 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "signature": "S",
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
+  },
+  "VALUETOTEXT": {
+    "signature": "E|N",
+    "flags": "GNM_FUNC_SIMPLE",
+    "group": "fn-string"
   }
 };

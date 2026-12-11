@@ -104,7 +104,7 @@
     "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.1",
     "@poe-code/office-xml": "npm:@poe-platform/office-xml@0.0.2",
     "highlight.js": "^11.11.1",
-    "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.0"
+    "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.1"
   },
   "private": true,
   "types": "dist/index.d.ts",

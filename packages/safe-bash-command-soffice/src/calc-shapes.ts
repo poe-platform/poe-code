@@ -21,7 +21,7 @@ function color(value: string): number[] {
 const node = (name: string, attributes: Record<string, string>, children: ImportedValue[] = [], text = "", namespace = "http://www.gnumeric.org/v10.dtd"): ImportedValue =>
   ({ name, namespace, attributes: Object.entries(attributes).map(([name, value]) => ({ name, value, namespace: "" })), children, text });
 
-/** Keep ODS ellipses in the same positioned, clipped picture path as Calc charts. */
+/** Keep worksheet photos and ODS ellipses in the positioned, clipped chart picture path. */
 export async function calcShapes(book: Workbook, sheet: Sheet, context: CapabilityContext): Promise<NonNullable<Sheet["unsupportedRecords"]>> {
   const tick = printWork(context), styles = new Map<string, ImportedValue>(), gradients = new Map<string, ImportedValue>();
   let defaults: ImportedValue | undefined;
@@ -68,6 +68,49 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
       if (!nonprinting) throw new Error(`Unsupported XLSX legacy form control in '${sheet.name}': PDF export would lose controls or captions`);
     }
     if (record.kind === "wsDr") {
+      const rendered = new Set<ImportedValue>();
+      const child = (value: ImportedValue | undefined, name: string) => odfChildren(value).find(value => odfObject(value)?.name === name);
+      const axis = (kind: "row" | "column", index: number) => {
+        if (!Number.isSafeInteger(index) || index < 0) throw new Error("Invalid XLSX worksheet photo anchor");
+        const fallback = Number(sheet.view?.[kind === "row" ? "defaultRowHeight" : "defaultColumnWidth"] ?? (kind === "row" ? 12.75 : 48));
+        let position = index * fallback;
+        for (const entry of (kind === "row" ? sheet.rows : sheet.columns) ?? []) {
+          tick();
+          if (entry.index < index) position += Math.min(index - entry.index, entry.repetitions ?? 1) * ((entry.hidden ? 0 : entry.sizePoints ?? fallback) - fallback);
+        }
+        return position;
+      };
+      for (const anchor of odfChildren(record.data)) {
+        tick();
+        const picture = child(anchor, "pic");
+        if (!picture) continue;
+        const mode = odfObject(anchor)?.name;
+        if (mode !== "oneCellAnchor" && mode !== "twoCellAnchor") continue;
+        const endpoint = (name: string) => {
+          const value = child(anchor, name);
+          const number = (name: string, fallback?: number) => {
+            const text = odfObject(child(value, name))?.text;
+            return text === undefined ? fallback ?? NaN : Number(text);
+          };
+          return { x: axis("column", number("col")) + number("colOff", 0) / 12700,
+            y: axis("row", number("row")) + number("rowOff", 0) / 12700 };
+        };
+        const start = endpoint("from"), extent = odfAttributes(child(anchor, "ext"));
+        const end = mode === "twoCellAnchor" ? endpoint("to") : { x: start.x + Number(extent.cx) / 12700, y: start.y + Number(extent.cy) / 12700 };
+        const width = end.x - start.x, height = end.y - start.y;
+        if (![start.x, start.y, width, height].every(Number.isFinite) || start.x < 0 || start.y < 0 || width <= 0 || height <= 0)
+          throw new Error("Invalid XLSX worksheet photo dimensions");
+        const blip = child(child(picture, "blipFill"), "blip"), namespaces = odfObject(odfObject(blip)?.attributeNamespaces);
+        const id = Object.entries(odfAttributes(blip)).find(([key]) => key.slice(key.indexOf(":") + 1) === "embed"
+          && namespaces?.[key] === "http://schemas.openxmlformats.org/officeDocument/2006/relationships")?.[1];
+        const image = id && odfObject(odfObject(record.data)?.images)?.[id];
+        if (typeof image !== "string") throw new Error("Missing XLSX worksheet photo resource");
+        tick(image.length);
+        output.push({ source: "Gnumeric_XmlIO:sax", kind: "Objects", disposition: "retained", data: node("Objects", {}, [node("SheetObjectImage", {
+          ObjectOffset: `${start.x} ${start.y} ${width} ${height}`, AnchorMode: "2"
+        }, [node("Content", {}, [], image, "")])]) });
+        rendered.add(picture);
+      }
       const pending = [record.data];
       while (pending.length) {
         tick();
@@ -75,7 +118,7 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
         if (shape?.name === "graphicData" && shape.namespace === "http://schemas.openxmlformats.org/drawingml/2006/main"
           && odfAttributes(value).uri === "http://schemas.openxmlformats.org/drawingml/2006/diagram")
           throw new Error(`Unsupported XLSX SmartArt diagram in '${sheet.name}': PDF export would lose diagrams`);
-        if (shape?.name === "pic" && shape.namespace === odfObject(record.data)?.namespace)
+        if (shape?.name === "pic" && shape.namespace === odfObject(record.data)?.namespace && !rendered.has(value!))
           throw new Error(`Unsupported XLSX worksheet photo in '${sheet.name}': PDF export would lose images`);
         if (shape?.name === "sp" && shape.namespace === odfObject(record.data)?.namespace)
           throw new Error(`Unsupported XLSX worksheet shape in '${sheet.name}': PDF export would lose shapes or text boxes`);

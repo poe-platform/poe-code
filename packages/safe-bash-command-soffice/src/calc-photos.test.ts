@@ -46,13 +46,13 @@ for (const variant of ["original", "moved", "range", "noimage", "xlsx"]) {
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       const error = "stderr" in result ? result.stderr : stderr;
-      assert.equal(result.exitCode, variant === "noimage" ? 0 : 1, error);
-      if (variant === "noimage") {
+      assert.equal(result.exitCode, ["noimage", "xlsx"].includes(variant) ? 0 : 1, error);
+      if (["noimage", "xlsx"].includes(variant)) {
         assert.equal(error, "");
         const output = route === "buffered" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
         const pdf = PdfDocument.load(output);
         assert.equal(pdf.pageCount, 1);
-        assert.equal(pdf.getPage(0).evaluateDisplayList().images.length, 0);
+        assert.equal(pdf.getPage(0).evaluateDisplayList().images.length, variant === "xlsx" ? 1 : 0);
       } else {
         assert.ok(error.includes(`Unsupported ${extension.toUpperCase()} worksheet photo`), error);
         assert.ok(error.includes("Sheet1") && error.includes("PDF export would lose images"), error);

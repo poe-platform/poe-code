@@ -1,3 +1,4 @@
+import { retainXlsxPhotos } from "./xlsx-photos.js";
 import { refreshXlsxPivotValues } from "./xlsx-pivot-values.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { odsHtml } from "./ods-html.js";
@@ -257,7 +258,16 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
   const now = Date.now();
   const xlsInput = "filename" in input && !!input.filename?.toLowerCase().endsWith(".xls");
   const engine = createEngine({ formats: [calcOdsFormat, { ...xlsxFormat,
-      services: xlsxFormat.services.map(service => !xlsInput || !cellOnly || !service.writeStream ? service : { ...service,
+      services: xlsxFormat.services.map(service => target === "pdf" && service.direction === "read" ? { ...service,
+        async read(bytes, context) { return retainXlsxPhotos(await service.read!(bytes, context), bytes, context); },
+        async readSource(source, context) { return retainXlsxPhotos(await service.readSource!(source, context), source, context); },
+        async readWorkbookSource(source, context) {
+          const book = await service.readWorkbookSource!(source, context);
+          if (!book) return book;
+          return "metadata" in book ? { ...book, metadata: await retainXlsxPhotos(book.metadata, source, context) }
+            : retainXlsxPhotos(book, source, context);
+        }
+      } : !xlsInput || !cellOnly || !service.writeStream ? service : { ...service,
         async *writeStream(book, options, context) {
           // This XLSX is only a cell-export intermediate. Keep every sheet in
           // order, but do not require preserving BIFF chart-tab presentation.

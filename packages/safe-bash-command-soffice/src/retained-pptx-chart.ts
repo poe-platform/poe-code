@@ -48,6 +48,15 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     if (!color || color.length !== 6 || [...color].some(char => !"0123456789abcdefABCDEF".includes(char))) return undefined;
     return Number.parseInt(color, 16);
   };
+  const markerSymbol = async (parent: OfficeElement) => {
+    const marker = await child(parent, "marker");
+    if (!marker) return undefined;
+    const symbol = await property(marker, "symbol") ?? "auto";
+    if (symbol === "auto" || symbol === "square") return 0;
+    if (symbol === "circle") return 1;
+    if (symbol === "none") return 2;
+    throw new Error(`Unsupported PPTX scatter marker symbol: ${symbol}`);
+  };
   const retainText = async (parent: OfficeElement, tags: readonly string[]) => {
     const spans = new RetainedSpans(storage, signal);
     for await (const element of index.elements(parent.open + 1, parent.end, tags)) {
@@ -77,10 +86,13 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   for await (const entry of index.elements(data.open + 1, data.end, ["ser"])) {
     const labels = new IntegerTable(storage), cat = await child(entry, "cat"), values = await child(entry, scatter ? "yVal" : "val"), tx = await child(entry, "tx");
     const seriesFill = await fill(entry) ?? -1, overrides = new IntegerTable(storage);
+    const seriesMarker = scatter ? await markerSymbol(entry) ?? 0 : 0, markerOverrides = new IntegerTable(storage);
     for await (const point of index.elements(entry.open + 1, entry.end, ["dPt"])) {
       const id = Number(await property(point, "idx")), color = await fill(point);
       if (!Number.isSafeInteger(id) || id < 0) throw new Error("Invalid PPTX chart point index");
       if (color !== undefined) await overrides.set(BigInt(id), BigInt(color));
+      const symbol = scatter ? await markerSymbol(point) : undefined;
+      if (symbol !== undefined) await markerOverrides.set(BigInt(id), BigInt(symbol));
     }
     const pointIndex = async (point: OfficeElement) => {
       const value = Number(await scalar(await index.attribute(point, "idx"), true));
@@ -132,7 +144,9 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
         const record = await xIndices.get(BigInt(id));
         if (record === undefined) continue;
         const [x] = await xValues.get(Number(record));
-        await points.add([x!, number, 0, 0, pointFill]);
+        // Scatter has no category label: retain its symbol in that record slot.
+        const symbol = Number(await markerOverrides.get(BigInt(id)) ?? BigInt(seriesMarker));
+        await points.add([x!, number, symbol, 0, pointFill]);
         xMinimum = Math.min(xMinimum, x!); xMaximum = Math.max(xMaximum, x!);
       } else if (line || area || pie) {
         await ordered.set(BigInt(id), BigInt(cached.count));
@@ -424,7 +438,20 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       const x = (horizontal ? bottom : left) + id! * slot + (slot - barWidth * (stacked ? 1 : series.count)) / 2 + (stacked ? 0 : row * barWidth);
       if (xMap) {
         const center = xMap.toView(id!), diameter = markerSize!;
-        await pdf.append(`q\n${n(left)} ${n(bottom)} ${n(width)} ${n(height)} re W n\n${color(pointFill!, row)} rg\n${n(center - diameter / 2)} ${n(y - diameter / 2)} ${diameter} ${diameter} re f\nQ\n`);
+        if (labelPosition !== 2) {
+          await pdf.append(`q\n${n(left)} ${n(bottom)} ${n(width)} ${n(height)} re W n\n${color(pointFill!, row)} rg\n`);
+          if (labelPosition === 1) {
+            const radius = diameter / 2, control = radius * 4 * (Math.sqrt(2) - 1) / 3;
+            await pdf.append(`${n(center + radius)} ${n(y)} m\n`);
+            // Four bounded cubic arcs preserve the marker's center and diameter.
+            for (let quarter = 0; quarter < 4; quarter++) {
+              const angle = quarter * Math.PI / 2, end = angle + Math.PI / 2;
+              await pdf.append(`${n(center + radius * Math.cos(angle) - control * Math.sin(angle))} ${n(y + radius * Math.sin(angle) + control * Math.cos(angle))} ${n(center + radius * Math.cos(end) + control * Math.sin(end))} ${n(y + radius * Math.sin(end) - control * Math.cos(end))} ${n(center + radius * Math.cos(end))} ${n(y + radius * Math.sin(end))} c\n`);
+            }
+            await pdf.append("h f\n");
+          } else await pdf.append(`${n(center - diameter / 2)} ${n(y - diameter / 2)} ${diameter} ${diameter} re f\n`);
+          await pdf.append("Q\n");
+        }
       } else if (area) {
         // LibreOffice's AreaChart treats LEAVE_GAP as USE_ZERO. Retain only
         // the ends of a missing run, avoiding work proportional to sparse indices.

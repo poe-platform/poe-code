@@ -120,7 +120,12 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
       }
     }
     return { exitCode: 0 };
-  } catch (error) { failed = true; throw error; }
+  } catch (error) {
+    failed = true;
+    signal.throwIfAborted();
+    if (options.operation !== "fill_form" || !(error instanceof PdfError) || error.code !== "E_CAPABILITY") throw error;
+    return await diagnostic(`Error: ${error.message}\n`);
+  }
   finally {
     const results = await Promise.allSettled([assembled?.close(), document?.close(), overlayDocument?.close(), output?.close(), ...[...inputs.values()].map(source => source?.close())]);
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);

@@ -16,6 +16,7 @@ import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import {
   PdfDocument,
+  PdfError,
   cosArray,
   cosDict,
   cosHexString,
@@ -1447,10 +1448,16 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             return { exitCode: 1, stdout: "", stderr: `Error: Unable to open form data file '${dataFile}'\n` };
         }
         const fieldValues = parseFormDataBytes(dataBytes);
-        for (const [k, v] of fieldValues.entries()) {
-            if (++cooperativeWork % 64 === 0)
-                yield;
-            setDocumentFormField(resultDoc.cos, k, v);
+        try {
+            for (const [k, v] of fieldValues.entries()) {
+                if (++cooperativeWork % 64 === 0)
+                    yield;
+                setDocumentFormField(resultDoc.cos, k, v);
+            }
+        } catch (error) {
+            signal?.throwIfAborted();
+            if (!(error instanceof PdfError) || error.code !== "E_CAPABILITY") throw error;
+            return { exitCode: 1, stdout: "", stderr: `Error: ${error.message}\n` };
         }
         if (shouldFlatten) {
             flattenDocumentFormFields(resultDoc.cos);

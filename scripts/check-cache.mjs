@@ -443,7 +443,7 @@ export function prepareBuildCache(plan, stages, { cacheStore, cacheFiles, enviro
     "node ../../scripts/guard-package-dist.mjs && tsc -p tsconfig.build.json",
     "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc",
     "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc -p tsconfig.json",
-    "node ../../scripts/guard-package-dist.mjs && node --import tsx scripts/build-browser-run-code-guest.ts && tsc -p tsconfig.json && cp src/browser-provider.generated.d.ts dist/browser-provider.generated.d.ts",
+    "node ../../scripts/guard-package-dist.mjs && node --import tsx scripts/build-browser-run-code-guest.ts && tsc -p tsconfig.json && cp src/browser-provider.generated.d.ts dist/browser-provider.generated.d.ts && rm dist/browser-run-code-guest.js",
     "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --outfile=dist/index.js && esbuild src/portable.ts --bundle --platform=browser --format=esm --target=es2022 --outfile=dist/portable.js && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --outfile=dist/index.browser.js && tsc -p tsconfig.browser.json",
     "node ../../scripts/guard-package-dist.mjs && tsc -p tsconfig.json && node scripts/native-assets.mjs",
     "node ../../scripts/guard-package-dist.mjs && tsc && node scripts/copy-templates.mjs",

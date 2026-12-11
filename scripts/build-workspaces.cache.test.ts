@@ -49,6 +49,10 @@ describe("workspace build caching", () => {
     expect(result).toMatchObject({ cacheHits: 2 });
     expect(spawn).toHaveBeenCalledTimes(2);
     for (const name of generated) expect(state.fileSystem.readFileSync("/repo/packages/alpha/" + name, "utf8")).toBe("generated " + name);
+    manifest.scripts.build += " && node arbitrary.mjs";
+    state.fileSystem.writeFileSync(manifestPath, JSON.stringify(manifest));
+    expect(await buildWorkspaces(state.root, { ...state, spawn })).toMatchObject({ cacheHits: 1, cacheMisses: 0 });
+    expect(spawn).toHaveBeenCalledTimes(3);
   });
 
   it.each(["axial-shading.js", "axial-shading.pdf"])("restores pdftoppm testing artifacts and invalidates edits to %s", async changedFile => {

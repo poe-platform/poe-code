@@ -133,6 +133,53 @@ test("guarded metadata rejects an alias unlink during its backing observation", 
 });
 
 for (const type of ["file", "symlink"] as const) {
+  test(`lower ${type} link counts follow whiteouts rebound to a different inode`, async () => {
+    const { fs, lower, seed, bridge } = await fixture();
+    if (type === "file") await seed.writeFile("/survivor", "new content");
+    else await seed.symlink("new target", "/survivor");
+    await seed.link("/survivor", "/fresh");
+    const survivor = await fs.lookup(fs.root, bytes("survivor"));
+    const handle = type === "file" ? await fs.open(survivor.ino) : undefined;
+    try {
+      await bridge.unlink("/alias");
+      await bridge.unlink("/other/last");
+      for (const path of ["/alias", "/other/last"]) {
+        await seed.unlink(path);
+        await seed.link("/survivor", path);
+      }
+      const backing = await statFusePath(lower, "/survivor", { followFinal: false });
+      expect(backing.nlink).toBe(4n);
+      expect((await fs.getattr(survivor.ino, handle)).nlink).toBe(2n);
+      expect((await bridge.lstat("/survivor")).nlink).toBe(2);
+      expect((await bridge.lstat("/fresh")).nlink).toBe(2);
+      expect((await bridge.stat("/file")).nlink).toBe(1);
+      await expect(bridge.lstat("/alias")).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await bridge.readdir("/other")).toEqual([]);
+      if (type === "file") expect(await bridge.readFile("/survivor", "utf8")).toBe("new content");
+      else expect(await bridge.readlink("/survivor")).toBe("new target");
+      expect(await statFusePath(lower, "/survivor", { followFinal: false })).toMatchObject({
+        nlink: backing.nlink, ctimeNs: backing.ctimeNs, mtimeNs: backing.mtimeNs,
+      });
+      await seed.rename("/alias", "/visible");
+      expect((await fs.getattr(survivor.ino, handle)).nlink).toBe(3n);
+      await seed.unlink("/other/last");
+      expect((await bridge.lstat("/survivor")).nlink).toBe(3);
+      await seed.rename("/visible", "/alias");
+      await seed.unlink("/survivor");
+      await seed.unlink("/fresh");
+      // The retained inode's only lower name is now hidden. Reusing its old
+      // visible path for another inode must not make that link visible again.
+      await seed.writeFile("/survivor", "replacement");
+      expect((await fs.getattr(survivor.ino, handle)).nlink).toBe(0n);
+      await seed.rename("/alias", "/restored");
+      expect((await fs.getattr(survivor.ino, handle)).nlink).toBe(1n);
+      expect((await bridge.lstat("/restored")).nlink).toBe(1);
+    } finally {
+      if (handle) await fs.release(survivor.ino, handle);
+      await fs.forget(survivor.ino, 1);
+    }
+  });
+
   test.each(["unlink", "rename", "replace", "move parent"])(`lower ${type} link counts follow external %s of a hidden binding`, async operation => {
     const { fs, lower, seed, bridge, clock } = await fixture();
     await seed.mkdir("/hidden");
@@ -225,16 +272,22 @@ test.each(["unlink", "rename"])("nested overlay link counts follow a backing %s"
   } finally { await fs.destroy(); await upper.destroy(); }
 });
 
-test("guarded metadata rejects a backing change during hidden-binding reconciliation", async () => {
+test.each([false, true])("guarded metadata rejects a backing change during hidden-binding reconciliation (rebound: %s)", async rebound => {
   const { fs, lower, seed, bridge } = await fixture();
   await bridge.unlink("/alias");
-  const file = await fs.lookup(fs.root, bytes("file"));
+  if (rebound) {
+    await seed.writeFile("/survivor", "new content");
+    await seed.unlink("/alias");
+    await seed.link("/survivor", "/alias");
+    await seed.link("/survivor", "/fresh");
+  }
+  const file = await fs.lookup(fs.root, bytes(rebound ? "survivor" : "file"));
   const lookup = lower.lookup;
   let raced = false;
   const observation = vi.spyOn(lower, "lookup").mockImplementation(async (parent, name, options) => {
     if (!raced && new TextDecoder().decode(name) === "alias") {
       raced = true;
-      await seed.unlink("/other/last");
+      await seed.unlink(rebound ? "/fresh" : "/other/last");
     }
     return lookup(parent, name, options);
   });

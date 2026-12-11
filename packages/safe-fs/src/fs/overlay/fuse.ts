@@ -14,7 +14,7 @@ import { budgetKey } from "../../platform/transport-budget.js";
 import { appendRelocation, movedPath, type PathRelocation } from "./path-relocation.js";
 
 interface Side { core: FuseFileSystem; ino: FuseInode; copy?: FusePublishedEntry; identity?: Awaited<ReturnType<typeof resolveFuseIdentity>> }
-interface LowerChange { entry: Node; paths: Set<string>; version: bigint; ctimeNs: bigint }
+interface LowerChange { entry: Node; version: bigint; ctimeNs: bigint }
 interface WhiteoutBranch { children: Map<string, WhiteoutBranch>; path?: string }
 interface Node {
   ino: FuseInode;
@@ -235,25 +235,31 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     try { return await side.core.lookup(side.ino, name, options); }
     catch (error) { if (isFsError(error, "ENOENT") || isFsError(error, "ENOTDIR")) return undefined; throw error; }
   };
-  const visibleLinkCount = async (side: Side, stat: FuseStat, options: FsOptions): Promise<bigint | undefined> => {
-    const change = side.identity && lowerChanges.get(side.identity.domain)?.get(side.identity.node);
-    if (!change || stat.nlink === undefined) return stat.nlink;
+  const matchesLowerBinding = async (side: Side, path: string, options: FsOptions): Promise<boolean> => {
+    let binding: ResolvedFusePath;
+    try { binding = await resolveFusePath(lower, path, { ...metadataOptions(options), root: lower.root, followFinal: false }); }
+    catch (error) { if (isFsError(error, "ENOENT") || isFsError(error, "ENOTDIR")) return false; throw error; }
+    let failed = false;
+    try {
+      const identity = await resolveFuseIdentity(lower, binding.ino, metadataOptions(options)) ?? { domain: lower, node: binding.ino };
+      return identity.domain === side.identity!.domain && identity.node === side.identity!.node;
+    } catch (error) { failed = true; throw error; }
+    finally { await finishCleanup(binding.forget, failed); }
+  };
+  const visibleLinkCount = async (entry: Node, side: Side, stat: FuseStat, options: FsOptions): Promise<bigint | undefined> => {
+    if (!side.identity || stat.nlink === undefined || stat.nlink === 0n || !whiteouts.size) return stat.nlink;
+    // Proving the sole link is still visible avoids scanning unrelated whiteouts.
+    // Retained inodes whose name was removed or rebound still need reconciliation.
+    if (stat.nlink === 1n && entry.parent && lowerChildrenVisible(entry.parent) && !whiteouts.has(entry.path)
+      && await matchesLowerBinding(side, entry.path, options)) return 1n;
     let hidden = 0n;
-    // Whiteouts hide paths, not inodes. Recheck only this inode's removed names;
-    // the lower layer may have moved, removed, or replaced those bindings.
-    for (const path of change.paths) {
-      if (lowerVisible(path)) continue;
-      let binding: ResolvedFusePath;
-      try { binding = await resolveFusePath(lower, path, { ...metadataOptions(options), followFinal: false }); }
-      catch (error) { if (isFsError(error, "ENOENT") || isFsError(error, "ENOTDIR")) continue; throw error; }
-      let failed = false;
-      try {
-        const identity = await resolveFuseIdentity(lower, binding.ino, metadataOptions(options)) ?? { domain: lower, node: binding.ino };
-        if (identity.domain === side.identity!.domain && identity.node === side.identity!.node) hidden++;
-      } catch (error) { failed = true; throw error; }
-      finally { await finishCleanup(binding.forget, failed); }
+    // A whiteout can hide a different inode after an external lower mutation.
+    // Count current bindings, including inodes never unlinked through this view.
+    for (const path of whiteouts) {
+      if (await matchesLowerBinding(side, path, options)) hidden++;
+      if (hidden === stat.nlink) return 0n;
     }
-    return stat.nlink > hidden ? stat.nlink - hidden : 0n;
+    return stat.nlink - hidden;
   };
   const qualify = (entry: Node, side: Side, stat: FuseStat, nlink = stat.nlink): FuseStat => {
     stat = copyFuseStat(stat);
@@ -311,7 +317,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   const attr = async (entry: Node, options: FsOptions = {}): Promise<FuseStat> => {
     const side = selected(entry);
     const stat = await side.core.getattr(side.ino, undefined, metadataOptions(options));
-    return qualify(entry, side, stat, await visibleLinkCount(side, stat, options));
+    return qualify(entry, side, stat, await visibleLinkCount(entry, side, stat, options));
   };
   const accessEntry = async (entry: Node, mask: number, options: FsOptions): Promise<Node | undefined> => {
     if (!Number.isInteger(mask) || mask < 0 || mask > 7) fail("EINVAL");
@@ -778,8 +784,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         || expected.lowerChange !== lowerChange
         || expected.generation !== undefined && expected.generation !== generation)) fail("EAGAIN");
       const stat = await side.core.getattr(side.ino, held?.fh, { ...metadataOptions(options), ...(expected ? { expected: expected.revision } : {}) });
-      const qualified = qualify(entry, side, stat, await visibleLinkCount(side, stat, options));
-      if (expected && lowerChange) await side.core.getattr(side.ino, held?.fh, { ...metadataOptions(options), expected: expected.revision });
+      const qualified = qualify(entry, side, stat, await visibleLinkCount(entry, side, stat, options));
+      if (expected && side.identity && whiteouts.size) await side.core.getattr(side.ino, held?.fh, { ...metadataOptions(options), expected: expected.revision });
       options.signal?.throwIfAborted();
       if (expected && (expected.nlink !== qualified.nlink || !held && (selected(entry).core !== side.core || selected(entry).ino !== side.ino)
         || expected.lowerChange !== (side.identity && lowerChanges.get(side.identity.domain)?.get(side.identity.node))
@@ -1377,7 +1383,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
             // lookups share metadata, and the backing identity cannot be reused.
             if (!previous) entry.references++;
             changes.set(identity.node, { entry: previous?.entry ?? entry,
-              paths: new Set([...(previous?.paths ?? []), entry.path]), version: (previous?.version ?? 0n) + 1n,
+              version: (previous?.version ?? 0n) + 1n,
               ctimeNs: BigInt(Date.now()) * 1000000n });
           }
           await releaseProvenance(entry);

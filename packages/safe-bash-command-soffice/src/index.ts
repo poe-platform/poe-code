@@ -13,6 +13,7 @@ import type { CellValue } from "@poe-code/spreadsheet-engine";
 import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
 import { docxImageCropEdges } from "./docx-image-crop.js";
 import { docxImageFlip } from "./docx-image-flip.js";
+import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
 import { footnoteLines, validateFootnoteElement } from "./docx-footnotes.js";
@@ -217,6 +218,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const alignment = value === "center" || value === "right" ? value : undefined;
       const before = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pageBreakBefore");
       if (before && [undefined, "1", "true", "on"].includes(attribute(before, "val"))) blocks.push({kind: "pageBreakBefore"});
+      const spacing = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "spacing") : undefined;
+      const spaceBefore = docxParagraphSpacing(spacing && attribute(spacing, "before"));
+      const spaceAfter = docxParagraphSpacing(spacing && attribute(spacing, "after"));
       const firstBlock = blocks.length;
       let text = "", footnotes: string[] = [];
       let styles: NonNullable<DocBlock["styles"]> = [];
@@ -303,6 +307,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       }
       flush();
       if (pdf && blocks.length === firstBlock) blocks.push({kind, text: ""});
+      if (blocks.length > firstBlock) {
+        if (spaceBefore !== undefined) blocks[firstBlock]!.spaceBefore = spaceBefore;
+        if (spaceAfter !== undefined) blocks.at(-1)!.spaceAfter = spaceAfter;
+      }
     } else pending.push(...[...element.children].reverse());
   }
   if (pdf && noteNumber !== references.length) throw new Error("Unsupported DOCX footnote reference location");
@@ -600,7 +608,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     return page;
   };
   let page = addPage();
-  let y = layout.top, column = 0, pageNotes: string[] = [];
+  let y = layout.top, column = 0, previousAfter = 0, pageNotes: string[] = [];
   const left = () => layout.left + column * (layout.contentWidth + (stories?.columnGap ?? 0));
   const finishNotes = () => {
     for (const [index, line] of pageNotes.entries())
@@ -612,13 +620,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (y - needed < layout.bottom + (pageNotes.length ? pageNotes.length * 15 + 10 : 0)) {
       if (stories?.columnGap !== undefined && column === 0) column = 1;
       else { finishNotes(); page = addPage(); column = 0; }
-      y = layout.top;
+      y = layout.top; previousAfter = 0;
     }
   };
 
   let work = 0;
   for (const block of blocks) {
     if (++work % 32 === 0) yield undefined;
+    y -= Math.max(0, (block.spaceBefore ?? 0) - previousAfter);
+    previousAfter = 0;
     if (block.kind === "pageBreak" || block.kind === "pageBreakBefore") {
       if (block.kind === "pageBreak" || y !== layout.top || column) { finishNotes(); page = addPage(); y = layout.top; column = 0; }
     } else if (block.kind === "heading" || block.kind === "paragraph") {
@@ -749,7 +759,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         y -= (heading ? 24 : 15) + extraBelow;
       }
-      y -= heading ? 4 : 5;
+      previousAfter = block.spaceAfter ?? (heading ? 4 : 5);
+      y -= previousAfter;
     } else if (block.kind === "table" && block.rows) {
       const colCount = Math.max(1, ...block.rows.map((r) => r.length));
       const tableWidth = layout.contentWidth;
@@ -849,7 +860,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         ]});
         page.setContentAst(content);
       }
-      y -= h + 12;
+      previousAfter = block.spaceAfter ?? 12;
+      y -= h + previousAfter;
     }
   }
 

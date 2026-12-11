@@ -12,6 +12,7 @@ import { validateFootnoteElement } from "./docx-footnotes.js";
 import { DocxStoryLines, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxImageCrop } from "./docx-image-crop.js";
+import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation } from "./docx-image-rotation.js";
 import { docxPageDimension } from "./docx-page-size.js";
@@ -591,6 +592,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           else await addBlock(await table.finish());
         }
       } else {
+        let spaceBefore: number | undefined, spaceAfter: number | undefined;
+        if (documentBlocks) {
+          for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
+            for await (const spacing of xml.elements(properties.open + 1, properties.end, ["spacing"], true)) {
+              for (const name of ["before", "after"]) {
+                const range = await xml.attribute(spacing, name);
+                if (!range) continue;
+                if (range.length > 64) throw new Error("Invalid DOCX paragraph spacing");
+                let value = "";
+                for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+                if (name === "before") spaceBefore = docxParagraphSpacing(value);
+                else spaceAfter = docxParagraphSpacing(value);
+              }
+            }
+          }
+        }
         const paragraphHeading = await heading(block);
         const paragraphList = await lists?.next(xml, block);
         let alignment: "center" | "right" | undefined;
@@ -718,6 +735,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading);
+        if (documentBlocks) await documentBlocks.setParagraphSpacing(firstBlock!, documentBlocks.snapshot().count - 1, spaceBefore, spaceAfter);
       }
     }
     if (resolvedNotes !== referenceCount) throw new Error("Unsupported DOCX footnote reference location");

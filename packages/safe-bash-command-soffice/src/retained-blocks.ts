@@ -6,6 +6,7 @@ export interface RetainedTextSnapshot { readonly firstPage: number; readonly fir
 export interface RetainedTextBlocks {
   readonly stories?: DocxStories | undefined;
   readonly pageSize?: { readonly width: number; readonly height: number };
+  paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<string[]>;
   alignment?(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | undefined>;
   pageBreak?(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | undefined>;

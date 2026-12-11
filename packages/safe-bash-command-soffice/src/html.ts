@@ -5,6 +5,8 @@ import type { DocxMathBox } from "./docx-math.js";
 type Node = DefaultTreeAdapterMap["node"];
 
 export interface DocBlock {
+  spaceBefore?: number;
+  spaceAfter?: number;
   footnotes?: string[];
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore";
   text?: string;

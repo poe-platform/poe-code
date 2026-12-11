@@ -10,6 +10,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   pageSize = { width: 612, height: 792 };
   private readonly blocks: IntegerTable;
   private readonly notes: IntegerTable;
+  private readonly spacing: IntegerTable;
   private readonly rows: IntegerTable;
   private readonly cells: IntegerTable;
   private count = 0;
@@ -20,9 +21,20 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private columns = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.notes = new IntegerTable(storage);
+    this.spacing = new IntegerTable(storage);
     this.blocks = new IntegerTable(storage); this.rows = new IntegerTable(storage); this.cells = new IntegerTable(storage);
   }
   snapshot(): RetainedTextSnapshot { return { firstPage: 0, firstBlock: 0, count: this.count }; }
+  async setParagraphSpacing(first: number, last: number, before: number | undefined, after: number | undefined): Promise<void> {
+    // Zero is the absent entry; keep explicit zero distinct from the layout default.
+    if (before !== undefined) await this.spacing.set(BigInt(first * 2), BigInt(Math.round(before * 20)) + 1n);
+    if (after !== undefined) await this.spacing.set(BigInt(last * 2 + 1), BigInt(Math.round(after * 20)) + 1n);
+  }
+  async paragraphSpacing(snapshot: RetainedTextSnapshot, index: number) {
+    const key = (snapshot.firstBlock + index) * 2;
+    const before = await this.spacing.get(BigInt(key)), after = await this.spacing.get(BigInt(key + 1));
+    return {before: before ? Number(before - 1n) / 20 : undefined, after: after ? Number(after - 1n) / 20 : undefined};
+  }
   async addFootnotes(lines: string[]): Promise<void> {
     if (!lines.length) return;
     const bytes = new TextEncoder().encode(lines.join("\n")), position = this.storage.allocate(bytes.length);

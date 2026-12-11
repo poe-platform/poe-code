@@ -16,7 +16,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context);
   const {width, height} = text.pageSize ?? {width: 612, height: 792};
   const layout = docxStoryLayout(width, height, text.stories), {contentWidth, left} = layout;
-  let y = layout.top, column = 0, pageNotes: string[] = [];
+  let y = layout.top, column = 0, previousAfter = 0, pageNotes: string[] = [];
   const columnLeft = () => left + column * (contentWidth + (text.stories?.columnGap ?? 0));
   const bodyBottom = () => layout.bottom + (pageNotes.length ? pageNotes.length * 15 + 10 : 0);
   const finishPage = async () => {
@@ -31,16 +31,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.text(line, false, 11); await pdf.append("ET\nQ\n");
       }
     }
-    await pdf.finishPage(); y = layout.top; column = 0;
+    await pdf.finishPage(); y = layout.top; column = 0; previousAfter = 0;
   };
   const nextColumn = async () => {
-    if (text.stories?.columnGap !== undefined && column === 0) { column = 1; y = layout.top; }
+    if (text.stories?.columnGap !== undefined && column === 0) { column = 1; y = layout.top; previousAfter = 0; }
     else await finishPage();
   };
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     const pageBreak = await text.pageBreak?.(snapshot, block);
     if (pageBreak) { if (pageBreak === "always" || y !== layout.top || column) await finishPage(); continue; }
+    const spacing = await text.paragraphSpacing?.(snapshot, block);
+    // Word collapses adjacent paragraph margins rather than adding them.
+    y -= Math.max(0, (spacing?.before ?? 0) - previousAfter);
+    previousAfter = 0;
     const image = await text.image?.(snapshot, block);
     if (image) {
       const retained = await retainPdfImage(storage, image, signal);
@@ -54,7 +58,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         height: image.flipVertical ? -image.height : image.height,
         rotation: image.rotation ?? 0
       }, image.crop);
-      y -= image.height + 12;
+      previousAfter = spacing?.after ?? 12;
+      y -= image.height + previousAfter;
       continue;
     }
     const table = await text.table?.(snapshot, block);
@@ -279,7 +284,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await yieldTurn(signal);
       // A consumed boundary still starts a line, even at the end of the block.
     } while (end < count);
-    y -= heading ? 4 : 5;
+    previousAfter = spacing?.after ?? (heading ? 4 : 5);
+    y -= previousAfter;
   }
   await finishPage();
   return pdf.save({width, height, title, creator: "LibreOffice 24.8 (@poe-code/pdf-ast)", filterOptions});

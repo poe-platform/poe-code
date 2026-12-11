@@ -14,10 +14,15 @@ function predicates(type: FuseStat["type"]) {
 }
 
 export function bridgeStats(stat: FuseStat): FsBridgeStats {
-  const atimeMs = Number(stat.atimeNs ?? 0n) / 1e6;
-  const mtimeMs = Number(stat.mtimeNs ?? 0n) / 1e6;
-  const ctimeMs = Number(stat.ctimeNs ?? 0n) / 1e6;
-  const birthtimeMs = Number(stat.birthtimeNs ?? stat.ctimeNs ?? 0n) / 1e6;
+  const atimeNs = stat.atimeNs ?? 0n;
+  const mtimeNs = stat.mtimeNs ?? 0n;
+  const ctimeNs = stat.ctimeNs ?? 0n;
+  const birthtimeNs = stat.birthtimeNs ?? ctimeNs;
+  // Truncate exact nanoseconds before Number conversion can cross a millisecond boundary.
+  const atimeMs = Number(atimeNs / 1_000_000n);
+  const mtimeMs = Number(mtimeNs / 1_000_000n);
+  const ctimeMs = Number(ctimeNs / 1_000_000n);
+  const birthtimeMs = Number(birthtimeNs / 1_000_000n);
   return {
     dev: Number(stat.dev ?? 0n),
     ino: Number(stat.ino ?? 0n),
@@ -29,7 +34,10 @@ export function bridgeStats(stat: FuseStat): FsBridgeStats {
     size: Number(stat.size),
     blksize: Number(stat.ioBlockSize ?? stat.preferredIoBlockSize ?? 4096n),
     blocks: Number(((stat.allocatedBytes ?? stat.size) + 511n) / 512n),
-    atimeMs, mtimeMs, ctimeMs, birthtimeMs,
+    atimeMs: atimeMs + Number(atimeNs % 1_000_000n) / 1e6,
+    mtimeMs: mtimeMs + Number(mtimeNs % 1_000_000n) / 1e6,
+    ctimeMs: ctimeMs + Number(ctimeNs % 1_000_000n) / 1e6,
+    birthtimeMs: birthtimeMs + Number(birthtimeNs % 1_000_000n) / 1e6,
     atime: new Date(atimeMs),
     mtime: new Date(mtimeMs),
     ctime: new Date(ctimeMs),

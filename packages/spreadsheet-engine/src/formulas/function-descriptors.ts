@@ -688,16 +688,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
-  "TEXTAFTER": {
+  ...Object.fromEntries(["TEXTAFTER", "TEXTBEFORE", "EXCEL.TEXTAFTER", "EXCEL.TEXTBEFORE"].map(name => [name, {
     "signature": "SA|fff?",
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
-  },
-  "TEXTBEFORE": {
-    "signature": "SA|fff?",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-string"
-  },
+  }])),
   "TEXTJOIN": {
     "signature": null,
     "flags": "GNM_FUNC_SIMPLE",

@@ -462,16 +462,23 @@ export const textSpecialForms: Readonly<Record<string, SpecialForm>> = {
     ...host, array: true,
     evaluate: (node, reference) => host.evaluate(node, reference, true)
   }, textFunctions.CHAR!),
-  ...Object.fromEntries(["TEXTAFTER", "TEXTBEFORE"].map(name => [name, ((nodes, host) => {
+  ...Object.fromEntries(["TEXTAFTER", "TEXTBEFORE", "EXCEL.TEXTAFTER", "EXCEL.TEXTBEFORE"].map(name => [name, ((nodes, host) => {
     if (nodes.length < 2 || nodes.length > 6) return error("#N/A");
     let fallback: Value | undefined;
     return evaluateFunctionArguments("SA|fff", nodes.slice(0, 5), host, (args, host) => {
       const source = textArg(args, 0, host), instance = Math.trunc(numberArg(args, 2, host, 1));
       if (!instance) return error("#VALUE!");
+      const after = name.endsWith("TEXTAFTER");
+      // Excel matches an empty delimiter at the directional boundary, regardless of magnitude.
+      if (name.startsWith("EXCEL.")) {
+        const delimiters = collect(args[1]!, host);
+        if (delimiters.length === 1 && rendered(delimiters[0]!) === "")
+          return str(after === (instance > 0) ? source : "");
+      }
       const matches = delimiterMatches(source, args[1]!, undefined, Math.trunc(numberArg(args, 3, host)) === 1, host);
       const selected = matches[instance > 0 ? instance - 1 : matches.length + instance];
-      if (selected) return str(name === "TEXTAFTER" ? delimiterSlice(source, selected.end, undefined, host) : delimiterSlice(source, 0, selected.start, host));
-      if (Math.trunc(numberArg(args, 4, host)) === 1) return str((name === "TEXTAFTER") === (instance > 0) ? "" : source);
+      if (selected) return str(after ? delimiterSlice(source, selected.end, undefined, host) : delimiterSlice(source, 0, selected.start, host));
+      if (Math.trunc(numberArg(args, 4, host)) === 1) return str(after === (instance > 0) ? "" : source);
       return fallback ??= nodes[5] && nodes[5].kind !== "omitted" ? host.evaluate(nodes[5]) : error("#N/A");
     });
   }) satisfies SpecialForm])),

@@ -1,3 +1,4 @@
+import { storedMeasure } from "./stored-measure.js";
 import { storedBoolean } from "./stored-lexical.js";
 import { tableBorders, tableGeometry, tableMargins, tableShading } from "./table-content.js";
 import { InvalidValueError } from "./archive.js";
@@ -38,7 +39,7 @@ export function pageGeometry(page: DocxContent["page"], existing?: XmlElement, w
   const attribute = (element: string, name: string): number | undefined => {
     const node = existing && children(existing).find(child => child.namespace === w && child.localName === element);
     const raw = node?.attributes.find(a => a.namespace === w && a.localName === name)?.value;
-    return raw === undefined ? undefined : Number(raw);
+    return raw === undefined ? undefined : storedMeasure(raw, "unsigned-twip").twips;
   };
   const width = page?.width ? twips(page.width) : attribute("pgSz", "w") ?? 12240;
   const height = page?.height ? twips(page.height) : attribute("pgSz", "h") ?? 15840;

@@ -30,6 +30,7 @@ on:
       - tests/setup.ts
       - tests/test-env.ts
       - scripts/fixtures/safe-packages-*
+      - scripts/strip-wasm-debug.mjs
   pull_request:
     paths:
       - packages/safe-fs/**
@@ -58,6 +59,7 @@ on:
       - tests/setup.ts
       - tests/test-env.ts
       - scripts/fixtures/safe-packages-*
+      - scripts/strip-wasm-debug.mjs
   workflow_dispatch:
     inputs:
       package:

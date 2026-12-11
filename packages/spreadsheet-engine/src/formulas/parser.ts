@@ -533,7 +533,8 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
             if (imported === "T.DIST") parameters[1] = call("TRUNC", [parameters[1]!]);
             if (cumulative.kind === "literal" && (cumulative.value.kind === "number" || cumulative.value.kind === "boolean"))
               return call(cumulative.value.value ? distribution[1] : distribution[2], parameters);
-            return call("IF", [cumulative, call(distribution[1], parameters), call(distribution[2], parameters)]);
+            // NOT applies strict logical conversion; swap branches to retain the flag meaning.
+            return call("IF", [call("NOT", [cumulative]), call(distribution[2], parameters), call(distribution[1], parameters)]);
           }
         }
         // Released OpenFormula import rewrites rounding modes into native calls.

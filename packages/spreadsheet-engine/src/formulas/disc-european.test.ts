@@ -33,14 +33,14 @@ it.each(cases)("calculates %s with its maintained day-count convention", (formul
 it("recalculates uncached DISC XLSX formulas and preserves formulas, numeric types and inputs", async () => {
   const source = utils.book_new();
   const sheet = utils.aoa_to_sheet([[46173, 48731, 12.5, 123, 4]]);
-  const formulas = [...cases.map(([formula]) => formula), "DISC(A1,B1,C1,D1,E1)"];
+  const formulas = [...cases.map(([formula]) => formula.startsWith("ACCRINTM(") ? "_xlfngnumeric." + formula : formula), "DISC(A1,B1,C1,D1,E1)"];
   formulas.forEach((f, row) => { sheet[`F${row + 1}`] = { t: "n", f }; });
   sheet["!ref"] = `A1:F${formulas.length}`;
   utils.book_append_sheet(source, sheet, "Checks");
   const book = await readXlsx(write(source, { type: "buffer", bookType: "xlsx" }), context);
   expect(book.sheets[0]!.cells.filter(cell => cell.formula).every(cell => cell.value.kind === "blank")).toBe(true);
   const calculated = recalculateWorkbook(book, context, true);
-  const saved = read(await createXlsxWriter("2008")(calculated, [], context)).Sheets.Checks!;
+  const saved = read(await createXlsxWriter("2008")(calculated, [], context), { xlfn: true }).Sheets.Checks!;
   for (const [row, formula] of formulas.entries()) {
     expect(saved[`F${row + 1}`]).toMatchObject({
       f: formula, t: "n", v: expect.closeTo(cases[row]?.[1] ?? cases[0][1], 13)

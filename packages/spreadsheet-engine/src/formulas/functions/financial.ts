@@ -285,14 +285,15 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     // Shift the payment times from whole periods to time since settlement.
     return numericResult((weighted / total - 1 + c.remaining / c.days) / freq / (name === "MDURATION" ? 1 + y / freq : 1));
   }) satisfies FunctionImplementation])),
-  ...Object.fromEntries(["ACCRINTM", "INTRATE", "RECEIVED", "PRICEDISC", "DISC", "YIELDDISC"].map(name => [name, ((a, h) => {
-    const from = serialDate(numberArg(a, 0, h), h), to = serialDate(numberArg(a, 1, h), h), x = numberArg(a, 2, h), y = numberArg(a, 3, h, name === "ACCRINTM" ? 1000 : 0), basis = basisArg(a, 4, h);
+  ...Object.fromEntries(["ACCRINTM", "EXCEL.ACCRINTM", "INTRATE", "RECEIVED", "PRICEDISC", "DISC", "YIELDDISC"].map(name => [name, ((a, h) => {
+    const accrintm = name === "ACCRINTM" || name === "EXCEL.ACCRINTM";
+    const from = serialDate(numberArg(a, 0, h), h), to = serialDate(numberArg(a, 1, h), h), x = numberArg(a, 2, h), y = numberArg(a, 3, h, accrintm ? 1000 : 0), basis = basisArg(a, 4, h);
     if (!from || !to || basis < 0 || basis > 5) return error("#NUM!");
     if (name === "YIELDDISC") return x <= 0 || y <= 0 || from >= to ? error("#NUM!") : numericResult((y / x - 1) / yearFraction(from, to, basis));
-    // DISC uses European clipping; other financial functions retain their released monthly-day contracts.
-    const days = name === "DISC" && basis === 4 ? dayCount(from, to, basis) : monthlyDays(from, to, basis, h), year = basis === 1 ? leapYear(from.getUTCFullYear()) ? 366 : 365 : basis === 3 ? 365 : 360;
-    if (days < 0 || days === 0 && name !== "ACCRINTM") return error("#NUM!");
-    if (name === "ACCRINTM") return x <= 0 || y <= 0 ? error("#NUM!") : numericResult(basis === 1 ? x * y * yearFraction(from, to, basis) : x * y * days / year);
+    // Excel ACCRINTM and DISC clip both endpoints for European 30/360; retain native monthly-day contracts.
+    const days = (name === "DISC" || name === "EXCEL.ACCRINTM") && basis === 4 ? dayCount(from, to, basis) : monthlyDays(from, to, basis, h), year = basis === 1 ? leapYear(from.getUTCFullYear()) ? 366 : 365 : basis === 3 ? 365 : 360;
+    if (days < 0 || days === 0 && !accrintm) return error("#NUM!");
+    if (accrintm) return x <= 0 || y <= 0 ? error("#NUM!") : numericResult(basis === 1 ? x * y * yearFraction(from, to, basis) : x * y * days / year);
     if (name === "INTRATE") return x === 0 ? error("#NUM!") : numericResult((y - x) / x * year / days);
     if (name === "RECEIVED") return 1 - y * days / year === 0 ? error("#NUM!") : numericResult(x / (1 - y * days / year));
     if (name === "PRICEDISC") return numericResult(y * (1 - x * days / year));

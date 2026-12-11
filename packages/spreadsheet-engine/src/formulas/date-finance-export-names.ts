@@ -1,5 +1,7 @@
 /** Released XLSX implementation-status prefixes and OpenFormula renames. */
 export const excelDateFinanceNames = {
+  "EXCEL.ACCRINTM": "ACCRINTM",
+  "ACCRINTM": "_xlfngnumeric.ACCRINTM",
   "UNIX2DATE": "_xlfngnumeric.UNIX2DATE",
   "DATE2UNIX": "_xlfngnumeric.DATE2UNIX",
   "ISOWEEKNUM": "_xlfngnumeric.ISOWEEKNUM",

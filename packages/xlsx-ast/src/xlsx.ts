@@ -1079,7 +1079,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     if (coreRelation) {
       const core = await recognize(await opc.document(coreRelation.target), "xlsx_docprops_core_dtd", context);
       const fields: Readonly<Record<string, string>> = { title: "dc:title", subject: "dc:subject", description: "dc:description", creator: "meta:initial-creator", language: "dc:language",
-        lastModifiedBy: "dc:creator", lastPrinted: "meta:print-date", created: "meta:creation-date", modified: "dc:date", revision: "meta:editing-cycles" };
+        lastModifiedBy: "dc:creator", lastPrinted: "meta:print-date", created: "meta:creation-date", modified: "dc:date", revision: "meta:editing-cycles", category: "gsf:category" };
       for (const node of core.children) {
         if (!["XL_NS_PROP_CP", "XL_NS_PROP_DC", "XL_NS_PROP_DCTERMS"].some(ns => xlsxNamespaces[ns]?.includes(node.namespace))) continue;
         const key = fields[node.localName]; if (key && node.text) documentProperties[key] = node.text;

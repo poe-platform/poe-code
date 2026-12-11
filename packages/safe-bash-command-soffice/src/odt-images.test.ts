@@ -185,7 +185,7 @@ for (const mode of modes) it(`uses right graphic margins when wrapping inline im
     const result = await convert(mode, input);
     if (cycle) {
       assert.equal(result.exitCode, 1);
-      assert.match(result.stderr, /Cyclic ODT graphic style/);
+      assert.match(result.stderr, /Cyclic ODT (graphic style|style inheritance)/);
       assert.deepEqual(result.output, previous);
     } else {
       assert.equal(result.exitCode, 0, result.stderr);

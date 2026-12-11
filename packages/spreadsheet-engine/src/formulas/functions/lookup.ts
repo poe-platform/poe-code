@@ -248,6 +248,7 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
   },
   LOOKUP: (args, host) => {
     const seek = scalarArg(args, 0, host), area = args[1]!, dims = dimensions(area), vertical = dims.width < dims.height;
+    if (seek.kind === "error") return seek;
     if (!validSeek(seek)) return error("#N/A");
     const result = args[2] ?? area, resultDims = dimensions(result), resultVertical = args[2] ? resultDims.width < resultDims.height : vertical;
     if (args[2] && resultDims.width > 1 && resultDims.height > 1) return error("#N/A");

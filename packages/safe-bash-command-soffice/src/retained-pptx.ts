@@ -544,7 +544,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 angle=Number(value);
                 if(!Number.isInteger(angle)||angle < -2147483648||angle > 2147483647)throw new Error('Invalid PPTX text box rotation');
               }
-              await presentation.boxes.add([first,paragraphs-first,off[0]/12700,(slideCy-off[1])/12700,extent[0]/12700,extent[1]/12700,18,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity]);
+              await presentation.boxes.add([first,paragraphs-first,off[0]/12700,(slideCy-off[1])/12700,extent[0]/12700,extent[1]/12700,18,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,3.6,0]);
               break;
             }
             break;
@@ -684,7 +684,27 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             const count = notesPresentation.paragraphs.count-first;
             if (!count) continue;
             const {x,y,width,height} = await notesPlacement(notesIndex,shape,type);
-            await notesPresentation.boxes.add([first,count,x,y+height,width,height,18,0,7.2,3.6,7.2,1,0,-1,1]);
+            const owners: [OfficeXml, OfficeElement][] = [[notesIndex,shape]];
+            if (notesMaster && type) for await (const inherited of shapes(notesMaster)) {
+              if (await placeholder(notesMaster,inherited) !== type) continue;
+              owners.unshift([notesMaster,inherited]); break;
+            }
+            // Master properties inherit individually; an authored zero overrides them.
+            const insets = [91440,45720,91440,45720]; let anchor = 0;
+            for (const [owner,box] of owners) for await (const body of owner.elements(box.open+1,box.end,['bodyPr'],true)) {
+              for (const [field,name] of ['lIns','tIns','rIns','bIns'].entries()) {
+                const range = await owner.attribute(body,name), value = range ? await numeric(owner,range,true) : undefined;
+                if (value === undefined) continue;
+                if (!Number.isFinite(value)) throw new Error('Invalid PPTX text box inset');
+                insets[field] = value;
+              }
+              const range = await owner.attribute(body,'anchor');
+              if (range && range.length > 64) throw new Error('Invalid PPTX text anchor');
+              const value = await attributeText(owner,body,'anchor');
+              if (value !== undefined) anchor = value === 'b' ? 1 : value === 'ctr' ? 0.5 : 0;
+              break;
+            }
+            await notesPresentation.boxes.add([first,count,x,y+height,width,height,18,0,insets[0]!/12700,insets[1]!/12700,insets[2]!/12700,1,0,-1,1,insets[3]!/12700,anchor]);
           }
           await renderRetainedSlide(pdf,storage,notesPresentation,signal,notesCy/12700);
           await pdf.finishPage({width:notesCx/12700,height:notesCy/12700});

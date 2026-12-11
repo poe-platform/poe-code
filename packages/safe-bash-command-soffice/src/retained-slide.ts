@@ -41,7 +41,7 @@ export class RetainedSlide {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 6);
-    this.paragraphs = new SlideRecords(storage, 5); this.boxes = new SlideRecords(storage, 15);
+    this.paragraphs = new SlideRecords(storage, 5); this.boxes = new SlideRecords(storage, 17);
     this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 4);
     this.cells = new RetainedOfficeBlocks(storage, signal);
   }
@@ -204,7 +204,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   let cursorY=330;
   if(slide.boxes.count){
     for(let index=0;index<slide.boxes.count;index++){
-      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity]=await slide.boxes.get(index);
+      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor]=await slide.boxes.get(index);
       // DrawingML rotates clockwise about this shape's center, in slide space.
       const radians=rotation!*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians),cx=x!+width!/2,cy=topY!-height!/2;
       await pdf.append(`q\n${[cos,-sin,sin,cos,cx-cos*cx-sin*cy,cy+sin*cx-cos*cy].map(formatPdfNumber).join(' ')} cm\n`);
@@ -222,6 +222,22 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
           for(let line=0;line<content.lines.count;line++)measured=Math.max(measured,(await content.lines.get(line))[2]!);
         }
         left=cx-(measured+leftInset!+rightInset!)/2+leftInset!;
+      }
+      if (anchor) {
+        // Measure the same wrapped lines before positioning the complete text block.
+        // Variable-length layout stays in paged storage, including this measurement pass.
+        let depth=0,contentHeight=0,previous=0;
+        for(let paragraph=first!;paragraph<first!+count!;paragraph++){
+          const {lines}=await layout(paragraph,fontSize!,wrapping?Math.max(0,width!-leftInset!-rightInset!):Infinity);
+          const firstSize=(await lines.get(0))[3]!;
+          depth+=paragraph===first?firstSize:Math.max(0,firstSize-previous);
+          for(let line=0;line<lines.count;line++){
+            const size=(await lines.get(line))[3]!,next=line+1<lines.count?(await lines.get(line+1))[3]!:size;
+            contentHeight=depth;depth+=Math.max(size,next)*1.35;previous=size;
+          }
+          depth+=4;
+        }
+        y-=(height!-topInset!-bottomInset!-contentHeight)*anchor;
       }
       for(let paragraph=first!;paragraph<first!+count!;paragraph++){
         const content=await layout(paragraph,fontSize!,wrapping?Math.max(0,width!-leftInset!-rightInset!):Infinity);

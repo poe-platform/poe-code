@@ -234,7 +234,13 @@ function details(id: string, declaration: DocxOperationSchema): string {
       if (id === "bookmarks.remove") lines.push("--references remove unwraps supported references while preserving visible results; reject refuses referenced names.");
       lines.push("Unsupported reference structures and unsafe range boundaries reject before publication.");
     }
-    if (["fields", "toc", "captions"].includes(id.split(".")[0]!)) lines.push("", "Never execute field instructions or recalculate pagination. Results are stored caches.", "Add appends to a selected paragraph. TOC defaults to levels 1-3 and update true; fields default to update false.", "Captions default to a dirty SEQ field; --static true emits label/text only. Existing sequence names require explicit --sequence reuse.", "Set preserves omitted flags and existing contents. --text replaces only the selected TOC/SEQ cache; nested outer cache replacement rejects.", "Typed instruction edits require explicit target for REF/PAGEREF/SEQ. Shared stories and live field models remain unsupported.");
+    if (["fields", "toc", "captions"].includes(id.split(".")[0]!)) lines.push("", "Never execute field instructions or recalculate pagination. Results are stored caches.", "Add appends to a selected paragraph. TOC defaults to levels 1-3 and update true; fields default to update false.", "Captions default to a dirty SEQ field; --static true emits label/text only. Existing sequence names require explicit --sequence reuse.", "Typed instruction edits require explicit target for REF/PAGEREF/SEQ. Shared stories and live field models remain unsupported.");
+    if (["fields.set", "toc.set", "captions.set"].includes(id)) lines.push("Set preserves omitted flags and existing contents.",
+      id === "fields.set" ? "--result replaces only the selected field cache; nested outer cache replacement rejects."
+        : "--text replaces only the selected TOC/SEQ cache; nested outer cache replacement rejects.");
+    if (id === "fields.set") lines.push("", "Example for a simple SEQ Figure field with cached result 1:",
+      "  docx fields set input.docx --field 1 --result 2 -o updated.docx",
+      "This stores 2 as the cached result and preserves the SEQ instruction; no sequence evaluation or pagination occurs.", "");
     if (id === "fields.set") lines.push("Use --checked true|false to set an enabled legacy FORMCHECKBOX current value. Preserve its default, labels and cached text; do not combine checked with other field effects.");
     if (id === "fields.list") lines.push("Legacy FORMCHECKBOX fields include checked: the explicit current state, or the default when no override exists. SDT checkbox controls use controls list/set instead.");
     if (id.startsWith("notes.")) {

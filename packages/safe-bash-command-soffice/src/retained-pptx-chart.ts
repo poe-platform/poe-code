@@ -82,7 +82,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       throw new Error("Unsupported PPTX combination chart");
   }
   const series = new SlideRecords(storage, 6), points = new SlideRecords(storage, 5), categoryLabels = new SlideRecords(storage, 3);
-  let minimum = 0, maximum = 0, xMinimum = 0, xMaximum = 0, categories = 0;
+  let minimum = Infinity, maximum = -Infinity, xMinimum = Infinity, xMaximum = -Infinity, categories = 0;
   let positiveMinimum = Infinity, xPositiveMinimum = Infinity;
   for await (const entry of index.elements(data.open + 1, data.end, ["ser"])) {
     const labels = new IntegerTable(storage), cat = await child(entry, "cat"), values = await child(entry, scatter ? "yVal" : "val"), tx = await child(entry, "tx");
@@ -379,9 +379,22 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     } else {
       minimum = explicitMinimum ?? Math.min(minimum, explicitMaximum ?? minimum);
       maximum = explicitMaximum ?? Math.max(maximum, explicitMinimum ?? maximum);
-      // An omitted bound must still give a fixed bound outside the data some room.
-      if (minimum === maximum && explicitMinimum !== undefined && explicitMaximum === undefined) maximum += Math.abs(minimum) || 1;
-      if (minimum === maximum && explicitMaximum !== undefined && explicitMinimum === undefined) minimum -= Math.abs(maximum) || 1;
+      let autoMinimum = explicitMinimum === undefined, autoMaximum = explicitMaximum === undefined;
+      // Apply the same bounds policy to negative-only data by reflecting its range.
+      const negative = minimum < 0 && maximum <= 0;
+      if (negative) {
+        [minimum, maximum] = [-maximum, -minimum];
+        [autoMinimum, autoMaximum] = [autoMaximum, autoMinimum];
+      }
+      const sourceMinimum = minimum, sourceMaximum = maximum;
+      // LibreOffice expands broad Y ranges to zero and narrow ones by half their
+      // span. Numeric X axes only round and add room at the data borders.
+      if (autoMinimum && minimum > 0 && (!scatter || !across))
+        minimum = minimum === maximum || minimum / maximum < 5 / 6 ? 0 : minimum - (maximum - minimum) / 2;
+      if (minimum === maximum) {
+        if (autoMaximum) maximum = maximum === 0 ? 1 : maximum * 2;
+        else if (autoMinimum) minimum = minimum === 0 ? -1 : minimum / 2;
+      }
       const range = maximum - minimum || 1, length = across ? width : height;
       // LibreOffice's VCartesianAxis estimates density from axis length / label
       // extent; ScaleAutomatism caps automatic intervals at ten and advances
@@ -392,7 +405,16 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       if (normalized === 10) { normalized = 1; magnitude *= 10; }
       for (;;) {
         step = majorUnit ?? normalized * magnitude;
-        low = explicitMinimum ?? Math.floor(minimum / step) * step; high = explicitMaximum ?? (percent ? maximum : Math.ceil(maximum / step + 0.1) * step);
+        const base = !autoMinimum ? minimum : !autoMaximum ? maximum : 0;
+        const lowerSteps = (minimum - base) / step, upperSteps = (maximum - base) / step;
+        low = autoMinimum ? base + Math.floor(lowerSteps + Number.EPSILON * Math.max(1, Math.abs(lowerSteps)) * 4) * step : minimum;
+        high = maximum;
+        if (autoMinimum && !percent && low !== 0 && (high - sourceMinimum) / (high - low) > 20 / 21) low -= step;
+        if (autoMaximum && !percent) {
+          high = base + Math.ceil(upperSteps - Number.EPSILON * Math.max(1, Math.abs(upperSteps)) * 4) * step;
+          if (high !== 0 && (sourceMaximum - low) / (high - low) > 20 / 21) high += step;
+        }
+        if (negative) [low, high] = [-high, -low];
         first = low; intervals = (high - low) / step;
         if (majorUnit !== undefined || !Number.isFinite(intervals) || !Number.isFinite(step) || step <= 0) break;
         const count = Math.floor(intervals + Number.EPSILON * Math.max(1, Math.abs(intervals)) * 4);

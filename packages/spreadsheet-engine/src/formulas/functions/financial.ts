@@ -304,7 +304,10 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
       const from = serialDate(settlement, h);
       if (!from || maturity > dateSerial(shiftMonths(from, 12), h)) return error("#NUM!");
     }
-    if (name === "TBILLPRICE") return numericResult(100 * (1 - x * days / 360));
+    if (name === "TBILLPRICE") {
+      const price = 100 * (1 - x * days / 360);
+      return x === 0 || price <= 0 ? error("#NUM!") : numericResult(price);
+    }
     if (name === "TBILLYIELD") return numericResult((100 - x) / x * 360 / days);
     const denominator = 360 - x * days;
     if (denominator === 0) return error("#DIV/0!");

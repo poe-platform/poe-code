@@ -65,7 +65,7 @@ describe("public command API", () => {
       const source = resolve(root, `packages/safe-bash/src/commands/${adapter}/index.ts`);
       const exported = new Set(sdk);
       const companion = manifest.poeCode?.safeLibraryExports?.["safe-bash"]?.[`./commands/${adapter}`];
-      const nodeOnly = name === "tesseract" || name === "ocrmypdf";
+      const nodeOnly = name === "tesseract" || name === "ocrmypdf" || name === "ruby";
       if (existsSync(source)) {
         if (companion === undefined || nodeOnly) expect(metadata.exports).toHaveProperty(`./commands/${adapter}`);
         else expect(metadata.exports).not.toHaveProperty(`./commands/${adapter}`);

@@ -2,7 +2,7 @@
 
 Run shell scripts and command-line tools in your application against an explicit filesystem, without launching a host shell. The root and contract `posixPath` exports, including `contracts/node` and `contracts/node-path`, share the portable safe-fs helpers in every runtime, with `/` as the working directory for `resolve` and `relative`.
 
-All command plugins and their factories are available from the root entrypoint in Node, browsers, and Cloudflare Workers.
+Portable command plugins and their factories are available from the root entrypoint in Node, browsers, and Cloudflare Workers.
 
 Import `ffmpegCommands` from `@poe-platform/safe-bash` and register
 it with `shell.use(ffmpegCommands())` for in-memory media conversion and probing. Optional `tesseractCommands()` and `ocrmypdfCommands()` from `/commands/tesseract` and `/commands/ocrmypdf` add Rust OCR and searchable PDFs in Node.js and Bun. The published Safe Bash package includes the native engine and English model for macOS and glibc Linux on ARM64/x64. See the [OCR guide](../tesseract-rust/README.md).
@@ -111,6 +111,12 @@ import { pdfinfoCommands } from "@poe-platform/safe-bash/commands/pdfinfo";
 
 const shell = new Shell({ fs }).use(pdfinfoCommands());
 ```
+
+Ruby is available in Node through `rubyCommands` from `/commands/ruby`. The
+command bundles Ruby WASI and accepts selections from
+`@poe-platform/safe-bash-ruby-libraries`. Python and Node use the same
+`libraries: [selection, ...]` pattern with their companion library packages; each
+exports `baseline` for its full selection.
 
 Python and LLM plugins have independent `commands/python` and `commands/llm`
 entrypoints. Use `pythonExecutorCommands({ createExecutor })` from

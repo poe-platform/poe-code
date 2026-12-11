@@ -58,19 +58,27 @@ describe("root command API", () => {
         : name === "python"
           ? ["pythonCommands", "createPythonCommands", "PythonCommandsOptions", "pythonExecutorCommands", "createPythonExecutorCommands"]
           : [`${pluginName}Commands`, `create${title}Commands`, `create${title}Command`, `${title}CommandsOptions`];
-      if (name === "tesseract" || name === "ocrmypdf") {
+      if (name === "tesseract" || name === "ocrmypdf" || name === "ruby") {
         expect(metadata.exports[`./commands/${name}`]).toEqual({
           types: `./dist/commands/${name}/index.d.ts`, browser: null, workerd: null,
+          ...(name === "ruby" ? { worker: null } : {}),
           import: `./dist/commands/${name}/index.js`
         });
-        expect(manifest.exports["."]).toEqual({ types: "./dist/index.d.ts", browser: null, workerd: null, import: "./dist/index.js" });
+        expect(manifest.exports["."]).toEqual({ types: "./dist/index.d.ts", browser: null, workerd: null,
+          ...(name === "ruby" ? { worker: null } : {}), import: "./dist/index.js" });
         const companion = exportedNames(publishedEntry(workspace, ".", "types"));
         const adapter = exportedNames(resolve(root, `packages/safe-bash/src/commands/${name}/index.ts`));
         for (const symbol of symbols) {
           expect(companion.has(symbol), `commands/${name}: ${symbol}`).toBe(true);
           expect(adapter.has(symbol), `commands/${name} adapter: ${symbol}`).toBe(true);
-          expect(core.has(symbol), `core must not load optional OCR: ${symbol}`).toBe(false);
-          expect(index.has(symbol), `root must not load optional OCR: ${symbol}`).toBe(false);
+          expect(core.has(symbol), `core must not load Node-only commands: ${symbol}`).toBe(false);
+          expect(index.has(symbol), `root must not load Node-only commands: ${symbol}`).toBe(false);
+        }
+        if (name === "ruby") {
+          expect(metadata.exports["./commands/ruby"].worker).toBeNull();
+          expect(manifest.exports["."].worker).toBeNull();
+          const node = exportedNames(resolve(root, "packages/safe-bash/src/node.ts"));
+          for (const symbol of symbols) expect(node.has(symbol), `node: ${symbol}`).toBe(true);
         }
         return;
       }
@@ -96,7 +104,7 @@ it("registers every command and engine with its qualified platform profile", () 
       expect(profile.devDependencies).toHaveProperty("@poe-platform/tesseract", "npm:@poe-platform/tesseract@0.1.0");
       expect(profile).not.toHaveProperty("peerDependencies");
       expect(manifest).not.toHaveProperty("peerDependencies");
-    } else expect(profile, name).toHaveProperty("portable", true);
+    } else expect(profile, name).toHaveProperty("portable", name !== "safe-bash-command-ruby");
     expect(profile, name).toMatchObject({
       version: manifest.version,
     });

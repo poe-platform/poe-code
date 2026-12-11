@@ -9,3 +9,4 @@ export * from "./fs/real/index.js";
 export * from "./fs/s3/index.js";
 export * from "./fs/s3/http/index.js";
 export * from "./integrations/safejs/index.js";
+export * from "./commands/ruby/index.js";

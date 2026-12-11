@@ -226,7 +226,10 @@ test("registered cleanup cancels pending spill I/O and drains its handle", async
     });
   });
   t.mock.method(fs, "release", async (...args: Parameters<typeof release>) => { closed++; return release(...args); });
-  const stdin = (async function* () { const chunk = new Uint8Array(8192).fill(97); for (let i = 0; i < 10; i++) yield chunk; })();
+  const stdin = (async function* () {
+    const chunk = new Uint8Array(8192).fill(97);
+    for (let bytes = 0; bytes <= 1024 * 1024 / 4; bytes += chunk.length) yield chunk;
+  })();
   const pending = createSortCommand().execute({ ...ctx, stdin, registerCleanup(cleanup) { cleanups.push(cleanup); } });
   await writing;
   assert.ok(cleanups.length > 0, "cleanup must register before spill acquisition");

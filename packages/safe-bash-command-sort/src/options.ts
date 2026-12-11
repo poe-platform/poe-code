@@ -20,7 +20,7 @@ export function resolveSortLimits(supplied: Partial<SortLimits> = {}, parsed?: P
     const selected = parsed && value(parsed, option);
     if (selected !== undefined) limits[key] = integer(selected, key === "mergeFanIn" ? 2 : 0);
   }
-  if (!Number.isSafeInteger(limits.memoryBytes) || limits.memoryBytes < 1024 * 1024) throw new UsageError("sort memory budget must be at least 1048576 bytes");
+  if (limits.memoryBytes !== undefined && (!Number.isSafeInteger(limits.memoryBytes) || limits.memoryBytes < 1024 * 1024)) throw new UsageError("sort memory budget must be at least 1048576 bytes");
   if (!Number.isSafeInteger(limits.mergeFanIn) || limits.mergeFanIn < 2 || limits.mergeFanIn > 32) throw new UsageError("sort merge fan-in must be between 2 and 32");
   for (const key of ["maxInputBytes", "maxRecords"] as const) {
     if (limits[key] !== Infinity && (!Number.isSafeInteger(limits[key]) || limits[key] < 0)) throw new UsageError(`invalid sort ${key}`);

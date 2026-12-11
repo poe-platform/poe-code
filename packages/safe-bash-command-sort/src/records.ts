@@ -1,23 +1,26 @@
-import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { defaultStorageCacheBytes, PagedStorage, PagedStorageCache } from "@poe-code/safe-fs/storage";
 import { FsError, readBytes, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { SortRecordBudget } from "./sort-admission.js";
 import { SortWork } from "./work.js";
 
 export interface SortLimits {
-  readonly memoryBytes: number;
+  readonly memoryBytes?: number;
   readonly maxInputBytes: number;
   readonly maxRecords: number;
   readonly mergeFanIn: number;
 }
 
 export const defaultSortLimits: SortLimits = Object.freeze({
-  memoryBytes: 8 * 1024 * 1024, maxInputBytes: Infinity, maxRecords: Infinity, mergeFanIn: 16,
+  maxInputBytes: Infinity, maxRecords: Infinity, mergeFanIn: 16,
 });
 
 export class SortStorage {
   readonly context: CommandContext;
   readonly recordBytes: number;
+  readonly memoryBytes: number;
   readonly admission = new SortRecordBudget();
+  private readonly cache: PagedStorageCache;
+  private readonly cachePages: number | undefined;
   private readonly controller = new AbortController();
   private readonly stores = new Set<PagedStorage>();
   private readonly readers = new Set<() => Promise<void>>();
@@ -27,13 +30,18 @@ export class SortStorage {
 
   constructor(context: CommandContext, readonly limits: SortLimits, readonly work = new SortWork(context.signal)) {
     this.context = Object.create(context, { signal: { value: AbortSignal.any([context.signal, this.controller.signal]) } }) as CommandContext;
-    this.recordBytes = Math.min(16 * 1024, Math.floor(limits.memoryBytes / (8 * (limits.mergeFanIn + 4))));
+    // The inherited cache gets half the default working budget; explicit budgets
+    // retain their quarter-cache allocation. All live stores share that allocation.
+    this.memoryBytes = limits.memoryBytes ?? 2 * defaultStorageCacheBytes;
+    this.cachePages = limits.memoryBytes === undefined ? undefined : Math.floor(limits.memoryBytes / (4 * 16 * 1024));
+    this.cache = new PagedStorageCache(this.cachePages);
+    this.recordBytes = Math.min(16 * 1024, Math.floor(this.memoryBytes / (8 * (limits.mergeFanIn + 4))));
     context.registerCleanup?.(() => this.close());
   }
 
-  acquire(pages = 1): PagedStorage {
+  acquire(pages = this.cachePages): PagedStorage {
     this.context.signal.throwIfAborted();
-    const store = new PagedStorage(this.context, pages);
+    const store = new PagedStorage(this.context, pages, this.cache);
     this.stores.add(store);
     return store;
   }

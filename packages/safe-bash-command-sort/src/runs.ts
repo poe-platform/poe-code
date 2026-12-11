@@ -24,7 +24,7 @@ export class SortRuns {
   }
 
   async save(records: AsyncIterable<SortRecord>): Promise<Run> {
-    this.store ??= this.resources.acquire(Math.max(1, Math.floor(this.resources.limits.memoryBytes / (4 * 16 * 1024))));
+    this.store ??= this.resources.acquire();
     let head = 0, previous = 0;
     const pointer = new Uint8Array(8), pointerView = new DataView(pointer.buffer);
     for await (const record of records) {
@@ -80,8 +80,10 @@ export class SortRuns {
       for await (const record of source) {
         owned.add(record);
         batch.push(record);
+        // Keep a transfer-page allowance for each paged record's staging and
+        // bookkeeping, in addition to the aggregate storage cache.
         bytes += (record.bytes?.byteLength ?? 16 * 1024) + 128;
-        if (bytes >= this.resources.limits.memoryBytes / 4) await flush();
+        if (bytes >= this.resources.memoryBytes / 4) await flush();
       }
       if (spilled) { await flush(); return this.finish(); }
       const ordered = await sortRecords(batch, this.compare, work);

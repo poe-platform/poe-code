@@ -1,4 +1,5 @@
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
+import { docxRunSize } from "./docx-run-size.js";
 
 function word(node: XmlElement, name: string): boolean {
   return node.localName === name && ["http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main"].includes(node.namespace);
@@ -36,7 +37,17 @@ export function docxStyleFonts(bytes: Uint8Array | undefined) {
     }
     return active;
   };
-  return (paragraph: XmlElement, run: XmlElement): {bold: boolean; italic: boolean; smallCaps: boolean} => {
+  const inheritSize = (style: XmlElement | undefined) => {
+    let size: number | undefined;
+    for (let count = 0; style; count++) {
+      if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
+      const property = child(child(style, "rPr"), "sz");
+      if (property && size === undefined) size = docxRunSize(attribute(property, "val") ?? "");
+      style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
+    }
+    return size;
+  };
+  return (paragraph: XmlElement, run: XmlElement) => {
     const paragraphStyle = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     const properties = child(run, "rPr");
     const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
@@ -45,6 +56,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined) {
       const inherited = inherit(characterStyle, name, inherit(paragraphStyle, name, fallback ? enabled(fallback) : false));
       return direct ? enabled(direct) : inherited;
     };
-    return {bold: resolve("b"), italic: resolve("i"), smallCaps: resolve("smallCaps") && !resolve("caps")};
+    const fallbackSize = child(defaults, "sz");
+    const size = inheritSize(characterStyle) ?? inheritSize(paragraphStyle) ?? (fallbackSize ? docxRunSize(attribute(fallbackSize, "val") ?? "") : undefined);
+    return {bold: resolve("b"), italic: resolve("i"), smallCaps: resolve("smallCaps") && !resolve("caps"), size};
   };
 }

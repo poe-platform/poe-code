@@ -325,6 +325,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (current) ({bold, italic, strike, underline, color, highlight, verticalAlign, size} = await runStyle(current));
         }
         if (inherited & 8n) { bold = Boolean(inherited & 2n); italic = Boolean(inherited & 4n); }
+        if (inherited >> 5n) size ??= Number(inherited >> 5n) / 2;
         while (link && !link.done && link.value.end < run.first) link = await links.next();
         const linked = link && !link.done && link.value.first < run.first ? link.value : undefined;
         if ((linked?.first ?? -1) !== linkedOwner) {

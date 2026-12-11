@@ -419,7 +419,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
           fontFamily = fonts?.resolve(element, run);
-          ({bold, italic, smallCaps} = styleFonts(element, run)); strike = false; underline = false; color = undefined; highlight = false; verticalAlign = undefined; size = undefined;
+          ({bold, italic, smallCaps, size} = styleFonts(element, run)); strike = false; underline = false; color = undefined; highlight = false; verticalAlign = undefined;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;

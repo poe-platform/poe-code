@@ -43,16 +43,16 @@ for (const flag of ["w", "a"] as const) {
     fs.write = async (_ino, _fh, _offset, bytes) => consume(bytes);
     fs.append = async (_ino, _fh, bytes) => ({ count: await consume(bytes) });
     const target = await openFileOutput({ fs, signal: new AbortController().signal }, "/out", { flag });
-    const borrowed = new Uint8Array(65_537).fill(65);
+    const borrowed = new Uint8Array(4 * 1024 * 1024 + 1).fill(65);
     let written = false;
     const writing = target.sink.write(borrowed).then(() => { written = true; });
     await entered.promise;
     assert.equal(written, false);
-    assert.deepEqual(lengths, [65_536]);
+    assert.deepEqual(lengths, [4 * 1024 * 1024]);
     release.resolve();
     await writing;
     borrowed.fill(0);
-    assert.deepEqual(lengths, [65_536, 1]);
+    assert.deepEqual(lengths, [4 * 1024 * 1024, 1]);
     await target.finish();
   });
 

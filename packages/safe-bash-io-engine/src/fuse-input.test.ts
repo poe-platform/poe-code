@@ -8,7 +8,7 @@ import { readDirectory } from "./commands/directory-admission.js";
 
 test("file input reads the direct inode core and releases a retained file on early return", async () => {
   const backing = createMemoryFuseFileSystem();
-  await writeFuseFile(backing, "/file", new Uint8Array(65537).fill(7));
+  await writeFuseFile(backing, "/file", new Uint8Array(4 * 1024 * 1024 + 1).fill(7));
   const core = backing;
   let releases = 0;
   const cleanups: (() => void | Promise<void>)[] = [];
@@ -23,12 +23,12 @@ test("file input reads the direct inode core and releases a retained file on ear
   };
   try {
     for await (const chunk of input(context, "file")) {
-      assert.equal(chunk.length, 65536);
+      assert.equal(chunk.length, 4 * 1024 * 1024);
       break;
     }
     for (const cleanup of cleanups) await cleanup();
     assert.equal(releases, 1);
-    assert.equal((await collectBytes(input(context, "file"), { signal: context.signal })).length, 65537);
+    assert.equal((await collectBytes(input(context, "file"), { signal: context.signal })).length, 4 * 1024 * 1024 + 1);
     assert.deepEqual(await readDirectory(fs, "/"), [{ name: "file", type: "file" }]);
   } finally { await core.destroy(); }
 });
@@ -99,7 +99,7 @@ for (const oversized of [false, true]) test(`native input validates intrinsic by
   await writeFuseFile(backing, "/file", Uint8Array.of(1));
   const core = backing;
   let reads = 0, releases = 0;
-  const chunk = new Uint8Array(oversized ? 65537 : 3).fill(7);
+  const chunk = new Uint8Array(oversized ? 4 * 1024 * 1024 + 1 : 3).fill(7);
   Object.defineProperties(chunk, { length: { value: 0 }, byteLength: { value: 0 } });
   const context: CommandContext = {
     fs: { ...core,
@@ -115,4 +115,45 @@ for (const oversized of [false, true]) test(`native input validates intrinsic by
     else assert.deepEqual(await reading, Uint8Array.of(7, 7, 7));
     assert.equal(releases, 1);
   } finally { await core.destroy(); }
+});
+
+test("file input keeps short reads until actual EOF", async () => {
+  const backing = createMemoryFuseFileSystem();
+  const bytes = Uint8Array.from({ length: 37 }, (_, index) => index);
+  await writeFuseFile(backing, "/file", bytes);
+  const sizes: number[] = [];
+  const context: CommandContext = {
+    fs: { ...backing, async read(ino, fh, offset, size, options) {
+      sizes.push(size);
+      return backing.read(ino, fh, offset, Math.min(size, 3), options);
+    } },
+    command: "test", args: [], cwd: "/", env: {}, signal: new AbortController().signal,
+    stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+  };
+  try {
+    assert.deepEqual(await collectBytes(input(context, "file"), { signal: context.signal }), bytes);
+    assert.equal(sizes.length, 14);
+    assert.ok(sizes.every(size => size === 4 * 1024 * 1024));
+  } finally { await backing.destroy(); }
+});
+
+test("file input yields to timer cancellation after a bounded large read", async () => {
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", new Uint8Array(4 * 1024 * 1024 + 1));
+  const controller = new AbortController(), reason = new Error("cancelled while reading");
+  let reads = 0, releases = 0;
+  const context: CommandContext = {
+    fs: { ...backing,
+      async read(...args) { reads++; return backing.read(...args); },
+      async release(...args) { releases++; await backing.release(...args); },
+    },
+    command: "test", args: [], cwd: "/", env: {}, signal: controller.signal,
+    stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+  };
+  const timer = setTimeout(() => controller.abort(reason), 0);
+  try {
+    await assert.rejects(collectBytes(input(context, "file"), { signal: context.signal }), error => error === reason);
+    assert.equal(reads, 1);
+    assert.equal(releases, 1);
+  } finally { clearTimeout(timer); await backing.destroy(); }
 });

@@ -35,6 +35,7 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
   let descriptor: CommandFileDescriptor | undefined;
   let position = 0n;
   let writeSteps = 0;
+  let bytesSinceYield = 0;
   let accepting = true;
   let acquiring = true;
   let completed = false;
@@ -149,11 +150,15 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
         try {
           check();
           for (let offset = 0; offset < chunk.byteLength;) {
-            if (++writeSteps % 64 === 0) await yieldTurn(signal);
-            const end = Math.min(offset + 64 * 1024, chunk.byteLength);
+            const end = Math.min(offset + 4 * 1024 * 1024, chunk.byteLength);
             const bytes = chunk.subarray(offset, end);
+            if (++writeSteps % 64 === 0 || bytesSinceYield + bytes.byteLength > 4 * 1024 * 1024) {
+              await yieldTurn(signal);
+              bytesSinceYield = 0;
+            }
             const count = flag === "a" ? (await descriptor!.append(bytes)).count
               : await descriptor!.write(position, bytes);
+            bytesSinceYield += count;
             if (flag !== "a") position += BigInt(count);
             if (!count) throw new FsError("EIO", { path, syscall: "write", message: "descriptor write made no progress" });
             offset += count;

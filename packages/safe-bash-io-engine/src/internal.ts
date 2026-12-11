@@ -4,6 +4,7 @@ import { pathOf } from "safe-bash-query-engine/path";
 import { UsageError, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { assertCommandRequirements } from "safe-bash-contracts/command-requirements";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { inputRequirements } from "./portable-requirements.js";
 import { RecordBuffer } from "./record-buffer.js";
 import { gnuInformation } from "./gnu-information.js";
@@ -288,7 +289,7 @@ export function input(context: CommandContext, name = "-"): ByteSource {
     });
     context.registerCleanup?.(close);
     const iterator = (async function* () {
-      let offset = 0n, total = 0;
+      let offset = 0n, total = 0, bytesSinceYield = 0;
       try {
         acquisition = openCommandFile({ fs: context.fs, signal: context.signal,
           ...(context.registerCleanup === undefined ? {} : { registerCleanup(cleanup: () => void | Promise<void>) {
@@ -303,12 +304,17 @@ export function input(context: CommandContext, name = "-"): ByteSource {
           pathOf(context, name), { flag: "r", access: "read" }).then(descriptor => { file = descriptor; });
         await acquisition;
         while (!finished) {
-          const chunk = await file!.read(offset, 65536);
+          if (bytesSinceYield >= 4 * 1024 * 1024) {
+            await yieldTurn(context.signal);
+            bytesSinceYield = 0;
+          }
+          const chunk = await file!.read(offset, 4 * 1024 * 1024);
           if (inputArrayType.call(chunk) !== "Uint8Array") throw new FsError("EIO", { syscall: "read" });
           const length = inputByteLength.call(chunk) as number;
-          if (length > 65536) throw new FsError("EIO", { syscall: "read" });
+          if (length > 4 * 1024 * 1024) throw new FsError("EIO", { syscall: "read" });
           if (!length) break;
           total += length;
+          bytesSinceYield += length;
           context.inputBudget?.check(total);
           offset += BigInt(length);
           yield new Uint8Array(chunk);

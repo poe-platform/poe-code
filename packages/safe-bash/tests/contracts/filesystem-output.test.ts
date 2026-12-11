@@ -64,14 +64,14 @@ test("native writes are bounded and wait for consumption before advancing", asyn
   } }));
   const target = await openFileOutput({ fs, signal: new AbortController().signal }, "/out", { flag: "w" });
   let written = false;
-  const writing = target.sink.write(new Uint8Array(200_000)).then(() => { written = true; });
+  const writing = target.sink.write(new Uint8Array(12 * 1024 * 1024 + 3392)).then(() => { written = true; });
   await received.promise;
   assert.equal(written, false);
-  assert.deepEqual(lengths, [65_536]);
+  assert.deepEqual(lengths, [4 * 1024 * 1024]);
   release.resolve();
   await writing;
   await target.finish();
-  assert.deepEqual(lengths, [65_536, 65_536, 65_536, 3392]);
+  assert.deepEqual(lengths, [4 * 1024 * 1024, 4 * 1024 * 1024, 4 * 1024 * 1024, 3392]);
 });
 
 test("abort and registered cleanup join admitted writer cleanup", async () => {

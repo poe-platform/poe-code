@@ -215,16 +215,16 @@ test("append follows retained EOF after rename and another append", async () => 
   assert.deepEqual(await readFuseFile(context.backing, "/moved"), Uint8Array.of(1, 2, 3, 4));
 });
 
-test("descriptor payload forwarding is bounded to 64 KiB", async () => {
+test("descriptor payload forwarding is bounded to 4 MiB", async () => {
   const lengths: number[] = [];
   const context = owner(fs => ({ async write(ino, fh, offset, bytes, options) {
     lengths.push(bytes.length); return fs.write!(ino, fh, offset, bytes, options);
   } }));
-  const bytes = Uint8Array.from({ length: 131073 }, (_, index) => index % 256);
+  const bytes = Uint8Array.from({ length: 8 * 1024 * 1024 + 1 }, (_, index) => index % 256);
   const target = await openFileOutput(context, "/out", { flag: "w" });
   await target.sink.write(bytes);
   await target.finish();
-  assert.deepEqual(lengths, [65536, 65536, 1]);
+  assert.deepEqual(lengths, [4 * 1024 * 1024, 4 * 1024 * 1024, 1]);
   assert.deepEqual(await readFuseFile(context.backing, "/out"), bytes);
 });
 

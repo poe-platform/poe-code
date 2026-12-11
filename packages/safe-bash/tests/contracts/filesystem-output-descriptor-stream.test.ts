@@ -1,10 +1,90 @@
 import { setattrFusePath, readFuseFile, renameFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry, FsError } from "../../src/contracts/index.js";
 import { openFileOutput } from "../../src/contracts/filesystem-output.js";
 import { Shell } from "../../src/shell/index.js";
+import { streamCommands } from "../../src/commands/streams.js";
+import { createPrintfCommand } from "../../src/commands/printf/index.js";
+
+test("actual Shell printf redirection writes a MiB once and cat reads bounded MiB chunks", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const bytes = new Uint8Array(1024 * 1024).fill(98);
+  await writeFuseFile(fs, "/read1m", bytes);
+  await writeFuseFile(fs, "/write1m", Uint8Array.of(1, 2, 3));
+  const writes: number[] = [], reads: number[] = [], effects: string[] = [];
+  const write = fs.write!.bind(fs), read = fs.read.bind(fs), setattr = fs.setattr!.bind(fs);
+  fs.write = async (...args) => { writes.push(args[3].length); effects.push("write"); return write(...args); };
+  fs.read = async (...args) => { reads.push(args[3]); return read(...args); };
+  fs.setattr = async (...args) => {
+    const value = await setattr(...args);
+    if (args[1].size === 0n) { effects.push("truncate"); assert.equal(value.size, 0n); }
+    return value;
+  };
+  const shell = new Shell({ fs, env: { HOME: "/" }, commands: new CommandRegistry([...streamCommands(), createPrintfCommand()]) });
+  try {
+    const result = await shell.exec("payload=$(cat ~/read1m); printf '%s' \"$payload\" > ~/write1m");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(writes, [bytes.length]);
+    assert.deepEqual(effects, ["truncate", "write"]);
+    assert.deepEqual(reads, [4 * 1024 * 1024, 4 * 1024 * 1024]);
+    const actual = await readFuseFile(fs, "/write1m");
+    assert.equal(createHash("sha256").update(actual).digest("hex"), createHash("sha256").update(bytes).digest("hex"));
+    reads.length = 0;
+    const discarded = await shell.exec("cat ~/read1m > /dev/null");
+    assert.equal(discarded.exitCode, 0, discarded.stderr);
+    assert.deepEqual(reads, [4 * 1024 * 1024, 4 * 1024 * 1024]);
+  } finally { await shell.dispose(); await fs.destroy(); }
+});
+
+test("actual Shell truncates before a command starts and preserves short write progress", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/out", Uint8Array.of(99));
+  const bytes = Uint8Array.from({ length: 4 * 1024 * 1024 + 17 }, (_, index) => index % 251);
+  const sizes: number[] = [];
+  const write = fs.write!.bind(fs);
+  fs.write = async (ino, fh, offset, chunk, options) => {
+    sizes.push(chunk.length);
+    return write(ino, fh, offset, chunk.subarray(0, 1024 * 1024), options);
+  };
+  const commands = new CommandRegistry([{ name: "emit", async execute(context) {
+    assert.deepEqual(await readFuseFile(fs, "/out"), new Uint8Array());
+    await context.stdout.write(bytes);
+    return { exitCode: 0 };
+  } }]);
+  const shell = new Shell({ fs, commands });
+  try {
+    const result = await shell.exec("emit > /out");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(sizes[0], 4 * 1024 * 1024);
+    assert.ok(sizes.every(size => size <= 4 * 1024 * 1024));
+    assert.equal(sizes.length, 5);
+    assert.deepEqual(await readFuseFile(fs, "/out"), bytes);
+  } finally { await shell.dispose(); await fs.destroy(); }
+});
+
+test("large descriptor writes yield to timer cancellation after an acknowledged chunk", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const bytes = new Uint8Array(4 * 1024 * 1024 + 1).fill(71);
+  const controller = new AbortController(), reason = new Error("cancelled after write");
+  const write = fs.write!.bind(fs);
+  const lengths: number[] = [];
+  fs.write = async (...args) => {
+    const count = await write(...args);
+    lengths.push(count);
+    return count;
+  };
+  const target = await openFileOutput({ fs, signal: controller.signal }, "/out", { flag: "w" });
+  const timer = setTimeout(() => controller.abort(reason), 0);
+  try {
+    await assert.rejects(target.sink.write(bytes), error => error === reason);
+    await assert.rejects(target.finish(), error => error === reason);
+    assert.deepEqual(lengths, [4 * 1024 * 1024]);
+    assert.deepEqual(await readFuseFile(fs, "/out"), bytes.subarray(0, 4 * 1024 * 1024));
+  } finally { clearTimeout(timer); await fs.destroy(); }
+});
 
 function deferred() {
   let resolve!: () => void;

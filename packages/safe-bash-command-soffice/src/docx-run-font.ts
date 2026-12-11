@@ -1,6 +1,6 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
-export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea"] as const;
+export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito"] as const;
 export type DocxFontFamily = typeof docxFontFamilies[number];
 
 /** Portable standard faces and bundled Caladea need no host font access. */

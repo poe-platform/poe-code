@@ -1,6 +1,8 @@
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
+import { carlitoKerning } from "./pptx-carlito.js";
+import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
 import { docxRunWidth } from "./docx-run-size.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
@@ -38,7 +40,7 @@ export class RetainedSlide {
   constructor(storage: PagedStorage, signal: AbortSignal) {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
-    this.runs = new SlideRecords(storage, 3);
+    this.runs = new SlideRecords(storage, 6);
     this.paragraphs = new SlideRecords(storage, 4); this.boxes = new SlideRecords(storage, 15);
     this.images = new SlideRecords(storage, 6); this.tables = new SlideRecords(storage, 4);
     this.cells = new RetainedOfficeBlocks(storage, signal);
@@ -64,16 +66,31 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       position=stop;if(colored)low++;
     }
   }
-  const text = async (chunks: AsyncIterable<Uint8Array | {bytes: Uint8Array; color?: string}>, x: number, y: number, size: number, heading: boolean, color: string) => {
+  const text = async (chunks: AsyncIterable<Uint8Array | {bytes: Uint8Array; color?: string}>, x: number, y: number, size: number, heading: boolean, color: string, italic = false, family?: DocxFontFamily) => {
     await pdf.append(`q\n${color} rg\nBT\n/${heading ? "Heading" : "Body"} ${formatPdfNumber(size)} Tf\n1 0 0 1 ${formatPdfNumber(x!)} ${formatPdfNumber(y)} Tm\n`);
     const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    let previous = "";
+    const draw = async (value: string) => {
+      if (family !== "Carlito") { await pdf.text(value, heading, size, italic, family); return; }
+      let run = "";
+      for (const character of value) {
+        const kern = carlitoKerning(previous, character, heading, italic);
+        if (kern) {
+          if (run) await pdf.text(run, heading, size, italic, family);
+          await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`);
+          run = "";
+        }
+        run += character; previous = character;
+      }
+      if (run) await pdf.text(run, heading, size, italic, family);
+    };
     for await (const chunk of chunks) {
       const bytes=chunk instanceof Uint8Array?chunk:chunk.bytes;
       await pdf.append(`${chunk instanceof Uint8Array?color:chunk.color??color} rg\n`);
       const value = decoder.decode(bytes, {stream: true});
-      if (value) await pdf.text(value, heading, size);
+      if (value) await draw(value);
     }
-    const tail = decoder.decode(); if (tail) await pdf.text(tail, heading, size);
+    const tail = decoder.decode(); if (tail) await draw(tail);
     await pdf.append("ET\nQ\n");
   };
   const wrap = async (span: SofficeSnapshot, maximum: number, x: number, startY: number, size: number, lineHeight: number, clip: boolean) => {
@@ -94,22 +111,22 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   };
   // Keep words and their differently sized pieces in the caller's paged storage.
   const layout = async (paragraph: number, fallback: number, maximum: number, heading = false) => {
-    const pieces = new SlideRecords(storage, 4), words = new SlideRecords(storage, 5), lines = new SlideRecords(storage, 4);
+    const pieces = new SlideRecords(storage, 7), words = new SlideRecords(storage, 5), lines = new SlideRecords(storage, 4);
     const [position, length, first, count] = await slide.paragraphs.get(paragraph);
     let wordFirst = 0, wordWidth = 0, wordSize = 0, wordKind = -1;
     const finishWord = async () => {
       if (pieces.count > wordFirst) await words.add([wordFirst, pieces.count - wordFirst, wordWidth, wordSize, wordKind]);
       wordFirst = pieces.count; wordWidth = 0; wordSize = 0;
     };
-    const retain = async (position: number, length: number, size: number) => {
+    const retain = async (position: number, length: number, size: number, family = 0, bold = Number(heading), italic = 0) => {
       const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-      let offset = 0, start = 0, bytes = 0, width = 0;
+      let offset = 0, start = 0, bytes = 0, width = 0, previous = "";
       const flush = async () => {
         if (bytes) {
-          await pieces.add([position + start, bytes, size, width]);
+          await pieces.add([position + start, bytes, size, width, family, bold, italic]);
           wordWidth += width; wordSize = Math.max(wordSize, size);
         }
-        bytes = 0; width = 0;
+        bytes = 0; width = 0; previous = "";
       };
       const scan = async (value: string) => {
         for (const char of value) {
@@ -118,15 +135,19 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
           if (!bytes) start = offset;
           const length = encoder.encode(char).length;
           bytes += length; offset += length;
-          if (kind !== 2) width += docxRunWidth(char, size, heading, false);
+          if (kind !== 2) {
+            width += docxRunWidth(char, size, !!bold, !!italic, docxFontFamilies[family]);
+            if (docxFontFamilies[family] === "Carlito") width += carlitoKerning(previous, char, !!bold, !!italic) * size;
+            previous = char;
+          }
         }
       };
       for await (const chunk of read(position, length)) { await scan(decoder.decode(chunk, {stream: true})); await yieldTurn(signal); }
       await scan(decoder.decode()); await flush();
     };
     if (count) for (let run = first!; run < first! + count; run++) {
-      const [position, length, size] = await slide.runs.get(run);
-      await retain(position!, length!, size || fallback);
+      const [position, length, size, family, bold, italic] = await slide.runs.get(run);
+      await retain(position!, length!, size || fallback, family!, bold! < 0 ? Number(heading) : bold!, italic!);
     }
     else await retain(position!, length!, fallback);
     await finishWord();
@@ -158,8 +179,8 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       const [first, end, , size] = await lines.get(line);
       let left = x;
       for (let piece = first!; piece < end!; piece++) {
-        const [position, length, fontSize, width] = await pieces.get(piece);
-        await text(painted(position!, length!), left, y, fontSize!, heading, heading ? "0 0 0" : "0.18 0.2 0.24");
+        const [position, length, fontSize, width, family, bold, italic] = await pieces.get(piece);
+        await text(painted(position!, length!), left, y, fontSize!, !!bold, heading ? "0 0 0" : "0.18 0.2 0.24", !!italic, docxFontFamilies[family!]);
         left += width!;
       }
       const nextSize = line + 1 < lines.count ? (await lines.get(line + 1))[3]! : size!;

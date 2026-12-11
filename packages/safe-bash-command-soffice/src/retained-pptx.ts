@@ -1,6 +1,7 @@
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
+import { docxFontFamilies } from "./docx-run-font.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { usePdfa } from "./pdfa.js";
 import { RetainedSlide, SlideRecords, renderRetainedSlide } from "./retained-slide.js";
@@ -273,7 +274,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       if(slide&&!markup&&!pdf)await result.add(slideGap);
       const text=async(index:OfficeXml,element:OfficeElement)=>{
         const xml=index.xml;
-        const runs=new RetainedSpans(storage,signal), colors=new SlideRecords(storage,3), sizes=new SlideRecords(storage,3);
+        const runs=new RetainedSpans(storage,signal), colors=new SlideRecords(storage,3), styles=new SlideRecords(storage,6);
         const color = async (properties: OfficeElement): Promise<number | undefined> => {
           for await (const fill of index.elements(properties.open+1,properties.end,['solidFill'])) {
             for await (const rgb of index.elements(fill.open+1,fill.end,['srgbClr'],true)) {
@@ -290,21 +291,38 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           const range=await index.attribute(properties,'sz'),size=range?await numeric(index,range):undefined;
           return size!==undefined&&size>0&&Number.isFinite(size)?size/100:undefined;
         };
-        let defaultColor: number | undefined, defaultSize=0, offset=0;
+        const fontFamily=async(properties:OfficeElement)=>{
+          for await(const latin of index.elements(properties.open+1,properties.end,['latin'],true)){
+            const range=await index.attribute(latin,'typeface');
+            if(range&&range.length>1024)throw new Error('Invalid PPTX text font');
+            const family=(await attributeText(index,latin,'typeface'))?.trim().toLowerCase();
+            return family==='calibri'||family==='carlito'?docxFontFamilies.indexOf('Carlito'):0;
+          }
+          return undefined;
+        };
+        const emphasis=async(properties:OfficeElement,name:string)=>{
+          const range=await index.attribute(properties,name);
+          if(range&&range.length>16)throw new Error('Invalid PPTX text emphasis');
+          const value=await attributeText(index,properties,name);
+          return value===undefined?undefined:Number(value==='1'||value==='true');
+        };
+        let defaultColor: number | undefined, defaultSize=0, defaultFont=0, defaultBold=-1, defaultItalic=0, offset=0;
         if(presentation)for await(const properties of index.elements(element.open+1,element.end,['pPr']))
           for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true)){
             defaultColor=await color(defaults);defaultSize=await pointSize(defaults)??0;
+            defaultFont=await fontFamily(defaults)??0;defaultBold=await emphasis(defaults,'b')??-1;defaultItalic=await emphasis(defaults,'i')??0;
           }
         for await(const run of index.elements(element.open+1,element.end,['r','fld','br','t'],true)) {
-          let paint=defaultColor,size=defaultSize;
+          let paint=defaultColor,size=defaultSize,family=defaultFont,bold=defaultBold,italic=defaultItalic;
           if(presentation)for await(const properties of index.elements(run.open+1,run.end,['rPr'],true)){
             paint=await color(properties)??defaultColor;size=await pointSize(properties)??defaultSize;
+            family=await fontFamily(properties)??defaultFont;bold=await emphasis(properties,'b')??defaultBold;italic=await emphasis(properties,'i')??defaultItalic;
           }
           const append=async (value:SofficeSnapshot)=>{
             await runs.add(value);
             if(presentation&&value.size){
               if(paint!==undefined)await colors.add([offset,value.size,paint]);
-              await sizes.add([offset,value.size,size]);
+              await styles.add([offset,value.size,size,family,bold,italic]);
             }
             offset+=value.size;
           };
@@ -320,9 +338,9 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           const [start,size,paint]=await colors.get(row);
           await presentation.colors.add([joined.position+start!,size!,paint!]);
         }
-        if(presentation)for(let row=0;row<sizes.count;row++){
-          const [start,length,size]=await sizes.get(row);
-          await presentation.runs.add([joined.position+start!,length!,size!]);
+        if(presentation)for(let row=0;row<styles.count;row++){
+          const [start,length,size,family,bold,italic]=await styles.get(row);
+          await presentation.runs.add([joined.position+start!,length!,size!,family!,bold!,italic!]);
         }
         return {position:joined.position+Math.max(0,first),size:first<0?0:last-first};
       };
@@ -408,7 +426,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               const marked=new RetainedSpans(storage,signal);
               const prefix=await literal(marker+' '),end=presentation.runs.count,original=firstRun;
               firstRun=end;
-              await presentation.runs.add([prefix.position,prefix.size,0]);
+              await presentation.runs.add([prefix.position,prefix.size,0,0,-1,0]);
               for(let run=original;run<end;run++)await presentation.runs.add(await presentation.runs.get(run));
               await marked.add(prefix);await marked.add(value);value=await marked.finish();
             }

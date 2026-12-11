@@ -1,5 +1,6 @@
 import { cosArray, cosDict, cosName, cosNumber, parseTrueTypeFont, PdfDocument, PdfError, resolvePageFonts, encodeWinAnsiChar, type ParsedTrueTypeFont, type ResolvedPageFont } from "@poe-code/pdf-ast";
 import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
+import { pptxCarlitoFontData } from "./pptx-carlito-font-data.js";
 import { docxCaladeaFontData } from "./docx-caladea-font-data.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 import { calcFontData } from "./calc-font-data.js";
@@ -9,10 +10,11 @@ const fonts = new Map<string, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
 export function docxEmbeddedFont(style: keyof typeof calcFontData, family?: DocxFontFamily): ParsedTrueTypeFont {
-  const key = family === "Caladea" && style !== "Unicode" ? `Caladea${style}` : style;
+  const data = family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
+  const key = data && style !== "Unicode" ? `${family}${style}` : style;
   let font = fonts.get(key);
   if (!font) {
-    const bytes = readZipArchiveEntries(Uint8Array.from(atob((family === "Caladea" && style !== "Unicode" ? docxCaladeaFontData[style] : calcFontData[style]).zip), char => char.charCodeAt(0))).get("font.ttf")!;
+    const bytes = readZipArchiveEntries(Uint8Array.from(atob((data && style !== "Unicode" ? data[style] : calcFontData[style]).zip), char => char.charCodeAt(0))).get("font.ttf")!;
     font = parseTrueTypeFont(bytes); fonts.set(key, font);
   }
   return font;
@@ -30,7 +32,7 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
     cp >= 0x370 && cp <= 0x52f && !(cp >= 0x483 && cp <= 0x489) ||
     cp >= 0x1e00 && cp <= 0x1fff || cp >= 0x2010 && cp <= 0x2027 || cp >= 0x2030 && cp <= 0x2bff;
   if (simple) {
-    if (family !== "Caladea" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
+    if (family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
     const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
     let font = docxEmbeddedFont(style, family);
     if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) {

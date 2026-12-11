@@ -22,7 +22,8 @@
     "LICENSE.Caladea",
     "LICENSE.PDFium",
     "LICENSE.ICC",
-    "LICENSE.Noto"
+    "LICENSE.Noto",
+    "LICENSE.Carlito"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
@@ -66,7 +67,8 @@
         "./LICENSE.Caladea",
         "./LICENSE.PDFium",
         "./LICENSE.ICC",
-        "./LICENSE.Noto"
+        "./LICENSE.Noto",
+        "./LICENSE.Carlito"
       ]
     },
     "scriptTests": [

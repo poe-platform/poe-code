@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import {createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
 
 for (const fit of [false, true]) it(`prints the original FormatKM font sizes with buffered/retained parity (fit=${fit})`, async () => {
-  let input: Uint8Array = new Uint8Array(await readFile(new URL("../../safe-bash-command-ssconvert/src/fixtures/xlsx-font-points/FormatKM.xlsx", import.meta.url)));
+  let input: Uint8Array = new Uint8Array(await readFile(new URL("./fixtures/safe-bash-command-ssconvert/xlsx-font-points/FormatKM.xlsx", import.meta.url)));
   if (fit) {
     const entries = readZipArchiveEntries(input), path = "xl/worksheets/sheet1.xml";
     const xml = new TextDecoder().decode(entries.get(path));

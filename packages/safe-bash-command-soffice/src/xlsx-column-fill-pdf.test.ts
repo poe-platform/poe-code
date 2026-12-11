@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import {runSofficeCli, runSofficeFileCli} from "./index.js";
 
 it("prints inherited XLSX column fills identically through both async APIs", async () => {
-  const bytes = await readFile(new URL("../../safe-bash-command-ssconvert/src/fixtures/xlsx-column-style/column_style.xlsx", import.meta.url));
+  const bytes = await readFile(new URL("./fixtures/safe-bash-command-ssconvert/xlsx-column-style/column_style.xlsx", import.meta.url));
   const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.xlsx"];
   const files = new Map([["/input.xlsx", bytes]]);
   const result = await runSofficeCli(args, files);

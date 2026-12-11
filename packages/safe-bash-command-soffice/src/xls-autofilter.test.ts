@@ -9,7 +9,7 @@ import { createSofficeCommand, readZipArchiveEntries, runSofficeCli } from "./in
 // LibreOffice core (MPL-2.0), sc/qa/unit/data/xls/database.xls at
 // 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573. XLSX controls are native exports
 // with the drawing removed; the no-filter control also removes the filter and its name.
-const xls = readFileSync(new URL("../../spreadsheet-format-xls/src/fixtures/database.xls", import.meta.url));
+const xls = readFileSync(new URL("./fixtures/spreadsheet-format-xls/database.xls", import.meta.url));
 const attribute = (node: XmlElement, name: string) => node.attributes.find(a => a.localName === name)?.value;
 
 for (const variant of ["xls", "filter", "no-filter"]) for (const route of ["async", "command"]) {

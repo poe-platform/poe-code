@@ -9,7 +9,7 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
 // Real LibreOffice BIFF8 fixture; provenance and hash are documented with its importer test.
-const workbook = readFileSync(new URL("../../spreadsheet-format-xls/src/fixtures/formula-reference.xls", import.meta.url));
+const workbook = readFileSync(new URL("./fixtures/spreadsheet-format-xls/formula-reference.xls", import.meta.url));
 const decoder = new TextDecoder();
 for (const route of ["map", "command"]) for (const format of ["xlsx", "pdf", "csv"]) {
   test(`XLS empty print records preserve content in ${format} (${route})`, async () => {

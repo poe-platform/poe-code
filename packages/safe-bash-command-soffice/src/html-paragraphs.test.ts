@@ -14,7 +14,7 @@ const cases = [
 for (const { fixture, expected } of cases) for (const extension of ["html", "htm"]) {
   test(`public HTML-to-TXT paragraph and row separation: ${fixture}.${extension}`, async () => {
     const fs = createMemoryFuseFileSystem();
-    const input = await readFile(new URL(`../../safe-bash-command-wkhtmltopdf/fixtures/qualification/${fixture}.html`, import.meta.url));
+    const input = await readFile(new URL(`./fixtures/html/${fixture}.html`, import.meta.url));
     await writeFuseFile(fs, `/input.${extension}`, input);
     let stderr = "";
     const result = await createSofficeCommand().execute({

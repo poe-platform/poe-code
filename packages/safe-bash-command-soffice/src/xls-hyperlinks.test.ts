@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
-const original = readFileSync(new URL("../../spreadsheet-format-xls/src/fixtures/with-hyperlink.xls", import.meta.url));
+const original = readFileSync(new URL("./fixtures/spreadsheet-format-xls/with-hyperlink.xls", import.meta.url));
 for (const target of ["http://poi.apache.org/", "https://example.test/a"]) for (const route of ["command", "buffered"])
 it(`preserves BIFF HLINK destination through ${route}: ${target}`, async () => {
   const input = Buffer.from(original);

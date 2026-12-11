@@ -6,7 +6,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 async function control(unsupported: boolean) {
-  const source = await readFile(new URL("../../safe-bash-command-ssconvert/src/fixtures/ods/conditionalformat_rangelist.ods", import.meta.url));
+  const source = await readFile(new URL("./fixtures/safe-bash-command-ssconvert/ods/conditionalformat_rangelist.ods", import.meta.url));
   const entries = readZipArchiveEntries(source);
   let content = new TextDecoder().decode(entries.get("content.xml")!);
   content = content.replaceAll('apply-style-name="Default"', 'apply-style-name="Result"')

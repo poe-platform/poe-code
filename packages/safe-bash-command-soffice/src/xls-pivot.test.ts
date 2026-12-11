@@ -8,7 +8,7 @@ import { createSofficeCommand, runSofficeCli } from "./index.js";
 
 // LibreOffice sc/qa/unit/data/xls/pivottable_rowcolpage_field_filter.xls,
 // revision 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0).
-const original = new Uint8Array(readFileSync(new URL("../../spreadsheet-format-xls/src/fixtures/pivottable_rowcolpage_field_filter.xls", import.meta.url)));
+const original = new Uint8Array(readFileSync(new URL("./fixtures/spreadsheet-format-xls/pivottable_rowcolpage_field_filter.xls", import.meta.url)));
 assert.equal(createHash("sha256").update(original).digest("hex"), "ef4b6dc5cdd331a9fbae2d84226c0dd68fd4a416d8f1247bfb3abf998a6615d3");
 // Bypass the separate OBJ subrecord length parser limitation without changing pivot records.
 const normalized = new Uint8Array(original);

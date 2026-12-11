@@ -8,7 +8,7 @@ import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSoffic
 
 for (const populated of [false, true]) for (const route of ["bytes", "file"]) {
   it(`keeps dynamic ODS print fields through XLSX (${route}, populated=${populated})`, async () => {
-    const source = await readFile(new URL("../../safe-bash-command-ssconvert/src/fixtures/ods/conditionalformat_rangelist.ods", import.meta.url));
+    const source = await readFile(new URL("./fixtures/safe-bash-command-ssconvert/ods/conditionalformat_rangelist.ods", import.meta.url));
     const entries = readZipArchiveEntries(source);
     if (populated) entries.set("content.xml", new TextEncoder().encode(new TextDecoder().decode(entries.get("content.xml")!)
       .replaceAll('table:style-name="ce1"/>', 'table:style-name="ce1" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>')));

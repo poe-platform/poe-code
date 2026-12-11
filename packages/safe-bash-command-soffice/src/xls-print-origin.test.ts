@@ -8,7 +8,7 @@ import { createSofficeCommand, runSofficeCli } from "./index.js";
 
 // Original LibreOffice workbook and its FtLbsData length-normalized control.
 // Provenance is documented in biff-dropdown.test.ts and xls-column-width.test.ts.
-for (const fixture of ["../../spreadsheet-format-xls/src/fixtures/pivottable_rowcolpage_field_filter.xls", "./fixtures/pivot-dates.xls"]) {
+for (const fixture of ["./fixtures/spreadsheet-format-xls/pivottable_rowcolpage_field_filter.xls", "./fixtures/pivot-dates.xls"]) {
   test(`preserves leading XLS worksheet space through both APIs (${fixture})`, async () => {
     const input = new Uint8Array(readFileSync(new URL(fixture, import.meta.url)));
     const files = new Map([["/input.xls", input]]), fs = createMemoryFuseFileSystem();

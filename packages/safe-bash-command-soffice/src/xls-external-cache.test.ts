@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync, readZipArchiveEntries } from "./index.js";
 
-const fixture = readFileSync(new URL("../../spreadsheet-format-xls/src/fixtures/FormulaRefs.xls", import.meta.url));
+const fixture = readFileSync(new URL("./fixtures/spreadsheet-format-xls/FormulaRefs.xls", import.meta.url));
 for (const route of ["buffered", "command"]) test(`XLS external caches survive XLSX export (${route})`, async () => {
   for (const format of ["xlsx", "csv"]) {
     const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xls"];

@@ -6,7 +6,7 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli } from "./index.js";
 
 // Original LibreOffice fixture; provenance is documented in biff-dropdown.test.ts.
-const original = readFileSync(new URL("../../spreadsheet-format-xls/src/fixtures/pivottable_rowcolpage_field_filter.xls", import.meta.url));
+const original = readFileSync(new URL("./fixtures/spreadsheet-format-xls/pivottable_rowcolpage_field_filter.xls", import.meta.url));
 for (const route of ["async", "command"]) for (const format of ["csv", "pdf", "html"]) for (const corrupt of [false, true]) {
   test(`converts XLS dropdowns (${route}, ${format}, corrupt=${corrupt})`, async () => {
     const input = new Uint8Array(original), saved = new TextEncoder().encode("existing output");

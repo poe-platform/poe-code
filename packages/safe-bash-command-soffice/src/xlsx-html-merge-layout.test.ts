@@ -95,7 +95,7 @@ for (const mode of ["limit", "cancel"]) it(`preserves the destination and cleans
   const filesystem = fs;
   const operation = runSofficeFileCli(["--convert-to", "html", "/input.xlsx"], { filesystem:filesystem, signal: controller.signal,
     limits: mode === "limit" ? { maxOutputBytes: 20 } : {},
-    inputBudget: { check() { if (mode === "cancel") setTimeout(() => controller.abort(failure), 0); } },
+    inputBudget: { check() { if (mode === "cancel") controller.abort(failure); } },
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
   await assert.rejects(operation, error => mode === "limit" ? error instanceof RangeError : error === failure);
   assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), source);

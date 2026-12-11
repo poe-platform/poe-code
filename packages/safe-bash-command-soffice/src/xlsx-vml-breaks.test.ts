@@ -6,7 +6,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
-const original = new Uint8Array(readFileSync(new URL("../../xlsx-ast/src/fixtures/vml-textbox-breaks.xlsx", import.meta.url)));
+const original = new Uint8Array(readFileSync(new URL("./fixtures/xlsx-ast/vml-textbox-breaks.xlsx", import.meta.url)));
 for (const route of ["command", "file", "bytes"]) for (const format of ["xlsx", "pdf"]) {
   for (const malformedSheet of [false, true]) it(`converts VML HTML breaks (${route}, ${format}, malformed sheet: ${malformedSheet})`, async () => {
     let input: Uint8Array = original;

@@ -388,8 +388,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const rtl = await text.direction?.(snapshot, block) === "rtl";
     const paragraphFill = await text.paragraphFill?.(snapshot, block);
     const lineIndent = (first: boolean) => (indent?.left ?? 0) + (first ? indent?.firstLine ?? 0 : 0);
-    if (lineIndent(true) >= contentWidth || lineIndent(false) >= contentWidth) throw new Error("Unsupported DOCX paragraph indent: no text width");
-    const lineMaximum = (first: boolean) => Math.max(1, Math.floor(maximum * (contentWidth - lineIndent(first)) / contentWidth));
+    const lineWidth = (first: boolean) => contentWidth - lineIndent(first) - (indent?.right ?? 0);
+    if (lineWidth(true) <= 0 || lineWidth(false) <= 0) throw new Error("Unsupported DOCX paragraph indent: no text width");
+    const lineMaximum = (first: boolean) => Math.max(1, Math.floor(maximum * lineWidth(first) / contentWidth));
     const space = columns ? docxColumnTextWidth(" ", heading) : 1, decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const size = heading ? 18 : 11;
     // Layouts without page margins supply a default-font baseline, not a box top.
@@ -577,8 +578,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let paint = defaultPaint;
       const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 9))),
         Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)))) : undefined;
-      // DOCX start indentation follows paragraph direction; justification stays physical.
-      const lineLeft = columnLeft() + (rtl ? 0 : lineIndent(firstLine)) + (alignment ? (contentWidth - lineIndent(firstLine) - (shaped?.width ?? units / unitScale)) / (alignment === "center" ? 2 : 1) : 0);
+      // DOCX start/end indentation follows paragraph direction; justification stays physical.
+      const lineLeft = columnLeft() + (rtl ? indent?.right ?? 0 : lineIndent(firstLine)) + (alignment ? (lineWidth(firstLine) - (shaped?.width ?? units / unitScale)) / (alignment === "center" ? 2 : 1) : 0);
       if (pdf.tags) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft} ${y} Tm\n`);
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
@@ -634,7 +635,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             else if (active?.math) {
               const math = active.math, mathY = y + docxMathRise(active.math, textAscent, textDescent);
-              if (math.display) x = lineLeft + (contentWidth - lineIndent(firstLine) - math.width * runSize) / 2;
+              if (math.display) x = lineLeft + (lineWidth(firstLine) - math.width * runSize) / 2;
               await pdf.append("ET\n");
               for (const run of math.runs) {
                 if (run.actualText) {

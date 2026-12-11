@@ -14,7 +14,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
   };
   const indentation = (node: XmlElement | undefined) => {
     const element = child(child(node, "pPr"), "ind");
-    return [attribute(element, "left"), attribute(element, "firstLine"), attribute(element, "hanging")];
+    return [attribute(element, "left"), attribute(element, "firstLine"), attribute(element, "hanging"), attribute(element, "end") ?? attribute(element, "right")];
   };
   const spacing = (node: XmlElement | undefined) => {
     const element = child(child(node, "pPr"), "spacing");

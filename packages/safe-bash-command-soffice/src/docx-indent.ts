@@ -1,7 +1,7 @@
-export interface DocxIndent { readonly left: number; readonly firstLine: number }
+export interface DocxIndent { readonly left: number; readonly firstLine: number; readonly right?: number }
 
 /** Word stores paragraph offsets in twips; hanging takes precedence over firstLine. */
-export function docxIndent(left?: string, firstLine?: string, hanging?: string): DocxIndent {
+export function docxIndent(left?: string, firstLine?: string, hanging?: string, right?: string): DocxIndent {
   const points = (value: string | undefined, signed = false) => {
     if (value === undefined) return 0;
     value = value.trim();
@@ -11,5 +11,5 @@ export function docxIndent(left?: string, firstLine?: string, hanging?: string):
     if (!Number.isSafeInteger(twips)) throw new Error("Invalid DOCX paragraph indent");
     return twips / 20;
   };
-  return {left: points(left, true), firstLine: hanging === undefined ? points(firstLine) : -points(hanging)};
+  return {left: points(left, true), right: points(right, true), firstLine: hanging === undefined ? points(firstLine) : -points(hanging)};
 }

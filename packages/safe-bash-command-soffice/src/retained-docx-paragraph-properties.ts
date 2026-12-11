@@ -40,8 +40,8 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   const indentation = async (owner: OfficeXml, element: OfficeElement): Promise<(string | undefined)[]> => {
     for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
       for await (const indent of owner.elements(properties.open + 1, properties.end, ["ind"], true))
-        return [await value(owner, indent, "left"), await value(owner, indent, "firstLine"), await value(owner, indent, "hanging")];
-    return [undefined, undefined, undefined];
+        return [await value(owner, indent, "left"), await value(owner, indent, "firstLine"), await value(owner, indent, "hanging"), await value(owner, indent, "end") ?? await value(owner, indent, "right")];
+    return [undefined, undefined, undefined, undefined];
   };
   const spaces = async (owner: OfficeXml, element: OfficeElement): Promise<(string | undefined)[]> => {
     for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"], true))
@@ -104,9 +104,9 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     }
     for (let index = 0; index < indent.length; index++) indent[index] ??= defaultIndent[index];
     if (indent.some(value => value !== undefined)) {
-      const resolved = docxIndent(indent[0], indent[1], indent[2]);
-      const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
-      view.setFloat64(0, resolved.left); view.setFloat64(8, resolved.firstLine);
+      const resolved = docxIndent(indent[0], indent[1], indent[2], indent[3]);
+      const bytes = new Uint8Array(24), view = new DataView(bytes.buffer);
+      view.setFloat64(0, resolved.left); view.setFloat64(8, resolved.firstLine); view.setFloat64(16, resolved.right ?? 0);
       await indents.set(BigInt(paragraph.first), BigInt(await storage.append(bytes)));
     }
     for (let index = 0; index < paragraphSpacing.length; index++) paragraphSpacing[index] ??= defaultSpacing[index];

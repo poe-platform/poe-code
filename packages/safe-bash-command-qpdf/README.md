@@ -59,7 +59,7 @@ Spilled bytes remain on the caller’s filesystem; use an external backend for
 large files. `--pages`
 selections and ordinary merges use lazy ranges and process source documents
 sequentially, including `--empty`, per-source passwords, stdin and repeated
-sources. Inactive inputs release range caches while retaining their acquired
+sources. Repeated selections of the primary input reuse its completed object validation when the password is unchanged. Inactive inputs release range caches while retaining their acquired
 identity. `--collate` interleaves lazy page batches with only one source document
 active at a time; batch boundaries preserve independent resource copies.
 Use `--collate=1,2` for different batch sizes per input; the list repeats cyclically

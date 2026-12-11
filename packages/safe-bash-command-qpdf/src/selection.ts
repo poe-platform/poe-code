@@ -23,7 +23,7 @@ async function validate(document: PdfRetainedDocument, storage: PdfIndexStorage,
  * handles, but release range caches and all document/index/decoder ownership. */
 export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfFileSource, inputs: ReadonlyMap<string, PdfFileSource | undefined>,
   storage: PdfIndexStorage, options: RetainedQpdfOptions, signal: AbortSignal): Promise<PdfRetainedPageCopy> {
-  await validate(base, storage, signal);
+  const primaryPageCount = await validate(base, storage, signal);
   const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const primaryPages = new IntegerTable(backing);
   async function* selections(): AsyncGenerator<PdfRetainedPageSelection> {
@@ -35,7 +35,11 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
       try {
         const password = spec.password ?? options.password;
         document = await PdfRetainedDocument.open(input, storage, { signal, recovery: "repair", ...(password === undefined ? {} : { password }) });
-        const count = await validate(document, storage, signal);
+        // The primary input was already fully validated before copying its
+        // metadata. Reopening it must still check the password, but must not
+        // scan every unrelated object again for each selection range.
+        const count = input === source && password === options.password
+          ? primaryPageCount : await validate(document, storage, signal);
         function* indices() { for (const page of iterateQpdfPageRange(spec.range, count, key)) yield page - 1; }
         yield { document, indices: indices(), ...(key === options.inputFile ? { pageMap: primaryPages } : {}) };
       } catch (error) {

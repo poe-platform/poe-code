@@ -370,6 +370,16 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
   const queued = <Value>(held: Pick<Handle, 'queue'>, operation: () => Promise<Value>) => {
     const result = held.queue.then(operation); held.queue = result.then(() => {}, () => {}); return result;
   };
+  const grow = (data: Uint8Array, length: number) => {
+    if (length <= data.length) return data;
+    // Each writable handle owns its buffer. Keep the view at the logical EOF;
+    // spare capacity is zero-filled and never exposed by reads or publication.
+    const capacity = data.buffer.byteLength - data.byteOffset;
+    if (length <= capacity) return new Uint8Array(data.buffer, data.byteOffset, length);
+    const storage = new Uint8Array(Math.min(Math.max(length, capacity * 2), maximum, options.maxReadBytes ?? Infinity));
+    storage.set(data);
+    return storage.subarray(0, length);
+  };
   const acquire = async (node: Node, access: Handle['access'], controls: FsOptions, initial?: Uint8Array, range?: { start: bigint; end: bigint }) => {
     if (node.type !== 'file') throw new FsError('EISDIR');
     if (access !== 'read') writable();
@@ -549,7 +559,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       const bytes = new Uint8Array(input);
       return run(held.node, controls, () => queued(held, async () => {
         if (!bytes.length) return 0;
-        const data = new Uint8Array(Math.max(held.data!.length, Number(offset) + bytes.length)); data.set(held.data!); data.set(bytes, Number(offset));
+        const data = grow(held.data!, Number(offset) + bytes.length); data.set(bytes, Number(offset));
         held.data = data; held.dirty = true; held.metadata = { ...held.metadata, ContentLength: data.length };
         return bytes.length;
       }), held, true);
@@ -561,7 +571,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       const bytes = new Uint8Array(input);
       return run(held.node, controls, () => queued(held, async () => {
         if (held.data!.length + bytes.length > Math.min(maximum, options.maxReadBytes ?? Infinity)) throw new FsError('EFBIG');
-        const data = new Uint8Array(held.data!.length + bytes.length); data.set(held.data!); data.set(bytes, held.data!.length);
+        const data = grow(held.data!, held.data!.length + bytes.length); data.set(bytes, held.data!.length);
         held.data = data; held.dirty = true; held.metadata = { ...held.metadata, ContentLength: data.length };
         return { count: bytes.length, position: BigInt(data.length) };
       }), held, true);

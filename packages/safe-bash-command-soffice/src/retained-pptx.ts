@@ -440,7 +440,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               level=Number(await attributeText(index,properties,'lvl')??0);break;
             }
             if(!Number.isInteger(level)||level<0||level>8)throw new Error('Invalid PPTX list level');
-            for await(const list of index.elements(element.open+1,element.end,['lstStyle'])){
+            const owner=shape??element;
+            for await(const list of index.elements(owner.open+1,owner.end,['lstStyle'])){
               for(const name of ['defPPr',`lvl${level+1}pPr`])
                 for await(const properties of index.elements(list.open+1,list.end,[name]))
                   for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true))

@@ -59,8 +59,8 @@ it('retains distinct paragraph alignment inside one cell', async () => {
 });
 
 it('centers the supplied table fixture without changing glyph advances', async () => {
-  const left = (await convert(new Uint8Array(await readFile(new URL('./fixtures/pptx-table-2x2.pptx', import.meta.url))))).filter(g => g.baselineY < 400);
-  const center = (await convert(new Uint8Array(await readFile(new URL('./fixtures/pptx-table-center.pptx', import.meta.url))))).filter(g => g.baselineY < 400);
+  const left = (await convert(new Uint8Array(await readFile(new URL('./fixtures/pptx-table-2x2.pptx', import.meta.url)))));
+  const center = (await convert(new Uint8Array(await readFile(new URL('./fixtures/pptx-table-center.pptx', import.meta.url)))));
   assert.equal(center.map(g => g.unicode).join(''), 'Cell 11Cell 12Cell 21Cell 22');
   center.forEach((glyph, i) => assert.ok(Math.abs(glyph.advanceWidth - left[i]!.advanceWidth) < 0.000001));
   for (let cell = 0; cell < 4; cell++) {

@@ -330,21 +330,39 @@ When investigations discover repositories along the way, use
 `/source`. Existing handles remain valid as new repositories are opened:
 
 ```ts
+import { openGithubNamespaceFuseFileSystem } from "@poe-platform/safe-fs/fs/github";
+
 const source = await openGithubNamespaceFuseFileSystem({
   fetch: managedGithubFetch,
   resolveCommit: ({ owner, repo, signal }) => pins.resolve(owner, repo, signal),
-  seeds: [{ owner: "your-org", repo: "your-project" }],
+  repositories: [{
+    owner: "your-org", repo: "your-project",
+    description: "Application services and shared libraries.",
+    instructions: "Start in `src/`; tests live beside the code.",
+  }],
   exclude: ({ owner, repo, path }) =>
     owner === "your-org" && repo === "your-project" && path === "/vendor",
 });
-// Mount source at /source; read /source/your-org/your-project/src/index.ts.
+// Mount source at /source; read /source/your-org--your-project/src/index.ts.
 ```
 
 The trusted resolver returns a full 40-character lowercase commit SHA from the
 host's shared pin authority for filesystem, history and blame. Concurrent opens
 share resolution; cancellation of one reader leaves the others running.
-Root and owner listings contain only seeded or visited repository pairs and never
-query GitHub's repository listings. Seeds do not fetch commits, trees or blobs.
+Root directories use flat `owner--repo` names and contain only configured or
+visited repository pairs. There are no owner subdirectories. Configuration and
+root listing make no remote requests and never query GitHub's repository listings.
+Owner names follow GitHub's 1–39 character alphanumeric/single-hyphen naming rules;
+leading, trailing or consecutive hyphens are rejected. The first `--` separates
+the owner, so repository names may contain further `--` sequences.
+The root also contains a read-only `AGENTS.md` generated from the configured
+descriptions and optional Markdown instructions, with relative `./owner--repo/`
+links that work at any mount path. Reading or inspecting this guide never resolves
+pins or fetches GitHub data. Its UTF-8 size is bounded by `maxBlobBytes`.
+Edit your host configuration or the Markdown sources you parse into it, then create
+a new view to update the guide. Later repository discovery does not change it or
+incorporate remote instructions; each repository's own `AGENTS.md` stays a separate
+source file. The root name `AGENTS.md` is reserved for the generated guide.
 Nothing is excluded by default, including `web/`, `artifacts/`, `pypkgs/`, tests,
 docs and `AGENTS.md`. Exclusions receive the repository and its absolute path.
 Destroying the collection releases every repository's retained state.

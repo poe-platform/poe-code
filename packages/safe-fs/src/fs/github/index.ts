@@ -13,6 +13,7 @@ export interface GithubLimits {
   /** Optional deadline including managed transport waits; omitted leaves deadlines to the transport. */
   readonly requestTimeoutMs?: number;
   readonly maxResponseBytes?: number;
+  /** Maximum remote blob or locally generated repository guide size in UTF-8 bytes. */
   readonly maxBlobBytes?: number;
   /** Combined tree/blob cache accounting, including tree names and records. */
   readonly maxCacheBytes?: number;
@@ -41,8 +42,8 @@ export interface GithubNamespaceOptions {
   readonly fetch: GithubFuseOptions["fetch"];
   /** Trusted shared pin authority, also used by the host for history and blame. */
   readonly resolveCommit: (repository: { owner: string; repo: string; signal: AbortSignal }) => Promise<string>;
-  /** Listed without opening or fetching their repositories. */
-  readonly seeds?: readonly { owner: string; repo: string }[];
+  /** Local catalog and root AGENTS.md content; never opens or fetches repositories. */
+  readonly repositories?: readonly { owner: string; repo: string; description: string; instructions?: string }[];
   readonly exclude?: (entry: { owner: string; repo: string; path: string }) => boolean;
   /** All limits apply across the collection, not independently to each repository. */
   readonly limits?: GithubLimits & { readonly maxRepositories?: number };
@@ -51,7 +52,7 @@ export interface GithubNamespaceOptions {
 
 type TreeEntry = { name: string; sha: string; mode: string; type: "file" | "directory" | "symlink"; size: number };
 type Repository = { owner: string; repo: string; prefix: string; root: FuseInode; pin?: string; commit?: GithubFuseFileSystem["commit"] };
-type Node = { path: string; entry: TreeEntry; refs: number; handles: number; repository?: Repository; children?: Map<string, FuseInode> };
+type Node = { path: string; entry: TreeEntry; refs: number; handles: number; repository?: Repository; children?: Map<string, FuseInode>; content?: Uint8Array };
 type Pending<Value> = { controller: AbortController; promise: Promise<Value>; readers: number };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -78,10 +79,15 @@ function repositoryComponent(value: string): boolean {
   return typeof value === "string" && component(value) &&
     [...value].every(c => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.".includes(c));
 }
+function ownerComponent(value: string): boolean {
+  return typeof value === "string" && value.length > 0 && value.length <= 39 &&
+    !value.startsWith("-") && !value.endsWith("-") && !value.includes("--") &&
+    [...value].every(c => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-".includes(c));
+}
 
 /** Open one immutable repository view. No ambient transport, cloning or write synchronization. */
 export const openGithubFuseFileSystem: (options: GithubFuseOptions) => Promise<GithubFuseFileSystem> = openGithubFileSystem;
-/** Mount once; discover /owner/repo lazily without replacing existing inode authority. */
+/** Mount once; discover /owner--repo lazily without replacing existing inode authority. */
 export const openGithubNamespaceFuseFileSystem: (options: GithubNamespaceOptions) => Promise<FuseFileSystem> = openGithubFileSystem;
 
 async function openGithubFileSystem(options: GithubFuseOptions): Promise<GithubFuseFileSystem>;
@@ -91,7 +97,7 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
   const namespace = "resolveCommit" in options ? options : undefined;
   const { fetch } = options;
   const ref = leaf?.ref ?? "HEAD";
-  if (leaf && (!repositoryComponent(leaf.owner) || !repositoryComponent(leaf.repo)) || typeof fetch !== "function" ||
+  if (leaf && (!ownerComponent(leaf.owner) || !repositoryComponent(leaf.repo)) || typeof fetch !== "function" ||
     !leaf && typeof namespace?.resolveCommit !== "function" ||
     typeof ref !== "string" || ref.length > 1024 || !ref.split("/").every(component) ||
     ref.includes("..") || ref.includes("@{") || [...ref].some(c => " ~^:?*[%#".includes(c)) ||
@@ -280,22 +286,23 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
   const repositories = new Map<string, Repository>();
   const files = new Map<FuseFileHandle, FuseInode>();
   const directories = new Map<FuseDirectoryHandle, FuseInode>();
-  function virtual(parent: FuseInode, name: string): FuseInode {
+  function virtual(parent: FuseInode, name: string, content?: Uint8Array): FuseInode {
     const value = nodes.get(parent)!;
     const existing = value.children!.get(name);
     if (existing) return existing;
     if (nodes.size >= limits.maxInodes) throw new FsError("ENFILE");
     const ino = {} as FuseInode, path = value.path + "/" + name;
-    nodes.set(ino, { path, entry: { name, sha: "", mode: "040000", type: "directory", size: 0 }, refs: 0, handles: 0, children: new Map() });
+    nodes.set(ino, { path, entry: { name, sha: "", mode: content ? "100644" : "040000", type: content ? "file" : "directory", size: content?.byteLength ?? 0 }, refs: 0, handles: 0,
+      ...(content ? { content } : { children: new Map() }) });
     paths.set(path, ino); value.children!.set(name, ino);
     return ino;
   }
   function discover(owner: string, repo: string): Repository {
-    if (!repositoryComponent(owner) || !repositoryComponent(repo)) throw new FsError("EINVAL");
+    if (!ownerComponent(owner) || !repositoryComponent(repo) || namespace && !component(`${owner}--${repo}`)) throw new FsError("EINVAL");
     const key = `${owner}/${repo}`, existing = repositories.get(key);
     if (existing) return existing;
     if (repositories.size >= limits.maxRepositories) throw new FsError("ENFILE");
-    const ino = leaf ? root : virtual(virtual(root, owner), repo);
+    const ino = leaf ? root : virtual(root, `${owner}--${repo}`);
     const repository: Repository = { owner, repo, root: ino, prefix: nodes.get(ino)!.path };
     nodes.get(ino)!.repository = repository;
     delete nodes.get(ino)!.children;
@@ -304,7 +311,21 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
   }
   options.signal?.throwIfAborted();
   if (leaf) await openRepository(discover(leaf.owner, leaf.repo), options.signal);
-  else for (const seed of namespace!.seeds ?? []) discover(seed.owner, seed.repo);
+  else {
+    let guide = "# Repositories\n";
+    for (const entry of namespace!.repositories ?? []) {
+      if (!ownerComponent(entry.owner) || !repositoryComponent(entry.repo) ||
+        typeof entry.description !== "string" || entry.instructions !== undefined && typeof entry.instructions !== "string") throw new FsError("EINVAL");
+      // Reject oversized strings before concatenating or allocating their UTF-8 bytes.
+      if (entry.description.length + (entry.instructions?.length ?? 0) > limits.maxBlobBytes) throw new FsError("EFBIG");
+      guide += `\n## [${entry.owner}/${entry.repo}](./${entry.owner}--${entry.repo}/)\n\n${entry.description}\n${entry.instructions ? `\n${entry.instructions}\n` : ""}`;
+      if (guide.length > limits.maxBlobBytes) throw new FsError("EFBIG");
+    }
+    const content = encoder.encode(guide);
+    if (content.byteLength > limits.maxBlobBytes) throw new FsError("EFBIG");
+    virtual(root, "AGENTS.md", content);
+    for (const entry of namespace!.repositories ?? []) discover(entry.owner, entry.repo);
+  }
   function node(ino: FuseInode, settings?: FsOptions): Node {
     lifetime.signal.throwIfAborted(); settings?.signal?.throwIfAborted();
     const value = nodes.get(ino);
@@ -317,7 +338,7 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
   }
   function retire(ino: FuseInode): void {
     const value = nodes.get(ino)!;
-    if (ino !== root && !value.children && value.repository?.root !== ino && !value.refs && !value.handles) { nodes.delete(ino); paths.delete(value.path); }
+    if (ino !== root && !value.children && !value.content && value.repository?.root !== ino && !value.refs && !value.handles) { nodes.delete(ino); paths.delete(value.path); }
   }
   function directory(value: Node): void {
     if (value.entry.mode === "160000") throw new FsError("ENOTSUP");
@@ -350,11 +371,11 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
       try { spelling = decoder.decode(name); } catch { throw new FsError("EINVAL"); }
       if (!component(spelling)) throw new FsError("EINVAL");
       if (value.children) {
-        if (!repositoryComponent(spelling)) throw new FsError("EINVAL");
-        let ino: FuseInode;
-        if (parent === root) ino = virtual(root, spelling);
-        else {
-          const repository = discover(value.entry.name, spelling);
+        let ino = value.children.get(spelling);
+        if (!ino || nodes.get(ino)!.entry.type !== "file") {
+          const separator = spelling.indexOf("--");
+          if (separator < 0) throw new FsError(repositoryComponent(spelling) ? "ENOENT" : "EINVAL");
+          const repository = discover(spelling.slice(0, separator), spelling.slice(separator + 2));
           await openRepository(repository, settings?.signal);
           ino = repository.root;
         }
@@ -406,9 +427,9 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
     async read(ino, fh, offset, size, settings) {
       const value = file(ino, fh, settings);
       if (typeof offset !== "bigint" || offset < 0n || offset > 0x7fffffffffffffffn || !Number.isSafeInteger(size) || size < 0) throw new FsError("EINVAL");
-      if (excluded(value.repository!, value.path)) throw new FsError("ENOENT");
+      if (value.repository && excluded(value.repository, value.path)) throw new FsError("ENOENT");
       if (!size || offset >= BigInt(value.entry.size)) return new Uint8Array();
-      return (await blob(value.repository!, value.entry, settings?.signal)).slice(Number(offset), Number(offset) + Math.min(size, value.entry.size));
+      return (value.content ?? await blob(value.repository!, value.entry, settings?.signal)).slice(Number(offset), Number(offset) + Math.min(size, value.entry.size));
     },
     async release(ino, fh) {
       if (files.get(fh) !== ino) throw new FsError("EBADF");
@@ -433,7 +454,6 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
       let index = Number(offset);
       while (index < entries.length && page.length < maxEntries) {
         const entry = entries[index++]!;
-        if (ino === root && value.children && !nodes.get(value.children.get(entry.name)!)!.children!.size) continue;
         if (!value.repository || !excluded(value.repository, value.path + "/" + entry.name)) page.push({ name: encoder.encode(entry.name), type: entry.type, nextOffset: BigInt(index) });
       }
       return { entries: page, eof: index === entries.length };

@@ -191,6 +191,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return numericResult(date.getUTCFullYear() + (week >= 52 && month === 0 ? -1 : week === 1 && month === 11 ? 1 : 0));
   },
   WEEKNUM: (a, h) => {
+    if (scalarArg(a, 0, h).kind === "boolean") return error("#VALUE!");
     const serial = numberArg(a, 0, h);
     if (serial < 0) return error("#NUM!");
     const date = serialDate(serial, h), method = Math.floor(numberArg(a, 1, h, 1));

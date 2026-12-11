@@ -94,6 +94,27 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           signal.throwIfAborted(); stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
           messages.length = 0; break;
         }
+      } else if (format === "rtf") {
+        try {
+          const { convert } = await import("safe-bash-command-pandoc");
+          const chunks = (async function* () {
+            for (let offset = 0; offset < source.size; offset += 16384) {
+              signal.throwIfAborted();
+              yield new Uint8Array(await storage.read(source.position + offset, Math.min(16384, source.size - offset)));
+            }
+          })();
+          const result = await convert([{ source: input, chunks }], { from: "docx", to: "rtf", failIfWarnings: true }, {
+            signal, limits: { inputBytes: limits.maxInputBytes, outputBytes: limits.maxOutputBytes }
+          });
+          const bytes = result.kind === "text" ? encoder.encode(result.text) : result.bytes;
+          const position = storage.allocate(bytes.length);
+          await storage.write(position, bytes);
+          output = { position, size: bytes.length };
+        } catch (error) {
+          signal.throwIfAborted();
+          stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
+          messages.length = 0; break;
+        }
       } else if (pptxConversion(input) || docxConversion(input) || openDocumentConversion(input) || spreadsheetTextConversion(input)) {
         const document = format === "pdf" && !pptxConversion(input) ? new RetainedOfficeBlocks(storage, signal) : undefined;
         let text: SofficeSnapshot;
@@ -233,7 +254,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
       }
       sources.set(path, output);
       if (original.get(path) === output) pending.delete(path); else pending.set(path, output);
-      const filter = explicitFilter || (format === "csv" ? "Text - txt - csv (StarCalc)" : format === "pdf"
+      const filter = explicitFilter || (format === "rtf" ? "Rich Text Format" : format === "csv" ? "Text - txt - csv (StarCalc)" : format === "pdf"
         ? [".xlsx", ".csv", ".ods"].some(extension => input.toLowerCase().endsWith(extension)) ? "calc_pdf_Export"
           : [".pptx", ".odp"].some(extension => input.toLowerCase().endsWith(extension)) ? "impress_pdf_Export" : "writer_pdf_Export"
         : `${format}_Export`);

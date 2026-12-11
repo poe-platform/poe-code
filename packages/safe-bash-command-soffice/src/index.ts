@@ -1025,11 +1025,13 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
         : format === "csv" ? ["Text - txt - csv (StarCalc)"]
         : format === "txt" ? ["txt_Export", "Text"]
         : format === "xlsx" ? ["xlsx_Export", "Calc MS Excel 2007 XML", "Calc Office Open XML"]
+        : format === "rtf" ? ["Rich Text Format"]
         : format === "docx" ? ["docx_Export", "Office Open XML Text", "MS Word 2007 XML"]
         : format === "html" ? ["html_Export", spreadsheet ? "HTML (StarCalc)" : presentation ? "impress_html_Export" : "HTML (StarWriter)"]
         : [`${format}_Export`];
       if ((!filter || filters.includes(filter)) &&
           (["pdf", "docx", "html", "txt", "md"].includes(format) ||
+          (format === "rtf" && lower.endsWith(".docx")) ||
           (["csv", "xlsx"].includes(format) && ![".docx", ".odt", ".odp", ".rtf", ".pptx"].some(extension => lower.endsWith(extension))) ||
           (format === "png" && lower.endsWith(".pdf")))) continue;
       const basename = input.split("/").at(-1) ?? "document", dot = basename.lastIndexOf(".");
@@ -1107,6 +1109,7 @@ function* runSofficeSteps(
         : undefined;
     const filterOpts = secondColon >= 0 ? convertSpec.slice(secondColon + 1) : undefined;
     const targetExt = (targetExtRaw ?? "pdf").toLowerCase();
+    if (targetExt === "rtf") return { exitCode: 1, stdout: "", stderr: "Error: DOCX-to-RTF conversion requires the asynchronous runSofficeCli API\n" };
     let stdout = "";
 
     for (const inputPath of inputs) {

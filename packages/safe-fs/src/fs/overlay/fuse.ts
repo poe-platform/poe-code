@@ -365,19 +365,19 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     return path;
   };
   const releaseProvenance = async (removed?: Node): Promise<void> => {
-    const includes = (entry: Node): boolean => {
-      if (!removed) return true;
-      for (let ancestor: Node | undefined = entry; ancestor; ancestor = ancestor.parent) if (ancestor === removed) return true;
-      return false;
-    };
-    for (const [entry, origin] of linkOrigins) if (includes(entry)) {
-      linkOrigins.delete(entry);
-      await cleanupAfterFailure(origin.source.forget);
-      await cleanupAfterFailure(() => forget(entry, 1));
-    }
-    for (const entry of copiedBoundaries) if (includes(entry)) {
-      copiedBoundaries.delete(entry);
-      await cleanupAfterFailure(() => forget(entry, 1));
+    // Copied proofs retain their ancestors through dependents. Capture children
+    // before forgetting an entry, which can retire it and detach it from its parent.
+    const pending = [removed ?? root];
+    while (pending.length) {
+      const entry = pending.pop()!;
+      for (const child of entry.dependents) pending.push(child);
+      const origin = linkOrigins.get(entry);
+      if (origin) {
+        linkOrigins.delete(entry);
+        await cleanupAfterFailure(origin.source.forget);
+        await cleanupAfterFailure(() => forget(entry, 1));
+      }
+      if (copiedBoundaries.delete(entry)) await cleanupAfterFailure(() => forget(entry, 1));
     }
   };
   const prepareLinkOrigin = async (entry: Node, options: FsOptions): Promise<LinkOrigin> => {

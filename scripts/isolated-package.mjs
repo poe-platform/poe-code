@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { builtinModules } from "node:module";
+import { builtinModules, createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import semver from "semver";
 
 function pinDependencies(manifest, packages) {
   const pinned = structuredClone(manifest);
@@ -101,6 +100,7 @@ export function publicationManifest(pkg, packages, imports) {
 
 export function normalizeSharedRuntimes(directory, packages) {
   if (directory !== "safe-bash") return;
+  const semver = createRequire(import.meta.url)("semver");
   const read = filename => JSON.parse(fs.readFileSync(filename, "utf8"));
   assert.deepEqual(read("package.json").workspaces, ["packages/safe-bash"], "Expected an isolated Safe Bash installation");
   for (const root of ["node_modules", "packages/safe-bash/node_modules"]) {

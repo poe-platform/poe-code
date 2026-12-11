@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import { fs as memoryFs, vol } from "memfs";
 import { canonicalizeBundledFilesystem, isolatedLockfile, isolatedPackage, materializeBundledDependencies, normalizeSharedRuntimes, publicationManifest } from "./isolated-package.mjs";
 
@@ -26,6 +27,15 @@ const packages = new Map<string, { directory: string; manifest: Record<string, u
 ]);
 
 describe("isolated package installation", () => {
+  it("loads before dependencies are installed", async () => {
+    const actualFs = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const source = actualFs.readFileSync(new URL("./isolated-package.mjs", import.meta.url));
+    const specifier = "data:text/javascript;base64," + source.toString("base64");
+    expect(execFileSync(process.execPath, ["--input-type=module"], {
+      input: `const { isolatedPackage } = await import(${JSON.stringify(specifier)}); console.log(typeof isolatedPackage);`,
+      encoding: "utf8"
+    }).trim()).toBe("function");
+  });
   it("removes excluded workspace links without losing locked registry integrity", () => {
     const prepared = isolatedPackage(root, packages, "safe-bash-byte-engine", { tasks: {} });
     const lock = { lockfileVersion: 3, packages: {

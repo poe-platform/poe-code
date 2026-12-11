@@ -71,6 +71,9 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
   });
 
   for (const equation of [
+    '<m:r><m:rPr><m:nor m:val="invalid"/></m:rPr><m:t>x</m:t></m:r>',
+    '<m:r><m:rPr><m:nor><m:t>x</m:t></m:nor></m:rPr><m:t>x</m:t></m:r>',
+    '<m:r><m:rPr><m:nor/><m:unsupported/></m:rPr><m:t>x</m:t></m:r>',
     root("9").replace('m:val="1"', 'm:val="0"'),
     root("9").replace("<m:deg/>", `<m:deg>${run("3")}</m:deg>`),
     `<m:rad><m:e>${run("z")}</m:e></m:rad>`,

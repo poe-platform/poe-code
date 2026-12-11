@@ -6,13 +6,18 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 for (const mode of ["command", "async", "sync"] as const)
-for (const property of ["", "<m:nor/>", '<m:nor m:val="0"/>', "<m:lit/>"])
+for (const [property, normal] of [
+  ["", false], ["<m:nor/>", true], ['<m:nor m:val="1"/>', true],
+  ['<m:nor m:val="true"/>', true], ['<m:nor m:val="on"/>', true],
+  ['<m:nor m:val="0"/>', false], ['<m:nor m:val="false"/>', false],
+  ['<m:nor m:val="off"/>', false], ["<m:lit/>", true]
+] as const)
 it(`preserves variable and upright math faces (${mode}, ${property || "default"})`, async () => {
-  const expression = "x/y+12345", normal = property === "<m:nor/>" || property === "<m:lit/>";
+  const expression = "x/y+12345";
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body><w:p>' +
     '<w:r><w:rPr><w:rFonts w:ascii="Courier New"/><w:sz w:val="48"/></w:rPr><w:t>Before</w:t></w:r>' +
-    `<m:oMath><m:r>${property ? `<m:rPr>${property}</m:rPr>` : ""}<m:t>${expression}</m:t></m:r></m:oMath>` +
+    `<m:oMath><m:r><m:t>a</m:t></m:r><m:r>${property ? `<m:rPr>${property}</m:rPr>` : ""}<m:t>${expression}</m:t></m:r><m:r><m:t>b</m:t></m:r></m:oMath>` +
     '<w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>')});
   const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
   const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
@@ -25,19 +30,19 @@ it(`preserves variable and upright math faces (${mode}, ${property || "default"}
         stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!);
-    assert.equal(pdf.extractText("raw").trim(), `Before${expression}After`);
+    assert.equal(pdf.extractText("raw").trim(), `Beforea${expression}bAfter`);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.ok(glyphs.slice(0, 6).every(g => g.fontName === "Courier" && g.fontSize === 24));
     let x = glyphs[6]!.matrix[4];
-    for (const [index, char] of [...expression].entries()) {
-      const glyph = glyphs[index + 6]!, font = !normal && "xy".includes(char) ? "Times-Italic" : "Times-Roman";
+    for (const [index, char] of [...`a${expression}b`].entries()) {
+      const glyph = glyphs[index + 6]!, font = "ab".includes(char) || !normal && "xy".includes(char) ? "Times-Italic" : "Times-Roman";
       assert.equal(glyph.fontName, font);
       assert.equal(glyph.fontSize, 12);
       assert.ok(Math.abs(glyph.matrix[4] - x) < 0.003);
       x += measureStandard14TextWidth(char, font, 12);
     }
-    assert.ok(Math.abs(glyphs[6 + expression.length]!.matrix[4] - x) < 0.003);
-    assert.ok(glyphs.slice(6 + expression.length).every(g => g.fontName === "Helvetica" && g.fontSize === 11));
+    assert.ok(Math.abs(glyphs[8 + expression.length]!.matrix[4] - x) < 0.003);
+    assert.ok(glyphs.slice(8 + expression.length).every(g => g.fontName === "Helvetica" && g.fontSize === 11));
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
   } finally { await fs.destroy(); }

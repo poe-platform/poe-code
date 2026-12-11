@@ -1,3 +1,4 @@
+import { retainDocxTableShading } from "./retained-docx-table-shading.js";
 import {docxCellMargin} from "./docx-cell-lines.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -270,6 +271,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     return {bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size};
   };
   let outlineLevels: Awaited<ReturnType<typeof retainDocxOutline>> | undefined;
+  let tableShading: Awaited<ReturnType<typeof retainDocxTableShading>> | undefined;
   let paragraphProperties: Awaited<ReturnType<typeof retainDocxParagraphProperties>> | undefined;
   let fonts: Awaited<ReturnType<typeof retainDocxFonts>>;
   let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
@@ -804,6 +806,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         try {
           if (documentBlocks) {
             paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context);
+            tableShading = await retainDocxTableShading(xml, owner, storage, context);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme);
@@ -1009,7 +1012,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     }
                 }
               }
-              let fill: string | undefined, direction: "tbRl" | "btLr" | undefined;
+              const inheritedFill = await tableShading?.get(BigInt(block.first));
+              let fill = inheritedFill ? (Number(inheritedFill) - 1).toString(16).padStart(6, "0") : undefined;
+              let direction: "tbRl" | "btLr" | undefined;
               for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
                 if (await xml.name(properties.name) !== "tcPr") break;
                 for await (const property of xml.elements(properties.open + 1, properties.end, ["vAlign"], true)) {

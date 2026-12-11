@@ -231,7 +231,6 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const exactHeight = await table.exactRowHeight?.(row), height = await rowHeight(row);
         const bottom = y - height;
         const cells = await table.cells(row);
-        if (row === 0) await pdf.append(`q\n0.92 0.94 0.97 rg\n${left} ${bottom} ${tableWidth} ${height} re\nf\nQ\n`);
         let fillX = left;
         for (let cell = 0; cell < cells; cell++) {
           signal.throwIfAborted();

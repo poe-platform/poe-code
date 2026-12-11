@@ -1,3 +1,4 @@
+import { docxTableShading } from "./docx-table-shading.js";
 import { docxEmbeddedFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
 import {DocxCellLines, docxCellMargin} from "./docx-cell-lines.js";
@@ -188,6 +189,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const source = new TextDecoder().decode(docXmlBytes);
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
   const paragraphProperties = docxParagraphProperties(styleRoot, root);
+  const tableShading = docxTableShading(styleRoot);
   if (pdf && !pptxElements(root, "chart").next().done)
     throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");
   const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.namespace !== "http://www.w3.org/2000/xmlns/" && attr.localName === name)?.value;
@@ -367,10 +369,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         const value = property && attribute(property, "val");
         return value === "tbRl" || value === "btLr" ? value : undefined;
       }));
+      const tableFill = pdf ? tableShading(element) : undefined;
       const cellFills = pdf ? tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
         const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");
         return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
-          ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell") : undefined;
+          ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell") : tableFill;
       })) : undefined;
       let headerRows = 0;
       for (const row of tableRows) {

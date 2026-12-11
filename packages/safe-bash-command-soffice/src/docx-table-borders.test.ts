@@ -9,7 +9,7 @@ const edges = ["top", "left", "bottom", "right", "insideH", "insideV"];
 const green = edges.map(edge => `<w:${edge} w:val="single" w:sz="24" w:color="008000"/>`).join("");
 const paragraph = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 function document(borders: string | undefined, rows = 2, header = false) {
-  return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr>${borders === undefined ? "" : `<w:tblBorders>${borders}</w:tblBorders>`}</w:tblPr>${Array.from({length: rows}, (_, i) => `<w:tr>${header && i === 0 ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}<w:tc>${paragraph(`Left${i}`)}</w:tc><w:tc>${paragraph(`Right${i}`)}</w:tc></w:tr>`).join("")}</w:tbl>${paragraph("After")}</w:body></w:document>`)});
+  return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr>${borders === undefined ? "" : `<w:tblBorders>${borders}</w:tblBorders>`}</w:tblPr>${Array.from({length: rows}, (_, i) => `<w:tr>${header && i === 0 ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}<w:tc>${paragraph(`Left${i}`)}</w:tc><w:tc>${paragraph(`Right${i}`)}</w:tc></w:tr>`).join("")}</w:tbl>${paragraph("After")}<w:sectPr><w:pgMar w:left="1080" w:right="1080" w:top="1220" w:bottom="1080"/></w:sectPr></w:body></w:document>`)});
 }
 
 for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const) {

@@ -6,9 +6,9 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
-function document(shading: string, repeated = false, selected = 0) {
+function document(shading: string, repeated = false, selected = 0, styles = "") {
   const rows = Array.from({length: repeated ? 5 : 2}, (_, row) => `<w:tr>${repeated && row === 0 ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}${[0, 1].map(column => `<w:tc><w:tcPr>${row * 2 + column === selected ? shading : ""}</w:tcPr><w:p><w:r><w:t>${row === 0 ? ["Target", "Neighbor"][column] : ["Below", "Other"][column]}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`).join("");
-  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>${rows}</w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p>${repeated ? '<w:sectPr><w:pgSz w:w="12240" w:h="4800"/></w:sectPr>' : ""}</w:body></w:document>`)});
+  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblStyle w:val="Grid"/></w:tblPr>${rows}</w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p><w:sectPr>${repeated ? '<w:pgSz w:w="12240" w:h="4800"/>' : ""}<w:pgMar w:left="1080" w:right="1080" w:top="1220" w:bottom="1440"/></w:sectPr></w:body></w:document>`), "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${styles}</w:styles>`)});
 }
 const red = '<w:shd w:val="clear" w:fill="FF0000" w:color="auto"/>';
 
@@ -29,6 +29,30 @@ for (const mode of ["sync", "async", "command"] as const) {
     return {exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, output};
   }
 
+  for (const repeated of [false, true])
+  it(`leaves unshaded table rows unpainted (${mode}, repeated=${repeated})`, async () => {
+    const result = await convert(document("", repeated));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output);
+    assert.equal(pdf.pageCount, repeated ? 2 : 1);
+    for (let page = 0; page < pdf.pageCount; page++) {
+      const display = pdf.getPage(page).evaluateDisplayList();
+      assert.deepEqual(display.paths.filter(path => path.fillColor), [], "no source shading means no PDF fill");
+      assert.ok(display.glyphs.map(glyph => glyph.unicode).join("").startsWith("TargetNeighbor"));
+      assert.ok(display.paths.some(path => path.strokeColor), "table borders remain visible");
+    }
+  });
+
+  it(`inherits table cell shading and preserves a direct white reset (${mode})`, async () => {
+    const styles = `<w:style w:type="table" w:styleId="Base"><w:tcPr>${red}</w:tcPr></w:style><w:style w:type="table" w:styleId="Grid"><w:basedOn w:val="Base"/></w:style>`;
+    const result = await convert(document('<w:shd w:fill="FFFFFF"/>', false, 0, styles));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+    const fills = display.paths.filter(path => path.fillColor);
+    assert.deepEqual(fills.map(path => path.fillColor), [{r: 1, g: 1, b: 1}, ...Array.from({length: 3}, () => ({r: 1, g: 0, b: 0}))]);
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "TargetNeighborBelowOtherAfter");
+  });
+
   for (const shading of [red, '<w:shd w:val="solid" w:color="FF0000" w:fill="00FF00"/>'])
   it(`paints direct cell shading behind text within only the selected cell (${mode}, ${shading})`, async () => {
     const control = await convert(document("")), actual = await convert(document(shading));
@@ -48,7 +72,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.ok(display.operations!.slice(paint + 1).some(op => op.kind === "glyph" && op.value.unicode === "T"), "fill precedes retained cell text");
   });
 
-  for (const [fill, color] of [["000000", {r: 0, g: 0, b: 0}], ["1234ab", {r: 18 / 255, g: 52 / 255, b: 171 / 255}]] as const)
+  for (const [fill, color] of [["FFFFFF", {r: 1, g: 1, b: 1}], ["000000", {r: 0, g: 0, b: 0}], ["1234ab", {r: 18 / 255, g: 52 / 255, b: 171 / 255}]] as const)
   it(`preserves RGB ${fill} in a non-header cell (${mode})`, async () => {
     const result = await convert(document(`<w:shd w:fill="${fill}"/>`, false, 3));
     assert.equal(result.exitCode, 0, result.stderr);

@@ -24,7 +24,7 @@ for (const scenario of route === "sync" || route === "file" ? scenarios : scenar
   const secondRows = [["Other", "Column"], ...data.slice(0, 35).map((_, i) => [`Next ${i + 1}`, `Amount ${i + 1}`])];
   const table = `<w:tbl>${firstRows.map((cells, i) => row(cells, scenario.flags[i])).join("")}</w:tbl>`;
   const following = scenario.count > 2 ? `<w:p><w:pPr><w:pageBreakBefore/></w:pPr></w:p><w:tbl>${secondRows.map(cells => row(cells)).join("")}</w:tbl>` : "";
-  const document = (invalid = false) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${table}${following}${invalid ? '<w:sectPr><w:pgSz w:w="0"/></w:sectPr>' : ""}</w:body></w:document>`)});
+  const document = (invalid = false) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${table}${following}${invalid ? '<w:sectPr><w:pgSz w:w="0"/></w:sectPr>' : ""}<w:sectPr><w:pgMar w:left="1080" w:right="1080" w:top="1220" w:bottom="1080"/></w:sectPr></w:body></w:document>`)});
   const source = document(), original = source.slice(), fs = createMemoryFuseFileSystem();
   const previous = Uint8Array.of(1, 2, 3), files = new Map([["/input.docx", source], ["/out/input.pdf", previous]]);
   await mkdirFusePath(fs, "/out"); await writeFuseFile(fs, "/input.docx", source); await writeFuseFile(fs, "/out/input.pdf", previous);
@@ -80,7 +80,7 @@ for (const kind of ["near bottom", "headers only", "oversized"] as const) it(`ke
   const head = Array.from({length: count}, (_, i) => row([`Header ${i + 1}`, "Value"], "true")).join("");
   const body = kind === "headers only" ? "" : row(["Data", "One"]);
   const before = kind === "near bottom" ? '<w:p><w:r><w:t>Before</w:t></w:r></w:p>'.repeat(30) : "";
-  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${before}<w:tbl>${head}${body}</w:tbl></w:body></w:document>`)});
+  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${before}<w:tbl>${head}${body}</w:tbl><w:sectPr><w:pgMar w:left="1080" w:right="1080" w:top="1220" w:bottom="1080"/></w:sectPr></w:body></w:document>`)});
   const previous = Uint8Array.of(9, 8, 7), files = new Map([["/input.docx", input], ["/input.pdf", previous]]), fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   const args = ["--convert-to", "pdf", "/input.docx"];

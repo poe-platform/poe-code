@@ -109,8 +109,10 @@ external backend for large pages. `tileSize` defaults to 128 and `chunkBytes` to
 surfaces and evaluator resources; individual decoded resources and metadata
 still need bounded ownership. Up to eight tile blocks are retained within that
 budget to avoid rereading them for each output row. With caller-owned image
-backing, page operations are evaluated once and replayed per tile; otherwise
-evaluation repeats. Both paths use seekable staging before the first output chunk.
+backing, page operations are evaluated once and replayed per tile. A compact,
+caller-backed bounds index skips off-tile fills and nonpainting glyphs without
+reloading their paint records. Otherwise evaluation repeats. Both paths use
+seekable staging before the first output chunk.
 
 `PdfMutableObjectStore.delete(objectNumber)` removes a staged object without
 loading its value or stream. Fresh reads and output iterators omit it; previously

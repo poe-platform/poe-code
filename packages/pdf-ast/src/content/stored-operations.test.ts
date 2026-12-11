@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -294,4 +295,39 @@ it("allows timer cancellation while every indexed paint is outside the window", 
   try {
     await expect(readStoredOperations(writer.snapshot(), controller.signal, [0, 0, 10, 10]).next()).rejects.toBe(reason);
   } finally { clearTimeout(timer); }
+});
+
+it("grows the text capture index linearly and skips records with bounded borrowed block reads", async () => {
+  const { StoredOperationsWriter, readStoredOperations } = await import("./stored-operations.js");
+  const document = PdfDocument.load(readFileSync(new URL("../fixtures/index-text-40.pdf", import.meta.url)));
+  const operations = document.getPage(0).evaluateDisplayList().operations!;
+  const bytes = new Uint8Array(8 * 1024 * 1024), borrowed = new Uint8Array(4096);
+  let end = 0, reads = 0, readBytes = 0;
+  const storage: PdfPixelStorage = {
+    allocate(n) { const at = end; end += n; return at; },
+    async write(at, data) { bytes.set(data, at); },
+    async read(at, n) {
+      expect(n).toBeLessThanOrEqual(borrowed.length);
+      reads++; readBytes += n;
+      borrowed.set(bytes.subarray(at, at + n));
+      return borrowed.subarray(0, n);
+    }
+  };
+  const writer = new StoredOperationsWriter(storage), quarter = operations.length / 4;
+  for (const operation of operations.slice(0, quarter)) await writer.append(operation);
+  const small = writer.snapshot(), smallBytes = end;
+  for (const operation of operations.slice(quarter)) await writer.append(operation);
+  expect(end).toBeLessThan(smallBytes * 4.1);
+  for (const snapshot of [small, writer.snapshot()]) {
+    reads = 0; readBytes = 0;
+    for await (const operation of readStoredOperations(snapshot, undefined, [1000, 1000, 1100, 1100])) {
+      expect.fail(`Unexpected off-page ${operation.kind}`);
+    }
+    expect(reads).toBeLessThanOrEqual(Math.ceil(snapshot.count / 100));
+    expect(readBytes).toBeLessThan(snapshot.count * 41);
+  }
+  // Full replay still includes spaces and all extraction metadata, in order.
+  let count = 0;
+  for await (const operation of readStoredOperations(writer.snapshot())) expect(operation).toEqual(operations[count++]);
+  expect(count).toBe(operations.length);
 });

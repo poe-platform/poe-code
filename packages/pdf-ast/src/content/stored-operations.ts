@@ -1,6 +1,8 @@
 import { readStoredRecord, writeStoredRecord } from "./stored-record.js";
 import type { PdfPaintOperation, PdfPixelStorage, PdfStoredOperations } from "../ast.js";
 
+const BLOCK_BYTES = 4096, ENTRY_BYTES = 40, ENTRIES = Math.floor((BLOCK_BYTES - 8) / ENTRY_BYTES);
+
 /** Bit 1: blend effects; bit 2: soft masks; bit 4: paints requiring raster composition. */
 export function operationEffects(operation: PdfPaintOperation): number {
   const value = operation.value;
@@ -19,8 +21,8 @@ export function operationEffects(operation: PdfPaintOperation): number {
 
 /** Captures retain one operation's metadata at a time, independently of capture
  * length. Geometry, pixels and nested captures remain descriptors in the same
- * caller backing. A 48-byte linked index entry holds next/record addresses and
- * conservative fill bounds so tile replay can skip decoding off-window paints.
+ * caller backing. Linked 4 KiB index blocks pack record addresses and conservative
+ * fill bounds so skipping off-window paints never loads their metadata pages.
  * Individual font/resource metadata has separate ownership. */
 export class StoredOperationsWriter {
   private first = -1;
@@ -33,18 +35,32 @@ export class StoredOperationsWriter {
   ) {}
   async append(operation: PdfPaintOperation): Promise<void> {
     const record = await writeStoredRecord(this.storage, operation, -1, this.signal);
-    const position = this.storage.allocate(48);
-    if (!Number.isSafeInteger(position) || position < 0 || !Number.isSafeInteger(position + 48))
-      throw new RangeError("Invalid capture index allocation");
-    const header = new Uint8Array(48),
-      view = new DataView(header.buffer);
-    view.setFloat64(0, -1, true);
-    view.setFloat64(8, record, true);
+    const header = new Uint8Array(ENTRY_BYTES), view = new DataView(header.buffer);
+    const entry = this.count % ENTRIES;
+    if (entry === 0) {
+      const position = this.storage.allocate(BLOCK_BYTES);
+      if (!Number.isSafeInteger(position) || position < 0 || !Number.isSafeInteger(position + BLOCK_BYTES))
+        throw new RangeError("Invalid capture index allocation");
+      view.setFloat64(0, -1, true);
+      await this.storage.write(position, header.subarray(0, 8), this.signal ? { signal: this.signal } : undefined);
+      if (this.last >= 0) {
+        view.setFloat64(0, position, true);
+        await this.storage.write(this.last, header.subarray(0, 8), this.signal ? { signal: this.signal } : undefined);
+      }
+      if (this.first < 0) this.first = position;
+      this.last = position;
+    }
+    view.setFloat64(0, record, true);
     const path = operation.kind === "path" ? operation.value : operation.kind === "glyph" ? operation.value.outline : undefined;
     // Only fills have a scale-independent geometric bound. Stroke caps, joins,
     // hairlines, images and groups remain on the conservative replay path.
     let bounds: readonly number[] = [-Infinity, -Infinity, Infinity, Infinity];
-    if (path?.fillColor && !path.strokeColor) {
+    if ((path && !path.fillColor && !path.strokeColor) ||
+      (operation.kind === "glyph" && (operation.value.renderMode === 3 ||
+        (!operation.value.outline && !operation.value.unicode.trim())))) {
+      // Empty outlines and invisible glyphs remain available to full replay.
+      bounds = [Infinity, Infinity, -Infinity, -Infinity];
+    } else if (path?.fillColor && !path.strokeColor) {
       if (path.storedSegments) bounds = path.storedSegments.bounds;
       else {
         const box = [Infinity, Infinity, -Infinity, -Infinity];
@@ -63,19 +79,9 @@ export class StoredOperationsWriter {
         bounds = box;
       }
     }
-    for (let i = 0; i < 4; i++) view.setFloat64(16 + i * 8, bounds[i]!, true);
-    await this.storage.write(position, header, this.signal ? { signal: this.signal } : undefined);
-    if (this.last >= 0) {
-      view.setFloat64(0, position, true);
-      await this.storage.write(
-        this.last,
-        header.subarray(0, 8),
-        this.signal ? { signal: this.signal } : undefined
-      );
-    }
+    for (let i = 0; i < 4; i++) view.setFloat64(8 + i * 8, bounds[i]!, true);
+    await this.storage.write(this.last + 8 + entry * ENTRY_BYTES, header, this.signal ? { signal: this.signal } : undefined);
     this.signal?.throwIfAborted();
-    if (this.first < 0) this.first = position;
-    this.last = position;
     this.count++;
     this.effects |= operationEffects(operation);
   }
@@ -98,19 +104,24 @@ export async function* readStoredOperations(
   if (!Number.isSafeInteger(source.count) || source.count < 0)
     throw new RangeError("Invalid capture count");
   let position = source.position;
-  for (let record = 0; record < source.count; record++) {
-    if (record && record % 256 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+  for (let record = 0; record < source.count; ) {
     signal?.throwIfAborted();
     if (!Number.isSafeInteger(position) || position < 0) throw new RangeError("Invalid capture index position");
-    const header = await source.storage.read(position, 48, signal ? { signal } : undefined);
+    const count = Math.min(ENTRIES, source.count - record), length = 8 + count * ENTRY_BYTES;
+    // Own the index while record reads and suspended consumers reuse borrowed buffers.
+    const header = (await source.storage.read(position, length, signal ? { signal } : undefined)).slice();
     signal?.throwIfAborted();
-    if (header.length !== 48) throw new Error("Incomplete capture index");
+    if (header.length !== length) throw new Error("Incomplete capture index");
     const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
     position = view.getFloat64(0, true);
-    const at = view.getFloat64(8, true);
-    if (bounds && (view.getFloat64(16, true) > bounds[2] || view.getFloat64(24, true) > bounds[3] ||
-      view.getFloat64(32, true) < bounds[0] || view.getFloat64(40, true) < bounds[1])) continue;
-    const { value } = await readStoredRecord<PdfPaintOperation>(source.storage, at, signal);
-    yield value;
+    for (let i = 0; i < count; i++, record++) {
+      if (record && record % 256 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      signal?.throwIfAborted();
+      const at = 8 + i * ENTRY_BYTES;
+      if (bounds && (view.getFloat64(at + 8, true) > bounds[2] || view.getFloat64(at + 16, true) > bounds[3] ||
+        view.getFloat64(at + 24, true) < bounds[0] || view.getFloat64(at + 32, true) < bounds[1])) continue;
+      const { value } = await readStoredRecord<PdfPaintOperation>(source.storage, view.getFloat64(at, true), signal);
+      yield value;
+    }
   }
 }

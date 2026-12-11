@@ -627,7 +627,7 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "group": "fn-string"
   },
   ...Object.fromEntries(["SUBSTITUTE", "EXCEL.SUBSTITUTE"].map(name => [name, {
-    "signature": "SSS|f",
+    "signature": name === "EXCEL.SUBSTITUTE" ? "SSS|F" : "SSS|f",
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   }])),

@@ -366,6 +366,7 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return replaceByteText(byteTextArg(args, 0, host), byteTextArg(args, 3, host), start, count, host.context.limits.outputBytes, host.tick);
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["SUBSTITUTE", "EXCEL.SUBSTITUTE"].map(name => [name, ((args, host) => {
+    if (name === "EXCEL.SUBSTITUTE" && scalarArg(args, 3, host).kind === "boolean") return error("#VALUE!");
     const source = byteTextArg(args, 0, host), search = byteTextArg(args, 1, host), replacement = byteTextArg(args, 2, host);
     const count = numberArg(args, 3, host, 0);
     // Excel treats an explicit empty instance as zero, but an absent instance replaces all.

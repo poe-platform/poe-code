@@ -157,6 +157,10 @@ export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (s === 0) return error("#DIV/0!");
     return x > 0 && s < 0 ? error("#NUM!") : numericResult((name === "FLOOR" ? fakeFloor : fakeCeil)(x / s) * s);
   }) satisfies FunctionImplementation])),
+  "FLOOR.PRECISE": (args, host) => {
+    const x = numberArg(args, 0, host), s = Math.abs(numberArg(args, 1, host, 1));
+    return numericResult(x === 0 || s === 0 ? 0 : fakeFloor(x / s) * s);
+  },
   "CEILING.MATH": (args, host) => {
     const x = numberArg(args, 0, host), s = Math.abs(numberArg(args, 1, host, 1));
     const mode = numberArg(args, 2, host, 0);

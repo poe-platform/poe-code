@@ -10,6 +10,25 @@ const fixture = String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}}\margl1440\mar
 const scoped = String.raw`{\rtf1{\fonttbl{\f0 Arial;}{\f1 Courier New;}}{\colortbl;\red255;}\f1\cf1\b\i A{\super B{\nosupersub C}D\nosupersub E\super F{\plain G}H}I\super J\nosupersub K}`;
 
 for (const route of ["command", "async", "sync"] as const) {
+  // Six sizes measured from the supplied LibreOffice 24.8 WASM PDFs.
+  for (const [size, reduced, rise] of [[8, 4.6, 3.1], [10, 5.8, 3.95], [12, 7, 4.75], [14, 8.1, 5.6], [18, 10.4, 7.15], [24, 13.9, 9.45]] as const) {
+    test(`RTF superscript matches WASM quantization at ${size}pt (${route})`, async () => {
+      const input = new TextEncoder().encode(String.raw`{\rtf1\ansi{\fonttbl{\f0 Arial;}}\f0\fs${size * 2} A{\super 2}B}`);
+      const fs = createMemoryFuseFileSystem(), files = new Map([["/sup.rtf", input]]);
+      await writeFuseFile(fs, "/sup.rtf", input);
+      const args = ["--convert-to", "pdf", "/sup.rtf"];
+      const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) :
+        await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+          signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } });
+      assert.equal(result.exitCode, 0);
+      const pdf = PdfDocument.load(route === "command" ? await readFuseFile(fs, "/sup.pdf") : files.get("/sup.pdf")!);
+      const [before, raised, after] = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim());
+      assert.equal(raised!.fontSize, reduced);
+      assert.ok(Math.abs(raised!.baselineY - before!.baselineY - rise) < 0.001);
+      assert.equal(after!.fontSize, size);
+      assert.equal(after!.baselineY, before!.baselineY);
+    });
+  }
   for (const [name, source, expected, raised] of [
     ["reference", fixture, "Area:m2", "2"],
     ["nested groups and resets", scoped, "ABCDEFGHIJK", "BDFHJ"],
@@ -33,8 +52,8 @@ for (const route of ["command", "async", "sync"] as const) {
     for (const glyph of glyphs) {
       const supertext = raised.includes(glyph.unicode), subtext = name === "switching script directions" && glyph.unicode === "C";
       if (name === "wrapped runs" && glyph.unicode === "m") baseline = glyph.baselineY;
-      assert.ok(Math.abs(glyph.fontSize - (supertext || subtext ? 7 : 12)) < 0.06, `${glyph.unicode} size: ${glyph.fontSize}`);
-      assert.ok(name === "nested groups and resets" && supertext ? glyph.baselineY > baseline : Math.abs(glyph.baselineY - baseline - (supertext ? 4.75 : subtext ? -1 : 0)) < 0.06, `${glyph.unicode} baseline shift: ${glyph.baselineY - baseline}`);
+      assert.ok(Math.abs(glyph.fontSize - (supertext || subtext ? 7 : 12)) < (subtext ? 0.06 : 0.001), `${glyph.unicode} size: ${glyph.fontSize}`);
+      assert.ok(name === "nested groups and resets" && supertext ? glyph.baselineY > baseline : Math.abs(glyph.baselineY - baseline - (supertext ? 4.75 : subtext ? -1 : 0)) < 0.001, `${glyph.unicode} baseline shift: ${glyph.baselineY - baseline}`);
       if (name === "nested groups and resets") {
         assert.equal(glyph.fontName, glyph.unicode === "G" ? "Helvetica" : "Courier-BoldOblique");
         assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b], glyph.unicode === "G" ? [0, 0, 0] : [1, 0, 0]);

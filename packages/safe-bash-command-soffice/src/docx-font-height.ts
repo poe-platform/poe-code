@@ -38,12 +38,15 @@ export function docxDoubleStrikeWidth(size: number, bold = false, italic = false
   return Math.ceil(size * metrics(bold, italic, family, resolved).doubleStrike * 20) / 20;
 }
 
-/** Writer uses 58% size in twips and aligns the original and reduced ascents, including leading. */
+/** Writer reduces in integer twips; the WASM PDF rounds size/ascent to tenths and leading to twips. */
 export function rtfSuperscript(size: number, bold: boolean, italic: boolean, family: DocxFontFamily) {
   const font = metrics(bold, italic, family);
-  const reduced = Math.floor(size * 20 * 0.58) / 20;
-  const ascent = font.ascent + font.leading;
-  return {size: reduced, baselineRise: (Math.round(size * ascent * 20) - Math.round(reduced * ascent * 20)) / 20};
+  const reduced = Math.floor(size * 20 * 58 / 100) / 20;
+  return {
+    size: Math.round(reduced * 10) / 10,
+    baselineRise: (Math.round(size * font.ascent * 10) - Math.round(reduced * font.ascent * 10)) / 10
+      + (Math.round(size * font.leading * 20) - Math.round(reduced * font.leading * 20)) / 20
+  };
 }
 
 /** Writer rounds subscript size and font descents to tenths of a point. */

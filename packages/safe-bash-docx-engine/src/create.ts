@@ -146,7 +146,7 @@ export async function createDocument(options: DocumentCreateOptions, publication
     output: publication.dryRun ? null : { path: publication.output ?? null, bytes: Math.min(limits.maxArchiveBytes, Number.MAX_SAFE_INTEGER), sha256: "0".repeat(64) } }, warnings: [], errors: [], affected: 1, locations: [] };
   if (publication.output !== "-" || publication.dryRun) budget.check("serializedOutput", new TextEncoder().encode(JSON.stringify(prospective) + "\n").length);
   const archive = await createDocumentArchive(options, { ...context, budget });
-  const result = await publishDocumentArchive(archive, { ...publication, creation: true }, { ...context, budget, encoding: { order: "name", compression: "store" } });
+  const result = await publishDocumentArchive(archive, { ...publication, creation: true }, { ...context, budget });
   return { changed: true, changes: [], dryRun: publication.dryRun ?? false,
     output: result.published.length ? { path: result.published[0]!.path, bytes: result.published[0]!.bytes, sha256: result.archiveSha256! } : null };
 }

@@ -19,6 +19,10 @@ try {
 }
 ```
 
+Archive publication honors explicit SDK `encoding` options, including `store`.
+Packing defaults to bounded DEFLATE compression; pass `encoding` in the packing
+context to request STORE output.
+
 Formatting values support factory and constructor calls: `RGBColor(255, 0, 17)`
 and `new RGBColor(255, 0, 17)`, or `Inches(1)` and `new Inches(1)`.
 `Length`, `Emu`, `Inches`, `Pt`, `Cm`, `Mm`, and `Twips` retain immutable values

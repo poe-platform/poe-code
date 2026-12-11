@@ -257,25 +257,28 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           }
           span = {position, size: count};
         }
-        const format = await runs?.fonts.get(BigInt(token.range.start)) ?? 0n;
-        const color = await runs?.colors.get(BigInt(token.range.start));
-        const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
-          (format >> 3n ? `<w:sz w:val="${format >> 3n}"/>` : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
-        const familySize = Number(await runs?.families.get(BigInt(token.range.start * 2 + 1)) ?? 0n);
         await markup("<w:r>");
-        if (properties || familySize) {
-          await markup("<w:rPr>");
-          if (familySize) {
-            const family = await escaped({position: Number(await runs!.families.get(BigInt(token.range.start * 2))), size: familySize}, true);
-            await markup('<w:rFonts w:ascii="'); await add(family);
-            await markup('" w:hAnsi="'); await add(family); await markup('"/>');
-          }
-          await markup(properties + "</w:rPr>");
-        }
+        await runProperties(token.range.start);
         await markup('<w:t xml:space="preserve">');
         await add(await escaped(span));
         await markup("</w:t></w:r>");
       }
+    }
+  };
+  const runProperties = async (offset: number) => {
+    const format = await runs?.fonts.get(BigInt(offset)) ?? 0n;
+    const color = await runs?.colors.get(BigInt(offset));
+    const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
+      (format >> 3n ? `<w:sz w:val="${format >> 3n}"/>` : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
+    const familySize = Number(await runs?.families.get(BigInt(offset * 2 + 1)) ?? 0n);
+    if (properties || familySize) {
+      await markup("<w:rPr>");
+      if (familySize) {
+        const family = await escaped({position: Number(await runs!.families.get(BigInt(offset * 2))), size: familySize}, true);
+        await markup('<w:rFonts w:ascii="'); await add(family);
+        await markup('" w:hAnsi="'); await add(family); await markup('"/>');
+      }
+      await markup(properties + "</w:rPr>");
     }
   };
   const paragraphStart = async (tag: string, token: XmlLexicalToken) => {
@@ -284,7 +287,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const list = await lists?.get(BigInt(token.range.start));
     const before = await paragraphs?.before.get(BigInt(token.range.start));
     const after = await paragraphs?.after.get(BigInt(token.range.start));
-    return `<w:p><w:pPr>${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${before !== undefined || after !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}</w:pPr>`;
+    await markup(`<w:p><w:pPr>${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${before !== undefined || after !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}`);
+    if (list) await runProperties(token.range.start);
+    await markup("</w:pPr>");
   };
   const table = async () => {
     let rows = 0;
@@ -328,12 +333,12 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       const tag = await name(next.value);
       if (!["text:h", "text:p", "table:table"].includes(tag)) continue;
       if (!await opening(docx && tag === "text:h")) {
-        if (docx && await lists?.get(BigInt(next.value.range.start))) { await markup(await paragraphStart(tag, next.value) + "</w:p>"); blocks++; }
+        if (docx && await lists?.get(BigInt(next.value.range.start))) { await paragraphStart(tag, next.value); await markup("</w:p>"); blocks++; }
         continue;
       }
       if (tag === "table:table") { await table(); continue; }
       if (hasRuns) {
-        await markup(await paragraphStart(tag, next.value));
+        await paragraphStart(tag, next.value);
         await docxRuns(tag); await markup("</w:p>"); blocks++; continue;
       }
       const block = await retainXmlText(storage, textUntil(tag), signal);
@@ -342,7 +347,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           const element = tag === "text:h" ? "h1" : "p";
           await markup(`<${element}>`); await add(await escaped(block)); await markup(`</${element}>\n`);
         } else if (docx) {
-          await markup(await paragraphStart(tag, next.value) + "<w:r><w:t>");
+          await paragraphStart(tag, next.value); await markup("<w:r><w:t>");
           await add(await escaped(block)); await markup("</w:t></w:r></w:p>");
         } else { if (blocks) await add(separator); await add(block); }
         blocks++;

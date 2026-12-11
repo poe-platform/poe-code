@@ -36,17 +36,29 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       const first = at;
       while (++at < content.count && (await content.token(at)).kind !== "start-end") { /* Opening attributes. */ }
       if (at === content.count) break;
-      if ((await content.token(at)).empty) continue;
-      await scopes.set(BigInt(depth * 3), format);
-      await scopes.set(BigInt(depth * 3 + 1), BigInt(face?.position ?? 0));
-      await scopes.set(BigInt(depth++ * 3 + 2), BigInt(face?.size ?? 0));
+      const empty = (await content.token(at)).empty;
+      if (!empty) {
+        await scopes.set(BigInt(depth * 3), format);
+        await scopes.set(BigInt(depth * 3 + 1), BigInt(face?.position ?? 0));
+        await scopes.set(BigInt(depth++ * 3 + 2), BigInt(face?.size ?? 0));
+      }
+      const previousFormat = format, previousFace = face;
       if (name === "p" || name === "h" || name === "span") {
         const element = {name: token.range, first, open: at, end: at, body: {start: 0, length: 0}};
         const resolved = await font(element, name === "span" ? "text" : "paragraph", name === "span" ? {face, bold: Boolean(format & 1n), size: format >> 3n ? Number(format >> 3n) / 2 : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : undefined);
         face = resolved.face;
         const size = resolved.size === undefined ? 0n : BigInt(Math.max(1, Math.round(resolved.size * 2)));
         format = (size << 3n) | (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n);
+        if (name !== "span") {
+          if (face) {
+            await families.set(BigInt(token.range.start * 2), BigInt(face.position));
+            await families.set(BigInt(token.range.start * 2 + 1), BigInt(face.size));
+            hasRuns = true;
+          }
+          if (format) { await formats.set(BigInt(token.range.start), format); hasRuns = true; }
+        }
       }
+      if (empty) { format = previousFormat; face = previousFace; }
     } else if (token.kind === "end-name" && depth) {
       format = await scopes.get(BigInt(--depth * 3)) ?? 0n;
       const size = Number(await scopes.get(BigInt(depth * 3 + 2)) ?? 0n);

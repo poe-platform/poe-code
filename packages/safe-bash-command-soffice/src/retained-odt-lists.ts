@@ -1,11 +1,12 @@
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import { retainXmlText } from "./retained-xml-text.js";
+import { retainOdtFonts } from "./retained-odt-fonts.js";
 import { odtLength } from "./odt-length.js";
 import type { DocxIndent } from "./docx-indent.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 
-export type OdtListElement = OfficeElement & {list?: {label: string; indent: DocxIndent; tabStops: DocxTabStop[]; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {id: number; level: number; start: number; prefix: string; suffix: string; separator: string}}};
+export type OdtListElement = OfficeElement & {list?: {label: string; indent: DocxIndent; tabStops: DocxTabStop[]; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {id: number; level: number; start: number; prefix: string; suffix: string; separator: string; font?: string; size?: number}}};
 
 /** Named rules stay in caller storage; only the active, bounded list ancestry is live. */
 export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
@@ -38,6 +39,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
       if (name) await named.set(name, {position: style.first + (owner === content ? offset : 0), size: style.end + 1 - style.first});
     }
   }
+  const fonts = await retainOdtFonts(content, styles, storage, signal);
   let listId = 0;
   async function* walk(first: number, end: number, depth = 0, inherited?: {position: number; size: number}, item?: OdtListElement["list"]): AsyncGenerator<OdtListElement> {
     if (depth > 64) throw new Error("Unsupported ODT list nesting: more than 64 levels");
@@ -49,7 +51,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
       }
       const name = await key(content, element, "style-name") ?? inherited;
       const span = name ? await named.get(name) : undefined;
-      let rule: {start: number; prefix: string; suffix: string; bullet?: string; font?: string; indent: DocxIndent; separator: string; tabStop: number} | undefined;
+      let rule: {start: number; prefix: string; suffix: string; bullet?: string; font?: string; size?: number; indent: DocxIndent; separator: string; tabStop: number} | undefined;
       if (span) {
         const owner = span.position >= offset ? content : styles!;
         const start = span.position - (owner === content ? offset : 0);
@@ -58,18 +60,26 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
           const bullet = await owner.name(level.name) === "list-level-style-bullet";
           if (!bullet && await value(owner, level, "num-format") !== "1") continue;
           rule = {start: number(await value(owner, level, "start-value"), 1), prefix: await value(owner, level, "num-prefix") ?? "", suffix: await value(owner, level, "num-suffix") ?? "", indent: {left: 18 * (depth + 1), firstLine: -18}, separator: "\t", tabStop: 18 * (depth + 1)};
-          if (bullet) {
-            rule.bullet = await value(owner, level, "bullet-char") ?? "";
-            for await (const properties of owner.elements(level.open + 1, level.end, ["text-properties"], true)) {
-              const name = await key(owner, properties, "font-name");
-              const face = name ? await (owner === content ? contentFaces : styleFaces).get(name) : undefined;
-              if (face && face.size <= 256) rule.font = new TextDecoder().decode(await storage.read(face.position, face.size));
-              const family = await value(owner, properties, "font-family");
-              if (!rule.font && family !== undefined) rule.font = family;
-              if (rule.font) {
-                rule.font = rule.font.trim();
-                if ((rule.font[0] === "'" || rule.font[0] === '"') && rule.font.at(-1) === rule.font[0]) rule.font = rule.font.slice(1, -1);
-              }
+          if (bullet) rule.bullet = await value(owner, level, "bullet-char") ?? "";
+          else {
+            const resolved = await fonts(level, "text", undefined, owner);
+            if (resolved.face) {
+              if (resolved.face.size > 256) throw new Error("Invalid ODT list font");
+              rule.font = new TextDecoder().decode(await storage.read(resolved.face.position, resolved.face.size));
+            }
+            if (resolved.size !== undefined) rule.size = resolved.size;
+          }
+          for await (const properties of owner.elements(level.open + 1, level.end, ["text-properties"], true)) {
+            const name = await key(owner, properties, "font-name");
+            const face = name ? await (owner === content ? contentFaces : styleFaces).get(name) : undefined;
+            if (face && face.size <= 256) rule.font = new TextDecoder().decode(await storage.read(face.position, face.size));
+            const family = await value(owner, properties, "font-family");
+            if (!face && family !== undefined) rule.font = family;
+            const size = await value(owner, properties, "font-size");
+            if (!bullet && size !== undefined && !size.endsWith("%")) rule.size = odtLength(size);
+            if (rule.font) {
+              rule.font = rule.font.trim();
+              if ((rule.font[0] === "'" || rule.font[0] === '"') && rule.font.at(-1) === rule.font[0]) rule.font = rule.font.slice(1, -1);
             }
           }
           for await (const properties of owner.elements(level.open + 1, level.end, ["list-level-properties"], true)) {
@@ -94,7 +104,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
         const start = await value(content, child, "start-value");
         counter = number(start, counter);
         if (!header && rule && rule.bullet === undefined && (!numbering || start !== undefined)) {
-          numbering = {id: ++listId, level: depth, start: counter, prefix: rule.prefix, suffix: rule.suffix, separator: rule.separator};
+          numbering = {id: ++listId, level: depth, start: counter, prefix: rule.prefix, suffix: rule.suffix, separator: rule.separator, ...(rule.font !== undefined ? {font: rule.font} : {}), ...(rule.size !== undefined ? {size: rule.size} : {})};
         }
         yield* walk(child.open + 1, child.end, depth + 1, name, rule ? {
           ...(!header && rule.bullet !== undefined ? {bullet: {style: span!.position, level: depth, character: rule.bullet, ...(rule.font !== undefined ? {font: rule.font} : {})}} : {}),

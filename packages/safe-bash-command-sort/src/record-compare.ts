@@ -44,6 +44,8 @@ const alpha = (byte: number | undefined): boolean => byte !== undefined && (byte
 async function keyView(line: View, key: SortKey, separator: number | undefined, blanks: boolean): Promise<View> {
   let first: { start: number; end: number } | undefined, last: typeof first;
   let number = 0, offset = 0;
+  // Once both endpoint fields are known, the remaining fields cannot change the key.
+  const finalField = Math.max(key.start, key.end ?? key.start);
   const visit = (start: number, end: number): void => {
     number++;
     if (number === key.start) first = { start, end };
@@ -51,12 +53,12 @@ async function keyView(line: View, key: SortKey, separator: number | undefined, 
   };
   if (separator !== undefined) {
     let start = 0;
-    while (offset <= line.length) {
+    while (offset <= line.length && number < finalField) {
       if (offset === line.length || await line.at(offset) === separator) { visit(start, offset); start = offset + 1; }
       offset++;
     }
   } else {
-    while (offset < line.length) {
+    while (offset < line.length && number < finalField) {
       const start = offset;
       while (offset < line.length && blank(await line.at(offset))) offset++;
       while (offset < line.length && !blank(await line.at(offset))) offset++;

@@ -195,6 +195,46 @@ test("oversized keys and numeric modes compare without contiguous materializatio
   }
 });
 
+for (const separator of [",", " "]) {
+  test(`bounded first-field keys avoid scanning unrelated tails (${JSON.stringify(separator)})`, async t => {
+    const args = [...(separator === "," ? ["-t,"] : []), "-k1,1"];
+    const lines = Array.from({ length: 32 }, (_, i) => `${String(i).padStart(6, "0")}${separator}${"x".repeat(131064)}\n`);
+    const input = lines.toReversed().join("");
+    const ctx = await context(args);
+    const read = SortRecord.prototype.read;
+    let readBytes = 0;
+    t.mock.method(SortRecord.prototype, "read", async function (this: SortRecord, offset: number, length: number) {
+      const bytes = await read.call(this, offset, length);
+      readBytes += bytes.length;
+      return bytes;
+    });
+    const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(input) });
+    assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
+    assert.equal(Buffer.concat(ctx.output).toString(), lines.join(""));
+    t.diagnostic(`record reads: ${readBytes} bytes for ${input.length} input bytes`);
+    assert.ok(readBytes < input.length * 3, `read ${readBytes} bytes for ${input.length} input bytes`);
+  });
+}
+
+test("large-record key endpoints preserve native field and tie semantics", async () => {
+  for (const separator of [",", " "]) {
+    const input = ["  b", " a", "  a", " a"].map((key, i) =>
+      `${key}${separator}${3 - i}${separator}${"x".repeat(20_000)}\n`).join("");
+    for (const keys of [
+      ["-k1,1"], ["-b", "-k1,1"], ["-k1.2b,1.3b"], ["-k1.2,2.1"],
+      ["-k1,1", "-k2,2nr"], ["-s", "-k1b,1"], ["-u", "-k1b,1"],
+      ["-k4,4"], ["-k2,4"], ["-k2"],
+    ]) {
+      const args = [...(separator === "," ? ["-t,"] : []), ...keys];
+      const expected = execFileSync("/usr/bin/sort", args, { input, env: { LC_ALL: "C" } });
+      const ctx = await context(args);
+      const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(input) });
+      assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
+      assert.deepEqual(Buffer.concat(ctx.output), expected, args.join(" "));
+    }
+  }
+});
+
 test("merge retires every owned head when heap comparison fails", async () => {
   const retired: number[] = []; let comparisons = 0;
   const failure = new Error("comparator failed");

@@ -138,15 +138,11 @@ export function createWorkerKillAfterPolicy(registry: () => CommandRegistry, con
         shellCapabilities: { predicateIdentity: context.capabilities?.predicateIdentity },
         filesystem: filesystem.data,
       };
-      const execArgv: string[] = [];
-      for (let index = 0; index < process.execArgv.length; index++) {
-        const argument = process.execArgv[index]!;
-        if (argument === "--input-type") { index++; continue; }
-        if (!argument.startsWith("--input-type=")) execArgv.push(argument);
-      }
+      // Node inherits supported flags itself. An evaluated bootstrap also lets
+      // module-input callers import the file entry without --input-type errors.
       worker = source
-        ? new Worker(`import('node:worker_threads').then(({ workerData }) => import('tsx/esm/api').then(({ tsImport }) => tsImport(workerData.entry, ${JSON.stringify(import.meta.url)})));`, { eval: true, execArgv, workerData: { ...data, entry: entry.href } })
-        : new Worker(entry, { execArgv, workerData: data });
+        ? new Worker(`import('node:worker_threads').then(({ workerData }) => import('tsx/esm/api').then(({ tsImport }) => tsImport(workerData.entry, ${JSON.stringify(import.meta.url)})));`, { eval: true, workerData: { ...data, entry: entry.href } })
+        : new Worker(`import(${JSON.stringify(entry.href)});`, { eval: true, workerData: data });
       worker.on("error", fail!);
       worker.on("exit", code => {
         if (open) fail!(new Error(`timeout worker exited before completion (${code})`));

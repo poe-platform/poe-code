@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { FsError } from '../src/contracts/errors.js';
 import { createMemoryFuseFileSystem } from '../src/fs/memory/index.js';
 import { createOverlayFuseFileSystem } from '../src/fs/overlay/fuse.js';
 import { createQuotaFuseFileSystem } from '../src/fs/quota/fuse.js';
@@ -36,7 +37,7 @@ test.each(['overlay', 'scope', 'quota'].flatMap(wrapper => ['/file', '/a/b/file'
 });
 
 test.each(['replace', 'modify'].flatMap(change => ['/file', '/a/b/file'].map(path => ({ change, path }))))('failed truncate preserves a concurrent upper $change at $path', async ({ change, path }) => {
-  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem({ maxFileBytes: 32 });
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem({ maxFileBytes: 1024 });
   await createNodeFsBridge(lower).mkdir('/a/b', { recursive: true });
   await writeFuseFile(lower, path, bytes('initial'));
   const overlay = createOverlayFuseFileSystem({ lower, upper });
@@ -45,6 +46,7 @@ test.each(['replace', 'modify'].flatMap(change => ['/file', '/a/b/file'].map(pat
     if (args[1].size === 1024n) {
       if (change === 'replace') await createNodeFsBridge(upper).unlink(path);
       await writeFuseFile(upper, path, bytes('concurrent'));
+      throw new FsError('EFBIG');
     }
     return setattr(...args);
   };
@@ -72,13 +74,16 @@ test.each(['/a', '/a/b'])('failed truncate preserves a pre-existing upper direct
 });
 
 test.each(['/a/sibling', '/a/b/sibling'])('failed truncate preserves a concurrent upper child %s', async path => {
-  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem({ maxFileBytes: 32 });
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem({ maxFileBytes: 1024 });
   await createNodeFsBridge(lower).mkdir('/a/b', { recursive: true });
   await writeFuseFile(lower, '/a/b/file', bytes('initial'));
   const overlay = createOverlayFuseFileSystem({ lower, upper });
   const setattr = upper.setattr!;
   upper.setattr = async (...args) => {
-    if (args[1].size === 1024n) await writeFuseFile(upper, path, bytes('concurrent'));
+    if (args[1].size === 1024n) {
+      await writeFuseFile(upper, path, bytes('concurrent'));
+      throw new FsError('EFBIG');
+    }
     return setattr(...args);
   };
   try {
@@ -92,10 +97,15 @@ test.each(['/a/sibling', '/a/b/sibling'])('failed truncate preserves a concurren
 });
 
 test('failed truncate preserves a directory replaced during ancestor cleanup', async () => {
-  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem({ maxFileBytes: 32 });
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem({ maxFileBytes: 1024 });
   await createNodeFsBridge(lower).mkdir('/a/b', { recursive: true });
   await writeFuseFile(lower, '/a/b/file', bytes('initial'));
   const overlay = createOverlayFuseFileSystem({ lower, upper });
+  const setattr = upper.setattr!;
+  upper.setattr = async (...args) => {
+    if (args[1].size === 1024n) throw new FsError('EFBIG');
+    return setattr(...args);
+  };
   const rmdir = upper.rmdir!;
   let replaced = false;
   upper.rmdir = async (parent, name, options) => {

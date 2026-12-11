@@ -929,6 +929,16 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         const check = originalSide.core === lower ? inspectBinding(entry.parent?.lower, entry.name, originalSide) : undefined;
         const expected = options.expected === undefined ? undefined : revisions.get(options.expected);
         if (options.expected !== undefined) await core.getattr(ino, fh, options);
+        if (changes.size !== undefined && originalSide.core === lower) {
+          if (typeof changes.size !== "bigint" || changes.size < 0n) fail("EINVAL");
+          const before = await originalSide.core.getattr(originalSide.ino, undefined, metadataOptions(options));
+          if (before.type !== "file") fail(before.type === "directory" ? "EISDIR" : "EINVAL");
+          // Admit the complete prospective file before copying any ancestor.
+          // Rejected copy-up must not change even the upper parent's timestamps.
+          let destination = entry.parent!;
+          while (!destination.upper) destination = destination.parent!;
+          await upper.access(destination.upper.ino, 2, { ...options, appendBytes: changes.size });
+        }
         if (expected?.side.core === lower && (!check || !fuseAtomicInspections.has(upper))) fail("ENOTSUP");
         const ancestorGuard = (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
         const controls = { ...options,

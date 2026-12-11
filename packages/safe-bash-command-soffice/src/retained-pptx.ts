@@ -2,7 +2,7 @@ import { resolvePath } from "@poe-code/safe-fs/core";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
-import { RetainedSlide, renderRetainedSlide } from "./retained-slide.js";
+import { RetainedSlide, SlideRecords, renderRetainedSlide } from "./retained-slide.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { createZipCodec } from "@poe-code/office-package/zip";
 import { openRetainedXml, openRetainedXmlDocument, resolveOfficeResources } from "@poe-code/office-xml";
@@ -254,11 +254,41 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       if(slide&&!markup&&!pdf)await result.add(slideGap);
       const text=async(index:OfficeXml,element:OfficeElement)=>{
         const xml=index.xml;
-        const runs=new RetainedSpans(storage,signal);
-        for await(const run of index.elements(element.open+1,element.end,['t']))await runs.add(await retainXmlText(storage,xml.read(run.body),signal,false));
-        const joined=await runs.finish(),decoder=new TextDecoder('utf-8',{ignoreBOM:true});let first=-1,last=0,offset=0;
+        const runs=new RetainedSpans(storage,signal), colors=new SlideRecords(storage,3);
+        const color = async (properties: OfficeElement): Promise<number | undefined> => {
+          for await (const fill of index.elements(properties.open+1,properties.end,['solidFill'])) {
+            for await (const rgb of index.elements(fill.open+1,fill.end,['srgbClr'],true)) {
+              const range=await index.attribute(rgb,'val');
+              if (!range || range.length>64) throw new Error('Invalid PPTX text color');
+              const value=await attributeText(index,rgb,'val');
+              if (value?.length!==6 || !Array.from(value).every(char=>'0123456789abcdefABCDEF'.includes(char))) throw new Error('Invalid PPTX text color');
+              return parseInt(value,16);
+            }
+          }
+          return undefined;
+        };
+        let defaultColor: number | undefined, offset=0;
+        if(presentation)for await(const properties of index.elements(element.open+1,element.end,['pPr']))
+          for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr']))defaultColor=await color(defaults);
+        for await(const run of index.elements(element.open+1,element.end,['r','fld','t'])) {
+          let paint=defaultColor;
+          if(presentation)for await(const properties of index.elements(run.open+1,run.end,['rPr']))paint=await color(properties)??defaultColor;
+          const append=async (part:OfficeElement)=>{
+            const value=await retainXmlText(storage,xml.read(part.body),signal,false);
+            await runs.add(value);
+            if(presentation&&paint!==undefined&&value.size)await colors.add([offset,value.size,paint]);
+            offset+=value.size;
+          };
+          if(await index.name(run.name)==='t')await append(run);
+          else for await(const part of index.elements(run.open+1,run.end,['t']))await append(part);
+        }
+        const joined=await runs.finish(),decoder=new TextDecoder('utf-8',{ignoreBOM:true});let first=-1,last=0;offset=0;
         const inspect=(text:string)=>{for(const char of text){const size=encoder.encode(char).length;if(char.trim()){if(first<0)first=offset;last=offset+size;}offset+=size;}};
         for await(const bytes of read(joined))inspect(decoder.decode(bytes,{stream:true}));inspect(decoder.decode());
+        if(presentation)for(let row=0;row<colors.count;row++){
+          const [start,size,paint]=await colors.get(row);
+          await presentation.colors.add([joined.position+start!,size!,paint!]);
+        }
         return {position:joined.position+Math.max(0,first),size:first<0?0:last-first};
       };
       const paragraph=async(value:SofficeSnapshot)=>{

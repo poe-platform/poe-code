@@ -59,7 +59,8 @@ for (const route of ["command", "file", "map"] as const) it(`paints the attached
   assert.equal(pdf.pageCount, 1); assert.ok(pdf.extractText().includes("SLIDE marker"));
   background(pdf, [160, 20, 20]);
   const pixels = decodePngImage(pdf.getPage(0).renderToPng({scale: 0.25})).data;
-  assert.ok(pixels.some((channel, index) => index % 4 === 0 && channel < 80), "text must remain visible above the background");
+  assert.ok(pixels.some((channel, index) => index % 4 === 1 && channel > 200), "source white text must remain visible above the red background");
+  for (const glyph of pdf.getPage(0).evaluateDisplayList().glyphs) assert.deepEqual(glyph.color, {r: 1, g: 1, b: 1});
 });
 for (const [width, height] of [[960, 540], [540, 720]] as const) it(`fills the entire ${width}x${height} slide`, async () => {
   const pdf = await convert(deck(solid("A01414"), "", "", width, height, "", ""));

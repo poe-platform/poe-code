@@ -25,6 +25,8 @@ export class SlideRecords {
   }
 }
 export class RetainedSlide {
+  // Sorted absolute byte ranges in retained paragraph text: start, length, RGB.
+  readonly colors: SlideRecords;
   readonly background: SlideRecords;
   readonly paragraphs: SlideRecords;
   readonly boxes: SlideRecords;
@@ -32,6 +34,7 @@ export class RetainedSlide {
   readonly tables: SlideRecords;
   readonly cells: RetainedOfficeBlocks;
   constructor(storage: PagedStorage, signal: AbortSignal) {
+    this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.paragraphs = new SlideRecords(storage, 2); this.boxes = new SlideRecords(storage, 13);
     this.images = new SlideRecords(storage, 6); this.tables = new SlideRecords(storage, 4);
@@ -44,11 +47,27 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   async function* read(position: number, size: number) {
     for (let offset = 0; offset < size; offset += 16384) { signal.throwIfAborted(); yield new Uint8Array(await storage.read(position + offset, Math.min(16384, size - offset))); }
   }
-  const text = async (chunks: AsyncIterable<Uint8Array>, x: number, y: number, size: number, heading: boolean, color: string, prefix = "") => {
+  async function* painted(position: number, size: number): AsyncGenerator<{bytes: Uint8Array; color?: string}> {
+    // Wrapping may split a run or join differently colored runs into one word.
+    let low=0,high=slide.colors.count;
+    while(low<high){const mid=Math.floor((low+high)/2),[start,length]=await slide.colors.get(mid);if(start!+length!<=position)low=mid+1;else high=mid;}
+    const end=position+size;
+    while(position<end){
+      const record=low<slide.colors.count?await slide.colors.get(low):undefined;
+      const [start,length,rgb]=record??[end,0,0];
+      const colored=position>=start!,stop=Math.min(end,colored?start!+length!:start!);
+      const color=colored?[16,8,0].map(shift=>formatPdfNumber((rgb!>>shift&255)/255)).join(' '):undefined;
+      for await(const bytes of read(position,stop-position))yield color===undefined?{bytes}:{bytes,color};
+      position=stop;if(colored)low++;
+    }
+  }
+  const text = async (chunks: AsyncIterable<Uint8Array | {bytes: Uint8Array; color?: string}>, x: number, y: number, size: number, heading: boolean, color: string, prefix = "") => {
     await pdf.append(`q\n${color} rg\nBT\n/${heading ? "Heading" : "Body"} ${formatPdfNumber(size)} Tf\n1 0 0 1 ${formatPdfNumber(x!)} ${formatPdfNumber(y)} Tm\n`);
     if (prefix) { await pdf.append(serializeCosNodeBytes(cosString(encodeWinAnsiBytes(prefix)))); await pdf.append(" Tj\n"); }
     const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-    for await (const bytes of chunks) {
+    for await (const chunk of chunks) {
+      const bytes=chunk instanceof Uint8Array?chunk:chunk.bytes;
+      await pdf.append(`${chunk instanceof Uint8Array?color:chunk.color??color} rg\n`);
       const value = decoder.decode(bytes, {stream: true});
       if (value) { await pdf.append(serializeCosNodeBytes(cosString(encodeWinAnsiBytes(value)))); await pdf.append(" Tj\n"); }
     }
@@ -65,7 +84,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     do {
       let end=first,length=0;
       while(end<words.count){const next=(await words.get(end))[2]!;if(end>first&&length+1+next>maximum)break;length+=(end>first?1:0)+next;end++;}
-      async function* chunks(){for(let word=first;word<end;word++){if(word>first)yield Uint8Array.of(32);const [offset,size]=await words.get(word);yield* read(span.position+offset!,size!);}}
+      async function* chunks(){for(let word=first;word<end;word++){if(word>first)yield Uint8Array.of(32);const [offset,size]=await words.get(word);yield* painted(span.position+offset!,size!);}}
       if(!clip||y>=14){await text(chunks(),x,y,size,false,"0.18 0.2 0.24",bullet ? line===0?"- ":"  " : "");y-=lineHeight;}
       first=end;line++;await yieldTurn(signal);
     }while(first<words.count);
@@ -77,7 +96,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   }
   if (slide.paragraphs.count && (!slide.boxes.count || (await slide.boxes.get(0))[0] !== 0)) {
     const [titlePosition,titleSize]=await slide.paragraphs.get(0);
-    await text(read(titlePosition!,titleSize!),40,pageHeight-40,22,true,"0 0 0");
+    await text(painted(titlePosition!,titleSize!),40,pageHeight-40,22,true,"0 0 0");
   }
   for(let index=0;index<slide.images.count;index++){
     const [position,size,x,y,width,height]=await slide.images.get(index), image=await retainPdfImage(storage,{position:position!,size:size!,width:width!,height:height!},signal);
@@ -106,7 +125,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       for(let paragraph=first!;paragraph<first!+count!;paragraph++){
         const [position,size]=await slide.paragraphs.get(paragraph);
         if(wrapping)y=await wrap({position:position!,size:size!},Math.max(1,Math.floor((width!-leftInset!-rightInset!)/(fontSize!*0.52))),left,y,fontSize!,fontSize!*1.35,false,false);
-        else {await text(read(position!,size!),left,y,fontSize!,false,'0.18 0.2 0.24');y-=fontSize!*1.35;}
+        else {await text(painted(position!,size!),left,y,fontSize!,false,'0.18 0.2 0.24');y-=fontSize!*1.35;}
         y-=4;
       }
       await pdf.append('Q\n');

@@ -104,7 +104,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       let end=first,length=0;
       while(end<words.count){const next=(await words.get(end))[2]!;if(end>first&&length+1+next>maximum)break;length+=(end>first?1:0)+next;end++;}
       async function* chunks(){for(let word=first;word<end;word++){if(word>first)yield Uint8Array.of(32);const [offset,size]=await words.get(word);yield* painted(span.position+offset!,size!);}}
-      if(!clip||y>=14){await text(chunks(),x,y,size,false,"0.18 0.2 0.24");y-=lineHeight;}
+      if(!clip||y>=14){await text(chunks(),x,y,size,false,"0 0 0");y-=lineHeight;}
       first=end;await yieldTurn(signal);
     }while(first<words.count);
     return y;
@@ -173,14 +173,14 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     await finishLine();
     return {pieces, lines};
   };
-  const paint = async (content: Awaited<ReturnType<typeof layout>>, x: number, y: number, heading = false) => {
+  const paint = async (content: Awaited<ReturnType<typeof layout>>, x: number, y: number) => {
     const {pieces, lines} = content;
     for (let line = 0; line < lines.count; line++) {
       const [first, end, , size] = await lines.get(line);
       let left = x;
       for (let piece = first!; piece < end!; piece++) {
         const [position, length, fontSize, width, family, bold, italic] = await pieces.get(piece);
-        await text(painted(position!, length!), left, y, fontSize!, !!bold, heading ? "0 0 0" : "0.18 0.2 0.24", !!italic, docxFontFamilies[family!]);
+        await text(painted(position!, length!), left, y, fontSize!, !!bold, "0 0 0", !!italic, docxFontFamilies[family!]);
         left += width!;
       }
       const nextSize = line + 1 < lines.count ? (await lines.get(line + 1))[3]! : size!;
@@ -193,7 +193,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     await wrap({position:position!,size:size!},Math.max(1,Math.floor(width!/(fontSize!*0.52))),x!,y!,fontSize!,fontSize!*1.35,false);
   }
   if (slide.paragraphs.count && (!slide.boxes.count || (await slide.boxes.get(0))[0] !== 0)) {
-    await paint(await layout(0,22,Infinity,true),40,pageHeight-40,true);
+    await paint(await layout(0,22,Infinity,true),40,pageHeight-40);
   }
   for(let index=0;index<slide.images.count;index++){
     const [position,size,x,y,width,height]=await slide.images.get(index), image=await retainPdfImage(storage,{position:position!,size:size!,width:width!,height:height!},signal);
@@ -233,7 +233,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       await pdf.append('Q\n');
     }
   }else if(!slide.tables.count){
-    let y=300;for(let index=1;index<slide.paragraphs.count;index++){y=await paint(await layout(index,14,568),52,y,false);y-=6;}
+    let y=300;for(let index=1;index<slide.paragraphs.count;index++){y=await paint(await layout(index,14,568),52,y);y-=6;}
   }
   for(let index=0;index<slide.tables.count;index++){
     const [block,x,topY,width]=await slide.tables.get(index),table=(await slide.cells.table(slide.cells.snapshot(),block!))!,cellWidth=width!/table.columns;let rowTop=Math.min(topY!,cursorY);

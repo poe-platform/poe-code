@@ -35,6 +35,7 @@ for (const bullet of ["", '<a:buChar char="•"/>', '<a:buAutoNum type="arabicPe
 for (const wrap of ["none", "square"]) it(`preserves adjacent run colors and paragraph defaults without moving text (${wrap}, ${bullet})`, async () => {
   const glyphs = (await convert(deck(true, wrap, bullet))).evaluateDisplayList().glyphs;
   const control = (await convert(deck(false, wrap, bullet))).evaluateDisplayList().glyphs;
+  for (const glyph of control) assert.deepEqual(glyph.color, {r:0,g:0,b:0});
   assert.deepEqual(glyphs.map(g => [g.unicode, g.matrix, g.fontSize]), control.map(g => [g.unicode, g.matrix, g.fontSize]));
   const text = glyphs.map(g => g.unicode).join("");
   for (const [label, components] of [["RED", [1,0,0]], ["BLUE", [0,0,1]], ["DEFAULT", [0,1,0]], ["OVERRIDE", [1,0,0]], ["END", [0,1,0]]] as const) {

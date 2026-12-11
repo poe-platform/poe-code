@@ -49,7 +49,13 @@ it("paints the attached green rectangle at its source bounds behind its text", a
   const raster = decodePngImage(page.renderToPng({scale: 1}));
   for (const [x, y] of [[73, 145], [359, 251]]) assert.deepEqual(pixel(raster, x!, y!), [30, 150, 80, 255]);
   for (const [x, y] of [[71, 144], [360, 252]]) assert.deepEqual(pixel(raster, x!, y!), [255, 255, 255, 255]);
-  assert.ok(raster.data.some((value, index) => index % 4 === 1 && value < 100), "text must remain visible over the green fill");
+  for (const glyph of page.evaluateDisplayList().glyphs) assert.deepEqual(glyph.color, {r:1,g:1,b:1});
+  let whiteText = false;
+  for (let y = 145; y < 251; y++) for (let x = 73; x < 359; x++) {
+    const [r, g, b] = pixel(raster, x, y);
+    if (r === 255 && g === 255 && b === 255) whiteText = true;
+  }
+  assert.ok(whiteText, "source theme's white text must remain visible over the green fill");
 });
 
 it("paints overlapping rectangles in source order, including a rectangle without text", async () => {
@@ -79,7 +85,7 @@ it("composites partial transparency over prior shapes without fading its text or
   const blended = pixel(raster, 100, 220);
   assert.ok(Math.abs(blended[0]! - 128) <= 1 && blended[1] === 0 && Math.abs(blended[2]! - 128) <= 1);
   assert.deepEqual(pixel(raster, 450, 220), [0, 255, 0, 255]);
-  assert.ok(raster.data.some((value, index) => index % 4 === 0 && value === 46 && raster.data[index + 1] === 51 && raster.data[index + 2] === 61), "text remains opaque");
+  assert.ok(raster.data.some((value, index) => index % 4 === 0 && value === 0 && raster.data[index + 1] === 0 && raster.data[index + 2] === 0), "text remains opaque");
 });
 
 it("does not paint other preset geometries as rectangles", async () => {

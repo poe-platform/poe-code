@@ -1,6 +1,7 @@
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
+import { pptxTextColors } from "./pptx-text-colors.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { usePdfa } from "./pdfa.js";
@@ -248,6 +249,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     signal.throwIfAborted();const row=await at(declared?slide:0),remaining=count-slide-1;
     if(!declared&&remaining){await heap.set(0n,BigInt(await at(remaining)));await sift(0,remaining);}
     const index=await open(await span(row,2)),xml=index.xml;let failed=true;
+    const colorParts: OfficeXml[] = [];
     try{
       if (pdf && !exportHiddenSlides) {
         let hidden = false;
@@ -277,21 +279,23 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         if (fill) await pdf.append(`q\n${fill} rg\n0 0 ${formatPdfNumber(slideCx/12700)} ${formatPdfNumber(slideCy/12700)} re f\nQ\n`);
       }
       if(slide&&!markup&&!pdf)await result.add(slideGap);
-      const text=async(index:OfficeXml,element:OfficeElement)=>{
+      let textColors: Awaited<ReturnType<typeof pptxTextColors>> | undefined;
+      if (presentation) {
+        const layoutPart = await inheritedPart(await key(row), 'slideLayout');
+        const masterPart = layoutPart ? await inheritedPart(layoutPart.name, 'slideMaster') : undefined;
+        const themePart = (masterPart ? await inheritedPart(masterPart.name, 'theme') : undefined)
+          ?? await inheritedPart('ppt/presentation.xml', 'theme');
+        const indexes: (OfficeXml | undefined)[] = [];
+        for (const source of [layoutPart?.source, masterPart?.source, manifest, themePart?.source]) {
+          const part = source ? await open(source) : undefined;
+          if (part) colorParts.push(part);
+          indexes.push(part);
+        }
+        textColors = await pptxTextColors(index, indexes[0], indexes[1], indexes[2], indexes[3]);
+      }
+      const text=async(index:OfficeXml,element:OfficeElement,shape?:OfficeElement)=>{
         const xml=index.xml;
         const runs=new RetainedSpans(storage,signal), colors=new SlideRecords(storage,3), styles=new SlideRecords(storage,6);
-        const color = async (properties: OfficeElement): Promise<number | undefined> => {
-          for await (const fill of index.elements(properties.open+1,properties.end,['solidFill'])) {
-            for await (const rgb of index.elements(fill.open+1,fill.end,['srgbClr'],true)) {
-              const range=await index.attribute(rgb,'val');
-              if (!range || range.length>64) throw new Error('Invalid PPTX text color');
-              const value=await attributeText(index,rgb,'val');
-              if (value?.length!==6 || !Array.from(value).every(char=>'0123456789abcdefABCDEF'.includes(char))) throw new Error('Invalid PPTX text color');
-              return parseInt(value,16);
-            }
-          }
-          return undefined;
-        };
         const pointSize=async(properties:OfficeElement)=>{
           const range=await index.attribute(properties,'sz'),size=range?await numeric(index,range):undefined;
           return size!==undefined&&size>0&&Number.isFinite(size)?size/100:undefined;
@@ -311,16 +315,17 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           const value=await attributeText(index,properties,name);
           return value===undefined?undefined:Number(value==='1'||value==='true');
         };
-        let defaultColor: number | undefined, defaultSize=0, defaultFont=0, defaultBold=-1, defaultItalic=0, offset=0;
+        const defaultColor=await textColors?.defaultColor(index,element,shape);
+        let defaultSize=0, defaultFont=0, defaultBold=-1, defaultItalic=0, offset=0;
         if(presentation)for await(const properties of index.elements(element.open+1,element.end,['pPr']))
           for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true)){
-            defaultColor=await color(defaults);defaultSize=await pointSize(defaults)??0;
+            defaultSize=await pointSize(defaults)??0;
             defaultFont=await fontFamily(defaults)??0;defaultBold=await emphasis(defaults,'b')??-1;defaultItalic=await emphasis(defaults,'i')??0;
           }
         for await(const run of index.elements(element.open+1,element.end,['r','fld','br','t'],true)) {
           let paint=defaultColor,size=defaultSize,family=defaultFont,bold=defaultBold,italic=defaultItalic;
           if(presentation)for await(const properties of index.elements(run.open+1,run.end,['rPr'],true)){
-            paint=await color(properties)??defaultColor;size=await pointSize(properties)??defaultSize;
+            paint=await textColors?.color(index,properties)??defaultColor;size=await pointSize(properties)??defaultSize;
             family=await fontFamily(properties)??defaultFont;bold=await emphasis(properties,'b')??defaultBold;italic=await emphasis(properties,'i')??defaultItalic;
           }
           const append=async (value:SofficeSnapshot)=>{
@@ -366,7 +371,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               if (!off || !extent) continue;
               let top = (slideCy-off[1])/12700;
               for await (const para of parent.elements(shape.open+1,shape.end,['p'])) {
-                const value = await text(parent,para); if (!value.size) continue;
+                const value = await text(parent,para,shape); if (!value.size) continue;
                 let size = 18;
                 for await (const properties of parent.elements(para.open+1,para.end,['rPr','defRPr'],true,true)) {
                   const range = await parent.attribute(properties,'sz'), points = range ? await numeric(parent,range) : undefined;
@@ -392,7 +397,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         }
         for await(const para of index.elements(shape.open+1,shape.end,['p'])){
           let firstRun=presentation?.runs.count ?? 0;
-          let value=await text(index,para);
+          let value=await text(index,para,shape);
           if(presentation&&value.size){
             let level=0,properties:OfficeElement|undefined,bullet:OfficeElement|undefined;
             for await(const candidate of index.elements(para.open+1,para.end,['pPr'],true)){
@@ -580,7 +585,10 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       if(pdf&&presentation)await renderRetainedSlide(pdf,storage,presentation,signal,slideCy/12700);
       if(output&&!markup&&!pdf&&paragraphs===1)await result.add(newline);
       failed=false;
-    }finally{await xml.close().catch(error=>{if(!failed)throw error;});}
+    }finally{
+      try { await Promise.all(colorParts.map(part => part.xml.close().catch(error=>{if(!failed)throw error;}))); }
+      finally { await xml.close().catch(error=>{if(!failed)throw error;}); }
+    }
   }
   if(markup)await result.add(await literal(html?'</body></html>\n':docxDocumentSuffix));
   if(pdf){const archive=await pdf.save({creator:"LibreOffice Impress (@poe-code/pdf-ast)",width:slideCx/12700,height:slideCy/12700,filterOptions:output?.filterOptions}),position=storage.allocate(archive.size);let written=0;for await(const bytes of archive.read()){await storage.write(position+written,bytes);written+=bytes.length;}return {position,size:archive.size};}

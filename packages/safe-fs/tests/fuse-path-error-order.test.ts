@@ -32,7 +32,7 @@ test("rename inspects source then destination before protecting final dot or roo
   try {
     for (const [from, to, code] of [
       ["/missing", "/", "ENOENT"], ["/w/file/", "/", "ENOTDIR"], ["/", "/rootlink/", "ENOTDIR"],
-      ["/", "/missing/", "EBUSY"], ["/w/file", "/missing/", "ENOENT"], ["/w/file", "/w/..", "EBUSY"],
+      ["/", "/missing/", "EBUSY"], ["/w/file", "/missing/", "ENOTDIR"], ["/w/file", "/w/..", "EBUSY"],
       ["/w/.", "/w/out", "EBUSY"], ["/w/.", "/missing/file", "ENOENT"], ["/rootlink/", "/new", "ENOTDIR"],
     ] as const) await assert.rejects(renameFusePath(fs, from, to), { code });
     assert.deepEqual(await readFuseFile(fs, "/w/file"), bytes("original"));

@@ -48,7 +48,8 @@ for (const route of routes) {
         assert.equal(run[0]!.matrix[4], margin);
         assert.ok(run.every(g => Math.abs(g.baselineY - y) < 0.001));
         assert.ok(run.every(g => g.bbox[0] >= margin && g.bbox[2] <= sheet.width - margin && g.bbox[1] >= margin && g.bbox[3] <= sheet.height - margin));
-        y -= line === "Target paragraph" ? 15 : 20;
+        // The fixture defaults specify 276/240 line spacing and 200 twips after each paragraph.
+        y -= 15 * 276 / 240 + (line === "Target paragraph" ? 0 : 10);
       }
     }
   });

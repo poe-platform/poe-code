@@ -29,10 +29,69 @@ for (const mode of ["command", "async", "sync"] as const) {
       const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!);
       return Array.from({length: pdf.pageCount}, (_, index) => {
         const page = pdf.getPage(index);
-        return {text: page.extractText().trim(), width: page.width, height: page.height};
+        return {text: page.extractText().trim(), width: page.width, height: page.height, glyphs: page.evaluateDisplayList().glyphs};
       });
     } finally { await fs.destroy(); }
   }
+
+  it(`applies the supplied next-page section margins (${mode})`, async () => {
+    const pages = await convert(readFileSync(new URL("./fixtures/section-breaks/section-margins.docx", import.meta.url)));
+    assert.deepEqual(pages.map(page => page.text), ["First section", "Second section"]);
+    // Supplied LibreOffice WASM PDF: first glyphs at x90.1 and x144.1 points.
+    for (const [index, left] of [90, 144].entries()) assert.ok(Math.abs(pages[index]!.glyphs[0]!.matrix[4] - left) < 0.2);
+  });
+
+  for (const mixed of [false, true]) it(`keeps each section's margins through wrapping and overflow (${mode}, mixed=${mixed})`, async () => {
+    const first = section("nextPage", margins);
+    const second = section("nextPage", '<w:pgMar w:left="2880" w:right="2160" w:top="2160" w:bottom="2880"/>')
+      .replace('w:w="12240" w:h="15840"', mixed ? 'w:w="15840" w:h="12240"' : 'w:w="12240" w:h="15840"');
+    const text = "WWWW wide words ".repeat(24).trim();
+    const body = paragraph(text).repeat(6);
+    const firstControl = await convert(document(paragraph("First") + first));
+    const secondControl = await convert(document(body + second));
+    const pages = await convert(document(paragraph("First", first) + body + second));
+    assert.ok(secondControl.length > 1);
+    assert.deepEqual(pages, [...firstControl, ...secondControl], "later margins must not change preceding pages; overflow uses the incoming section");
+    for (const page of pages.slice(1)) {
+      assert.equal(page.glyphs[0]!.matrix[4], 144);
+      assert.equal(page.glyphs[0]!.baselineY, page.height - 108 - 11);
+      assert.ok(page.text.includes("\n"));
+      for (const glyph of page.glyphs) assert.ok(glyph.bbox[0] >= 144 && glyph.bbox[2] <= page.width - 108 && glyph.bbox[1] >= 144 && glyph.bbox[3] <= page.height - 108);
+    }
+  });
+
+  it(`preserves matching margins and resets omitted margins (${mode})`, async () => {
+    const custom = section("nextPage", margins);
+    const customPage = (await convert(document(paragraph("Text") + custom)))[0]!;
+    const defaultPage = (await convert(document(paragraph("Text") + section("nextPage", "<w:pgMar/>"))))[0]!;
+    const pages = await convert(document(paragraph("Text", custom) + paragraph("Text", custom) + paragraph("Text") + section()));
+    assert.deepEqual(pages, [customPage, customPage, defaultPage]);
+  });
+
+  it(`uses each section's header and footer distances (${mode})`, async () => {
+    const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const reference = '<w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/>';
+    const first = section("nextPage", margins).replace("<w:sectPr>", `<w:sectPr>${reference}`);
+    const second = section("nextPage", '<w:pgMar w:left="2880" w:top="2160" w:header="1200" w:footer="960"/>');
+    const input = createStoredZipArchive({
+      "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${w}" xmlns:r="${r}"><w:body>${paragraph("First", first)}${paragraph("Second")}${second}</w:body></w:document>`),
+      "word/_rels/document.xml.rels": new TextEncoder().encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="header" Type="${r}/header" Target="header.xml"/><Relationship Id="footer" Type="${r}/footer" Target="footer.xml"/></Relationships>`),
+      "word/header.xml": new TextEncoder().encode(`<w:hdr xmlns:w="${w}">${paragraph("HEADER")}</w:hdr>`),
+      "word/footer.xml": new TextEncoder().encode(`<w:ftr xmlns:w="${w}">${paragraph("FOOTER")}</w:ftr>`)
+    });
+    const pages = await convert(input);
+    assert.equal(pages.length, 2);
+    for (const [index, left] of [90, 144].entries()) {
+      const glyphs = pages[index]!.glyphs;
+      const header = glyphs.find(glyph => glyph.unicode === "H")!;
+      const footer = glyphs.find(glyph => glyph.unicode === "F" && glyph.baselineY < 100)!;
+      assert.equal(header.matrix[4], left);
+      assert.equal(footer.matrix[4], left);
+      assert.equal(header.baselineY, 792 - (index ? 60 : 36) - 11);
+      assert.equal(footer.baselineY, (index ? 48 : 36) + 3);
+    }
+  });
 
   const portrait = section();
   const landscape = section().replace('w:w="12240" w:h="15840"', 'w:w="15840" w:h="12240" w:orient="landscape"');
@@ -124,7 +183,7 @@ for (const mode of ["command", "async", "sync"] as const) {
 }
 
 for (const failure of ["input limit", "output limit", "cancellation", "mid-scan cancellation"] as const) it(`preserves files on section ${failure}`, async t => {
-  const input = document(next.replaceAll('w:w="12240" w:h="15840"', 'w:w="15840" w:h="12240"').replace('w:w="15840" w:h="12240"', 'w:w="12240" w:h="15840"')), previous = Uint8Array.of(1, 2, 3), fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const input = document(next.replace("<w:sectPr>", `<w:sectPr>${margins}`).replaceAll('w:w="12240" w:h="15840"', 'w:w="15840" w:h="12240"').replace('w:w="15840" w:h="12240"', 'w:w="12240" w:h="15840"')), previous = Uint8Array.of(1, 2, 3), fs = createMemoryFuseFileSystem(), controller = new AbortController();
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: input.length - 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
   if (failure === "cancellation") controller.abort();
@@ -147,8 +206,8 @@ for (const failure of ["input limit", "output limit", "cancellation", "mid-scan 
   } finally { await fs.destroy(); }
 });
 
-for (const mode of ["command", "sync"] as const) it(`rejects differing section margins atomically (${mode})`, async () => {
-  const input = document(paragraph("First", section("nextPage", margins)) + paragraph("Second") + section("nextPage", "<w:pgMar/>"));
+for (const mode of ["command", "sync"] as const) it(`rejects invalid later section margins atomically (${mode})`, async () => {
+  const input = document(paragraph("First", section("nextPage", margins)) + paragraph("Second") + section("nextPage", '<w:pgMar w:left="bad"/>'));
   const previous = Uint8Array.of(1, 2, 3), fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   let stderr = "";
@@ -157,7 +216,7 @@ for (const mode of ["command", "sync"] as const) it(`rejects differing section m
     const result = mode === "sync" ? runSofficeCliSync(args, files) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}});
     assert.equal(result.exitCode, 1);
-    assert.ok(("stderr" in result ? result.stderr : stderr).includes("differing page margins"));
+    assert.ok(("stderr" in result ? result.stderr : stderr).includes("margin"));
     assert.deepEqual(mode === "command" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf"), previous);
     assert.deepEqual(mode === "command" ? await readFuseFile(fs, "/input.docx") : files.get("/input.docx"), input);
   } finally { await fs.destroy(); }

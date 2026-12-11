@@ -1,3 +1,4 @@
+import { retainDocxCaps } from "./retained-docx-caps.js";
 import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { validateFootnoteElement } from "./docx-footnotes.js";
@@ -126,6 +127,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return {bold, italic};
   };
+  let caps: Awaited<ReturnType<typeof retainDocxCaps>>;
   let segmentNotes: string[] = [], referenceCount = 0, resolvedNotes = 0;
   let resolveNote: ((reference: OfficeElement) => Promise<SofficeSnapshot>) | undefined;
   const text = async (element: OfficeElement, preserveStyles = false, trim = true, linkScope = element): Promise<SofficeSnapshot & { trim?: number; styles?: SofficeSnapshot }> => {
@@ -141,6 +143,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       else if (name === "t" && run.end !== run.open) span = await retainXmlText(storage, xml.xml.read(run.body), signal, false);
       else if (name !== "t" && run.end === run.open) span = name === "tab" ? tab : newline;
       if (!span) continue;
+      if (name === "t" && await caps?.get(BigInt(run.name.start)) === 1n) {
+        const source = span, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        span = await retain((async function* () {
+          for await (const bytes of read(source)) yield encoder.encode(decoder.decode(bytes, {stream: true}).toUpperCase());
+          yield encoder.encode(decoder.decode().toUpperCase());
+        })());
+      }
       if (preserveStyles) {
         while (owner && !owner.done && owner.value.end < run.first) owner = await owners.next();
         const current = owner && !owner.done && owner.value.first < run.first ? owner.value : undefined;
@@ -427,9 +436,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         await output.add(await literal(`</li>\n</${list.ordered ? "ol" : "ul"}>\n`));
       }
     };
+    if (documentBlocks && !styles) caps = await retainDocxCaps(xml, undefined, storage, context);
     if ((markup || documentBlocks) && document && styles) {
       const owner = await open(styles); let styleFailed = true;
       try {
+        if (documentBlocks) caps = await retainDocxCaps(xml, owner, storage, context);
         for await (const style of owner.elements(0, owner.count, ["style"])) {
           const id = await owner.attribute(style, "styleId"); if (!id?.length) continue;
           const key = await retainLower(storage, owner.xml.read(id), signal), idKind = await classify(key);

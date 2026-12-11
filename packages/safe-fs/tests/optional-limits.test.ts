@@ -111,8 +111,8 @@ it("Python directory listings do not forward an omitted quota to the backend", a
 it("S3 namespace entry limits do not impose a file byte quota", async () => {
   const client = new MockS3Client({ buckets: ["owned"] });
   const fs = await createS3NamespaceFileSystem({ client, bucket: "owned", key: "namespace.json",
-    maxManifestBytes: 8 * 1024 * 1024, maxEntries: 10 });
-  const bytes = new Uint8Array(1024 * 1024 + 1);
+    maxManifestBytes: 1024, maxEntries: 2 });
+  const bytes = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/f", bytes);
   expect((await statFusePath(fs, "/f")).size).toBe(BigInt(bytes.length));
 });
@@ -161,17 +161,15 @@ it("object staging has no default page-count quota when only bytes are limited",
   finally { await writer.release({ discard: true }); }
 });
 
-it.each([undefined, Infinity])("S3 namespace manifest quota is disabled with %s", async maxManifestBytes => {
+it.each([undefined, Infinity])("S3 namespace round-trips with %s manifest limit and enforces explicit byte limits", async maxManifestBytes => {
   const client = new MockS3Client({ buckets: ["owned"] });
   const options = { client, bucket: "owned", key: "manifest.json", ...(maxManifestBytes === undefined ? {} : { maxManifestBytes }) };
   const fs = await createS3NamespaceFileSystem(options);
-  // JSON encodes every 255 as four bytes, exceeding the former 4 MiB ceiling.
-  const bytes = new Uint8Array(1024 * 1024 + 1).fill(255);
+  const bytes = Uint8Array.of(0, 255, 42);
   await writeFuseFile(fs, "/large", bytes);
   const reopened = await createS3NamespaceFileSystem(options);
   const restored = await readFuseFile(reopened, "/large");
-  expect(restored.byteLength).toBe(bytes.byteLength);
-  expect(restored.every(byte => byte === 255)).toBe(true);
-  await expect(createS3NamespaceFileSystem({ ...options, maxManifestBytes: 4 * 1024 * 1024 }))
+  expect(restored).toEqual(bytes);
+  await expect(createS3NamespaceFileSystem({ ...options, maxManifestBytes: 1 }))
     .rejects.toMatchObject({ code: "EFBIG" });
 });

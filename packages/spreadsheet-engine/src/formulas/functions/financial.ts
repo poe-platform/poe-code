@@ -68,8 +68,11 @@ function coupon(settlement: Date, maturity: Date, frequency: number, basis: numb
   return { previous, next, count: periods, elapsed: dayCount(previous, settlement, basis), remaining: dayCount(settlement, next, basis), days: basis === 1 ? dayCount(previous, next, 1) : (basis === 3 ? 365 : 360) / frequency };
 }
 function bondPrice(c: Coupon, rate: number, yieldRate: number, redemption: number, frequency: number, host: FunctionHost): number {
-  const den = 100 * rate / frequency, base = yieldRate / frequency, exponent = c.remaining / c.days;
-  if (c.count === 1) return (redemption + den) / (1 + exponent * base) - c.elapsed / c.days * den;
+  const den = 100 * rate / frequency, base = yieldRate / frequency;
+  if (c.count === 1) return (redemption + den) / (1 + c.remaining / c.days * base) - c.elapsed / c.days * den;
+  // Multiple coupons discount the unelapsed nominal period, which can differ
+  // from actual days to the next coupon under actual/360 and actual/365.
+  const exponent = 1 - c.elapsed / c.days;
   host.tick();
   const sum = base === 0 ? den * c.count : den * growth(base, 1 - c.count - exponent) * growthDelta(base, c.count) / base;
   return redemption / growth(base, c.count - 1 + exponent) + sum - c.elapsed / c.days * den;

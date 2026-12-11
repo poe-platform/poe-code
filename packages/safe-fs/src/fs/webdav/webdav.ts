@@ -252,6 +252,7 @@ class WebDavTransport {
     interface Node {
       ino: FuseInode; path: string; stat: DavStat | undefined; etag: string | undefined;
       revision: FuseRevision | undefined; references: number; handles: number; linked: boolean;
+      unpublished?: boolean;
     }
     interface Handle {
       node: Node; access: "read" | "write" | "readwrite"; stat: FuseStat;
@@ -296,6 +297,7 @@ class WebDavTransport {
         if (node.revision) revisions.set(node.revision, { node, etag: etag! });
       }
       node.stat = stat; node.etag = etag;
+      delete node.unpublished;
     };
     const describe = (node: Node, metadata = node.stat!, revision = node.revision): FuseStat => {
       const ns = (ms: number): bigint => BigInt(Math.trunc(ms)) * 1000000n + BigInt(Math.round(ms % 1 * 1000000));
@@ -599,6 +601,7 @@ class WebDavTransport {
           const expected = existing ? validator(host.etags.get(existing)) : null;
           if (expected === undefined) return error("ENOTSUP");
           const node = retain(path, responseStat(0, new Headers()), true);
+          if (!existing) node.unpublished = true;
           try {
             const fh = await acquire(node, options.access ?? "write", { ...options, writeOperation: options.writeOperation ?? "append" }, new Uint8Array());
             const held = handle(node.ino, fh); held.etag = expected; held.dirty = true;
@@ -687,6 +690,9 @@ class WebDavTransport {
     registerFuseIdentity(core, async (ino, options) => {
       const node = inode(ino);
       if (!node.linked) return undefined;
+      // A private conditional create has no remote resource to identify yet.
+      // Successful publication clears this state through update().
+      if (node.unpublished) return undefined;
       const identifier = await host.resourceId(node.path, options, node.etag);
       return identifier === undefined ? undefined : { domain: resourceDomain, node: identifier };
     });

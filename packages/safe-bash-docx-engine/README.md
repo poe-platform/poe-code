@@ -53,6 +53,13 @@ bookmark stays in the original and is omitted from the copy. Other bookmarks,
 referenced cursors, comments, permission ranges and review history are rejected
 before publication when cloning would duplicate their identities.
 
+`docx fields set input.docx --field 1 --result Ada -o filled.docx` fills an
+enabled legacy `FORMTEXT` control's current value while preserving its form
+definition, default and bookmarks. Regular single-line text supports empty and
+Unicode values, subject to the declared maximum length. Disabled, locked,
+nested, formatted and non-text controls are refused; document protection remains
+enforced. The SDK and batch `fields.set` operation use the same rules.
+
 ## Configuration and environment
 
 No product environment variables or configuration files are exposed. Host

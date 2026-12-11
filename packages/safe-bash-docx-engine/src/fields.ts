@@ -18,6 +18,7 @@ import { resolveDocxSelection } from "./simple-selection.js";
 import { textMarkup } from "./text-replace.js";
 import { DocumentXmlEditor, UnsupportedEditError } from "./xml-write.js";
 import { SemanticValidationError } from "./validation.js";
+import { assertLegacyTextFieldEditable } from "./field-form-text.js";
 
 export interface FieldListData {
   readonly items: readonly { readonly location: Location<"field">; readonly form: "simple" | "complex"; readonly kind: string; readonly instruction: string; readonly result: string; readonly update: boolean; readonly locked: boolean; readonly nested: readonly Location<"field">[] }[];
@@ -104,7 +105,9 @@ export async function editDocumentFields(input: Uint8Array, request: FieldEditRe
   const { archive, graph, editors, items, all, main } = await openFields(input, invocation, { ...settings, budget });
   assertDocumentEditable(archive, { ...settings, budget });
   for (const { field } of items) {
-    if (!["AUTHOR", "CREATEDATE", "MERGEFIELD", "PAGE", "NUMPAGES", "REF", "PAGEREF", "SEQ", "TOC"].includes(field.kind) || field.unsafe || options.result !== undefined && field.unsupported || !field.separated)
+    if (field.kind === "FORMTEXT") assertLegacyTextFieldEditable(field, options, budget);
+    else if (field.formData) throw new UnsupportedEditError("Form definitions cannot be edited as ordinary field caches.");
+    if (!["AUTHOR", "CREATEDATE", "MERGEFIELD", "PAGE", "NUMPAGES", "REF", "PAGEREF", "SEQ", "TOC", "FORMTEXT"].includes(field.kind) || field.unsafe || options.result !== undefined && field.unsupported || !field.separated)
       throw new UnsupportedEditError("Selected field result cannot be edited while preserving its structure.");
     if (request.operation === "toc.set" && field.kind !== "TOC" || request.operation === "captions.set" && field.kind !== "SEQ") throw new UnsupportedEditError("Selected field has the wrong kind.");
     if (options.result !== undefined && [...options.result].some(c => "\t\r\n".includes(c)) && field.text.some(node => node.localName === "t" && node.content.some(part => part.kind !== "text" && part.kind !== "cdata")))

@@ -23,6 +23,7 @@ export interface ParsedField {
   unsafe: boolean;
   endPath?: readonly number[];
   instructionNested?: boolean;
+  formData?: XmlElement;
 }
 export const fieldAttribute = (node: XmlElement, name: string) => node.attributes.find(a => a.namespace === node.namespace && a.localName === name)?.value;
 
@@ -70,6 +71,9 @@ export function parseFields(root: XmlElement, path: readonly number[], budget: D
   const fail = () => { throw new UnsupportedEditError("Malformed field boundaries or instruction text."); };
   const begin = (node: XmlElement, path: readonly number[], simple: boolean, unsafe: boolean) => {
     const field: ParsedField = { node, path, form: simple ? "simple" : "complex", instruction: simple ? fieldAttribute(node, "instr") ?? "" : "", result: "", kind: "", update: storedBooleanValue(fieldAttribute(node, "dirty") ?? "0") === true, locked: storedBooleanValue(fieldAttribute(node, "fldLock") ?? "0") === true, nested: [], text: [], instructions: [], unsafe, separated: simple, unsupported: unsafe };
+    const formData = node.children.find(child => child.namespace === node.namespace && child.localName === "ffData");
+    if (formData) field.formData = formData;
+    if (field.formData && stack.length) field.unsafe = true;
     if (simple && fieldAttribute(node, "instr") === undefined) fail();
     for (const name of ["dirty", "fldLock"]) {
       const value = fieldAttribute(node, name);
@@ -118,10 +122,16 @@ export function parseFields(root: XmlElement, path: readonly number[], budget: D
       // compatibility projection. Their unselected branches were pruned above.
       if (active.has(node)) {
         const name = word ? node.localName : "opaque";
+        // Form definitions are metadata owned by the begin marker, never cached text.
+        if (name === "ffData" && stack.at(-1)?.node.children.includes(node)) {
+          traversal.pop();
+          if (traversal.length) currentPath.pop();
+          continue;
+        }
         const prohibited = !word || ["sdt", "ins", "del", "moveFrom", "moveTo", "customXml"].includes(name);
         frame.unsafe ||= prohibited;
         if (stack.length && !["fldSimple", "fldChar", "instrText", "t", "r", "hyperlink", "tab", "ptab", "br", "cr", "noBreakHyphen", "softHyphen"].includes(name))
-          for (const field of stack) if (name !== "p" || field.form !== "complex") field.unsupported = true;
+          for (const field of stack) if (!(name === "p" && field.form === "complex") && !(field.formData && ["bookmarkStart", "bookmarkEnd"].includes(name) && !node.children.length)) field.unsupported = true;
         if (prohibited || name === "br" && ![undefined, "textWrapping"].includes(fieldAttribute(node, "type"))) for (const field of stack) field.unsupported = true;
         if (name === "fldSimple") frame.simple = begin(node, [...currentPath], true, frame.unsafe);
         else if (name === "fldChar") {

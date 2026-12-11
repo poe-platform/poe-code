@@ -62,7 +62,7 @@
     "test:container": "node integration/container.mjs"
   },
   "dependencies": {
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   },
   "files": [
     "dist",

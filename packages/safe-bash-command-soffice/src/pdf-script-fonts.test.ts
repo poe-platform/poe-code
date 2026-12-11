@@ -6,7 +6,7 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 
-const samples = ["Résumé: Łódź, İstanbul, naïve, €12.50.", "Отчёт: Привет мир.", "Αναφορά: Καλημέρα κόσμε."];
+const samples = ["Alpha‑Beta", "Résumé: Łódź, İstanbul, naïve, €12.50.", "Отчёт: Привет мир.", "Αναφορά: Καλημέρα κόσμε."];
 function document(text: string, properties = "") {
   const encode = (value: string) => new TextEncoder().encode(value);
   return createStoredZipArchive({

@@ -2,7 +2,7 @@ import { cosArray, cosDict, cosName, cosNumber, parseTrueTypeFont, PdfDocument, 
 import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { calcFontData } from "./calc-font-data.js";
 
-// Four bundled faces bound decoding and metrics independently of document size.
+// Bundled faces bound decoding and metrics independently of document size.
 const fonts = new Map<string, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
@@ -25,7 +25,14 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean): 
       const bytes = readZipArchiveEntries(Uint8Array.from(atob(calcFontData[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
       font = parseTrueTypeFont(bytes); fonts.set(style, font);
     }
-    if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) unsupported();
+    if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) {
+      font = fonts.get("Unicode");
+      if (!font) {
+        const bytes = readZipArchiveEntries(Uint8Array.from(atob(calcFontData.Unicode.zip), char => char.charCodeAt(0))).get("font.ttf")!;
+        font = parseTrueTypeFont(bytes); fonts.set("Unicode", font);
+      }
+      if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) unsupported();
+    }
     return font;
   }
   if (cp >= 0x3000 && cp <= 0x30ff && cp !== 0x3099 && cp !== 0x309a ||

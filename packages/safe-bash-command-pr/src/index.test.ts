@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
 import { createPrCommand } from "./index.js";
+
+test("pr registers its default handler with its own command runtime", () => {
+ assert.ok(builtInDirectContextExecutors.has(createPrCommand().execute));
+ assert.ok(!builtInDirectContextExecutors.has(createPrCommand({ limits: { maxInputBytes: 1 } }).execute));
+});
 
 test("pr help works through the standalone portable factory", async () => {
  const values = createCommandArguments(["--help"]);

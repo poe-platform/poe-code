@@ -5,10 +5,24 @@ import {createMemoryFuseFileSystem} from '@poe-code/safe-fs';
 import {createCommandArguments} from 'safe-bash-contracts';
 import {bindFileOutputBudget} from 'safe-bash-contracts/filesystem-output-budget';
 import {createMikeYqCommand} from './mike.js';
+import { PagedStorage, defaultStorageCacheBytes } from '@poe-code/safe-fs/storage';
 
-for(const mode of ['success','limit','cancel','publish','replace','write','finish'] as const)test(`retains in-place YQ output and cleans staging on ${mode}`,async()=>{
- const fs=createMemoryFuseFileSystem(),controller=new AbortController(),failure=new Error('stopped'),source=new TextEncoder().encode('a: 1\n');
+for(const mode of ['success','limit','cancel','publish','replace','write','finish'] as const)test(`retains in-place YQ output and cleans staging on ${mode}`,async t=>{
+ // Exercise real eviction with one page without adding a command tuning option.
+ const allocate = PagedStorage.prototype.allocate;
+ t.mock.method(PagedStorage.prototype, 'allocate', function (this: PagedStorage, length: number) {
+  if (length === 0) {
+   assert.equal(Reflect.get(this, 'maxPages'), Math.floor(defaultStorageCacheBytes / Reflect.get(this, 'pageBytes')));
+   Reflect.set(this, 'maxPages', 1);
+  }
+  return allocate.call(this, length);
+ });
+ const memory = createMemoryFuseFileSystem();
+ const fs={...memory,createAnonymous:memory.createAnonymous!},controller=new AbortController(),failure=new Error('stopped'),source=new TextEncoder().encode('a: 1\n');
  await writeFuseFile(fs, '/input.yml', source);await setattrFusePath(fs, '/input.yml', { mode: 0o640 });
+ const open = t.mock.method(fs, 'createAnonymous');
+ const release = t.mock.method(fs, 'release');
+ const forget = t.mock.method(fs, 'forget');
  const text='é😀'.repeat(20000);let largest=0,created=0,closed=0,diagnostic='';
  const filesystem={...fs,
   async publish(parent, name, data, options) {
@@ -34,6 +48,12 @@ for(const mode of ['success','limit','cancel','publish','replace','write','finis
  if(mode==='cancel'||mode==='publish'||mode==='write'||mode==='finish')await assert.rejects(Promise.resolve(result),error=>error===failure);
  else{const actual=await result;assert.equal(actual.exitCode,mode==='success'?0:1,diagnostic);}
  assert.equal(closed,created);
+ assert.equal(open.mock.callCount(), mode === 'limit' ? 0 : 1);
+ for (const call of open.mock.calls) {
+  const staging = await call.result!;
+  assert.equal(release.mock.calls.filter(call => call.arguments[0] === staging.ino && call.arguments[1] === staging.fh).length, 1);
+  assert.equal(forget.mock.calls.filter(call => call.arguments[0] === staging.ino).length, 1);
+ }
  assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry=>new TextDecoder().decode(entry.name)),['input.yml']);
  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/input.yml')),mode==='success'?text+'\n':mode==='replace'?'replacement':'a: 1\n');
  if(mode==='success'){assert.ok(largest>0);assert.equal((await statFusePath(fs, '/input.yml')).mode!&0o777,0o640);}

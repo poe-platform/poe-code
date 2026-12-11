@@ -9,6 +9,11 @@ Valid unquoted dates and timestamps have `!!timestamp` tags; quoted dates stay s
 Explicit timestamps preserve their original text, including offsets, in JSON and YAML.
 Generated date strings are quoted in YAML so they stay strings when read again.
 In-place and split-file writes share the shell's configured output budget.
+In-place staging inherits SafeFS's `defaultStorageCacheBytes` resident byte budget
+and spills excess output to the caller's filesystem. Encoding and publication
+use chunks of at most 16 KiB in addition to that cache; YAML nodes and strings
+are separate allocations. Staging is released on success, failure and cancellation.
+An in-memory filesystem retains spilled bytes in RAM; large outputs need external backing.
 `map_values(. + 10)` updates mapping values or sequence items while retaining YAML
 presentation. The first filter result replaces each value; no result removes that
 entry. Duplicate mapping keys select only their last entry, leaving earlier pairs intact.

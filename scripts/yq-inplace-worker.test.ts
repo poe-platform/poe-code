@@ -3,6 +3,9 @@ import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {Miniflare} from 'miniflare';
 import {expect,it} from 'vitest';
+import {defaultStorageCacheBytes} from '@poe-code/safe-fs/storage';
+
+const repeats = Math.ceil(defaultStorageCacheBytes / new TextEncoder().encode('é😀').length) + 1;
 
 it.each(['success','cancel','publish'])('retains YQ in-place output in external Worker storage (%s)',async mode=>{
  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL('../',import.meta.url)),contents:`
@@ -17,7 +20,7 @@ it.each(['success','cancel','publish'])('retains YQ in-place output in external 
   const mode=new URL(request.url).pathname.slice(1),namespace=api.createMemoryFuseFileSystem();await api.mkdirFusePath(namespace,'/spill');
   await api.writeFuseFile(namespace,'/spill/input.yml',new TextEncoder().encode('a: 1\\n'));
   const {fs:backing,events}=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController(),reason=new Error('stopped');
-  const text='é😀'.repeat(170000);
+  const text='é😀'.repeat(${repeats});
   let largestAllocation=0,largestWrite=0,total=0,hash=2166136261,closed=0,removed=0,published=false,stopped=false,result,diagnostic='';
   const fs=new Proxy(backing,{get(target,key){
    if(key==='publish')return async(parent,name,source,options)=>{
@@ -41,7 +44,7 @@ it.each(['success','cancel','publish'])('retains YQ in-place output in external 
   expect(result.largestWrite).toBeLessThanOrEqual(16384);expect(result.events.largestTransfer).toBeLessThanOrEqual(16384);expect(result.largestAllocation).toBeLessThanOrEqual(65536);
   expect(result.published).toBe(mode==='success');
   if(mode==='success'){
-   const expected=new TextEncoder().encode('é😀'.repeat(170000)+'\n');let hash=2166136261;for(const byte of expected)hash=Math.imul(hash^byte,16777619)>>>0;
+   const expected=new TextEncoder().encode('é😀'.repeat(repeats)+'\n');let hash=2166136261;for(const byte of expected)hash=Math.imul(hash^byte,16777619)>>>0;
    expect(result.code,result.diagnostic).toBe(0);expect(result.total).toBe(expected.length);expect(result.hash).toBe(hash);
   }else expect(result.stopped).toBe(true);
  }finally{await runtime.dispose();}

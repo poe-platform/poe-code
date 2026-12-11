@@ -41,7 +41,7 @@ export class InPlaceOutput {
   private readonly start: number;
   private size = 0;
   constructor(private readonly work: NativeWork) {
-    this.storage = new PagedStorage({ ...work.context, signal: work.signal }, 4);
+    this.storage = new PagedStorage({ ...work.context, signal: work.signal });
     this.start = this.storage.allocate(0);
     work.register(() => this.storage.close());
   }

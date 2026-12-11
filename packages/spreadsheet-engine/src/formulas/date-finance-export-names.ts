@@ -4,7 +4,7 @@ export const excelDateFinanceNames = {
   "DATE2UNIX": "_xlfngnumeric.DATE2UNIX",
   "ISOWEEKNUM": "_xlfngnumeric.ISOWEEKNUM",
   "ISOYEAR": "_xlfngnumeric.ISOYEAR",
-  "DAYS": "_xlfngnumeric.DAYS",
+  "DAYS": "_xlfn.DAYS",
   "EURO": "_xlfngnumeric.EURO",
   "G_DURATION": "_xlfngnumeric.G_DURATION",
   "ODF.PDURATION": "_xlfn.PDURATION",

@@ -25,7 +25,8 @@ export interface FunctionHost {
   storedRangeValues(value: Reference, onPosition?: (offset: number) => void): Iterable<CellValue>;
   cell(sheet: Sheet, row: number, column: number): Cell | undefined;
   fetchCell(sheet: Sheet, row: number, column: number): Cell;
-  read(sheet: Sheet, row: number, column: number): CellValue;
+  /** A row offset evaluates a copied formula without changing the source cell's cache. */
+  read(sheet: Sheet, row: number, column: number, rowOffset?: number): CellValue;
   indirect(text: string, a1: boolean): Value;
   tick(): void;
   diagnostic?(diagnostic: Diagnostic): void;

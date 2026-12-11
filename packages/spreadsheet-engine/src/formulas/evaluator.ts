@@ -96,8 +96,17 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     expressions.set(cell, root);
     if (work - checkpoint >= WORK_QUANTUM) { checkpoint = work; yield; }
   }
-  function read(sheet: Sheet, row: number, column: number): CellValue {
+  function read(sheet: Sheet, row: number, column: number, rowOffset = 0): CellValue {
     tick(); const cell = indexes.get(sheet)?.get(`${row}:${column}`);
+    if (rowOffset && cell?.formula) {
+      if (activeCell) dynamicCells.add(activeCell);
+      const group = sheet.formulaGroups?.find(group => group.id === cell.formulaGroup && group.kind === "array");
+      const source = { sheet: sheet.id, row: group?.range.startRow ?? row, column: group?.range.startColumn ?? column };
+      const position = { ...source, row: source.row + rowOffset };
+      const value = evaluate(expressions.get(cell) ?? parse(cell.formula, source, cell.arrayStringLiterals), position, Boolean(group));
+      const output = group ? matrix(value) : undefined;
+      return output ? output.rows[output.rows.length === 1 ? 0 : row - source.row]?.[(output.rows[0]?.length ?? 0) === 1 ? 0 : column - source.column] ?? error("#N/A") : scalar(value, position);
+    }
     const value = cell ? calculate(cell, sheet) : blank;
     return typeof options === "object" && options.ignoreReferenceLineBreaks && !cell?.formula && !cell?.cachedResult && value.kind === "string"
       ? { ...value, value: value.value.replaceAll("\n", "") } : value;
@@ -139,7 +148,9 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     if (first.workbook !== undefined || last.workbook !== undefined) return external({ kind: "reference", first,
       ...(node.last ? { last: node.last } : {}), position });
     const range = localReferenceRange(book, node, position);
-    return range ? { kind: "range", ...range } : error("#REF!");
+    const value: Value = range ? { kind: "range", ...range } : error("#REF!");
+    if (activeCell && dynamicCells.has(activeCell)) trackRange(value);
+    return value;
   }
   function indirectRange(node: FormulaNode, position: ParsePosition, names: Set<object>, depth = 0): Value {
     tick();

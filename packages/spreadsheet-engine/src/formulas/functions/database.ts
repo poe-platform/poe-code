@@ -121,14 +121,16 @@ function aggregate(name: string, args: readonly (Value | undefined)[], host: Fun
   const criteriaSheet = criteria.sheets[0]!, columns: number[] = [];
   for (let col = criteria.firstColumn; col <= criteria.lastColumn; col++) {
     const header = host.read(criteriaSheet, criteria.firstRow, col);
-    if (header.kind === "blank") unsupported("uninitialized released database criteria header");
-    const mapped = fieldColumn(database, header, host); if (mapped < 0) return error("#NUM!"); columns.push(mapped);
+    const mapped = fieldColumn(database, header, host);
+    if (mapped < 0 && header.kind !== "blank" && header.kind !== "string") return error("#NUM!");
+    columns.push(mapped);
   }
-  const conditions: { column: number; value: CellValue }[][] = [];
+  const conditions: { column: number; value: CellValue; row: number; criteriaColumn: number }[][] = [];
   for (let row = criteria.firstRow + 1; row <= criteria.lastRow; row++) {
-    host.tick(); const list: { column: number; value: CellValue }[] = [];
+    host.tick(); const list: (typeof conditions)[number] = [];
     for (let col = criteria.firstColumn; col <= criteria.lastColumn; col++) {
-      const value = host.read(criteriaSheet, row, col); if (value.kind !== "blank") list.push({ column: columns[col - criteria.firstColumn]!, value });
+      const value = host.read(criteriaSheet, row, col);
+      if (value.kind !== "blank") list.push({ column: columns[col - criteria.firstColumn]!, value, row, criteriaColumn: col });
     }
     conditions.push(list);
   }
@@ -139,6 +141,11 @@ function aggregate(name: string, args: readonly (Value | undefined)[], host: Fun
     if (!missingField && name !== "DGET" && value.kind === "blank") continue;
     const matches = conditions.some(list => list.every(condition => {
       host.tick();
+      if (condition.column < 0) {
+        // Criteria formulas describe the first record; relative rows advance for each later record.
+        const value = host.read(criteriaSheet, condition.row, condition.criteriaColumn, row - database.firstRow - 1);
+        return value.kind === "boolean" && value.value || value.kind === "number" && value.value !== 0;
+      }
       return criterion(host.read(sheet, row, condition.column), condition.value, host);
     }));
     if (!matches) continue;

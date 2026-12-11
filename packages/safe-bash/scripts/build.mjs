@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import semver from "semver";
 import { assertSafeOutputDirectory } from "../../../scripts/guard-package-dist.mjs";
 import { loadBoundaries, validateBoundaries } from "./integration-inputs.mjs";
 import { assertLiteralInputPath, isHeldInputPath } from "./typecheck-integration-inputs.mjs";
@@ -265,11 +266,21 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
       let peerPaths;
       if (manifest.devDependencies?.["safe-bash-contracts"]?.startsWith("npm:")) {
         const admittedPackages = new Set();
+        const selected = { ...manifest.devDependencies, ...manifest.dependencies };
         const admit = (name, spec, importer) => {
           assertLiteralInputPath(name);
+          const pin = selected[name];
+          if (spec.startsWith("npm:@poe-platform/") && pin?.startsWith("npm:@poe-platform/")) {
+            assert.equal(spec.slice(0, spec.lastIndexOf("@")), pin.slice(0, pin.lastIndexOf("@")), "selected dependency identity");
+            assert.ok(semver.lte(spec.slice(spec.lastIndexOf("@") + 1), pin.slice(pin.lastIndexOf("@") + 1)), "selected dependency must not downgrade a child");
+            spec = pin;
+            importer = root;
+          }
+          const publicFilesystem = name === "@poe-code/safe-fs" && manifest.dependencies?.["@poe-platform/safe-fs"];
+          if (publicFilesystem) assert.equal(spec, "npm:@poe-platform/safe-fs@" + publicFilesystem, "filesystem aliases must share the selected public pin");
           let location = importer, dependencyRoot;
           for (;;) {
-            const candidate = join(location, "node_modules", name);
+            const candidate = join(location, "node_modules", publicFilesystem ? "@poe-platform/safe-fs" : name);
             const metadataPath = join(candidate, "package.json");
             peerMetadata.add(metadataPath);
             if (metadata(metadataPath)?.isFile()) { dependencyRoot = candidate; break; }
@@ -287,9 +298,6 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
             assert.equal(dependency.name, spec.slice(4, at), "published dependency identity");
             assert.equal(dependency.version, version, "published dependency version");
           } else assert.equal(dependency.name, name, "declaration dependency identity");
-          if (admittedPackages.has(dependencyRoot)) return;
-          admittedPackages.add(dependencyRoot);
-          toolRoots.push(dependencyRoot);
           if (aliased) {
             for (const [route, target] of Object.entries(dependency.exports ?? {})) {
               const types = selectConditionalTarget(target?.types, new Set(["node", "import", "default"]));
@@ -300,12 +308,21 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
                 assert.equal(route.split("*").length, 2, "published declaration pattern must match an export pattern");
               }
               assertLiteralInputPath(types.slice(2).replace("*", "entry"));
+              if (pin) {
+                assert.ok(route === "." || route.startsWith("./"), "published export route must be relative");
+                if (route !== ".") assertLiteralInputPath(route.slice(2).replace("*", "entry"));
+                peerPaths ??= {};
+                peerPaths[name + (route === "." ? "" : route.slice(1))] = [join(dependencyRoot, types)];
+              }
             }
           }
+          if (admittedPackages.has(dependencyRoot)) return;
+          admittedPackages.add(dependencyRoot);
+          toolRoots.push(dependencyRoot);
           for (const [child, version] of Object.entries(dependency.dependencies ?? {})) admit(child, version, dependencyRoot);
         };
         for (const [name, spec] of Object.entries({ ...manifest.dependencies, ...manifest.devDependencies })) admit(name, spec, root);
-        return;
+        return peerPaths;
       }
       // Explicit private workspace profiles admit declarations only, never sibling source.
       for (const [name, profile] of Object.entries(manifest.poeCode?.integration?.privateWorkspaces ?? {})) {

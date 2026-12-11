@@ -53,6 +53,28 @@ function fixture(extra = {}, compilerOptions = {}) {
 }
 
 
+for (const defect of ["none", "newer-child", "filesystem-pin", "filesystem-link"]) test(`build normalized published declarations: ${defect}`, async () => {
+  const owned = fixture({
+    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", dependencies: { "@poe-platform/safe-fs": "1.0.1" }, devDependencies: { "@poe-code/safe-fs": `npm:@poe-platform/safe-fs@${defect === "filesystem-pin" ? "1.0.0" : "1.0.1"}`, "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3", "safe-bash-fixture-engine": "npm:@poe-platform/safe-bash-fixture-engine@0.0.2" } }),
+    "src/index.ts": 'export { answer } from "safe-bash-contracts"; export { file } from "@poe-code/safe-fs/core";',
+    "node_modules/@poe-platform/safe-fs/package.json": JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.1", exports: { "./core": { types: "./dist/core.d.ts", import: "./dist/core.js" } } }),
+    "node_modules/@poe-platform/safe-fs/dist/core.d.ts": "export declare const file: number;",
+    "node_modules/safe-bash-contracts/package.json": JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.3", exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } }, dependencies: { "safe-bash-fixture-engine": `npm:@poe-platform/safe-bash-fixture-engine@${defect === "newer-child" ? "0.0.4" : "0.0.1"}`, "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0" } }),
+    "node_modules/safe-bash-contracts/dist/index.d.ts": 'export { answer } from "safe-bash-fixture-engine";',
+    "node_modules/safe-bash-fixture-engine/package.json": JSON.stringify({ name: "@poe-platform/safe-bash-fixture-engine", version: "0.0.2", exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } } }),
+    "node_modules/safe-bash-fixture-engine/dist/index.d.ts": "export declare const answer: number;",
+  });
+  owned.memory.mkdirSync(root + "/node_modules/@poe-code", { recursive: true });
+  owned.memory.symlinkSync("../@poe-platform/safe-fs", root + "/node_modules/@poe-code/safe-fs");
+  if (defect === "filesystem-link") {
+    owned.memory.unlinkSync(root + "/node_modules/@poe-platform/safe-fs/dist/core.d.ts");
+    owned.memory.symlinkSync(root + "/node_modules/safe-bash-fixture-engine/dist/index.d.ts", root + "/node_modules/@poe-platform/safe-fs/dist/core.d.ts");
+  }
+  if (defect === "none") assert.equal((await owned.run()).status, 0, owned.output.join(""));
+  else await assert.rejects(owned.run());
+  assert.equal(owned.descriptors.size, 0);
+});
+
 for (const defect of ["none", "version", "identity", "link", "source"]) test(`build published declarations without sibling workspaces: ${defect}`, async () => {
   const owned = fixture({
     "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: { "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2" } }),
@@ -1936,7 +1958,7 @@ test("optional input changes after close cannot produce a successful bound resul
   noHeldReads(owned);
 });
 
-for (const published of [false, true]) for (const coreOwned of [false, true]) test(`real guarded optional compilation preserves entrypoints with core ownership ${coreOwned}, published dependencies ${published}`, async () => {
+for (const published of [false, true]) for (const publicFilesystem of published ? [false, true] : [false]) for (const coreOwned of [false, true]) test(`real guarded optional compilation preserves entrypoints with core ownership ${coreOwned}, published dependencies ${published}, public filesystem ${publicFilesystem}`, async () => {
   const owned = optionalFixture();
   const core = "/owned/packages/safe-bash";
   for (const [filename, contents] of Object.entries(owned.volume.toJSON())) {
@@ -1949,6 +1971,7 @@ for (const published of [false, true]) for (const coreOwned of [false, true]) te
   manifest.version = "1.0.0";
   manifest.devDependencies = { ...manifest.devDependencies, "@poe-code/safe-fs": "*" };
   if (published) manifest.devDependencies = { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0", "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2" };
+  if (publicFilesystem) manifest.dependencies = { "@poe-platform/safe-fs": "1.0.0" };
   if (published && !coreOwned) {
     manifest.devDependencies["safe-bash-command-yes"] = "npm:@poe-platform/safe-bash-command-yes@0.0.1";
     manifest.poeCode = { integration: { privateWorkspaces: { "safe-bash-command-yes": { optionalModules: { ".": "./dist/commands/yes/index.js" } } } } };
@@ -1972,7 +1995,7 @@ for (const published of [false, true]) for (const coreOwned of [false, true]) te
   for (const [directory, value] of [
     ["safe-fs", { name: "@poe-code/safe-fs", exports: { ".": { import: "./dist/index.js", types: "./dist/index.d.ts" }, "./runtime-core": { types: "./dist/runtime-core.d.ts", import: "./dist/runtime-core.js" } } }],
   ]) {
-    const target = published ? "/owned/node_modules/@poe-code/" + directory : "/owned/packages/" + directory;
+    const target = published ? "/owned/node_modules/" + (publicFilesystem ? "@poe-platform/" : "@poe-code/") + directory : "/owned/packages/" + directory;
     owned.memory.mkdirSync(target, { recursive: true });
     owned.memory.writeFileSync(target + "/package.json", JSON.stringify(published ? { ...value, name: "@poe-platform/" + directory, version: "1.0.0" } : value));
   }

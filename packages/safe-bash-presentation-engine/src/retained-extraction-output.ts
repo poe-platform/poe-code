@@ -72,14 +72,14 @@ export async function stageRetainedExtractionOutput(
   const opaque = output.operation === "objects.extract",
     media = output.operation === "media.extract";
   const working = { ...settings.workingStorage },
-    cacheBytes = working.cacheBytes ?? 1024 * 1024;
+    cacheBytes = working.cacheBytes;
   if (
     !working.fs ||
     typeof working.directory !== "string" ||
     !working.directory.startsWith("/") ||
-    !Number.isSafeInteger(cacheBytes) ||
-    cacheBytes < 16384 ||
-    cacheBytes % 16384 ||
+    (cacheBytes !== undefined && (
+      !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384
+    )) ||
     typeof output.directory !== "string" ||
     (!output.directory && (!opaque || !output.dryRun)) ||
     typeof output.json !== "boolean" ||
@@ -100,8 +100,8 @@ export async function stageRetainedExtractionOutput(
   signal.addEventListener("abort", abort, { once: true });
   if (signal.aborted) abort();
   const context = { fs: working.fs, cwd: working.directory, env: {}, signal: controller.signal };
-  const pages = new PagedStorage(context, cacheBytes / 16384),
-    offsets = new PagedStorage(context, cacheBytes / 16384);
+  const pages = new PagedStorage(context, cacheBytes === undefined ? undefined : cacheBytes / 16384),
+    offsets = new PagedStorage(context, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   let closed = false,
     closing: Promise<void> | undefined;
   const check = () => {

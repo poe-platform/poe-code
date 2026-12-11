@@ -27,7 +27,7 @@ export async function openRetainedTags(
   const query = { ...options, ...(options.selection ? { selection: { ...options.selection, ...(options.selection.position ? { position: { ...options.selection.position } } : {}) } } : {}) };
   const context = resourceContext(settings), working = { ...settings.workingStorage }, signal = context.signal ?? new AbortController().signal;
   const index = await openRetainedPresentationIndex(archive, fingerprint, { ...context, workingStorage: working });
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, (working.cacheBytes ?? 1024 * 1024) / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined, head = 0, tail = 0;
   const check = () => { if (closed) throw new OfficeError('invalid-handle', 'Tags are closed.', 'index'); if (signal.aborted) throw new OfficeError('cancelled', 'Operation cancelled.', 'index'); };
   const close = () => { closed = true; return closing ??= (async () => { const outcomes = await Promise.allSettled([index.close(), pages.close()]); for (const outcome of outcomes) if (outcome.status === 'rejected') throw outcome.reason; })(); };

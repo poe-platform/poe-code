@@ -39,12 +39,12 @@ function bounded(count: number, limit: number) { if (!Number.isSafeInteger(count
 /** Archive admission owns OPC filename/collision checks. This layer owns graph
  * indexes, resolved targets and traversal state, but never closes the archive. */
 export async function openRetainedRelationshipGraph(archive: Pick<RetainedPackageArchive, 'parts' | 'read' | 'byteLength'>, settings: RetainedPackageContext): Promise<RetainedRelationshipGraph> {
-  const context = resourceContext(settings), working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes ?? 1024 * 1024;
-  if (!working.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)
+  const context = resourceContext(settings), working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes;
+  if (!working.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)))
     throw new OfficeError('invalid-value', 'Explicit graph working storage and a valid cache budget are required.', 'usage');
   const signal = context.signal ?? new AbortController().signal;
   const storageContext = { fs: working.fs, cwd: working.directory, env: {}, signal };
-  const pages = new PagedStorage(storageContext, cacheBytes / 16384);
+  const pages = new PagedStorage(storageContext, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined, firstPart = 0, lastPart = 0, firstEdge = 0, lastEdge = 0, partCount = 0, relationshipCount = 0;
   const check = () => {
     if (closed) throw new OfficeError('invalid-handle', 'Relationship graph is closed.', 'index');
@@ -153,7 +153,7 @@ export async function openRetainedRelationshipGraph(archive: Pick<RetainedPackag
         catch (error) { throw failure(error); }
       },
       async *closure(roots: Iterable<string> | AsyncIterable<string>) {
-        const scratch = new PagedStorage(storageContext, cacheBytes / 16384), visited = new ZipDirectoryIndex(scratch, { signal }); let failed = false;
+        const scratch = new PagedStorage(storageContext, cacheBytes === undefined ? undefined : cacheBytes / 16384), visited = new ZipDirectoryIndex(scratch, { signal }); let failed = false;
         async function save(pointer: number, data: number[]) {
           check(); const bytes = new Uint8Array(data.length * 8), view = new DataView(bytes.buffer); data.forEach((value, n) => view.setFloat64(n * 8, value, true)); await scratch.write(pointer, bytes);
         }

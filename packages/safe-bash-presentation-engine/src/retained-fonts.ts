@@ -15,7 +15,7 @@ type Archive=Pick<RetainedPackageArchive,'parts'|'has'|'read'|'byteLength'>;
 export async function openRetainedFonts(archive:Archive,settings:RetainedPackageContext){
   const context={...resourceContext(settings),workingStorage:{...settings.workingStorage}},signal=context.signal??new AbortController().signal;
   const inventory=await openRetainedObjects(archive,context);
-  const pages=new PagedStorage({fs:context.workingStorage.fs,cwd:context.workingStorage.directory,env:{},signal},(context.workingStorage.cacheBytes??1024*1024)/16384);
+  const pages=new PagedStorage({fs:context.workingStorage.fs,cwd:context.workingStorage.directory,env:{},signal},context.workingStorage.cacheBytes === undefined ? undefined : context.workingStorage.cacheBytes / 16384);
   let graph:Awaited<ReturnType<typeof openRetainedRelationshipGraph>>|undefined,closed=false,closing:Promise<void>|undefined,head=0,tail=0;
   const check=()=>{if(closed)throw new OfficeError('invalid-handle','Font inventory is closed.','index');if(signal.aborted)throw new OfficeError('cancelled','Operation cancelled.','index');};
   const failure=(error:unknown)=>error instanceof OfficeError?error:new OfficeError(signal.aborted?'cancelled':'io-failure','Font inventory storage operation failed.','index');

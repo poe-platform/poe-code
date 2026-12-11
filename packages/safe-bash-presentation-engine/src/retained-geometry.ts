@@ -33,7 +33,7 @@ export async function retainedShapeNode(document: RetainedXmlDocument, id: strin
  * Traversal emits the raw geometry schema without recursive generator chains. */
 export async function* retainedGeometry(document: RetainedXmlDocument, root: RetainedXmlNode, settings: RetainedPackageContext): ByteSource {
   const working = settings.workingStorage, signal = settings.signal ?? new AbortController().signal;
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, (working.cacheBytes ?? 1024 * 1024) / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   const check = () => { if (signal.aborted) throw new OfficeError('cancelled', 'Operation cancelled.', 'index'); };
   const values = new RetainedValues(pages, check, signal); let failed = false;
   async function write(pointer: number, numbers: number[]) { const bytes = new Uint8Array(numbers.length * 8), view = new DataView(bytes.buffer); numbers.forEach((value, n) => view.setFloat64(n * 8, value, true)); await pages.write(pointer, bytes); }

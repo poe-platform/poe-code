@@ -44,9 +44,9 @@ export async function* boundedOutput(source: ByteSource, signal: AbortSignal, li
 }
 /** Complete admission precedes the first sink write; the result owns its pages. */
 export async function stageRetainedOutput(source: ByteSource, settings: RetainedPackageContext, limit: number): Promise<StagedOutput> {
-  const working = { ...settings.workingStorage }, signal = settings.signal ?? new AbortController().signal, cacheBytes = working.cacheBytes ?? 1024 * 1024;
-  if (!working.fs || !working.directory?.startsWith('/') || !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384 || !(limit > 0 && (limit === Infinity || Number.isSafeInteger(limit)))) throw new OfficeError('invalid-value', 'Invalid output storage or byte limit.', 'usage');
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes / 16384);
+  const working = { ...settings.workingStorage }, signal = settings.signal ?? new AbortController().signal, cacheBytes = working.cacheBytes;
+  if (!working.fs || !working.directory?.startsWith('/') || (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)) || !(limit > 0 && (limit === Infinity || Number.isSafeInteger(limit)))) throw new OfficeError('invalid-value', 'Invalid output storage or byte limit.', 'usage');
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   let closed = false;
   const check = () => { if (closed) throw new OfficeError('invalid-handle', 'Output is closed.', 'publish'); if (signal.aborted) throw new OfficeError('cancelled', 'Operation cancelled.', 'publish'); };
   const values = new RetainedValues(pages, check, signal);

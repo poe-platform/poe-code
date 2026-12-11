@@ -40,7 +40,7 @@ export async function openRetainedProperties(
   if (query.name !== undefined && (typeof query.name !== 'string' || !query.name)) throw new OfficeError('invalid-value', 'Expected property name.', 'usage');
   const selected = query.name, context = resourceContext(settings), working = { ...settings.workingStorage }, signal = context.signal ?? new AbortController().signal;
   const index = await openRetainedPresentationIndex(archive, fingerprint, { ...context, workingStorage: working });
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, (working.cacheBytes ?? 1024 * 1024) / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined, head = 0, tail = 0;
   const check = () => { if (closed) throw new OfficeError('invalid-handle', 'Properties are closed.', 'index'); if (signal.aborted) throw new OfficeError('cancelled', 'Operation cancelled.', 'index'); };
   const close = () => { closed = true; return closing ??= (async () => { const outcomes = await Promise.allSettled([index.close(), pages.close()]); for (const outcome of outcomes) if (outcome.status === 'rejected') throw outcome.reason; })(); };

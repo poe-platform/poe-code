@@ -68,7 +68,7 @@ export async function openRetainedContentTypes(source: ByteSource, settings: Ret
     throw error;
   });
   const signal = context.signal ?? new AbortController().signal;
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, (working.cacheBytes ?? 1024 * 1024) / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined, count = 0;
   const check = () => {
     if (closed) throw new OfficeError('invalid-handle', 'Content-type index is closed.', 'index');

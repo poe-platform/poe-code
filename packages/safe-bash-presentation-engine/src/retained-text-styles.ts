@@ -49,11 +49,11 @@ const properties = ['bold', 'italic', 'size', 'latin', 'eastAsia', 'complex', 'c
  * shape traversal and lists use caller storage. Admission validates all records
  * before exposing replayable, read-only result iterators. */
 export async function openRetainedTextStyles(input: RetainedTextStyleContext, settings: RetainedPackageContext): Promise<RetainedTextStyles> {
-  const context = resourceContext(settings), working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes ?? 1024 * 1024;
-  if (!working.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)
+  const context = resourceContext(settings), working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes;
+  if (!working.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)))
     throw new OfficeError('invalid-value', 'Explicit style storage and a valid cache budget are required.', 'usage');
   const signal = context.signal ?? new AbortController().signal;
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   const keys = ['slide', 'layout', 'master', 'presentation', 'theme', 'slideTheme', 'layoutTheme', 'masterTheme'] as const;
   const sources = keys.map(key => input[key] ? { part: input[key]!.part, source: input[key]!.source.bind(input[key]) } : undefined);
   const parts: Partial<Record<(typeof keys)[number], Part>> = {}, documents: RetainedXmlDocument[] = [];

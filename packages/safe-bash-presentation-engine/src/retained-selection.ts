@@ -53,11 +53,11 @@ export async function openRetainedSelectionRecords(
 ): Promise<RetainedSelectionRecords> {
   if (typeof fingerprint !== 'string' || fingerprint.length !== 64 || [...fingerprint].some(character => !'0123456789abcdef'.includes(character)))
     throw new OfficeError('invalid-value', 'Expected a package fingerprint.', 'usage');
-  const context = resourceContext(settings), working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes ?? 1024 * 1024;
-  if (!working.fs || !working.directory?.startsWith('/') || !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)
+  const context = resourceContext(settings), working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes;
+  if (!working.fs || !working.directory?.startsWith('/') || (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)))
     throw new OfficeError('invalid-value', 'Explicit selection storage and a valid cache budget are required.', 'usage');
   const signal = context.signal ?? new AbortController().signal;
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined;
   const first = [0, 0, 0], last = [0, 0, 0];
   const check = () => {

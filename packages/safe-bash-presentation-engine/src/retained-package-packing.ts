@@ -22,8 +22,8 @@ export async function stageRetainedPackage(members: AsyncIterable<RetainedPackMe
   openMember: (part: string) => ByteSource, settings: RetainedPackageContext,
   options: { readonly kind?: PresentationKind } = {}) {
   const context = resourceContext(settings), signal = context.signal ?? new AbortController().signal;
-  const working = { ...settings.workingStorage }, cacheBytes = working?.cacheBytes ?? 1024 * 1024;
-  if (!working?.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)
+  const working = { ...settings.workingStorage }, cacheBytes = working?.cacheBytes;
+  if (!working?.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)))
     throw new OfficeError('invalid-value', 'Explicit packing storage and a valid cache budget are required.', 'usage');
   function record(value: unknown, keys: readonly string[]) {
     if (!value || typeof value !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(value)) ||
@@ -34,7 +34,7 @@ export async function stageRetainedPackage(members: AsyncIterable<RetainedPackMe
   if (options.kind !== undefined && !['pptx', 'potx', 'ppsx'].includes(options.kind)) throw new OfficeError('invalid-value', 'Invalid presentation kind.', 'usage');
   const kind = options.kind, admittedSettings = { ...context, signal, workingStorage: working };
   if (!members || typeof members[Symbol.asyncIterator] !== 'function' || typeof openMember !== 'function') throw new OfficeError('invalid-type', 'Explicit package member streams are required.', 'usage');
-  const makePages = () => new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes / 16384);
+  const makePages = () => new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   const descriptors = makePages(), zipPages = makePages(), output = makePages();
   let closed = false, closing: Promise<void> | undefined;
   const check = () => { if (closed) throw new OfficeError('invalid-handle', 'Packed output is closed.', 'serialize'); if (signal.aborted) throw new OfficeError('cancelled', 'Operation cancelled.', 'serialize'); };

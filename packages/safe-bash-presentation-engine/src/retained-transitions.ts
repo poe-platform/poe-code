@@ -91,7 +91,7 @@ export async function openRetainedTransitions(
   const selection = options.selection ? { ...options.selection, kind: options.selection.kind ?? 'slide' as const, ...(options.selection.position ? { position: { ...options.selection.position } } : {}) } : undefined;
   const context = { ...resourceContext(settings), workingStorage: { ...settings.workingStorage } }, signal = context.signal ?? new AbortController().signal;
   const index = await openRetainedPresentationIndex(archive, fingerprint, context);
-  const pages = new PagedStorage({ fs: context.workingStorage.fs, cwd: context.workingStorage.directory, env: {}, signal }, (context.workingStorage.cacheBytes ?? 1024 * 1024) / 16384);
+  const pages = new PagedStorage({ fs: context.workingStorage.fs, cwd: context.workingStorage.directory, env: {}, signal }, context.workingStorage.cacheBytes === undefined ? undefined : context.workingStorage.cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined, head = 0, tail = 0, count = 0;
   const check = () => { if (closed) throw new OfficeError('invalid-handle', 'Transitions are closed.', 'index'); if (signal.aborted) throw new OfficeError('cancelled', 'Operation cancelled.', 'index'); };
   const close = () => { closed = true; return closing ??= (async () => { const results = await Promise.allSettled([index.close(), pages.close()]); for (const result of results) if (result.status === 'rejected') throw result.reason; })(); };

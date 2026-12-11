@@ -45,7 +45,7 @@ export async function openRetainedMediaExtraction(
   const reader = await openRetainedMedia(archive, fingerprint, selection, context);
   const pages = new PagedStorage(
     { fs: context.workingStorage.fs, cwd: context.workingStorage.directory, env: {}, signal },
-    (context.workingStorage.cacheBytes ?? 1024 * 1024) / 16384
+    context.workingStorage.cacheBytes === undefined ? undefined : context.workingStorage.cacheBytes / 16384
   );
   let closed = false,
     closing: Promise<void> | undefined,

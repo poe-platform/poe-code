@@ -13,7 +13,8 @@ export interface PackageWorkingStorage {
   /** Explicit caller-authorized backing filesystem and directory. */
   readonly fs: FuseFileSystem;
   readonly directory: string;
-  /** Resident page budget; a positive multiple of 16 KiB, default 1 MiB. */
+  /** Per-store resident page budget; a positive multiple of 16 KiB.
+   * Omitted capacities inherit safe-fs/storage defaultStorageCacheBytes. */
   readonly cacheBytes?: number;
 }
 
@@ -50,15 +51,15 @@ export interface RetainedPackageArchive {
 export async function openPackageArchive(input: ZipSource, settings: RetainedPackageContext): Promise<RetainedPackageArchive> {
   const context = resourceContext(settings);
   const working = settings.workingStorage;
-  const cacheBytes = working?.cacheBytes ?? 1024 * 1024;
+  const cacheBytes = working?.cacheBytes;
   if (!working?.fs || typeof working.directory !== "string" || !working.directory.startsWith("/")
-    || !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)
+    || (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)))
     throw new OfficeError("invalid-value", "Explicit package working storage and a valid cache budget are required.", "usage");
   if (!input || typeof input.read !== "function") throw new OfficeError("invalid-type", "A retained package source is required.", "usage");
   const controller = new AbortController();
   const signal = context.signal ? AbortSignal.any([context.signal, controller.signal]) : controller.signal;
   const limits = { ...context.archiveLimits, maxArchiveBytes: Math.min(context.limits.maxBytes, context.archiveLimits.maxArchiveBytes) };
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined;
   let sourcePending: Promise<unknown> = Promise.resolve();
   const check = () => {

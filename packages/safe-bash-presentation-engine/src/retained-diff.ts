@@ -24,10 +24,10 @@ async function* encoded(source: ByteSource): ByteSource { for await (const chara
 export async function openRetainedDiff(left: ZipSource, right: ZipSource, options: { readonly mode: RetainedDiffMode }, settings: RetainedPackageContext) {
   const mode = options?.mode;
   if (!['structural', 'raw', 'text', 'media', 'relationships'].includes(mode)) throw new OfficeError('invalid-value', 'Invalid retained comparison mode.', 'usage');
-  const working = { ...settings.workingStorage }, signal = settings.signal ?? new AbortController().signal, cacheBytes = working.cacheBytes ?? 1024 * 1024;
-  if (!working.fs || !working.directory?.startsWith('/') || !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384) throw new OfficeError('invalid-value', 'Invalid comparison storage.', 'usage');
+  const working = { ...settings.workingStorage }, signal = settings.signal ?? new AbortController().signal, cacheBytes = working.cacheBytes;
+  if (!working.fs || !working.directory?.startsWith('/') || (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384))) throw new OfficeError('invalid-value', 'Invalid comparison storage.', 'usage');
   const context = { ...resourceContext(settings), workingStorage: working, signal };
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined;
   const check = () => { if (closed) throw new OfficeError('invalid-handle', 'Comparison is closed.', 'index'); if (signal.aborted) throw new OfficeError('cancelled', 'Comparison cancelled.', 'index'); };
   const close = () => { closed = true; return closing ??= pages.close(); };

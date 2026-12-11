@@ -40,7 +40,7 @@ export async function openRetainedNotes(
   const selection = options.selection === undefined ? undefined : { ...options.selection, kind: options.selection.kind ?? 'slide', ...(options.selection.position ? { position: { ...options.selection.position } } : {}) };
   const context = resourceContext(settings), working = { ...settings.workingStorage }, signal = context.signal ?? new AbortController().signal;
   const index = await openRetainedPresentationIndex(archive, fingerprint, { ...context, workingStorage: working });
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, (working.cacheBytes ?? 1024 * 1024) / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined, first = 0, last = 0, count = 0;
   const check = () => { if (closed) throw new OfficeError('invalid-handle', 'Notes are closed.', 'select'); if (signal.aborted) throw new OfficeError('cancelled', 'Operation cancelled.', 'select'); };
   const failure = (error: unknown) => error instanceof OfficeError ? error : new OfficeError(signal.aborted ? 'cancelled' : 'io-failure', 'Notes storage operation failed.', 'select');

@@ -21,7 +21,7 @@ export async function stageRetainedArchive(input: RetainedMutationSource, origin
     let size = input.size, fingerprint = originalFingerprint, start = 0;
     if (mutation.changed) {
       const working = settings.workingStorage;
-      pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, (working.cacheBytes ?? 1024 * 1024) / 16384);
+      pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
       start = pages.allocate(0); size = 0; const digest = sha256.create();
       try {
         await archive.rewrite({ async write(bytes) {

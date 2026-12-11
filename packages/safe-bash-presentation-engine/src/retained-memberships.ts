@@ -47,7 +47,7 @@ export async function openRetainedMemberships(
 ) {
   if (!['sections', 'shows'].includes(kind)) fail('invalid-value', 'Unknown membership resource.');
   const context = { ...resourceContext(settings), workingStorage: { ...settings.workingStorage } }, working = context.workingStorage, signal = context.signal ?? new AbortController().signal;
-  const graph = await openRetainedRelationshipGraph(archive, context), pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, (working.cacheBytes ?? 1024 * 1024) / 16384);
+  const graph = await openRetainedRelationshipGraph(archive, context), pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   let document: Document | undefined, closed = false, closing: Promise<void> | undefined, first = 0, last = 0;
   const close = () => { closed = true; return closing ??= (async () => { const results = await Promise.allSettled([graph.close(), document?.close(), pages.close()]); for (const result of results) if (result.status === 'rejected') throw result.reason; })(); };
   const check = () => { if (closed) throw new OfficeError('invalid-handle', 'Memberships are closed.', 'index'); if (signal.aborted) throw new OfficeError('cancelled', 'Operation cancelled.', 'index'); };

@@ -36,10 +36,10 @@ export async function openRetainedCompatibility(doc: RetainedXmlDocument, unders
     || opaqueElements.some(name => !name || typeof name.namespace !== 'string' || typeof name.localName !== 'string' || !name.localName))
     throw new OfficeError('invalid-value', 'Expected understood namespaces and opaque element names.', 'usage');
   const understood = ['', xml, mc, ...understoodNamespaces], opaque = opaqueElements.map(name => ({ ...name }));
-  const context = resourceContext(settings), working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes ?? 1024 * 1024;
-  if (!working.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)
+  const context = resourceContext(settings), working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes;
+  if (!working.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)))
     throw new OfficeError('invalid-value', 'Explicit compatibility working storage and a valid cache budget are required.', 'usage');
-  const signal = context.signal ?? new AbortController().signal, pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes / 16384);
+  const signal = context.signal ?? new AbortController().signal, pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   const index = new ZipDirectoryIndex(pages, { signal });
   let closed = false, closing: Promise<void> | undefined, firstAlternative = 0, lastAlternative = 0;
   const check = () => {

@@ -17,7 +17,7 @@ type Archive = Pick<RetainedPackageArchive, 'parts' | 'has' | 'read' | 'byteLeng
 export async function openRetainedObjects(archive: Archive, settings: RetainedPackageContext) {
   const context = { ...resourceContext(settings), workingStorage: { ...settings.workingStorage } }, signal = context.signal ?? new AbortController().signal;
   const graph = await openRetainedRelationshipGraph(archive, context);
-  const pages = new PagedStorage({ fs: context.workingStorage.fs, cwd: context.workingStorage.directory, env: {}, signal }, (context.workingStorage.cacheBytes ?? 1024*1024)/16384);
+  const pages = new PagedStorage({ fs: context.workingStorage.fs, cwd: context.workingStorage.directory, env: {}, signal }, context.workingStorage.cacheBytes === undefined ? undefined : context.workingStorage.cacheBytes / 16384);
   let types: Awaited<ReturnType<typeof openRetainedContentTypes>> | undefined, closed = false, closing: Promise<void> | undefined, head = 0, tail = 0, count = 0;
   const check = () => { if(closed) throw new OfficeError('invalid-handle','Opaque inventory is closed.','index'); if(signal.aborted) throw new OfficeError('cancelled','Operation cancelled.','index'); };
   const failure = (error: unknown) => error instanceof OfficeError ? error : new OfficeError(signal.aborted ? 'cancelled':'io-failure','Opaque inventory storage operation failed.','index');

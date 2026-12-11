@@ -32,7 +32,7 @@ export async function openRetainedObjectExtraction(
   finally {try {await inventory.close();}catch(error){if(!failed)await Promise.reject(error);}}
   if(!present) throw new OfficeError('missing-binding','Opaque object part is absent.','index');
   const graph=await openRetainedRelationshipGraph(archive,context);
-  const pages=new PagedStorage({fs:context.workingStorage.fs,cwd:context.workingStorage.directory,env:{},signal},(context.workingStorage.cacheBytes??1024*1024)/16384);
+  const pages=new PagedStorage({fs:context.workingStorage.fs,cwd:context.workingStorage.directory,env:{},signal},context.workingStorage.cacheBytes === undefined ? undefined : context.workingStorage.cacheBytes / 16384);
   let closed=false,closing:Promise<void>|undefined,count=0,edgeCount=0;
   const check=()=>{if(closed)throw new OfficeError('invalid-handle','Object extraction is closed.','index');if(signal.aborted)throw new OfficeError('cancelled','Operation cancelled.','index');};
   const failure=(error:unknown)=>error instanceof OfficeError?error:new OfficeError(signal.aborted?'cancelled':'io-failure','Object extraction storage operation failed.','index');

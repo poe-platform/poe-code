@@ -53,7 +53,7 @@ export async function openRetainedMedia(
   const storage = () =>
     new PagedStorage(
       { fs: context.workingStorage.fs, cwd: context.workingStorage.directory, env: {}, signal },
-      (context.workingStorage.cacheBytes ?? 1024 * 1024) / 16384
+      context.workingStorage.cacheBytes === undefined ? undefined : context.workingStorage.cacheBytes / 16384
     );
   const pages = storage(),
     outputPages = storage();

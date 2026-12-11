@@ -20,7 +20,10 @@ explicit `workingStorage: { fs, directory, cacheBytes }` capability. It streams
 member bytes, keeps package indexes in caller-backed storage, and stages rewrites
 before writing an output sink. Unchanged members retain compressed payloads and
 ZIP metadata. Always close the archive; the caller still owns the input and sink.
-The default working cache is 1 MiB. Large workloads require an external safe-fs
+Omit `cacheBytes` to inherit `defaultStorageCacheBytes` from `safe-fs/storage`;
+explicit budgets remain positive multiples of 16 KiB. This is a per-store cache
+budget: simultaneous stores each contribute up to the effective capacity, plus
+their indexes and transfer buffers. Large workloads require an external safe-fs
 backend because memory filesystems also keep spilled data in RAM.
 
 The default `pptx validate` command uses retained input, caller-backed semantic

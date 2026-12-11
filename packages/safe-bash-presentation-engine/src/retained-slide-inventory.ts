@@ -27,11 +27,11 @@ export async function openRetainedSlideInventory(
   records: Pick<RetainedSelectionRecords, 'main' | 'records'>,
   settings: RetainedPackageContext
 ): Promise<RetainedSlideInventory> {
-  const context = resourceContext(settings), working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes ?? 1024 * 1024;
-  if (!working.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)
+  const context = resourceContext(settings), working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes;
+  if (!working.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)))
     throw new OfficeError('invalid-value', 'Explicit slide inventory storage and a valid cache budget are required.', 'usage');
   const signal = context.signal ?? new AbortController().signal;
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined, firstSlide = 0, lastSlide = 0, firstHandout = 0, lastHandout = 0, slides = 0, slideShapes = 0;
   const check = () => {
     if (closed) throw new OfficeError('invalid-handle', 'Slide inventory is closed.', 'index');

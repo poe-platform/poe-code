@@ -44,11 +44,11 @@ export async function openRetainedPackageExtraction(input: RetainedMutationSourc
     for (let n = 0; n < selected.length; n++) if (!Object.getOwnPropertyDescriptor(selected, String(n)) || !('value' in Object.getOwnPropertyDescriptor(selected, String(n))!))
       throw new OfficeError('invalid-value', 'Expected a dense package array.', 'usage');
   }
-  const working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes ?? 1024 * 1024;
-  if (!working.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)
+  const working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes;
+  if (!working.fs || typeof working.directory !== 'string' || !working.directory.startsWith('/') || (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)))
     throw new OfficeError('invalid-value', 'Explicit extraction storage and a valid cache budget are required.', 'usage');
   if (!input || typeof input.read !== 'function' || typeof input.stream !== 'function') throw new OfficeError('invalid-type', 'An immutable retained input is required.', 'usage');
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   let archive: Awaited<ReturnType<typeof openPackageArchive>> | undefined, index: Awaited<ReturnType<typeof openRetainedPresentationIndex>> | undefined;
   let validation: Awaited<ReturnType<typeof openRetainedPresentationValidation>> | undefined, types: Awaited<ReturnType<typeof openRetainedContentTypes>> | undefined;
   let closed = false, closing: Promise<void> | undefined, count = 0;

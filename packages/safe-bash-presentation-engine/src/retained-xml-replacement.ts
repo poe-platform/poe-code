@@ -54,7 +54,7 @@ export async function openRetainedXmlReplacement(archive: Archive, requested: st
   if (!found) throw new OfficeError('missing-selection', 'An exact existing package part is required.', 'select');
   // Opening content types validates the explicit working-storage contract first.
   const types = await openRetainedContentTypes(archive.read('/[Content_Types].xml'), context, limits);
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, (working.cacheBytes ?? 1024 * 1024) / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   let before: Document | undefined, after: Document | undefined, graph: Awaited<ReturnType<typeof openRetainedRelationshipGraph>> | undefined, closed = false, closing: Promise<void> | undefined, serial = 0;
   const check = () => { if (closed) throw new OfficeError('invalid-handle', 'XML replacement is closed.', 'validate-intent'); if (signal.aborted) throw new OfficeError('cancelled', 'Operation cancelled.', 'validate-intent'); };
   const close = () => { closed = true; return closing ??= (async () => { const results = await Promise.allSettled([before?.close(), after?.close(), graph?.close(), types.close(), pages.close()]); for (const result of results) if (result.status === 'rejected') throw result.reason; })(); };

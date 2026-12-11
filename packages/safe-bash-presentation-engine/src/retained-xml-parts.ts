@@ -27,7 +27,7 @@ export interface RetainedXmlPart {
 enum F { Parent, First, Last, Next, Start, Open, Close, End, Mixed, Count }
 async function prettySpans(xml: RetainedXml, settings: RetainedPackageContext) {
   const working = settings.workingStorage, signal = settings.signal ?? new AbortController().signal;
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, (working.cacheBytes ?? 1024 * 1024) / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   async function row(pointer: number) { const bytes = await pages.read(pointer, F.Count * 8), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); return Array.from({ length: F.Count }, (_, i) => view.getFloat64(i * 8, true)); }
   async function save(pointer: number, row: number[]) { const bytes = new Uint8Array(F.Count * 8), view = new DataView(bytes.buffer); row.forEach((value, i) => view.setFloat64(i * 8, value, true)); await pages.write(pointer, bytes); }
   let current = 0, root = 0;

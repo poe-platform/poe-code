@@ -61,10 +61,10 @@ export async function openRetainedPresentationValidation(
   const context = resourceContext({ ...settings, xmlLimits: { ...settings.xmlLimits, ...overrides }, relationshipLimits: { ...settings.relationshipLimits, ...overrides } });
   const limits = { ...context.xmlLimits, ...context.relationshipLimits, maxEntries: Infinity, ...overrides };
   const working = { ...settings.workingStorage }, signal = context.signal ?? new AbortController().signal;
-  const cacheBytes = working.cacheBytes ?? 1024 * 1024;
-  if (!working.fs || !working.directory?.startsWith('/') || !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)
+  const cacheBytes = working.cacheBytes;
+  if (!working.fs || !working.directory?.startsWith('/') || (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)))
     throw new OfficeError('invalid-value', 'Explicit validation storage and a valid cache budget are required.', 'usage');
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined, firstRoot = 0, lastRoot = 0, firstIssue = 0, lastIssue = 0, scope = 0;
   const check = () => {
     if (closed) throw new OfficeError('invalid-handle', 'Validation is closed.', 'index');

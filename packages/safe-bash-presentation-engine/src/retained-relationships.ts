@@ -31,7 +31,7 @@ export async function openRetainedRelationships(source: ByteSource, settings: Re
       if (error instanceof OfficeError && error.code === 'invalid-xml') invalid(); throw error;
     });
   const signal = context.signal ?? new AbortController().signal;
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, (working.cacheBytes ?? 1024 * 1024) / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined, first = 0, last = 0, count = 0;
   const check = () => {
     if (closed) throw new OfficeError('invalid-handle', 'Relationship index is closed.', 'index');

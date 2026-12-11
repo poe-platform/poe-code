@@ -34,7 +34,7 @@ export async function readRetainedImageMetadata(
       const working = settings.workingStorage;
       pages = new PagedStorage(
         { fs: working.fs, cwd: working.directory, env: {}, signal },
-        (working.cacheBytes ?? 1024 * 1024) / 16384
+        working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384
       );
     }
     const start = pages?.allocate(size) ?? 0;

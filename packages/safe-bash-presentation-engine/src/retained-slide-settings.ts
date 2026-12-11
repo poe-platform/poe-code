@@ -48,7 +48,7 @@ export async function openRetainedSlideSettings(archive: Archive, fingerprint: s
   const limits = { ...context.xmlLimits, ...context.relationshipLimits, maxBytes: Math.min(context.xmlLimits.maxBytes, context.relationshipLimits.maxBytes), maxEntries: context.archiveLimits.maxMembers };
   // Validate storage before constructing caches or opening archive members.
   if (!workingStorage.fs || !workingStorage.directory?.startsWith('/') || workingStorage.cacheBytes !== undefined && (!Number.isSafeInteger(workingStorage.cacheBytes) || workingStorage.cacheBytes < 16384 || workingStorage.cacheBytes % 16384)) throw new OfficeError('invalid-value', 'Explicit slide mutation storage and a valid cache budget are required.', 'usage');
-  const pages = new PagedStorage({ fs: workingStorage.fs, cwd: workingStorage.directory, env: {}, signal }, (workingStorage.cacheBytes ?? 1024 * 1024) / 16384);
+  const pages = new PagedStorage({ fs: workingStorage.fs, cwd: workingStorage.directory, env: {}, signal }, workingStorage.cacheBytes === undefined ? undefined : workingStorage.cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined, first = 0, last = 0, affected = 0, changed = false;
   let types: Awaited<ReturnType<typeof openRetainedContentTypes>> | undefined, graph: Awaited<ReturnType<typeof openRetainedRelationshipGraph>> | undefined, index: Awaited<ReturnType<typeof openRetainedPresentationIndex>> | undefined;
   const check = () => { if (closed) throw new OfficeError('invalid-handle', 'Slide mutation is closed.', 'serialize'); if (signal.aborted) throw new OfficeError('cancelled', 'Operation cancelled.', 'serialize'); };

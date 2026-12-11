@@ -19,7 +19,7 @@ export async function openRetainedShapeGeometry(
     working = settings.workingStorage;
   const pages = new PagedStorage(
     { fs: working.fs, cwd: working.directory, env: {}, signal },
-    (working.cacheBytes ?? 1024 * 1024) / 16384
+    working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384
   );
   let closed = false;
   const close = () => {

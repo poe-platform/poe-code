@@ -595,11 +595,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
-  "LEFT": {
-    "signature": "S|f",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-string"
-  },
+  ...Object.fromEntries(["LEFT", "EXCEL.LEFT"].map(name => [name, {
+    signature: "S|f", flags: "GNM_FUNC_SIMPLE", group: "fn-string"
+  }])),
   "LEFTB": {
     "signature": "S|f",
     "flags": "GNM_FUNC_SIMPLE",
@@ -618,11 +616,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   ...Object.fromEntries(["LOWER", "EXCEL.LOWER"].map(name => [name, {
     signature: "S", flags: "GNM_FUNC_SIMPLE", group: "fn-string"
   }])),
-  "MID": {
-    "signature": "Sff",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-string"
-  },
+  ...Object.fromEntries(["MID", "EXCEL.MID"].map(name => [name, {
+    signature: "Sff", flags: "GNM_FUNC_SIMPLE", group: "fn-string"
+  }])),
   "MIDB": {
     "signature": "Sff",
     "flags": "GNM_FUNC_SIMPLE",
@@ -638,11 +634,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
-  "REPLACE": {
-    "signature": "SffS",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-string"
-  },
+  ...Object.fromEntries(["REPLACE", "EXCEL.REPLACE"].map(name => [name, {
+    signature: "SffS", flags: "GNM_FUNC_SIMPLE", group: "fn-string"
+  }])),
   "REPLACEB": {
     "signature": "SffS",
     "flags": "GNM_FUNC_SIMPLE",
@@ -653,11 +647,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
-  "RIGHT": {
-    "signature": "S|f",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-string"
-  },
+  ...Object.fromEntries(["RIGHT", "EXCEL.RIGHT"].map(name => [name, {
+    signature: "S|f", flags: "GNM_FUNC_SIMPLE", group: "fn-string"
+  }])),
   "RIGHTB": {
     "signature": "S|f",
     "flags": "GNM_FUNC_SIMPLE",

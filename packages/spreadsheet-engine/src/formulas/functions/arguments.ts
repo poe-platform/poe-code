@@ -8,7 +8,7 @@ import type { FunctionHost, FunctionImplementation, SpecialForm, Value } from ".
 /** Coerce and broadcast eager arguments while allowing special forms to defer branches. */
 export function evaluateFunctionArguments(
   signature: string, nodes: Parameters<SpecialForm>[0], host: FunctionHost,
-  implementation: FunctionImplementation, rest?: string
+  implementation: FunctionImplementation, rest?: string, excel = false
 ): Value {
   const pipe = signature.indexOf("|");
   const minimum = pipe < 0 ? signature.length : pipe, types = signature.split("|").join("");
@@ -42,8 +42,8 @@ export function evaluateFunctionArguments(
           args.push(converted);
           continue;
         }
-        if (height && (height !== rows || width !== columns)) return error("#VALUE!");
-        height = rows; width = columns; iteration.add(index);
+        if (!excel && height && (height !== rows || width !== columns)) return error("#VALUE!");
+        height = Math.max(height, rows); width = Math.max(width, columns); iteration.add(index);
       } else {
         const converted = coerce(value, type, host);
         if (converted.kind === "error" && type !== "E") return converted;
@@ -58,7 +58,9 @@ export function evaluateFunctionArguments(
   const rows = Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => {
     host.tick(); const current = [...args];
     for (const index of iteration) {
-      const value = matrices.get(index)!.rows[row]?.[column] ?? error("#N/A");
+      // Excel repeats singleton axes and pads shorter non-singleton axes.
+      const matrix = matrices.get(index)!.rows;
+      const value = matrix[excel && matrix.length === 1 ? 0 : row]?.[excel && matrix[0]?.length === 1 ? 0 : column] ?? error("#N/A");
       const type = types[index] ?? (rest ?? "?");
       const converted = coerce(value, type, host, true, args[index]!.kind === "range");
       if (converted.kind === "error" && type !== "E") return converted;

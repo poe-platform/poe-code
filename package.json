@@ -449,7 +449,7 @@
     "@poe-code/agent-hook-config": "*",
     "safe-bash-command-jq": "*",
     "safe-bash-command-pdftk": "*",
-    "@poe-code/pdf-ast": "0.0.2",
+    "@poe-code/pdf-ast": "0.0.3",
     "safe-bash-command-xxd": "*",
     "safe-bash-command-which": "*",
     "@poe-code/worktree": "*",

@@ -130,7 +130,7 @@ async function load() {
     throw failure("EIO", "Invalid native seek binding");
   }
   for (const [name, operation] of Object.entries(binding)) {
-    if (!name.startsWith("real")) continue;
+    if (!name.startsWith("real") && name !== "seekEnd") continue;
     binding[name] = (...args) => {
       let complete;
       const promise = new Promise((resolve, reject) => {
@@ -138,7 +138,7 @@ async function load() {
       });
       // Admission remains outside the executor: invalid arguments still throw
       // synchronously, while native completion resolves/rejects the Promise.
-      operation(...args, complete);
+      operation.call(binding, ...args, complete);
       return promise;
     };
   }

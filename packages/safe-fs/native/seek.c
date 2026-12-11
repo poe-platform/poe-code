@@ -28,17 +28,8 @@
 #error Native filesystem operations require Linux or Darwin on x64 or arm64
 #endif
 
-typedef struct {
-  int descriptor;
-  int captured_errno;
-  int64_t position;
-  napi_async_work work;
-  napi_deferred deferred;
-} SeekRequest;
-
 _Static_assert(NAPI_VERSION == 6, "Node-API 6 required");
 _Static_assert(sizeof(off_t) == sizeof(int64_t), "64-bit off_t required");
-_Static_assert(sizeof(SeekRequest) == 32, "fixed 32-byte request required");
 
 static bool checked(napi_env env, napi_status status) {
   if (status == napi_ok) return true;
@@ -67,109 +58,12 @@ static napi_value native_failure(napi_env env, const char* message, napi_status 
   return error;
 }
 
-static void reject_failure(napi_env env, napi_deferred deferred, const char* message,
-                           napi_status primary, napi_status cleanup) {
-  napi_value error = native_failure(env, message, primary, cleanup);
-  if (error) checked(env, napi_reject_deferred(env, deferred, error));
-}
-
-static void execute_seek(napi_env env, void* data) {
-  (void)env;
-  SeekRequest* request = data;
-  errno = 0;
-  const off_t position = lseek(request->descriptor, 0, SEEK_END);
-  const int captured_errno = position == (off_t)-1 ? errno : 0;
-  request->position = (int64_t)position;
-  request->captured_errno = captured_errno;
-}
-
-static void complete_seek(napi_env env, napi_status completion, void* data) {
-  SeekRequest* request = data;
-  const napi_deferred deferred = request->deferred;
-  const int64_t position = request->position;
-  const int captured_errno = request->captured_errno;
-  const napi_status cleanup = napi_delete_async_work(env, request->work);
-  free(request);
-  if (completion != napi_ok || cleanup != napi_ok) {
-    reject_failure(env, deferred, "Native seek completion failed", completion != napi_ok ? completion : cleanup, cleanup);
-    return;
-  }
-
-  napi_value result;
-  napi_value position_value;
-  napi_value errno_value;
-  napi_status status = napi_create_object(env, &result);
-  if (status == napi_ok) status = napi_create_bigint_int64(env, position, &position_value);
-  if (status == napi_ok) status = napi_create_int32(env, captured_errno, &errno_value);
-  if (status == napi_ok) status = napi_set_named_property(env, result, "offset", position_value);
-  if (status == napi_ok) status = napi_set_named_property(env, result, "errno", errno_value);
-  if (status != napi_ok) {
-    reject_failure(env, deferred, "Native seek result creation failed", status, napi_ok);
-    return;
-  }
-  status = napi_resolve_deferred(env, deferred, result);
-  if (status != napi_ok) reject_failure(env, deferred, "Native seek Promise resolution failed", status, napi_ok);
-}
-
-static napi_value seek_end(napi_env env, napi_callback_info info) {
-  size_t count = 2;
-  napi_value args[2];
-  CHECK(napi_get_cb_info(env, info, &count, args, NULL, NULL));
-  if (count != 1) {
-    napi_throw_type_error(env, NULL, "expected one int32 file descriptor");
-    return NULL;
-  }
-  napi_valuetype descriptor_type;
-  CHECK(napi_typeof(env, args[0], &descriptor_type));
-  if (descriptor_type != napi_number) {
-    napi_throw_type_error(env, NULL, "file descriptor must be an int32 number");
-    return NULL;
-  }
-  double descriptor_value;
-  CHECK(napi_get_value_double(env, args[0], &descriptor_value));
-  if (!(descriptor_value >= INT_MIN && descriptor_value <= INT_MAX) || descriptor_value != (int)descriptor_value) {
-    napi_throw_type_error(env, NULL, "file descriptor must be an int32 number");
-    return NULL;
-  }
-
-  napi_value resource_name;
-  CHECK(napi_create_string_utf8(env, "safe-fs:seek-end", NAPI_AUTO_LENGTH, &resource_name));
-  SeekRequest* request = calloc(1, sizeof(*request));
-  if (!request) {
-    napi_throw_error(env, NULL, "Unable to allocate native seek request");
-    return NULL;
-  }
-  request->descriptor = (int)descriptor_value;
-  napi_value promise;
-  napi_status status = napi_create_promise(env, &request->deferred, &promise);
-  if (status != napi_ok) {
-    free(request);
-    checked(env, status);
-    return NULL;
-  }
-  const napi_deferred deferred = request->deferred;
-  status = napi_create_async_work(env, NULL, resource_name, execute_seek, complete_seek, request, &request->work);
-  if (status != napi_ok) {
-    free(request);
-    reject_failure(env, deferred, "Native seek work creation failed", status, napi_ok);
-    return promise;
-  }
-  status = napi_queue_async_work(env, request->work);
-  if (status != napi_ok) {
-    const napi_status cleanup = napi_delete_async_work(env, request->work);
-    free(request);
-    reject_failure(env, deferred, "Native seek queue failed", status, cleanup);
-  }
-  return promise;
-}
-
-
 /* Retained vnode operations. The JS owner drains admitted work before
  * closing a descriptor; namespace names are copied before queueing any work. */
 typedef enum { REAL_ROOT, REAL_LOOKUP, REAL_STAT, REAL_ACCESS, REAL_OPEN,
                REAL_READ, REAL_READLINK, REAL_CLOSE, REAL_OPENDIR, REAL_READDIR, REAL_RELEASEDIR,
                REAL_WRITE, REAL_APPEND, REAL_SETATTR, REAL_FSYNC, REAL_CREATE, REAL_MKDIR, REAL_UNLINK,
-               REAL_RENAME, REAL_LINK, REAL_SYMLINK, REAL_RETAIN, REAL_CREATE_ANONYMOUS, REAL_GETPATH, REAL_FSYNCDIR } RealOperation;
+               REAL_RENAME, REAL_LINK, REAL_SYMLINK, REAL_RETAIN, REAL_CREATE_ANONYMOUS, REAL_GETPATH, REAL_FSYNCDIR, REAL_SEEK } RealOperation;
 
 typedef struct RealDescriptor {
   int descriptor;
@@ -428,6 +322,10 @@ static void execute_real(RealRequest* request) {
   int result = 0;
   errno = 0;
   switch (request->operation) {
+    case REAL_SEEK:
+      request->offset = (int64_t)lseek(request->descriptor, 0, SEEK_END);
+      result = request->offset == -1 ? -1 : 0;
+      break;
     case REAL_ROOT:
 #if defined(__linux__)
       request->opened = open((char*)request->bytes, O_PATH | O_DIRECTORY | O_CLOEXEC);
@@ -1061,6 +959,7 @@ static void complete_real(napi_env env, RealRequest* request) {
   napi_value result = NULL;
   if (status == napi_ok) status = napi_create_object(env, &result);
   if (status == napi_ok) status = real_number(env, result, "errno", request->captured_errno);
+  if (status == napi_ok && request->operation == REAL_SEEK) status = real_signed(env, result, "offset", request->offset);
   if (status == napi_ok && !request->captured_errno) {
     if (request->opened >= 0) status = real_number(env, result, "fd", request->opened);
     if (status == napi_ok && (request->opened >= 0 || request->operation == REAL_STAT || request->operation == REAL_SETATTR))
@@ -1209,9 +1108,22 @@ static napi_value real_operation(napi_env env, napi_callback_info info) {
       request->acquired->directory_lock_ready = true;
     }
   }
-  if (kind != REAL_ROOT && !real_integer(env, args[0], INT_MAX, &request->descriptor)) goto invalid;
-  RealDescriptor* authority = kind == REAL_ROOT ? NULL : find_real_descriptor(request->state, request->descriptor);
-  request->descriptor_owned = kind == REAL_ROOT || authority != NULL;
+  if (kind == REAL_SEEK) {
+    napi_valuetype type;
+    double descriptor;
+    if (!checked(env, napi_typeof(env, args[0], &type))) goto invalid;
+    if (type != napi_number) {
+      napi_throw_type_error(env, NULL, "file descriptor must be an int32 number"); goto invalid;
+    }
+    if (!checked(env, napi_get_value_double(env, args[0], &descriptor))) goto invalid;
+    if (!(descriptor >= INT_MIN && descriptor <= INT_MAX) || descriptor != (int)descriptor) {
+      napi_throw_type_error(env, NULL, "file descriptor must be an int32 number"); goto invalid;
+    }
+    request->descriptor = (int)descriptor;
+  } else if (kind != REAL_ROOT && !real_integer(env, args[0], INT_MAX, &request->descriptor)) goto invalid;
+  RealDescriptor* authority = kind == REAL_ROOT || kind == REAL_SEEK ? NULL : find_real_descriptor(request->state, request->descriptor);
+  // seekEnd borrows the caller's descriptor, including descriptors outside our ledger.
+  request->descriptor_owned = kind == REAL_ROOT || kind == REAL_SEEK || authority != NULL;
   if (authority && authority->directory_lock_ready != (kind == REAL_READDIR || kind == REAL_FSYNCDIR || kind == REAL_RELEASEDIR))
     request->descriptor_owned = false;
   if (kind == REAL_RENAME || kind == REAL_LINK) {
@@ -2068,10 +1980,7 @@ static napi_value initialize(napi_env env, napi_value exports) {
     napi_remove_env_cleanup_hook(env, cleanup_real_state, state);
     cleanup_real_state(state); checked(env, status); return NULL;
   }
-  napi_value seek;
-  CHECK(napi_create_function(env, "seekEnd", NAPI_AUTO_LENGTH, seek_end, NULL, &seek));
-  CHECK(napi_set_named_property(env, exports, "seekEnd", seek));
-  const char* names[] = { "realRoot", "realLookup", "realGetattr", "realAccess", "realOpen", "realRead", "realReadlink", "realClose", "realOpendir", "realReaddir", "realReleasedir", "realWrite", "realAppend", "realSetattr", "realFsync", "realCreate", "realMkdir", "realUnlink", "realRename", "realLink", "realSymlink", "realRetain", "realCreateAnonymous", "realGetpath", "realFsyncdir" };
+  const char* names[] = { "realRoot", "realLookup", "realGetattr", "realAccess", "realOpen", "realRead", "realReadlink", "realClose", "realOpendir", "realReaddir", "realReleasedir", "realWrite", "realAppend", "realSetattr", "realFsync", "realCreate", "realMkdir", "realUnlink", "realRename", "realLink", "realSymlink", "realRetain", "realCreateAnonymous", "realGetpath", "realFsyncdir", "seekEnd" };
   for (size_t index = 0; index < sizeof(names) / sizeof(names[0]); index++) {
     napi_value method;
     CHECK(napi_create_function(env, names[index], NAPI_AUTO_LENGTH, real_operation, (void*)(uintptr_t)index, &method));

@@ -83,44 +83,44 @@ beforeEach(() => {
     return { header: { glibcVersionRuntime: "2.36" }, get environmentVariables() { throw new Error("must not inspect environment"); } };
   });
   hooks.createRequire.mockReturnValue(hooks.require);
-  hooks.require.mockReturnValue({ seekEnd: vi.fn(async () => ({ offset: 0n, errno: 0 })) });
+  hooks.require.mockReturnValue({ seekEnd: vi.fn((_fd, complete) => complete(null, { offset: 0n, errno: 0 })) });
 });
 
 afterEach(() => { expect(hooks.closed).toEqual(hooks.opened); });
 
 describe("private native seek loader", () => {
-  it("keeps real operation promises in JavaScript while preserving native results and errors", async () => {
+  it.each(["realGetattr", "seekEnd"] as const)("keeps %s promises in JavaScript while preserving native results and errors", async name => {
     let complete: (error: Error | null, result?: object) => void = () => {};
     const operation = vi.fn((_fd: number, callback: typeof complete) => { complete = callback; });
-    const native = { seekEnd: vi.fn(), realGetattr: operation };
+    const native = { seekEnd: vi.fn(), realGetattr: vi.fn(), [name]: operation };
     hooks.require.mockReturnValue(native);
     const { loadBinding } = await import("../native/loader.mjs");
     const binding = await loadBinding();
     expect(binding).toBe(native);
-    const pending = binding.realGetattr(42);
+    const pending = binding[name](42);
     expect(pending).toBeInstanceOf(Promise);
     expect(operation).toHaveBeenCalledWith(42, expect.any(Function));
     const result = { errno: 0, stat: { size: 7n } };
     complete(null, result);
     await expect(pending).resolves.toBe(result);
 
-    const missing = binding.realGetattr(43);
+    const missing = binding[name](43);
     const errno = { errno: 9 };
     complete(null, errno);
     await expect(missing).resolves.toBe(errno);
 
-    const failed = binding.realGetattr(44);
+    const failed = binding[name](44);
     const error = Object.assign(new Error("native completion failed"), { napiStatus: 9, cleanupStatus: 0 });
     complete(error);
     await expect(failed).rejects.toBe(error);
 
     const invalid = new TypeError("invalid native operation arguments");
     operation.mockImplementationOnce(() => { throw invalid; });
-    expect(() => binding.realGetattr(-1)).toThrow(invalid);
+    expect(() => binding[name](-1)).toThrow(invalid);
   });
 
   it("imports lazily, shares one load promise and preserves binding identity/receiver", async () => {
-    const binding = { seekEnd: vi.fn(async function (this: unknown, descriptor: number) { expect(this).toBe(binding); return { offset: BigInt(descriptor), errno: 0 }; }) };
+    const binding = { seekEnd: vi.fn(function (this: unknown, descriptor: number, complete: (error: null, result: object) => void) { expect(this).toBe(binding); complete(null, { offset: BigInt(descriptor), errno: 0 }); }) };
     hooks.require.mockImplementation((filename: string) => {
       expect(filename).toBe(binaryPath);
       expect(hooks.closed).toEqual([manifestPath, binaryPath]);

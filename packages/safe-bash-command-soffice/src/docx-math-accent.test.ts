@@ -63,7 +63,7 @@ it(`preserves the accent source and existing PDF on ${failure}`, async () => {
     await writeFuseFile(fs, "/input.docx", input);
     await writeFuseFile(fs, "/input.pdf", previous);
     const command = createSofficeCommand(failure === "output limit" ? {limits: {maxOutputBytes: 8}} : {});
-    await assert.rejects(() => command.execute({command: "soffice", cwd: "/", env: {}, fs, signal: controller.signal,
+    await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {}, fs, signal: controller.signal,
       ...createCommandArguments(["--headless", "--convert-to", "pdf", "/input.docx"]), stdin: toByteSource(""),
       stdout: {async write() {}}, stderr: {async write() {}}}));
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);

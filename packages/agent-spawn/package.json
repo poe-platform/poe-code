@@ -43,7 +43,7 @@
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
     "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.3",
     "@poe-code/agent-hook-config": "npm:@poe-platform/agent-hook-config@0.0.1",
-    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.2",
+    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.3",
     "@poe-code/poe-acp-client": "npm:@poe-platform/poe-acp-client@0.0.1",
     "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.2",
     "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.2",

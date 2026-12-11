@@ -1,6 +1,6 @@
 {
   "name": "safe-bash-command-neato",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Virtual Graphviz commands and bounded rendering",
   "license": "MIT",

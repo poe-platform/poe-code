@@ -8,7 +8,7 @@
       },
       "privateWorkspaces": {
         "safe-bash-metadata-engine": {
-          "version": "0.0.3",
+          "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
@@ -40,7 +40,7 @@
           "portable": true
         },
         "safe-bash-command-mktemp": {
-          "version": "0.0.3",
+          "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
@@ -1911,7 +1911,7 @@
           "devDependencies": {}
         },
         "safe-bash-docx-engine": {
-          "version": "0.0.6",
+          "version": "0.0.4",
           "dependencies": {
             "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
@@ -2077,7 +2077,7 @@
           "portable": true
         },
         "safe-bash-command-safejs": {
-          "version": "0.0.3",
+          "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
@@ -4240,8 +4240,8 @@
     "safe-bash-command-expand": "npm:@poe-platform/safe-bash-command-expand@0.0.2",
     "safe-bash-command-numfmt": "npm:@poe-platform/safe-bash-command-numfmt@0.0.2",
     "safe-bash-command-hostname": "npm:@poe-platform/safe-bash-command-hostname@0.0.2",
-    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.2",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.5",
+    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.3",
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
     "safe-bash-command-dd": "npm:@poe-platform/safe-bash-command-dd@0.0.2",
     "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.2",
     "safe-bash-command-env": "npm:@poe-platform/safe-bash-command-env@0.0.2",

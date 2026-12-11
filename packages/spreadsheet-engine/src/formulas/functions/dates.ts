@@ -119,7 +119,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (year < 1900) year += 1900;
     if (day < -32768 || day >= 32768) day = 32767;
     const date = gregorian(Math.trunc(year), month, day);
-    return date.getUTCFullYear() < 1582 || date.getUTCFullYear() >= 11900 ? error("#NUM!") : numericResult(dateSerial(date, h));
+    return date.getTime() < Date.UTC(1899, 11, 31) || date.getUTCFullYear() >= 10000 ? error("#NUM!") : numericResult(dateSerial(date, h));
   },
   DATEVALUE: (a, h) => {
     const value = scalarArg(a, 0, h);

@@ -43,7 +43,7 @@ function monthlyDays(from: Date, to: Date, basis: number, host: FunctionHost): n
   if (basis !== 0 && basis !== 4) return -1;
   const months = (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + to.getUTCMonth() - from.getUTCMonth();
   const days = to.getUTCDate() - from.getUTCDate();
-  const adjust = basis === 0 && from.getUTCMonth() === 1 && to.getUTCMonth() !== 1 && from.getUTCFullYear() === to.getUTCFullYear() ? leapYear(from.getUTCFullYear()) ? 1 : 2 : 0;
+  const adjust = basis === 0 && from.getUTCMonth() === 1 && from.getUTCDate() === gregorian(from.getUTCFullYear(), 3, 0).getUTCDate() && to.getUTCMonth() !== 1 && from.getUTCFullYear() === to.getUTCFullYear() ? leapYear(from.getUTCFullYear()) ? 1 : 2 : 0;
   return months * 30 + days - adjust;
 }
 /** ACCRINT's settlement can precede the previous quasi-coupon. NASD adjustments

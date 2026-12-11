@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { constants } from "node:fs";
+import { constants, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import ts from "typescript";
@@ -8,6 +8,12 @@ import { createFsFromVolume, Volume } from "memfs";
 import { buildPackage } from "./build.mjs";
 import { buildOptionalPackage } from "./build-optional.mjs";
 import { bindPeerArtifact, resolvePeerProfile, stagePeerArtifact, assertPeerArtifact } from "../tests/plugins/qualified-current-release/peer.mjs";
+import safeBashManifest from "../package.json" with { type: "json" };
+
+const checksumManifest = JSON.parse(readFileSync(new URL("../../safe-bash-checksum-engine/package.json", import.meta.url), "utf8"));
+const mediaManifest = JSON.parse(readFileSync(new URL("../../safe-bash-media-engine/package.json", import.meta.url), "utf8"));
+const remoteManifest = JSON.parse(readFileSync(new URL("../../remote-execution/package.json", import.meta.url), "utf8"));
+const archiveManifest = JSON.parse(readFileSync(new URL("../../office-package/package.json", import.meta.url), "utf8"));
 
 const root = "/owned/package";
 const tools = { typescriptLib: "/owned/node_modules/typescript/lib", nodeTypes: "/owned/node_modules/@types/node", undiciTypes: "/owned/node_modules/undici-types" };
@@ -118,19 +124,23 @@ for (const name of ["safe-bash-command-fixture", "safe-bash-csv-engine", "safe-b
   assert.equal(owned.descriptors.size, 0);
 });
 
-for (const defect of ["none", "public", "version", "closure", "build-closure", "source", "link", "mixed-native"]) test(`build explicit portable media declarations: ${defect}`, async () => {
+for (const defect of ["none", "public", "version", "closure", "build-closure", "checksum-version", "checksum-identity", "filesystem-version", "source", "link", "mixed-native"]) test(`build explicit portable media declarations: ${defect}`, async () => {
   const route = { types: "./dist/index.d.ts", workerd: "./dist/index.js", browser: "./dist/index.js", node: "./dist/index.js", default: "./dist/index.js" };
   const media = { name: "safe-bash-media-engine", version: "0.0.2", private: defect !== "public", type: "module",
-    dependencies: defect === "closure" ? { forbidden: "1" } : { saxes: "^6.0.0", "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.2", "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0", "@noble/hashes": "2.4.0" },
-    devDependencies: defect === "build-closure" ? { forbidden: "*" } : { "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2", miniflare: "4.20260708.1" },
+    dependencies: defect === "closure" ? { forbidden: "1" } : { ...mediaManifest.dependencies },
+    devDependencies: defect === "build-closure" ? { forbidden: "*" } : { ...mediaManifest.devDependencies },
     exports: { ".": { ...route, ...(defect === "source" ? { types: "./src/index.d.ts" } : {}), ...(defect === "mixed-native" ? { browser: "./dist/server.js" } : {}) } } };
   const remote = { name: "@poe-code/remote-execution", version: defect === "version" ? "0.0.1" : "0.0.2", private: true, type: "module",
-    dependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0" }, exports: Object.fromEntries([".", "./protocol", "./binary", "./wire"].map(name => {
+    dependencies: { ...remoteManifest.dependencies }, exports: Object.fromEntries([".", "./protocol", "./binary", "./wire"].map(name => {
       const file = name === "." ? "index" : name.slice(2) === "wire" ? "wire.generated" : name.slice(2);
       return [name, Object.fromEntries(Object.entries(route).map(([condition, value]) => [condition, value.replace("index", file)]))];
     })) };
+  if (defect === "checksum-version") media.devDependencies["safe-bash-checksum-engine"] = "npm:@poe-platform/safe-bash-checksum-engine@0.0.2";
+  if (defect === "checksum-identity") media.devDependencies["safe-bash-checksum-engine"] = "npm:@poe-platform/other-engine@" + checksumManifest.version;
+  if (defect === "filesystem-version") remote.dependencies["@poe-code/safe-fs"] = "npm:@poe-platform/safe-fs@1.0.0";
   const owned = fixture({
-    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: { "safe-bash-media-engine": "*", "@poe-code/remote-execution": "*" } }),
+    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: { "safe-bash-media-engine": "*", "@poe-code/remote-execution": "*", "safe-bash-checksum-engine": "*" }, poeCode: { integration: { privateWorkspaces: { "safe-bash-checksum-engine": safeBashManifest.poeCode.integration.privateWorkspaces["safe-bash-checksum-engine"] } } } }),
+    "../safe-bash-checksum-engine/package.json": JSON.stringify(checksumManifest),
     "src/index.ts": 'export { answer } from "safe-bash-media-engine";',
     "../safe-bash-media-engine/package.json": JSON.stringify(media),
     "../safe-bash-media-engine/dist/index.d.ts": "export declare const answer: number;",
@@ -147,6 +157,8 @@ for (const defect of ["none", "public", "version", "closure", "build-closure", "
   }
   if (defect === "none") assert.equal((await owned.run()).status, 0, owned.output.join(""));
   else if (defect === "version") await assert.rejects(owned.run(), /media declaration workspace version/);
+  else if (defect.startsWith("checksum-")) await assert.rejects(owned.run(), /media declaration build closure/);
+  else if (defect === "filesystem-version") await assert.rejects(owned.run(), /media declaration runtime closure/);
   else await assert.rejects(owned.run());
   assert.equal(owned.reads.some(path => path.endsWith("/media-cli/src/index.d.ts")), false);
   assert.equal(owned.descriptors.size, 0);
@@ -297,11 +309,11 @@ for (const dependency of ["@noble/hashes", "@noble/ciphers", "@poe-code/office-p
   noHeldReads(owned);
 });
 
-for (const profile of ["dependencies", "devDependencies"]) for (const defect of ["none", "version", "dependency", "direct-backend", "export", "link", "source-import", "codec-version", "codec-dependency", "codec-export", "codec-source-import", "codec-link"]) test(`build shared archive declaration admission: ${defect}${profile === "devDependencies" ? " development profile" : ""}`, async () => {
+for (const profile of ["dependencies", "devDependencies"]) for (const defect of ["none", "version", "dependency", "checksum-version", "checksum-identity", "direct-backend", "export", "link", "source-import", "codec-version", "codec-dependency", "codec-export", "codec-source-import", "codec-link"]) test(`build shared archive declaration admission: ${defect}${profile === "devDependencies" ? " development profile" : ""}`, async () => {
   const shared = "node_modules/@poe-code/office-package";
   const metadata = {
     name: "@poe-code/office-package", version: "0.0.2", type: "module",
-    dependencies: { "@poe-code/compression": "npm:@poe-platform/compression@0.0.1", "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2" },
+    dependencies: { ...archiveManifest.dependencies },
     exports: {
       ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
       "./zip": { types: "./dist/zip.d.ts", import: "./dist/zip.js" },
@@ -312,7 +324,8 @@ for (const profile of ["dependencies", "devDependencies"]) for (const defect of 
   const codec = "node_modules/@poe-code/compression";
   const codecMetadata = { name: "@poe-code/compression", version: "0.0.1", private: true, type: "module", dependencies: { "safe-bash-byte-codec-engine": "*" }, exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } } };
   const owned = fixture({
-    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", [profile]: { "@noble/hashes": "2.4.0", "@noble/ciphers": "2.4.0", "@poe-code/office-package": "*" } }),
+    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: { "safe-bash-checksum-engine": "*" }, [profile]: { ...(profile === "devDependencies" ? { "safe-bash-checksum-engine": "*" } : {}), "@noble/hashes": "2.4.0", "@noble/ciphers": "2.4.0", "@poe-code/office-package": "*" }, poeCode: { integration: { privateWorkspaces: { "safe-bash-checksum-engine": safeBashManifest.poeCode.integration.privateWorkspaces["safe-bash-checksum-engine"] } } } }),
+    "../safe-bash-checksum-engine/package.json": JSON.stringify(checksumManifest),
     "src/index.ts": 'export { archive } from "@poe-code/office-package/zip";',
     "node_modules/@noble/hashes/package.json": JSON.stringify({ name: "@noble/hashes", version: "2.4.0" }),
     "node_modules/@noble/ciphers/package.json": JSON.stringify({ name: "@noble/ciphers", version: "2.4.0", type: "module", exports: { "./aes.js": "./aes.js" } }),
@@ -346,9 +359,11 @@ for (const profile of ["dependencies", "devDependencies"]) for (const defect of 
   }
   if (defect === "version") metadata.version = "0.0.3";
   if (defect === "dependency") metadata.dependencies.extra = "1.0.0";
+  if (defect === "checksum-version") metadata.dependencies["safe-bash-checksum-engine"] = "npm:@poe-platform/safe-bash-checksum-engine@0.0.2";
+  if (defect === "checksum-identity") metadata.dependencies["safe-bash-checksum-engine"] = "npm:@poe-platform/other-engine@" + checksumManifest.version;
   if (defect === "direct-backend") metadata.dependencies.pako = "3.0.1";
   if (defect === "export") metadata.exports["./zip"].types = "./src/private.d.ts";
-  if (["version", "dependency", "direct-backend", "export"].includes(defect)) {
+  if (["version", "dependency", "checksum-version", "checksum-identity", "direct-backend", "export"].includes(defect)) {
     owned.memory.writeFileSync(root + "/" + shared + "/package.json", JSON.stringify(metadata));
     await assert.rejects(owned.run(), /shared archive/);
   } else if (defect === "link") {

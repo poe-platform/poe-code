@@ -369,8 +369,8 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
       }
       if (manifest.devDependencies?.["safe-bash-media-engine"] !== undefined) {
         const packages = {
-          "safe-bash-media-engine": { version: "0.0.2", dependencies: { saxes: "^6.0.0", "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.2", "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0", "@noble/hashes": "2.4.0" }, devDependencies: { "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2", miniflare: "4.20260708.1" }, routes: { ".": "index" } },
-          "@poe-code/remote-execution": { version: "0.0.2", dependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0" }, routes: { ".": "index", "./protocol": "protocol", "./binary": "binary", "./wire": "wire.generated" } },
+          "safe-bash-media-engine": { version: "0.0.2", dependencies: { saxes: "^6.0.0", "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.2", "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0", "@noble/hashes": "2.4.0" }, devDependencies: { "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@" + manifest.poeCode.integration.privateWorkspaces["safe-bash-checksum-engine"].version, miniflare: "4.20260708.1" }, routes: { ".": "index" } },
+          "@poe-code/remote-execution": { version: "0.0.2", dependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1" }, routes: { ".": "index", "./protocol": "protocol", "./binary": "binary", "./wire": "wire.generated" } },
         };
         peerPaths ??= {};
         for (const [name, profile] of Object.entries(packages)) {
@@ -523,7 +523,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
           const dependency = JSON.parse(read(metadataPath, 64 * 1024));
           assert.equal(dependency.name, "@poe-code/office-package", "shared archive dependency identity");
           assert.equal(dependency.version, "0.0.2", "shared archive dependency version");
-          assert.deepEqual(dependency.dependencies, { "@poe-code/compression": "npm:@poe-platform/compression@0.0.1", "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2" }, "shared archive dependency closure");
+          assert.deepEqual(dependency.dependencies, { "@poe-code/compression": "npm:@poe-platform/compression@0.0.1", "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@" + manifest.poeCode.integration.privateWorkspaces["safe-bash-checksum-engine"].version }, "shared archive dependency closure");
           const exports = {
             ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
             "./zip": { types: "./dist/zip.d.ts", import: "./dist/zip.js" },

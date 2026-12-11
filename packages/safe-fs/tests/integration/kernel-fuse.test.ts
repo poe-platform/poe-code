@@ -7,6 +7,8 @@ import { mkdtemp, rm, readFile, readdir, readlink, open, stat, lstat, writeFile 
 import { resolve, relative } from "node:path";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createOverlayFuseFileSystem } from "../../src/fs/overlay/fuse.js";
+import { createQuotaFuseFileSystem } from "../../src/fs/quota/index.js";
+import { scopeFuseFileSystem } from "../../src/fs/fuse-scoped.js";
 import { mountFuseFileSystem } from "../../src/node/fuse.js";
 
 const testRoot = process.env.SAFE_FS_KERNEL_TEST_ROOT;
@@ -99,6 +101,29 @@ function deferred<T = void>() {
   let resolve!: (value: T) => void, reject!: (reason: unknown) => void;
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
+}
+
+for (const kind of ["memory", "scoped", "quota", "overlay-upper", "overlay-lower"]) {
+  test(`kernel ${kind} lists dot entries in empty directories`, { timeout: 10000 }, async () => {
+    const directory = await mkdtemp(resolve(testRoot, "mount-"));
+    const memory = createMemoryFuseFileSystem(), empty = createMemoryFuseFileSystem();
+    await mkdirFusePath(memory, "/empty");
+    const core = kind === "scoped" ? scopeFuseFileSystem(memory, () => {}, new AbortController().signal)
+      : kind === "quota" ? createQuotaFuseFileSystem(memory, { maxBytes: 1024 })
+      : kind === "overlay-upper" ? createOverlayFuseFileSystem({ upper: memory, lower: empty })
+      : kind === "overlay-lower" ? createOverlayFuseFileSystem({ upper: empty, lower: memory }) : memory;
+    const mount = await mountFuseFileSystem(core, directory);
+    try {
+      const { stdout, stderr } = await execute("ls", ["-a", directory + "/empty"], { env: { ...process.env, LC_ALL: "C" } });
+      assert.equal(stdout, ".\n..\n");
+      assert.equal(stderr, "");
+      assert.equal((await stat(directory + "/empty/.")).isDirectory(), true);
+      assert.equal((await stat(directory + "/empty/..")).isDirectory(), true);
+    } finally {
+      await mount.destroy(); await memory.destroy(); await empty.destroy();
+      await rm(directory, { recursive: true });
+    }
+  });
 }
 
 test("kernel seekdir revisits a high-bit backend cookie", { timeout: 10000 }, async () => {

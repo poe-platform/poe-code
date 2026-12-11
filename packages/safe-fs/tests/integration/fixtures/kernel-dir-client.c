@@ -10,6 +10,12 @@
 #include <stdint.h>
 #include <signal.h>
 static void interrupt_read(int signal) { (void)signal; }
+static int dot_name(const char *name) { return strcmp(name, ".") == 0 || strcmp(name, "..") == 0; }
+static struct dirent *next_name(DIR *dir) {
+  struct dirent *entry;
+  do { entry = readdir(dir); } while (entry && dot_name(entry->d_name));
+  return entry;
+}
 struct linux_directory_entry { uint64_t ino; int64_t offset; unsigned short length; unsigned char type; char name[]; };
 static int small_scan(const char *path, int size, int pause) {
   if (size < 24 || size > 32768) return 2;
@@ -21,10 +27,14 @@ static int small_scan(const char *path, int size, int pause) {
     if (length == 0) break;
     for (ssize_t at = 0; at < length;) {
       struct linux_directory_entry *entry = (void *)(buffer + at);
-      if (entry->length < 24 || at + entry->length > length || strtoull(entry->name, NULL, 10) != count) { close(fd); return 4; }
-      count++; at += entry->length;
+      if (entry->length < 24 || at + entry->length > length) { close(fd); return 4; }
+      if (!dot_name(entry->name)) {
+        if (strtoull(entry->name, NULL, 10) != count) { close(fd); return 4; }
+        count++;
+      }
+      at += entry->length;
     }
-    if (pause) { pause = 0; puts("ready"); fflush(stdout); char byte; if (read(0, &byte, 1) != 1) { close(fd); return 5; } }
+    if (pause && count) { pause = 0; puts("ready"); fflush(stdout); char byte; if (read(0, &byte, 1) != 1) { close(fd); return 5; } }
   }
   close(fd);
   printf("{\"count\":%zu,\"errno\":%d}\n", count, code);
@@ -40,19 +50,19 @@ int main(int argc, char **argv) {
   }
   if (argc != 2 && argc != 3) return 2;
   DIR *dir = opendir(argv[1]); if (!dir) { perror("opendir"); return 2; }
-  struct dirent *first = readdir(dir); if (!first) return 3;
+  struct dirent *first = next_name(dir); if (!first) return 3;
   char a[256]; snprintf(a, sizeof(a), "%s", first->d_name);
   long position = telldir(dir);
-  struct dirent *second = readdir(dir); if (!second) return 4;
+  struct dirent *second = next_name(dir); if (!second) return 4;
   char b[256]; snprintf(b, sizeof(b), "%s", second->d_name);
   size_t count = 2;
   if (argc == 3) {
-    while (readdir(dir)) count++;
+    while (next_name(dir)) count++;
   }
   errno = 0;
   seekdir(dir, position);
   int seek_errno = errno;
-  struct dirent *again = readdir(dir);
+  struct dirent *again = next_name(dir);
   printf("{\"first\":\"%s\",\"second\":\"%s\",\"again\":\"%s\",\"position\":\"%ld\",\"seekErrno\":%d,\"count\":%zu}\n",
       a, b, again ? again->d_name : "", position, seek_errno, count);
   int result = again && strcmp(b, again->d_name) == 0 && seek_errno == 0 ? 0 : 1;

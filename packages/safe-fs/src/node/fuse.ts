@@ -23,7 +23,9 @@ type Handle = { inode: Inode; kind: "file"; token: FuseFileHandle } |
 type DirectoryCursor = {
   position: bigint; offset: bigint; anchor: bigint; power: bigint; distance: bigint;
 };
-const initialCursor = (): DirectoryCursor => ({ position: 0n, offset: 0n, anchor: 0n, power: 1n, distance: 0n });
+// Kernel cookies 1 and 2 belong to the synthetic dot entries; backend offsets
+// remain opaque and start at zero.
+const initialCursor = (): DirectoryCursor => ({ position: 2n, offset: 0n, anchor: 0n, power: 1n, distance: 0n });
 function advanceCursor(cursor: DirectoryCursor, offset: bigint): DirectoryCursor {
   if (typeof offset !== "bigint" || offset <= 0n || offset > U64_MAX
       || offset === cursor.offset || offset === cursor.anchor) throw new FsError("EIO");
@@ -249,6 +251,7 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
         case "readdir": {
           const handle = getHandle(event, inode);
           if (handle.kind !== "directory") throw new FsError("EBADF");
+          if (event.offset < 0n) throw new FsError("EINVAL");
           const replyPage = (entries: { name: Uint8Array; mode: number; offset: bigint }[], start: number) => {
             let remaining = Math.min(event.size, 4096);
             const selected = [];
@@ -265,14 +268,19 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
             return selected;
           };
           const cached = handle.page;
-          if (cached && event.offset >= cached.start && event.offset < cached.end) {
+          if (event.offset < 2n || cached && event.offset >= cached.start && event.offset < cached.end) {
             // One retained backing page (128 names, at most 32,640 name bytes),
             // reused only after the same directory handle revalidates authority.
             const validation = await core.readdir(inode.token, handle.token, handle.cursor.offset, 0, { signal });
             signal.throwIfAborted();
             if (!Array.isArray(validation.entries) || validation.entries.length !== 0 || validation.eof !== false)
               throw new FsError("EIO");
-            reply = { entries: replyPage(cached.entries, Number(event.offset - cached.start)) };
+            reply = { entries: event.offset < 2n
+              ? replyPage([
+                  { name: new Uint8Array([46]), mode: types.directory, offset: 1n },
+                  { name: new Uint8Array([46, 46]), mode: types.directory, offset: 2n },
+                ], Number(event.offset))
+              : replyPage(cached!.entries, Number(event.offset - cached!.start)) };
             break;
           }
           let cursor = initialCursor();

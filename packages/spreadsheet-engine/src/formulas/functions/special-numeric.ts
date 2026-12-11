@@ -274,7 +274,7 @@ export const specialNumericFunctions: Readonly<Record<string, FunctionImplementa
   ...Object.fromEntries(["BESSELJ", "BESSELI", "BESSELK", "BESSELY"].flatMap(name => [false, true].map(excel => [excel ? "EXCEL." + name : name, ((args, host) => {
     if (excel && (scalarArg(args, 0, host).kind === "boolean" || scalarArg(args, 1, host).kind === "boolean")) return error("#VALUE!");
     const x = numberArg(args, 0, host), order = numberArg(args, 1, host);
-    if (excel && order < 0) return error("#NUM!");
+    if (excel && (order < 0 || name === "BESSELY" && x <= 0)) return error("#NUM!");
     return numericResult(bessel(name, x, excel ? Math.trunc(order) : order, host));
   }) satisfies FunctionImplementation])))
 };

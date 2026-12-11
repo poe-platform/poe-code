@@ -51,6 +51,30 @@ it("retains the native fractional-order Bessel calculation", () => {
   if (value.kind === "number") expect(value.value).toBeCloseTo(1.4360760747982542, 12);
 });
 
+// Excel reference: IronCalc cbb40012a4e3a69a989058ce0e24e17438668522,
+// xlsx/tests/calc_tests/ENGINEERING/BESSEL.xlsx, BESSELY!B16:F20.
+it.each(["-0.5", "-0.7", "-2.4", "-10", "-32", "0", "-0", '"-0.5"'])("rejects nonpositive Excel BESSELY inputs: %s", x => {
+  for (const order of [0, 1, 7, 10, 0.9, 1.9]) {
+    expect(calculate(`=BESSELY(${x},${order})`)).toEqual({ kind: "error", value: "#NUM!" });
+  }
+});
+
+it("preserves Excel BESSELY controls, coercion and error propagation", () => {
+  expect(calculate("=ROUND(BESSELY(1,0),4)")).toEqual({ kind: "number", value: 0.0883 });
+  expect(calculate('=BESSELY("1",0.9)')).toEqual(calculate("=BESSELY(1,0)"));
+  expect(calculate("=IFERROR(BESSELY(-0.5,0),42)")).toEqual({ kind: "number", value: 42 });
+  expect(calculate("=BESSELY(-0.5,1)+1")).toEqual({ kind: "error", value: "#NUM!" });
+  expect(calculate("=BESSELY(1/0,0)")).toEqual({ kind: "error", value: "#DIV/0!" });
+  expect(calculate('=BESSELY("invalid",0)')).toEqual({ kind: "error", value: "#VALUE!" });
+});
+
+it.each([[0, -0.44451873350670656], [1, 1.4714723926702433]])("preserves native BESSELY negative inputs with order %s", (order, expected) => {
+  for (const value of [
+    calculate(`=_xlfngnumeric.BESSELY(-0.5,${order})`),
+    calculate(`=BESSELY(-0.5,${order})`, gnumericGrammar)
+  ]) expect(value).toEqual({ kind: "number", value: expect.closeTo(expected, 7) });
+});
+
 it.each(["BESSELI", "BESSELJ", "BESSELK", "BESSELY"])("round trips Excel and native %s names", name => {
   for (const source of [`=${name}(1,A1)`, `=_xlfngnumeric.${name}(1,A1)`]) {
     const parsed = parseExpression(source, { grammar: excelGrammar, position: { sheet: "s", row: 0, column: 1 } });

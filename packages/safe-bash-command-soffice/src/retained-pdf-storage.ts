@@ -98,7 +98,7 @@ export class RetainedPdf {
       await this.append(`${color} rg\n/${resource.name} ${glyph.size} Tf\n1 0 0 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
       if (style?.underline || style?.strike) {
         await this.append(`ET\nq\n${color} RG\n${glyph.size * 0.05} w\n`);
-        for (const offset of [...(style.underline ? [-0.1] : []), ...docxStrikeOffsets(style.strike)])
+        for (const offset of [...(style.underline === 2 ? [-0.1, -0.2] : style.underline ? [-0.1] : []), ...docxStrikeOffsets(style.strike)])
           await this.append(`${left} ${bottom + glyph.size * offset} m ${left + glyph.advance} ${bottom + glyph.size * offset} l S\n`);
         await this.append("Q\nBT\n");
       }

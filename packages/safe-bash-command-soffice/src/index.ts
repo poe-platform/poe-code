@@ -441,7 +441,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         text = ""; styles = []; pendingFootnotes = [];
       };
       const fields = new DocxBodyFields();
-      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, smallCaps: false, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: false, color: undefined as string | undefined, highlight: false, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, smallCaps: false, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, color: undefined as string | undefined, highlight: false, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         let {run} = current;
@@ -453,7 +453,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
           fontFamily = fonts?.resolve(element, run);
-          ({bold, italic, smallCaps, size, color} = styleFonts(element, run)); strike = false; underline = false; highlight = false; verticalAlign = undefined;
+          ({bold, italic, smallCaps, size, color} = styleFonts(element, run)); strike = false; underline = 0; highlight = false; verticalAlign = undefined;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;
@@ -1129,7 +1129,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
               page.drawText(" ", {x, y, size: spaceSize, font, color: spaceColor});
               const advance = font.widthOfTextAtSize(" ", spaceSize);
-              if (active?.underline) page.drawLine({x1: x, x2: x + advance, y1: y - spaceSize * 0.1, y2: y - spaceSize * 0.1, stroke: spaceColor, strokeWidth: spaceSize * 0.05});
+              for (let line = 1; line <= (active?.underline ?? 0); line++) page.drawLine({x1: x, x2: x + advance, y1: y - spaceSize * 0.1 * line, y2: y - spaceSize * 0.1 * line, stroke: spaceColor, strokeWidth: spaceSize * 0.05});
               for (const offset of docxStrikeOffsets(active?.strike)) page.drawLine({x1: x, x2: x + advance, y1: y + spaceSize * offset, y2: y + spaceSize * offset, stroke: spaceColor, strokeWidth: spaceSize * 0.05});
               x += advance;
             }
@@ -1158,7 +1158,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   page.drawText(segment.text, {x, y: y + rise, size: segment.size, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
                   const advance = font.widthOfTextAtSize(segment.text, segment.size);
                   // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
-                  if (active?.underline) page.drawLine({x1: x, x2: x + advance, y1: y + rise - segment.size * 0.1, y2: y + rise - segment.size * 0.1, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: segment.size * 0.05});
+                  for (let line = 1; line <= (active?.underline ?? 0); line++) page.drawLine({x1: x, x2: x + advance, y1: y + rise - segment.size * 0.1 * line, y2: y + rise - segment.size * 0.1 * line, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: segment.size * 0.05});
                   for (const offset of docxStrikeOffsets(active?.strike)) page.drawLine({x1: x, x2: x + advance, y1: y + rise + segment.size * offset, y2: y + rise + segment.size * offset, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: segment.size * 0.05});
                   x += advance;
                 }

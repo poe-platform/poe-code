@@ -199,7 +199,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     await output.add(await literal(html ? heading ? "</h1>\n" : "</p>\n" : "</w:t></w:r></w:p>"));
   };
   const runStyle = async (run: OfficeElement) => {
-    let bold = false, italic = false, strike: boolean | "double" = false, underline = false, size: number | undefined;
+    let bold = false, italic = false, strike: boolean | "double" = false, underline = 0, size: number | undefined;
     let color: string | undefined;
     let highlight = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
@@ -270,7 +270,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
     const owners = xml.elements(linkScope.open + 1, linkScope.end, ["r"])[Symbol.asyncIterator]();
     let fontFamily: DocxFontFamily | undefined;
-    let owner = preserveStyles ? await owners.next() : undefined, bold = false, italic = false, strike: boolean | "double" = false, underline = false, styledOwner = -1, length = 0;
+    let owner = preserveStyles ? await owners.next() : undefined, bold = false, italic = false, strike: boolean | "double" = false, underline = 0, styledOwner = -1, length = 0;
     let size: number | undefined;
     let color: string | undefined;
     let highlight = false;
@@ -338,7 +338,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         let current = owner && !owner.done && owner.value.first < run.first ? owner.value : undefined;
         if (name === "fldSimple") for await (const cached of xml.elements(run.open + 1, run.end, ["r"], true)) { current = cached; break; }
         if ((current?.first ?? -1) !== styledOwner) {
-          bold = false; italic = false; strike = false; underline = false; color = undefined; highlight = false; verticalAlign = undefined; size = undefined; styledOwner = current?.first ?? -1;
+          bold = false; italic = false; strike = false; underline = 0; color = undefined; highlight = false; verticalAlign = undefined; size = undefined; styledOwner = current?.first ?? -1;
           fontFamily = current && fonts ? docxFontFamilies[Number(await fonts.get(BigInt(current.first))) - 1] : undefined;
           if (current) ({bold, italic, strike, underline, color, highlight, verticalAlign, size} = await runStyle(current));
         }
@@ -360,7 +360,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
           bytes[91] = pageField === "NUMPAGES" ? 2 : Number(!!pageField);
           bytes[86] = strike === "double" ? 2 : Number(strike);
-          bytes[87] = Number(underline);
+          bytes[87] = underline;
           bytes[88] = Number(highlight);
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n));

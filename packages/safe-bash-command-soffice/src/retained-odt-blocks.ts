@@ -11,6 +11,7 @@ import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtFamilies } from "./retained-odt-families.js";
 import { retainOdtTabs } from "./retained-odt-tabs.js";
 import { retainOdtAlignment } from "./retained-odt-alignment.js";
+import { retainOdtLists, type OdtListElement } from "./retained-odt-lists.js";
 import { odtLength } from "./odt-length.js";
 import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
 
@@ -24,6 +25,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const colors = await retainOdtColors(index, definitions, storage, signal);
   const families = await retainOdtFamilies(index, definitions, storage, signal);
   const alignment = await retainOdtAlignment(index, definitions, storage, signal);
+  const lists = await retainOdtLists(index, definitions, storage, signal);
   const tabs = await retainOdtTabs(index, definitions, storage, signal);
   const attribute = async (element: OfficeElement, name: string, maximum = 64, source = index) => {
     const range = await source.attribute(element, name);
@@ -79,11 +81,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
   })(), signal);
   let textFrame: {x: number; y: number; width: number; height: number; first: boolean} | undefined;
-  const paragraph = async (first: number, end: number, heading: boolean, element: OfficeElement) => {
+  const paragraph = async (first: number, end: number, heading: boolean, element: OdtListElement) => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
     let {size, bold, italic} = await font(element, "paragraph");
     if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
+    const list = element.list;
+    if (list?.label) {
+      const bytes = new TextEncoder().encode(list.label);
+      await runs.add({position: await storage.append(bytes), size: bytes.length});
+      length = last = bytes.length; trim = 0; hasTabs = true;
+    }
     for (let at = first; at < end; at++) {
       const token = await index.token(at);
       const lineBreak = token.kind === "start-name" && await index.name(token.range) === "line-break";
@@ -152,7 +160,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (trim >= 0) {
       const joined = await runs.finish();
       if (textFrame) await blocks.setTextFrame(textFrame);
-      await blocks.paragraph({position: joined.position + trim, size: last - trim}, heading, await formats.finish(), -trim, await alignment(element), undefined, hasTabs ? await tabs(element, textFrame?.width ?? blocks.pageSize.width) : []);
+      await blocks.paragraph({position: joined.position + trim, size: last - trim}, heading, await formats.finish(), -trim, await alignment(element), list?.indent, [...(list?.label ? [{position: list.indent.left, alignment: "left" as const}] : []), ...(hasTabs ? await tabs(element, textFrame?.width ?? blocks.pageSize.width) : [])]);
+      if (list) element.list = {label: "", indent: {left: list.indent.left, firstLine: 0}};
       if (textFrame) textFrame.first = false;
     }
   };
@@ -169,7 +178,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
   };
   let presentation = false;
-  async function* elements() {
+  async function* elements(): AsyncGenerator<OdtListElement> {
     for await (const body of index.elements(0, index.count, ["presentation"])) {
       presentation = true;
       const pageLayout = definitions ? await retainOdfPageLayouts(definitions, storage, signal) : undefined;
@@ -207,7 +216,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       return;
     }
-    yield* index.elements(0, index.count, ["p", "h", "table", "frame"], true);
+    yield* lists(0, index.count);
   }
   for await (const element of elements()) {
     const tag = await index.name(element.name);

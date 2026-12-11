@@ -60,12 +60,12 @@ for (const [path, code] of [["/", "EBUSY"], ["/empty\0", "EINVAL"], ["/\ud800", 
   });
 }
 
-for (const path of ["/x/..", "./", "//empty//./"]) {
+for (const [path, code] of [["/x/..", "ENOTEMPTY"], ["./", "EINVAL"], ["//empty//./", "EINVAL"]] as const) {
   test("native final dot component " + path + " rejects before callback", async () => {
     let calls = 0;
     const { fs, mock } = fixture(async request => { calls++; return receipt(request); });
     mock.files.set("/x", null);
-    await assert.rejects(rmdirFusePath(fs, path), rejected("EINVAL", path));
+    await assert.rejects(rmdirFusePath(fs, path), rejected(code, path));
     assert.equal(calls, 0);
     assert.ok(mock.requests.every(request => request.init.method === "PROPFIND"));
   });

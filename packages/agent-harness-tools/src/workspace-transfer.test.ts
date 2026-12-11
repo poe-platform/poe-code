@@ -1,6 +1,5 @@
 import { resolveFusePath, readFuseFile, writeFuseFile, symlinkFusePath, mkdirFusePath, removeFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
-import { entryPath } from "../../../tests/helpers/fuse-filesystem.js";
 import type { FuseFileSystem, FuseInode } from "@poe-platform/safe-fs/contracts";
 import { posixPath } from "@poe-platform/safe-fs/contracts";
 import { describe, expect, it, vi, onTestFinished } from "vitest";
@@ -428,7 +427,8 @@ describe("workspace transfer", () => {
       fs: {
         ...backingLocal,
         async create(parent, name, options) {
-          const target = await entryPath(backingLocal, parent, name);
+          const directory = new TextDecoder().decode((await backingLocal.getpath!(parent)).bytes());
+          const target = (directory === "/" ? "" : directory) + "/" + new TextDecoder().decode(name);
           const entry = await backingLocal.create!(parent, name, options);
           paths.set(entry.ino, target);
           return entry;
@@ -465,7 +465,8 @@ describe("workspace transfer", () => {
       remoteFs: {
         ...backingRemote,
         async create(parent, name, options) {
-          const target = await entryPath(backingRemote, parent, name);
+          const directory = new TextDecoder().decode((await backingRemote.getpath!(parent)).bytes());
+          const target = (directory === "/" ? "" : directory) + "/" + new TextDecoder().decode(name);
           const entry = await backingRemote.create!(parent, name, options);
           paths.set(entry.ino, target);
           return entry;

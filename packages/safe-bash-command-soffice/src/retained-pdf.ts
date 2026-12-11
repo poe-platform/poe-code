@@ -14,8 +14,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context);
   const {width, height} = text.pageSize ?? {width: 612, height: 792};
   const layout = docxStoryLayout(width, height, text.stories), {contentWidth, left} = layout;
-  let y = layout.top;
+  let y = layout.top, pageNotes: string[] = [];
+  const bodyBottom = () => layout.bottom + (pageNotes.length ? pageNotes.length * 15 + 10 : 0);
   const finishPage = async () => {
+    for (const [index, line] of pageNotes.entries()) {
+      await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left} ${layout.bottom + (pageNotes.length - index - 1) * 15} Tm\n`);
+      await pdf.text(line, false, 11); await pdf.append("ET\nQ\n");
+    }
+    pageNotes = [];
     for (const kind of ["header", "footer"] as const) {
       for (const [index, line] of (text.stories?.[kind] ?? []).entries()) {
         await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left} ${(kind === "header" ? layout.headerY : layout.footerY) - index * 15} Tm\n`);
@@ -33,7 +39,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const retained = await retainPdfImage(storage, image, signal);
       if (!retained) throw new Error("Invalid referenced DOCX image");
       if (retained.jpeg) await decodeJpegToStorage({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, storage, signal);
-      if (y - (image.height + 12) < layout.bottom) await finishPage();
+      if (y - (image.height + 12) < bodyBottom()) await finishPage();
       await pdf.image(retained, {x: left, y: y - image.height, width: image.width, height: image.height});
       y -= image.height + 12;
       continue;
@@ -43,7 +49,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const width = contentWidth / table.columns;
       for (let row = 0; row < table.rows; row++) {
         signal.throwIfAborted();
-        if (y - 28 < layout.bottom) await finishPage();
+        if (y - 28 < bodyBottom()) await finishPage();
         const bottom = y - 22;
         await pdf.append(row === 0 ? `q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n${left} ${bottom} ${contentWidth} 22 re\nB\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${left} ${bottom} ${contentWidth} 22 re\nS\nQ\n`);
         const cells = await table.cells(row);
@@ -90,6 +96,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     };
     for await (const bytes of text.streamBlock(snapshot, block)) { await scan(decoder.decode(bytes, { stream: true })); await yieldTurn(signal); }
     await scan(decoder.decode()); await finishWord();
+    const notes = await text.footnotes?.(snapshot, block) ?? [];
+    if (notes.length) {
+      let lines = 1, units = 0;
+      for (let word = 0; word < count; word++) {
+        const next = Number(await words.get(BigInt(word * 3 + 2)));
+        if (!next) { lines++; units = 0; }
+        else if (units && units + 1 + next > maximum) { lines++; units = next; }
+        else units += (units ? 1 : 0) + next;
+      }
+      const needed = lines * (heading ? 24 : 15) + 11 + notes.length * 15 + 10;
+      if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
+      if (y - needed < bodyBottom()) await finishPage();
+      pageNotes.push(...notes);
+    }
     const styles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let style = await styles?.next();
     let first = 0, end = 0;
@@ -101,7 +121,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (next === 0 || (end > first && units + 1 + next > maximum)) break;
         units += (end > first ? 1 : 0) + next; end++;
       }
-      if (y - (heading ? 26 : 16) < layout.bottom) await finishPage();
+      if (y - (heading ? 26 : 16) < bodyBottom()) await finishPage();
       await pdf.append(`q\n${heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15"} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${left} ${y} Tm\n`);
       for (let word = first; word < end; word++) {
         if (word > first) await pdf.append("( ) Tj\n");

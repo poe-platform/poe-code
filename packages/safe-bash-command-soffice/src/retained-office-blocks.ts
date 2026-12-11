@@ -8,6 +8,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   stories?: DocxStories | undefined;
   pageSize = { width: 612, height: 792 };
   private readonly blocks: IntegerTable;
+  private readonly notes: IntegerTable;
   private readonly rows: IntegerTable;
   private readonly cells: IntegerTable;
   private count = 0;
@@ -17,9 +18,23 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private rowFirst = 0;
   private columns = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
+    this.notes = new IntegerTable(storage);
     this.blocks = new IntegerTable(storage); this.rows = new IntegerTable(storage); this.cells = new IntegerTable(storage);
   }
   snapshot(): RetainedTextSnapshot { return { firstPage: 0, firstBlock: 0, count: this.count }; }
+  async addFootnotes(lines: string[]): Promise<void> {
+    if (!lines.length) return;
+    const bytes = new TextEncoder().encode(lines.join("\n")), position = this.storage.allocate(bytes.length);
+    await this.storage.write(position, bytes);
+    await this.notes.set(BigInt(this.count * 2), BigInt(position));
+    await this.notes.set(BigInt(this.count * 2 + 1), BigInt(bytes.length));
+  }
+  async footnotes(snapshot: RetainedTextSnapshot, index: number): Promise<string[]> {
+    const key = (snapshot.firstBlock + index) * 2, size = Number(await this.notes.get(BigInt(key + 1)) ?? 0n);
+    if (!size) return [];
+    const position = Number(await this.notes.get(BigInt(key)));
+    return new TextDecoder().decode(await this.storage.read(position, size)).split("\n");
+  }
   async paragraph(span: SofficeSnapshot, heading: boolean, styles?: SofficeSnapshot, styleOffset = 0): Promise<void> {
     let pointer = 0;
     if (styles?.size) {

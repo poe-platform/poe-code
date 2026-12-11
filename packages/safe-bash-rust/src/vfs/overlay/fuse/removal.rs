@@ -143,11 +143,37 @@ impl OverlayFuse {
                         operation: controls.clone(), expected: expected.clone(),
                     }).map(|stat| (lower, expected.or(stat.revision)))
                 }).transpose()?;
-                let dh = self.opendir(entry.ino, &controls)?;
-                let page = self.readdir(entry.ino, dh, 0, 1, &controls);
-                let cleanup = self.releasedir(entry.ino, dh);
-                let page = match page { Ok(page) => { cleanup?; page }, Err(reason) => { self.record(cleanup); return Err(reason); } };
-                if !page.entries.is_empty() { return Err("ENOTEMPTY: overlay directory is not empty".into()); }
+                let inspected: Result<(), String> = (|| {
+                    for (layer, ino) in [target.upper, target.lower].into_iter().enumerate() {
+                        let Some(ino) = ino else { continue; };
+                        let stat = self.shared.layers[layer].getattr(ino, None, &FuseGetattrOptions { operation: controls.clone(), expected: None })?;
+                        if stat.metadata.kind != VfsEntryKind::Directory { continue; }
+                        let observation = self.shared.layers[layer].observe(FuseAtomicCondition::Revision {
+                            ino, expected: stat.revision.as_ref().ok_or("ENOTSUP: directory inspection requires revisions")?,
+                        })?;
+                        if observation.has_children(|name| {
+                            if layer == 0 { return true; }
+                            let state = self.shared.state.lock().unwrap();
+                            let path = Self::child_path(&state, entry.ino.id, name);
+                            !(1..=path.len()).any(|length| state.whiteouts.contains_key(&path[..length]))
+                        }, &controls)? { return Err("ENOTEMPTY: overlay directory is not empty".into()); }
+                        observed.push(observation);
+                    }
+                    Ok(())
+                })();
+                match inspected {
+                    Ok(()) => (),
+                    Err(reason) if reason.starts_with("ENOTSUP:") => {
+                        let dh = self.opendir(entry.ino, &controls).map_err(|reason| {
+                            if reason.starts_with("EACCES:") { "ENOTSUP: directory emptiness cannot be inspected".into() } else { reason }
+                        })?;
+                        let page = self.readdir(entry.ino, dh, 0, 1, &controls);
+                        let cleanup = self.releasedir(entry.ino, dh);
+                        let page = match page { Ok(page) => { cleanup?; page }, Err(reason) => { self.record(cleanup); return Err(reason); } };
+                        if !page.entries.is_empty() { return Err("ENOTEMPTY: overlay directory is not empty".into()); }
+                    }
+                    Err(reason) => return Err(reason),
+                }
                 self.check_access(parent.id, &owner, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
                 if let Some((lower, revision)) = lower_before {
                     observed.push(self.shared.layers[1].observe(FuseAtomicCondition::Revision {

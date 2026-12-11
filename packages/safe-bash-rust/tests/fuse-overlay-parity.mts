@@ -890,8 +890,9 @@ test("overlay rmdir matches merged permission error precedence", async () => {
     const parent = await fs.lookup(fs.root, bytes("parent"));
     await assert.rejects(fs.rmdir!(parent.ino, bytes("dir")), { code: "ENOTEMPTY" });
     await assert.rejects(upper.lookup(upper.root, bytes("parent")), { code: "ENOENT" });
-    await assert.rejects(fs.rmdir!(fs.root, bytes("sealed")), { code: "EACCES" });
-    const retained = await fs.lookup(fs.root, bytes("sealed")); await fs.forget(retained.ino, 1); await fs.forget(parent.ino, 1);
+    await fs.rmdir!(fs.root, bytes("sealed"));
+    await assert.rejects(fs.lookup(fs.root, bytes("sealed")), { code: "ENOENT" });
+    await fs.forget(parent.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
 

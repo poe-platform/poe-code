@@ -2384,8 +2384,9 @@ fn overlay_rmdir_matches_merged_permission_error_precedence() {
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap(); let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
     assert!(block_on(fs.rmdir(parent.ino, b"dir", &Default::default())).unwrap_err().starts_with("ENOTEMPTY:"));
     assert!(upper.lookup(upper.root(), b"parent", &Default::default()).unwrap_err().starts_with("ENOENT:"));
-    assert!(block_on(fs.rmdir(fs.root(), b"sealed", &Default::default())).unwrap_err().starts_with("EACCES:"));
-    let sealed = fs.lookup(fs.root(), b"sealed", &Default::default()).unwrap(); fs.forget(sealed.ino, 1).unwrap(); fs.forget(parent.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+    block_on(fs.rmdir(fs.root(), b"sealed", &Default::default())).unwrap();
+    assert!(fs.lookup(fs.root(), b"sealed", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    fs.forget(parent.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
 }
 
 #[test]
@@ -2401,6 +2402,32 @@ fn overlay_lower_only_rmdir_rechecks_children_while_parent_copy_up_waits() {
     assert!(block_on(pending).unwrap_err().starts_with("EAGAIN:"));
     assert!(upper.lookup(upper.root(), b"parent", &Default::default()).unwrap_err().starts_with("ENOENT:"));
     assert_eq!(block_on(read_fuse_file(&fs, b"/parent/dir/new", &Default::default())).unwrap(), b"concurrent"); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_rmdir_inspects_unreadable_children_without_hiding_nonempty_layers() {
+    for in_upper in [false, true] {
+        for nonempty in [false, true] {
+            let lower = Arc::new(MemoryVfs::new().fuse());
+            let upper = Arc::new(MemoryVfs::new().fuse());
+            let layer = if in_upper { &upper } else { &lower };
+            let dir = block_on(layer.mkdir(layer.root(), b"dir", Some(0o700), &Default::default())).unwrap();
+            if nonempty { seed(layer.as_ref(), b"/dir/child", b"kept"); }
+            block_on(layer.setattr(dir.entry.ino, &FuseAttributes { mode: Some(0), ..Default::default() }, None, &Default::default())).unwrap();
+            layer.forget(dir.entry.ino, 1).unwrap();
+            let fs = OverlayFuse::new(lower, upper).unwrap();
+            let result = block_on(fs.rmdir(fs.root(), b"dir", &Default::default()));
+            if nonempty {
+                assert!(result.unwrap_err().starts_with("ENOTEMPTY:"));
+                let kept = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+                fs.forget(kept.ino, 1).unwrap();
+            } else {
+                result.unwrap();
+                assert!(fs.lookup(fs.root(), b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+            }
+            block_on(fs.destroy()).unwrap();
+        }
+    }
 }
 
 #[test]

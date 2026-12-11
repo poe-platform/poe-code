@@ -214,6 +214,29 @@ impl MemoryVfs {
 }
 
 impl FuseAtomicObservation {
+    // Trusted composition can prove emptiness without opening an unreadable
+    // directory. Keep this private and retain the observation through commit.
+    pub(crate) fn has_children(
+        &self, mut visible: impl FnMut(&[u8]) -> bool, options: &FuseOptions<'_>,
+    ) -> Result<bool, String> {
+        options.check()?;
+        if self.cancellation.is_cancelled() { return Err("EBADF: observed filesystem destroyed".into()); }
+        let storage = self.memory.storage.state.read().map_err(|_| "EIO: storage lock poisoned")?;
+        self.memory.check(&storage)?;
+        let Pin::Directory(directory) = &self.memory.pin else { return Err("ENOTDIR: expected a directory".into()); };
+        let location = directory.location.lock().map_err(|_| "EIO: directory lock poisoned")?;
+        let Some(path) = &location.path else { return Ok(false); };
+        if storage.devices == Devices::Mounted { return Err("ENOTSUP: mounted device inspection unavailable".into()); }
+        if path == "/" && matches!(storage.devices, Devices::Null | Devices::Extended) && visible(b"dev") { return Ok(true); }
+        let prefix = if path == "/" { "/".to_owned() } else { format!("{path}/") };
+        let mut after = None;
+        while let Some((name, _)) = next_child(&storage, &prefix, after.as_deref(), options)? {
+            if visible(name.as_bytes()) { return Ok(true); }
+            after = Some(name);
+        }
+        Ok(false)
+    }
+
     // Overlay-only namespace effects must commit under the same backing locks
     // as their retained conditions. The callback must not call a provider.
     pub(crate) fn commit<T>(

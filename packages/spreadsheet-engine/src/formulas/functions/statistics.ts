@@ -62,7 +62,13 @@ export const statisticsSpecialForms: Readonly<Record<string, SpecialForm>> = Obj
 
 function orderStatistic(name: string, args: readonly (Value | undefined)[], host: FunctionHost): Value {
   const rank = name === 'RANK' || name === 'RANK.AVG';
-  const xs = statisticalNumbers(args[rank ? 1 : 0]!, host); if (!Array.isArray(xs)) return xs;
+  let sample = args[rank ? 1 : 0]!;
+  if ((name === 'SMALL' || name === 'LARGE') && (sample.kind === 'string' || sample.kind === 'boolean')) {
+    const number = numeric(sample);
+    if (number === undefined) return error('#VALUE!');
+    sample = numericResult(number);
+  }
+  const xs = statisticalNumbers(sample, host); if (!Array.isArray(xs)) return xs;
   statisticalSort(xs, host); const n = xs.length, x = numberArg(args, rank ? 0 : 1, host);
   if (rank) {
     const ascending = numberArg(args, 2, host) !== 0, below = xs.filter(y => ascending ? y < x : y > x).length, ties = xs.filter(y => y === x).length;

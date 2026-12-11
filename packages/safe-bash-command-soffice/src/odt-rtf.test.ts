@@ -8,7 +8,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
-const sample = new Uint8Array(await readFile(new URL("./fixtures/odt-size.odt", import.meta.url)));
+const sample = new Uint8Array(await readFile(new URL("./fixtures/odt-color.odt", import.meta.url)));
 function document(body: string) {
   return createStoredZipArchive({"content.xml": encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="Large" style:family="paragraph"><style:text-properties fo:font-size="24pt"/></style:style><style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="Italic" style:family="text"><style:text-properties fo:font-style="italic" fo:font-size="10.5pt"/></style:style></office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`)});
 }
@@ -23,17 +23,45 @@ async function convert(input: Uint8Array, route: "command" | "file", filter = "r
   assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
   return {fs, output: await readFuseFile(fs, "/output/input.rtf")};
 }
-for (const route of ["command", "file"] as const) for (const filter of ["rtf", "rtf:Rich Text Format"]) {
-  it(`exports the supplied ODT marker at 24pt (${route}, ${filter})`, async () => {
-    const {fs, output} = await convert(sample, route, filter);
+for (const route of ["command", "file"] as const) for (const filter of ["rtf", "rtf:Rich Text Format"]) for (const fixture of ["odt-size", "odt-color"]) {
+  it(`exports the supplied ODT marker with its size and color (${fixture}, ${route}, ${filter})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.odt`, import.meta.url)));
+    const {fs, output} = await convert(input, route, filter);
     assert.ok(new TextDecoder().decode(output).startsWith("{\\rtf1"));
     const result = await runSofficeFileCli(["--convert-to", "pdf", "--outdir", "/output", "/output/input.rtf"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0);
     const glyphs = (await PdfDocument.load(await readFuseFile(fs, "/output/input.pdf"))).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "ODT marker");
-    assert.ok(glyphs.every(g => g.fontSize === 24));
+    assert.ok(glyphs.every(g => g.fontSize === (fixture === "odt-size" ? 24 : 11)));
+    assert.deepEqual(glyphs.map(g => [g.color.r, g.color.g, g.color.b]), glyphs.map(() => fixture === "odt-color" ? [1, 0, 0] : [0, 0, 0]));
   });
 }
+for (const route of ["command", "file"] as const) for (const defaults of [false, true]) it(`preserves inherited and overridden colors across adjacent RTF runs (${route}, defaults=${defaults})`, async () => {
+  const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
+  const input = createStoredZipArchive({
+    "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles>
+      <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Parent"><style:text-properties fo:font-size="24pt"/></style:style>
+      <style:style style:name="BlueChild" style:family="text" style:parent-style-name="Blue"/>
+      <style:style style:name="Black" style:family="text" style:parent-style-name="Blue"><style:text-properties fo:color="#000000"/></style:style>
+      <style:style style:name="Direct" style:family="paragraph" style:parent-style-name="Parent"><style:text-properties fo:color="#112233"/></style:style>
+    </office:automatic-styles><office:body><office:text>
+      <text:p text:style-name="Child">Red<text:span text:style-name="BlueChild">Blue<text:span text:style-name="Black">Black</text:span>Blue</text:span>Red</text:p>
+      <text:p text:style-name="Direct">Direct</text:p><text:p>Default</text:p>
+    </office:text></office:body></office:document-content>`),
+    "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles>
+      ${defaults ? '<style:default-style style:family="paragraph"><style:text-properties fo:color="#00ff00"/></style:default-style>' : ""}
+      <style:style style:name="Parent" style:family="paragraph"><style:text-properties fo:color="#ff0000"/></style:style>
+      <style:style style:name="Blue" style:family="text"><style:text-properties fo:color="#0000ff"/></style:style>
+    </office:styles></office:document-styles>`)
+  });
+  const {fs} = await convert(input, route);
+  const result = await runSofficeFileCli(["--convert-to", "pdf", "--outdir", "/output", "/output/input.rtf"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
+  assert.equal(result.exitCode, 0);
+  const glyphs = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
+  const runs = [["Red", [255, 0, 0], 24], ["Blue", [0, 0, 255], 24], ["Black", [0, 0, 0], 24], ["Blue", [0, 0, 255], 24], ["Red", [255, 0, 0], 24], ["Direct", [17, 34, 51], 11], ["Default", [0, defaults ? 255 : 0, 0], 11]] as const;
+  assert.deepEqual(glyphs.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255)), g.fontSize]),
+    runs.flatMap(([text, color, size]) => [...text].map(char => [char, color, size])));
+});
 it("preserves paragraph boundaries, Unicode, escaped text and nested styled runs", async () => {
   const input = document('<text:p text:style-name="Large">First café 中文 😀 {braces} \\ slash</text:p><text:p><text:span text:style-name="Bold">Bold<text:span text:style-name="Italic"> italic</text:span> bold</text:span> normal<text:tab/>tab<text:line-break/>line</text:p><text:p>Last</text:p>');
   const {output} = await convert(input, "command");

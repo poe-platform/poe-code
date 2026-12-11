@@ -1,4 +1,4 @@
-import type { PagedStorage } from "@poe-code/safe-fs/storage";
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainOdtText } from "./retained-odt.js";
@@ -35,6 +35,22 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     await escaped(decoder.decode());
   };
   await append("{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\n");
+  // Color indices stay in paged storage, so the palette does not grow the JS heap.
+  const colors = new IntegerTable(storage);
+  let colorCount = 0;
+  await append("{\\colortbl;");
+  for (let block = 0; block < snapshot.count; block++) {
+    await yieldTurn(signal);
+    for await (const run of document.styles(snapshot, block)) {
+      await yieldTurn(signal);
+      if (!run.color) continue;
+      const rgb = parseInt(run.color, 16);
+      if (await colors.get(BigInt(rgb)) !== undefined) continue;
+      await colors.set(BigInt(rgb), BigInt(++colorCount));
+      await append(`\\red${rgb >> 16}\\green${rgb >> 8 & 255}\\blue${rgb & 255};`);
+    }
+  }
+  await append("}\n");
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     if (await document.image(snapshot, block) || await document.table(snapshot, block)) throw new Error("Unsupported ODT-to-RTF image or table");
@@ -47,7 +63,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       const start = Math.max(position, run.start), end = run.start + run.length;
       if (end <= start) continue;
       await text(block, position, start - position);
-      await append(`{\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 11) * 2)}\\f${run.fontFamily === "Times-Roman" ? 1 : run.fontFamily === "Courier" ? 2 : 0} `);
+      const color = run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0n;
+      await append(`{\\cf${color}\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 11) * 2)}\\f${run.fontFamily === "Times-Roman" ? 1 : run.fontFamily === "Courier" ? 2 : 0} `);
       await text(block, start, end - start);
       await append("}"); position = end;
     }

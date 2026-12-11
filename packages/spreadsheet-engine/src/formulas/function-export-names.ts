@@ -102,6 +102,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "SHEETS": "_xlfn.SHEETS",
   "LET": "_xlfn.LET",
   "LAMBDA": "_xlfn.LAMBDA",
+  "MAKEARRAY": "_xlfn.MAKEARRAY",
   "MAP": "_xlfn.MAP",
   "SCAN": "_xlfn.SCAN",
   "REDUCE": "_xlfn.REDUCE",

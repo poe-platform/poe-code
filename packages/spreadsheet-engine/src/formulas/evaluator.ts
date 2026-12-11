@@ -339,11 +339,12 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         }
         return mapBinary(node.op, a, evaluate(node.right, position, array, names, undefined, undefined, locals), position, array);
       }
-      if (node.kind === "invoke" || node.name === "MAP" || node.name === "REDUCE" || node.name === "SCAN") {
+      if (node.kind === "invoke" || node.name === "MAP" || node.name === "REDUCE" || node.name === "MAKEARRAY" || node.name === "SCAN") {
         const scan = node.kind === "call" && node.name === "SCAN";
         if (scan && node.args.length > 3) return error("#VALUE!");
         if (node.kind === "call" && node.args.length < 2) return error("#VALUE!");
         if (node.kind === "call" && node.name === "REDUCE" && node.args.length !== 3) return error("#VALUE!");
+        if (node.kind === "call" && node.name === "MAKEARRAY" && node.args.length !== 3) return error("#VALUE!");
         let callee = node.kind === "invoke" ? node.callee : node.args[node.args.length - 1]!;
         const args = node.kind === "invoke" ? node.args : node.args.slice(0, -1);
         while (callee.kind === "parentheses") { tick(); callee = callee.child; }
@@ -391,6 +392,37 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
             output.push(values);
           }
           return { kind: "matrix", rows: output };
+        }
+        if (node.kind === "call" && node.name === "MAKEARRAY") {
+          const dimensions: number[] = [];
+          for (const argument of args) {
+            const value = scalar(evaluate(argument, position, false, names, false, false, locals), position);
+            if (value.kind === "error") return value;
+            const size = Math.trunc(numeric(value) ?? NaN);
+            if (!Number.isFinite(size) || size < 1) return error("#VALUE!");
+            dimensions.push(size);
+          }
+          const height = dimensions[0]!, width = dimensions[1]!;
+          if (height > 1048576 || width > 16384) return error("#VALUE!");
+          if (height * width > context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+          const [rowParameter, columnParameter] = [...parameters];
+          const rows: CellValue[][] = [];
+          for (let row = 1; row <= height; row++) {
+            const values: CellValue[] = [];
+            for (let column = 1; column <= width; column++) {
+              tick();
+              scope.set(rowParameter!, numericResult(row));
+              scope.set(columnParameter!, numericResult(column));
+              const value = evaluate(body, position, true, names, true, false, scope);
+              // Each callback supplies one cell; do not silently truncate nested arrays.
+              if (value.kind === "set" || value.kind === "matrix" && (value.rows.length !== 1 || value.rows[0]?.length !== 1) ||
+                value.kind === "range" && (value.sheets.length !== 1 || value.firstRow !== value.lastRow || value.firstColumn !== value.lastColumn)) return error("#CALC!");
+              const result = scalar(value, position);
+              values.push(result.kind === "blank" ? numericResult(0) : result);
+            }
+            rows.push(values);
+          }
+          return { kind: "matrix", rows };
         }
         if (node.kind === "call" && node.name === "REDUCE") {
           let accumulator = evaluate(args[0]!, position, true, names, true, false, locals);

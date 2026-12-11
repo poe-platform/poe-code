@@ -2,7 +2,7 @@ import { capturedBesselSeries } from "./captured-bessel-series.js";
 import { capturedCbrt } from "./captured-cbrt.js";
 import { capturedBesselTransition } from "./captured-bessel-transition.js";
 import { error, numericResult, sum } from "../values.js";
-import { numberArg } from "./common.js";
+import { numberArg, scalarArg } from "./common.js";
 import { logGamma } from "./scientific.js";
 import { piReduced, sinPi } from "./math.js";
 import { capturedExp, fusedMultiplyAdd } from "./numeric-arithmetic.js";
@@ -272,6 +272,7 @@ export const specialNumericFunctions: Readonly<Record<string, FunctionImplementa
     return numericResult(2 * normalInterval(lower * Math.SQRT2, upper * Math.SQRT2, host));
   },
   ...Object.fromEntries(["BESSELJ", "BESSELI", "BESSELK", "BESSELY"].flatMap(name => [false, true].map(excel => [excel ? "EXCEL." + name : name, ((args, host) => {
+    if (excel && (scalarArg(args, 0, host).kind === "boolean" || scalarArg(args, 1, host).kind === "boolean")) return error("#VALUE!");
     const x = numberArg(args, 0, host), order = numberArg(args, 1, host);
     if (excel && order < 0) return error("#NUM!");
     return numericResult(bessel(name, x, excel ? Math.trunc(order) : order, host));

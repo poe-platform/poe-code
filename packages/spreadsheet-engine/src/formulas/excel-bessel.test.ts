@@ -18,6 +18,9 @@ function calculate(source: string, grammar = excelGrammar) {
   const formula = serializeExpression(parsed.document, gnumericGrammar, false);
   return recalculateWorkbook({ sheets: [{ id: "s", name: "S", cells: [
     { row: 0, column: 0, value: { kind: "number", value: 1.9 } },
+    { row: 1, column: 0, value: { kind: "boolean", value: true } },
+    { row: 2, column: 0, value: { kind: "boolean", value: false } },
+    { row: 3, column: 0, value: { kind: "string", value: "1" } },
     { row: 0, column: 1, formula, formulaDirty: true, value: { kind: "blank" } }
   ] }] }, context).sheets[0]!.cells.find(cell => cell.column === 1)!.value;
 }
@@ -60,6 +63,19 @@ it.each(["BESSELI", "BESSELJ", "BESSELK", "BESSELY"])("round trips Excel and nat
 });
 
 for (const name of ["BESSELI", "BESSELJ", "BESSELK", "BESSELY"]) {
+  it(`${name} rejects boolean arguments while accepting numeric text`, () => {
+    for (const argument of ["TRUE", "FALSE", "A2", "A3", "1=1"]) {
+      expect(calculate(`=${name}(${argument},1)`)).toEqual({ kind: "error", value: "#VALUE!" });
+      expect(calculate(`=${name}(1,${argument})`)).toEqual({ kind: "error", value: "#VALUE!" });
+    }
+    for (const argument of ['"1"', "A4"]) {
+      expect(calculate(`=${name}(${argument},1)`)).toEqual(calculate(`=${name}(1,1)`));
+      expect(calculate(`=${name}(1,${argument})`)).toEqual(calculate(`=${name}(1,1)`));
+    }
+    expect(calculate(`=_xlfngnumeric.${name}(A2,1)`)).toEqual(calculate(`=${name}(1,1)`));
+    expect(calculate(`=${name}(#N/A,1)`)).toEqual({ kind: "error", value: "#N/A" });
+  });
+
   it.each([0.9, 1.9, 2.9])(`${name} truncates Excel orders without changing native orders: %s`, order => {
     expect(calculate(`=${name}(1,${order})`)).toEqual(calculate(`=${name}(1,${Math.trunc(order)})`));
     expect(calculate(`=${name}(1,${order})`, gnumericGrammar)).not.toEqual(calculate(`=${name}(1,${order})`));

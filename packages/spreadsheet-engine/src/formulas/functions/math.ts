@@ -292,7 +292,7 @@ export const mathSpecialForms: Readonly<Record<string, SpecialForm>> = {
     const values: number[] = [];
     for (const node of nodes) for (const cell of collect(host.evaluate(node, true, false, true), host)) {
       if (cell.kind === "error") return cell;
-      if (name === "MULTINOMIAL" && cell.kind === "boolean") return error("#VALUE!");
+      if ((name === "GCD" || name === "LCM" || name === "MULTINOMIAL") && cell.kind === "boolean") return error("#VALUE!");
       if (cell.kind === "number") values.push(cell.value);
       else if ((name === "GCD" || name === "LCM") && cell.kind === "string") {
         const number = numericText(cell.value);

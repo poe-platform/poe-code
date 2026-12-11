@@ -10,7 +10,7 @@ it.each([
   ["MULTINOMIAL(1=1,2)", "#VALUE!"], ["MULTINOMIAL(A4,2)", "#VALUE!"],
   ["MULTINOMIAL(1,2,3)", 60], ["MULTINOMIAL(0,2,3)", 10],
   ["MULTINOMIAL(-1,2,3)", "#NUM!"], ["MULTINOMIAL(A5,2)", "#DIV/0!"],
-  ["GCD(A1:A3)", 2], ["LCM(A1:A3)", 2], ["SUMSQ(A1:A3)", 4],
+  ["GCD(A1:A3)", "#VALUE!"], ["LCM(A1:A3)", "#VALUE!"], ["SUMSQ(A1:A3)", 4],
   ["SUMA(A1:A3)", 3], ["HYPOT(A1:A3)", 2], ["G_PRODUCT(A1:A3)", 2]
 ] as const)("evaluates %s as %s without changing other math functions' Boolean rules", (expression, expected) => {
   const book = recalculateWorkbook({ sheets: [{ id: "s", name: "Checks", cells: [

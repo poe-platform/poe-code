@@ -148,9 +148,43 @@ impl Image {
         let stencil = dict.get(b"ImageMask").and_then(Value::word) == Some(b"true");
         // Keep pdfimages listing/extraction behavior independent of raster support.
         let rendering = matches!(mode, ImageRead::Raster | ImageRead::Pixels);
-        let color = if rendering && !stencil {
+        let mut color = if rendering && !stencil {
             Some(color_space(objects, dict.get(b"ColorSpace")?.clone(), colors)?)
         } else { dict.get(b"ColorSpace").cloned() };
+        let mut icc = None;
+        if rendering && !stencil && let Some(Value::Array(entries)) = &color
+            && entries.first().and_then(Value::word) == Some(b"/ICCBased")
+        {
+            if entries.len() != 2 { return None; }
+            let id = entries[1].reference()?;
+            let (profile_dict, _) = objects.object(id)?;
+            // RGB profiles are transformed, never replaced by their Alternate.
+            // Other profile component layouts remain unsupported.
+            if objects.filter_value(profile_dict.get(b"N")?.clone())?.number()? != 3. {
+                return None;
+            }
+            if let Some(range) = profile_dict.get(b"Range") {
+                let Value::Array(range) = objects.filter_value(range.clone())? else { return None; };
+                if range.len() != 6 { return None; }
+                for (i, value) in range.into_iter().enumerate() {
+                    if objects.filter_value(value)?.number()? != (i % 2) as f64 { return None; }
+                }
+            }
+            let bytes = objects.decoded_stream(id)?;
+            let bounds = moxcms::ParsingOptions::default();
+            let profile = moxcms::ColorProfile::new_from_slice_with_options(&bytes, moxcms::ParsingOptions {
+                max_profile_size: limit.min(bounds.max_profile_size),
+                max_allowed_clut_size: limit.min(bounds.max_allowed_clut_size),
+                max_allowed_trc_size: (limit / 4).min(bounds.max_allowed_trc_size),
+            }).ok()?;
+            if profile.color_space != moxcms::DataColorSpace::Rgb { return None; }
+            icc = Some(profile.create_in_place_transform_8bit(
+                moxcms::Layout::Rgba,
+                &moxcms::ColorProfile::new_srgb(),
+                moxcms::TransformOptions::default(),
+            ).ok()?);
+            color = Some(Value::Word(b"/DeviceRGB".as_slice().into()));
+        }
         let mut palette = None;
         let components = match color.as_ref().and_then(Value::word) {
             _ if stencil => 1,
@@ -563,6 +597,9 @@ impl Image {
                     *p = device_cmyk(ink, render);
                 }
             }
+        }
+        if let Some(icc) = icc {
+            icc.transform(pixels.as_flattened_mut()).ok()?;
         }
         if let Some(opacity) = opacity {
             for (p, a) in pixels.iter_mut().zip(opacity) { p[3] = a; }

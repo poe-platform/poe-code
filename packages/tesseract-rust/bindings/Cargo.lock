@@ -2129,6 +2129,7 @@ dependencies = [
  "docx-ast-rust",
  "lua-rust",
  "mcp-protocol-rust",
+ "moxcms",
  "office-package-rust",
  "pdf-ast-rust",
  "poe-agent-rust",

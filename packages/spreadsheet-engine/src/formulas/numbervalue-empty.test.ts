@@ -27,7 +27,7 @@ it.each([
   ['NUMBERVALUE("",".",".")', "#VALUE!"],
   ['NUMBERVALUE(" ","",",")', "#VALUE!"],
   ['NUMBERVALUE("",".","")', "#VALUE!"],
-  ['NUMBERVALUE("","..",",")', "#VALUE!"],
+  ['NUMBERVALUE("","..",",")', 0],
   ['NUMBERVALUE(1/0)', "#DIV/0!"]
 ] as const)("evaluates %s without treating malformed text as empty", (formula, expected) => {
   const result = recalculateWorkbook({ sheets: [{ id: "s", name: "Data", cells: [

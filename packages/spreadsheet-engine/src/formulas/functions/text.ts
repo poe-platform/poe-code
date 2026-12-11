@@ -336,9 +336,9 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
   VALUE: (args, host) => { const value = scalarArg(args, 0, host); if (value.kind === "blank" || value.kind === "number" || value.kind === "boolean") return value; const n = matchNumber(rendered(value), host); return n === undefined ? error("#VALUE!") : typeof n === "boolean" ? bool(n) : numericResult(n); },
   NUMBERVALUE: (args, host) => {
     const locale = formattingLocale(host.context.environment.locale);
-    const separator = args[1] === undefined ? locale.decimal : textArg(args, 1, host);
-    const grouping = args[2] === undefined ? locale.thousand : textArg(args, 2, host);
-    if (Array.from(separator).length !== 1 || Array.from(grouping).length !== 1 || separator === grouping) return error("#VALUE!");
+    const [separator] = args[1] === undefined ? locale.decimal : textArg(args, 1, host);
+    const [grouping] = args[2] === undefined ? locale.thousand : textArg(args, 2, host);
+    if (separator === undefined || grouping === undefined || separator === grouping) return error("#VALUE!");
     const value = scalarArg(args, 0, host); if (value.kind === "number" || value.kind === "boolean") return value;
     const text = rendered(value).trimStart();
     if (text.length === 0) return numericResult(0);

@@ -311,6 +311,8 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (count < 0) return error("#VALUE!");
     if (!length || count < 1) return str("");
     if (count >= Math.trunc(2147483647 / length)) return error("#VALUE!");
+    // Excel caps REPT results by characters, independently of the byte budget.
+    if (byteTextLength(source, host.tick) * Math.trunc(count) > 32767) return error("#VALUE!");
     const size = length * Math.trunc(count);
     if (size > host.context.limits.outputBytes) throw new SsconvertError("resource-limit", "ssconvert calculation text limit exceeded");
     const result = new Uint8Array(size);

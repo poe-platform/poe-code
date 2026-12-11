@@ -28,7 +28,7 @@ it(`raw custom XML public boundary ${scenario}; strict=${strict}; kind=${kind}; 
   edges.insertChildren(edges.root, `<Relationship xmlns="http://schemas.openxmlformats.org/package/2006/relationships" Id="RawRecord" Type="${relationships}/customXml" Target="${scenario === "root-owned-item" ? "" : "../"}records/item.xml"/>`); parts.set(edgeName, edges.serialize());
   parts.set("records/item.xml", encode(item)); parts.set("records/properties.xml", encode(props));
   parts.set("records/_rels/item.xml.rels", encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="Properties" Type="${relationships}/customXmlProps" Target="properties.xml"/><Relationship Id="ExternalSchema" Type="urn:original:inert" Target="https://schema.example.invalid/never-fetch" TargetMode="External"/></Relationships>`));
-  const memory = Volume.fromJSON({ "/input": "", "/output": "" }), context = { ...textContext, encoding: { order: "input", compression: "store" } as const };
+  const memory = Volume.fromJSON({ "/input": "", "/output": "", "/expected": "" }), context = { ...textContext, encoding: { order: "input", compression: "store" } as const };
   await api.writeArchive({ comment: new Uint8Array(), members: [...parts].map(([name, bytes]) => ({ name, bytes, directory: false, modified: new Date("1980-01-01T00:00:00Z") })) }, { async write(bytes) { memory.appendFileSync("/input", bytes); } }, context.encoding, context);
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer), before = readPackage(input);
   const memberName = scenario.includes("properties") ? "records/properties.xml" : scenario.includes("declaration") ? "word/document.xml" : "records/item.xml";
@@ -56,7 +56,12 @@ it(`raw custom XML public boundary ${scenario}; strict=${strict}; kind=${kind}; 
   }
   if (!rejected) {
     const output = new Uint8Array(memory.readFileSync("/output") as Buffer), after = readPackage(output);
-    if (noop) expect(output).toEqual(input);
+    if (noop) {
+      // A no-op preserves members while the public route selects the ZIP encoding.
+      const encoding = { ...context.encoding, compression: route === "cli" ? "deflate" : "store" } as const;
+      await api.writeArchive(await api.readArchive(input, context), { async write(bytes) { memory.appendFileSync("/expected", bytes); } }, encoding, context);
+      expect(output).toEqual(new Uint8Array(memory.readFileSync("/expected") as Buffer));
+    }
     expect([...after.keys()]).toEqual([...before.keys()]);
     for (const [name, bytes] of before) expect(after.get(name), name).toEqual(name === memberName ? replacement : bytes);
     expect((await api.validateDocument(output, context)).valid).toBe(true);

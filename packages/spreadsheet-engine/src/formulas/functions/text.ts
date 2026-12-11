@@ -295,6 +295,7 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
     for (const byte of new TextEncoder().encode(textArg(args, 0, host))) {
       host.tick(); const c = String.fromCharCode(byte);
       result += byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122 || byte >= 48 && byte <= 57 || "-._~".includes(c) ? c : "%" + byte.toString(16).toUpperCase().padStart(2, "0");
+      if (result.length > 32767) return error("#VALUE!");
     }
     return boundedText(result, host);
   },

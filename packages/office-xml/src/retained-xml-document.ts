@@ -174,6 +174,21 @@ export async function openRetainedXmlDocument(source: ByteSource, settings: Reta
     }
     values[F.HashNext] = head; await save(pointer, values); await index.set(key, pointer);
   }
+  async function namespaceBinding(pointer: number, prefix: () => ByteSource): Promise<number[] | undefined> {
+    // Namespace declarations already have an expanded-name attribute index.
+    // The default declaration's local name is xmlns, rather than its empty prefix.
+    const local = await equal(prefix(), literal("")) ? () => literal("xmlns") : prefix;
+    const hash = await digest(literal(xmlnsNamespace), literal("\0"), local());
+    while (pointer) {
+      for (let attribute = await index.get(`a:${pointer}:${hash}`) ?? 0; attribute;) {
+        const values = await row(attribute);
+        if (values[F.Namespace] === -2 && await equal(prefix(), xml.read(declaredPrefix(values)))) return values;
+        attribute = values[F.HashNext]!;
+      }
+      pointer = (await row(pointer))[F.Parent]!;
+    }
+    return undefined;
+  }
   async function openElement(pointer: number) {
     const element = await row(pointer);
     for (let attribute = element[F.Attrs]!; attribute;) {
@@ -328,19 +343,10 @@ export async function openRetainedXmlDocument(source: ByteSource, settings: Reta
       },
       async resolveNamespace(node, prefix) {
         try {
-          let pointer = address(node);
+          const pointer = address(node);
           if (await equal(prefix(), literal("xml"))) return literal(xmlNamespace);
-          while (pointer) {
-            const owner = await row(pointer);
-            for (let attribute = owner[F.Attrs]!; attribute;) {
-              const values = await row(attribute);
-              if (values[F.Namespace] === -2 && await equal(prefix(), xml.read(declaredPrefix(values))))
-                return xml.value(range(values, F.Value), true);
-              attribute = values[F.Next]!;
-            }
-            pointer = owner[F.Parent]!;
-          }
-          return undefined;
+          const values = await namespaceBinding(pointer, prefix);
+          return values ? xml.value(range(values, F.Value), true) : undefined;
         } catch (error) { throw failure(error); }
       },
       async *nodes() {
@@ -388,7 +394,7 @@ export async function openRetainedXmlDocument(source: ByteSource, settings: Reta
       async *markup(node, standalone = false) {
         let scratch: PagedStorage | undefined;
         try {
-          const { values } = await element(node), start = values[F.Name]! - 1;
+          const { pointer, values } = await element(node), start = values[F.Name]! - 1;
           if (!standalone) { yield* xml.read({ start, length: values[F.End]! - start }); check(); return; }
           scratch = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal },
             working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
@@ -415,16 +421,12 @@ export async function openRetainedXmlDocument(source: ByteSource, settings: Reta
                 if (await matches(prefix, "xml") || await retained.find("seen", () => xml.read(prefix))) continue;
                 const key = await retained.store(xml.read(prefix));
                 await retained.insert("seen", key, key);
-                let local = false;
-                for (let own = values[F.Attrs]!; own;) {
-                  const binding = await row(own); own = binding[F.Next]!;
-                  if (binding[F.Namespace] === -2 && await equal(xml.read(prefix), xml.read(declaredPrefix(binding)))) { local = true; break; }
-                }
-                if (local) continue;
-                const namespace = await api.resolveNamespace(node, () => xml.read(prefix));
+                const binding = (await namespaceBinding(pointer, () => xml.read(prefix)))!;
+                if (binding[F.Parent] === pointer) continue;
+                const namespace = xml.value(range(binding, F.Value), true);
                 yield* literal(" "); yield* xml.read(range(declaration, F.Name)); yield* literal('="');
                 let buffer = "";
-                for await (const character of streamCharacters(namespace!)) {
+                for await (const character of streamCharacters(namespace)) {
                   buffer += ({ "&": "&amp;", "<": "&lt;", '"': "&quot;", "\t": "&#9;", "\n": "&#10;", "\r": "&#13;" } as Record<string, string>)[character] ?? character;
                   if (buffer.length >= 2048) { yield* literal(buffer); buffer = ""; }
                 }

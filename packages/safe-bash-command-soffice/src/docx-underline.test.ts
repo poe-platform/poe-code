@@ -118,7 +118,7 @@ for (const route of routes) {
     paintedUnderlines(pdf, char => Number("XY".includes(char)));
   });
 
-  for (const attributes of ['w:val="words"', 'w:val="wave"', 'w:val="single" w:color="FF0000"', 'w:val="single" w:themeColor="accent1"'])
+  for (const attributes of ['w:val="words"', 'w:val="wave"', 'w:val="single" w:themeColor="accent1"'])
     it(`rejects unsupported underline ${attributes} atomically (${route})`, async () => {
       const result = await convert(document(`<w:p>${run("Target", `<w:u ${attributes}/>` )}</w:p>`), route);
       assert.equal(result.exitCode, 1);

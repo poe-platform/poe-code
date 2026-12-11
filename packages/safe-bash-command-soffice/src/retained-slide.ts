@@ -131,7 +131,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       const flush = async () => {
         if (bytes) {
           await pieces.add([position + start, bytes, size, width, family, bold, italic, underline]);
-          wordWidth += width; wordSize = Math.max(wordSize, lineSize);
+          wordWidth += width; wordSize = Math.max(wordSize, size);
         }
         bytes = 0; width = 0; previous = "";
       };
@@ -187,7 +187,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       let left = x + (width - lineWidth!) * content.alignment;
       for (let piece = first!; piece < end!; piece++) {
         const [position, length, fontSize, width, family, bold, italic, underline] = await pieces.get(piece);
-        await text(painted(position!, length!), left, y + rise!, fontSize!, !!bold, "0 0 0", !!italic, docxFontFamilies[family!], underline ? width! : 0);
+        await text(painted(position!, length!), left, y, fontSize!, !!bold, "0 0 0", !!italic, docxFontFamilies[family!], underline ? width! : 0);
         left += width!;
       }
       const nextSize = line + 1 < lines.count ? (await lines.get(line + 1))[3]! : size!;

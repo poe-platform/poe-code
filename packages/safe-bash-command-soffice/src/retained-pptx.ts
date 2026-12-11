@@ -352,13 +352,6 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           const range=await index.attribute(properties,'sz'),size=range?await numeric(index,range):undefined;
           return size!==undefined&&size>0&&Number.isFinite(size)?size/100:undefined;
         };
-        const baseline=async(properties:OfficeElement)=>{
-          const range=await index.attribute(properties,'baseline');
-          if(!range)return undefined;
-          const value=await numeric(index,range,true);
-          if(value===undefined||!Number.isFinite(value)||Math.abs(value)>100000)throw new Error('Invalid PPTX text baseline');
-          return value;
-        };
         const emphasis=async(properties:OfficeElement,name:string)=>{
           const range=await index.attribute(properties,name);
           if(range&&range.length>16)throw new Error('Invalid PPTX text emphasis');
@@ -376,14 +369,13 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         let defaultSize=0, defaultBold=-1, defaultItalic=0, defaultUnderline=0, offset=0;
         if(target)for await(const properties of index.elements(element.open+1,element.end,['pPr']))
           for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true)){
-            defaultSize=await pointSize(defaults)??0;defaultBaseline=await baseline(defaults)??0;
+            defaultSize=await pointSize(defaults)??0;
             defaultBold=await emphasis(defaults,'b')??-1;defaultItalic=await emphasis(defaults,'i')??0;
             defaultUnderline=await singleUnderline(defaults)??0;
           }
         for await(const run of index.elements(element.open+1,element.end,['r','fld','br','t'],true)) {
           let paint=defaultColor,size=defaultSize,family=defaultFont,bold=defaultBold,italic=defaultItalic,underline=defaultUnderline;
           if(target)for await(const properties of index.elements(run.open+1,run.end,['rPr'],true)){
-            rise=await baseline(properties)??defaultBaseline;
             paint=await textStyles?.color(index,properties)??defaultColor;size=await pointSize(properties)??defaultSize;
             family=await textStyles?.font(index,properties)??defaultFont;bold=await emphasis(properties,'b')??defaultBold;italic=await emphasis(properties,'i')??defaultItalic;
             underline=await singleUnderline(properties)??defaultUnderline;

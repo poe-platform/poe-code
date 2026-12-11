@@ -41,6 +41,26 @@ function fixture(extra = {}, compilerOptions = {}) {
 }
 
 
+for (const defect of ["none", "version", "identity", "link", "source"]) test(`build published declarations without sibling workspaces: ${defect}`, async () => {
+  const owned = fixture({
+    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: { "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2" } }),
+    "src/index.ts": 'export { answer } from "safe-bash-contracts";',
+    "node_modules/safe-bash-contracts/package.json": JSON.stringify({ name: defect === "identity" ? "unexpected" : "@poe-platform/safe-bash-contracts", version: defect === "version" ? "0.0.1" : "0.0.2", type: "module", exports: { ".": { types: defect === "source" ? "./src/index.ts" : "./dist/index.d.ts", import: "./dist/index.js" } }, dependencies: { "safe-bash-fixture-engine": "npm:@poe-platform/safe-bash-fixture-engine@0.0.2" } }),
+    "node_modules/safe-bash-contracts/dist/index.d.ts": 'export { answer } from "safe-bash-fixture-engine";',
+    "node_modules/safe-bash-contracts/src/index.ts": "export const answer = 42;",
+    "node_modules/safe-bash-fixture-engine/package.json": JSON.stringify({ name: "@poe-platform/safe-bash-fixture-engine", version: "0.0.2", type: "module", exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } } }),
+    "node_modules/safe-bash-fixture-engine/dist/index.d.ts": "export declare const answer: number;",
+  });
+  if (defect === "link") {
+    owned.memory.unlinkSync(root + "/node_modules/safe-bash-contracts/dist/index.d.ts");
+    owned.memory.symlinkSync(root + "/node_modules/safe-bash-fixture-engine/dist/index.d.ts", root + "/node_modules/safe-bash-contracts/dist/index.d.ts");
+  }
+  if (defect === "none") assert.equal((await owned.run()).status, 0, owned.output.join(""));
+  else await assert.rejects(owned.run());
+  assert.equal(owned.reads.some(filename => filename.includes("/node_modules/") && filename.includes("/src/")), false);
+  assert.equal(owned.descriptors.size, 0);
+});
+
 for (const name of ["safe-bash-command-fixture", "safe-bash-csv-engine", "safe-bash-fixture-engine", "@poe-code/pdf-ast", "@poe-code/audio-ast", "@poe-code/ts-ast"]) for (const defect of ["none", "public", "closure", "source", "link"]) test(`build qualified private declarations: ${name} ${defect}`, async () => {
   const directory = name.split("/").at(-1);
   const implementation = {

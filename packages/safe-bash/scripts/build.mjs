@@ -263,6 +263,46 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
         assert.equal(yaml.version, manifest.peerDependencies.yaml, "YAML declaration version must match the fixed peer");
       }
       let peerPaths;
+      if (manifest.devDependencies?.["safe-bash-contracts"]?.startsWith("npm:")) {
+        const admittedPackages = new Set();
+        const admit = (name, spec, importer) => {
+          assertLiteralInputPath(name);
+          let location = importer, dependencyRoot;
+          for (;;) {
+            const candidate = join(location, "node_modules", name);
+            const metadataPath = join(candidate, "package.json");
+            peerMetadata.add(metadataPath);
+            if (metadata(metadataPath)?.isFile()) { dependencyRoot = candidate; break; }
+            peerMetadata.delete(metadataPath);
+            if (dirname(location) === location) break;
+            location = dirname(location);
+          }
+          assert.ok(dependencyRoot, "Missing published declaration dependency: " + name);
+          const dependency = JSON.parse(read(join(dependencyRoot, "package.json"), 256 * 1024));
+          const aliased = spec.startsWith("npm:");
+          if (aliased) {
+            const at = spec.lastIndexOf("@");
+            const version = spec.slice(at + 1);
+            assert.ok(version.split(".").length === 3 && [...version].every(character => "0123456789.".includes(character)), "Published dependencies require exact versions");
+            assert.equal(dependency.name, spec.slice(4, at), "published dependency identity");
+            assert.equal(dependency.version, version, "published dependency version");
+          } else assert.equal(dependency.name, name, "declaration dependency identity");
+          if (admittedPackages.has(dependencyRoot)) return;
+          admittedPackages.add(dependencyRoot);
+          toolRoots.push(dependencyRoot);
+          if (aliased) {
+            for (const target of Object.values(dependency.exports ?? {})) {
+              const types = selectConditionalTarget(target?.types, new Set(["node", "import", "default"]));
+              if (types == null) continue;
+              assert.ok(typeof types === "string" && types.startsWith("./dist/") && types.endsWith(".d.ts"), "published declarations must remain below dist");
+              assertLiteralInputPath(types.slice(2));
+            }
+          }
+          for (const [child, version] of Object.entries(dependency.dependencies ?? {})) admit(child, version, dependencyRoot);
+        };
+        for (const [name, spec] of Object.entries({ ...manifest.dependencies, ...manifest.devDependencies })) admit(name, spec, root);
+        return;
+      }
       // Explicit private workspace profiles admit declarations only, never sibling source.
       for (const [name, profile] of Object.entries(manifest.poeCode?.integration?.privateWorkspaces ?? {})) {
         assert.ok(name === "@poe-code/pdf-ast" || name === "@poe-code/audio-ast" || name === "@poe-code/ts-ast" || name === "safe-bash-contracts" || name.startsWith("safe-bash-command-") || name.startsWith("safe-bash-") && name.endsWith("-engine"), "private workspace must own admitted contracts, an engine or a command");

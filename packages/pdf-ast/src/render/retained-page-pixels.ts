@@ -91,7 +91,12 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
         }
         return start;
       };
-      const buffer = new Uint8Array(chunkBytes - chunkBytes % 4);
+      const chunk = new Uint8Array(chunkBytes - chunkBytes % 4);
+      // Split large-tile scratch between the band and its rendered window so
+      // small I/O chunks do not force repeated evaluation of expensive paints.
+      const bandBytes = Math.min(output.width * output.height * 4, Math.floor(tileSize * tileSize / 2) * 4);
+      const buffer = bandBytes <= chunk.length ? chunk : new Uint8Array(bandBytes);
+      const windowPixels = Math.min(tileSize * tileSize, buffer.length / 4);
       const bandWidth = Math.min(output.width, buffer.length / 4);
       const bandHeight = Math.max(1, Math.floor(buffer.length / (output.width * 4)));
       // Full-width bands coalesce adjacent windows. Rows wider than the buffer
@@ -105,8 +110,8 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
           const endX = Math.max(ax, zx) + 1, endY = Math.max(ay, zy) + 1;
           // Reshape windows to fill a thin band without increasing their pixel
           // area. This avoids multiplying paint replays as page width grows.
-          const windowWidth = Math.min(endX - Math.min(ax, zx), Math.floor(tileSize * tileSize / Math.min(tileSize, endY - Math.min(ay, zy))));
-          const windowHeight = Math.min(endY - Math.min(ay, zy), Math.floor(tileSize * tileSize / windowWidth));
+          const windowWidth = Math.min(endX - Math.min(ax, zx), Math.floor(windowPixels / Math.min(tileSize, windowPixels, endY - Math.min(ay, zy))));
+          const windowHeight = Math.min(endY - Math.min(ay, zy), Math.floor(windowPixels / windowWidth));
           for (let ty = Math.min(ay, zy); ty < endY; ty += windowHeight) for (let tx = Math.min(ax, zx); tx < endX; tx += windowWidth) {
             const tw = Math.min(windowWidth, endX - tx), th = Math.min(windowHeight, endY - ty);
             const left = boundary(crop.width, tx, sampleX), right = boundary(crop.width, tx + tw, sampleX);
@@ -129,7 +134,11 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
               for (let channel = 0; channel < 4; channel++) buffer[destination + channel] = tile.data[offset + channel]!;
             }
           }
-          yield buffer.subarray(0, bw * bh * 4);
+          for (let at = 0; at < bw * bh * 4; at += chunk.length) {
+            const bytes = buffer.subarray(at, Math.min(at + chunk.length, bw * bh * 4));
+            chunk.set(bytes);
+            yield chunk.subarray(0, bytes.length);
+          }
         }
       }
     }

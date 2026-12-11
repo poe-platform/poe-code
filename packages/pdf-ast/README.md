@@ -101,8 +101,9 @@ existing synchronous representation.
 `await renderRetainedPagePixels(page, storage, options)` returns
 `{ width, height, pixels }` with row-major RGBA chunks. It replays retained page
 operations into bounded windows and coalesces their transformed pixels in a
-`chunkBytes`-sized band before writing row-major caller storage. Windows reshape
-to fit the band while retaining the `tileSize * tileSize` pixel-area limit.
+band before writing row-major caller storage in `chunkBytes`-sized writes.
+Windows reshape to fit the band while retaining the `tileSize * tileSize`
+pixel-area limit; large tiles share their scratch allowance with the band.
 Crop boxes, quarter-turn rotation, output cropping
 and asymmetric DPI require no full-page pixel allocation. Consume `pixels`
 directly or pass it to `encodeRetainedPng`; stopping consumption cleans the temporary pixels. Use an
@@ -546,7 +547,7 @@ Its `rows()` iterator assembles owned RGBA rows with tile overlap precedence,
 avoiding additional full sample/RGBA planes. With `coefficientStorage`, coefficient
 planes, arithmetic bit-model arrays, wavelet scratch, converted tile samples,
 precinct trees, packet/codeblock records, and resolution/subband descriptors use caller backing.
-Fixed page, component and four-resolution caches bound active metadata; component descriptors and iterator bounds use backing. Wavelet levels and independent color components are consumed incrementally. Tile-part indexes preserve interleaved input while decoding one tile at a time. The retained PDF image adapter supplies this backing
+Fixed page, component and four-resolution caches bound active metadata; component descriptors and iterator bounds use backing. Wavelet levels and independent color components are consumed incrementally. Large stored wavelets sweep rows, and nearby dirty coefficient windows flush together to avoid repeatedly reloading scratch pages. Tile-part indexes preserve interleaved input while decoding one tile at a time. The retained PDF image adapter supplies this backing
 through the caller's safe-fs and includes it in shared staging and cleanup budgets.
 Compressed codeblocks read their encoded segments without concatenation. Quantization override indexes use caller backing; quantization and precinct parameters read bounded source ranges. Fixed coding flags and arithmetic context state remain resident; without backing, the convenience decoder also retains its sample/wavelet planes. `maxWorkingBytes` uses conservative cumulative
 allocation charges (not measured heap); caller source caches and resolved color

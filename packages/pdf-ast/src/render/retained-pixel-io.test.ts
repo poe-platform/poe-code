@@ -1,6 +1,6 @@
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { trackAnonymousFiles } from "../../testing/fuse.js";
 import { cosNumber, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
@@ -8,6 +8,8 @@ import type { PdfRetainedPage } from "../retained-document.js";
 import { renderDisplayListToBitmap } from "./raster.js";
 import * as raster from "./raster.js";
 import { renderRetainedPagePixels, type PdfRetainedPixelOptions } from "./retained-page-pixels.js";
+
+afterEach(() => vi.restoreAllMocks());
 
 function pagePixels(width: number, height: number, rotation: number) {
   const document = PdfDocument.create(), page = document.addPage([width, height]);
@@ -25,6 +27,7 @@ it.each([
   [1024, 128, 128, 0, 65536], [1025, 128, 128, 0, 65536],
   [2048, 256, 256, 0, 65536], [2049, 256, 256, 0, 65536],
   [129, 513, 16, 90, 65536], [129, 1025, 16, 90, 65536], [129, 2049, 16, 270, 65536],
+  [129, 513, 512, 0, 65536],
   [1025, 9, 16, 180, 1024], [9, 1025, 16, 270, 1024]
 ])("coalesces pixel writes and reads backing once at %ix%i with tile size %i, rotation %i and chunks %i", async (width, height, tileSize, rotation, chunkBytes) => {
   const { display, retained } = pagePixels(width, height, rotation);
@@ -48,7 +51,23 @@ it.each([
   expect(window.mock.calls.every(([, , window]) => window.width * window.height <= tileSize * tileSize)).toBe(true);
   // Unscaled output renders each source pixel once, even for very thin bands.
   expect(window.mock.calls.reduce((sum, [, , window]) => sum + window.width * window.height, 0)).toBe(width * height);
-  window.mockRestore();
+  expect(window.mock.calls.length).toBeLessThanOrEqual(4 * Math.ceil(width * height / (tileSize * tileSize)));
+});
+
+it("does not allocate a large-tile band beyond the output size", async () => {
+  const { retained } = pagePixels(9, 7, 0);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const native = Uint8Array;
+  vi.stubGlobal("Uint8Array", new Proxy(native, { construct(target, args) {
+    if (typeof args[0] === "number" && args[0] > 65536) throw new Error("Oversized pixel scratch");
+    return Reflect.construct(target, args);
+  } }));
+  try {
+    const image = await renderRetainedPagePixels(retained, { fs, directory: "/scratch" }, { scale: 1, tileSize: 1000000 });
+    let size = 0;
+    for await (const chunk of image.pixels) size += chunk.length;
+    expect(size).toBe(9 * 7 * 4);
+  } finally { vi.unstubAllGlobals(); }
 });
 
 it.each([0, 90, 180, 270])("preserves cropped/resampled pixels with short borrowed reads and short writes at rotation %i", async rotation => {

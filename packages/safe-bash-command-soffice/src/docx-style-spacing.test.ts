@@ -38,18 +38,19 @@ for (const mode of ["sync", "async", "command"] as const) {
       return {...result, stderr: "stderr" in result ? result.stderr : stderr, output};
     } finally { await fs.destroy(); }
   };
+  // Exact/minimum line boxes include their established baseline offset.
   for (const [name, styles, properties, expected] of [
     ["document defaults", defaults('w:before="720" w:after="480" w:line="480"'), "", [684, 658.7, 597.4]],
     ["default paragraph style", style("Normal", 'w:before="720"', "", true), "", [684, 671.35, 622.7]],
     ["named style without default leakage", style("Normal", 'w:before="720"', "", true) + style("Named", 'w:after="480"'), '<w:pStyle w:val="Named"/>', [720, 707.35, 670.7]],
-    ["basedOn and document defaults", defaults('w:after="480" w:line="480" w:lineRule="auto"') + style("Base", 'w:before="720" w:line="360"') + style("Middle", 'w:after="120"', "Base") + style("Child", "", "Middle"), '<w:pStyle w:val="Child"/>', [684, 665.025, 610.05]],
+    ["basedOn and document defaults", defaults('w:after="480" w:line="480" w:lineRule="auto"') + style("Base", 'w:before="720" w:line="360"') + style("Middle", 'w:after="120"', "Base") + style("Child", "", "Middle"), '<w:pStyle w:val="Child"/>', [684, 665.05, 610.1]],
     ["direct zero reset", style("Normal", 'w:before="720" w:after="480" w:line="480"', "", true), '<w:spacing w:before="0" w:after="0" w:line="240"/>', [720, 707.35, 694.7]],
     ["partial direct override", style("Normal", 'w:before="720" w:after="480" w:line="480"', "", true), '<w:spacing w:before="0"/>', [720, 694.7, 645.4]],
-    ["inherited exact line rule", defaults('w:line="280" w:lineRule="exact"') + style("Normal", 'w:line="360"', "", true), "", [720, 702, 679]],
-    ["inherited minimum line rule", defaults('w:line="280" w:lineRule="atLeast"') + style("Base", 'w:line="600"') + style("Child", "", "Base"), '<w:pStyle w:val="Child"/>', [720, 690, 655]],
-    ["direct minimum value", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:line="800"/>', [720, 680, 635]],
-    ["direct minimum rule override", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 688.375, 651.75]],
-    ["direct minimum rule", style("Normal", 'w:line="600" w:lineRule="auto"', "", true), '<w:spacing w:lineRule="atLeast"/>', [720, 690, 655]],
+    ["inherited exact line rule", defaults('w:line="280" w:lineRule="exact"') + style("Normal", 'w:line="360"', "", true), "", [716.6, 698.6, 675.6]],
+    ["inherited minimum line rule", defaults('w:line="280" w:lineRule="atLeast"') + style("Base", 'w:line="600"') + style("Child", "", "Base"), '<w:pStyle w:val="Child"/>', [702.65, 672.65, 637.65]],
+    ["direct minimum value", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:line="800"/>', [692.65, 652.65, 607.65]],
+    ["direct minimum rule override", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 688.4, 651.8]],
+    ["direct minimum rule", style("Normal", 'w:line="600" w:lineRule="auto"', "", true), '<w:spacing w:lineRule="atLeast"/>', [702.65, 672.65, 637.65]],
     ["direct line rule", style("Normal", 'w:line="480" w:lineRule="exact"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 694.7, 664.4]],
     ["unrelated style", style("Unused", 'w:before="720" w:line="480"'), "", [720, 707.35, 689.7]]
   ] as const) it(`resolves DOCX ${name} geometrically (${mode})`, async () => {
@@ -59,7 +60,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.equal(pdf.pageCount, 1);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "ABC");
-    glyphs.forEach((g, index) => assert.ok(Math.abs(g.baselineY - expected[index]!) < 0.002));
+    glyphs.forEach((g, index) => assert.ok(Math.abs(g.baselineY - expected[index]!) < 0.002, `baseline ${index}: ${g.baselineY}, expected ${expected[index]}`));
     assert.ok(glyphs.every(g => g.matrix[4] === 54));
   });
 
@@ -69,7 +70,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     const pdf = PdfDocument.load(result.output), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(pdf.pageCount, 1);
     assert.equal(glyphs.map(g => g.unicode).join(""), "Formatting markerSecond marker");
-    assert.deepEqual([...new Set(glyphs.map(g => g.baselineY))], [673, 622.4525]);
+    assert.deepEqual([...new Set(glyphs.map(g => g.baselineY))], [673.7, 623.2]);
   });
 
   for (const pageBreak of ["", "<w:pageBreakBefore/>"]) it(`preserves spacing pagination (${mode}, ${pageBreak})`, async () => {

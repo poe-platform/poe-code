@@ -5,6 +5,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommands, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { docxLineAdvance, docxLineSpacing } from "./docx-line-spacing.js";
 
 const routes = ["sync", "bytes", "file", "soffice", "libreoffice"] as const;
 type Route = typeof routes[number];
@@ -42,10 +43,10 @@ for (const route of routes) {
     assert.equal(glyphs.map(g => g.unicode).join(""), "Anchor beforeTarget paragraphContinuation lineAnchor after");
     const baselines = [0, 13, 29, 46].map(index => glyphs[index]!.baselineY);
     // The fixtures inherit Calibri (Carlito), 276/240 line spacing and 200 twips after each paragraph.
-    // Carlito line height at 11pt rounds to 13.45pt in twips; 276/240 gives 15.4675pt.
+    // Carlito line height at 11pt rounds to 13.45pt in twips; 115% adds 40 whole twips, giving 15.45pt.
     // Compare unrounded distances so a baseline shift cannot flip a hundredth-point rounding tie.
-    const expected = name === "page-break" ? [0, 0, 15.4675, 40.935]
-      : [0, 25.4675, name === "double" ? 52.3675 : 40.935, name === "double" ? 89.2675 : 66.4025];
+    const expected = name === "page-break" ? [0, 0, 15.45, 40.9]
+      : [0, 25.45, name === "double" ? 52.35 : 40.9, name === "double" ? 89.25 : 66.35];
     if (name === "page-break") {
       assert.equal(pages[0]!.map(g => g.unicode).join(""), "Anchor before");
     }
@@ -57,7 +58,7 @@ for (const route of routes) {
     ["", 12.65], ["<w:spacing/>", 12.65], ['<w:spacing w:lineRule="auto"/>', 12.65],
     ['<w:spacing w:line="240" w:lineRule="auto"/>', 12.65],
     ['<w:spacing w:line="480" w:lineRule="auto"/>', 25.3],
-    ['<w:spacing w:line="480"/>', 25.3], ['<w:spacing w:line="600" w:lineRule="atLeast"/>', 30], ['<w:spacing w:line="100" w:lineRule="atLeast"/>', 12.65], ['<w:spacing w:line="280" w:lineRule="exact"/>', 14], ['<w:spacing w:line="360" w:lineRule="auto"/>', 18.975]
+    ['<w:spacing w:line="480"/>', 25.3], ['<w:spacing w:line="600" w:lineRule="atLeast"/>', 30], ['<w:spacing w:line="100" w:lineRule="atLeast"/>', 12.65], ['<w:spacing w:line="280" w:lineRule="exact"/>', 14], ['<w:spacing w:line="360" w:lineRule="auto"/>', 18.95]
   ] as const) it(`keeps neighboring paragraphs single-spaced (${route}, ${properties})`, async () => {
     const pages = await convert(document(paragraph("A</w:t><w:br/><w:t>B") + paragraph("T</w:t><w:br/><w:t>U", properties) + paragraph("C</w:t><w:br/><w:t>D")), route);
     assert.equal(pages.length, 1);
@@ -238,4 +239,55 @@ for (const [name, first, advance] of [
   // Font ascent and leading are rounded to twips independently.
   assert.ok(Math.abs(792 - baselines[0]! - first) <= 0.051);
   assert.ok(Math.abs(baselines[0]! - baselines[1]! - advance) < 0.002);
+});
+
+// Actual LibreOffice WASM 24.8.8 PDFs: Arial 12pt, zero paragraph gaps.
+for (const [line, advance] of [[240, 13.8], [276, 15.85], [333, 19], [360, 20.7]] as const) {
+  it(`quantizes proportional spacing in percent then twips (${line})`, () => {
+    assert.equal(docxLineAdvance(13.8, docxLineSpacing(String(line), "auto")), advance);
+  });
+  for (const route of ["sync", "soffice"] as const) {
+    it(`matches all ten supplied proportional baselines (${route}, ${line})`, async () => {
+      const pages = await convert(readFileSync(new URL(`./fixtures/line-spacing/auto-${line}.docx`, import.meta.url)), route);
+      assert.equal(pages.length, 1);
+      assert.equal(pages[0]!.map(g => g.unicode).join(""), "Line".repeat(10));
+      const baselines = [...new Set(pages[0]!.map(g => g.baselineY))];
+      assert.equal(baselines.length, 10);
+      baselines.forEach((y, index) => assert.ok(Math.abs(y - (708.75 - index * advance)) < 0.002,
+        `line ${index + 1}: ${y}, expected ${708.75 - index * advance}`));
+    });
+    for (const inherited of [false, true]) it(`quantizes direct and inherited auto spacing (${route}, ${line}, ${inherited})`, async () => {
+      const spacing = `<w:spacing w:before="0" w:after="0" w:line="${line}" w:lineRule="auto"/>`;
+      const properties = inherited ? '<w:pStyle w:val="Child"/>' : spacing;
+      const body = paragraph("A</w:t><w:br/><w:t>B", properties, '<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>').repeat(5);
+      const input = createStoredZipArchive({
+        "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${body}</w:body></w:document>`),
+        "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="w"><w:style w:type="paragraph" w:styleId="Base"><w:pPr>${spacing}</w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`)
+      });
+      const pages = await convert(input, route);
+      assert.equal(pages.length, 1);
+      assert.equal(pages[0]!.map(g => g.unicode).join(""), "AB".repeat(5));
+      pages[0]!.forEach((glyph, index) => assert.ok(Math.abs(pages[0]![0]!.baselineY - glyph.baselineY - index * advance) < 0.002));
+    });
+  }
+}
+
+it("preserves exact/minimum spacing and rounds only proportional extra height", () => {
+  assert.equal(docxLineAdvance(12.65, {line: 180, rule: "auto"}), 9.5);
+  assert.equal(docxLineAdvance(12.65, {line: 360, rule: "auto"}), 18.95);
+  assert.equal(docxLineAdvance(13.8, {line: 333, rule: "exact"}), 16.65);
+  assert.equal(docxLineAdvance(13.8, {line: 333, rule: "atLeast"}), 16.65);
+  assert.equal(docxLineAdvance(13.8, {line: 100, rule: "atLeast"}), 13.8);
+});
+
+for (const route of ["sync", "soffice"] as const) it(`fits quantized wrapped lines at the page boundary (${route})`, async () => {
+  const body = paragraph(Array(36).fill("Line").join(" "), '<w:widowControl w:val="0"/><w:spacing w:before="0" w:after="0" w:line="333"/>', '<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>')
+    + '<w:sectPr><w:pgSz w:w="3360" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1200" w:left="1440" w:right="1440"/></w:sectPr>';
+  const pages = await convert(document(body), route);
+  assert.equal(pages.length, 2);
+  assert.deepEqual(pages.map(glyphs => glyphs.map(g => g.unicode).join("")), ["Line".repeat(34), "Line".repeat(2)]);
+  for (const glyphs of pages) {
+    const baselines = [...new Set(glyphs.map(g => g.baselineY))];
+    baselines.forEach((y, index) => assert.ok(Math.abs(y - (708.75 - index * 19)) < 0.002));
+  }
 });

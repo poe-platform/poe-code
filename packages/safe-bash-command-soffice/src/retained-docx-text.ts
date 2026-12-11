@@ -1,3 +1,4 @@
+import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { docxPageEdges, docxPageBorder, validateDocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
@@ -811,7 +812,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
           }
         }
-        let lineSpacing: number | undefined;
+        let lineSpacing: DocxLineSpacing | undefined;
         if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
           for await (const spacing of xml.elements(properties.open + 1, properties.end, ["spacing"], true)) {
             const attribute = async (name: string) => {

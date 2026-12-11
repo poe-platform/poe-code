@@ -156,7 +156,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const lineMaximum = (first: boolean) => Math.max(1, Math.floor(maximum * (contentWidth - lineIndent(first)) / contentWidth));
     const space = columns ? docxColumnTextWidth(" ", heading) : 1, decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const size = heading ? 18 : 11;
-    const lineSpacing = (await text.lineSpacing?.(snapshot, block) ?? 240) / 240;
+    const spacingRule = await text.lineSpacing?.(snapshot, block);
+    const lineSpacing = spacingRule?.rule === "exact" ? 1 : (spacingRule?.line ?? 240) / 240;
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let measurementStyle = await measurementStyles?.next();
     let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = size, descent = size * 0.25;
@@ -250,7 +251,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         else if (units && units + space + next > lineMaximum(lines === 1)) { lines++; units = next; }
         else units += (units ? space : 0) + next;
       }
-      const needed = (lines * (heading ? 24 : 15) + mathHeight) * lineSpacing + 11 + notes.length * 15 + 10;
+      const needed = (spacingRule?.rule === "exact" ? lines * spacingRule.line / 20 : (lines * (heading ? 24 : 15) + mathHeight) * lineSpacing) + 11 + notes.length * 15 + 10;
       if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
       if (y - needed < bodyBottom()) await finishPage();
       pageNotes.push(...notes);
@@ -275,8 +276,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       const extraAbove = ascent - size, extraBelow = descent - size * 0.25;
       if ((extraAbove || extraBelow) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
-      const advance = ((heading ? 24 : 15) + extraAbove + extraBelow) * lineSpacing;
-      if (lineSpacing !== 1 && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
+      const advance = spacingRule?.rule === "exact" ? spacingRule.line / 20 : ((heading ? 24 : 15) + extraAbove + extraBelow) * lineSpacing;
+      if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
       if (y - (advance + (heading ? 2 : 1)) < bodyBottom()) await nextColumn();
       y -= extraAbove;
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15";

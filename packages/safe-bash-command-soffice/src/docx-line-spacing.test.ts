@@ -51,7 +51,7 @@ for (const route of routes) {
     ["", 15], ["<w:spacing/>", 15], ['<w:spacing w:lineRule="auto"/>', 15],
     ['<w:spacing w:line="240" w:lineRule="auto"/>', 15],
     ['<w:spacing w:line="480" w:lineRule="auto"/>', 30],
-    ['<w:spacing w:line="480"/>', 30], ['<w:spacing w:line="360" w:lineRule="auto"/>', 22.5]
+    ['<w:spacing w:line="480"/>', 30], ['<w:spacing w:line="280" w:lineRule="exact"/>', 14], ['<w:spacing w:line="360" w:lineRule="auto"/>', 22.5]
   ] as const) it(`keeps neighboring paragraphs single-spaced (${route}, ${properties})`, async () => {
     const pages = await convert(document(paragraph("A</w:t><w:br/><w:t>B") + paragraph("T</w:t><w:br/><w:t>U", properties) + paragraph("C</w:t><w:br/><w:t>D")), route);
     assert.equal(pages.length, 1);
@@ -87,7 +87,7 @@ for (const route of ["sync", "soffice"] as const) {
   });
 }
 
-for (const attributes of ['w:line="0"', 'w:line="-1"', 'w:line="NaN"', 'w:line="1.5"', 'w:line="1e3"', 'w:line="2147483648"', 'w:line="480" w:lineRule="exact"', 'w:line="480" w:lineRule="atLeast"', `w:line="${"1".repeat(65)}"`, 'w:line="24000"']) {
+for (const attributes of ['w:line="0"', 'w:line="-1"', 'w:line="NaN"', 'w:line="1.5"', 'w:line="1e3"', 'w:line="2147483648"', 'w:line="24000" w:lineRule="exact"', 'w:line="480" w:lineRule="atLeast"', `w:line="${"1".repeat(65)}"`, 'w:line="24000"']) {
   for (const route of ["sync", "soffice"] as const) it(`rejects unsupported spacing atomically (${route}, ${attributes})`, async () => {
     const input = document(paragraph("A</w:t><w:br/><w:t>B", `<w:spacing ${attributes}/>`)), previous = Uint8Array.of(1, 2, 3);
     const files = new Map([["/input.docx", input], ["/input.pdf", previous]]), fs = createMemoryFuseFileSystem();

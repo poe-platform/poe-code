@@ -1,3 +1,4 @@
+import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxPageBorders } from "./docx-page-borders.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
@@ -16,7 +17,7 @@ export interface RetainedTextBlocks {
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   tabStops?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxTabStop[]>;
   indent?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined>;
-  lineSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined>;
+  lineSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxLineSpacing | undefined>;
   footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<string[]>;
   alignment?(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | undefined>;
   pageBreak?(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | undefined>;

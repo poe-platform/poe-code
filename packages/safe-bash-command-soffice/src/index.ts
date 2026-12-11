@@ -747,7 +747,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (block.kind === "pageBreak" || y !== layout.top || column) { finishNotes(); page = addPage(); y = layout.top; column = 0; }
     } else if (block.kind === "heading" || block.kind === "paragraph") {
       const heading = block.kind === "heading", size = heading ? 18 : 11;
-      const lineSpacing = (block.lineSpacing ?? 240) / 240;
+      const spacingRule = block.lineSpacing;
+      const lineSpacing = spacingRule?.rule === "exact" ? 1 : (spacingRule?.line ?? 240) / 240;
       const text = block.text ?? "", styles = block.styles ?? [];
       const alignment = block.alignment, unitScale = alignment ? 1_000_000 : 1000;
       const tabStops = block.tabStops?.length ? block.tabStops : undefined;
@@ -820,7 +821,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       } else lines = text.split("\n").flatMap(line => block.preformatted ? [line] : columns ? wrapDocxColumnText(line, layout.contentWidth, heading) : wrapTextLines(line, maximum));
       if (block.footnotes?.length) {
         const mathHeight = styles.reduce((height, style) => height + Math.max(0, (style.math?.ascent ?? 1) * (style.size ?? size) - size) + Math.max(0, (style.math?.descent ?? 0.25) * (style.size ?? size) - size * 0.25), 0);
-        const needed = (lines.length * (heading ? 24 : 15) + mathHeight) * lineSpacing + 11 + block.footnotes.length * 15 + 10;
+        const needed = (spacingRule?.rule === "exact" ? lines.length * spacingRule.line / 20 : (lines.length * (heading ? 24 : 15) + mathHeight) * lineSpacing) + 11 + block.footnotes.length * 15 + 10;
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
         ensureSpace(needed);
         pageNotes.push(...block.footnotes);
@@ -844,8 +845,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         const extraAbove = ascent - size, extraBelow = descent - size * 0.25;
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
-        const advance = ((heading ? 24 : 15) + extraAbove + extraBelow) * lineSpacing;
-        if (lineSpacing !== 1 && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
+        const advance = spacingRule?.rule === "exact" ? spacingRule.line / 20 : ((heading ? 24 : 15) + extraAbove + extraBelow) * lineSpacing;
+        if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
         ensureSpace(advance + (heading ? 2 : 1));
         y -= extraAbove;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");

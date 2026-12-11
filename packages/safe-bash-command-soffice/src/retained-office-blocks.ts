@@ -1,3 +1,4 @@
+import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { docxTabAlignments, type DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxPageBorders } from "./docx-page-borders.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
@@ -93,16 +94,18 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const bytes = await this.storage.read(pointer + 32, 16), view = new DataView(bytes.buffer, bytes.byteOffset, 16);
     return {left: view.getFloat64(0), firstLine: view.getFloat64(8)};
   }
-  async setLineSpacing(first: number, end: number, value: number | undefined): Promise<void> {
+  async setLineSpacing(first: number, end: number, value: DocxLineSpacing | undefined): Promise<void> {
     if (value === undefined) return;
     for (let index = first; index < end; index++) {
       this.signal.throwIfAborted();
-      await this.lineSpacings.set(BigInt(index), BigInt(value));
+      // The low bit preserves the rule in the unsigned scalar storage record.
+      await this.lineSpacings.set(BigInt(index), BigInt(value.line) * 2n + (value.rule === "exact" ? 1n : 0n));
       if ((index - first + 1) % 256 === 0) await yieldTurn(this.signal);
     }
   }
-  async lineSpacing(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined> {
-    return Number(await this.lineSpacings.get(BigInt(snapshot.firstBlock + index))) || undefined;
+  async lineSpacing(snapshot: RetainedTextSnapshot, index: number): Promise<DocxLineSpacing | undefined> {
+    const value = Number(await this.lineSpacings.get(BigInt(snapshot.firstBlock + index)));
+    return value ? {line: Math.floor(value / 2), rule: value % 2 ? "exact" : "auto"} : undefined;
   }
   async *styles(snapshot: RetainedTextSnapshot, index: number) {
     const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));

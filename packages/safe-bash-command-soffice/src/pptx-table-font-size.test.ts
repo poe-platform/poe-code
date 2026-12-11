@@ -20,8 +20,7 @@ async function convert(input: Uint8Array) {
 
 for (const [name, size] of [["pptx-table-2x2", 18], ["pptx-table-size24", 24]] as const)
   it(`preserves supplied table cells at ${size}pt`, async () => {
-    const glyphs = (await convert(new Uint8Array(await readFile(new URL(`./fixtures/${name}.pptx`, import.meta.url)))))
-      .filter(glyph => glyph.baselineY < 400);
+    const glyphs = await convert(new Uint8Array(await readFile(new URL(`./fixtures/${name}.pptx`, import.meta.url))));
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "Cell 11Cell 12Cell 21Cell 22");
     assert.ok(glyphs.every(glyph => glyph.fontSize === size));
     for (const [index, glyph] of glyphs.entries()) {

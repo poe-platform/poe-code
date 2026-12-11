@@ -14,7 +14,7 @@ import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
 import { addDocxTabStop, type DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxIndent } from "./docx-indent.js";
-import { docxRunUnderline } from "./docx-underline.js";
+import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight } from "./docx-highlight.js";
@@ -200,7 +200,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   };
   const runStyle = async (run: OfficeElement) => {
     let bold = false, italic = false, strike: boolean | "double" = false, underline = 0, size: number | undefined;
-    let color: string | undefined;
+    let color: string | undefined, underlineColor: string | undefined;
     let highlight = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
     for await (const properties of xml.elements(run.open + 1, run.end, ["rPr"])) {
@@ -213,8 +213,20 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             setting = "";
             for await (const bytes of xml.xml.value(value, true)) setting += new TextDecoder().decode(bytes);
           }
-          const colored = !!(await xml.attribute(property, "color") || await xml.attribute(property, "themeColor") || await xml.attribute(property, "themeTint") || await xml.attribute(property, "themeShade"));
-          underline = docxRunUnderline(setting, colored); continue;
+          underline = docxRunUnderline(setting);
+          underlineColor = undefined;
+          if (underline) {
+            const paint = await xml.attribute(property, "color");
+            if (paint && paint.length > 64) throw new Error("Unsupported DOCX run underline color");
+            let color: string | undefined;
+            if (paint) {
+              color = "";
+              for await (const bytes of xml.xml.value(paint, true)) color += new TextDecoder().decode(bytes);
+            }
+            const themed = !!(await xml.attribute(property, "themeColor") || await xml.attribute(property, "themeTint") || await xml.attribute(property, "themeShade"));
+            underlineColor = docxRunUnderlineColor(color, themed);
+          }
+          continue;
         }
         if (await xml.name(property.name) === "highlight") {
           let setting: string | undefined;
@@ -255,7 +267,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         else verticalAlign = setting === "superscript" || setting === "subscript" ? setting : undefined;
       }
     }
-    return {bold, italic, strike, underline, color, highlight, verticalAlign, size};
+    return {bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size};
   };
   let outlineLevels: Awaited<ReturnType<typeof retainDocxOutline>> | undefined;
   let paragraphProperties: Awaited<ReturnType<typeof retainDocxParagraphProperties>> | undefined;
@@ -272,7 +284,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let fontFamily: DocxFontFamily | undefined;
     let owner = preserveStyles ? await owners.next() : undefined, bold = false, italic = false, strike: boolean | "double" = false, underline = 0, styledOwner = -1, length = 0;
     let size: number | undefined;
-    let color: string | undefined;
+    let color: string | undefined, underlineColor: string | undefined;
     let highlight = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
     let propertiesEnd = -1;
@@ -338,9 +350,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         let current = owner && !owner.done && owner.value.first < run.first ? owner.value : undefined;
         if (name === "fldSimple") for await (const cached of xml.elements(run.open + 1, run.end, ["r"], true)) { current = cached; break; }
         if ((current?.first ?? -1) !== styledOwner) {
-          bold = false; italic = false; strike = false; underline = 0; color = undefined; highlight = false; verticalAlign = undefined; size = undefined; styledOwner = current?.first ?? -1;
+          bold = false; italic = false; strike = false; underline = 0; underlineColor = undefined; color = undefined; highlight = false; verticalAlign = undefined; size = undefined; styledOwner = current?.first ?? -1;
           fontFamily = current && fonts ? docxFontFamilies[Number(await fonts.get(BigInt(current.first))) - 1] : undefined;
-          if (current) ({bold, italic, strike, underline, color, highlight, verticalAlign, size} = await runStyle(current));
+          if (current) ({bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size} = await runStyle(current));
         }
         if (inherited & 8n) {
           bold = Boolean(inherited & 2n); italic = Boolean(inherited & 4n);
@@ -365,6 +377,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n));
           if (color) bytes.set(encoder.encode(color), 80);
+          // Zero means text-color fallback; RGB+1 also preserves explicit black.
+          if (underlineColor) view.setUint32(92, parseInt(underlineColor, 16) + 1);
           const position = storage.allocate(96); await storage.write(position, bytes); await styles.add({position, size: 96});
         }
       }

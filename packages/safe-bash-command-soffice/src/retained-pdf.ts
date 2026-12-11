@@ -622,7 +622,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
               for (const offset of [...(active.underline === 2 ? [-0.1, -0.2] : active.underline ? [-0.1] : []), ...docxStrikeOffsets(active.strike)]) {
                 const lineY = y + rise + paintSize * offset;
-                await pdf.append(`ET\nq\n${paint} RG\n${paintSize * 0.05} w\n${runLeft} ${lineY} m\n${x} ${lineY} l\nS\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+                const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
+                await pdf.append(`ET\nq\n${linePaint} RG\n${paintSize * 0.05} w\n${runLeft} ${lineY} m\n${x} ${lineY} l\nS\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
               }
             }
             if (link) link.right = x;

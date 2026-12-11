@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { it } from "node:test";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const document = (body: string) => createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
+const routes = ["command", "file", "async", "sync"] as const;
+async function convert(input: Uint8Array, route: typeof routes[number]) {
+  const original = input.slice(), previous = encode("existing output"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]);
+  const fs = createMemoryFuseFileSystem();
+  for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/doc.docx"];
+  let stderr = "";
+  const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}};
+  const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
+    : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+  const output = route === "command" || route === "file" ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!;
+  assert.deepEqual(files.get("/doc.docx"), original);
+  assert.deepEqual(await readFuseFile(fs, "/doc.docx"), original);
+  if (result.exitCode) assert.deepEqual(output, previous);
+  return {exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, output};
+}
+
+for (const route of routes) {
+  if (route === "command") it(`preserves the supplied red underline and black glyphs (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL("./fixtures/underline-red.docx", import.meta.url)));
+    const result = await convert(input, route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+    assert.equal(display.glyphs.map(g => g.unicode).join(""), "Underline marker");
+    assert.ok(display.glyphs.every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
+    assert.ok(display.paths.length > 0);
+    assert.ok(display.paths.every(p => p.strokeColor?.r === 1 && p.strokeColor.g === 0 && p.strokeColor.b === 0));
+  });
+
+  it(`preserves explicit colors on wrapped double underlines (${route})`, async () => {
+    const result = await convert(document(`<w:p>${run("Red words ".repeat(3) + "end", '<w:color w:val="000000"/><w:u w:val="double" w:color="ff0000"/>')}</w:p><w:sectPr><w:pgSz w:w="2400" w:h="15840"/><w:pgMar w:left="200" w:right="200"/></w:sectPr>`), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+    assert.ok(new Set(display.glyphs.map(g => g.baselineY)).size > 1);
+    assert.ok(display.glyphs.every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
+    assert.ok(display.paths.length > 2);
+    assert.ok(display.paths.every(p => p.strokeColor?.r === 1 && p.strokeColor.g === 0 && p.strokeColor.b === 0));
+    for (const glyph of display.glyphs.filter(g => g.unicode !== " ")) {
+      const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+      const lines = display.paths.filter(path => {
+        const [start, end] = path.segments;
+        return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle &&
+          [0.1, 0.2].some(offset => Math.abs(start.y - glyph.baselineY + glyph.fontSize * offset) < 0.001);
+      });
+      assert.equal(lines.length, 2);
+    }
+  });
+
+  for (const color of ["GG0000", "FFF", "", "F".repeat(65)]) it(`rejects invalid underline color ${color.length > 6 ? "oversized" : color} atomically (${route})`, async () => {
+    const result = await convert(document(`<w:p>${run("Invalid", `<w:u w:color="${color}"/>`)}</w:p>`), route);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("DOCX run underline color"), result.stderr);
+  });
+
+  it(`keeps underline color independent across mixed DOCX runs (${route})`, async () => {
+    const cases = [
+      {text: "Red Words", properties: '<w:color w:val="000000"/><w:u w:val="single" w:color="FF0000"/><w:strike/>', textColor: [0, 0, 0], lineColor: [255, 0, 0]},
+      {text: "Auto", properties: '<w:color w:val="0000FF"/><w:u w:color="auto"/>', textColor: [0, 0, 255], lineColor: [0, 0, 255]},
+      {text: "Fallback", properties: '<w:color w:val="008000"/><w:u/>', textColor: [0, 128, 0], lineColor: [0, 128, 0]},
+      {text: "Themed", properties: '<w:color w:val="000000"/><w:u w:color="ff0000" w:themeColor="accent1" w:themeShade="80"/>', textColor: [0, 0, 0], lineColor: [255, 0, 0]},
+      {text: "Black", properties: '<w:color w:val="FF0000"/><w:u w:color="000000"/>', textColor: [255, 0, 0], lineColor: [0, 0, 0]},
+      {text: "Off", properties: '<w:u w:val="none" w:color="FF0000"/>', textColor: [0, 0, 0]},
+      {text: "Plain", properties: '', textColor: [0, 0, 0]},
+    ];
+    const result = await convert(document(`<w:p>${cases.map(c => run(c.text, c.properties)).join("")}</w:p>`), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+    const rgb = (color: {r: number; g: number; b: number}) => [color.r, color.g, color.b].map(c => Math.round(c * 255));
+    assert.deepEqual(display.glyphs.map(g => [g.unicode, rgb(g.color)]), cases.flatMap(c => Array.from(c.text).map(char => [char, c.textColor])));
+    let index = 0;
+    for (const c of cases) for (const char of c.text) {
+      const glyph = display.glyphs[index++]!;
+      assert.equal(glyph.unicode, char);
+      const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+      const lines = display.paths.filter(path => {
+        const [start, end] = path.segments;
+        return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle && start.y < glyph.baselineY;
+      });
+      assert.equal(lines.length, c.lineColor ? 1 : 0, `underline for ${c.text}`);
+      if (c.lineColor) assert.deepEqual(rgb(lines[0]!.strokeColor!), c.lineColor);
+    }
+    const strikes = display.paths.filter(path => path.segments[0]!.kind === "move" && path.segments[0]!.y > display.glyphs[0]!.baselineY);
+    assert.equal(strikes.length, 3, "strike remains on both words and their space");
+    assert.ok(strikes.every(path => rgb(path.strokeColor!).every(c => c === 0)));
+  });
+
+}
+
+for (const route of ["command", "file", "async"] as const) it(`keeps shaped underline paint separate from glyphs and strike (${route})`, async () => {
+  const result = await convert(document(`<w:p><w:pPr><w:bidi/></w:pPr>${run("مرحبا", '<w:color w:val="000000"/><w:u w:val="double" w:color="FF0000"/><w:strike/>')}</w:p>`), route);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+  assert.ok(display.glyphs.length > 0);
+  assert.ok(display.glyphs.every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
+  const red = display.paths.filter(p => p.strokeColor?.r === 1 && p.strokeColor.g === 0 && p.strokeColor.b === 0);
+  const black = display.paths.filter(p => p.strokeColor?.r === 0 && p.strokeColor.g === 0 && p.strokeColor.b === 0);
+  assert.ok(black.length > 0);
+  assert.equal(red.length, black.length * 2);
+  assert.equal(display.paths.length, red.length + black.length);
+});
+
+for (const failure of ["input limit", "output limit", "cancel"] as const)
+it(`preserves colored-underlined DOCX and existing PDF on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const input = document(`<w:p>${run("Target", '<w:u w:color="FF0000"/>')}</w:p>`), previous = encode("existing output");
+  await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
+  const reason = new Error("cancel colored underline PDF");
+  const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
+  await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {},
+    fs: {...fs, async publish(...args) { controller.abort(reason); return fs.publish!(...args); }},
+    ...createCommandArguments(["--convert-to", "pdf", "/doc.docx"]), signal: controller.signal,
+    stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),
+    error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
+  assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
+  assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
+});

@@ -9,7 +9,7 @@ it.each([
   ['COUNT(A2)', 0], ['SUM(A2)', 0], ['AVERAGE(A2)', "#DIV/0!"],
   ['COUNT(A1:A3)', 1], ['SUM(A1:A3)', 4], ['AVERAGE(A1:A3)', 4],
   ['COUNT({"x",4})', 1], ['SUM({"x",4})', 4], ['AVERAGE({"x",4})', 4],
-  ['COUNT(1/0)', 0], ['COUNTA("x")', 1], ['AVERAGEA("x",2)', 1],
+  ['COUNT(1/0)', 0], ['COUNTA("x")', 1], ['AVERAGEA("x",2)', "#VALUE!"],
   ['MINA(4,9,"-10")', -10], ['MAXA(4,9,"10")', 10],
   ['AVERAGEA(40,"6"&"0")', 50], ['AVERAGEA(40,"60")*5', 250],
   ['VARA(2,"6")', 8], ['VARPA(2,"6")', 4],

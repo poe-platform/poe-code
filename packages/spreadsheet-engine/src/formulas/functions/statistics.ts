@@ -16,7 +16,7 @@ export function statisticalAggregate(name: string, values: readonly Value[], hos
   for (let value of values) {
     if (name !== 'COUNTA' && (value.kind === 'string' || value.kind === 'boolean')) {
       const number = numeric(value);
-      if (number === undefined && !includeText) return error('#VALUE!');
+      if (number === undefined && (!includeText || name === 'AVERAGEA')) return error('#VALUE!');
       if (number !== undefined) value = numericResult(number);
     }
     if (name === 'COUNTA') { for (const cell of collect(value,host)) { if (cell.kind === 'blank') continue; if (xs.length >= host.context.limits.cells) throw new SsconvertError('resource-limit','ssconvert calculation array limit exceeded'); xs.push(0); } continue; }

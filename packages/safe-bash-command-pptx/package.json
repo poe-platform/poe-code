@@ -34,7 +34,7 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.2",
-    "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.1",
+    "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.2",
     "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
     "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.1",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",

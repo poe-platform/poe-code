@@ -35,6 +35,6 @@
   "dependencies": {},
   "devDependencies": {
     "safe-bash-command-pptx": "npm:@poe-platform/safe-bash-command-pptx@0.0.1",
-    "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.1"
+    "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.2"
   }
 }

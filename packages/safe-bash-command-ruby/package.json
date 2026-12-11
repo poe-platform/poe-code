@@ -10,9 +10,9 @@
     ".": {
       "types": "./dist/index.d.ts",
       "workerd": null,
+      "worker": null,
       "browser": null,
-      "import": "./dist/index.js",
-      "worker": null
+      "import": "./dist/index.js"
     }
   },
   "files": [

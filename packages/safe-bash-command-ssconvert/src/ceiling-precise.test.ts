@@ -1,0 +1,46 @@
+import { readFile } from "node:fs/promises";
+import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
+import { createSsconvertCommand } from "./commands.js";
+import { readXlsx } from "./codecs/xlsx.js";
+import { xlsxFormat } from "./formats/xlsx.js";
+
+it("recalculates uncached CEILING.PRECISE and ISO.CEILING through ssconvert", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const input = await readFile(new URL("../../spreadsheet-engine/src/formulas/fixtures/ceiling-precise.xlsx", import.meta.url));
+  await writeFuseFile(fs, "/input.xlsx", input);
+  const context: CapabilityContext = {
+    signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
+    environment: { env: {}, locale: "C", timezone: "UTC" }
+  };
+  const source = await readXlsx(input, context);
+  const formulas = source.sheets[0]!.cells.filter(cell => cell.formula);
+  expect(formulas).toHaveLength(14);
+  for (const cell of formulas) expect(cell.value).toEqual({ kind: "blank" });
+  const cleanups: (() => void | Promise<void>)[] = [];
+  const errors: string[] = [];
+  try {
+    const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
+      command: "ssconvert", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--recalc", "/input.xlsx", "/output.xlsx"]),
+      signal: context.signal, stdin: toByteSource(""),
+      stdout: { async write() {} },
+      stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
+      registerCleanup(cleanup) { cleanups.push(cleanup); }
+    });
+    expect(result.exitCode, errors.join("")).toBe(0);
+    const saved = await readXlsx(await readFuseFile(fs, "/output.xlsx"), context);
+    for (const offset of [0, 7]) {
+      for (const [index, expected] of [14, -7, -7, 14, -7, 0, 0.07].entries()) {
+        const value = { kind: "number", value: expected };
+        expect(saved.sheets[0]!.cells.find(cell => cell.row === offset + index + 1 && cell.column === 1))
+          .toMatchObject({ formula: formulas[offset + index]!.formula, value, cachedResult: value, formulaDirty: false });
+      }
+    }
+  } finally {
+    for (const cleanup of cleanups.reverse()) await cleanup();
+  }
+});

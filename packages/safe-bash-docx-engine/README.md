@@ -67,6 +67,9 @@ keeps the destination text; reject keeps the source. Both remove the paired move
 wrappers and range markers while preserving paragraph/run formatting and unrelated
 bookmarks. Select both sides together; partial, nested, overlapping, cross-story
 or structurally unsupported moves fail before publication.
+Direct tracked paragraph alignment changes also support accept/reject: accept
+retains the current alignment, while reject restores the previous snapshot.
+Malformed, nested, overlapping or unsupported property histories are refused.
 
 Localizing an inherited header or footer with `--link-to-previous false` preserves
 the original story and later sections. An unreferenced empty `_GoBack` cursor

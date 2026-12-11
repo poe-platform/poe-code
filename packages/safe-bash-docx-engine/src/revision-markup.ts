@@ -39,7 +39,7 @@ export function revisionInfo(node: XmlElement): RevisionInfo | undefined {
     snapshot[0]!.children.every(property => {
       const field = property.localName;
       if (property.namespace !== node.namespace || property.children.length || seen.has(field) ||
-        !(name === "rPrChange" ? ["b", "i", "rtl", "vanish", "rStyle", "lang", "rFonts"] : ["pStyle", "bidi"]).includes(field)) return false;
+        !(name === "rPrChange" ? ["b", "i", "rtl", "vanish", "rStyle", "lang", "rFonts"] : ["pStyle", "bidi", "jc"]).includes(field)) return false;
       seen.add(field);
       const allowed = field === "lang" ? ["val", "eastAsia", "bidi"] : field === "rFonts"
         ? ["ascii", "hAnsi", "eastAsia", "cs", "asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme", "hint"] : ["val"];
@@ -47,6 +47,8 @@ export function revisionInfo(node: XmlElement): RevisionInfo | undefined {
         (attribute.namespace !== node.namespace || !allowed.includes(attribute.localName)))) return false;
       const val = property.attributes.find(attribute => attribute.namespace === node.namespace && attribute.localName === "val")?.value;
       if (["b", "i", "rtl", "vanish", "bidi"].includes(field)) return val === undefined || storedBooleanValue(val) !== null;
+      if (field === "jc") return val !== undefined && (["start", "end", "center", "both", "distribute", "numTab", "mediumKashida", "highKashida", "lowKashida", "thaiDistribute"].includes(val) ||
+        node.namespace === documentDialects.transitional.w && ["left", "right"].includes(val));
       return !["rStyle", "pStyle"].includes(field) || val !== undefined;
     });
   return { id: attr("id"), author: attr("author"), timestamp: attr("date"), markup: name, namespace: node.namespace, name: attr("name"), type, support: supported ? "supported" : "opaque" };

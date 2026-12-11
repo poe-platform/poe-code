@@ -24,7 +24,7 @@ it.each([["1900", "1904"], ["1904", "1900"], ["1900", "1900"], ["1904", "1904"]]
     const engine = createEngine({ codecs: [{ id: "xlsx", description: "XLSX", extensions: ["xlsx"], read: readXlsx, write: createXlsxWriter("2008") }],
       limits: context.limits, environment: context.environment });
     const chunks: Uint8Array[] = [];
-    await engine.merge({ inputs: inputs.map(bytes => ({ kind: "stream" as const, source: [bytes], filename: "input.xlsx" })),
+    await engine.merge({ inputs: inputs.map((bytes: Uint8Array) => ({ kind: "stream" as const, source: [bytes], filename: "input.xlsx" })),
       destination: { kind: "stream", sink: { async write(bytes) { chunks.push(bytes); } } }, importType: "xlsx", exportType: "xlsx", recalc: true },
     { signal: context.signal });
     const output = await readXlsx(Buffer.concat(chunks), context);

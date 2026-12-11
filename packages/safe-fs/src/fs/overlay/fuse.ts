@@ -21,7 +21,8 @@ interface Node {
   upper?: Side;
   lower?: Side;
   references: number;
-  dependents: number;
+  // Includes replaced and anonymous children retained by lookups or handles.
+  dependents: Set<Node>;
   handles: number;
   children: Map<string, Node>;
   visibility?: { generation: number; children: boolean };
@@ -77,7 +78,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     try { await operation(); } catch (error) { cleanupFailure ??= error; }
   };
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  const root: Node = { ino: {} as FuseInode, name: new Uint8Array(), path: "/", upper: { core: upper, ino: upper.root }, lower: { core: lower, ino: lower.root }, references: 0, dependents: 0, handles: 0, children: new Map() };
+  const root: Node = { ino: {} as FuseInode, name: new Uint8Array(), path: "/", upper: { core: upper, ino: upper.root }, lower: { core: lower, ino: lower.root }, references: 0, dependents: new Set(), handles: 0, children: new Map() };
   nodes.set(root.ino, root);
   const fail = (code: ConstructorParameters<typeof FsError>[0]): never => { throw new FsError(code); };
   const node = (ino: FuseInode): Node => nodes.get(ino) ?? fail("EBADF");
@@ -264,7 +265,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   const describe = (entry: Node, stat: FuseStat): FuseEntry => ({ ino: entry.ino, attr: stat,
     ...(entry.boundary ? { boundary: entry.boundary.ino } : {}) });
   const retire = async (entry: Node): Promise<void> => {
-    if (entry === root || entry.references || entry.handles || entry.dependents) return;
+    if (entry === root || entry.references || entry.handles || entry.dependents.size) return;
     nodes.delete(entry.ino);
     if (entry.parent?.children.get(decoder.decode(entry.name)) === entry) entry.parent.children.delete(decoder.decode(entry.name));
     let failed: unknown;
@@ -272,7 +273,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       try { await side.core.forget(side.ino, 1); } catch (error) { failed ??= error; }
     }
     if (entry.parent) {
-      entry.parent.dependents--;
+      entry.parent.dependents.delete(entry);
       try { await retire(entry.parent); } catch (error) { failed ??= error; }
     }
     if (failed) throw failed;
@@ -304,7 +305,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       if (prior) await releaseProvenance(prior);
       const entry: Node = { ino: {} as FuseInode, parent, name: bytes, path,
         ...(high ? { upper: { core: upper, ino: high.ino } } : {}),
-        ...(low ? { lower: { core: lower, ino: low.ino } } : {}), references: 1, dependents: 0, handles: 0, children: new Map() };
+        ...(low ? { lower: { core: lower, ino: low.ino } } : {}), references: 1, dependents: new Set(), handles: 0, children: new Map() };
       const backingEntry = high ?? low!, backingSide = high ? "upper" : "lower";
       if (parent.boundary) entry.boundary = parent.boundary;
       if (backingEntry.boundary) {
@@ -316,7 +317,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           if (!entry.boundary || isPathWithin(entry.boundary.path, ancestor.path)) entry.boundary = ancestor;
         }
       }
-      nodes.set(entry.ino, entry); parent.children.set(name, entry); parent.dependents++;
+      nodes.set(entry.ino, entry); parent.children.set(name, entry); parent.dependents.add(entry);
       return entry;
     } catch (error) {
       if (high) await cleanupAfterFailure(() => upper.forget(high!.ino, 1));
@@ -371,9 +372,9 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   };
   const adoptUpper = (parent: Node, bytes: Uint8Array, name: string, acquired: FuseEntry): Node => {
     const entry: Node = { ino: {} as FuseInode, parent, name: bytes, path: childPath(parent, name),
-      upper: { core: upper, ino: acquired.ino }, references: 1, dependents: 0, handles: 0, children: new Map() };
+      upper: { core: upper, ino: acquired.ino }, references: 1, dependents: new Set(), handles: 0, children: new Map() };
     if (parent.boundary) entry.boundary = parent.boundary;
-    nodes.set(entry.ino, entry); parent.children.set(name, entry); parent.dependents++;
+    nodes.set(entry.ino, entry); parent.children.set(name, entry); parent.dependents.add(entry);
     return entry;
   };
   const ensureUpper = async (entry: Node, options: FsOptions, ownCleanup = false): Promise<Side> => {
@@ -1044,9 +1045,9 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           await cleanupAfterFailure(() => upper.forget(created.ino, 1));
           throw error;
         }
-        const entry: Node = { ino: {} as FuseInode, parent: parentNode, path: "", name: new Uint8Array(), upper: { core: upper, ino: created.ino }, references: 1, dependents: 0, handles: 0, children: new Map() };
+        const entry: Node = { ino: {} as FuseInode, parent: parentNode, path: "", name: new Uint8Array(), upper: { core: upper, ino: created.ino }, references: 1, dependents: new Set(), handles: 0, children: new Map() };
         if (parentNode.boundary) entry.boundary = parentNode.boundary;
-        parentNode.dependents++;
+        parentNode.dependents.add(entry);
         nodes.set(entry.ino, entry);
         return { ...describe(entry, qualify(entry, entry.upper!, created.attr)), fh: keepFile(entry, entry.upper!, created.fh), creation: created.creation };
       }); } finally { await cleanupAfterFailure(() => forget(parentNode, 1)); }
@@ -1404,9 +1405,15 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           for (const { origin, moves } of movedOrigins) origin.moves = moves;
           commitWhiteouts();
           if (whiteouts.has(after) && directory) opaque.add(after);
-          origin.children.delete(decoder.decode(entry.name)); origin.dependents--;
-          entry.parent = target; entry.name = bytes; target.children.set(name, entry); target.dependents++;
-          for (const retained of nodes.values()) if (isPathWithin(before, retained.path)) retained.path = after + retained.path.slice(before.length);
+          origin.children.delete(decoder.decode(entry.name)); origin.dependents.delete(entry);
+          entry.parent = target; entry.name = bytes; target.children.set(name, entry); target.dependents.add(entry);
+          const pending = [entry];
+          while (pending.length) {
+            const moved = pending.pop()!;
+            // Anonymous files retain their parent but have no namespace path.
+            if (moved.path) moved.path = after + moved.path.slice(before.length);
+            for (const child of moved.dependents) pending.push(child);
+          }
           invalidate();
           if (replaced) await releaseProvenance(replaced);
           await retire(origin);

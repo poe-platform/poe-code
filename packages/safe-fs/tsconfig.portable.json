@@ -13,5 +13,6 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["src/core.ts", "tests/helpers/*.ts", "tests/types/portable-policy.mts", "tests/types/portable-bridge.mts"]
+  "include": ["src/core.ts", "tests/helpers/*.ts", "tests/types/portable-policy.mts", "tests/types/portable-bridge.mts"],
+  "exclude": ["tests/helpers/native-real-binding.ts"]
 }

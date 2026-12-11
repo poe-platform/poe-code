@@ -4079,7 +4079,8 @@
     "./dist/commands/ssconvert/commands.js",
     "./dist/commands/ssconvert/formats/*.js",
     "./dist/commands/pandoc/index.browser.js",
-    "./dist/commands/ssconvert/index.browser.js"
+    "./dist/commands/ssconvert/index.browser.js",
+    "./dist/commands/csvkit/index.browser.js"
   ],
   "types": "./dist/index.d.ts",
   "peerDependenciesMeta": {

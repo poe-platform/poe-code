@@ -236,6 +236,41 @@ describe("isolated Safe Bash shared runtime", () => {
     expect(memoryFs.readFileSync("packages/safe-bash-contracts/src/command.ts", "utf8")).toBe("source runtime");
   });
 
+  it("keeps registry integrity at the actual promoted filesystem location", () => {
+    const filesystemPackages = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
+    filesystemPackages.set("@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } });
+    filesystemPackages.set("@poe-platform/safe-bash", { directory: "safe-bash", manifest: {
+      name: "@poe-platform/safe-bash", dependencies: { "@poe-platform/safe-fs": "1.0.1" },
+      devDependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1" }
+    } });
+    const source = "packages/safe-bash/node_modules/@poe-platform/safe-fs";
+    const target = "node_modules/@poe-platform/safe-fs";
+    const alias = "node_modules/@poe-code/safe-fs";
+    const installed = JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.1" });
+    const record = { version: "1.0.1", integrity: "sha512-filesystem" };
+    const child = { version: "0.0.1", integrity: "sha512-xml" };
+    const unrelated = { version: "2.0.0", integrity: "sha512-unrelated" };
+    vol.fromJSON({
+      [source + "/package.json"]: installed,
+      [source + "/node_modules/xml/package.json"]: JSON.stringify({ name: "xml", version: "0.0.1" }),
+      [alias + "/package.json"]: installed,
+      "package-lock.json": JSON.stringify({ lockfileVersion: 3, packages: {
+        [source]: record, [source + "/node_modules/xml"]: child,
+        [alias]: record, "node_modules/unrelated": unrelated
+      } })
+    }, process.cwd());
+    normalizeSharedRuntimes("safe-bash", filesystemPackages);
+    const lock = JSON.parse(memoryFs.readFileSync("package-lock.json", "utf8") as string);
+    expect(lock.packages[target]).toEqual(record);
+    expect(lock.packages[target + "/node_modules/xml"]).toEqual(child);
+    expect(lock.packages[alias]).toEqual({ resolved: target, link: true });
+    expect(lock.packages[source]).toBeUndefined();
+    expect(lock.packages[source + "/node_modules/xml"]).toBeUndefined();
+    expect(lock.packages["node_modules/unrelated"]).toEqual(unrelated);
+    normalizeSharedRuntimes("safe-bash", filesystemPackages);
+    expect(JSON.parse(memoryFs.readFileSync("package-lock.json", "utf8") as string)).toEqual(lock);
+  });
+
   it("refuses a canonical runtime that does not match the selected published pin", () => {
     memoryFs.writeFileSync(canonical + "/package.json", JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.2" }));
     expect(() => normalizeSharedRuntimes("safe-bash", selected)).toThrow("published pin");

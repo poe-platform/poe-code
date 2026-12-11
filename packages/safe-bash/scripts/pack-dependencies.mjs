@@ -68,6 +68,28 @@ export function normalizeSharedRuntimes(directory, packages) {
       }
     }
   }
+  const lock = fs.existsSync("package-lock.json") ? read("package-lock.json") : undefined;
+  if (lock) {
+    const installed = { ...lock.packages };
+    for (const location of Object.keys(installed)) {
+      const absolute = path.resolve(location);
+      if ([...removals, ...promotions.map(({ source }) => source), ...aliases.map(({ canonical }) => canonical)]
+        .some(directory => absolute === directory || absolute.startsWith(directory + path.sep))) delete lock.packages[location];
+    }
+    for (const { source, target } of promotions) {
+      for (const [location, record] of Object.entries(installed)) {
+        const absolute = path.resolve(location);
+        if (absolute !== source && !absolute.startsWith(source + path.sep)) continue;
+        const destination = path.join(target, path.relative(source, absolute));
+        lock.packages[path.relative(process.cwd(), destination).split(path.sep).join("/")] = record;
+      }
+    }
+    for (const { canonical, publicDirectory } of aliases) {
+      lock.packages[path.relative(process.cwd(), canonical).split(path.sep).join("/")] = {
+        resolved: path.relative(process.cwd(), publicDirectory).split(path.sep).join("/"), link: true
+      };
+    }
+  }
   // Main's bundle uses its explicitly pinned published dependency versions.
   for (const directory of removals) fs.rmSync(directory, { recursive: true, force: true });
   for (const { source, target } of promotions) {
@@ -79,6 +101,7 @@ export function normalizeSharedRuntimes(directory, packages) {
     fs.rmSync(canonical, { recursive: true, force: true });
     fs.symlinkSync(path.relative(path.dirname(canonical), publicDirectory), canonical, "dir");
   }
+  if (lock) fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
 }
 
 export function materializeBundledDependencies(directory) {

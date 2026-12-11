@@ -529,7 +529,7 @@
     "eslint": "^9.0.0",
     "tiny-http-mcp-oauth-test-server": "*",
     "terminal-pilot-mcp": "*",
-    "@poe-code/image-ast": "0.0.1",
+    "@poe-code/image-ast": "0.0.2",
     "@types/mustache": "^4.2.6",
     "@poe-code/py-poe-spawn": "*",
     "github-review": "*",

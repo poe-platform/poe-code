@@ -42,6 +42,12 @@ wrappers and range markers while preserving paragraph/run formatting and unrelat
 bookmarks. Select both sides together; partial, nested, overlapping, cross-story
 or structurally unsupported moves fail before publication.
 
+Localizing an inherited header or footer with `--link-to-previous false` preserves
+the original story and later sections. An unreferenced empty `_GoBack` cursor
+bookmark stays in the original and is omitted from the copy. Other bookmarks,
+referenced cursors, comments, permission ranges and review history are rejected
+before publication when cloning would duplicate their identities.
+
 ## Configuration and environment
 
 No product environment variables or configuration files are exposed. Host

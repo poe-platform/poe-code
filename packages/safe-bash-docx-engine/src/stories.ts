@@ -1,5 +1,7 @@
 import { archiveSettings, type ArchiveContext, type DocumentArchive } from "./archive.js";
 import { activeXmlChildren } from "./xml-active-children.js";
+import { bookmarkInventory } from "./bookmarks.js";
+import { updateBookmarkReferences } from "./bookmark-references.js";
 import { compatibilityContainers } from "./compatibility.js";
 import { DocxUsageError } from "./argument-json.js";
 import { validateDocxInvocation } from "./invocation.js";
@@ -11,11 +13,12 @@ import type { DocxOperationArguments } from "./operation-types.js";
 import { DocumentPackage } from "./package.js";
 import { relationshipXmlRows } from "./relationship-xml.js";
 import { findRelationshipPart, retainedRelationshipTargets } from "./relationship-part.js";
-import { parseDocumentXml, type XmlElement } from "./package-xml.js";
+import { isXmlContentType, parseDocumentXml, type XmlElement } from "./package-xml.js";
 import { paragraphTextRun, replaceParagraphContent } from "./paragraph-content.js";
 import { asciiKey, relativePartTarget } from "./part-uri.js";
 import { assertDocumentEditable, publishDocumentArchive, type PublicationContext, type PublicationInput } from "./publication.js";
 import { sectionAttribute } from "./section-properties.js";
+import { revisionInfo } from "./revision-markup.js";
 import { sectionState, type SectionInfo } from "./sections.js";
 import { DocumentXmlEditor, editActiveRelationshipXml, UnsupportedEditError } from "./xml-write.js";
 
@@ -137,7 +140,34 @@ export async function editDocumentStories(input: Uint8Array, request: StoryEditR
     const directory = source ? source.slice(0, source.lastIndexOf("/") + 1) : "/" + main.slice(0, main.lastIndexOf("/") + 1);
     const part = graph.allocatePartName(directory + name, ".xml"), id = graph.allocateRelationshipId("/" + main);
     const sourcePart = source ? graph.getPart(source) : undefined;
-    const bytes = sourcePart?.bytes ?? new TextEncoder().encode(`<w:${name === "header" ? "hdr" : "ftr"} xmlns:w="${w}"><w:p/></w:${name === "header" ? "hdr" : "ftr"}>`);
+    let bytes = sourcePart?.bytes ?? new TextEncoder().encode(`<w:${name === "header" ? "hdr" : "ftr"} xmlns:w="${w}"><w:p/></w:${name === "header" ? "hdr" : "ftr"}>`);
+    if (sourcePart) {
+      const story = new DocumentXmlEditor(bytes, {}, undefined, budget);
+      const pending = [story.root];
+      while (pending.length) {
+        const node = pending.pop()!;
+        budget.charge("work", 1);
+        if (revisionInfo(node)) throw new UnsupportedEditError("Story cloning cannot duplicate review history.");
+        if (node.namespace === w && ["commentRangeStart", "commentRangeEnd", "commentReference", "permStart", "permEnd"].includes(node.localName))
+          throw new UnsupportedEditError("Story cloning cannot duplicate comments or permission ranges.");
+        budget.charge("retainedBytes", node.children.length * 8);
+        for (const child of node.children) pending.push(child);
+      }
+      const found = bookmarkInventory(new Map([[sourcePart.partname, story]]), budget);
+      if (found.issues.length) throw new UnsupportedEditError("Story cloning has unsafe bookmark structure: " + found.issues.join("; "));
+      for (const marker of found.starts) {
+        if (marker.name !== "_GoBack" || !marker.end || marker.end.parent !== marker.parent ||
+          marker.parent.children[marker.parent.children.indexOf(marker.node) + 1] !== marker.end.node)
+          throw new UnsupportedEditError("Story cloning only supports unreferenced empty _GoBack bookmarks.");
+        const editors = new Map(graph.parts.filter(p => isXmlContentType(p.content_type))
+          .map(p => [p.partname, p === sourcePart ? story : new DocumentXmlEditor(p.bytes, {}, undefined, budget)]));
+        updateBookmarkReferences(editors, marker.name, null, "reject", budget, graph);
+        // The cursor belongs to the original story; remove both boundaries only from its copy.
+        story.replaceElement(marker.node, "");
+        story.replaceElement(marker.end.node, "");
+      }
+      if (found.starts.length) bytes = story.serialize();
+    }
     staged.set(part.slice(1), bytes);
     const relationships = sourcePart && findRelationshipPart(graph, sourcePart.partname, budget);
     if (relationships) staged.set(relationshipName(part.slice(1)), relationships.bytes);

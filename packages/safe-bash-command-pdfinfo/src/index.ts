@@ -1439,7 +1439,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
     // Inspect xref offsets without parsing unrelated (or compressed) objects.
     let firstObject: PdfXRefEntry | undefined;
     for await (const entry of doc.crossReference.index.entries(signal)) {
-      if (entry.type === "uncompressed" && entry.offset !== undefined && entry.offset < (firstObject?.offset ?? Infinity)) firstObject = entry;
+      if (entry.type === "uncompressed" && entry.offset !== undefined && entry.offset > 0 && entry.offset < (firstObject?.offset ?? Infinity)) firstObject = entry;
     }
     const object = firstObject ? await doc.objects.get(firstObject.objectNumber, firstObject.generationNumber ?? 0) : undefined;
     const linearized = !object?.stream && object?.value.kind === "dict" && dictGet(object.value, "Linearized");

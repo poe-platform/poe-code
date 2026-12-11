@@ -42,18 +42,26 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (text.stories?.columnGap !== undefined && column === 0) { column = 1; y = layout.top; previousAfter = 0; }
     else await finishPage();
   };
-  for (let block = 0; block < snapshot.count; block++) {
+  // Reverse measurement accumulates each chain once in caller storage. Oversized
+  // chains still take linear work and never retry pagination.
+  const keeps = new IntegerTable(storage);
+  for (const measuring of text.hasKeepNext || text.hasKeepLines ? [true, false] : [false]) {
+  for (let block = measuring ? snapshot.count - 1 : 0; measuring ? block >= 0 : block < snapshot.count; block += measuring ? -1 : 1) {
+    const keepNext = text.hasKeepNext && await text.keepNext?.(snapshot, block);
+    const keepLines = text.hasKeepLines && await text.keepLines?.(snapshot, block);
+    if (measuring && !(keepLines || keepNext || block > 0 && await text.keepNext?.(snapshot, block - 1))) continue;
     signal.throwIfAborted();
     const pageBreak = await text.pageBreak?.(snapshot, block);
-    if (pageBreak) { if (pageBreak === "always" || y !== layout.top || column) await finishPage(); continue; }
+    if (pageBreak) { if (!measuring && (pageBreak === "always" || y !== layout.top || column)) await finishPage(); continue; }
     const spacing = await text.paragraphSpacing?.(snapshot, block);
     const image = await text.image?.(snapshot, block);
     // Floating pictures do not consume paragraph space.
-    if (!image?.pagePosition) {
+    if (!measuring && !image?.pagePosition) {
       y -= Math.max(0, (spacing?.before ?? 0) - previousAfter);
       previousAfter = 0;
     }
     if (image) {
+      if (measuring) continue;
       const retained = await retainPdfImage(storage, image, signal);
       if (!retained) throw new Error("Invalid referenced DOCX image");
       if (retained.jpeg) await decodeJpegToStorage({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, storage, signal);
@@ -74,6 +82,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const table = await text.table?.(snapshot, block);
     if (table) {
+      if (measuring) continue;
       const tableWidth = table.columnWidths?.reduce((sum, width) => sum + width, 0) ?? contentWidth;
       const width = tableWidth / table.columns;
       const headerRows = table.headerRows ?? 0;
@@ -238,7 +247,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     for await (const bytes of text.streamBlock(snapshot, block)) { await scan(decoder.decode(bytes, { stream: true })); await yieldTurn(signal); }
     await scan(decoder.decode()); await finishWord(); await finishTab();
     const notes = await text.footnotes?.(snapshot, block) ?? [];
-    if (notes.length) {
+    if (!measuring && (keepNext || keepLines)) {
+      const needed = Number(await keeps.get(BigInt(block))) / 1_000_000;
+      if (needed <= layout.top - layout.bottom && y - needed < bodyBottom()) await nextColumn();
+    }
+    if (!measuring && notes.length) {
       let lines = 1, units = 0, mathHeight = 0;
       for (let word = 0; word < count; word++) {
         const next = Number(await words.get(BigInt(word * 8 + 2)));
@@ -258,7 +271,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const styles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let style = await styles?.next();
-    let first = 0, end = 0, firstLine = true;
+    const nextNeeded = measuring ? Number(await keeps.get(BigInt(block + 1))) / 1_000_000 : 0;
+    let first = 0, end = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     do {
       end = first;
       let units = 0, ascent = size, descent = size * 0.25;
@@ -278,7 +292,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if ((extraAbove || extraBelow) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
       const advance = spacingRule?.rule === "exact" ? spacingRule.line / 20 : ((heading ? 24 : 15) + extraAbove + extraBelow) * lineSpacing;
       if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
-      if (y - (advance + (heading ? 2 : 1)) < bodyBottom()) await nextColumn();
+      const lineNeeded = spacingRule?.rule === "exact" ? extraAbove + descent : advance + (heading ? 2 : 1);
+      if (measuring) {
+        if (keepLines || keepNext && nextNeeded || firstLine) measuredNeed = Math.max(measuredNeed, measuredHeight + lineNeeded);
+        measuredHeight += advance;
+        first = end < count && await words.get(BigInt(end * 8 + 2)) === 0n ? end + 1 : end;
+        firstLine = false;
+        await yieldTurn(signal);
+        continue;
+      }
+      if (y - lineNeeded < bodyBottom()) await nextColumn();
       y -= extraAbove;
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15";
       let paint = defaultPaint;
@@ -392,8 +415,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await yieldTurn(signal);
       // A consumed boundary still starts a line, even at the end of the block.
     } while (end < count);
+    if (measuring) {
+      if (keepNext && nextNeeded) {
+        const following = await text.paragraphSpacing?.(snapshot, block + 1);
+        measuredNeed = Math.max(measuredNeed, measuredHeight + Math.max(spacing?.after ?? (heading ? 4 : 5), following?.before ?? 0) + nextNeeded);
+      }
+      await keeps.set(BigInt(block), BigInt(Math.ceil((measuredNeed + (notes.length ? notes.length * 15 + 10 : 0)) * 1_000_000)));
+      continue;
+    }
     previousAfter = spacing?.after ?? (heading ? 4 : 5);
     y -= previousAfter;
+  }
   }
   await finishPage();
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.

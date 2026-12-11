@@ -324,16 +324,19 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const indentation = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "ind");
       let indent = pdf && indentation ? docxIndent(attribute(indentation, "left"), attribute(indentation, "firstLine"), attribute(indentation, "hanging")) : undefined;
       const lineSpacing = spacing ? docxLineSpacing(attribute(spacing, "line"), attribute(spacing, "lineRule")) : undefined;
+      const keep = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "keepLines");
+      const keepLines = !!keep && [undefined, "1", "true", "on"].includes(attribute(keep, "val"));
       const tabStops: DocxTabStop[] = [];
       if (pdf) for (const tab of element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "tabs")?.children ?? [])
         if (tab.localName === "tab") addDocxTabStop(tabStops, attribute(tab, "val"), attribute(tab, "pos"), attribute(tab, "leader"));
+      const keepNext = pdf && element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "keepNext");
       const firstBlock = blocks.length;
       let text = "", footnotes: string[] = [];
       let styles: NonNullable<DocBlock["styles"]> = [];
       const flush = () => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
         if (value) {
-          blocks.push({... (pdf && (styles.length || tabStops.length) ? {kind, text, styles} : {kind, text: value}), alignment, indent, tabStops, ...(footnotes.length ? {footnotes} : {}), lineSpacing});
+          blocks.push({... (pdf && (styles.length || tabStops.length) ? {kind, text, styles} : {kind, text: value}), alignment, indent, tabStops, ...(footnotes.length ? {footnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
         text = ""; styles = []; footnotes = [];
@@ -417,7 +420,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri})));
       }
       flush();
-      if (pdf && blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing});
+      if (pdf && blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines});
+      if (keepNext && [undefined, "1", "true", "on"].includes(attribute(keepNext, "val")))
+        for (let index = firstBlock; index < blocks.length; index++) blocks[index]!.keepNext = true;
       if (blocks.length > firstBlock) {
         if (spaceBefore !== undefined) blocks[firstBlock]!.spaceBefore = spaceBefore;
         if (spaceAfter !== undefined) blocks.at(-1)!.spaceAfter = spaceAfter;
@@ -736,10 +741,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     }
   };
 
+  // Measure linked paragraphs backwards with the painting loop: the next
+  // paragraph's required height is already known, without rescanning a chain.
+  const keeps = new Map<number, number>();
   let work = 0;
-  for (const block of blocks) {
+  for (const measuring of blocks.some(block => block.keepNext || block.keepLines) ? [true, false] : [false]) {
+  for (let blockIndex = measuring ? blocks.length - 1 : 0; measuring ? blockIndex >= 0 : blockIndex < blocks.length; blockIndex += measuring ? -1 : 1) {
+    const block = blocks[blockIndex]!;
+    if (measuring && (!(block.keepLines || block.keepNext || blocks[blockIndex - 1]?.keepNext) || (block.kind !== "heading" && block.kind !== "paragraph"))) continue;
     if (++work % 32 === 0) yield undefined;
-    if (!block.pagePosition) {
+    if (!measuring && !block.pagePosition) {
       y -= Math.max(0, (block.spaceBefore ?? 0) - previousAfter);
       previousAfter = 0;
     }
@@ -819,7 +830,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         finishWord(); lines.push(line); lineWidths.push(units / unitScale);
       } else lines = text.split("\n").flatMap(line => block.preformatted ? [line] : columns ? wrapDocxColumnText(line, layout.contentWidth, heading) : wrapTextLines(line, maximum));
-      if (block.footnotes?.length) {
+      if (!measuring && (block.keepNext || block.keepLines)) {
+        const needed = keeps.get(blockIndex) ?? 0;
+        // An impossible chain is relaxed; each paragraph is visited only once.
+        if (needed <= layout.top - layout.bottom) ensureSpace(needed);
+      }
+      if (!measuring && block.footnotes?.length) {
         const mathHeight = styles.reduce((height, style) => height + Math.max(0, (style.math?.ascent ?? 1) * (style.size ?? size) - size) + Math.max(0, (style.math?.descent ?? 0.25) * (style.size ?? size) - size * 0.25), 0);
         const needed = (spacingRule?.rule === "exact" ? lines.length * spacingRule.line / 20 : (lines.length * (heading ? 24 : 15) + mathHeight) * lineSpacing) + 11 + block.footnotes.length * 15 + 10;
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
@@ -827,7 +843,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         pageNotes.push(...block.footnotes);
       }
       const color = heading ? rgb(0.1, 0.15, 0.28) : rgb(0.15, 0.15, 0.15);
-      let offset = 0, styleIndex = 0;
+      let offset = 0, styleIndex = 0, measuredHeight = 0, measuredNeed = 0;
       for (const [lineIndex, line] of lines.entries()) {
         const start = text.indexOf(line.split(" ")[0] ?? "", offset);
         // Whitespace normalization does not change the ordering of equation placeholders.
@@ -847,7 +863,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
         const advance = spacingRule?.rule === "exact" ? spacingRule.line / 20 : ((heading ? 24 : 15) + extraAbove + extraBelow) * lineSpacing;
         if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
-        ensureSpace(advance + (heading ? 2 : 1));
+        const lineNeeded = spacingRule?.rule === "exact" ? extraAbove + descent : advance + (heading ? 2 : 1);
+        if (measuring) {
+          if (block.keepLines || block.keepNext && keeps.has(blockIndex + 1) || lineIndex === 0) measuredNeed = Math.max(measuredNeed, measuredHeight + lineNeeded);
+          measuredHeight += advance;
+          offset = end;
+          while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
+          if (++work % 32 === 0) yield undefined;
+          continue;
+        }
+        ensureSpace(lineNeeded);
         y -= extraAbove;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         const lineLeft = left() + lineIndent(lineIndex === 0) + (alignment ? (layout.contentWidth - lineIndent(lineIndex === 0) - lineWidths[lineIndex]!) / (alignment === "center" ? 2 : 1) : 0);
@@ -924,6 +949,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           finishLink();
         }
         y -= advance - extraAbove;
+      }
+      if (measuring) {
+        const next = keeps.get(blockIndex + 1);
+        if (block.keepNext && next !== undefined) measuredNeed = Math.max(measuredNeed,
+          measuredHeight + Math.max(block.spaceAfter ?? (heading ? 4 : 5), blocks[blockIndex + 1]!.spaceBefore ?? 0) + next);
+        keeps.set(blockIndex, measuredNeed + (block.footnotes?.length ? block.footnotes.length * 15 + 10 : 0));
+        continue;
       }
       previousAfter = block.spaceAfter ?? (heading ? 4 : 5);
       y -= previousAfter;
@@ -1063,6 +1095,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     }
   }
 
+  }
   finishNotes();
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (const page of [1, 2, 3]) {

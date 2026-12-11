@@ -20,6 +20,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly blocks: IntegerTable;
   private readonly notes: IntegerTable;
   private readonly lineSpacings: IntegerTable;
+  private readonly keptLines: IntegerTable;
+  private readonly keeps: IntegerTable;
+  hasKeepNext = false;
   private readonly spacing: IntegerTable;
   private readonly tableWidths: IntegerTable;
   private readonly rows: IntegerTable;
@@ -36,6 +39,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.tableBorders = new IntegerTable(storage);
     this.notes = new IntegerTable(storage);
     this.lineSpacings = new IntegerTable(storage);
+    this.keptLines = new IntegerTable(storage);
+    this.keeps = new IntegerTable(storage);
     this.spacing = new IntegerTable(storage);
     this.blocks = new IntegerTable(storage); this.rows = new IntegerTable(storage); this.cells = new IntegerTable(storage);
   }
@@ -93,6 +98,29 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (!pointer) return undefined;
     const bytes = await this.storage.read(pointer + 32, 16), view = new DataView(bytes.buffer, bytes.byteOffset, 16);
     return {left: view.getFloat64(0), firstLine: view.getFloat64(8)};
+  }
+  async setKeepNext(first: number, end: number): Promise<void> {
+    this.hasKeepNext = true;
+    for (let index = first; index < end; index++) {
+      this.signal.throwIfAborted();
+      await this.keeps.set(BigInt(index), 1n);
+      if ((index - first + 1) % 256 === 0) await yieldTurn(this.signal);
+    }
+  }
+  async keepNext(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
+    return await this.keeps.get(BigInt(snapshot.firstBlock + index)) === 1n;
+  }
+  hasKeepLines = false;
+  async setKeepLines(first: number, end: number): Promise<void> {
+    this.hasKeepLines = true;
+    for (let index = first; index < end; index++) {
+      this.signal.throwIfAborted();
+      await this.keptLines.set(BigInt(index), 1n);
+      if ((index - first + 1) % 256 === 0) await yieldTurn(this.signal);
+    }
+  }
+  async keepLines(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
+    return await this.keptLines.get(BigInt(snapshot.firstBlock + index)) === 1n;
   }
   async setLineSpacing(first: number, end: number, value: DocxLineSpacing | undefined): Promise<void> {
     if (value === undefined) return;

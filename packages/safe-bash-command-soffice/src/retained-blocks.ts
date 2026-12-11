@@ -14,10 +14,14 @@ export interface RetainedTextBlocks {
   pageBorders?: DocxPageBorders;
   readonly pageBackground?: string | undefined;
   readonly pageSize?: { readonly width: number; readonly height: number };
+  readonly hasKeepNext?: boolean;
+  keepNext?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   tabStops?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxTabStop[]>;
   indent?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined>;
   lineSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxLineSpacing | undefined>;
+  readonly hasKeepLines?: boolean;
+  keepLines?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<string[]>;
   alignment?(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | undefined>;
   pageBreak?(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | undefined>;

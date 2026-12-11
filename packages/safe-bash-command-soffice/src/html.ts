@@ -16,6 +16,8 @@ export interface DocBlock {
   spaceAfter?: number;
   footnotes?: string[];
   lineSpacing?: DocxLineSpacing | undefined;
+  keepLines?: boolean;
+  keepNext?: boolean;
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore";
   text?: string;
   alignment?: "center" | "right" | undefined;

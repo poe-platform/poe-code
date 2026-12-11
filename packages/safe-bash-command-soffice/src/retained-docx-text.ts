@@ -796,9 +796,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           else await addBlock(await table.finish());
         }
       } else {
+        let keepNext = false;
         let spaceBefore: number | undefined, spaceAfter: number | undefined;
         if (documentBlocks) {
           for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
+            for await (const keep of xml.elements(properties.open + 1, properties.end, ["keepNext"], true)) {
+              const range = await xml.attribute(keep, "val");
+              let value = "";
+              if (range && range.length <= 5) for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+              keepNext = !range || ["1", "true", "on"].includes(value);
+            }
             for await (const spacing of xml.elements(properties.open + 1, properties.end, ["spacing"], true)) {
               for (const name of ["before", "after"]) {
                 const range = await xml.attribute(spacing, name);
@@ -812,8 +819,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
           }
         }
+        let keepLines = false;
         let lineSpacing: DocxLineSpacing | undefined;
-        if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
+        if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"], true)) {
+          for await (const keep of xml.elements(properties.open + 1, properties.end, ["keepLines"], true)) {
+            const range = await xml.attribute(keep, "val");
+            let value = "";
+            if (range && range.length <= 5) for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+            keepLines = !range || ["1", "true", "on"].includes(value);
+          }
           for await (const spacing of xml.elements(properties.open + 1, properties.end, ["spacing"], true)) {
             const attribute = async (name: string) => {
               const range = await xml.attribute(spacing, name);
@@ -983,6 +997,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
+        if (documentBlocks && keepNext) await documentBlocks.setKeepNext(firstBlock!, documentBlocks.snapshot().count);
+        if (documentBlocks && keepLines) await documentBlocks.setKeepLines(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks) await documentBlocks.setLineSpacing(firstBlock!, documentBlocks.snapshot().count, lineSpacing);
         if (documentBlocks) await documentBlocks.setParagraphSpacing(firstBlock!, documentBlocks.snapshot().count - 1, spaceBefore, spaceAfter);
       }

@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fs as memoryFs, vol } from "memfs";
-import { canonicalizeBundledFilesystem, isolatedLockfile, isolatedPackage, materializeBundledDependencies, normalizeSharedRuntimes, publicationManifest } from "./isolated-package.mjs";
+import { isolatedLockfile, isolatedPackage, publicationManifest } from "./isolated-package.mjs";
+import { canonicalizeBundledFilesystem, materializeBundledDependencies, normalizeSharedRuntimes } from "../packages/safe-bash/scripts/pack-dependencies.mjs";
 
 vi.mock("node:fs", async () => ({ default: { ...(await import("memfs")).fs, cpSync: vi.fn() } }));
 

@@ -48,7 +48,7 @@ Use `npm run lint:workflows`
 
 ## Release
 
-Safe Bash packages stay in their existing directories but build, test, and publish independently. Each package owns CI and a GitHub Packages release workflow (`npm.pkg.github.com` only). Check only the changed package with Turbo; install published, pinned dependencies instead of building or testing their workspaces. Keep Safe Bash out of poe-code’s main build/test graph. Publish dependencies first, then update consumer pins and publish consumers; the main Safe Bash package bundles its commands and engines using its selected published pins and one Contracts runtime, while its pinned SafeFS dependency stays external so consumers share filesystem objects. Use `.nvmrc` for the common Node LTS and preserve Toolcraft’s compatibility matrix.
+Safe Bash packages stay in their existing directories but build, test, and publish independently. Each package owns CI and a GitHub Packages release workflow (`npm.pkg.github.com` only). Check only the changed package with Turbo; install published, pinned dependencies instead of building or testing their workspaces. Keep package-specific build helpers inside that package to preserve unrelated caches. Keep Safe Bash out of poe-code’s main build/test graph. Publish dependencies first, then update consumer pins and publish consumers; the main Safe Bash package bundles its commands and engines using its selected published pins and one Contracts runtime, while its pinned SafeFS dependency stays external so consumers share filesystem objects. Use `.nvmrc` for the common Node LTS and preserve Toolcraft’s compatibility matrix.
 
 `dependency publication → consumer pin update → consumer checks → consumer publication`
 

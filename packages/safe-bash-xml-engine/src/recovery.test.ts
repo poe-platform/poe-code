@@ -1,8 +1,21 @@
+import { beforeEach, afterEach, mock } from "node:test";
+import { PagedStorageCache } from "@poe-code/safe-fs/storage";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { parseXmlRecovery } from './recovery.js';
 import { XmlBudget, resolveXmlQueryLimits } from './limits.js';
+
+// Force backing IO with a small explicit test budget, independent of the production default.
+beforeEach(() => {
+  const cache = new PagedStorageCache(4), acquire = PagedStorageCache.prototype.acquire;
+  mock.method(PagedStorageCache.prototype, "acquire", function (this: PagedStorageCache) {
+    Reflect.set(this, "maxPages", Reflect.get(cache, "maxPages"));
+    assert.ok(this.residentBytes <= 4 * this.pageBytes);
+    return acquire.call(this);
+  });
+});
+afterEach(() => mock.restoreAll());
 
 for (const recovery of [true, false]) for (const outcome of ['success', 'source', 'write', 'read', 'cancel', 'consumer', 'invalid'] as const)
 test(`XML source uses bounded injected backing and retires it: recovery=${recovery}, ${outcome}`, async () => {

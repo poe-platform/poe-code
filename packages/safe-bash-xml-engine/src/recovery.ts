@@ -8,7 +8,7 @@ import { XmlBudget } from "./limits.js";
 type XmlEvent = Parameters<NonNullable<NonNullable<Parameters<typeof parseXmlSourceSteps>[1]>["events"]>>[0]
   | { type: "attribute"; attribute: XmlAttribute; element: XmlElement; continuation?: boolean };
 
-/** Parse lazy input, or prevalidated recovery input, through a shared 64 KiB source/frame cache.
+/** Parse lazy input, or prevalidated recovery input, through one shared source/frame cache.
  * The parser retains only its current source window, tokens and the current frame. */
 export async function parseStoredXml(
   source: AsyncIterable<string> | Iterable<string>,
@@ -18,9 +18,9 @@ export async function parseStoredXml(
   consume?: (event: XmlEvent, namespaceParts: (reference: number) => AsyncIterable<string>, sourceParts: (span: XmlSourceSpan) => AsyncIterable<string>) => Promise<void>,
   options: { deferNamespaces?: boolean; deferContentNames?: boolean; deferElementNames?: boolean; deferAttributeNames?: boolean } = {},
 ): Promise<XmlElement> {
-  const cache = new PagedStorageCache(4);
-  const storage = new PagedStorage(context, 4, cache);
-  const frameStorage = recover ? storage : new PagedStorage(context, 4, cache);
+  const cache = new PagedStorageCache();
+  const storage = new PagedStorage(context, undefined, cache);
+  const frameStorage = recover ? storage : new PagedStorage(context, undefined, cache);
   const input = normalizeXmlChunks(source, !recover);
   let sourceDone = false;
   try {

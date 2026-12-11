@@ -16,11 +16,13 @@ that explicitly need a complete string can use its buffering convenience API.
 Incremental decoding preserves borrowed input bytes and consumer backpressure.
 For formatting and canonicalization, the stored document model writes node metadata
 and sibling links into the caller's safe-fs page store. Serialization walks sibling
-links incrementally instead of collecting them in an array. The default cache is
-1 MiB; individual XML tokens and namespace scopes still have their own memory cost. Use an external filesystem
+links incrementally instead of collecting them in an array. Document storage inherits
+`defaultStorageCacheBytes` from safe-fs; an explicit `StoredXmlDocument.parse` page
+capacity is forwarded unchanged. Individual XML tokens and namespace scopes still have their own memory cost. Use an external filesystem
 backend for large workloads, since a memory backend retains its backing bytes in RAM.
 Stored XPath uses ordered, paged node references for selections, predicates and unions;
-small selection caches hold at most 128 references. It reads node metadata on demand
+small selections hold at most 128 references before switching to an `IntegerTable`
+with its owning entry-count default. It reads node metadata on demand
 and walks subtrees through stored parent/sibling links. Text, CDATA, comment and processing-instruction bodies use bounded fragments
 while keeping each logical node and its serialization delimiters intact.
 Text entity references are decoded directly from bounded source windows. XML
@@ -28,7 +30,13 @@ declarations retain only normalized version, encoding and standalone fields, so
 large declaration whitespace does not inflate document metadata.
 Whitespace removal and CDATA
 conversion update those links; coalesced text stays in replayable token fragments.
-Input and linked parser frames share a separate 64 KiB caller-backed cache.
+Input and linked parser frames share one separate caller-backed cache with the
+same safe-fs byte default. During parsing the aggregate page-cache capacity is
+the document's effective page budget plus `defaultStorageCacheBytes`; after
+parsing only the document cache remains. These caches allocate pages lazily and
+exclude tokens, metadata and backing filesystem memory. XPath selections,
+JSON's two grouping tables and large translation maps each additionally retain
+up to `IntegerTable`'s default entry count; entries are not byte budgets.
 Ordinary parsing requests at most 512 UTF-16 units at a time, accepting short chunks
 so limits and cancellation can stop the producer immediately. Recovery first
 validates normalized input, then replays 4 KiB windows through the same parser.

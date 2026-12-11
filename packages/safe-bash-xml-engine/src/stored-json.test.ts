@@ -5,6 +5,7 @@ import { parseXml } from "@poe-code/safe-fs/core";
 import { xmlToJson, storedXmlToJson } from "./json.js";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
 import { StoredXmlDocument } from "./stored-document.js";
+import { IntegerTable } from "@poe-code/safe-fs/storage";
 
 for (const input of [
   '<r a="' + 'é😀&amp;&#x9;'.repeat(1000) + '"/>',
@@ -25,7 +26,12 @@ for (const input of [
   } finally { await document.close(); }
 });
 
-for (const cancel of [false, true]) test(`XML JSON grouping spills beyond its bounded index cache (cancel=${cancel})`, async () => {
+for (const cancel of [false, true]) test(`XML JSON grouping spills beyond its bounded index cache (cancel=${cancel})`, async t => {
+  const set = IntegerTable.prototype.set;
+  t.mock.method(IntegerTable.prototype, "set", function (this: IntegerTable, ...args: Parameters<typeof set>) {
+    Reflect.set(this, "maxEntries", 8); // Explicit small test budget forces table eviction.
+    return set.apply(this, args);
+  });
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("consumer stopped");
 
   let writes = 0, active = 0, closed = 0, opened = 0;

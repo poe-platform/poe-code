@@ -7,6 +7,7 @@ import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
 import { parseQuery } from "./query.js";
 import { StoredXmlDocument } from "./stored-document.js";
 import { StoredXPath } from "./stored-evaluate.js";
+import { IntegerTable } from "@poe-code/safe-fs/storage";
 
 const input = '<r xmlns:p="urn:p" xml:lang="en"><x id="1"><n>10</n><n>20</n>é<![CDATA[😀]]></x><x id="2"><n>30</n><p:z/></x><empty/></r>';
 for (const source of [
@@ -42,7 +43,12 @@ for (const source of [
   } finally { await document.close(); }
 });
 
-test("paged XPath selections replay document order and deduplicate beyond the fixed cache", async () => {
+test("paged XPath selections replay document order and deduplicate beyond an explicit small cache", async t => {
+  const set = IntegerTable.prototype.set;
+  t.mock.method(IntegerTable.prototype, "set", function (this: IntegerTable, ...args: Parameters<typeof set>) {
+    Reflect.set(this, "maxEntries", 8);
+    return set.apply(this, args);
+  });
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
 
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});

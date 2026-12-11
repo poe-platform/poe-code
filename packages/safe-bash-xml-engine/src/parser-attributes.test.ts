@@ -1,9 +1,22 @@
+import { beforeEach, afterEach, mock } from "node:test";
+import { PagedStorageCache } from "@poe-code/safe-fs/storage";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { parseXml, type XmlAttribute } from "@poe-code/safe-fs/core";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
 import { parseStoredXml } from "./recovery.js";
+
+// Force backing IO with a small explicit test budget, independent of the production default.
+beforeEach(() => {
+  const cache = new PagedStorageCache(4), acquire = PagedStorageCache.prototype.acquire;
+  mock.method(PagedStorageCache.prototype, "acquire", function (this: PagedStorageCache) {
+    Reflect.set(this, "maxPages", Reflect.get(cache, "maxPages"));
+    assert.ok(this.residentBytes <= 4 * this.pageBytes);
+    return acquire.call(this);
+  });
+});
+afterEach(() => mock.restoreAll());
 
 for (const recover of [false, true]) for (const count of [1, 200]) test(`stored parser emits attributes without an aggregate collection (recover=${recover}, count=${count})`, async () => {
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;

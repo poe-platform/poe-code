@@ -20,10 +20,10 @@ async function* quoted(parts: Iterable<string> | AsyncIterable<string>): AsyncGe
 }
 
 /** xmltodict grouping and traversal use caller-backed records. Only the current
- * node's metadata and a fixed page cache are resident; jq owns its input values. */
+ * node's metadata, shared page cache and two table caches are resident; jq owns its input values. */
 export async function* storedXmlToJson(document: StoredXmlDocument, budget: XmlBudget): AsyncGenerator<Uint8Array> {
   const storage = document.storage;
-  const parents = new IntegerTable(storage, 128), hashes = new IntegerTable(storage, 128);
+  const parents = new IntegerTable(storage), hashes = new IntegerTable(storage);
   const encoder = new TextEncoder();
   let cached: { reference: number; value: XmlElement } | undefined;
   async function node(reference: number): Promise<XmlElement> {

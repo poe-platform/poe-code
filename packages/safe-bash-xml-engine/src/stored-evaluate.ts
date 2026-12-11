@@ -5,8 +5,8 @@ import { evaluateExpression, expressionText, matchesId, testPredicate, type Node
 import type { Axis, Query, QueryStep } from "./query.js";
 import { StoredXmlDocument } from "./stored-document.js";
 
-/** Ordered references in the document's shared page cache. Selection caches are
- * small fixed windows, and metadata is loaded only while visiting a result. */
+/** Ordered references in the document's shared page cache. Small selections stay
+ * inline; larger ones inherit IntegerTable's cache. Metadata loads on demand. */
 class StoredSelection implements NodeSelection {
   private table: IntegerTable | undefined;
   private readonly initial = new Set<number>();
@@ -18,7 +18,7 @@ class StoredSelection implements NodeSelection {
     if (!this.table) {
       if (this.initial.has(reference)) return;
       if (this.initial.size < 128) { this.initial.add(reference); this.size++; return; }
-      this.table = new IntegerTable(this.evaluator.document.storage, 128);
+      this.table = new IntegerTable(this.evaluator.document.storage);
       for (const retained of this.initial) await this.table.set(BigInt(retained), 0n);
       this.initial.clear();
     }

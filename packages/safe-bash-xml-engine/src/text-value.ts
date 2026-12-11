@@ -178,7 +178,7 @@ export class TextValue {
   async translate(search: TextValue, replacement: TextValue): Promise<TextValue> {
     const storage = this.storage ?? search.storage ?? replacement.storage;
     const small = search.size <= 4096 || !storage ? new Map<number, number>() : undefined;
-    const large = small ? undefined : new IntegerTable(storage!, 128);
+    const large = small ? undefined : new IntegerTable(storage!);
     let index = 0;
     for await (const part of search.chunks()) for (const character of part) {
       const point = character.codePointAt(0)!;

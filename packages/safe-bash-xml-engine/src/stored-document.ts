@@ -29,7 +29,7 @@ export class StoredXmlDocument {
   readonly storage: PagedStorage;
   private closing: Promise<void> | undefined;
 
-  private constructor(context: PagedStorageContext, readonly budget: XmlBudget, pages: number) {
+  private constructor(context: PagedStorageContext, readonly budget: XmlBudget, pages?: number) {
     this.storage = new PagedStorage(context, pages);
   }
 
@@ -37,7 +37,7 @@ export class StoredXmlDocument {
   get document(): number { return this.documentReference; }
 
   static async parse(source: AsyncIterable<string> | Iterable<string>, context: PagedStorageContext & { readonly registerCleanup?: (cleanup: () => Promise<void>) => void },
-    budget: XmlBudget, pages = 64, recover?: (message: string) => void): Promise<StoredXmlDocument> {
+    budget: XmlBudget, pages?: number, recover?: (message: string) => void): Promise<StoredXmlDocument> {
     const document = new StoredXmlDocument(context, budget, pages);
     try {
       context.registerCleanup?.(document.close.bind(document));

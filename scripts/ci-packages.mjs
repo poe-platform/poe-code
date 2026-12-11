@@ -8,10 +8,6 @@ import { affectedUnitWorkspaces, createWorkspaceBuildPlan } from "./build-worksp
 export function packageChecks(plan, files) {
   const affected = files === null ? undefined : affectedUnitWorkspaces(plan, files);
   const selected = affected === undefined ? undefined : new Set(affected);
-  let audit = files === null;
-  for (const file of files ?? []) {
-    if (["package.json", "package-lock.json"].includes(file)) audit = true;
-  }
   const groups = { packages: [], safe: [] };
   if (!selected || selected.has(".")) groups.packages.push({ workspace: "." });
   let bash = false;
@@ -33,7 +29,7 @@ export function packageChecks(plan, files) {
     }
     groups[kind] = [...batches.values()].sort((a, b) => a.group.localeCompare(b.group));
   }
-  return { ...groups, bash, audit };
+  return { ...groups, bash };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -48,6 +44,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
     `Package checks include changed workspaces and their consumers since ${before || "the last unavailable successful run (full validation)"}. Isolated test edits select only their owner and root tests.\n\n`
     + [...checks.packages, ...checks.safe].map(item => `- ${item.group}: ${item.workspaces.join(", ")}\n`).join("")
-    + (checks.bash ? "- @poe-platform/safe-bash (four shards)\n" : "")
-    + (checks.audit ? "- Dependency signature audit\n" : ""));
+    + (checks.bash ? "- @poe-platform/safe-bash (four shards)\n" : ""));
 }

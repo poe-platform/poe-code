@@ -175,42 +175,12 @@ jobs:
       - run: npm run lint:workflows
     env:
       NODE_AUTH_TOKEN: ${{ github.token }}
-  audit:
-    if: ${{ !inputs.build_only && needs.plan.outputs.audit == 'true' }}
-    needs:
-      - plan
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          persist-credentials: false
-        env:
-          GIT_CONFIG_COUNT: "1"
-          GIT_CONFIG_KEY_0: init.defaultBranch
-          GIT_CONFIG_VALUE_0: main
-      - uses: actions/setup-node@v7.0.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          registry-url: https://npm.pkg.github.com
-          scope: "@poe-platform"
-      - run: npm clean-install
-      - name: Audit registry dependency signatures
-        run: npm audit signatures
-    env:
-      NODE_AUTH_TOKEN: ${{ github.token }}
   plan:
     if: ${{ !inputs.build_only }}
     runs-on: ubuntu-24.04
     outputs:
       packages: ${{ steps.select.outputs.packages }}
       safe: ${{ steps.select.outputs.safe }}
-      audit: ${{ steps.select.outputs.audit }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:

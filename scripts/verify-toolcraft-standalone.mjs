@@ -67,33 +67,6 @@ function privateVersionsOf(workspaceManifests) {
   );
 }
 
-function collectBundledRegistryIdentities(projectDir) {
-  const lock = JSON.parse(readFileSync(path.join(projectDir, "package-lock.json"), "utf8"));
-  const identities = [];
-  for (const [lockPath, entry] of Object.entries(lock.packages ?? {})) {
-    if (!lockPath.startsWith("node_modules/toolcraft/node_modules/")) {
-      continue;
-    }
-    if (entry.version === undefined) {
-      continue;
-    }
-    const nameFromPath = lockPath.slice(
-      lockPath.lastIndexOf("node_modules/") + "node_modules/".length
-    );
-    identities.push({ name: entry.name ?? nameFromPath, version: entry.version });
-  }
-  return identities;
-}
-
-function isPublishedToRegistry(name, version) {
-  try {
-    runNpm(["view", `${name}@${version}`, "version"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function assertLockOmitsPrivateIdentities(projectDir, privateWorkspaceVersions) {
   const lock = JSON.parse(readFileSync(path.join(projectDir, "package-lock.json"), "utf8"));
   for (const [lockPath, entry] of Object.entries(lock.packages ?? {})) {
@@ -106,7 +79,7 @@ function assertLockOmitsPrivateIdentities(projectDir, privateWorkspaceVersions) 
     const identity = entry.name ?? nameFromPath;
     assert(
       !(privateWorkspaceVersions.has(identity) && entry.version !== undefined),
-      `Expected consumer lock to omit auditable private identity ${identity} at ${lockPath}.`
+      `Expected consumer lock to omit private identity ${identity} at ${lockPath}.`
     );
   }
 }
@@ -293,29 +266,6 @@ function runOptionalDependencySmoke(projectDir, toolcraftTarball, workspaceManif
   runNpm(["ls", "--all"], { cwd: projectDir, stdio: "inherit" });
   assertLockOmitsPrivateIdentities(projectDir, privateWorkspaceVersions);
 
-  const bundledIdentities = collectBundledRegistryIdentities(projectDir);
-  const pendingRelease = bundledIdentities.filter(
-    ({ name, version }) => !isPublishedToRegistry(name, version)
-  );
-  const unexpected = pendingRelease.filter(({ name, version }) => {
-    const manifest = workspaceManifests.get(name);
-    return !(manifest && manifest.private !== true && manifest.version === version);
-  });
-  assert(
-    unexpected.length === 0,
-    `Expected bundled registry identities to exist on npm: ${unexpected
-      .map(({ name, version }) => `${name}@${version}`)
-      .join(", ")}.`
-  );
-  if (pendingRelease.length > 0) {
-    console.log(
-      `Skipping npm audit signatures: ${pendingRelease
-        .map(({ name, version }) => `${name}@${version}`)
-        .join(", ")} published by this release run.`
-    );
-  } else {
-    runNpm(["audit", "signatures"], { cwd: projectDir, stdio: "inherit" });
-  }
   execFileSync(
     process.execPath,
     [

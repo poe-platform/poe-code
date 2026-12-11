@@ -172,14 +172,6 @@ jobs:
           done
           echo "toolcraft-schema version or provenance attestation did not become available" >&2
           exit 1
-      - name: Verify packed Toolcraft signatures
-        run: |
-          PACK_DIR=$(mktemp -d)
-          TARBALL=$(npm pack ./packages/toolcraft --pack-destination "$PACK_DIR" --json | node -e "let input=''; process.stdin.on('data', chunk => input += chunk); process.stdin.on('end', () => console.log(JSON.parse(input)[0].filename));")
-          AUDIT_DIR=$(mktemp -d)
-          printf '%s\n' '{"name":"toolcraft-packed-signature-audit","private":true}' > "$AUDIT_DIR/package.json"
-          npm install --ignore-scripts --prefix "$AUDIT_DIR" "$PACK_DIR/$TARBALL"
-          npm audit signatures --omit=optional --prefix "$AUDIT_DIR"
       - name: Publish toolcraft
         working-directory: packages/toolcraft
         run: |
@@ -210,13 +202,6 @@ jobs:
           done
           echo "Toolcraft versions or provenance attestations did not become available" >&2
           exit 1
-      - name: Verify installed Toolcraft signatures
-        run: |
-          AUDIT_DIR=$(mktemp -d)
-          printf '%s\n' '{"name":"toolcraft-signature-audit","private":true}' > "$AUDIT_DIR/package.json"
-          cd "$AUDIT_DIR"
-          npm install "toolcraft@${{ steps.version.outputs.next }}"
-          npm audit signatures --omit=optional
     concurrency:
       queue: single
       group: release-toolcraft

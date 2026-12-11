@@ -1,5 +1,6 @@
 /** Released XLSX/OpenFormula statistical renames and namespaces. */
 export const excelStatisticsNames: Readonly<Record<string,string>> = {
+  "NORM.S.DIST": "_xlfn.NORM.S.DIST",
   "PROBBLOCK": "_xlfngnumeric.PROBBLOCK",
   "OFFTRAF": "_xlfngnumeric.OFFTRAF",
   "DIMCIRC": "_xlfngnumeric.DIMCIRC",

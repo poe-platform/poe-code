@@ -92,9 +92,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   fs.writeFileSync(filename, JSON.stringify(manifest, null, 2) + "\n");
   execFileSync(process.execPath, ["scripts/isolated-package.mjs", "pack", directory], { stdio: "inherit" });
   const { materializeBundledDependencies, canonicalizeBundledFilesystem } = await import("../packages/safe-bash/scripts/pack-dependencies.mjs");
-  if (directory !== "safe-bash") materializeBundledDependencies(directory);
-  if (directory === "safe-js") await canonicalizeBundledFilesystem(directory,
-    new Map([["@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } }]]));
+  if (directory !== "safe-bash") {
+    const bundled = materializeBundledDependencies(directory);
+    if (directory === "safe-js") await canonicalizeBundledFilesystem(directory,
+      new Map([["@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } }]]), bundled);
+  }
   const published = JSON.parse(fs.readFileSync(filename, "utf8"));
   published.publishConfig = { registry: "https://registry.npmjs.org", access: "public" };
   published.bundleDependencies = Object.keys(published.dependencies ?? {}).filter(name => name !== "@poe-platform/safe-fs");

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -113,19 +114,55 @@ export function materializeBundledDependencies(directory) {
   assert.ok(!fs.lstatSync("node_modules").isSymbolicLink(), "Bundling requires local node_modules");
   fs.mkdirSync(target, { recursive: true });
   assert.ok(!fs.lstatSync(target).isSymbolicLink(), "Bundling requires local node_modules");
-  for (const entry of fs.readdirSync("node_modules", { withFileTypes: true })) {
-    if (entry.name.startsWith(".") || !entry.isDirectory()) continue;
-    const names = entry.name.startsWith("@")
-      ? fs.readdirSync(path.join("node_modules", entry.name)).map(name => path.join(entry.name, name)) : [entry.name];
-    for (const name of names) {
-      const source = path.join("node_modules", name), destination = path.join(target, name);
-      if (fs.existsSync(destination) || !fs.lstatSync(source).isDirectory()) continue;
-      fs.cpSync(source, destination, { recursive: true });
+  const graph = JSON.parse(execFileSync("npm", ["query", "*", "--workspaces=false"], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }));
+  const nodes = new Map(graph.map(node => [node.location, node]));
+  const pending = ["packages/" + directory], selected = new Set();
+  const external = new Set(directory === "safe-fs" ? [] : ["@poe-platform/safe-fs", "@poe-code/safe-fs", "@poe-platform/xml-ast", "@poe-code/xml-ast"]);
+  while (pending.length) {
+    const requested = pending.pop();
+    const local = "packages/" + directory + "/" + requested;
+    // Preserve installed workspace-local packages, as materialization already
+    // does, and follow that exact node's dependencies rather than another version.
+    const location = requested.startsWith("node_modules/") && nodes.has(local) ? local : requested;
+    if (selected.has(location)) continue;
+    const node = nodes.get(location);
+    assert.ok(node, "Missing bundled runtime dependency: " + location);
+    selected.add(location);
+    // npm has already resolved versions, aliases, optional packages and peers.
+    // As in npm's bundle selection, follow production and optional edges only.
+    for (const name of Object.keys({ ...node.dependencies, ...node.optionalDependencies })) {
+      if (external.has(name)) continue;
+      const dependency = node.to.find(location => location.endsWith("node_modules/" + name));
+      assert.ok(dependency || Object.hasOwn(node.optionalDependencies ?? {}, name), "Missing bundled runtime dependency: " + name);
+      if (dependency) pending.push(dependency);
     }
   }
+  const copies = [], bundledDirectories = new Set();
+  for (const location of selected) {
+    if (location === "packages/" + directory) continue;
+    if (location.startsWith(target + "/")) {
+      bundledDirectories.add(location);
+      continue;
+    }
+    assert.ok(location.startsWith("node_modules/"), "Bundling requires installed published packages: " + location);
+    const node = nodes.get(location), destination = path.join("packages", directory, location);
+    bundledDirectories.add(destination);
+    assert.ok(!fs.lstatSync(node.path).isSymbolicLink(), "Bundling requires installed published packages: " + location);
+    if (fs.existsSync(destination)) {
+      const installed = JSON.parse(fs.readFileSync(path.join(destination, "package.json"), "utf8"));
+      assert.ok(installed.name === node.name && installed.version === node.version,
+        "Bundled runtime version would be shadowed: " + location);
+      continue;
+    }
+    copies.push({ source: node.path, destination });
+  }
+  for (const { source, destination } of copies) {
+    fs.cpSync(source, destination, { recursive: true, filter: filename => filename !== path.join(source, "node_modules") });
+  }
+  return bundledDirectories;
 }
 
-export async function canonicalizeBundledFilesystem(directory, packages) {
+export async function canonicalizeBundledFilesystem(directory, packages, bundledDirectories) {
   if (!["safe-bash", "safe-js"].includes(directory)) return;
   const read = filename => JSON.parse(fs.readFileSync(filename, "utf8"));
   const write = (filename, value) => fs.writeFileSync(filename, JSON.stringify(value, null, 2) + "\n");
@@ -144,12 +181,15 @@ export async function canonicalizeBundledFilesystem(directory, packages) {
   assert.equal(manifest.dependencies[published], installed.version, "Public filesystem must retain its selected published pin");
   const { rewriteModuleSpecifiers } = await import("../../../scripts/module-specifiers.mjs");
   for (const name of bundledOwners) fs.rmSync(path.join(root, "node_modules", name), { recursive: true, force: true });
-  const pending = [root + "/dist", root + "/node_modules"];
+  const pending = [root + "/dist", ...bundledDirectories];
   while (pending.length) {
     const directory = pending.pop();
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
       const filename = path.join(directory, entry.name);
-      if (entry.isDirectory()) { pending.push(filename); continue; }
+      if (entry.isDirectory()) {
+        if (entry.name !== "node_modules" || !bundledDirectories.has(directory)) pending.push(filename);
+        continue;
+      }
       if (!entry.isFile()) continue;
       if (entry.name === "package.json") {
         const child = read(filename);

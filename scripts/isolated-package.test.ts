@@ -6,6 +6,10 @@ import { isolatedLockfile, isolatedPackage, publicationManifest } from "./isolat
 import { canonicalizeBundledFilesystem, materializeBundledDependencies, normalizeSharedRuntimes } from "../packages/safe-bash/scripts/pack-dependencies.mjs";
 
 vi.mock("node:fs", async () => ({ default: { ...(await import("memfs")).fs, cpSync: vi.fn() } }));
+vi.mock("node:child_process", async importOriginal => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return { ...actual, execFileSync: vi.fn(actual.execFileSync) };
+});
 
 const root = {
   name: "poe-code", version: "0.0.0", packageManager: "npm@11.6.0",
@@ -494,38 +498,94 @@ describe("isolated Safe Bash shared runtime", () => {
 });
 
 describe("Safe Bash bundled dependency materialization", () => {
+  const selected = "packages/safe-bash";
+  const tree = () => [
+    { location: selected, dependencies: { ordinary: "2.0.0", "@scope/tool": "1.0.0", "@poe-platform/safe-fs": "1.0.0" },
+      devDependencies: { turbo: "1.0.0" }, to: [selected + "/node_modules/ordinary", "node_modules/@scope/tool", "node_modules/@poe-platform/safe-fs", "node_modules/turbo"] },
+    { location: selected + "/node_modules/ordinary", name: "ordinary", version: "2.0.0", to: [] },
+    { location: "node_modules/@scope/tool", name: "published-tool", version: "1.0.0", dependencies: { engine: "1.0.0" },
+      optionalDependencies: { absent: "1.0.0" }, peerDependencies: { workerd: "1.0.0" }, to: ["node_modules/@scope/tool/node_modules/engine", "node_modules/workerd"] },
+    { location: "node_modules/@scope/tool/node_modules/engine", name: "engine", version: "1.0.0", dependencies: { "@scope/tool": "1.0.0" }, to: ["node_modules/@scope/tool"] },
+    { location: "node_modules/turbo", name: "turbo", version: "1.0.0", to: [] },
+    { location: "node_modules/workerd", name: "workerd", version: "1.0.0", to: [] },
+    { location: "node_modules/ordinary", name: "ordinary", version: "1.0.0", to: [] },
+    { location: "node_modules/@poe-platform/safe-fs", name: "@poe-platform/safe-fs", version: "1.0.0", to: [] }
+  ].map(node => ({ ...node, path: process.cwd() + "/" + node.location }));
+
   beforeEach(() => {
     vi.mocked(fs.cpSync).mockClear();
+    vi.mocked(execFileSync).mockReturnValue(JSON.stringify(tree()));
     vol.reset();
     vol.fromJSON({
-      "package.json": JSON.stringify({ workspaces: ["packages/safe-bash"] }),
+      "package.json": JSON.stringify({ workspaces: [selected] }),
       "node_modules/ordinary/package.json": JSON.stringify({ name: "ordinary", version: "1.0.0" }),
       "node_modules/ordinary/old-only.js": "old version file",
-      "node_modules/@scope/tool/package.json": JSON.stringify({ name: "@scope/tool", version: "1.0.0" }),
+      "node_modules/@scope/tool/package.json": JSON.stringify({ name: "published-tool", version: "1.0.0" }),
+      "node_modules/@scope/tool/node_modules/engine/package.json": JSON.stringify({ name: "engine", version: "1.0.0" }),
+      "node_modules/@scope/tool/node_modules/unrelated/package.json": "{}",
       "node_modules/.package-lock.json": "root metadata",
       "node_modules/.bin/tool": "root executable",
-      "packages/safe-bash/package.json": JSON.stringify({ name: "@poe-platform/safe-bash" }),
-      "packages/safe-bash/node_modules/ordinary/package.json": JSON.stringify({ name: "ordinary", version: "2.0.0" })
+      [selected + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),
+      [selected + "/node_modules/ordinary/package.json"]: JSON.stringify({ name: "ordinary", version: "2.0.0" })
     }, process.cwd());
     memoryFs.mkdirSync("node_modules/@poe-platform", { recursive: true });
-    memoryFs.symlinkSync("../../packages/safe-bash", "node_modules/@poe-platform/safe-bash");
+    memoryFs.symlinkSync("../../" + selected, "node_modules/@poe-platform/safe-bash");
   });
 
-  it("copies hoisted package directories while preserving complete selected-local packages", () => {
-    materializeBundledDependencies("safe-bash");
-    expect(fs.cpSync).toHaveBeenCalledExactlyOnceWith("node_modules/@scope/tool", "packages/safe-bash/node_modules/@scope/tool", { recursive: true });
-    expect(memoryFs.readFileSync("packages/safe-bash/node_modules/ordinary/package.json", "utf8"))
+  it("copies only npm's bundled runtime closure with original nested versions and aliases", () => {
+    const bundled = materializeBundledDependencies("safe-bash");
+    expect(bundled).toEqual(new Set([
+      selected + "/node_modules/ordinary", selected + "/node_modules/@scope/tool", selected + "/node_modules/@scope/tool/node_modules/engine"
+    ]));
+    expect(fs.cpSync).toHaveBeenCalledTimes(2);
+    const copies = vi.mocked(fs.cpSync).mock.calls;
+    expect(copies.map(([source, destination]) => [source, destination])).toEqual([
+      [process.cwd() + "/node_modules/@scope/tool", "packages/safe-bash/node_modules/@scope/tool"],
+      [process.cwd() + "/node_modules/@scope/tool/node_modules/engine", "packages/safe-bash/node_modules/@scope/tool/node_modules/engine"]
+    ]);
+    const options = copies[0][2]!;
+    expect(options.recursive).toBe(true);
+    expect(options.filter!(process.cwd() + "/node_modules/@scope/tool/node_modules", "unused")).toBe(false);
+    expect(options.filter!(process.cwd() + "/node_modules/@scope/tool/index.js", "unused")).toBe(true);
+    expect(memoryFs.readFileSync(selected + "/node_modules/ordinary/package.json", "utf8"))
       .toBe(JSON.stringify({ name: "ordinary", version: "2.0.0" }));
-    expect(memoryFs.existsSync("packages/safe-bash/node_modules/ordinary/old-only.js")).toBe(false);
-    expect(memoryFs.existsSync("packages/safe-bash/node_modules/@poe-platform/safe-bash")).toBe(false);
-    expect(memoryFs.existsSync("packages/safe-bash/node_modules/.package-lock.json")).toBe(false);
-    expect(memoryFs.existsSync("packages/safe-bash/node_modules/.bin")).toBe(false);
+    expect(memoryFs.existsSync(selected + "/node_modules/ordinary/old-only.js")).toBe(false);
+    expect(memoryFs.existsSync(selected + "/node_modules/@poe-platform/safe-bash")).toBe(false);
+    expect(memoryFs.existsSync(selected + "/node_modules/.package-lock.json")).toBe(false);
+    expect(memoryFs.existsSync(selected + "/node_modules/.bin")).toBe(false);
+  });
+
+  it("follows the existing selected-local version and its own native dependency graph", () => {
+    const nodes = tree();
+    nodes[2].dependencies = { ordinary: "1.0.0" };
+    nodes[2].to = ["node_modules/ordinary"];
+    nodes[1].dependencies = { child: "2.0.0" };
+    nodes[1].to = ["node_modules/child"];
+    nodes.push({ location: "node_modules/child", path: process.cwd() + "/node_modules/child", name: "child", version: "2.0.0", to: [] });
+    vol.fromJSON({ "node_modules/child/package.json": JSON.stringify({ name: "child", version: "2.0.0" }) }, process.cwd());
+    vi.mocked(execFileSync).mockReturnValue(JSON.stringify(nodes));
+    const bundled = materializeBundledDependencies("safe-bash");
+    expect(bundled).toEqual(new Set([selected + "/node_modules/@scope/tool", selected + "/node_modules/ordinary", selected + "/node_modules/child"]));
+    expect(vi.mocked(fs.cpSync).mock.calls.map(([source]) => source)).toEqual([
+      process.cwd() + "/node_modules/@scope/tool", process.cwd() + "/node_modules/child"
+    ]);
+    expect(JSON.parse(memoryFs.readFileSync(selected + "/node_modules/ordinary/package.json", "utf8") as string).version).toBe("2.0.0");
+  });
+
+  it("rejects missing required runtime dependencies before copying", () => {
+    const nodes = tree();
+    nodes[2].to = [];
+    vi.mocked(execFileSync).mockReturnValue(JSON.stringify(nodes));
+    expect(() => materializeBundledDependencies("safe-bash")).toThrow("Missing bundled runtime dependency: engine");
+    expect(fs.cpSync).not.toHaveBeenCalled();
   });
 
   it("leaves other package layouts untouched", () => {
+    vi.mocked(execFileSync).mockClear();
     materializeBundledDependencies("safe-bash-command-cat");
     expect(fs.cpSync).not.toHaveBeenCalled();
-    expect(memoryFs.existsSync("packages/safe-bash/node_modules/@scope/tool")).toBe(false);
+    expect(execFileSync).not.toHaveBeenCalled();
+    expect(memoryFs.existsSync(selected + "/node_modules/@scope/tool")).toBe(false);
   });
 });
 
@@ -558,7 +618,8 @@ it("records the normalized published pins in bundled manifests without changing 
     [directory + "/node_modules/safe-bash-command-md5sum/dist/index.js"]: runtime,
     "node_modules/safe-bash-command-md5sum/package.json": JSON.stringify(child)
   }, process.cwd());
-  await canonicalizeBundledFilesystem("safe-bash", new Map([["@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } }]]));
+  await canonicalizeBundledFilesystem("safe-bash", new Map([["@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } }]]),
+    new Set([directory + "/node_modules/safe-bash-command-md5sum"]));
   const normalized = JSON.parse(memoryFs.readFileSync(filename, "utf8") as string);
   expect(normalized.dependencies).toEqual({ ...child.dependencies,
     "safe-bash-contracts": selected["safe-bash-contracts"],
@@ -582,6 +643,9 @@ it("routes main and bundled filesystem imports through the external public owner
     [directory + "/dist/index.js"]: "export { BytePath } from '@poe-code/safe-fs'; const unchanged = '@poe-code/safe-fs';",
     [directory + "/node_modules/command/dist/index.js"]: "export { writeFuseFile } from '@poe-code/safe-fs/runtime-core';",
     [directory + "/node_modules/command/dist/index.d.ts"]: "export type { FuseFileSystem } from '@poe-code/safe-fs';",
+    [directory + "/node_modules/old-bash/index.js"]: 'export * from "@poe-code/safe-fs";',
+    [directory + "/node_modules/command/node_modules/peer/index.js"]: 'export * from "@poe-code/safe-fs";',
+    [directory + "/node_modules/command/node_modules/nested/index.js"]: 'export * from "@poe-code/safe-fs";',
     [directory + "/node_modules/command/package.json"]: JSON.stringify({ name: "command", dependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0", ordinary: "1.0.0" },
       devDependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0" }, peerDependencies: { "@poe-platform/safe-fs": "1.0.0" } }),
     [directory + "/node_modules/@poe-code/safe-fs/package.json"]: "{}",
@@ -589,7 +653,11 @@ it("routes main and bundled filesystem imports through the external public owner
     "node_modules/command/dist/index.js": "original published dependency",
     "packages/safe-fs/src/index.ts": "original source"
   }, process.cwd());
-  await canonicalizeBundledFilesystem("safe-bash", new Map([["@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } }]]));
+  await canonicalizeBundledFilesystem("safe-bash", new Map([["@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } }]]),
+    new Set([directory + "/node_modules/command", directory + "/node_modules/command/node_modules/nested"]));
+  expect(memoryFs.readFileSync(directory + "/node_modules/old-bash/index.js", "utf8")).toBe('export * from "@poe-code/safe-fs";');
+  expect(memoryFs.readFileSync(directory + "/node_modules/command/node_modules/peer/index.js", "utf8")).toBe('export * from "@poe-code/safe-fs";');
+  expect(memoryFs.readFileSync(directory + "/node_modules/command/node_modules/nested/index.js", "utf8")).toBe('export * from "@poe-platform/safe-fs";');
   const main = JSON.parse(memoryFs.readFileSync(directory + "/package.json", "utf8") as string);
   expect(main.dependencies).toEqual({ "@poe-platform/safe-fs": "1.0.1", command: "0.0.1" });
   expect(main.bundleDependencies).toEqual(["command"]);
@@ -617,8 +685,14 @@ it.each(["safe-fs", "safe-js"])("materializes the npm %s package from installed 
     "node_modules/@poe-code/xml-ast/package.json": JSON.stringify({ name: "@poe-platform/xml-ast", version: "0.0.1" }),
     ["packages/" + directory + "/package.json"]: JSON.stringify({ name: "@poe-platform/" + directory })
   }, process.cwd());
+  vi.mocked(execFileSync).mockReturnValue(JSON.stringify([
+    { location: "packages/" + directory, dependencies: { "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1" }, to: ["node_modules/@poe-code/xml-ast"] },
+    { location: "node_modules/@poe-code/xml-ast", path: process.cwd() + "/node_modules/@poe-code/xml-ast", name: "@poe-platform/xml-ast", version: "0.0.1", to: [] }
+  ]));
   materializeBundledDependencies(directory);
-  expect(fs.cpSync).toHaveBeenCalledWith("node_modules/@poe-code/xml-ast", "packages/" + directory + "/node_modules/@poe-code/xml-ast", { recursive: true });
+  if (directory === "safe-fs") expect(fs.cpSync).toHaveBeenCalledWith(process.cwd() + "/node_modules/@poe-code/xml-ast", "packages/" + directory + "/node_modules/@poe-code/xml-ast",
+    { recursive: true, filter: expect.any(Function) });
+  else expect(fs.cpSync).not.toHaveBeenCalled();
 });
 
 it.each(["safe-bash", "safe-js"])("keeps one public filesystem and XML identity in %s", directory => {
@@ -634,7 +708,7 @@ it.each(["safe-bash", "safe-js"])("keeps one public filesystem and XML identity 
     [root + "/dist/index.js"]: "export { XmlDocument } from '@poe-code/xml-ast';",
     [root + "/node_modules/@poe-code/xml-ast/package.json"]: JSON.stringify({ name: "@poe-platform/xml-ast" })
   }, process.cwd());
-  return canonicalizeBundledFilesystem(directory, new Map([["@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } }]]))
+  return canonicalizeBundledFilesystem(directory, new Map([["@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } }]]), new Set())
     .then(() => {
       expect(memoryFs.readFileSync(root + "/dist/index.js", "utf8")).toBe('export { XmlDocument } from "@poe-platform/safe-fs/xml";');
       expect(memoryFs.existsSync(root + "/node_modules/@poe-code/xml-ast")).toBe(false);

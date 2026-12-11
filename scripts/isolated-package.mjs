@@ -182,8 +182,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     write(`packages/${directory}/package.json`, publicationManifest(selected, packages, imports));
     if (directory === "safe-bash") {
       const { materializeBundledDependencies, canonicalizeBundledFilesystem } = await import("../packages/safe-bash/scripts/pack-dependencies.mjs");
-      materializeBundledDependencies(directory);
-      await canonicalizeBundledFilesystem(directory, packages);
+      const bundled = materializeBundledDependencies(directory);
+      await canonicalizeBundledFilesystem(directory, packages, bundled);
     }
   }
 }

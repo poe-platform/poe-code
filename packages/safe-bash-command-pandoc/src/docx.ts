@@ -64,7 +64,7 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
     const {Hyperlink} = await import("safe-bash-docx-engine");
     const model = await openDocument(input.bytes, await modelContext(ctx));
     const warnedControls = new WeakSet<XmlElement>();
-    // Smart tags, simple field results and SDT cached content are transparent. Paragraphs/tables stay scoped.
+    // Project final revision text and cached wrappers without changing the stored document or block scope.
     function* contentChildren(node: XmlElement, part: string): IterableIterator<XmlElement> {
       const children = activeModelChildren(model.store, part);
       const pending = [children(node)[Symbol.iterator]()];
@@ -73,8 +73,8 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
         const next = pending.at(-1)!.next();
         if (next.done) {pending.pop(); continue;}
         const child = next.value;
-        if (child.namespace === node.namespace && child.localName === "smartTagPr") continue;
-        if (child.namespace === node.namespace && (child.localName === "smartTag" || child.localName === "fldSimple")) {
+        if (child.namespace === node.namespace && ["smartTagPr", "del", "moveFrom"].includes(child.localName)) continue;
+        if (child.namespace === node.namespace && ["smartTag", "fldSimple", "ins", "moveTo"].includes(child.localName)) {
           ctx.charge("retainedBytes", 32);
           pending.push(children(child)[Symbol.iterator]());
           continue;

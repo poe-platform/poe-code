@@ -47,7 +47,8 @@ function convert(value: CellValue, places: CellValue | undefined, config: Conver
   if (value.kind === "boolean" || places?.kind === "boolean") return error("#VALUE!");
   let x: number | undefined;
   if (config.generalString) {
-    const matched = value.kind === "string" ? matchNumber(value.value, host) : value.kind === "number" ? value.value : undefined;
+    const matched = value.kind === "blank" ? 0
+      : value.kind === "string" ? matchNumber(value.value, host) : value.kind === "number" ? value.value : undefined;
     x = typeof matched === "number" ? matched : undefined;
     if (x === undefined) return error(value.kind === "string" ? "#VALUE!" : "#NUM!");
     x = fakeTrunc(Number(x));

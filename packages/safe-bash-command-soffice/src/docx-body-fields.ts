@@ -1,5 +1,5 @@
-/** Body fields other than PAGE retain their cached display text. */
-export function isDocxPageField(instruction: string): boolean {
+/** Body fields other than PAGE and NUMPAGES retain their cached display text. */
+export function docxPageField(instruction: string): false | "PAGE" | "NUMPAGES" {
   if (instruction.length > 256) return false;
   const words: string[] = [];
   let word = "";
@@ -8,7 +8,7 @@ export function isDocxPageField(instruction: string): boolean {
     else if (word) { words.push(word.toUpperCase()); word = ""; }
   }
   if (word) words.push(word.toUpperCase());
-  return words[0] === "PAGE" && (words.length === 1 || words.length === 3 && words[1] === "\\*" && words[2] === "MERGEFORMAT");
+  return (words[0] === "PAGE" || words[0] === "NUMPAGES") && (words.length === 1 || words.length === 3 && words[1] === "\\*" && words[2] === "MERGEFORMAT") ? words[0] : false;
 }
 
 export class DocxBodyFields {
@@ -17,15 +17,16 @@ export class DocxBodyFields {
   private result = false;
   suppress = false;
 
-  marker(type: string | undefined): boolean {
+  marker(type: string | undefined): false | "PAGE" | "NUMPAGES" {
     if (type === "begin") {
       if (this.depth++ === 0) { this.instruction = ""; this.result = false; this.suppress = false; }
     } else if (type === "separate" && this.depth === 1 && !this.result) {
       this.result = true;
-      this.suppress = isDocxPageField(this.instruction);
-      return this.suppress;
+      const field = docxPageField(this.instruction);
+      this.suppress = !!field;
+      return field;
     } else if (type === "end" && this.depth && --this.depth === 0) {
-      const page = !this.result && isDocxPageField(this.instruction);
+      const page = !this.result && docxPageField(this.instruction);
       this.suppress = false;
       return page;
     }

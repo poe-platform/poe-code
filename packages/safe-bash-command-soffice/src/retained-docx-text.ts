@@ -1,5 +1,5 @@
 import { retainDocxCell } from "./retained-docx-cell.js";
-import { DocxBodyFields, isDocxPageField } from "./docx-body-fields.js";
+import { DocxBodyFields, docxPageField } from "./docx-body-fields.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, validateDocxPageBorders } from "./docx-page-borders.js";
@@ -282,7 +282,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     };
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
       for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara", "fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
-        if (await xml.name(run.name) === "fldSimple" && !isDocxPageField(await fieldValue(await xml.attribute(run, "instr")))) yield* content(run);
+        if (await xml.name(run.name) === "fldSimple" && !docxPageField(await fieldValue(await xml.attribute(run, "instr")))) yield* content(run);
         else yield run;
       }
     }
@@ -306,13 +306,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const name = await xml.name(run.name);
       if (name === "pPr") { propertiesEnd = run.end; continue; }
       if (run.first <= propertiesEnd) continue;
-      let pageField = false;
+      let pageField: false | "PAGE" | "NUMPAGES" = false;
       if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
       if (name === "fldChar") {
         pageField = fields.marker(await fieldValue(await xml.attribute(run, "fldCharType")));
         if (!pageField) continue;
       } else if (fields.suppress) continue;
-      if (name === "fldSimple") pageField = isDocxPageField(await fieldValue(await xml.attribute(run, "instr")));
+      if (name === "fldSimple") pageField = docxPageField(await fieldValue(await xml.attribute(run, "instr")));
       const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
       if (math && (!preserveStyles || await xml.name(element.name) === "tc")) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
@@ -356,7 +356,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const equation = math ? await literal(JSON.stringify(math)) : undefined;
           const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
-          bytes[91] = Number(pageField);
+          bytes[91] = pageField === "NUMPAGES" ? 2 : Number(!!pageField);
           bytes[86] = Number(strike);
           bytes[87] = Number(underline);
           bytes[88] = Number(highlight);

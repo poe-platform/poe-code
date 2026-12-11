@@ -1,7 +1,7 @@
 import {DocxCellLines, docxCellMargin} from "./docx-cell-lines.js";
 import { odtPdfBlocks } from "./odt-blocks.js";
 import { docxCellParagraphs } from "./docx-cell.js";
-import { DocxBodyFields, isDocxPageField } from "./docx-body-fields.js";
+import { DocxBodyFields, docxPageField } from "./docx-body-fields.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
 import { PdfOutline } from "./pdf-outline.js";
@@ -325,7 +325,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               }
               if (horizontal && (part.localName === "br" || part.localName === "cr")) {text += "\n"; return;}
               if (pdf && part.localName === "instrText") { fields.addInstruction(part.text); return; }
-              const pageField = pdf && (part.localName === "fldSimple" && isDocxPageField(attribute(part, "instr") ?? "") || part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType")));
+              const pageField = pdf && (part.localName === "fldSimple" && docxPageField(attribute(part, "instr") ?? "") || part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType")));
               if (pageField || part.localName === "t" && !fields.suppress) {
                 const value = pageField ? "1" : part.text;
                 if (pdf && (bold || italic || pageField)) spans.push({start: text.length, end: text.length + value.length, bold, italic, pageField});
@@ -432,7 +432,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         let {run} = current;
         let {bold, italic, smallCaps, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri} = current;
         if (pdf && run.localName === "instrText") { fields.addInstruction(run.text); continue; }
-        const pageField = pdf && (run.localName === "fldSimple" && isDocxPageField(attribute(run, "instr") ?? "") || run.localName === "fldChar" && fields.marker(attribute(run, "fldCharType")));
+        const pageField = pdf && (run.localName === "fldSimple" && docxPageField(attribute(run, "instr") ?? "") || run.localName === "fldChar" && fields.marker(attribute(run, "fldCharType")));
         if (pageField && run.localName === "fldSimple") run = [...pptxElements(run, "r")][0] ?? run;
         if (pdf && fields.suppress && ["t", "tab", "br", "cr", "drawing", "pict"].includes(run.localName)) continue;
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
@@ -458,7 +458,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           }
         }
         if (pageField) {
-          styles.push({start: text.length, end: text.length + 1, bold, italic, smallCaps, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri, pageField: true});
+          styles.push({start: text.length, end: text.length + 1, bold, italic, smallCaps, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri, pageField});
           text += "1";
           continue;
         }
@@ -823,7 +823,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
 
 function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false}: {width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: DocxPageBorders | undefined; tagged?: boolean} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
-  const hasPageFields = blocks.some(block => block.styles?.some(style => style.pageField));
+  const hasPageFields = blocks.some(block => block.styles?.some(style => style.pageField) || block.cellStyles?.some(row => row.some(styles => styles.some(style => style.pageField))));
   const outline = new PdfOutline(doc.cos);
   const tags = tagged ? new PdfParagraphTags() : undefined;
   doc.setTitle(title);
@@ -951,7 +951,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
           const runSize = active?.size ?? size;
-          const display = active?.pageField ? formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat) : active?.smallCaps ? char.toUpperCase() : char;
+          const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? char.toUpperCase() : char;
           const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           if (!char.trim()) {
             if (width && !whitespace) gap = docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily);
@@ -984,7 +984,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
           const math = active?.start === offset ? active.math : undefined, runSize = active?.size ?? size;
-          const display = active?.pageField ? formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat) : active?.smallCaps ? char.toUpperCase() : char;
+          const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? char.toUpperCase() : char;
           const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           if (!char.trim()) {
             finishWord();
@@ -1120,7 +1120,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               font = doc.embedStandardFont(docxFontName(active?.fontFamily, bold, italic));
               if (link?.uri !== active?.uri) finishLink();
               if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
-              const part = active?.pageField ? formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat) : text.slice(offset, end);
+              const part = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
               if (active?.math) {
                 for (const run of active.math.runs) page.drawText(run.text, {x: x + run.x * runSize, y: y + run.y * runSize, size: run.size * runSize, font: "Helvetica", color});
                 for (const bar of active.math.bars) page.drawLine({x1: x + bar.x * runSize, x2: x + (bar.x + bar.width) * runSize, y1: y + bar.y * runSize, y2: y + bar.y * runSize, stroke: color, strokeWidth: runSize * 0.045});
@@ -1275,7 +1275,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
             const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
             const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length);
-            const value = active?.pageField ? formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat) : cellText.slice(offset, end), font = doc.embedStandardFont(docxFontName(undefined, active?.bold, active?.italic));
+            const value = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : cellText.slice(offset, end), font = doc.embedStandardFont(docxFontName(undefined, active?.bold, active?.italic));
             page.drawText(value, {x, y: paragraph.top !== undefined ? rowTop - 16 - paragraph.top : direction ? 0 : exact || cellParagraphs?.[rIdx]?.some(cell => cell.length) ? rowTop - 16 : rowBottom + 6, size: 10, font});
             x += font.widthOfTextAtSize(value, 10); offset = end; draws++;
           }
@@ -1353,7 +1353,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   finishNotes();
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && doc.pageCount > storyPageCount)
-    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders}, doc.pageCount);
+    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged}, doc.pageCount);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let index = 0; stories && index < doc.pageCount; index++) {
     const page = doc.getPage(index), number = pageNumbers[index]!, pageNumberFormat = pageNumberFormats[index]!;

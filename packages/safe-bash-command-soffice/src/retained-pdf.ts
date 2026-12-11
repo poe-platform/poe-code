@@ -385,6 +385,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
+    const rtl = await text.direction?.(snapshot, block) === "rtl";
     const paragraphFill = await text.paragraphFill?.(snapshot, block);
     const lineIndent = (first: boolean) => (indent?.left ?? 0) + (first ? indent?.firstLine ?? 0 : 0);
     if (lineIndent(true) >= contentWidth || lineIndent(false) >= contentWidth) throw new Error("Unsupported DOCX paragraph indent: no text width");
@@ -576,7 +577,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let paint = defaultPaint;
       const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 9))),
         Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)))) : undefined;
-      const lineLeft = columnLeft() + lineIndent(firstLine) + (alignment ? (contentWidth - lineIndent(firstLine) - (shaped?.width ?? units / unitScale)) / (alignment === "center" ? 2 : 1) : 0);
+      // DOCX start indentation follows paragraph direction; justification stays physical.
+      const lineLeft = columnLeft() + (rtl ? 0 : lineIndent(firstLine)) + (alignment ? (contentWidth - lineIndent(firstLine) - (shaped?.width ?? units / unitScale)) / (alignment === "center" ? 2 : 1) : 0);
       if (pdf.tags) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft} ${y} Tm\n`);
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;

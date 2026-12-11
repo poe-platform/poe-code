@@ -91,8 +91,8 @@ test("Arabic wraps by shaped advances while preserving logical text and line bou
   assert.ok(lines.length > 3);
   assert.equal(lines.map(line => line.text).join(" "), text);
   for (const glyph of pdf.getPage(0).evaluateDisplayList().glyphs) {
-    assert.ok(glyph.matrix[4] >= 54 + 250 - 1);
-    assert.ok(glyph.matrix[4] + glyph.advanceWidth <= 558 + 1);
+    assert.ok(glyph.matrix[4] >= 54 - 1);
+    assert.ok(glyph.matrix[4] + glyph.advanceWidth <= 558 - 250 + 1);
   }
 });
 

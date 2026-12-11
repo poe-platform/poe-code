@@ -473,7 +473,7 @@ export type PdfSemanticNode =
   | { readonly kind: "code-block"; readonly text: string }
   | { readonly kind: "table"; readonly headers: readonly string[]; readonly rows: readonly (readonly string[])[] }
   | { readonly kind: "link"; readonly text: string; readonly uri: string }
-  | { readonly kind: "image"; readonly pageIndex: number; readonly width: number; readonly height: number };
+  | { readonly kind: "image"; readonly pageIndex: number; readonly imageIndex: number; readonly bbox: PdfRect; readonly width: number; readonly height: number };
 
 // ============================================================================
 // Helper Constructors for COS AST

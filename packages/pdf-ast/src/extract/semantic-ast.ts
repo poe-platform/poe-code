@@ -59,7 +59,29 @@ export function buildSemanticAstFromPages(
     const pageTables = tablesByPage.get(page.pageIndex) ?? [];
     const dl = displayLists.find(d => d.pageIndex === page.pageIndex);
 
+    const images = (dl?.images ?? []).map((image, imageIndex) => {
+      const [a, b, c, d, e, f] = image.matrix;
+      return {
+        kind: "image" as const,
+        pageIndex: page.pageIndex,
+        imageIndex,
+        bbox: [
+          Math.min(e, e + a, e + c, e + a + c),
+          Math.min(f, f + b, f + d, f + b + d),
+          Math.max(e, e + a, e + c, e + a + c),
+          Math.max(f, f + b, f + d, f + b + d),
+        ] as const,
+        width: image.width,
+        height: image.height,
+      };
+    }).sort((a, b) => b.bbox[3] - a.bbox[3] || a.bbox[0] - b.bbox[0]);
+    let nextImage = 0;
+
     for (const block of page.blocks) {
+      // Insert pictures without changing the text extractor's reading order.
+      while (nextImage < images.length && images[nextImage]!.bbox[3] >= block.bbox[3]) {
+        nodes.push(images[nextImage++]!);
+      }
       // Skip blocks that fall inside an extracted table's bounding box
       const inTable = pageTables.some(
         t =>
@@ -120,16 +142,7 @@ export function buildSemanticAstFromPages(
       });
     }
 
-    if (dl) {
-      for (const img of dl.images) {
-        nodes.push({
-          kind: "image",
-          pageIndex: page.pageIndex,
-          width: img.width,
-          height: img.height,
-        });
-      }
-    }
+    while (nextImage < images.length) nodes.push(images[nextImage++]!);
   }
 
   return nodes;

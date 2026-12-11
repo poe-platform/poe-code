@@ -99,5 +99,5 @@ export async function writeRustDocument(document: Document, ctx: AdapterContext,
   }
 }
 export function rustDocumentWriter(format: "docx" | "pdf"): WriterCapability {
-  return {format, ...(format === "pdf" ? {math: "source" as const} : {}), imageResources: "embed", write: (document,ctx) => writeRustDocument(document,ctx,format)};
+  return {format, math: "source", imageResources: "embed", write: (document,ctx) => writeRustDocument(document,ctx,format)};
 }

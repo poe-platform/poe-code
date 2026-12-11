@@ -72,6 +72,14 @@ TeX math as text, emphasis, subscripts and superscripts. Unsupported formulas
 retain escaped dollar-delimited TeX with a warning. Markdown output uses
 TeX dollar delimiters. The `markdown` and `md` readers parse `$inline$` and
 `$$display$$` math; `-tex_math_dollars` disables this extension.
+DOCX exports this math as editable Word equations, preserving inline/display placement.
+The bounded TeX subset includes ordinary identifiers and operators, braced groups,
+subscripts and superscripts (including combined scripts), fractions, square roots,
+sums, products, integrals, and the symbols listed by the shared
+[Word math writer](../docx-ast-rust/src/math.rs). Unknown commands, environments,
+text commands such as `\text`, malformed groups/scripts, and nesting beyond the
+writer's 64-level limit fail before replacing the destination. JSON and SDK
+Math nodes retain the original TeX source; DOCX stores editable Office Math.
 The shell command infers omitted input and output formats from file extensions.
 Stdin and extensionless inputs default to `markdown`; stdout and extensionless
 outputs default to `html5`. Explicit `-f`/`-t` override inference; `--yes` is

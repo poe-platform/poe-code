@@ -13,7 +13,8 @@ import { copyFuseStat } from "../fuse-stat.js";
 import { budgetKey } from "../../platform/transport-budget.js";
 import { appendRelocation, movedPath, type PathRelocation } from "./path-relocation.js";
 
-interface Side { core: FuseFileSystem; ino: FuseInode; copy?: FusePublishedEntry }
+interface Side { core: FuseFileSystem; ino: FuseInode; copy?: FusePublishedEntry; identity?: Awaited<ReturnType<typeof resolveFuseIdentity>> }
+interface LowerChange { entry: Node; removed: bigint; ctimeNs: bigint }
 interface WhiteoutBranch { children: Map<string, WhiteoutBranch>; path?: string }
 interface Node {
   ino: FuseInode;
@@ -35,7 +36,7 @@ interface File { node: Node; side: Side; fh: FuseFileHandle }
 interface DirectoryCursor { ordinal: bigint; phase: 0 | 1 | 2; offset: bigint; anchor: bigint; distance: bigint; window: bigint }
 interface Directory { node: Node; upper?: { side: Side; dh: FuseDirectoryHandle }; lower?: { side: Side; dh: FuseDirectoryHandle }; cursor: DirectoryCursor; checkpoints: Map<bigint, DirectoryCursor>; highWater: bigint; generation: number }
 interface LinkOrigin { source: ResolvedFusePath; target: string; canonical: string; moves: PathRelocation[] }
-interface Revision { side: Side; revision: FuseRevision; generation?: number }
+interface Revision { side: Side; revision: FuseRevision; generation?: number; lowerChange?: LowerChange }
 
 export interface OverlayFuseFileSystemOptions {
   readonly upper: FuseFileSystem;
@@ -73,6 +74,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   const nodes = new Map<FuseInode, Node>(), files = new Map<FuseFileHandle, File>(), directories = new Map<FuseDirectoryHandle, Directory>();
   const revisions = new WeakMap<FuseRevision, Revision>();
   const changedDirectories = new Set<Node>();
+  const lowerChanges = new Map<object, Map<object | string, LowerChange>>();
   // Copies retain their original scope and link proof until removal or replacement.
   const copiedBoundaries = new Set<Node>(), linkOrigins = new Map<Node, LinkOrigin>();
   const revisionCache = new Map([upper, lower].map(layer => [layer, new WeakMap<FuseRevision, FuseRevision>()]));
@@ -235,6 +237,13 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   };
   const qualify = (entry: Node, side: Side, stat: FuseStat): FuseStat => {
     stat = copyFuseStat(stat);
+    const backingNlink = stat.nlink;
+    const lowerChange = side.identity && lowerChanges.get(side.identity.domain)?.get(side.identity.node);
+    if (lowerChange) {
+      if (stat.nlink !== undefined) stat = { ...stat, nlink: stat.nlink > lowerChange.removed ? stat.nlink - lowerChange.removed : 0n };
+      if (stat.ctimeNs === undefined || stat.ctimeNs < lowerChange.ctimeNs) stat = { ...stat, ctimeNs: lowerChange.ctimeNs };
+      if (stat.changeVersion !== undefined) stat = { ...stat, changeVersion: stat.changeVersion + lowerChange.removed };
+    }
     if (stat.type === "directory" && entry.directoryTimes) {
       const times = entry.directoryTimes;
       if (stat.mtimeNs === times.backingMtimeNs) stat = { ...stat, mtimeNs: times.mtimeNs };
@@ -252,15 +261,15 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       atomicPublication: stat.type === "directory" && upperStat?.atomicPublication === true
         && (!entry.lower || fuseAtomicInspections.has(upper) && fuseAtomicInspections.has(lower)),
       preserveIdentityPublication: upperStat?.preserveIdentityPublication === true
-        && (side.core === upper || stat.type === "directory" || stat.nlink === 1n && entry.handles === 0),
+        && (side.core === upper || stat.type === "directory" || backingNlink === 1n && entry.handles === 0),
     };
     if (!stat.revision) return { ...stat, ...admission };
     const cached = revisionCache.get(side.core)!;
     let revision = cached.get(stat.revision);
     const prior = revision && revisions.get(revision);
-    if (!revision || prior?.revision !== stat.revision || stat.type === "directory" && prior.generation !== generation) {
+    if (!revision || prior?.revision !== stat.revision || prior.lowerChange !== lowerChange || stat.type === "directory" && prior.generation !== generation) {
       revision = {} as FuseRevision;
-      revisions.set(revision, { side, revision: stat.revision, ...(stat.type === "directory" ? { generation } : {}) });
+      revisions.set(revision, { side, revision: stat.revision, ...(lowerChange ? { lowerChange } : {}), ...(stat.type === "directory" ? { generation } : {}) });
       cached.set(stat.revision, revision);
     }
     return { ...stat, revision, ...admission };
@@ -345,6 +354,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       const entry: Node = { ino: {} as FuseInode, parent, name: bytes, path,
         ...(high ? { upper: { core: upper, ino: high.ino } } : {}),
         ...(low ? { lower: { core: lower, ino: low.ino } } : {}), references: 1, dependents: new Set(), handles: 0, children: new Map() };
+      if (low && low.attr.type !== "directory") entry.lower!.identity = await resolveFuseIdentity(lower, low.ino, options)
+        ?? { domain: lower, node: low.ino };
       const backingEntry = high ?? low!, backingSide = high ? "upper" : "lower";
       if (parent.boundary) entry.boundary = parent.boundary;
       if (backingEntry.boundary) {
@@ -720,7 +731,12 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
 
   const core: FuseFileSystem = {
     root: root.ino,
-    async destroy() { await releaseProvenance(); },
+    async destroy() {
+      await releaseProvenance();
+      for (const changes of lowerChanges.values()) for (const change of changes.values())
+        await cleanupAfterFailure(() => forget(change.entry, 1));
+      lowerChanges.clear();
+    },
     async lookup(parent, name, options = {}) {
       const entry = await acquire(node(parent), name, options);
       try { return describe(entry, await attr(entry, options)); }
@@ -736,11 +752,14 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       options.signal?.throwIfAborted();
       const held = fh === undefined ? undefined : file(ino, fh), entry = held?.node ?? node(ino);
       const side = held?.side ?? selected(entry), expected = options.expected === undefined ? undefined : revisions.get(options.expected);
+      const lowerChange = side.identity && lowerChanges.get(side.identity.domain)?.get(side.identity.node);
       if (options.expected !== undefined && (!expected || expected.side.core !== side.core
+        || expected.lowerChange !== lowerChange
         || expected.generation !== undefined && expected.generation !== generation)) fail("EAGAIN");
       const stat = await side.core.getattr(side.ino, held?.fh, { ...metadataOptions(options), ...(expected ? { expected: expected.revision } : {}) });
       options.signal?.throwIfAborted();
       if (expected && (!held && (selected(entry).core !== side.core || selected(entry).ino !== side.ino)
+        || expected.lowerChange !== (side.identity && lowerChanges.get(side.identity.domain)?.get(side.identity.node))
         || expected.generation !== undefined && expected.generation !== generation)) fail("EAGAIN");
       return qualify(entry, side, stat);
     },
@@ -1295,6 +1314,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           const lowerCheck = !entry.upper && inspectBinding(parentNode.lower, bytes, entry.lower);
           const observed = await core.getattr(entry.ino, undefined, options), receipt = options.expected === undefined ? undefined : revisions.get(options.expected);
           if (observed.type === "directory") fail("EISDIR");
+          const backing = !entry.upper && options.returnReceipt
+            ? await lower.getattr(entry.lower!.ino, undefined, metadataOptions(options)) : undefined;
           await access(parentNode, 3, options);
           const parentSide = selected(parentNode), parentInspection = fuseAtomicInspections.get(parentSide.core);
           if (options.returnReceipt && !entry.upper && !parentInspection) return fail("ENOTSUP");
@@ -1324,9 +1345,21 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           const parentStat = options.returnReceipt ? remaining?.parent ?? observedParent : undefined;
           commitWhiteout(); invalidate();
           if (observedParent) changedDirectory(parentNode, observedParent);
+          if (!entry.upper) {
+            const identity = entry.lower!.identity!;
+            let changes = lowerChanges.get(identity.domain);
+            if (!changes) { changes = new Map(); lowerChanges.set(identity.domain, changes); }
+            const previous = changes.get(identity.node);
+            // Keep one backing reference per changed inode: aliases and fresh
+            // lookups share metadata, and the backing identity cannot be reused.
+            if (!previous) entry.references++;
+            changes.set(identity.node, { entry: previous?.entry ?? entry, removed: (previous?.removed ?? 0n) + 1n,
+              ctimeNs: BigInt(Date.now()) * 1000000n });
+          }
           await releaseProvenance(entry);
           if (parentStat) return {
-            entry: remaining ? qualify(entry, entry.upper!, remaining.entry) : { ...observed, nlink: 0n },
+            entry: remaining ? qualify(entry, entry.upper!, remaining.entry)
+              : qualify(entry, entry.lower!, backing!),
             parent: qualify(parentNode, parentSide, parentStat),
           };
         } finally { await forget(entry, 1); }

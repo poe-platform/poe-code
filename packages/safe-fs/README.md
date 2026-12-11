@@ -185,7 +185,7 @@ Every ordinary operation accepts an optional signal. Cleanup remains available a
 
 Atomic `publish` consumes input privately before comparing and committing. Source failure, cancellation before commit, or a stale revision preserves the destination. Successful replacement leaves existing readers on their retained inode; `preserveIdentity` requires explicit backend support. Optional `publishBatch` stages and commits multiple regular files together; unsupported storage routes refuse before consuming input. An unsupported host cannot emulate this with rename. See the [native contract](src/contracts/filesystem.md).
 
-Overlay directories report `nlink: 1n` to signal an unknown subdirectory count, so traversal tools enumerate all visible children. Backing counts of zero for removed directories and regular-file hardlink counts are preserved.
+Overlay directories report `nlink: 1n` to signal an unknown subdirectory count, so traversal tools enumerate all visible children. Backing counts of zero for removed directories are preserved. Unlinking a lower-layer file updates its visible hardlink count and ctime across aliases and retained handles without changing the lower layer.
 
 Overlay transfers use bounded chunks and native private storage. The upper must implement the required native acquisition, mutation, and publication guarantees. Memory stores retain payload bytes in RAM; real host and ordinary S3/WebDAV cores do not provide atomic conditional publication. A remote spill backend must supply its actual guarantees and maintain backpressure.
 

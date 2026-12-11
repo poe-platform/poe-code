@@ -493,7 +493,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     nodes.set(entry.ino, entry); parent.children.set(name, entry); parent.dependents.add(entry);
     return entry;
   };
-  const ensureUpper = async (entry: Node, options: FsOptions, ownCleanup = false, size?: bigint): Promise<Side> => {
+  const ensureUpper = async (entry: Node, options: FsOptions, ownCleanup = false, size?: bigint, copies?: Array<{ entry: Node; side: Side }>): Promise<Side> => {
     if (entry.upper) return entry.upper;
     if (!entry.parent || !entry.lower) return fail("EBADF");
     if (entry.parent.children.get(decoder.decode(entry.name)) !== entry
@@ -514,7 +514,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       // Each recursive copy checks its immediate parent before descending. This
       // validates the whole chain before creating anything, without rescanning it.
       await accessEntry(entry.parent, 3, options);
-      const parent = await ensureUpper(entry.parent, options);
+      const parent = await ensureUpper(entry.parent, options, false, undefined, copies);
       let copied: FusePublishedEntry;
       if (before.type === "directory") {
         if (!upper.mkdir) return fail("ENOTSUP");
@@ -546,6 +546,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         } finally { await source.core.release(source.ino, fh); }
       } else return fail("ENOTSUP");
       entry.upper = { core: upper, ino: copied.ino, copy: copied };
+      copies?.push({ entry, side: entry.upper });
       if (entry.boundary === entry && !copiedBoundaries.has(entry)) {
         copiedBoundaries.add(entry); entry.references++;
       }
@@ -927,11 +928,11 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         const ancestorGuard = (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
         const controls = { ...options,
           ...(expected?.side.core === lower ? { [fuseCommitGuard]: () => { ancestorGuard?.(); check!(); } } : {}) };
-        const originalUpper = entry.upper;
-        const side = held?.side.core === upper ? held.side : await ensureUpper(entry, controls, changes.size !== undefined, changes.size);
-        const cleanup = !originalUpper && changes.size !== undefined ? side.copy?.cleanup : undefined;
+        const copies: Array<{ entry: Node; side: Side }> = [];
         let committed = false;
         try {
+          const side = held?.side.core === upper ? held.side : await ensureUpper(entry, controls, changes.size !== undefined, changes.size,
+            changes.size === undefined ? undefined : copies);
           if (!side.core.setattr) return fail("ENOTSUP");
           const revision = expected && (expected.side.core === side.core ? expected.revision : side.copy?.attr.revision);
           if (expected && !revision) return fail("ENOTSUP");
@@ -941,16 +942,27 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           if (changes.mtimeNs !== undefined) delete entry.directoryTimes;
           return qualify(entry, side, stat);
         } finally {
-          if (cleanup) await cleanupAfterFailure(async () => {
-            if (committed || side.copy?.attr.type !== "file") return cleanup.close();
-            // The receipt checks both binding and revision, so a concurrent upper
-            // replacement or write is never removed along with a refused copy-up.
-            try { await cleanup.remove(); }
-            catch (error) { if (isFsError(error, "EAGAIN")) return; throw error; }
-            await releaseProvenance(entry);
-            if (entry.upper === side) delete entry.upper;
-            await upper.forget(side.ino, 1);
-          });
+          // Retire children before their copied ancestors, including when the
+          // file publication itself failed. Never recursively remove a directory:
+          // concurrent children or replacement bindings belong to other callers.
+          for (const { entry: copied, side } of copies.reverse()) {
+            await cleanupAfterFailure(async () => {
+              if (committed) return side.copy?.cleanup?.close();
+              try {
+                if (side.copy?.attr.type === "directory") {
+                  try {
+                    const check = inspectBinding(copied.parent!.upper, copied.name, side);
+                    if (!check || !upper.rmdir) return;
+                    await upper.rmdir(copied.parent!.upper!.ino, copied.name, { [fuseCommitGuard]: check } as FsOptions);
+                  } finally { await side.copy.cleanup?.close(); }
+                } else if (side.copy?.attr.type === "file" && side.copy.cleanup) await side.copy.cleanup.remove();
+                else { await side.copy?.cleanup?.close(); return; }
+              } catch (error) { if (isFsError(error, "EAGAIN") || isFsError(error, "ENOTEMPTY")) return; throw error; }
+              await releaseProvenance(copied);
+              if (copied.upper === side) delete copied.upper;
+              await upper.forget(side.ino, 1);
+            });
+          }
         }
       };
       for (const retainedNode of retained) retainedNode.references++;

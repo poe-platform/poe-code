@@ -5,7 +5,7 @@ import { createQuotaFuseFileSystem } from '../src/fs/quota/fuse.js';
 import { readFuseFile, writeFuseFile } from '../src/fs/fuse-runtime.js';
 import { toByteSource } from '../src/contracts/io.js';
 const bytes = (value: string) => new TextEncoder().encode(value);
-test('queued creation does not steal admission from the active publication reader', async () => {
+test('concurrent creation stays charged while a publication producer is suspended', async () => {
     const backing = createMemoryFuseFileSystem();
     await writeFuseFile(backing, '/source', bytes('value'));
     const core = createQuotaFuseFileSystem(backing, { maxOpenFiles: 1 });
@@ -18,13 +18,15 @@ test('queued creation does not steal admission from the active publication reade
             yield await readFuseFile(core, '/source');
         } }, { expected: null });
     await entered;
-    const creating = core.create!(core.root, bytes('new'), { flag: 'wx' });
+    const creating = await core.create!(core.root, bytes('new'), { flag: 'wx' });
+    const rejected = assert.rejects(publishing, { code: 'EMFILE' });
     resume();
     try {
-        const outcomes = await Promise.allSettled([publishing, creating]);
-        for (const outcome of outcomes)
-            if (outcome.status === 'rejected')
-                throw outcome.reason;
+        await rejected;
+        await core.release(creating.ino, creating.fh);
+        await core.forget(creating.ino, 1);
+        assert.deepEqual(await readFuseFile(core, '/source'), bytes('value'));
+        await assert.rejects(core.lookup(core.root, bytes('copy')), { code: 'ENOENT' });
     }
     finally {
         await core.destroy();

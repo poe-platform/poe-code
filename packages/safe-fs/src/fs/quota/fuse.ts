@@ -2,8 +2,9 @@ import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "..
 import type { FsOptions } from '../../contracts/filesystem.js';
 import type { FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePublicationOptions, FuseRevision, FuseStat } from '../../contracts/fuse.js';
 import { FsError, isFsError } from '../../contracts/errors.js';
-import type { ByteSource } from '../../contracts/io.js';
 import { readBytes } from '../../contracts/io.js';
+import { composeAbortSignals } from '../../contracts/abort.js';
+import { finishCleanup } from '../../contracts/cleanup.js';
 import { scopeFuseFileSystem } from '../fuse-scoped.js';
 import { fuseAtomicInspections, fuseCommitGuard, fuseCopyUpCensus, fuseQuotaCensus, fuseQuotaCensuses } from '../fuse-atomic.js';
 import { budgetKey } from '../../platform/transport-budget.js';
@@ -40,11 +41,23 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       throw new RangeError(`${name} must be a nonnegative safe integer or Infinity`);
   }
   let queue: Promise<unknown> = Promise.resolve();
-  const mutate = <Value>(operation: () => Promise<Value>): Promise<Value> => {
-    const result = queue.then(operation);
-    queue = result.catch(() => undefined);
-    return result;
+  let mutationVersion = 0;
+  const lock = async () => {
+    const previous = queue;
+    let unlock!: () => void;
+    queue = new Promise<void>(resolve => { unlock = resolve; });
+    await previous;
+    return unlock;
   };
+  const mutate = async <Value>(operation: () => Promise<Value>): Promise<Value> => {
+    const unlock = await lock();
+    try { return await operation(); } finally { mutationVersion++; unlock(); }
+  };
+  const publicationLifetime = new AbortController();
+  const publications = new Set<Promise<FuseEntry>>();
+  // Reserve only net publication growth: replacement credit is still checked
+  // against current retained generations before each chunk and the final commit.
+  const reservations = new Set<{ bytes: bigint }>();
   const owned = scopeFuseFileSystem(backing, () => {}, new AbortController().signal);
   const references = new Map<FuseInode, number>();
   const handles = new Map<FuseFileHandle, FuseInode>();
@@ -259,7 +272,10 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     }
     }
   };
-  const assertTotal = (total: bigint) => { if (limits.maxBytes !== Infinity && total > BigInt(limits.maxBytes)) throw new FileSystemQuotaError(limits.maxBytes); };
+  const assertTotal = (total: bigint, own?: { bytes: bigint }) => {
+    for (const reservation of reservations) if (reservation !== own) total += reservation.bytes;
+    if (limits.maxBytes !== Infinity && total > BigInt(limits.maxBytes)) throw new FileSystemQuotaError(limits.maxBytes);
+  };
   const assertFileSize = (size: bigint) => {
     checkSize(size);
     if (limits.maxFileBytes !== Infinity && size > BigInt(limits.maxFileBytes)) throw new FsError('EFBIG');
@@ -354,7 +370,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       assertTotal(state.total - retained + size * (count || 1n));
     } finally { await state.release(); }
   };
-  const publication = async (parent: FuseInode, name: Uint8Array, controls: FusePublicationOptions, retiring?: (name: Uint8Array) => boolean) => {
+  const publication = async (parent: FuseInode, name: Uint8Array, controls: FusePublicationOptions, retiring?: (name: Uint8Array) => boolean, reservation?: { bytes: bigint }) => {
     if (limits.maxBytes === Infinity) return assertFileSize;
     const inspection = fuseAtomicInspections.get(owned);
     if (controls.backup && !inspection) throw new FsError('ENOTSUP');
@@ -413,11 +429,13 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       const initialCredit = credit(false);
       return (size: bigint, committing = false) => {
         assertFileSize(size);
-        assertTotal(state.total - (committing ? credit(true) : initialCredit) + priorSize * backupCount + size * growthCount);
+        const growth = -(committing ? credit(true) : initialCredit) + priorSize * backupCount + size * growthCount;
+        assertTotal(state.total + growth, reservation);
+        if (reservation) reservation.bytes = growth > 0n ? growth : 0n;
       };
     } finally { await Promise.all([...acquired.map(entry => owned.forget(entry.ino, 1)), state.release()]); }
   };
-  const wrap = <Value>(controls: FsOptions, operation: () => Promise<Value>) => { check(controls); return mutate(async () => { controls.signal?.throwIfAborted(); return operation(); }); };
+  const wrap = <Value>(controls: FsOptions, operation: () => Promise<Value>) => { check(controls); return mutate(async () => { check(controls); return operation(); }); };
   const remember = async (ino: FuseInode, fh: FuseFileHandle, controls: FsOptions, synchronized = false, snapshot = false) => {
     controls = metadataOptions(controls);
     handles.set(fh, ino);
@@ -471,7 +489,11 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     destroy() {
       if (destruction) return destruction;
       closed = true;
-      return destruction = mutate(async () => { try { await owned.destroy(); } finally { references.clear(); handles.clear(); privateHandles.clear(); privateGroups.clear(); dirtyHandles.clear(); } });
+      publicationLifetime.abort(new FsError('EBADF'));
+      return destruction = Promise.allSettled([...publications]).then(() => mutate(async () => {
+        try { await owned.destroy(); }
+        finally { references.clear(); handles.clear(); privateHandles.clear(); privateGroups.clear(); dirtyHandles.clear(); }
+      }));
     },
     access(ino, mask, controls = {}) {
       check(controls);
@@ -495,10 +517,12 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       check();
       const current = references.get(ino) ?? 0;
       if (!Number.isSafeInteger(count) || count < 0 || count > current) throw new FsError('EINVAL');
+      retirementVersion++;
       const retired = count ? [...retireObservers].map(observe => observe(ino)) : [];
       if (count === current) references.delete(ino); else references.set(ino, current - count);
       const forgetting = owned.forget(ino, count).finally(() => {
         forgets.delete(forgetting);
+        retirementVersion++;
         for (const finish of retired) finish();
       });
       forgets.add(forgetting);
@@ -698,45 +722,90 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     name = name.slice(); controls = { ...controls, ...(controls.backup === undefined ? {} : {
       backup: { ...controls.backup, name: controls.backup.name.slice() },
     }) };
-    return wrap(controls, async () => {
-      if (controls.preserveIdentity && controls.backup?.rename) throw new FsError('EINVAL');
-      const inspection = fuseAtomicInspections.get(owned);
-      const pending = new Set<Set<Uint8Array>>();
-      let inspectionFailure: { reason: unknown } | undefined;
-      const observe = (ino: FuseInode) => {
-        // Capture identity before scope cleanup retires the token; backing
-        // storage remains charged until the asynchronous cleanup settles.
-        const matches = new Set<Uint8Array>();
-        try {
-          for (const target of [{ parent, name }, ...(controls.backup ? [controls.backup] : [])]) {
-            if (inspection!.matches(target.parent, target.name, ino)) matches.add(target.name);
-          }
-        } catch (reason) { inspectionFailure ??= { reason }; }
-        pending.add(matches);
-        return () => { pending.delete(matches); };
-      };
-      if (inspection) retireObservers.add(observe);
-      let admit: (() => void) | undefined;
+    check(controls);
+    const cancellation = composeAbortSignals([publicationLifetime.signal, ...(controls.signal ? [controls.signal] : [])]);
+    controls = { ...controls, signal: cancellation.signal };
+    const publishing = (async () => {
+      let unlock = await lock();
+      const reservation = { bytes: 0n };
+      reservations.add(reservation);
+      let bounded: AsyncGenerator<Uint8Array> | undefined;
+      let failed = true;
       try {
-        const assertSize = await publication(parent, name, controls, entryName => {
-          if (inspectionFailure) throw inspectionFailure.reason;
-          return [...pending].some(matches => matches.has(entryName));
-        });
-        assertSize(0n);
-        let size = 0n;
-        if (controls.preserveIdentity) {
-          admit = () => assertSize(size, true);
-          publicationAdmissions.add(admit);
-        }
-        const inherited = (controls as typeof controls & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
-        const publicationControls = inspection
-          ? { ...controls, [fuseCommitGuard]: () => { inherited?.(); assertSize(size, true); } } : controls;
-        const bounded: ByteSource = { async *[Symbol.asyncIterator]() {
-          for await (const bytes of readBytes(source, controls.signal)) { size += BigInt(bytes.length); assertSize(size); yield bytes; }
-        } };
-        return retain(await owned.publish!(parent, name, bounded, publicationControls));
-      } finally { retireObservers.delete(observe); if (admit) publicationAdmissions.delete(admit); }
-    });
+        check(controls);
+        if (controls.preserveIdentity && controls.backup?.rename) throw new FsError('EINVAL');
+        const inspection = fuseAtomicInspections.get(owned);
+        const pending = new Set<Set<Uint8Array>>();
+        let inspectionFailure: { reason: unknown } | undefined;
+        const observe = (ino: FuseInode) => {
+          // Capture identity before scope cleanup retires the token; backing
+          // storage remains charged until the asynchronous cleanup settles.
+          const matches = new Set<Uint8Array>();
+          try {
+            for (const target of [{ parent, name }, ...(controls.backup ? [controls.backup] : [])]) {
+              if (inspection!.matches(target.parent, target.name, ino)) matches.add(target.name);
+            }
+          } catch (reason) { inspectionFailure ??= { reason }; }
+          pending.add(matches);
+          return () => { pending.delete(matches); };
+        };
+        if (inspection) retireObservers.add(observe);
+        let admit: (() => void) | undefined;
+        try {
+          const retiring = (entryName: Uint8Array) => {
+            if (inspectionFailure) throw inspectionFailure.reason;
+            return [...pending].some(matches => matches.has(entryName));
+          };
+          let assertSize = await publication(parent, name, controls, retiring, reservation);
+          let version = mutationVersion, retired = retirementVersion;
+          assertSize(0n);
+          let size = 0n;
+          if (controls.preserveIdentity) {
+            admit = () => assertSize(size, true);
+            publicationAdmissions.add(admit);
+          }
+          const inherited = (controls as typeof controls & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
+          const publicationControls = inspection
+            ? { ...controls, [fuseCommitGuard]: () => { inherited?.(); assertSize(size, true); } } : controls;
+          bounded = (async function* () {
+            const iterator = readBytes(source, controls.signal);
+            let finished = false;
+            try {
+              for (;;) {
+                // Producer code and its cleanup may mutate this same quota view.
+                // Hold the queue only while admitting bytes and running the backend.
+                unlock();
+                let next: IteratorResult<Uint8Array>;
+                try { next = await iterator.next(); } finally { unlock = await lock(); }
+                check(controls);
+                if (version !== mutationVersion || retired !== retirementVersion && !releases.size && !forgets.size) {
+                  assertSize = await publication(parent, name, controls, retiring, reservation);
+                  version = mutationVersion; retired = retirementVersion;
+                }
+                if (!next.done) size += BigInt(next.value.length);
+                assertSize(size);
+                if (next.done) { finished = true; return; }
+                yield next.value;
+              }
+            } finally {
+              if (!finished) {
+                unlock();
+                try { await iterator.return(undefined); } finally { unlock = await lock(); }
+              }
+            }
+          })();
+          const entry = retain(await owned.publish!(parent, name, bounded, publicationControls));
+          failed = false;
+          return entry;
+        } finally { retireObservers.delete(observe); if (admit) publicationAdmissions.delete(admit); }
+      } finally {
+        try { await finishCleanup(() => bounded?.return(undefined), failed); }
+        finally { reservations.delete(reservation); mutationVersion++; unlock(); cancellation.dispose(); }
+      }
+    })();
+    publications.add(publishing);
+    void publishing.then(() => publications.delete(publishing), () => publications.delete(publishing));
+    return publishing;
   };
   if (owned.publishSymlink) core.publishSymlink = (parent, name, input, controls) => {
     name = name.slice(); const target = input.slice(); controls = { ...controls, ...(controls.backup === undefined ? {} : {

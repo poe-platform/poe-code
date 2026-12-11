@@ -1,9 +1,12 @@
 import { SsconvertError, type CapabilityContext, type RuntimeLimits } from "../contracts.js";
-import { DEFAULT_SHEET_SIZE, snapshotWorkbook, type Workbook, type ImportedValue } from "@poe-code/spreadsheet-ast";
+import { DEFAULT_SHEET_SIZE, snapshotWorkbook, type Workbook, type ImportedValue, type CellValue } from "@poe-code/spreadsheet-ast";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
 import { remapWorkbookSheets } from "../formulas/workbook.js";
 import { metadataNode } from "../codecs/xlsx-write-support.js";
 import { converterLocale } from "../locale/runtime.js";
+import { cellValueFormat } from "./value-format.js";
+import { parseFormatSections, selectFormatSection } from "../formatting/sections.js";
+import { scanFormat } from "../formatting/numeric.js";
 
 /** Append sheets to the fresh destination without importing source workbook settings. */
 export function mergeWorkbookSheets(target: Workbook, incoming: Workbook, limits: RuntimeLimits, context?: CapabilityContext): Workbook {
@@ -64,8 +67,40 @@ export function mergeWorkbookSheets(target: Workbook, incoming: Workbook, limits
     ids.add(id);
     return { ...sheet, id, name };
   });
+  const source1904 = incoming.dateSystem === "1904", target1904 = target.dateSystem === "1904";
+  const mergeContext = context ?? { limits, signal: new AbortController().signal, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {} };
+  if (source1904 !== target1904) {
+    const host = { context: mergeContext, book: incoming, tick: charge };
+    const convert = (value: CellValue): CellValue => {
+      if (value.kind !== "number") return value;
+      const day = Math.floor(value.value);
+      if (!source1904 && day === 60)
+        throw new SsconvertError("unsupported-feature", "Cannot merge fictional date 1900-02-29 into the 1904 date system");
+      // Before March 1900 the fictitious leap day is absent from the offset.
+      const serial = source1904 ? value.value + (day < -1401 ? 1461 : 1462) : value.value - (day < 60 ? 1461 : 1462);
+      if (!Number.isFinite(serial))
+        throw new SsconvertError("unsupported-feature", "Cannot merge non-finite calendar date");
+      return { ...value, value: serial };
+    };
+    incoming = { ...incoming, sheets: incoming.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
+      charge();
+      const value = cell.cachedResult ?? cell.value;
+      if (value.kind !== "number") return cell;
+      const pattern = cell.format && cell.format !== "General" ? cell.format : cellValueFormat(cell) ?? "General";
+      const section = selectFormatSection(parseFormatSections(pattern, host), value.value).section;
+      const tokens = scanFormat(section.pattern, host).filter(token => !token.literal).map(token => token.text.toLowerCase()).join("");
+      const elapsed = tokens.includes("[h") || tokens.includes("[m") || tokens.includes("[s");
+      const time = elapsed || tokens.includes("h") || tokens.includes("s") || tokens.includes("am/pm") || tokens.includes("a/p");
+      const date = tokens.includes("y") || tokens.includes("d") || tokens.includes("m") && !time;
+      if (!date) return cell;
+      if (elapsed)
+        throw new SsconvertError("unsupported-feature", "Cannot merge a combined calendar-date and elapsed-time format across date systems");
+      const { displayedText: ignoredDisplayedText, ...rest } = cell;
+      return { ...rest, value: convert(cell.value), ...(cell.cachedResult ? { cachedResult: convert(cell.cachedResult) } : {}) };
+    }) })) };
+  }
   const rehomed = remapWorkbookSheets(incoming, new Map(incoming.sheets.map((sheet, index) => [sheet.id, { id: appended[index]!.id, name: appended[index]!.name }])),
-    context ?? { limits, signal: new AbortController().signal, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {} });
+    mergeContext);
   // Conditional rules use workbook-local indexes into the retained XLSX dxfs table.
   const namespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
   const tables = [target, rehomed].map(book => {

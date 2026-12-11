@@ -104,7 +104,7 @@ export async function editDocumentFields(input: Uint8Array, request: FieldEditRe
   const { archive, graph, editors, items, all, main } = await openFields(input, invocation, { ...settings, budget });
   assertDocumentEditable(archive, { ...settings, budget });
   for (const { field } of items) {
-    if (!["MERGEFIELD", "PAGE", "NUMPAGES", "REF", "PAGEREF", "SEQ", "TOC"].includes(field.kind) || field.unsafe || options.result !== undefined && field.unsupported || !field.separated)
+    if (!["AUTHOR", "CREATEDATE", "MERGEFIELD", "PAGE", "NUMPAGES", "REF", "PAGEREF", "SEQ", "TOC"].includes(field.kind) || field.unsafe || options.result !== undefined && field.unsupported || !field.separated)
       throw new UnsupportedEditError("Selected field result cannot be edited while preserving its structure.");
     if (request.operation === "toc.set" && field.kind !== "TOC" || request.operation === "captions.set" && field.kind !== "SEQ") throw new UnsupportedEditError("Selected field has the wrong kind.");
     if (options.result !== undefined && [...options.result].some(c => "\t\r\n".includes(c)) && field.text.some(node => node.localName === "t" && node.content.some(part => part.kind !== "text" && part.kind !== "cdata")))

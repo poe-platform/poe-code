@@ -27,7 +27,9 @@ their helper and `Length`; RGB colors support `instanceof RGBColor`.
 
 [Usage](../../docs/docx/usage.md) covers imports, explicit Safe Bash registration,
 selection, mutation, and publication. Generated `help` and `schema` describe
-operation arguments. Classic comments anchored by a single reference support reading,
+operation arguments. `fields set` supports cached-result and update-flag edits for
+`AUTHOR` and `CREATEDATE`, preserving field instructions without executing them.
+Classic comments anchored by a single reference support reading,
 text updates, and removal, including removal with `--all`; incomplete ranges are rejected.
 Appending a paragraph to a supported modern comment synchronizes its last-paragraph
 metadata and reply links while preserving its durable identity and earlier content.

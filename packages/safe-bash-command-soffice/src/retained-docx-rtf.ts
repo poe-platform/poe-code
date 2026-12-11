@@ -107,7 +107,10 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     if (sectionIndex === page.sectionIndex) return false;
     if (sectionIndex !== undefined) await append("\\sect\n");
     sectionIndex = page.sectionIndex;
-    await append(`\\sectd\\pgwsxn${Math.round(page.width * 20)}\\pghsxn${Math.round(page.height * 20)}${page.orientation === "landscape" ? "\\lndscpsxn" : ""}\n`);
+    await append(`\\sectd\\pgwsxn${Math.round(page.width * 20)}\\pghsxn${Math.round(page.height * 20)}${page.orientation === "landscape" ? "\\lndscpsxn" : ""}`);
+    if (page.margins) for (const [side, control] of [["left", "l"], ["right", "r"], ["top", "t"], ["bottom", "b"]] as const)
+      await append(`\\marg${control}sxn${Math.round(page.margins[side] * 20)}`);
+    await append("\n");
     return true;
   };
   await section(0);

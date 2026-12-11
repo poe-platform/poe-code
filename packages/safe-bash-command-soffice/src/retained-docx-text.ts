@@ -12,7 +12,6 @@ import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
 import { addDocxTabStop, type DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxIndent } from "./docx-indent.js";
-import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
@@ -30,7 +29,6 @@ import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxSt
 import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxImageCrop } from "./docx-image-crop.js";
-import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation } from "./docx-image-rotation.js";
 import { docxPageBackground } from "./docx-page-background.js";
@@ -1005,7 +1003,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       } else {
         let keepNext = false;
         let bottomBorder: DocxParagraphBorder | undefined;
-        let spaceBefore: number | undefined, spaceAfter: number | undefined;
+        const spacing = paragraphProperties?.spacing, spacingIndex = BigInt(block.first) * 4n;
+        const before = await spacing?.get(spacingIndex), after = await spacing?.get(spacingIndex + 1n);
+        const line = await spacing?.get(spacingIndex + 2n), exact = await spacing?.get(spacingIndex + 3n);
+        const spaceBefore = before ? Number(before - 1n) / 20 : undefined, spaceAfter = after ? Number(after - 1n) / 20 : undefined;
+        const lineSpacing: DocxLineSpacing | undefined = line ? {line: Number(line), rule: exact ? "exact" : "auto"} : undefined;
         if (documentBlocks) {
           for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"], true)) {
             for await (const borders of xml.elements(properties.open + 1, properties.end, ["pBdr"], true)) {
@@ -1030,22 +1032,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (range && range.length <= 5) for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
               keepNext = !range || ["1", "true", "on"].includes(value);
             }
-            for await (const spacing of xml.elements(properties.open + 1, properties.end, ["spacing"], true)) {
-              for (const name of ["before", "after"]) {
-                const range = await xml.attribute(spacing, name);
-                if (!range) continue;
-                if (range.length > 64) throw new Error("Invalid DOCX paragraph spacing");
-                let value = "";
-                for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
-                if (name === "before") spaceBefore = docxParagraphSpacing(value);
-                else spaceAfter = docxParagraphSpacing(value);
-              }
-            }
           }
         }
         let paragraphFill: string | undefined;
         let keepLines = false;
-        let lineSpacing: DocxLineSpacing | undefined;
         if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"], true)) {
           for await (const shading of xml.elements(properties.open + 1, properties.end, ["shd"], true)) {
             const attribute = async (name: string) => {
@@ -1066,17 +1056,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             let value = "";
             if (range && range.length <= 5) for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
             keepLines = !range || ["1", "true", "on"].includes(value);
-          }
-          for await (const spacing of xml.elements(properties.open + 1, properties.end, ["spacing"], true)) {
-            const attribute = async (name: string) => {
-              const range = await xml.attribute(spacing, name);
-              if (!range) return undefined;
-              if (range.length > 64) throw new Error("Invalid DOCX line spacing");
-              let value = "";
-              for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
-              return value;
-            };
-            lineSpacing = docxLineSpacing(await attribute("line"), await attribute("lineRule"));
           }
         }
         const paragraphHeading = await heading(block);

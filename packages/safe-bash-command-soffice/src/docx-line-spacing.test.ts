@@ -41,10 +41,11 @@ for (const route of routes) {
     const glyphs = pages.flat();
     assert.equal(glyphs.map(g => g.unicode).join(""), "Anchor beforeTarget paragraphContinuation lineAnchor after");
     const baselines = [0, 13, 29, 46].map(index => glyphs[index]!.baselineY);
+    // The fixtures inherit 276/240 line spacing and 200 twips after each paragraph.
     if (name === "page-break") {
       assert.equal(pages[0]!.map(g => g.unicode).join(""), "Anchor before");
-      assert.deepEqual(baselines.map(y => baselines[0]! - y), [0, 0, 15, 35]);
-    } else assert.deepEqual(baselines.map(y => baselines[0]! - y), [0, 20, name === "double" ? 50 : 35, name === "double" ? 85 : 55]);
+      assert.deepEqual(baselines.map(y => baselines[0]! - y), [0, 0, 17.25, 44.5]);
+    } else assert.deepEqual(baselines.map(y => baselines[0]! - y), [0, 27.25, name === "double" ? 57.25 : 44.5, name === "double" ? 97.25 : 71.75]);
     assert.ok(glyphs.every(g => g.fontSize === 11));
   });
   for (const [properties, advance] of [

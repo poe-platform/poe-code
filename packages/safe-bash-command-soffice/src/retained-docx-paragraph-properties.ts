@@ -1,10 +1,13 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
+import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
+import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxIndent } from "./docx-indent.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
-/** Resolve paragraph alignment, indentation and page breaks in bounded storage. */
+/** Resolve paragraph alignment, indentation, spacing and page breaks in bounded storage. */
 export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext) {
+  const spacing = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
     const range = await owner.attribute(element, name);
@@ -39,6 +42,13 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         return [await value(owner, indent, "left"), await value(owner, indent, "firstLine"), await value(owner, indent, "hanging")];
     return [undefined, undefined, undefined];
   };
+  const spaces = async (owner: OfficeXml, element: OfficeElement): Promise<(string | undefined)[]> => {
+    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"], true))
+      for await (const spacing of owner.elements(properties.open + 1, properties.end, ["spacing"], true))
+        return [await value(owner, spacing, "before"), await value(owner, spacing, "after"), await value(owner, spacing, "line"), await value(owner, spacing, "lineRule")];
+    return [undefined, undefined, undefined, undefined];
+  };
+  let defaultSpacing: (string | undefined)[] = [];
   let defaultIndent: (string | undefined)[] = [];
   let defaults: boolean | undefined, defaultStyle: OfficeElement | undefined, count = 0;
   let defaultAlignment: string | undefined;
@@ -47,6 +57,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       defaults = await property(styles, fallback);
       defaultAlignment = await justification(styles, fallback);
       defaultIndent = await indentation(styles, fallback);
+      defaultSpacing = await spaces(styles, fallback);
     }
     for await (const style of styles.elements(0, styles.count, ["style"])) {
       if (await value(styles, style, "type") !== "paragraph") continue;
@@ -67,6 +78,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     let enabled = await property(xml, paragraph);
     let alignment = await justification(xml, paragraph);
     const indent = await indentation(xml, paragraph);
+    const paragraphSpacing = await spaces(xml, paragraph);
     let style = await lookup(xml, paragraph, "pStyle") ?? defaultStyle;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
@@ -75,6 +87,8 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       alignment ??= await justification(styles, style);
       const inherited = await indentation(styles, style);
       for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
+      const inheritedSpacing = await spaces(styles, style);
+      for (let index = 0; index < paragraphSpacing.length; index++) paragraphSpacing[index] ??= inheritedSpacing[index];
       style = await lookup(styles, style, "basedOn");
     }
     if (enabled ?? defaults) await breaks.set(BigInt(paragraph.first), 1n);
@@ -85,6 +99,15 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
       view.setFloat64(0, resolved.left); view.setFloat64(8, resolved.firstLine);
       await indents.set(BigInt(paragraph.first), BigInt(await storage.append(bytes)));
+    }
+    for (let index = 0; index < paragraphSpacing.length; index++) paragraphSpacing[index] ??= defaultSpacing[index];
+    const before = docxParagraphSpacing(paragraphSpacing[0]), after = docxParagraphSpacing(paragraphSpacing[1]);
+    const line = docxLineSpacing(paragraphSpacing[2], paragraphSpacing[3]), index = BigInt(paragraph.first) * 4n;
+    if (before !== undefined) await spacing.set(index, BigInt(Math.round(before * 20)) + 1n);
+    if (after !== undefined) await spacing.set(index + 1n, BigInt(Math.round(after * 20)) + 1n);
+    if (line) {
+      await spacing.set(index + 2n, BigInt(line.line));
+      if (line.rule === "exact") await spacing.set(index + 3n, 1n);
     }
     if (alignment === "center" || alignment === "right") await alignments.set(BigInt(paragraph.first), alignment === "center" ? 1n : 2n);
   }
@@ -104,5 +127,5 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     if (sectionStart !== undefined && (type === undefined || type === "nextPage")) await breaks.set(BigInt(sectionStart), 1n);
     sectionStart = undefined; afterSection = true;
   }
-  return {breaks, alignments, indents};
+  return {breaks, alignments, indents, spacing};
 }

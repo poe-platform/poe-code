@@ -378,17 +378,17 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
       const kind = styleName.startsWith("heading") || headingStyleIds.has(styleName) ? "heading" : "paragraph";
       const alignment = properties?.alignment;
-      const spacing = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "spacing") : undefined;
+      const spacing = pdf ? properties?.spacing : undefined;
       const shading = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "shd") : undefined;
       const paragraphFill = shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
         ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "paragraph") : undefined;
-      const spaceBefore = docxParagraphSpacing(spacing && attribute(spacing, "before"));
-      const spaceAfter = docxParagraphSpacing(spacing && attribute(spacing, "after"));
+      const spaceBefore = docxParagraphSpacing(spacing?.[0]);
+      const spaceAfter = docxParagraphSpacing(spacing?.[1]);
       const bottom = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pBdr")?.children.find(child => child.localName === "bottom") : undefined;
       const bottomBorder = bottom ? docxParagraphBorder(attribute(bottom, "val"), attribute(bottom, "sz"), attribute(bottom, "color"), attribute(bottom, "space")) : undefined;
       const indentation = properties?.indent;
       let indent = pdf && indentation ? docxIndent(indentation[0], indentation[1], indentation[2]) : undefined;
-      const lineSpacing = spacing ? docxLineSpacing(attribute(spacing, "line"), attribute(spacing, "lineRule")) : undefined;
+      const lineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
       const keep = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "keepLines");
       const keepLines = !!keep && [undefined, "1", "true", "on"].includes(attribute(keep, "val"));
       const tabStops: DocxTabStop[] = [];
@@ -862,7 +862,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     }
 
     if (block.kind === "pageBreak" || block.kind === "pageBreakBefore") {
-      if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); page = addPage(); y = layout.top; column = 0; }
+      if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); page = addPage(); y = layout.top; column = 0; previousAfter = 0; }
     }
     if (!measuring && block.pageNumberStart !== undefined) {
       const atTop = y === layout.top;

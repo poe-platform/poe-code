@@ -51,7 +51,7 @@
     "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2"
   },
   "devDependencies": {
-    "tiny-oauth-test-server": "npm:@poe-platform/tiny-oauth-test-server@0.1.0"
+    "tiny-oauth-test-server": "npm:@poe-platform/tiny-oauth-test-server@0.1.1"
   },
   "peerDependencies": {
     "vitest": "4.1.11"

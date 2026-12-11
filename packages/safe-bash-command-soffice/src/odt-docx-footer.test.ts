@@ -130,3 +130,41 @@ for (const route of ["command", "file"] as const) {
     assert.deepEqual([...elements(footer)].filter(node => node.localName === "fldSimple").map(node => attribute(node, "instr")?.trim()), ["PAGE", "NUMPAGES"]);
   });
 }
+
+for (const route of ["command", "file"] as const) {
+  it(`preserves authored bold in the supplied DOCX footer (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL("./fixtures/odt-footer-bold11.odt", import.meta.url)));
+    const output = await convert(input, route);
+    inspect(output, ["BODY marker"], ["FOOTER marker"]);
+    const parts = readZipArchiveEntries(output);
+    const footer = parseXml(new TextDecoder().decode(parts.get("word/footer1.xml")));
+    const runs = [...elements(footer)].filter(node => node.localName === "r" && node.children.some(child => child.localName === "t" && child.text));
+    assert.ok(runs.length);
+    for (const run of runs) assert.ok(run.children.find(node => node.localName === "rPr")?.children.some(node => node.localName === "b" && attribute(node, "val") !== "0"));
+    assert.equal([...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))].some(node => node.localName === "b"), false, "body stays regular");
+  });
+
+  it(`preserves inherited, explicit off and nested bold in mixed DOCX footers (${route})`, async () => {
+    const styles = '<style:style style:name="Parent" style:family="paragraph"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="Child" style:family="paragraph" style:parent-style-name="Parent"/><style:style style:name="Normal" style:family="text"><style:text-properties fo:font-weight="normal"/></style:style><style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="Inherited" style:family="text" style:parent-style-name="Bold"/><style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Parent"><style:text-properties fo:font-weight="normal"/></style:style>';
+    const input = document('<style:footer><text:p text:style-name="Child">A<text:span text:style-name="Normal">B<text:span text:style-name="Inherited">C<text:span>D</text:span></text:span>E</text:span>F<text:span text:style-name="Normal"/>G<text:page-number>1</text:page-number></text:p><text:p text:style-name="Reset">H<text:span text:style-name="Bold">I</text:span>J<text:page-count>1</text:page-count></text:p><text:p>K</text:p></style:footer>', undefined, '<style:header><text:p>HEADER marker</text:p></style:header>', styles);
+    const output = await convert(input, route);
+    inspect(output, ["BODY marker"], ["ABCDEFG", "HIJ", "K"], ["HEADER marker"]);
+    const parts = readZipArchiveEntries(output);
+    const footer = parseXml(new TextDecoder().decode(parts.get("word/footer1.xml")));
+    const runs = [...elements(footer)].filter(node => node.localName === "r" && node.children.some(child => child.localName === "t" && child.text));
+    assert.deepEqual(runs.flatMap(run => {
+      const bold = run.children.find(node => node.localName === "rPr")?.children.find(node => node.localName === "b");
+      assert.ok(bold, "resolved bold on/off is explicit on each footer run");
+      return [...run.children.find(node => node.localName === "t")!.text].map(text => [text, attribute(bold, "val") !== "0"]);
+    }), [..."ABCDEFGHIJK"].map((text, index) => [text, [0, 2, 3, 5, 6, 8].includes(index)]));
+    assert.deepEqual([...elements(footer)].filter(node => node.localName === "fldSimple").map(node => attribute(node, "instr")?.trim()), ["PAGE", "NUMPAGES"]);
+    assert.equal([...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))].some(node => node.localName === "b"), false, "body stays regular");
+  });
+
+  it(`preserves default bold with a regular footer override (${route})`, async () => {
+    const styles = '<style:default-style style:family="paragraph"><style:text-properties fo:font-weight="bold"/></style:default-style><style:style style:name="Normal" style:family="paragraph"><style:text-properties fo:font-weight="normal"/></style:style>';
+    const parts = readZipArchiveEntries(await convert(document('<style:footer><text:p>Bold</text:p><text:p text:style-name="Normal">Regular</text:p></style:footer>', '<text:p text:style-name="Normal">BODY marker</text:p>', undefined, styles), route));
+    const footer = parseXml(new TextDecoder().decode(parts.get("word/footer1.xml")));
+    assert.deepEqual([...elements(footer)].filter(node => node.localName === "b").map(node => attribute(node, "val") !== "0"), [true, false]);
+  });
+}

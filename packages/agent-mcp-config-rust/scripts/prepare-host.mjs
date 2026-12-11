@@ -1,10 +1,14 @@
 import {mkdirSync,readdirSync,copyFileSync,writeFileSync} from 'node:fs';
+import {findPackageJSON} from 'node:module';
+import {dirname,join} from 'node:path';
 const root=new URL('../',import.meta.url),dist=new URL('dist/',root);
 mkdirSync(dist,{recursive:true});
 for(const filename of readdirSync(new URL('src/',root)))if(filename.endsWith('.d.ts'))copyFileSync(new URL('src/'+filename,root),new URL(filename,dist));
 const config=new URL('config/',dist),configSource=new URL('../config-mutations-rust/src/',root);
 mkdirSync(config,{recursive:true});
 for(const filename of readdirSync(configSource))if(filename.endsWith('.js')||filename.endsWith('.d.ts'))copyFileSync(new URL(filename,configSource),new URL(filename,config));
+const transactionSource=join(dirname(findPackageJSON('@poe-code/config-mutations',import.meta.url)),'dist');
+for(const filename of ['transaction.js','transaction.d.ts'])copyFileSync(join(transactionSource,filename),new URL(filename,config));
 writeFileSync(new URL('native.js',config),"export {native} from '../native.js';\n");
 const design=new URL('design/',config),designSource=new URL('../toolcraft-template-rust/src/',root);
 mkdirSync(design,{recursive:true});

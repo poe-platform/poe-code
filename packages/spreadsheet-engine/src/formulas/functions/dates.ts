@@ -262,7 +262,8 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
       if (value.kind === "blank" || value.kind === "boolean") continue;
       if (value.kind === "error") return value;
       const n = numberArg([value], 0, h), d = serialDate(Math.trunc(n), h);
-      if (!d || n < 0) return error("#VALUE!");
+      if (n < 0) return error(network ? "#NUM!" : "#VALUE!");
+      if (!d) return error("#VALUE!");
       holidays.add(Math.trunc(n));
     }
     const working = (d: Date) => weekend[d.getUTCDay()] === 0 && !holidays.has(dateSerial(d, h));

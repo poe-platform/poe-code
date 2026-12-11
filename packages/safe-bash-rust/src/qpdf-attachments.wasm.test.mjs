@@ -22,8 +22,16 @@ for (const fixture of fixtures) test(`qpdf attachments match JavaScript: ${fixtu
       const exact = await bash.exec(script, {limits: {maxOutputBytes: limit}});
       assert.deepEqual([exact.exitCode, exact.stderr, exact.stdoutBytes],
         [result.exitCode, result.stderr, result.stdoutBytes]);
-      await assert.rejects(bash.exec(script, {limits: {maxOutputBytes: limit - 1}}),
-        {name: "ShellLimitError", limit: "maxOutputBytes"});
+      const diagnostic = "qpdf: output byte limit exceeded\n";
+      if (Buffer.byteLength(diagnostic) <= limit - 1) {
+        const bounded = await bash.exec(script, {limits: {maxOutputBytes: limit - 1}});
+        assert.deepEqual([bounded.exitCode, bounded.stdout, bounded.stderr], [2, "", diagnostic]);
+        assert.deepEqual(bounded.stdoutBytes, new Uint8Array());
+        assert.ok(bounded.stdoutBytes.length + Buffer.byteLength(bounded.stderr) <= limit - 1);
+      } else {
+        await assert.rejects(bash.exec(script, {limits: {maxOutputBytes: limit - 1}}),
+          {name: "ShellLimitError", limit: "maxOutputBytes"});
+      }
     }
     assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), new Uint8Array(bytes));
   } finally {await bash.dispose();}

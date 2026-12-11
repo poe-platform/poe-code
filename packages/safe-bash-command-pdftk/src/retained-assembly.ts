@@ -9,7 +9,7 @@ type Storage = ConstructorParameters<typeof PdfMutableObjectStore>[0];
 
 /** Copy selections one at a time, retaining only one active source graph. */
 export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storage: Storage, options: PdftkArguments, counts: ReadonlyMap<Input, number>, handles: ReadonlyMap<string, Input>, open: (input: Input) => Promise<PdfRetainedDocument>, signal: AbortSignal): Promise<{ document: PdfRetainedDocument; close(): Promise<void> }> {
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const sourceBookmarks = new PdfMutableObjectStore(storage, { signal }), outputBookmarks = new PdfMutableObjectStore(storage, { signal }), rotations = new PdfMutableObjectStore(storage, { signal }), attachments = new PdfMutableObjectStore(storage, { signal });
   const titles = new PdfTextStore(storage, { signal });
   const names = new PdfNameIndex(storage, Infinity, signal);
@@ -35,7 +35,7 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
   }
   async function state(input: Input, source: PdfRetainedDocument) {
     let result = states.get(input); if (result) return result;
-    result = { bookmarks: new IntegerTable(backing, 64), resources: new IntegerTable(backing, 64) }; states.set(input, result);
+    result = { bookmarks: new IntegerTable(backing), resources: new IntegerTable(backing) }; states.set(input, result);
     for await (const bookmark of source.streamOutlineDetails()) {
       await checkpoint();
       // Whole-document cat keeps one DFS list; ranges/shuffle index by target page.
@@ -98,7 +98,7 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
       await checkpoint();
       const input = handles.get(selection.handle) ?? options.inputs[0]!;
       let pages = destinations.get(input);
-      if (!pages) { pages = new IntegerTable(backing, 64); destinations.set(input, pages); }
+      if (!pages) { pages = new IntegerTable(backing); destinations.set(input, pages); }
       const index = BigInt(selection.pageNumber - 1);
       if (await pages.get(index) === undefined) await pages.set(index, BigInt(position));
       position++;

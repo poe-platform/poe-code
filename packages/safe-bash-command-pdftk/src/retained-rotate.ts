@@ -4,7 +4,7 @@ import { iteratePdftkRangeToken } from "./index.js";
 
 /** PDFtk keeps only the final selection for each page, then edits in page order. */
 export async function* retainedRotations(args: readonly string[], handles: ReadonlyMap<string, { readonly pageCount: number }>, primaryHandle: string, pageCount: number, storage: ConstructorParameters<typeof PdfMutableObjectStore>[0], signal: AbortSignal): AsyncGenerator<RetainedPageRotation, void, void> {
-  const records = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const records = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const base = records.allocate(pageCount * 16); let failed = false, work = 0;
   try {
     for (const arg of args) for (const selection of iteratePdftkRangeToken(arg, handles, primaryHandle)) {

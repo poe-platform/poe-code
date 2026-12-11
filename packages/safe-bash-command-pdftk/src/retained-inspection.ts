@@ -4,7 +4,7 @@ import { PdfMutableObjectStore, PdfNameIndex, cosArray, cosNumber, decodePdfStri
 
 /** PDFtk inspection reports with caller-backed traversal, deduplication and page lookup. */
 export async function* retainedInspectionReport(document: PdfRetainedDocument, storage: PdfIndexStorage, utf8: boolean, signal: AbortSignal, kind: "annotations" | "document"): AsyncGenerator<Uint8Array> {
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4), pages = new IntegerTable(backing, 64);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), pages = new IntegerTable(backing);
   let pageCount = 0, work = 0, failed = false;
   const encoder = new TextEncoder();
   async function checkpoint() { signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted(); }
@@ -19,7 +19,7 @@ export async function* retainedInspectionReport(document: PdfRetainedDocument, s
   }
   async function* walk(start: PdfCosNode | undefined, key: "Kids" | "Next" | "Outlines"): AsyncGenerator<{ dict: PdfCosDict; level: number }> {
     if (!start) return;
-    const stack = new PdfMutableObjectStore(storage, { signal }), seen = new IntegerTable(backing, 64);
+    const stack = new PdfMutableObjectStore(storage, { signal }), seen = new IntegerTable(backing);
     let pending = 0, failed = false;
     const push = async (value: PdfCosNode, level = 1) => { await checkpoint(); await stack.set({ objectNumber: ++pending, generationNumber: 0, value: cosArray([value, cosNumber(level)]) }); };
     try {

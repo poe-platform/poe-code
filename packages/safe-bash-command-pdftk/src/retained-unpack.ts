@@ -7,7 +7,7 @@ type Storage = ConstructorParameters<typeof PdfMutableObjectStore>[0];
  * filename ordering on caller storage instead of a whole-document byte map. */
 export async function* retainedUnpack(document: PdfRetainedDocument, storage: Storage, directory: string, inputNames: Iterable<string>, signal: AbortSignal, includeSentinel = false): AsyncGenerator<{ path: string; chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array> }> {
   const names = new PdfNameIndex(storage, Infinity, signal), outputs = new PdfMutableObjectStore(storage, { signal });
-  const stack = new PdfMutableObjectStore(storage, { signal }), backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4), seen = new IntegerTable(backing, 64);
+  const stack = new PdfMutableObjectStore(storage, { signal }), backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), seen = new IntegerTable(backing);
   const cleanDir = directory.endsWith("/") ? directory.slice(0, -1) : directory;
   let pending = 0, work = 0, failed = false;
   async function checkpoint() { signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted(); }

@@ -1,11 +1,21 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { retainedRotations } from "./retained-rotate.js";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
+
+// Keep spill and failure coverage independent of the production cache budget.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const actual = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...actual, PagedStorage: class extends actual.PagedStorage {
+    constructor(context: ConstructorParameters<typeof actual.PagedStorage>[0], capacity?: number) {
+      super(context, capacity ?? 2);
+    }
+  } };
+});
 
 it.each([[], ["1-endeast"], ["end-1left"], ["1-endevenright"], ["1-endeastodd"], ["1right", "1right"], ["1right", "1north"], ["Bendwest"], ["r2south"], ["garbagenorth"]].map(ranges => ({ ranges })))("streams rotation $ranges with exact legacy bytes", async ({ ranges }) => {
   const doc = PdfDocument.create(); for (let i = 0; i < 5; i++) { const page = doc.addPage(); page.drawText(`Page ${i}`, { x: 10, y: 20 }); page.setRotation(([0, 90, 180, 270] as const)[i % 4]!); }
@@ -23,7 +33,7 @@ it.each([[], ["1-endeast"], ["end-1left"], ["1-endevenright"], ["1-endeastodd"],
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
-it.each([8192, 16384])("stages %i rotations with bounded caller writes and last-selection wins", async pageCount => {
+it.each([2048, 4096])("stages %i rotations with bounded caller writes and last-selection wins", async pageCount => {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); let writes = 0, outstanding = 0;
   const guarded = new Proxy(fs, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };

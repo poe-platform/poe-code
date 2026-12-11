@@ -1,11 +1,112 @@
-import { linkFusePath, mkdirFusePath, readFuseFile, setattrFusePath, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { linkFusePath, mkdirFusePath, readFuseFile, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 import { agentCommands, FsError, Shell, ShellLimitError, standardCommands } from "../../src/index.js";
 import { streamCommands } from "../../src/commands/streams.js";
 import { findCommands } from "../../src/commands/find.js";
 import { chunks, fixture, run } from "./helpers.js";
+
+for (const mode of ["-n", "-c"]) test(`tail ${mode} reads only the regular-file suffix`, async () => {
+  const content = Array.from({ length: 32768 }, (_, i) => `${String(i).padStart(8, "0")} ${"x".repeat(118)}\n`).join("");
+  const fs = await fixture({ log: content });
+  const read = fs.read.bind(fs);
+  let bytesRead = 0;
+  fs.read = async (...args) => {
+    const bytes = await read(...args);
+    bytesRead += bytes.length;
+    return bytes;
+  };
+  const result = await run("tail", [mode, mode === "-n" ? "10" : "1280", "log"], { fs, commands: streamCommands() });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, content.slice(-1280));
+  assert.ok(bytesRead <= 65536 + 1280, `read ${bytesRead} bytes for a 1280-byte suffix`);
+});
+
+test("snapshot tail matches GNU bytes across record and block boundaries", async () => {
+  const oracle = process.platform === "darwin" ? "gtail" : "tail";
+  for (const content of ["", "\n", "first\nsecond\nthird", "first\nsecond\nthird\n", "a\0b\0c\0", `first\n${"x".repeat(131073)}\nlast\n`, `first\n${"x".repeat(65535)}\nlast`, "a\n\n\n"]) {
+    const fs = await fixture({ log: content });
+    for (const args of [["-n", "0"], ["-n", "1"], ["-n", "2"], ["-n", "20"], ["-c", "5"], ["-c", "999999"], ["-z", "-n", "2"], ["-n", "+2"], ["-c", "+2"]]) {
+      const expected = spawnSync(oracle, args, { input: content });
+      assert.equal(expected.status, 0, String(expected.stderr));
+      const actual = await run("tail", [...args, "log"], { fs, commands: streamCommands() });
+      assert.equal(actual.exitCode, 0, actual.stderr);
+      assert.deepEqual(actual.stdoutBytes, expected.stdout, JSON.stringify({ args, length: content.length }));
+    }
+  }
+});
+
+for (const capability of ["snapshot", "seek"]) test(`tail streams when ${capability} is unsupported`, async () => {
+  const content = "first\nsecond\nlast\n";
+  const fs = await fixture({ log: content });
+  if (capability === "snapshot") fs.openSnapshot = async () => { throw new FsError("ENOTSUP"); };
+  else fs.fileInfo = async () => ({ seekable: false });
+  const read = fs.read.bind(fs);
+  let consumed = 0;
+  fs.read = async (...args) => { const chunk = await read(...args); consumed += chunk.length; return chunk; };
+  const actual = await run("tail", ["-n", "1", "log"], { fs, commands: streamCommands() });
+  assert.equal(actual.exitCode, 0, actual.stderr);
+  assert.equal(actual.stdout, "last\n");
+  assert.equal(consumed, content.length);
+});
+
+test("tail keeps one snapshot across short borrowed reads and concurrent replacement", async () => {
+  const content = Buffer.from("first\nsecond\nthird\n");
+  const fs = await fixture({ log: content });
+  const read = fs.read.bind(fs), release = fs.release.bind(fs);
+  const borrowed = Buffer.alloc(3);
+  let changed = false, released = 0;
+  fs.read = async (...args) => {
+    args[3] = Math.min(args[3], borrowed.length);
+    const chunk = await read(...args);
+    borrowed.set(chunk);
+    if (!changed) { changed = true; await writeFuseFile(fs, "/work/log", Buffer.from("replacement\n")); }
+    return borrowed.subarray(0, chunk.length);
+  };
+  fs.release = async (...args) => { released++; borrowed.fill(0); await release(...args); };
+  const actual = await run("tail", ["-n", "2", "log"], { fs, commands: streamCommands() });
+  assert.equal(actual.exitCode, 0, actual.stderr);
+  assert.equal(actual.stdout, "second\nthird\n");
+  assert.ok(released >= 1);
+});
+
+for (const stop of ["budget", "cancel", "read error", "cleanup during acquisition"]) test(`snapshot tail releases its handle after ${stop}`, async () => {
+  const fs = await fixture({ log: "first\nsecond\nthird\n" });
+  const controller = new AbortController();
+  const cleanups: Array<() => void | Promise<void>> = [];
+  const open = fs.openSnapshot!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs);
+  let opened = 0, released = 0;
+  fs.openSnapshot = async (...args) => {
+    const handle = await open(...args);
+    opened++;
+    if (stop === "cleanup during acquisition") void cleanups[0]!();
+    return handle;
+  };
+  fs.release = async (...args) => { released++; await release(...args); };
+  fs.read = async (...args) => {
+    if (stop === "read error") throw new FsError("EIO");
+    const bytes = await read(...args);
+    if (stop === "cancel") controller.abort(new Error("cancel tail"));
+    return bytes;
+  };
+  const tail = streamCommands().find(command => command.name === "tail")!;
+  const running = run("tail", ["-n", "1", "log"], { fs, signal: controller.signal, commands: [{ ...tail, execute: context => tail.execute({
+    ...context,
+    registerCleanup(cleanup) { cleanups.push(cleanup); },
+    ...(stop === "budget" ? { inputBudget: { maxBytes: 2, check(total: number) { if (total > 2) throw new FsError("EFBIG"); } } } : {}),
+  }) }] });
+  if (stop === "cancel") await assert.rejects(running, controller.signal.reason);
+  else {
+    const result = await running;
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+  }
+  await Promise.all(cleanups.map(cleanup => cleanup()));
+  assert.equal(opened, 1);
+  assert.equal(released, 1);
+});
 
 for (const script of [
   "head -c 1 /dev/stdin; cat /dev/stdin",
@@ -699,6 +800,8 @@ for (const kind of ["Buffer", "Uint8Array"] as const) {
       let previous: number[] | undefined;
       Object.assign(fs, {
         ...core,
+        // This synthetic producer only supports forward, three-byte reads.
+        async fileInfo() { return { seekable: false }; },
         async read(_ino: unknown, _handle: unknown, offset: bigint, _size: number, options?: { signal?: AbortSignal }) {
           assert.equal(options?.signal, controller.signal);
           if (previous) assert.deepEqual([...window], previous);

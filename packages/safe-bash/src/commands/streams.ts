@@ -1,6 +1,6 @@
-import type { ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileHandle, ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import { readFuseFileStream, readFuseFile, statFusePath, accessFusePath, resolveFusePath } from "../contracts/filesystem.js";
-import { runYieldCheckpoint } from "../contracts/yield.js";
+import { runYieldCheckpoint, yieldTurn } from "../contracts/yield.js";
 import { collectBytes, createBufferedOutput, createOutputOperation, FsError, type ByteSource, type CommandContext, type CommandDefinition } from "../contracts/index.js";
 import { openFileOutput, type FileOutput } from "../contracts/filesystem-output.js";
 import { outputFailure } from "../contracts/io.js";
@@ -183,6 +183,101 @@ async function prefix(context: CommandContext, source: ByteSource, count: number
       else await iter.return?.();
     }
   }
+}
+
+async function seekTail(context: CommandContext, name: string, count: number, bytes: boolean, delimiter: number): Promise<boolean> {
+  const fs = context.fs;
+  if (!fs.openSnapshot || !fs.fileInfo) return false;
+  let entry: ResolvedFusePath | undefined;
+  let handle: FuseFileHandle | undefined;
+  let closing: Promise<void> | undefined;
+  let accepting = true;
+  const check = () => {
+    context.signal.throwIfAborted();
+    if (!accepting) throw new FsError("EBADF");
+  };
+  const close = (): Promise<void> => {
+    accepting = false;
+    return closing ??= Promise.resolve().then(async () => {
+      await work?.catch(() => {});
+      try { if (handle !== undefined) await fs.release(entry!.ino, handle); }
+      finally { await entry?.forget(); }
+    });
+  };
+  context.registerCleanup?.(close);
+  const work = Promise.resolve().then(async () => {
+    check();
+    const controls = { signal: context.signal };
+    entry = await resolveFusePath(fs, pathOf(context, name), controls);
+    check();
+    if (entry.attr.type !== "file") return false;
+    try { handle = await fs.openSnapshot!(entry.ino, controls); }
+    catch (error) {
+      check();
+      if (error instanceof FsError && error.code === "ENOTSUP") return false;
+      throw error;
+    }
+    check();
+    let info;
+    try { info = await fs.fileInfo!(entry.ino, handle, controls); }
+    catch (error) {
+      check();
+      if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+    }
+    check();
+    if (info?.seekable !== true) return false;
+    const attr = await fs.getattr(entry.ino, handle, controls);
+    check();
+    if (attr.type !== "file" || attr.size < 0n) return false;
+    let total = 0, sinceYield = 0;
+    const read = async (position: bigint, length: number): Promise<Uint8Array> => {
+      check();
+      if (sinceYield >= 4 * 1024 * 1024) { await yieldTurn(context.signal); sinceYield = 0; check(); }
+      const chunk = await fs.read(entry!.ino, handle!, position, length, controls);
+      check();
+      if (!(chunk instanceof Uint8Array) || !chunk.length || chunk.length > length) throw new FsError("EIO");
+      total += chunk.length;
+      sinceYield += chunk.length;
+      context.inputBudget?.check(total);
+      return chunk;
+    };
+    let start = attr.size;
+    if (count && bytes) start = attr.size > BigInt(count) ? attr.size - BigInt(count) : 0n;
+    else if (count) {
+      let remaining = count;
+      search: while (start > 0n) {
+        const length = Number(start < 65536n ? start : 65536n);
+        start -= BigInt(length);
+        // A positioned read may be short. Fill one bounded block before scanning
+        // it backwards, copying provider-owned bytes before the next read.
+        const block = new Uint8Array(length);
+        let filled = 0;
+        while (filled < length) {
+          const chunk = await read(start + BigInt(filled), length - filled);
+          block.set(chunk, filled);
+          filled += chunk.length;
+        }
+        for (let index = length - 1; index >= 0; index--) {
+          if (block[index] !== delimiter || start + BigInt(index) === attr.size - 1n) continue;
+          if (--remaining === 0) { start += BigInt(index + 1); break search; }
+        }
+      }
+    }
+    while (start < attr.size) {
+      const chunk = await read(start, Number(attr.size - start < 65536n ? attr.size - start : 65536n));
+      await output(context, new Uint8Array(chunk));
+      start += BigInt(chunk.length);
+    }
+    return true;
+  });
+  let failure: { reason: unknown } | undefined;
+  let handled = false;
+  try { handled = await work; }
+  catch (reason) { failure = { reason }; }
+  try { await close(); }
+  catch (reason) { failure ??= { reason }; }
+  if (failure) throw failure.reason;
+  return handled;
 }
 
 async function suffix(context: CommandContext, source: ByteSource, count: number, bytes: boolean, omit: boolean, delimiter: number): Promise<void> {
@@ -456,7 +551,9 @@ async function executeHeadTailSlow(
           await prefix(context, source, count, bytes, false, delimiter, file === "-");
         }
         else if (name === "tail" && positive) await prefix(context, input(context, file), Math.max(0, count - 1), bytes, true, delimiter);
-        else await suffix(context, input(context, file), count, bytes, name === "head", delimiter);
+        else if (name !== "tail" || file === "-" || !await seekTail(context, file, count, bytes, delimiter)) {
+          await suffix(context, input(context, file), count, bytes, name === "head", delimiter);
+        }
       } catch (error) { await diagnostic(context, error, file); exitCode = 1; }
     }
     return { exitCode };

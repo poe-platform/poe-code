@@ -9,7 +9,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { SlideRecords } from "./retained-slide.js";
 
-/** Render cached DrawingML bar, line, scatter, pie and doughnut data without buffering a chart or workbook. */
+/** Render cached DrawingML bar, line, area, scatter, pie and doughnut data without buffering a chart or workbook. */
 export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedStorage, index: OfficeXml,
   frame: { x: number; y: number; width: number; height: number }, signal: AbortSignal,
   themeAccents: () => Promise<readonly (number | undefined)[]>): Promise<void> {
@@ -55,14 +55,14 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     return spans.finish();
   };
   const space = await child(root, "chartSpace"), chart = space && await child(space, "chart"), plot = chart && await child(chart, "plotArea"), bars = plot && await child(plot, "barChart"),
-    scatter = plot && await child(plot, "scatterChart"), line = plot && await child(plot, "lineChart"), doughnut = plot && await child(plot, "doughnutChart"),
-    pie = (plot && await child(plot, "pieChart")) ?? doughnut, data = bars ?? line ?? pie ?? scatter;
+    area = plot && await child(plot, "areaChart"), scatter = plot && await child(plot, "scatterChart"), line = plot && await child(plot, "lineChart"), doughnut = plot && await child(plot, "doughnutChart"),
+    pie = (plot && await child(plot, "pieChart")) ?? doughnut, data = bars ?? line ?? area ?? pie ?? scatter;
   const direction = bars && await property(bars, "barDir"), horizontal = direction === "bar";
   const grouping = bars && await property(bars, "grouping"), percent = grouping === "percentStacked";
   const stacked = percent || grouping === "stacked";
   if (!chart || !plot || !data || (bars ? !["col", "bar"].includes(direction ?? "") || !["clustered", "stacked", "percentStacked"].includes(grouping ?? "")
-    : line && ![undefined, "standard"].includes(await property(data, "grouping"))))
-    throw new Error("Unsupported PPTX chart type: expected clustered or stacked columns or bars, ordinary lines, scatter markers, pies or doughnuts");
+    : (line || area) && ![undefined, "standard"].includes(await property(data, "grouping"))))
+    throw new Error("Unsupported PPTX chart type: expected clustered or stacked columns or bars, ordinary lines or areas, scatter markers, pies or doughnuts");
   // Do not silently omit a second plot in a combination chart.
   for (let token = plot.open + 1; token < plot.end; token++) {
     const current = await index.token(token);
@@ -103,7 +103,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     }
     if (cat) for await (const point of index.elements(cat.open + 1, cat.end, ["pt"])) {
       const id = await pointIndex(point), label = await retainText(point, ["v"]);
-      if (line || doughnut) {
+      if (line || area || doughnut) {
         categories = Math.max(categories, id + 1);
         if (series.count === 0) await categoryLabels.add([id, label.position, label.size]);
       }
@@ -113,6 +113,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     if (values) for await (const point of index.elements(values.open + 1, values.end, ["pt"])) {
       const id = await pointIndex(point), value = await child(point, "v"), raw = value && await scalar(value.body), number = doughnut && !raw?.trim() ? 0 : Number(raw);
       if ((line || scatter) && !raw?.trim()) continue;
+      if (area && !raw?.trim()) { categories = Math.max(categories, id + 1); continue; }
       if ((!doughnut && !raw?.trim()) || !Number.isFinite(number)) throw new Error("Invalid PPTX chart value");
       const position = Number(await labels.get(BigInt(id) * 2n) ?? 0n), size = Number(await labels.get(BigInt(id) * 2n + 1n) ?? 0n);
       const pointFill = Number(await overrides.get(BigInt(id)) ?? BigInt(seriesFill));
@@ -122,7 +123,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
         const [x] = await xValues.get(Number(record));
         await points.add([x!, number, 0, 0, pointFill]);
         xMinimum = Math.min(xMinimum, x!); xMaximum = Math.max(xMaximum, x!);
-      } else if (line || pie) {
+      } else if (line || area || pie) {
         await ordered.set(BigInt(id), BigInt(cached.count));
         await cached.add([id, number, position, size, pointFill]);
       } else await points.add([id, number, position, size, pointFill]);
@@ -137,7 +138,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       }
       await yieldTurn(signal);
     }
-    if (line || pie) for await (const [, record] of ordered.entries()) {
+    if (line || area || pie) for await (const [, record] of ordered.entries()) {
       await points.add(await cached.get(Number(record)));
       await yieldTurn(signal);
     }
@@ -326,15 +327,24 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   const gap = Number(await property(data, "gapWidth") ?? 150);
   if (!Number.isFinite(gap) || gap < 0 || gap > 500) throw new Error("Invalid PPTX chart gap width");
   const slot = (horizontal ? height : width) / categories, barWidth = slot / ((stacked ? 1 : series.count) + gap / 100);
+  const onTicks = area && await property(valueAxis ?? plot, "crossBetween") !== "between" && categories > 1;
+  const categorySlot = onTicks ? width / (categories - 1) : slot;
+  const categoryX = (id: number) => left + (id + (onTicks ? 0 : 0.5)) * categorySlot;
+  const accents = area ? await themeAccents() : [];
   const color = (fill: number, row: number) => fill < 0 ? palette[row % palette.length]! : [16, 8, 0].map(shift => n((fill >> shift & 255) / 255)).join(" ");
-  if (line) for (let row = 0; row < categoryLabels.count; row++) {
+  if (line || area) for (let row = 0; row < categoryLabels.count; row++) {
     const [id, position, size] = await categoryLabels.get(row);
-    await label({ position: position!, size: size! }, left + (id! + 0.5) * slot, bottom - fontSize * 1.3, fontSize, true);
+    await label({ position: position!, size: size! }, categoryX(id!), bottom - fontSize * 1.3, fontSize, true);
     await yieldTurn(signal);
   }
-  for (let row = 0; row < series.count; row++) {
+  for (let entry = 0; entry < series.count; entry++) {
+    // Ordinary areas overlap with the first series in front.
+    const row = area ? series.count - entry - 1 : entry;
     let previous: { id: number; x: number; y: number } | undefined;
-    const [first, count, position, size, seriesFill] = await series.get(row), seriesColor = line ? palette[row % palette.length]! : color(seriesFill!, row);
+    const [first, count, position, size, seriesFill] = await series.get(row),
+      seriesColor = line ? palette[row % palette.length]! : color(seriesFill! < 0 ? accents[row % accents.length] ?? -1 : seriesFill!, row);
+    const base = axis.baseline();
+    if (area) await pdf.append(`q\n${n(left)} ${n(bottom)} ${n(width)} ${n(height)} re W n\n${seriesColor} rg\n${n(categoryX(0))} ${n(base)} m\n`);
     for (let point = first!; point < first! + count!; point++) {
       const [id, value, labelPosition, labelSize, pointFill] = await points.get(point);
       let end = value!, start = 0;
@@ -347,12 +357,22 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
         state.setFloat64(offset, end);
         await storage.write(position, bytes);
       }
-      const y = axis.toView(line || scatter ? end : Math.max(low, Math.min(high, end)));
+      const y = axis.toView(line || area || scatter ? end : Math.max(low, Math.min(high, end)));
       const base = stacked ? axis.toView(Math.max(low, Math.min(high, start))) : axis.baseline();
       const x = (horizontal ? bottom : left) + id! * slot + (slot - barWidth * (stacked ? 1 : series.count)) / 2 + (stacked ? 0 : row * barWidth);
       if (xMap) {
         const center = xMap.toView(id!), diameter = 5;
         await pdf.append(`q\n${n(left)} ${n(bottom)} ${n(width)} ${n(height)} re W n\n${color(pointFill!, row)} rg\n${n(center - diameter / 2)} ${n(y - diameter / 2)} ${diameter} ${diameter} re f\nQ\n`);
+      } else if (area) {
+        // LibreOffice's AreaChart treats LEAVE_GAP as USE_ZERO. Retain only
+        // the ends of a missing run, avoiding work proportional to sparse indices.
+        const previousId = previous?.id ?? -1;
+        if (id! > previousId + 1) {
+          await pdf.append(`${n(categoryX(previousId + 1))} ${n(axis.toView(0))} l\n`);
+          if (id! > previousId + 2) await pdf.append(`${n(categoryX(id! - 1))} ${n(axis.toView(0))} l\n`);
+        }
+        await pdf.append(`${n(categoryX(id!))} ${n(y)} l\n`);
+        previous = { id: id!, x: categoryX(id!), y };
       } else if (line) {
         const center = left + (id! + 0.5) * slot;
         if (previous && id === previous.id + 1)
@@ -367,6 +387,10 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
         if (row === 0) await label({ position: labelPosition!, size: labelSize! }, left + (id! + 0.5) * slot, bottom - fontSize * 1.3, fontSize, true);
       }
       await yieldTurn(signal);
+    }
+    if (area) {
+      if (previous!.id < categories - 1) await pdf.append(`${n(categoryX(previous!.id + 1))} ${n(axis.toView(0))} l\n${n(categoryX(categories - 1))} ${n(axis.toView(0))} l\n`);
+      await pdf.append(`${n(categoryX(categories - 1))} ${n(base)} l h f\nQ\n`);
     }
     if (legend) {
       const y = frame.y + padding + (series.count - row - 1) * fontSize * 1.4;

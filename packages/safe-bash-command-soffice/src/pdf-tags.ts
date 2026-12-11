@@ -1,4 +1,4 @@
-import { cosArray, cosDict, cosName, cosNumber, dictGet, dictSet, parseContentOperators, type PdfContentNode, type PdfDocument, type PdfPage } from "@poe-code/pdf-ast";
+import { cosArray, cosDict, cosName, cosNumber, cosString, dictGet, dictSet, parseContentOperators, type PdfContentNode, type PdfDocument, type PdfPage } from "@poe-code/pdf-ast";
 
 export function useTaggedPdf(filterOptions?: string): boolean {
   if (!filterOptions?.trim().startsWith("{")) return false;
@@ -12,7 +12,7 @@ export function useTaggedPdf(filterOptions?: string): boolean {
 /** The buffered writer merges wrapped lines into one marked paragraph per page. */
 export class PdfParagraphTags {
   private previous: {page: PdfPage; block: number; node: Extract<PdfContentNode, {kind: "marked-content"}>} | undefined;
-  add(page: PdfPage, block: number, level: number, start: number): void {
+  add(page: PdfPage, block: number, level: number | "Figure", start: number, alt?: string): void {
     const content = page.getContentAst();
     if (this.previous?.page === page && this.previous.block === block) {
       // Keep intervening line backgrounds/borders in their original paint order.
@@ -20,10 +20,17 @@ export class PdfParagraphTags {
     }
     else {
       const mcid = this.previous?.page === page ? this.previous.node.mcid! + 1 : 0;
+      const properties = cosDict({MCID: cosNumber(mcid)});
       const node: Extract<PdfContentNode, {kind: "marked-content"}> = {
-        kind: "marked-content", tag: level ? `H${Math.min(level, 6)}` : "P", children: content.splice(start),
-        mcid, properties: cosDict({MCID: cosNumber(mcid)})
+        kind: "marked-content", tag: level === "Figure" ? level : level ? `H${Math.min(level, 6)}` : "P", children: content.splice(start),
+        mcid, properties
       };
+      if (alt) {
+        const bytes = new Uint8Array(2 + alt.length * 2), view = new DataView(bytes.buffer);
+        view.setUint16(0, 0xfeff);
+        for (let index = 0; index < alt.length; index++) view.setUint16(2 + index * 2, alt.charCodeAt(index));
+        dictSet(properties, "Alt", cosString(bytes));
+      }
       content.push(node);
       this.previous = {page, block, node};
     }
@@ -42,7 +49,8 @@ export function writePdfStructure(pdf: PdfDocument): void {
       const tag = command.operands[0], properties = command.operands[1];
       const mcid = properties?.kind === "dict" ? dictGet(properties, "MCID") : undefined;
       if (command.operator === "BDC" && tag?.kind === "name" && mcid?.kind === "number") {
-        const ref = cos.allocateObject(cosDict({Type: cosName("StructElem"), S: tag, P: document, Pg: page.ref, K: mcid}));
+        const alt = properties?.kind === "dict" ? dictGet(properties, "Alt") : undefined;
+        const ref = cos.allocateObject(cosDict({Type: cosName("StructElem"), S: tag, P: document, Pg: page.ref, K: mcid, ...(alt ? {Alt: alt} : {})}));
         entries.items.push(ref); children.items.push(ref);
       }
     }

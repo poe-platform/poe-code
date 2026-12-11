@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef } from "pdf-lib";
-import { PdfDocument, dictGet, parseContentOperators, serializeCosNodeBytes } from "@poe-code/pdf-ast";
+import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRef, PDFString } from "pdf-lib";
+import { PdfDocument, dictGet, encodePng, parseContentOperators, serializeCosNodeBytes } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -15,6 +15,23 @@ const pages = document(paragraph("Overview", '<w:pStyle w:val="Heading1"/>') + p
   + paragraph("Details", '<w:pStyle w:val="Heading2"/><w:pageBreakBefore/>') + paragraph("Second paragraph")
   + paragraph("Conclusion", '<w:pStyle w:val="Heading1"/><w:pageBreakBefore/>') + paragraph("Third paragraph"));
 
+const imageDescriptions = [
+  ['descr="Red square"', "Red square"],
+  ['descr="赤い四角 🟥 &amp; café"', "赤い四角 🟥 & café"],
+  ['title="Diagram" descr="Red (square) &amp; blue"', "Diagram - Red (square) & blue"],
+  ['title="Title only"', "Title only"],
+  ["", undefined]
+] as const;
+function imageDocument(descriptions: readonly (readonly [string, string | undefined])[] = imageDescriptions) {
+  const image = (properties: string, index: number) => `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="914400" cy="457200"/><wp:docPr id="${index + 1}" name="Picture ${index + 1}" ${properties}/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="image"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  const body = descriptions.map(([properties], index) => paragraph(`Before ${index}`, index === 2 ? "<w:pageBreakBefore/>" : "") + image(properties, index) + paragraph(`After ${index}`)).join("");
+  return createStoredZipArchive({
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}</w:body></w:document>`),
+    "word/_rels/document.xml.rels": new TextEncoder().encode('<Relationships><Relationship Id="image" Target="media/image.png"/></Relationships>'),
+    "word/media/image.png": encodePng({width: 2, height: 1, data: Uint8Array.of(255, 0, 0, 255, 0, 0, 255, 255)})
+  });
+}
+
 async function inspect(bytes: Uint8Array) {
   const pdf = await PDFDocument.load(bytes), parsed = PdfDocument.load(bytes);
   assert.equal(pdf.catalog.lookup(PDFName.of("MarkInfo"), PDFDict).lookup(PDFName.of("Marked"), PDFBool).asBoolean(), true);
@@ -26,7 +43,7 @@ async function inspect(bytes: Uint8Array) {
   assert.equal(document.get(PDFName.of("P")), rootRef);
   const kids = document.lookup(PDFName.of("K"), PDFArray);
   const parents = root.lookup(PDFName.of("ParentTree"), PDFDict).lookup(PDFName.of("Nums"), PDFArray);
-  const result: {role: string; page: number; text: string}[] = [];
+  const result: {role: string; page: number; text: string; alt?: string | undefined}[] = [];
   const seen = new Set<string>();
   for (let index = 0; index < kids.size(); index++) {
     const ref = kids.get(index);
@@ -66,8 +83,26 @@ async function inspect(bytes: Uint8Array) {
     textPage.setRawContentStream(Buffer.concat(node.chunks));
     const text = textPage.extractText().trim();
     textPage.setRawContentStream(original);
-    assert.ok(text.length, "tag encloses actual text");
-    result.push({role, page, text});
+    if (role === "Figure") {
+      const operators = parseContentOperators(Buffer.concat(node.chunks));
+      const draws = [...operators].filter(command => command.operator === "Do");
+      assert.equal(draws.length, 1, "Figure encloses the actual image invocation");
+      const name = draws[0]!.operands[0];
+      assert.ok(name?.kind === "name");
+      const resources = parsed.getPage(page).pageDict;
+      const xobjects = parsed.cos.resolveDict(dictGet(parsed.cos.resolveDict(dictGet(resources, "Resources"))!, "XObject"))!;
+      const object = parsed.cos.resolve(dictGet(xobjects, name.decoded)!);
+      assert.ok(object?.kind === "stream");
+      const subtype = dictGet(object.dict, "Subtype");
+      assert.ok(subtype?.kind === "name");
+      assert.equal(subtype.decoded, "Image");
+      const alt = element.get(PDFName.of("Alt"));
+      assert.ok(alt === undefined || alt instanceof PDFString || alt instanceof PDFHexString);
+      result.push({role, page, text, alt: alt?.decodeText()});
+    } else {
+      assert.ok(text.length, "tag encloses actual text");
+      result.push({role, page, text});
+    }
   }
   for (let page = 0; page < pdf.getPageCount(); page++) {
     const key = pdf.getPage(page).node.lookup(PDFName.of("StructParents"), PDFNumber).asNumber();
@@ -118,6 +153,34 @@ for (const route of ["sync", "async", "command"] as const) {
     assert.equal((await inspect(tagged)).length, 1);
     assert.deepEqual(PdfDocument.load(tagged).getPage(0).renderToPng(), PdfDocument.load(plain).getPage(0).renderToPng());
   });
+  for (const range of [undefined, "2,1,2"]) it(`connects image Figure roles and source alternative text (${route}, ${range ?? "all pages"})`, async () => {
+    const input = imageDocument(), filter = range ? {PageRange: range} : {};
+    const tagged = await convert(input, {...filter, UseTaggedPDF: true}), plain = await convert(input, filter);
+    const order = range ? [[2, 3, 4], [0, 1], [2, 3, 4]] : [[0, 1], [2, 3, 4]];
+    assert.deepEqual(await inspect(tagged), order.flatMap((images, page) => images.flatMap(index => [
+      {role: "P", page, text: `Before ${index}`},
+      {role: "Figure", page, text: "", alt: imageDescriptions[index]![1]},
+      {role: "P", page, text: `After ${index}`}
+    ])));
+    const taggedPdf = PdfDocument.load(tagged), plainPdf = PdfDocument.load(plain);
+    assert.equal(taggedPdf.pageCount, order.length);
+    for (let page = 0; page < taggedPdf.pageCount; page++) {
+      assert.deepEqual(taggedPdf.getPage(page).evaluateDisplayList().images, plainPdf.getPage(page).evaluateDisplayList().images);
+      assert.deepEqual(taggedPdf.getPage(page).renderToPng(), plainPdf.getPage(page).renderToPng());
+    }
+  });
+  if (route === "command") it("streams long Unicode image alternatives within bounded storage writes", async t => {
+    const alt = "a".repeat(2047) + "🟥赤い四角".repeat(2500);
+    let largest = 0;
+    const write = PagedStorage.prototype.write;
+    t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
+      largest = Math.max(largest, bytes.length);
+      await write.call(this, position, bytes);
+    });
+    const bytes = await convert(imageDocument([[`descr="${alt}"`, alt]]), {UseTaggedPDF: true});
+    assert.equal((await inspect(bytes)).find(entry => entry.role === "Figure")?.alt, alt);
+    assert.ok(largest <= 16384, `largest storage write: ${largest}`);
+  });
   it(`connects paragraph continuations only to selected pages (${route})`, async () => {
     const bytes = await convert(document(paragraph("Continuation words ".repeat(200))), {UseTaggedPDF: true, PageRange: "2"});
     const entries = await inspect(bytes);
@@ -131,13 +194,13 @@ for (const route of ["sync", "async", "command"] as const) {
 for (const failure of ["storage", "cancellation", "output limit"] as const)
 it(`preserves source and prior destination on tagged PDF ${failure}`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3);
-  const input = document(paragraph("Tagged paragraph"));
+  const input = imageDocument([['descr="Atomic image"', "Atomic image"]]);
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   let injected = false, largest = 0;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
     largest = Math.max(largest, bytes.length);
-    if (new TextDecoder().decode(bytes).includes("/Type /StructTreeRoot")) {
+    if (new TextDecoder().decode(bytes).includes("/S /Figure")) {
       injected = true;
       if (failure === "storage") throw new Error("tag storage failed");
       if (failure === "cancellation") controller.abort();

@@ -525,7 +525,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               }
             }
           }
-          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition});
+          const properties = [...pptxElements(run, "docPr")][0];
+          const alt = properties ? [attribute(properties, "title"), attribute(properties, "descr")].filter(Boolean).join(" - ") : "";
+          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, alt});
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, smallCaps, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri})));
       }
       flush();
@@ -1355,6 +1357,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (page !== previousPage) { imageAdvance = 0; imageLineHeight = 0; }
       }
       const imageLeft = block.pagePosition?.x ?? layout.left + imageAdvance + (margins?.left ?? 0), imageTop = block.pagePosition ? height - block.pagePosition.y : y - (margins?.top ?? 0);
+      const contentStart = page.getContentAst().length;
       let imageX = imageLeft + (block.flipHorizontal ? w : 0), imageY = block.flipVertical ? imageTop : imageTop - h;
       let imageWidth = block.flipHorizontal ? -w : w, imageHeight = block.flipVertical ? -h : h;
       const crop = block.crop?.some(value => value !== 0) ? block.crop : undefined;
@@ -1380,6 +1383,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         ]});
         page.setContentAst(content);
       }
+      tags?.add(page, blockIndex, "Figure", contentStart, block.alt);
       if (!block.pagePosition) {
         imageAdvance += boxWidth; imageLineHeight = Math.max(imageLineHeight, boxHeight);
         if (!block.imageContinues) {

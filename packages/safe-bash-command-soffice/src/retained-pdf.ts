@@ -147,6 +147,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
       }
       const imageLeft = image.pagePosition?.x ?? left + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y - (margins?.top ?? 0);
+      if (pdf.tags) await pdf.append(await pdf.tags.begin("Figure", image.alt));
       await pdf.image(retained, {
         x: imageLeft + (image.flipHorizontal ? image.width : 0),
         y: image.flipVertical ? imageTop : imageTop - image.height,
@@ -154,6 +155,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         height: image.flipVertical ? -image.height : image.height,
         rotation: image.rotation ?? 0
       }, image.crop);
+      if (pdf.tags) await pdf.append(pdf.tags.end());
       if (!image.pagePosition) {
         imageAdvance += boxWidth; imageLineHeight = Math.max(imageLineHeight, boxHeight);
         if (!image.continues) {

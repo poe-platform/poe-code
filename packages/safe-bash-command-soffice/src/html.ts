@@ -45,6 +45,7 @@ export interface DocBlock {
   columnWidths?: number[] | undefined;
   exactRowHeights?: (number | undefined)[];
   imageBytes?: Uint8Array;
+  alt?: string;
   crop?: RetainedImage["crop"];
   pagePosition?: RetainedImage["pagePosition"];
   imageMargins?: RetainedImage["margins"];

@@ -57,7 +57,7 @@ for (const route of routes) {
         const run = glyphs.slice(offset, offset + text.length); offset += text.length;
         const left = 54 + Math.floor(index / 36) * (width + gap / 20);
         assert.ok(Math.abs(run[0]!.matrix[4] - left) < 0.01);
-        assert.ok(run.every(g => Math.abs(g.baselineY - (709 - index % 36 * 17.65)) < 0.002));
+        assert.ok(run.every(g => Math.abs(g.baselineY - (709.7 - index % 36 * 17.65)) < 0.002));
         assert.ok(run.every(g => g.bbox[2] <= left + width));
       }
     }
@@ -75,7 +75,7 @@ for (const route of routes) {
       let offset = 0;
       for (const [column, label] of labels.entries()) {
         assert.equal(glyphs[offset]!.matrix[4], 54 + column * (width + 36));
-        assert.equal(glyphs[offset]!.baselineY, 709);
+        assert.equal(glyphs[offset]!.baselineY, 709.7);
         offset += label.length;
       }
     }
@@ -84,6 +84,7 @@ for (const route of routes) {
   // BodyText inherits 12pt, 276/240 auto line spacing and 160 twips after each paragraph.
   // Theme Aptos uses the reference Noto Serif fallback: 16.35pt (twip-rounded)
   // × 276/240 + 8pt after = 26.8025pt per paragraph, or 25 per column.
+  // Its 12.85pt ascent + leading sets the baseline below the 54pt top margin.
   for (const variant of ["one", "two"]) it(`preserves native ${variant}-column geometry (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/columns-${variant}.docx`, import.meta.url)));
     const result = await convert(input, route);
@@ -99,7 +100,7 @@ for (const route of routes) {
         const left = variant === "one" || index < 25 ? 72 : 324;
         assert.equal(run[0]!.matrix[4], left);
         assert.ok(run.every(g => g.fontSize === 12));
-        assert.ok(run.every(g => Math.abs(g.baselineY - (726 - index % 25 * 26.8025)) < 0.002));
+        assert.ok(run.every(g => Math.abs(g.baselineY - (725.15 - index % 25 * 26.8025)) < 0.002));
         assert.ok(run.every(g => g.bbox[0] >= left && g.bbox[2] <= left + (variant === "one" ? 468 : 216)));
       }
     }
@@ -116,7 +117,7 @@ for (const route of routes) {
     for (let i = 0; i < 40; i++) {
       const run = glyphs.slice(offset, offset + `Row ${i + 1}`.length); offset += run.length;
       assert.equal(run[0]!.matrix[4], i < 28 ? 90 : right);
-      assert.ok(run.every(g => Math.abs(g.baselineY - (565 - i % 28 * 17.65)) < 0.002));
+      assert.ok(run.every(g => Math.abs(g.baselineY - (565.7 - i % 28 * 17.65)) < 0.002));
     }
   });
   it(`starts explicit page breaks in the first column of a new page (${route})`, async () => {
@@ -128,7 +129,7 @@ for (const route of routes) {
     for (const [index, text] of ["Before", "After"].entries()) {
       const glyphs = pdf.getPage(index).evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(g => g.unicode).join(""), text);
-      assert.equal(glyphs[0]!.matrix[4], 54); assert.equal(glyphs[0]!.baselineY, 709);
+      assert.equal(glyphs[0]!.matrix[4], 54); assert.equal(glyphs[0]!.baselineY, 709.7);
     }
   });
   for (const count of [3, 80]) it(`flows ${count} paragraphs through two columns (${route})`, async () => {
@@ -145,7 +146,7 @@ for (const route of routes) {
       for (let index = 0; index < 72 && offset < count; index++, offset++) {
         const run = glyphs.slice(position, position + paragraphs[offset]!.length); position += run.length;
         assert.equal(run[0]!.matrix[4], index < 36 ? 54 : 315);
-        assert.ok(run.every(g => Math.abs(g.baselineY - (709 - index % 36 * 17.65)) < 0.002));
+        assert.ok(run.every(g => Math.abs(g.baselineY - (709.7 - index % 36 * 17.65)) < 0.002));
         assert.ok(run.every(g => g.bbox[0] >= (index < 36 ? 54 : 315) && g.bbox[2] <= (index < 36 ? 279 : 540)));
       }
     }
@@ -161,7 +162,7 @@ for (const route of routes) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(g => g.unicode).join(""), paragraphs.slice(page * 36, (page + 1) * 36).join(""));
       assert.equal(glyphs[0]!.matrix[4], 54);
-      assert.equal(glyphs[0]!.baselineY, 709);
+      assert.equal(glyphs[0]!.baselineY, 709.7);
     }
   });
   it(`wraps wide text and unbroken words within column boundaries (${route})`, async () => {

@@ -231,8 +231,7 @@ for (const [name, first, advance] of [
   assert.equal(pages[0]!.map(g => g.unicode).join(""), "First lineSecond line");
   const baselines = [...new Set(pages[0]!.map(g => g.baselineY))];
   assert.equal(baselines.length, 2);
-  // The existing natural baseline is 0.7pt below WASM's font ascent.
-  // Keep that metric tolerance separate from the specified line-box height.
-  assert.ok(Math.abs(792 - baselines[0]! - first) <= 0.701);
+  // Font ascent and leading are rounded to twips independently.
+  assert.ok(Math.abs(792 - baselines[0]! - first) <= 0.051);
   assert.ok(Math.abs(baselines[0]! - baselines[1]! - advance) < 0.002);
 });

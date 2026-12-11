@@ -33,6 +33,13 @@ export function docxFontAscent(size: number, bold = false, italic = false, famil
   return size * metrics(bold, italic, family).ascent;
 }
 
+/** Writer places paragraph baselines below ascent plus external leading,
+ * rounding each font metric to integer twips before adding them. */
+export function docxParagraphAscent(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica"): number {
+  const font = metrics(bold, italic, family);
+  return (Math.round(size * font.ascent * 20) + Math.round(size * font.leading * 20)) / 20;
+}
+
 /** LibreOffice uses two-thirds of OS/2 strikeout size, rounded up to a twip. */
 export function docxDoubleStrikeWidth(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont): number {
   return Math.ceil(size * metrics(bold, italic, family, resolved).doubleStrike * 20) / 20;

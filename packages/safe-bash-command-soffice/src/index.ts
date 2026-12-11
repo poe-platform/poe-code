@@ -1,4 +1,4 @@
-import { docxFontHeight, docxDoubleStrikeWidth, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
+import { docxFontHeight, docxParagraphAscent, docxDoubleStrikeWidth, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
@@ -1087,20 +1087,32 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let end = start;
         for (const word of line.split(" ")) end = text.indexOf(word, end) + word.length;
         const equations = [];
-        let ascent = size, descent = size * 0.25, natural = 0, covered = start;
+        // Layouts without page margins already anchor the default-font baseline.
+        const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading);
+        let ascent = 0, descent = size * 0.25, natural = 0, covered = start;
         for (let index = styleIndex; styles[index] && styles[index]!.start < end; index++) {
           const style = styles[index]!;
           if (style.end <= start) continue;
           if (style.math && style.start >= start) equations.push(style.math);
           const runSize = style.size ?? size;
-          if (style.start > covered) natural = Math.max(natural, docxFontHeight(size, heading));
+          if (style.start > covered) {
+            natural = Math.max(natural, docxFontHeight(size, heading));
+            ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
+          }
           covered = Math.max(covered, style.end);
           natural = Math.max(natural, docxFontHeight(runSize, heading || !!style.bold, !!style.italic, style.fontFamily));
-          ascent = Math.max(ascent, (style.math?.ascent ?? 1) * runSize);
+          ascent = Math.max(ascent, style.math ? Math.max(size, style.math.ascent * runSize)
+            : docxParagraphAscent(runSize, heading || !!style.bold, !!style.italic, style.fontFamily) + ascentOffset);
           descent = Math.max(descent, (style.math?.descent ?? (style.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25)) * runSize);
         }
-        if (covered < end) natural = Math.max(natural, docxFontHeight(size, heading));
-        if (!natural) natural = docxFontHeight(styles[0]?.size ?? size, heading || !!styles[0]?.bold, !!styles[0]?.italic, styles[0]?.fontFamily);
+        if (covered < end) {
+          natural = Math.max(natural, docxFontHeight(size, heading));
+          ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
+        }
+        if (!natural) {
+          natural = docxFontHeight(styles[0]?.size ?? size, heading || !!styles[0]?.bold, !!styles[0]?.italic, styles[0]?.fontFamily);
+          ascent = Math.max(ascent, docxParagraphAscent(styles[0]?.size ?? size, heading || !!styles[0]?.bold, !!styles[0]?.italic, styles[0]?.fontFamily) + ascentOffset);
+        }
         if (equations.length) natural = Math.max(natural, ascent + descent);
         const extraAbove = ascent - size;
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");

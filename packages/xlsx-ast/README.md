@@ -3,6 +3,8 @@
 Read and write XLSX workbooks using the shared spreadsheet model and explicit
 resource limits, cancellation and host capabilities. The implementation covers
 worksheet cells, formulas, styles, names, comments and workbook metadata.
+Threaded Excel conversations retain message IDs, reply links, timestamps and author
+identities through saves, recalculation and unrelated cell edits, alongside legacy notes.
 Unencrypted XLSB workbooks are detected automatically. BIFF12 imports preserve
 sheet names/order/visibility, scalar cells, shared-string text, number formats,
 date systems and hyperlinks. Arithmetic, cell/range references and optimized SUM

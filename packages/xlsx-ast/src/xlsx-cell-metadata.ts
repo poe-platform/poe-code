@@ -74,7 +74,7 @@ export function writeXlsxCellMetadata(book: Workbook, xml: ElementWriter, charge
   return { record, content: writeMetadataXml(root, xml, charge), parts };
 }
 
-function writeMetadataXml(root: MetadataNode, xml: ElementWriter, charge: (amount?: number) => void): string {
+export function writeMetadataXml(root: MetadataNode, xml: ElementWriter, charge: (amount?: number) => void): string {
   const stack: { node: MetadataNode; expanded: boolean }[] = [{ node: root, expanded: false }];
   const rendered = new Map<MetadataNode, string>();
   while (stack.length) {

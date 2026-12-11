@@ -14,7 +14,7 @@ import { createXlsxCellStorage } from "./cell-storage.js";
 import { createWorksheetIndexes, type XlsxSharedFormula } from "./worksheet-indexes.js";
 import { createWorksheetStorage } from "./worksheet-storage.js";
 import { createSharedStringStorage } from "./shared-string-storage.js";
-import { readXlsxCellMetadata, readXlsxRichErrors, writeXlsxCellMetadata, xlsxRichValueParts } from "./xlsx-cell-metadata.js";
+import { readXlsxCellMetadata, readXlsxRichErrors, writeXlsxCellMetadata, writeMetadataXml, xlsxRichValueParts } from "./xlsx-cell-metadata.js";
 import { writeXlsxTheme } from "./xlsx-theme.js";
 import { writeXlsxWorkbookProtection } from "./xlsx-workbook-protection.js";
 import type { Codec, WorkbookSource } from "@poe-code/spreadsheet-engine/codecs/types";
@@ -87,6 +87,8 @@ const standardErrors = new Set(["#NAME?", "#REF!", "#VALUE!", "#NUM!", "#DIV/0!"
 
 const spreadsheetNamespaces = new Set(xlsxNamespaces["XL_NS_SS"]);
 const relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const threadedRelationships = "http://schemas.microsoft.com/office/2017/10/relationships/";
+const threadedNamespace = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
 const strictRelationships = "http://purl.oclc.org/ooxml/officeDocument/relationships";
 const packageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
 function warningBytes(message: string, context: CapabilityContext): Uint8Array {
@@ -523,6 +525,14 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         && !relation.external && await opc.entries.get(relation.target)) {
         workbookRecords.push({ source: relation.target, kind: "VBA project", disposition: "dropped" });
       }
+    }
+    for (const relation of workbookRelations.filter(r => r.type === threadedRelationships + "person")) {
+      if (relation.external) invalid("external threaded comment person part");
+      if ((await opc.relations(relation.target)).length)
+        throw new SsconvertError("unsupported-feature", "Unsupported XLSX threaded comment person relationships");
+      const node = await opc.document(relation.target);
+      if (node.namespace !== threadedNamespace || node.localName !== "personList") invalid("threaded comment person part");
+      workbookRecords.push({ source: relation.target, kind: "personList", disposition: "retained", data: readXlsxCellMetadata(node) });
     }
     const cellMetadata = await related("sheetMetadata");
     if (cellMetadata) {
@@ -1047,6 +1057,14 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       }
       if (hyperlinkRegions.length) records.push({ source: "Gnumeric_XmlIO:sax", kind: "Styles", disposition: "retained", data: {
         name: "Styles", namespace: "http://www.gnumeric.org/v10.dtd", text: "", attributes: [], children: hyperlinkRegions } });
+      for (const part of sheetRelations.filter(r => r.type === threadedRelationships + "threadedComment")) {
+        if (part.external) invalid("external threaded comment part");
+        if ((await opc.relations(part.target)).length)
+          throw new SsconvertError("unsupported-feature", "Unsupported XLSX threaded comment relationships");
+        const node = await opc.document(part.target);
+        if (node.namespace !== threadedNamespace || node.localName !== "ThreadedComments") invalid("threaded comment part");
+        records.push({ source: part.target, kind: "ThreadedComments", disposition: "retained", data: readXlsxCellMetadata(node) });
+      }
       const commentsPart = sheetRelations.find(part => !part.external && part.type === relationships + "/comments");
       let comments = commentsPart ? await opc.document(commentsPart.target) : undefined;
       if (comments) comments = await recognize(comments, "xlsx_comments_dtd", context);
@@ -1736,7 +1754,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       let legacyDrawing: string | undefined;
       let tableParts = "";
       for (const part of metadata.parts) {
-        const id = part.id ?? `rId${rels.length + 1}`; rels.push({ id, type: relationships + "/" + part.relation, target: "../" + part.name });
+        const id = part.id ?? `rId${rels.length + 1}`; rels.push({ id, type: part.relation.startsWith("http://") ? part.relation : relationships + "/" + part.relation, target: "../" + part.name });
         if (part.relation === "vmlDrawing" && !part.id) legacyDrawing = id;
         if (part.relation === "table") tableParts += xml("tablePart", { "r:id": id });
         await add("xl/" + part.name, part.content, part.relation === "vmlDrawing" ? undefined : part.type);
@@ -1794,6 +1812,17 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         await add("xl/" + part.name, part.content, part.contentType);
         workbookRelations.push({ id: `rId${workbookRelations.length + 1}`, type: part.relationship, target: part.name });
       }
+    }
+    const personRecords = new Set<UnsupportedRecord>();
+    for (const record of book.unsupportedRecords ?? []) {
+      charge();
+      if (record.kind !== "personList") continue;
+      const node = metadataNode(record.data, charge);
+      if (!node || node.namespace !== threadedNamespace || node.name.split(":").at(-1) !== "personList") continue;
+      const name = `persons/person${personRecords.size + 1}.xml`;
+      await add("xl/" + name, writeMetadataXml(node, xml, charge), "application/vnd.ms-excel.person+xml");
+      workbookRelations.push({ id: `rId${workbookRelations.length + 1}`, type: threadedRelationships + "person", target: name });
+      personRecords.add(record);
     }
     const theme = writeXlsxTheme(book, xml, charge);
     if (theme) {
@@ -1887,7 +1916,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       { id: "rId4", type: relationships + "/custom-properties", target: "docProps/custom.xml" }
     ]));
     for (const record of book.unsupportedRecords ?? []) {
-      if (databaseTables.handled.has(record) || externalLinks.handled.has(record) || pivots.handled.has(record) || protection.handled.has(record) || record === theme?.record || record === differentialRecord || record === cellMetadata?.record || cellMetadata?.parts.some(part => part.record === record)) continue;
+      if (personRecords.has(record) || databaseTables.handled.has(record) || externalLinks.handled.has(record) || pivots.handled.has(record) || protection.handled.has(record) || record === theme?.record || record === differentialRecord || record === cellMetadata?.record || cellMetadata?.parts.some(part => part.record === record)) continue;
       const node = metadataNode(record.data, charge);
       const office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0", meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
       if (record.kind === "document-meta" && node?.namespace === office && node.children.length === 1 &&

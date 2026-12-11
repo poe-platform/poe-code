@@ -2,6 +2,7 @@ import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { excelGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
 import { quoteFormulaString } from "@poe-code/spreadsheet-engine/formulas/serialization";
 import { writeXlsxControls, type ControlPart } from "./xlsx-controls.js";
+import { writeMetadataXml } from "./xlsx-cell-metadata.js";
 import { readCommentGeometry } from "./comment-geometry.js";
 import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { parseA1, formatA1, type Sheet, type Workbook, type Cell } from "@poe-code/spreadsheet-ast";
@@ -262,6 +263,13 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
     if (handled.has(record.kind) || settings.handled.has(record) || record.kind === "autoFilter" || record === controlRecord) continue;
     if (controlRecord && record.kind === "xml" && node?.children.some(child => child.namespace === "urn:schemas-microsoft-com:vml")) continue;
     if (record.source === "Gnumeric_XmlIO:sax" && (record.kind === "Rows" && sheet.rows !== undefined || record.kind === "Cols" && sheet.columns !== undefined)) continue;
+    if (record.kind === "ThreadedComments" && node?.namespace === "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"
+      && node.name.split(":").at(-1) === "ThreadedComments") {
+      parts.push({ name: `threadedComments/threadedComment${number}-${parts.length + 1}.xml`,
+        relation: "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment", type: "application/vnd.ms-excel.threadedcomments+xml",
+        content: writeMetadataXml(node, xml, charge) });
+      continue;
+    }
     if (node?.namespace === namespace && record.kind === "conditionalFormatting") {
       for (const rule of node.children) {
         charge();

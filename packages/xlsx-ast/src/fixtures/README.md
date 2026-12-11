@@ -84,3 +84,10 @@ removes only formula caches; `date-column-span-bounded.xlsx` additionally change
 only the final column declaration's maximum from 16384 to 9.
 
 Source: https://github.com/ironcalc/IronCalc/blob/cbb40012a4e3a69a989058ce0e24e17438668522/xlsx/tests/calc_tests/DATE_AND_TIME/DATE_issue_1364.xlsx
+
+`threaded-comments.xlsx` is LibreOffice/core's Excel-authored
+`sc/qa/unit/data/xlsx/threadedComment.xlsx` (MPL-2.0), retaining the original bytes.
+It contains two threaded messages on A2, their shared person identity and legacy notes.
+SHA-256: `47f1813c00f19e88e202f5915b419a0c2e5e2768f95524af0cb11634612d5158`.
+
+Source: https://github.com/LibreOffice/core/blob/master/sc/qa/unit/data/xlsx/threadedComment.xlsx

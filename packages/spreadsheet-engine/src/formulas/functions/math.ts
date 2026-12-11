@@ -161,6 +161,10 @@ export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const x = numberArg(args, 0, host), s = Math.abs(numberArg(args, 1, host, 1));
     return numericResult(x === 0 || s === 0 ? 0 : fakeFloor(x / s) * s);
   },
+  ...Object.fromEntries(["CEILING.PRECISE", "ISO.CEILING"].map(name => [name, ((args, host) => {
+    const x = numberArg(args, 0, host), s = Math.abs(numberArg(args, 1, host, 1));
+    return numericResult(x === 0 || s === 0 ? 0 : fakeCeil(x / s) * s);
+  }) satisfies FunctionImplementation])),
   "CEILING.MATH": (args, host) => {
     const x = numberArg(args, 0, host), s = Math.abs(numberArg(args, 1, host, 1));
     const mode = numberArg(args, 2, host, 0);

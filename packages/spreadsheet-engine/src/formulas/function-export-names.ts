@@ -38,6 +38,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "BETALN": "_xlfngnumeric.BETALN",
   "CEIL": "_xlfngnumeric.CEIL",
   "CEILING.MATH": "_xlfn.CEILING.MATH",
+  "CEILING.PRECISE": "_xlfn.CEILING.PRECISE",
+  "ISO.CEILING": "_xlfn.ISO.CEILING",
   "FLOOR.PRECISE": "_xlfn.FLOOR.PRECISE",
   "CHOLESKY": "_xlfngnumeric.CHOLESKY",
   "COSPI": "_xlfngnumeric.COSPI",

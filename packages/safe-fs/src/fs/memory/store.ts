@@ -157,9 +157,9 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
 
   set(k: string, v: MemoryNode): this {
     const idx = this._index.get(k);
-    // New file names can update the census locally, including external writes
+    // New leaf names can update the census locally, including external writes
     // and hardlinks. Replacements and tree changes still rebuild it.
-    if (this.cache && (idx !== undefined || v.type !== "file")) this.cache.census = undefined;
+    if (this.cache && (idx !== undefined || v.type === "directory")) this.cache.census = undefined;
     const census = this.cache?.census;
     const copies = census?.directoryEntries.get(this) ?? 0;
     const oldPages = copies ? Math.max(1, Math.ceil(this.size / 256))
@@ -183,10 +183,10 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
     this.size++;
     if (v.type === "directory") this.directoryCount++;
     this._generation++;
-    if (census && copies && v.type === "file") {
+    if (census && copies && v.type !== "directory") {
       const count = census.counts.get(v) ?? 0n;
       census.counts.set(v, count + BigInt(copies));
-      census.total += BigInt(v.byteLength) * BigInt(copies);
+      census.total += BigInt(v.type === "file" ? v.byteLength : new TextEncoder().encode(v.target).length) * BigInt(copies);
       if (!count) census.files++;
       census.aliases += copies - (count ? 0 : 1);
       census.names += copies;

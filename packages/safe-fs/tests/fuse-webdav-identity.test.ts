@@ -186,3 +186,27 @@ it("resource URI normalization preserves case-sensitive identifiers", () => {
   expect(resourceIdentifier("https://identity.example/Resource/A")).toBe("https://identity.example/Resource/A");
   expect(resourceIdentifier("urn:example:Entry-A")).not.toBe(resourceIdentifier("urn:example:entry-a"));
 });
+
+it("unpublished creates are distinct until publication requires remote identity", async () => {
+  const mock = server();
+  const fs = createWebDavFuseFileSystem({ baseUrl, fetch: async (url, init) => {
+    if (identityRequest(init)) return xmlResponse(multistatus(response(propstat('<z:resource-id/>', 404), new URL(url).pathname)));
+    return mock.fetch(url, init);
+  } });
+  try {
+    const source = await fs.lookup(fs.root, encode("source"));
+    const first = await fs.create!(fs.root, encode("new"), { flag: "wx", access: "write", writeOperation: "write" });
+    const second = await fs.create!(fs.root, encode("other"), { flag: "wx", access: "write", writeOperation: "write" });
+    expect(await fs.sameInode!(first.ino, first.ino)).toBe(true);
+    expect(await fs.sameInode!(first.ino, second.ino)).toBe(false);
+    expect(await fs.sameInode!(first.ino, source.ino)).toBe(false);
+    expect(await fs.sameInode!(source.ino, first.ino)).toBe(false);
+    await fs.write!(first.ino, first.fh, 0n, encode("new"));
+    await fs.flush!(first.ino, first.fh);
+    expect(await fs.sameInode!(first.ino, source.ino)).toBeUndefined();
+    expect(await fs.sameInode!(first.ino, second.ino)).toBe(false);
+    await fs.release(first.ino, first.fh);
+    await fs.release(second.ino, second.fh, { discard: true });
+    for (const entry of [source, first, second]) await fs.forget(entry.ino, 1);
+  } finally { await fs.destroy(); }
+});

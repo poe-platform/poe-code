@@ -34,18 +34,19 @@ for (const maxBytes of [undefined, Infinity, 1152]) for (const lazy of [false, t
   });
 }
 
-for (const scoped of [false, true]) for (const flag of ['w', 'wx', 'a', 'ax'] as const) for (const flush of [false, true]) {
-  test(`finite WebDAV quota ${flag}, scoped=${scoped}, flush=${flush}`, async () => {
+for (const existing of [0, 2, 4]) for (const scoped of [false, true]) for (const flag of ['w', 'wx', 'a', 'ax'] as const) for (const flush of [false, true]) {
+  test(`finite WebDAV quota ${flag}, scoped=${scoped}, flush=${flush}, existing=${existing}`, async () => {
     const mock = new MockDav();
+    for (let i = 0; i < existing; i++) mock.files.set(`/existing${i}`, Uint8Array.of(i));
     const raw = createWebDavFuseFileSystem({ baseUrl: 'https://example.test/dav/', fetch: mock.fetch });
-    const quota = createQuotaFuseFileSystem(raw, { maxBytes: 3, maxFileBytes: 4, maxOpenFiles: 1 });
+    const quota = createQuotaFuseFileSystem(raw, { maxBytes: existing + 3, maxFileBytes: 4, maxOpenFiles: 1 });
     const fs = scoped ? scopeFuseFileSystem(quota, () => {}, new AbortController().signal) : quota;
     try {
       const entry = await fs.create!(fs.root, bytes('file'), { flag, access: 'write', writeOperation: flag.startsWith('a') ? 'append' : 'write' });
       assert.equal(await resolveFuseIdentity(fs, entry.ino, {}), undefined);
       if (flag.startsWith('a')) await fs.append!(entry.ino, entry.fh, bytes('123'));
       else await fs.write!(entry.ino, entry.fh, 0n, bytes('123'));
-      assert.deepEqual([...mock.files.keys()], ['/']);
+      assert.deepEqual([...mock.files.keys()], ['/', ...Array.from({ length: existing }, (_, i) => `/existing${i}`)]);
       await assert.rejects(fs.write!(entry.ino, entry.fh, 3n, bytes('4')), { code: 'ENOSPC' });
       await assert.rejects(fs.write!(entry.ino, entry.fh, 3n, bytes('45')), { code: 'EFBIG' });
       if (flush) {
@@ -59,15 +60,17 @@ for (const scoped of [false, true]) for (const flag of ['w', 'wx', 'a', 'ax'] as
       await fs.unlink!(fs.root, bytes('file'));
       await writeFuseFile(fs, '/reuse', bytes('123'));
       assert.deepEqual(mock.files.get('/reuse'), bytes('123'));
+      for (let i = 0; i < existing; i++) assert.deepEqual(mock.files.get(`/existing${i}`), Uint8Array.of(i));
     } finally { await fs.destroy(); if (scoped) await quota.destroy(); await raw.destroy(); }
   });
 }
 
-for (const failure of ['discard', 'quota', 'file', 'conflict'] as const) {
-  test(`WebDAV staged ${failure} cleanup restores exact quota`, async () => {
+for (const existing of [0, 4]) for (const failure of ['discard', 'quota', 'file', 'conflict'] as const) {
+  test(`WebDAV staged ${failure} cleanup restores exact quota with ${existing} existing files`, async () => {
     const mock = new MockDav();
+    for (let i = 0; i < existing; i++) mock.files.set(`/existing${i}`, Uint8Array.of(i));
     const raw = createWebDavFuseFileSystem({ baseUrl: 'https://example.test/dav/', fetch: mock.fetch });
-    const fs = createQuotaFuseFileSystem(raw, { maxBytes: 3, maxFileBytes: 4, maxOpenFiles: 1 });
+    const fs = createQuotaFuseFileSystem(raw, { maxBytes: existing + 3, maxFileBytes: 4, maxOpenFiles: 1 });
     try {
       if (failure === 'quota' || failure === 'file') {
         await assert.rejects(writeFuseFile(fs, '/failed', bytes(failure === 'quota' ? '1234' : '12345')), { code: failure === 'quota' ? 'ENOSPC' : 'EFBIG' });
@@ -82,9 +85,10 @@ for (const failure of ['discard', 'quota', 'file', 'conflict'] as const) {
         } else await fs.release(entry.ino, entry.fh, { discard: true });
         await fs.forget(entry.ino, 1);
       }
-      assert.deepEqual([...mock.files.keys()], ['/']);
+      assert.deepEqual([...mock.files.keys()], ['/', ...Array.from({ length: existing }, (_, i) => `/existing${i}`)]);
       await writeFuseFile(fs, '/reuse', bytes('123'));
       assert.deepEqual(mock.files.get('/reuse'), bytes('123'));
+      for (let i = 0; i < existing; i++) assert.deepEqual(mock.files.get(`/existing${i}`), Uint8Array.of(i));
     } finally { await fs.destroy(); await raw.destroy(); }
   });
 }
@@ -124,5 +128,29 @@ for (const failure of ['upload', 'producer'] as const) {
       await writeFuseFile(fs, '/reuse', bytes('123456'));
       assert.deepEqual(mock.files.get('/reuse'), bytes('123456'));
     } finally { await fs.destroy(); await raw.destroy(); }
+  });
+}
+
+for (const existing of [1, 2, 4]) for (const mode of ['raw', 'infinite', 'finite', 'atomic'] as const) {
+  test(`HTTP WebDAV ${mode} create fits beside ${existing} existing files`, async () => {
+    const mock = new MockDav();
+    for (let i = 0; i < existing; i++) mock.files.set(`/existing${i}`, Uint8Array.of(i));
+    await withLoopbackDav(mock.fetch, async baseUrl => {
+      vi.unstubAllGlobals();
+      const raw = createWebDavFuseFileSystem({ baseUrl, fetch: globalThis.fetch });
+      const fs = mode === 'raw' ? raw : createQuotaFuseFileSystem(raw, {
+        maxBytes: mode === 'infinite' ? Infinity : existing + 1, maxFileBytes: existing + 1,
+      });
+      try {
+        if (mode === 'atomic') {
+          async function* source() { yield Uint8Array.of(42); }
+          const entry = await fs.publish!(fs.root, bytes('new'), source(), { expected: null });
+          await fs.forget(entry.ino, 1);
+        } else await writeFuseFile(fs, '/new', Uint8Array.of(42));
+        assert.deepEqual(await readFuseFile(fs, '/new'), Uint8Array.of(42));
+        for (let i = 0; i < existing; i++) assert.deepEqual(await readFuseFile(fs, `/existing${i}`), Uint8Array.of(i));
+        assert.equal(mock.files.size, existing + 2);
+      } finally { await fs.destroy(); if (fs !== raw) await raw.destroy(); }
+    });
   });
 }

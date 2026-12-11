@@ -696,6 +696,15 @@ class WebDavTransport {
       const identifier = await host.resourceId(node.path, options, node.etag);
       return identifier === undefined ? undefined : { domain: resourceDomain, node: identifier };
     });
+    const sameRemoteInode = core.sameInode!;
+    core.sameInode = async (ino, other, options = {}) => {
+      options.signal?.throwIfAborted();
+      const left = inode(ino), right = inode(other);
+      // Unpublished creates own separate local buffers. They cannot alias any
+      // other inode, even when the remote server supplies no identity proof.
+      if (left.unpublished || right.unpublished) return left === right;
+      return sameRemoteInode(ino, other, options);
+    };
     return scopeFuseFileSystem(core, () => {}, new AbortController().signal);
   }
 

@@ -42,7 +42,7 @@ export class RetainedSlide {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 9);
-    this.paragraphs = new SlideRecords(storage, 5); this.boxes = new SlideRecords(storage, 17);
+    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 17);
     this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 4);
     this.cells = new RetainedOfficeBlocks(storage, signal);
   }
@@ -124,7 +124,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   // Keep words and their differently sized pieces in the caller's paged storage.
   const layout = async (paragraph: number, fallback: number, maximum: number, heading = false) => {
     const pieces = new SlideRecords(storage, 10), words = new SlideRecords(storage, 5), lines = new SlideRecords(storage, 4);
-    const [position, length, first, count, alignment] = await slide.paragraphs.get(paragraph);
+    const [position, length, first, count, alignment, spacing] = await slide.paragraphs.get(paragraph);
     let wordFirst = 0, wordWidth = 0, wordSize = 0, wordKind = -1;
     const finishWord = async () => {
       if (pieces.count > wordFirst) await words.add([wordFirst, pieces.count - wordFirst, wordWidth, wordSize, wordKind]);
@@ -186,7 +186,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       await yieldTurn(signal);
     }
     await finishLine();
-    return {pieces, lines, alignment: alignment!};
+    return {pieces, lines, alignment: alignment!, spacing: spacing!};
   };
   const paint = async (content: Awaited<ReturnType<typeof layout>>, x: number, y: number, width = 0) => {
     const {pieces, lines} = content;
@@ -199,7 +199,10 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         left += width!;
       }
       const nextSize = line + 1 < lines.count ? (await lines.get(line + 1))[3]! : size!;
-      y -= Math.max(size!, nextSize) * 1.35; await yieldTurn(signal);
+      // Fixed boxes keep Impress's font-independent descent (one fifth of the em).
+      // A different font size changes the baseline inside the box, not its height.
+      y -= content.spacing >= 0 ? content.spacing + (size! - nextSize) / 5 : Math.max(size!, nextSize) * 1.35;
+      await yieldTurn(signal);
     }
     return y;
   };
@@ -243,24 +246,27 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         // Variable-length layout stays in paged storage, including this measurement pass.
         let depth=0,contentHeight=0,previous=0;
         for(let paragraph=first!;paragraph<first!+count!;paragraph++){
-          const {lines}=await layout(paragraph,fontSize!,wrapping?Math.max(0,width!-leftInset!-rightInset!):Infinity);
-          const firstSize=(await lines.get(0))[3]!;
-          depth+=paragraph===first?firstSize:Math.max(0,firstSize-previous);
+          const {lines,spacing}=await layout(paragraph,fontSize!,wrapping?Math.max(0,width!-leftInset!-rightInset!):Infinity);
+          const firstSize=(await lines.get(0))[3]!,lastSize=(await lines.get(lines.count-1))[3]!;
+          depth+=spacing>=0?spacing-firstSize/5:Math.max(firstSize,previous);
           for(let line=0;line<lines.count;line++){
             const size=(await lines.get(line))[3]!,next=line+1<lines.count?(await lines.get(line+1))[3]!:size;
             // Include the final line's descender space (one fifth of its em).
-            contentHeight=depth+size*0.2;depth+=Math.max(size,next)*1.35;previous=size;
+            contentHeight=depth+size/5;depth+=spacing>=0?spacing+(size-next)/5:Math.max(size,next)*1.35;
           }
-          depth+=4;
+          if(spacing>=0){depth-=spacing-lastSize/5;contentHeight=depth;previous=0;}
+          else{depth+=4-lastSize;previous=lastSize;}
         }
         y-=(height!-topInset!-bottomInset!-contentHeight)*anchor;
       }
       for(let paragraph=first!;paragraph<first!+count!;paragraph++){
         const content=await layout(paragraph,fontSize!,wrapping?Math.max(0,width!-leftInset!-rightInset!):Infinity);
-        const firstSize=(await content.lines.get(0))[3]!;
-        y-=paragraph===first?firstSize:Math.max(0,firstSize-previousSize);
-        y=await paint(content,left,y,Math.max(0,width!-leftInset!-rightInset!));y-=4;
-        previousSize=(await content.lines.get(content.lines.count-1))[3]!;
+        const firstSize=(await content.lines.get(0))[3]!,lastSize=(await content.lines.get(content.lines.count-1))[3]!;
+        y-=content.spacing>=0?content.spacing-firstSize/5:Math.max(firstSize,previousSize);
+        y=await paint(content,left,y,Math.max(0,width!-leftInset!-rightInset!));
+        // Continue from the next paragraph's top, including the complete final fixed box.
+        if(content.spacing>=0){y+=content.spacing-lastSize/5;previousSize=0;}
+        else{y+=lastSize-4;previousSize=lastSize;}
       }
       await pdf.append('Q\n');
     }

@@ -97,7 +97,7 @@ for (const [anchor, shift] of [["b", 36], ["ctr", 18], ["t", 0]] as const)
     }
     assert.ok(label(base, "marker")[0]!.baselineY < base[0]!.baselineY);
     assert.ok(label(base, "Last")[0]!.baselineY < label(base, "marker")[0]!.baselineY);
-    if (anchor === "b") near(label(inset, "Last")[0]!.baselineY, 720 - 500 + 36);
+    if (anchor === "b") near(label(inset, "Last")[0]!.baselineY - 24 / 5, 720 - 500 + 36);
   });
 
 it("retains DrawingML default insets when neither notes nor master author them", async () => {
@@ -109,9 +109,9 @@ it("retains DrawingML default insets when neither notes nor master author them",
 it("inherits bottom padding and anchoring while allowing local zero and top overrides", async () => {
   const master = 'lIns="0" tIns="0" rIns="0" bIns="457200" anchor="b"';
   const inherited = (await convert(deck("", master))).glyphs;
-  near(inherited[0]!.baselineY, 256);
+  near(inherited[0]!.baselineY - 18 / 5, 256);
   const zeroBottom = (await convert(deck('bIns="0"', master))).glyphs;
-  near(zeroBottom[0]!.baselineY, 220);
+  near(zeroBottom[0]!.baselineY - 18 / 5, 220);
   const top = (await convert(deck('anchor="t"', master))).glyphs;
   near(top[0]!.baselineY, 402);
 });

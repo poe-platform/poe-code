@@ -422,8 +422,18 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         }
         return {position:joined.position+Math.max(0,first),size:first<0?0:last-first};
       };
-      const paragraph=async(value:SofficeSnapshot, firstRun=0, runCount=0, alignment=0)=>{
-        if(presentation)await presentation.paragraphs.add([value.position,value.size,firstRun,runCount,alignment]);
+      const lineSpacing=async(index:OfficeXml,paragraph:OfficeElement)=>{
+        for await(const properties of index.elements(paragraph.open+1,paragraph.end,['pPr'],true))
+          for await(const spacing of index.elements(properties.open+1,properties.end,['lnSpc'],true))
+            for await(const points of index.elements(spacing.open+1,spacing.end,['spcPts'],true)){
+              const range=await index.attribute(points,'val'),value=range?await numeric(index,range):undefined;
+              if(value===undefined||!Number.isInteger(value)||value<0||value>20116800)throw new Error('Invalid PPTX line spacing');
+              return value/100;
+            }
+        return -1;
+      };
+      const paragraph=async(value:SofficeSnapshot, firstRun=0, runCount=0, alignment=0, spacing=-1)=>{
+        if(presentation)await presentation.paragraphs.add([value.position,value.size,firstRun,runCount,alignment,spacing]);
         if(paragraphs&&!markup&&!pdf)await result.add(newline);await add(value,paragraphs===0);paragraphs++;
       };
       if (presentation && await showMasterShapes(index)) {
@@ -509,7 +519,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               await marked.add(prefix);await marked.add(value);value=await marked.finish();
             }
           }
-          if(value.size)await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun,await textStyles?.defaultProperty('alignment',index,para,shape)??0);
+          if(value.size)await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun,await textStyles?.defaultProperty('alignment',index,para,shape)??0,presentation?await lineSpacing(index,para):-1);
         }
         if(presentation){
           let fill = -1, opacity = 1;
@@ -703,11 +713,11 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 alignment = value === 'r' ? 1 : value === 'ctr' ? 0.5 : 0;
                 break;
               }
-              await notesPresentation.paragraphs.add([value.position,value.size,firstRun,notesPresentation.runs.count-firstRun,alignment]);
+              await notesPresentation.paragraphs.add([value.position,value.size,firstRun,notesPresentation.runs.count-firstRun,alignment,await lineSpacing(notesIndex,para)]);
             }
             if (type === 'sldNum' && notesPresentation.paragraphs.count === first) {
               const value = await literal(String(slide+1));
-              await notesPresentation.paragraphs.add([value.position,value.size,0,0,0]);
+              await notesPresentation.paragraphs.add([value.position,value.size,0,0,0,-1]);
             }
             const count = notesPresentation.paragraphs.count-first;
             if (!count) continue;

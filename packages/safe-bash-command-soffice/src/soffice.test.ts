@@ -292,7 +292,8 @@ describe("safe-bash-command-soffice", () => {
     const files = new Map<string, Uint8Array>([
       ["test.xlsx", xlsxZip],
       ["doc.docx", docxZip],
-      ["note.txt", new TextEncoder().encode("# Title\n\nBody <text>\n")]
+      ["note.txt", new TextEncoder().encode("# Title\n\nBody <text>\n")],
+      ["heading.md", new TextEncoder().encode("# Title\n\nBody <text>\n")]
     ]);
     await runSofficeCli(["--headless", "--convert-to", "csv", "test.xlsx"], files, "/");
     assert.equal(new TextDecoder().decode(files.get("/test.csv")), ",Hello World\n");
@@ -302,8 +303,11 @@ describe("safe-bash-command-soffice", () => {
 
     await runSofficeCli(["--headless", "--convert-to", "html", "note.txt"], files, "/");
     const noteHtml = new TextDecoder().decode(files.get("/note.html"));
-    assert.match(noteHtml, /<h1>Title<\/h1>/);
+    assert.ok(noteHtml.includes("<p># Title</p>"));
     assert.match(noteHtml, /<p>Body &lt;text&gt;<\/p>/);
+    const markdown = await runSofficeCli(["--headless", "--convert-to", "html", "heading.md"], files, "/");
+    assert.equal(markdown.exitCode, 0, markdown.stderr);
+    assert.ok(new TextDecoder().decode(files.get("/heading.html")).includes("<h1>Title</h1>"));
   });
   it("DOCX and PPTX PDF exports wrap long paragraphs and embed slide <p:pic> images", async () => {
     const onePixelPng = new Uint8Array([

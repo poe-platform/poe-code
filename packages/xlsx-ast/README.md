@@ -62,6 +62,8 @@ legacy buttons and sheets with editable notes. Controls requiring additional rel
 subject to loss diagnostics.
 Formula exports preserve control characters and literal escape tokens in cells,
 defined names, validation rules and conditional formatting.
+Conditional styles projected through Gnumeric retain their Excel priorities and
+stop-if-true flags when saved back to XLSX.
 Imports resolve numbered external links to their declared workbook paths in cell,
 shared, array and defined-name formulas. They do not fetch linked files;
 recalculation uses only the explicit host resolver. Exports include numbered external-workbook relationships for live cell/range

@@ -179,6 +179,20 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
   const controls = writeXlsxControls(controlRecord, number, parts, xml, context, charge);
   const regions = records.find(r => r.record.kind === "Styles")?.node?.children ?? [];
   let validations = ""; let validationCount = 0, conditionalPriority = 0;
+  // Projected XLSX rules retain their worksheet priorities. Allocate native
+  // Gnumeric priorities after those, including any retained XLSX rules.
+  for (const region of regions) for (const condition of child(region, "Style")?.children ?? []) {
+    charge();
+    if (condition.name !== "Condition" || condition.attributes.Priority === undefined) continue;
+    const priority = Number(condition.attributes.Priority);
+    if (!Number.isSafeInteger(priority) || priority <= 0) throw new SsconvertError("unsupported-feature", "Invalid conditional formatting priority");
+    conditionalPriority = Math.max(conditionalPriority, priority);
+  }
+  for (const { record, node } of records) if (record.kind === "conditionalFormatting") for (const rule of node?.children ?? []) {
+    charge();
+    const priority = Number(rule.attributes.priority);
+    if (Number.isSafeInteger(priority) && priority > 0) conditionalPriority = Math.max(conditionalPriority, priority);
+  }
   for (const region of regions) {
     charge(); const a = region.attributes, style = child(region, "Style");
     const row = Number(a.startRow), column = Number(a.startCol);
@@ -235,7 +249,10 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
       for (const source of op < 2 ? ["Expression0", "Expression1"] : ["Expression0"]) {
         const expr = child(condition, source); if (expr) content += xml("formula", {}, escapeXlsx(encodeXlsxString(formula(expr.text, sheet, row, column, context))));
       }
-      cf += xml("cfRule", { type: op === 8 ? "expression" : "cellIs", dxfId: styles.differential(overlay), priority: ++conditionalPriority, stopIfTrue: 1, operator: operators[op] }, content);
+      const stopIfTrue = condition.attributes.StopIfTrue ?? "1";
+      if (!["0", "1"].includes(stopIfTrue)) throw new SsconvertError("unsupported-feature", "Invalid conditional formatting stopIfTrue");
+      cf += xml("cfRule", { type: op === 8 ? "expression" : "cellIs", dxfId: styles.differential(overlay),
+        priority: condition.attributes.Priority ?? ++conditionalPriority, stopIfTrue, operator: operators[op] }, content);
     }
     if (cf) conditionalRules += xml("conditionalFormatting", { sqref: ref }, cf);
   }

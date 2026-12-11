@@ -32,7 +32,11 @@ for (const retained of [false, true]) test(`XLSX conversion preserves workbook s
   const orders = xml("xl/worksheets/sheet1.xml");
   assert.ok(orders.includes('<c r="B2" s="1"><v>3</v></c>'), orders);
   assert.ok(orders.includes('<c r="C2" s="1"><v>2.5</v></c>'), orders);
-  assert.ok(orders.includes('<c r="D2" s="1"><f>B2*C2</f><v>7.5</v></c>'), orders);
+  const formulaCell = parseXml(orders).children.find(node => node.localName === "sheetData")!.children
+    .flatMap(row => row.children).find(cell => cell.attributes.some(attribute => attribute.localName === "r" && attribute.value === "D2"))!;
+  assert.equal(formulaCell.attributes.find(attribute => attribute.localName === "s")?.value, "1");
+  assert.equal(formulaCell.children.find(node => node.localName === "f")?.text, "B2*C2");
+  assert.equal(formulaCell.children.find(node => node.localName === "v")?.text, "7.5");
   assert.ok(orders.includes('<c r="E2" s="2"><v>45306</v></c>'), orders);
   const styles = parseXml(xml("xl/styles.xml"));
   const dateStyle = styles.children.find(node => node.localName === "cellXfs")!.children[2]!;

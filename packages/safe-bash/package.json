@@ -4521,7 +4521,8 @@
     "test:workerd": "node --test scripts/workerd.test.mjs",
     "lint": "eslint src scripts",
     "test:commands": "vitest run --config vitest.commands.config.ts",
-    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts",
+    "test:release": "node scripts/test.mjs --test-file=tests/commands/pipelines.test.ts --test-file=tests/commands/plugin-ownership.test.ts --test-file=tests/commands/filesystem-fuse.test.ts --test-file=tests/contracts/runtime-identity.test.ts"
   },
   "version": "1.0.9",
   "files": [

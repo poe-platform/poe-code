@@ -25,7 +25,7 @@ import { encodeToXmlString, PageViewport } from "../vendor/pdfjs-fonts.mjs";
 import { parseCosDocument, type ParsedCosDocument } from "../cos/parser.js";
 import { PdfPage } from "../canvas.js";
 import { dictGet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
-import type { PdfStoredOperations, PdfStoredClipPaths, PdfStoredPath, PdfClipPath, PdfDisplayList, PdfPaintGroup, PdfPaintOperation, PdfPathSegment, PdfRgbColor, PdfPlacedGlyph, PdfEvaluatedPath, PdfEvaluatedImage, PdfSoftMask } from "../ast.js";
+import type { PdfPixelStorage, PdfStoredOperations, PdfStoredClipPaths, PdfStoredPath, PdfClipPath, PdfDisplayList, PdfPaintGroup, PdfPaintOperation, PdfPathSegment, PdfRgbColor, PdfPlacedGlyph, PdfEvaluatedPath, PdfEvaluatedImage, PdfSoftMask } from "../ast.js";
 import { applyPredictor, decodeFlate, encodeFlate, encodeLzw } from "../cos/filters.js";
 import { flattenCubicPoints } from "./cubic.js";
 import { downscaleImage, sampleImageLinear, sampleSplashImage, sampleSplashAreaSteps, splashImageRange, type SplashImageArea } from "./image-sampling.js";
@@ -813,34 +813,92 @@ function strokeEdges(contours: Iterable<StrokePoint | undefined | null>): Iterab
 }
 
 const SUB_OFFSETS_4X4 = [0.125, 0.375, 0.625, 0.875] as const;
-/** Keep small paths on the sorted-crossing route and retain larger outlines in
- * at most 64 KiB of coordinates. Overflow still replays the bounded streaming
- * source. The larger cache preserves the streaming crossing/tie semantics. */
-function* cacheEdgesSteps(edges: Iterable<Edge | undefined>): Generator<void, Iterable<Edge | undefined>, void> {
+/** Keep small paths on the sorted-crossing route. Larger outlines use 64 KiB
+ * blocks, spilling to caller storage instead of rebuilding curves per scanline.
+ * Linked blocks allow stroke generation to interleave its own allocations. */
+function* cacheEdgesSteps(edges: Iterable<Edge | undefined>, storage?: PdfPixelStorage, input?: RasterImageInput): Generator<void, Iterable<Edge | undefined>, void> {
   if (Array.isArray(edges)) return edges;
   const cached: Edge[] = [];
-  let coordinates: Float64Array | undefined, count = 0;
+  const capacity = 2047;
+  let coordinates: Float64Array | undefined, count = 0, total = 0, first = -1, position = -1;
+  function allocate(): number {
+    const at = storage!.allocate(65536);
+    if (!Number.isSafeInteger(at) || at < 0 || !Number.isSafeInteger(at + 65536)) throw new RangeError("Invalid edge cache allocation");
+    return at;
+  }
+  function* flush(next: number): Generator<void, void, void> {
+    coordinates![0] = next;
+    input!.pathRequest = () => storage!.write(position, new Uint8Array(coordinates!.buffer, 0, (count + 1) * 32), input!.signal ? { signal: input!.signal } : undefined);
+    yield;
+  }
   for (const edge of edges) {
     if (!edge) { yield; continue; }
-    if (count === 2048) return edges;
-    if (count === 128) {
-      coordinates = new Float64Array(2048 * 4);
+    if (count === capacity) {
+      if (!storage || !input) return edges;
+      if (first === -1) first = position = allocate();
+      const next = allocate();
+      yield* flush(next);
+      position = next; count = 0;
+    }
+    if (!coordinates && count === 128) {
+      coordinates = new Float64Array(8192);
       for (let i = 0; i < cached.length; i++) {
         const e = cached[i]!;
-        coordinates.set([e.x0, e.y0, e.x1, e.y1], i * 4);
+        coordinates.set([e.x0, e.y0, e.x1, e.y1], (i + 1) * 4);
       }
       cached.length = 0;
     }
-    if (coordinates) coordinates.set([edge.x0, edge.y0, edge.x1, edge.y1], count * 4);
+    if (coordinates) coordinates.set([edge.x0, edge.y0, edge.x1, edge.y1], (count + 1) * 4);
     else cached.push(edge);
+    total++;
     if (++count % 128 === 0) yield;
   }
   if (!coordinates) return cached;
+  if (first !== -1) {
+    yield* flush(-1);
+    // The writer's scratch is no longer needed. Each iterator owns one block,
+    // including nested traversals used for thin-stroke alignment.
+    coordinates = undefined;
+  }
   return { *[Symbol.iterator]() {
-    for (let i = 0; i < count * 4; i += 4) {
-      yield { x0: coordinates![i]!, y0: coordinates![i + 1]!, x1: coordinates![i + 2]!, y1: coordinates![i + 3]! };
-    }
+    let at = first, remaining = total;
+    const block = coordinates ?? new Float64Array(8192);
+    do {
+      const length = Math.min(capacity, remaining);
+      if (first !== -1) {
+        if (!Number.isSafeInteger(at) || at < 0) throw new Error("Invalid edge cache block");
+        input!.pathRequest = async () => {
+          const target = new Uint8Array(block.buffer), size = (length + 1) * 32;
+          for (let offset = 0; offset < size; offset += 16384) {
+            const count = Math.min(16384, size - offset);
+            const bytes = await storage!.read(at + offset, count, input!.signal ? { signal: input!.signal } : undefined);
+            if (bytes.length !== count) throw new Error("Incomplete edge cache block");
+            target.set(bytes, offset);
+          }
+        };
+        yield;
+        at = block[0]!;
+      }
+      for (let i = 4; i < (length + 1) * 4; i += 4) {
+        yield { x0: block[i]!, y0: block[i + 1]!, x1: block[i + 2]!, y1: block[i + 3]! };
+      }
+      remaining -= length;
+    } while (remaining > 0);
   }};
+}
+
+/** Retain only edges crossing the next 16 rows. A bounded band usually fits
+ * even when a compound outline does not, avoiding curve/stroke replay for each
+ * subpixel scanline. Preserve the complex-path crossing order for exact ties. */
+function* cacheScanlineBandSteps(edges: Iterable<Edge | undefined>, y: number): Generator<void, Iterable<Edge | undefined>, void> {
+  if (Array.isArray(edges)) return edges;
+  const band = yield* cacheEdgesSteps({ *[Symbol.iterator]() {
+    for (const edge of edges) {
+      if (!edge) { yield; continue; }
+      if (Math.min(edge.y0, edge.y1) < y + 16 && Math.max(edge.y0, edge.y1) > y) yield edge;
+    }
+  }});
+  return Array.isArray(band) ? { *[Symbol.iterator]() { yield* band; } } : band;
 }
 
 /** Small cached paths use bounded sorted intersections. Complex paths count
@@ -923,7 +981,6 @@ function *fillEdgesScanline4x4Steps(
   degenerateEdges?: Iterable<Edge | undefined>,
   alignGlyphStems = false
 ): Generator<void, void, void> {
-  edges = yield* cacheEdgesSteps(edges);
   if (degenerateEdges) degenerateEdges = yield* cacheEdgesSteps(degenerateEdges);
   if (thinStrokeWidths || alignGlyphStems) {
     const outline = edges;
@@ -1018,11 +1075,13 @@ function *fillEdgesScanline4x4Steps(
 
   const rowCounts = new Uint8Array(width);
   const deltas = new Float64Array(width * 4), winding = new Float64Array(width * 4);
+  let band = edges;
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
+    if ((py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
     rowCounts.fill(0, 0, width);
     for (let si = 0; si < 4; si++) {
-      yield* computeSubScanlineCountsSteps(edges, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts);
+      yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts);
     }
     // Splash retains faint coverage for collapsed axis-aligned fill subpaths. Apply it to
     // paint only (never clips), and union it with ordinary fill coverage so
@@ -1077,11 +1136,13 @@ function *fillMaskScanline4x4Steps(
   }
   const rowCounts = new Uint8Array(width);
   const deltas = new Float64Array(width * 4), winding = new Float64Array(width * 4);
+  let band = edges;
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
+    if ((py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
     rowCounts.fill(0, 0, width);
     for (let si = 0; si < 4; si++) {
-      yield* computeSubScanlineCountsSteps(edges, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts);
+      yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts);
     }
     const rowBase = py * width;
     if (!intersect) {
@@ -1369,8 +1430,8 @@ function *renderDisplayListLayerSteps(
     const strokeMode = options.thinLineMode === "shape" ? "none" : options.thinLineMode;
     if (operation.kind === "path") {
       const path = operation.value;
-      if (path.fillColor) fillEdges = yield* cacheEdgesSteps(screenFillEdges(path.segments, toScreen, path.storedSegments, images));
-      if (path.strokeColor) outlineEdges = yield* cacheEdgesSteps(strokeEdges(strokeContourPoints(path, displayList.height, scale, originX, originY, offsetX, offsetY, images, strokeMode)));
+      if (path.fillColor) fillEdges = yield* cacheEdgesSteps(screenFillEdges(path.segments, toScreen, path.storedSegments, images), path.storedSegments?.storage, images);
+      if (path.strokeColor) outlineEdges = yield* cacheEdgesSteps(strokeEdges(strokeContourPoints(path, displayList.height, scale, originX, originY, offsetX, offsetY, images, strokeMode)), path.storedSegments?.storage, images);
       if ((!fillEdges || Array.isArray(fillEdges)) && (!outlineEdges || Array.isArray(outlineEdges))) {
         // Cull using actual fill and stroke outlines, including caps and joins,
         // before constructing clip masks. Oversized streaming paths stay visible.
@@ -1461,7 +1522,7 @@ function *renderDisplayListLayerSteps(
     if (operation.kind === "path") {
       const path = operation.value;
       if (path.fillColor) {
-        const edges = fillEdges ?? screenFillEdges(path.segments, toScreen, path.storedSegments, images);
+        const edges = fillEdges!;
         const clipScreen: [number, number, number, number] | undefined = path.clipRect ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
         (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, transferColor(options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.transferMaps), shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (original.kind === "glyph" ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha, undefined, undefined,
           screenFillEdges(path.segments, toScreen, path.storedSegments, images, true), original.kind === "glyph" && !aaTxt));

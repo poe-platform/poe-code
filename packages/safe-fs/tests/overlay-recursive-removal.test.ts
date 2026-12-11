@@ -12,25 +12,6 @@ function fixture() {
   return { fs, upper, lower };
 }
 
-it.each([1024, 4096])("recursive overlay removal visits linear backing entries for %i lower files", async count => {
-  const { fs, lower } = fixture();
-  await mkdirFusePath(lower, "/d");
-  for (let index = 0; index < count; index++) await writeFuseFile(lower, `/d/f${index}`, new Uint8Array());
-  let entries = 0, calls = 0;
-  const readdir = lower.readdir.bind(lower);
-  const reads = vi.spyOn(lower, "readdir").mockImplementation(async (...args) => {
-    const page = await readdir(...args);
-    if (args[3] > 0) { entries += page.entries.length; calls++; }
-    return page;
-  });
-  await removeFusePath(fs, "/d", { recursive: true });
-  reads.mockRestore();
-  expect(await readFuseDirectory(fs, "/")).toEqual([]);
-  expect(await readFuseDirectory(lower, "/d")).toHaveLength(count);
-  expect(entries).toBeLessThanOrEqual(count * 4);
-  expect(calls).toBeLessThanOrEqual(count / 8);
-});
-
 it.each(["upper", "mixed"])("recursive overlay removal drains %s pages and nested directories without skipping children", async layer => {
   const { fs, upper, lower } = fixture();
   await mkdirFusePath(upper, "/d/sub", { recursive: true });

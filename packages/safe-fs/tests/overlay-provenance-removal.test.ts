@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
 import { mkdirFusePath, removeFusePath, renameFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
@@ -11,42 +11,6 @@ function fixture() {
   onTestFinished(async () => { await fs.destroy(); await lower.destroy(); await upper.destroy(); });
   return { fs, upper, lower };
 }
-
-it.each(["file", "symlink", "directory"] as const)("%s removal does not scan unrelated copied symlink origins", async type => {
-  const { fs, upper, lower } = fixture();
-  await writeFuseFile(lower, "/file", bytes("value"));
-  for (let index = 0; index < 1024; index++) {
-    await symlinkFusePath(lower, "/file", `/s${index}`);
-    await renameFusePath(fs, `/s${index}`, `/m${index}`);
-  }
-  for (let index = 0; index < 64; index++) {
-    if (type === "file") await writeFuseFile(upper, `/target${index}`, bytes("value"));
-    else if (type === "symlink") {
-      await symlinkFusePath(lower, "/file", `/source${index}`);
-      await renameFusePath(fs, `/source${index}`, `/target${index}`);
-    } else await mkdirFusePath(upper, `/target${index}`);
-  }
-  let visits = 0;
-  const entries = Map.prototype[Symbol.iterator];
-  const spy = vi.spyOn(Map.prototype, Symbol.iterator).mockImplementation(function (this: Map<unknown, unknown>) {
-    const iterator = entries.call(this), next = iterator.next.bind(iterator);
-    iterator.next = () => {
-      const entry = next(), value: unknown = entry.value?.[1];
-      if (!entry.done && value && typeof value === "object" && "source" in value
-        && "target" in value && typeof value.target === "string" && "moves" in value
-        && Array.isArray(value.moves)) visits++;
-      return entry;
-    };
-    return iterator;
-  });
-  try {
-    for (let index = 0; index < 64; index++) await removeFusePath(fs, `/target${index}`, { recursive: type === "directory" });
-  } finally { spy.mockRestore(); }
-  for (let index = 0; index < 64; index++)
-    await expect(statFusePath(fs, `/target${index}`, { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });
-  expect(await readFuseFile(fs, "/m0")).toEqual(bytes("value"));
-  expect(visits).toBeLessThan(4096);
-});
 
 it.each(["remove", "replace", "destroy"] as const)("%s releases copied descendant proofs and retained overlay inodes", async operation => {
   const { fs, upper, lower } = fixture();

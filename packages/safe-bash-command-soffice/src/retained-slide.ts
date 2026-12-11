@@ -222,7 +222,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   let cursorY=330;
   if(slide.boxes.count){
     for(let index=0;index<slide.boxes.count;index++){
-      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,ellipse]=await slide.boxes.get(index);
+      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind]=await slide.boxes.get(index);
       // DrawingML rotates clockwise about this shape's center, in slide space.
       const radians=rotation!*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians),cx=x!+width!/2,cy=topY!-height!/2;
       await pdf.append(`q\n${[cos,-sin,sin,cos,cx-cos*cx-sin*cy,cy+sin*cx-cos*cy].map(formatPdfNumber).join(' ')} cm\n`);
@@ -230,13 +230,15 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         await pdf.append('q\n');
         if (opacity! < 1) await pdf.fillOpacity(opacity!);
         await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((fill! >> shift & 255)/255)).join(' ')} rg\n`);
-        if (ellipse) {
+        if (geometryKind === 1) {
           // Four cubic Bezier arcs on a unit circle, scaled to the authored bounds.
           const k = 4 * (Math.sqrt(2) - 1) / 3;
           await pdf.append(`${[width!/2,0,0,height!/2,cx,cy].map(formatPdfNumber).join(' ')} cm\n1 0 m\n`);
           for (const arc of [[1,k,k,1,0,1],[-k,1,-1,k,-1,0],[-1,-k,-k,-1,0,-1],[k,-1,1,-k,1,0]])
             await pdf.append(`${arc.map(formatPdfNumber).join(' ')} c\n`);
           await pdf.append('h f\n');
+        } else if (geometryKind === 2) {
+          await pdf.append(`${[x!,topY!-height!].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,topY!-height!].map(formatPdfNumber).join(' ')} l\nh f\n`);
         } else await pdf.append(`${[x!,topY!-height!,width!,height!].map(formatPdfNumber).join(' ')} re f\n`);
         await pdf.append('Q\n');
       }

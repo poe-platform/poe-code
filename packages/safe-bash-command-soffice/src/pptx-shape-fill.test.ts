@@ -10,8 +10,8 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 const encode = (text: string) => new TextEncoder().encode(text);
 const original = new Uint8Array(readFileSync(new URL("./fixtures/presentation-shape-fill.pptx", import.meta.url)));
 const solid = (color: string, alpha = 100000) => `<a:solidFill><a:srgbClr val="${color}"><a:alpha val="${alpha}"/></a:srgbClr></a:solidFill>`;
-function shape(fill: string, text = "", x = 72, y = 144, width = 288, height = 108, geometry = "rect") {
-  return `<p:sp><p:spPr><a:xfrm><a:off x="${x * 12700}" y="${y * 12700}"/><a:ext cx="${width * 12700}" cy="${height * 12700}"/></a:xfrm><a:prstGeom prst="${geometry}"/>${fill}</p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
+function shape(fill: string, text = "", x = 72, y = 144, width = 288, height = 108, geometry = "rect", rotation = 0) {
+  return `<p:sp><p:spPr><a:xfrm rot="${rotation * 60000}"><a:off x="${x * 12700}" y="${y * 12700}"/><a:ext cx="${width * 12700}" cy="${height * 12700}"/></a:xfrm><a:prstGeom prst="${geometry}"/>${fill}</p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
 }
 function deck(content: string) {
   return createStoredZipArchive({
@@ -89,9 +89,9 @@ it("composites partial transparency over prior shapes without fading its text or
 });
 
 it("does not paint other preset geometries as rectangles", async () => {
-  const pdf = await convert(deck(shape(solid("FF0000"), "TRIANGLE", 72, 144, 288, 108, "triangle")));
+  const pdf = await convert(deck(shape(solid("FF0000"), "DIAMOND", 72, 144, 288, 108, "diamond")));
   assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 0);
-  assert.ok(pdf.extractText().includes("TRIANGLE"));
+  assert.ok(pdf.extractText().includes("DIAMOND"));
 });
 
 for (const filtered of [false, true]) it(`keeps opacity resources with their own page (reordered: ${filtered})`, async () => {
@@ -162,4 +162,39 @@ it("preserves ellipse fill color and opacity over a rectangle", async () => {
   const raster = decodePngImage(pdf.getPage(0).renderToPng({scale: 1}));
   assert.deepEqual(pixel(raster, 216, 198), [128, 0, 128, 255]);
   assert.deepEqual(pixel(raster, 73, 145), [0, 0, 255, 255]);
+});
+
+
+it("paints the attached red triangle with its three authored vertices", async () => {
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/presentation-filled-triangle.pptx", import.meta.url)));
+  const pdf = await convert(input), page = pdf.getPage(0), paths = page.evaluateDisplayList().paths;
+  assert.equal(paths.length, 1);
+  assert.deepEqual(paths[0]!.fillColor, {r: 1, g: 0, b: 0});
+  assert.deepEqual(paths[0]!.segments, [
+    {kind: "move", x: 72, y: 396}, {kind: "line", x: 144, y: 468},
+    {kind: "line", x: 216, y: 396}, {kind: "close"}
+  ]);
+  const raster = decodePngImage(page.renderToPng({scale: 1}));
+  assert.deepEqual(pixel(raster, 144, 100), [255, 0, 0, 255]);
+  assert.deepEqual(pixel(raster, 74, 74), [255, 255, 255, 255]);
+});
+
+it("rotates a translucent triangle about its center and retains shape/text source order", async () => {
+  const pdf = await convert(deck(
+    shape(solid("0000FF"), "COVERED", 72, 72, 144, 72) +
+    shape(solid("FF0000", 50000), "VISIBLE", 72, 72, 144, 72, "triangle", 90) +
+    shape(solid("00FF00"), "LAST", 300, 72, 144, 72)
+  ));
+  const page = pdf.getPage(0), display = page.evaluateDisplayList();
+  assert.equal(display.paths.length, 3);
+  const raster = decodePngImage(page.renderToPng({scale: 1}));
+  assert.deepEqual(pixel(raster, 140, 130), [128, 0, 128, 255]);
+  assert.deepEqual(pixel(raster, 170, 130), [0, 0, 255, 255]);
+  assert.deepEqual(pixel(raster, 350, 130), [0, 255, 0, 255]);
+  assert.ok(pdf.extractText().includes("VISIBLE"));
+  const kinds = display.operations!.map(operation => operation.kind);
+  const fills = kinds.flatMap((kind, index) => kind === "path" ? [index] : []);
+  assert.equal(fills.length, 3);
+  for (let i = 0; i < fills.length; i++)
+    assert.ok(kinds.slice(fills[i]! + 1, fills[i + 1]).includes("glyph"), "each fill precedes its own text and the next fill");
 });

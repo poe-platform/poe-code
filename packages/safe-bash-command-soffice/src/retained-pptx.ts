@@ -545,13 +545,13 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           if(value.size)await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun,await textStyles?.defaultProperty('alignment',index,para,shape)??0,presentation?await lineSpacing(index,para):-1);
         }
         if(presentation){
-          let fill = -1, opacity = 1, ellipse = false;
+          let fill = -1, opacity = 1, geometryKind = 0;
           for await (const properties of index.elements(shape.open+1,shape.end,['spPr'])) {
             let preset: string | undefined;
             for await (const geometry of index.elements(properties.open+1,properties.end,['prstGeom'],true,true))
               preset = await attributeText(index,geometry,'prst');
-            if (preset !== 'rect' && preset !== 'ellipse') break;
-            ellipse = preset === 'ellipse';
+            if (preset !== 'rect' && preset !== 'ellipse' && preset !== 'triangle') break;
+            geometryKind = preset === 'ellipse' ? 1 : preset === 'triangle' ? 2 : 0;
             for await (const solid of index.elements(properties.open+1,properties.end,['solidFill','noFill','ln','effectLst','effectDag'],true)) {
               const kind = await index.name(solid.name);
               if (kind === 'noFill') break;
@@ -607,7 +607,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 if(!Number.isInteger(angle)||angle < -2147483648||angle > 2147483647)throw new Error('Invalid PPTX text box rotation');
               }
               const {groupX=0,groupY=0,groupScaleX=1,groupScaleY=1}=shape;
-              await presentation.boxes.add([first,paragraphs-first,(off[0]*groupScaleX+groupX)/12700,(slideCy-off[1]*groupScaleY-groupY)/12700,extent[0]*groupScaleX/12700,extent[1]*groupScaleY/12700,18,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,Number(ellipse)]);
+              await presentation.boxes.add([first,paragraphs-first,(off[0]*groupScaleX+groupX)/12700,(slideCy-off[1]*groupScaleY-groupY)/12700,extent[0]*groupScaleX/12700,extent[1]*groupScaleY/12700,18,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind]);
               break;
             }
             break;

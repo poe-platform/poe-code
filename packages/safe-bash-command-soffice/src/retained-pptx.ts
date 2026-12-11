@@ -291,8 +291,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         }
         return {position:joined.position+Math.max(0,first),size:first<0?0:last-first};
       };
-      const paragraph=async(value:SofficeSnapshot)=>{
-        if(presentation)await presentation.paragraphs.add([value.position,value.size]);
+      const paragraph=async(value:SofficeSnapshot, firstRun=0, runCount=0)=>{
+        if(presentation)await presentation.paragraphs.add([value.position,value.size,firstRun,runCount]);
         if(paragraphs&&!markup&&!pdf)await result.add(newline);await add(value,paragraphs===0);paragraphs++;
       };
       if (presentation && await showMasterShapes(index)) {
@@ -325,13 +325,32 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       }
       for await(const shape of presentation ? shapes(index) : index.elements(0,index.count,['sp'])){
         if (presentation && !await visibleShape(index,shape,false)) continue;
-        const first=paragraphs;let fontSize=1800;
+        const first=paragraphs;
         for await(const para of index.elements(shape.open+1,shape.end,['p'])){
-          if(presentation)for await(const properties of index.elements(para.open+1,para.end,['rPr','defRPr'],true,true)){
-            const range=await index.attribute(properties,'sz'),size=range?await numeric(index,range):undefined;
-            if(size!==undefined&&size>0&&Number.isFinite(size))fontSize=size;
+          const value=await text(index,para);if(!value.size)continue;
+          const firstRun=presentation?.runs.count ?? 0;
+          if(presentation){
+            const sizeOf=async(element:OfficeElement,name:string)=>{
+              for await(const properties of index.elements(element.open+1,element.end,[name],true,true)){
+                const range=await index.attribute(properties,'sz'),size=range?await numeric(index,range):undefined;
+                if(size!==undefined&&size>0&&Number.isFinite(size))return size/100;
+              }
+              return 0;
+            };
+            const defaultSize=await sizeOf(para,'defRPr');
+            for await(const run of index.elements(para.open+1,para.end,['r','fld','br','t'],true)){
+              const name=await index.name(run.name),size=await sizeOf(run,'rPr')||defaultSize;
+              if(name==='br')await presentation.runs.add([newline.position,newline.size,size]);
+              else if(name==='t'){
+                const span=await retainXmlText(storage,xml.read(run.body),signal,false);
+                await presentation.runs.add([span.position,span.size,size]);
+              }else for await(const content of index.elements(run.open+1,run.end,['t'])){
+                const span=await retainXmlText(storage,xml.read(content.body),signal,false);
+                await presentation.runs.add([span.position,span.size,size]);
+              }
+            }
           }
-          const value=await text(index,para);if(value.size)await paragraph(value);
+          await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun);
         }
         if(presentation&&paragraphs>first){
           let leftInset=91440,topInset=45720,rightInset=91440,wrap=true,autoFit=false;
@@ -362,7 +381,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 angle=Number(value);
                 if(!Number.isInteger(angle)||angle < -2147483648||angle > 2147483647)throw new Error('Invalid PPTX text box rotation');
               }
-              await presentation.boxes.add([first,paragraphs-first,off[0]/12700,(slideCy-off[1])/12700,extent[0]/12700,extent[1]/12700,fontSize/100,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit)]);
+              await presentation.boxes.add([first,paragraphs-first,off[0]/12700,(slideCy-off[1])/12700,extent[0]/12700,extent[1]/12700,18,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit)]);
               break;
             }
             break;

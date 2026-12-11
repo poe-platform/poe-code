@@ -30,6 +30,7 @@ export class RetainedSlide {
   readonly colors: SlideRecords;
   readonly background: SlideRecords;
   readonly paragraphs: SlideRecords;
+  readonly runs: SlideRecords;
   readonly boxes: SlideRecords;
   readonly images: SlideRecords;
   readonly tables: SlideRecords;
@@ -37,7 +38,8 @@ export class RetainedSlide {
   constructor(storage: PagedStorage, signal: AbortSignal) {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
-    this.paragraphs = new SlideRecords(storage, 2); this.boxes = new SlideRecords(storage, 13);
+    this.runs = new SlideRecords(storage, 3);
+    this.paragraphs = new SlideRecords(storage, 4); this.boxes = new SlideRecords(storage, 13);
     this.images = new SlideRecords(storage, 6); this.tables = new SlideRecords(storage, 4);
     this.cells = new RetainedOfficeBlocks(storage, signal);
   }
@@ -91,13 +93,92 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     }while(first<words.count);
     return y;
   };
+  // Keep words and their differently sized pieces in the caller's paged storage.
+  const layout = async (paragraph: number, fallback: number, maximum: number, heading = false) => {
+    const pieces = new SlideRecords(storage, 4), words = new SlideRecords(storage, 5), lines = new SlideRecords(storage, 4);
+    const [position, length, first, count] = await slide.paragraphs.get(paragraph);
+    let wordFirst = 0, wordWidth = 0, wordSize = 0, wordKind = -1;
+    const finishWord = async () => {
+      if (pieces.count > wordFirst) await words.add([wordFirst, pieces.count - wordFirst, wordWidth, wordSize, wordKind]);
+      wordFirst = pieces.count; wordWidth = 0; wordSize = 0;
+    };
+    const retain = async (position: number, length: number, size: number) => {
+      const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+      let offset = 0, start = 0, bytes = 0, width = 0;
+      const flush = async () => {
+        if (bytes) {
+          await pieces.add([position + start, bytes, size, width]);
+          wordWidth += width; wordSize = Math.max(wordSize, size);
+        }
+        bytes = 0; width = 0;
+      };
+      const scan = async (value: string) => {
+        for (const char of value) {
+          const kind = char === "\n" ? 2 : char.trim() ? 0 : 1;
+          if (kind !== wordKind || kind === 2) { await flush(); await finishWord(); wordKind = kind; }
+          if (!bytes) start = offset;
+          const length = encoder.encode(char).length;
+          bytes += length; offset += length;
+          if (kind !== 2) width += docxRunWidth(char, size, heading, false);
+        }
+      };
+      for await (const chunk of read(position, length)) { await scan(decoder.decode(chunk, {stream: true})); await yieldTurn(signal); }
+      await scan(decoder.decode()); await flush();
+    };
+    if (count) for (let run = first!; run < first! + count; run++) {
+      const [position, length, size] = await slide.runs.get(run);
+      await retain(position!, length!, size || fallback);
+    }
+    else await retain(position!, length!, fallback);
+    await finishWord();
+    let lineFirst = 0, lineEnd = 0, lineWidth = 0, lineSize = 0, spaces = 0, spaceSize = 0;
+    const finishLine = async () => {
+      await lines.add([lineFirst, lineEnd, lineWidth, lineSize || fallback]);
+      lineWidth = 0; lineSize = 0; spaces = 0; spaceSize = 0;
+    };
+    for (let word = 0; word < words.count; word++) {
+      const [first, count, width, size, kind] = await words.get(word);
+      if (kind === 2) { await finishLine(); lineFirst = first! + count!; lineEnd = lineFirst; }
+      else if (kind === 1) { if (lineEnd > lineFirst) { spaces += width!; spaceSize = Math.max(spaceSize, size!); } }
+      else {
+        if (lineEnd > lineFirst && lineWidth + spaces + width! > maximum) {
+          await finishLine(); lineFirst = first!; lineEnd = lineFirst;
+        }
+        if (lineEnd === lineFirst) lineFirst = first!;
+        lineEnd = first! + count!; lineWidth += spaces + width!; lineSize = Math.max(lineSize, spaceSize, size!);
+        spaces = 0; spaceSize = 0;
+      }
+      await yieldTurn(signal);
+    }
+    await finishLine();
+    return {pieces, lines};
+  };
+  const paint = async (content: Awaited<ReturnType<typeof layout>>, x: number, y: number, heading = false, bullet = false) => {
+    const {pieces, lines} = content;
+    for (let line = 0; line < lines.count; line++) {
+      const [first, end, , size] = await lines.get(line);
+      let left = x;
+      if (bullet) {
+        const prefix = line === 0 ? "- " : "  ";
+        await text(read(0, 0), left, y, size!, heading, "0.18 0.2 0.24", prefix);
+        for (const character of prefix) left += docxRunWidth(character, size!, heading, false);
+      }
+      for (let piece = first!; piece < end!; piece++) {
+        const [position, length, fontSize, width] = await pieces.get(piece);
+        await text(painted(position!, length!), left, y, fontSize!, heading, heading ? "0 0 0" : "0.18 0.2 0.24");
+        left += width!;
+      }
+      const nextSize = line + 1 < lines.count ? (await lines.get(line + 1))[3]! : size!;
+      y -= Math.max(size!, nextSize) * 1.35; await yieldTurn(signal);
+    }
+    return y;
+  };
   for (let index=0;index<slide.background.count;index++) {
     const [position,size,x,y,width,fontSize]=await slide.background.get(index);
     await wrap({position:position!,size:size!},Math.max(1,Math.floor(width!/(fontSize!*0.52))),x!,y!,fontSize!,fontSize!*1.35,false,false);
   }
   if (slide.paragraphs.count && (!slide.boxes.count || (await slide.boxes.get(0))[0] !== 0)) {
-    const [titlePosition,titleSize]=await slide.paragraphs.get(0);
-    await text(painted(titlePosition!,titleSize!),40,pageHeight-40,22,true,"0 0 0");
+    await paint(await layout(0,22,Infinity,true),40,pageHeight-40,true);
   }
   for(let index=0;index<slide.images.count;index++){
     const [position,size,x,y,width,height]=await slide.images.get(index), image=await retainPdfImage(storage,{position:position!,size:size!,width:width!,height:height!},signal);
@@ -112,27 +193,27 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       // DrawingML rotates clockwise about this shape's center, in slide space.
       const radians=rotation!*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians),cx=x!+width!/2,cy=topY!-height!/2;
       await pdf.append(`q\n${[cos,-sin,sin,cos,cx-cos*cx-sin*cy,cy+sin*cx-cos*cy].map(formatPdfNumber).join(' ')} cm\n`);
-      let y=topY!-topInset!-fontSize!,left=x!+leftInset!;
+      let y=topY!-topInset!,left=x!+leftInset!,previousSize=0;
       if(!wrapping&&autoFit){
         // No-wrap auto-fit changes text width about the source shape's center.
         let measured=0;
         for(let paragraph=first!;paragraph<first!+count!;paragraph++){
-          const [position,size]=await slide.paragraphs.get(paragraph),decoder=new TextDecoder('utf-8',{ignoreBOM:true});let advance=0;
-          for await(const bytes of read(position!,size!)){for(const character of decoder.decode(bytes,{stream:true}))advance+=docxRunWidth(character,fontSize!,false,false);await yieldTurn(signal);}
-          for(const character of decoder.decode())advance+=docxRunWidth(character,fontSize!,false,false);measured=Math.max(measured,advance);
+          const content=await layout(paragraph,fontSize!,Infinity);
+          for(let line=0;line<content.lines.count;line++)measured=Math.max(measured,(await content.lines.get(line))[2]!);
         }
         left=cx-(measured+leftInset!+rightInset!)/2+leftInset!;
       }
       for(let paragraph=first!;paragraph<first!+count!;paragraph++){
-        const [position,size]=await slide.paragraphs.get(paragraph);
-        if(wrapping)y=await wrap({position:position!,size:size!},Math.max(1,Math.floor((width!-leftInset!-rightInset!)/(fontSize!*0.52))),left,y,fontSize!,fontSize!*1.35,false,false);
-        else {await text(painted(position!,size!),left,y,fontSize!,false,'0.18 0.2 0.24');y-=fontSize!*1.35;}
-        y-=4;
+        const content=await layout(paragraph,fontSize!,wrapping?Math.max(0,width!-leftInset!-rightInset!):Infinity);
+        const firstSize=(await content.lines.get(0))[3]!;
+        y-=paragraph===first?firstSize:Math.max(0,firstSize-previousSize);
+        y=await paint(content,left,y);y-=4;
+        previousSize=(await content.lines.get(content.lines.count-1))[3]!;
       }
       await pdf.append('Q\n');
     }
   }else if(!slide.tables.count){
-    let y=300;for(let index=1;index<slide.paragraphs.count;index++){const [position,size]=await slide.paragraphs.get(index);y=await wrap({position:position!,size:size!},78,52,y,14,20,false);y-=6;}
+    let y=300;for(let index=1;index<slide.paragraphs.count;index++){y=await paint(await layout(index,14,568),52,y,false,true);y-=6;}
   }
   for(let index=0;index<slide.tables.count;index++){
     const [block,x,topY,width]=await slide.tables.get(index),table=(await slide.cells.table(slide.cells.snapshot(),block!))!,cellWidth=width!/table.columns;let rowTop=Math.min(topY!,cursorY);

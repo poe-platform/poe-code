@@ -669,7 +669,7 @@
     "turbo": "^2.9.18",
     "@poe-code/spreadsheet-ast": "0.0.1",
     "@poe-code/spreadsheet-engine": "0.0.2",
-    "@poe-code/spreadsheet-format-xlsx": "0.0.2",
+    "@poe-code/spreadsheet-format-xlsx": "0.0.3",
     "@poe-code/spreadsheet-format-csv": "0.0.2",
     "@poe-code/spreadsheet-format-ods": "0.0.2",
     "@poe-code/spreadsheet-format-xls": "0.0.2",

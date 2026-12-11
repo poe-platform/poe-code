@@ -743,7 +743,7 @@
           ]
         },
         "safe-bash-command-csvkit": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {
             "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
             "@sqlite.org/sqlite-wasm": "3.50.4-build1",
@@ -850,7 +850,7 @@
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
             "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.2",
-            "safe-bash-command-csvkit": "npm:@poe-platform/safe-bash-command-csvkit@0.0.1",
+            "safe-bash-command-csvkit": "npm:@poe-platform/safe-bash-command-csvkit@0.0.2",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
           },
           "portable": true
@@ -991,7 +991,7 @@
             "pdf-lib": "1.17.1",
             "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.1",
             "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.2",
-            "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.2",
+            "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.3",
             "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.2",
             "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.2",
             "@poe-code/spreadsheet-format-xls": "npm:@poe-platform/spreadsheet-format-xls@0.0.2",
@@ -1517,7 +1517,7 @@
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
             "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.2",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
-            "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.1",
+            "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.2",
             "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.2",
             "@noble/hashes": "2.4.0",
             "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
@@ -1830,7 +1830,7 @@
             "quickjs-emscripten-core": "0.32.0"
           },
           "devDependencies": {
-            "@poe-code/safe-js": "npm:@poe-platform/safe-js@0.0.1",
+            "@poe-code/safe-js": "npm:@poe-platform/safe-js@0.0.2",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.2",
@@ -1946,7 +1946,7 @@
           "portable": true
         },
         "safe-bash-pptx-engine": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
             "safe-bash-command-pptx": "npm:@poe-platform/safe-bash-command-pptx@0.0.2",
@@ -2120,7 +2120,7 @@
           "portable": true
         },
         "safe-bash-command-dot": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.2",
@@ -2206,7 +2206,7 @@
           "portable": true
         },
         "safe-bash-command-ffprobe": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.2"
@@ -2254,7 +2254,7 @@
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
             "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.2",
-            "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.1",
+            "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.2",
             "safe-bash-command-sox": "npm:@poe-platform/safe-bash-command-sox@0.0.2",
             "safe-bash-command-soxi": "npm:@poe-platform/safe-bash-command-soxi@0.0.2",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"

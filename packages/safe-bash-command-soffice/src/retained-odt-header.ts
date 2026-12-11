@@ -7,6 +7,8 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
+import { retainOdtFamilies } from "./retained-odt-families.js";
+import { docxFontFamilies } from "./docx-run-font.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
 /** Resolve the initial Writer master page, its dimensions, margins and page-bounded header and footer. */
@@ -84,6 +86,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
   // ODT footers end at the page's print-area bottom, unlike DOCX's separate footer offset.
   margins.footer = margins.bottom;
   if (hasMargins) blocks.stories = {header: [], footer: [], margins};
+  const families = await retainOdtFamilies(styles, undefined, storage, signal);
   const font = await retainOdtFonts(content, styles, storage, signal);
   for await (const element of styles.elements(master.open + 1, master.end, ["header", "footer"], true)) {
     const kind = await styles.name(element.name) === "header" ? "header" : "footer";
@@ -99,10 +102,11 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       let scope = -1;
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
         const token = await styles.token(index);
+        const style = {size, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1]};
         if (token.kind === "text" || token.kind === "cdata") {
           const decoder = new TextDecoder();
-          for await (const bytes of styles.xml.value(token.range, token.kind === "text")) story.add(decoder.decode(bytes, {stream: true}), {size});
-          story.add(decoder.decode(), {size});
+          for await (const bytes of styles.xml.value(token.range, token.kind === "text")) story.add(decoder.decode(bytes, {stream: true}), style);
+          story.add(decoder.decode(), style);
         } else if (token.kind === "start-name") {
           const name = await styles.name(token.range), first = index;
           if (name === "page-number") {
@@ -125,7 +129,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
             }
           }
           if (name === "line-break") story.endLine();
-          if (name === "tab" || name === "s") story.add(" ", {size});
+          if (name === "tab" || name === "s") story.add(" ", style);
         } else if (token.kind === "end-name" && scope >= 0) {
           const bytes = await storage.read(scope, 16), saved = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
           scope = saved.getFloat64(0); size = saved.getFloat64(8);

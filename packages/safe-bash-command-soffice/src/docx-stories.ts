@@ -1,13 +1,15 @@
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
+import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
+import { docxEmbeddedFont } from "./docx-pdf-font.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { docxImageDimension } from "./docx-image-size.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { DocxStoryTable } from "./docx-story-table.js";
 import { docxRunColor } from "./docx-color.js";
 
-export interface DocxStoryStyle { size?: number; bold?: boolean; color?: string | undefined }
+export interface DocxStoryStyle { size?: number; bold?: boolean; color?: string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export interface DocxStoryLine<Image> {
   height: number;
@@ -56,7 +58,7 @@ export class DocxStoryContent<Image = never> {
     if (!text) return;
     this.bounds.add(text, style);
     const last = this.parts.at(-1);
-    if (last && "text" in last && last.size === style.size && last.bold === style.bold && last.color === style.color) last.text += text;
+    if (last && "text" in last && last.size === style.size && last.bold === style.bold && last.color === style.color && last.fontFamily === style.fontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
   simple(instruction: string): void {
@@ -161,20 +163,22 @@ export class DocxStoryLines<Image = never> {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
   }
   add(text: string, style: DocxStoryStyle = {}): void {
-    if (this.style.size !== style.size || this.style.bold !== style.bold || this.style.color !== style.color) {
+    if (this.style.size !== style.size || this.style.bold !== style.bold || this.style.color !== style.color || this.style.fontFamily !== style.fontFamily) {
       this.flushText(); this.textX = this.width; this.style = style;
     }
-    const font = style.bold ? "Helvetica-Bold" : "Helvetica", size = style.size ?? 11;
+    const font = style.fontFamily === "Caladea" || style.fontFamily === "Carlito" || style.fontFamily === "NotoSerif"
+      ? docxEmbeddedFont(style.bold ? "Bold" : "Regular", style.fontFamily) : docxFontName(style.fontFamily, !!style.bold);
+    const size = style.size ?? 11;
     for (const character of text) {
       if (character === "\n") { this.endLine(); continue; }
       const char = character === "\t" ? " " : character;
-      const width = measureStandard14TextWidth(char, font, size);
+      const width = typeof font === "string" ? measureStandard14TextWidth(char, font, size) : font.measureTextWidth(char, size);
       if (this.width + width > this.maximum && (this.line || this.runs.length)) {
         const space = this.line.lastIndexOf(" ");
         if (space > 0) {
           const tail = this.line.slice(space + 1);
           this.line = this.line.slice(0, space); this.endLine(); this.line = tail;
-          this.width = measureStandard14TextWidth(tail, font, size);
+          this.width = typeof font === "string" ? measureStandard14TextWidth(tail, font, size) : font.measureTextWidth(tail, size);
         } else this.endLine();
       }
       this.lineHeight = Math.max(this.lineHeight, size * 1.15);
@@ -183,7 +187,7 @@ export class DocxStoryLines<Image = never> {
     }
   }
   private flushText(): void {
-    if (this.line) this.runs.push({text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, color: this.style.color});
+    if (this.line) this.runs.push({text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, color: this.style.color, fontFamily: this.style.fontFamily});
     this.line = "";
   }
   addImage(image: Image, width: number, height: number): void {

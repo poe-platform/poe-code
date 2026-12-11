@@ -196,7 +196,6 @@ jobs:
           node-version-file: .nvmrc
       - id: changes
         env:
-          BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
           PACKAGE: ${{ inputs.package || 'safe-bash' }}
         run: |-
           node --input-type=module <<'NODE'
@@ -204,19 +203,28 @@ jobs:
           import {execFileSync} from 'node:child_process';
           import {appendFileSync,readFileSync} from 'node:fs';
           const names=process.env.PACKAGE==='safe-js'?['safe-js']:['safe-fs','safe-bash'];
-          let publish=process.env.GITHUB_EVENT_NAME==='workflow_dispatch';
-          if(process.env.GITHUB_EVENT_NAME==='push') {
-           execFileSync('git',['fetch','--no-tags','--depth=1','origin',process.env.BASE],{stdio:'inherit'});
-           const changed=execFileSync('git',['diff','--name-only','-z',process.env.BASE,process.env.GITHUB_SHA],{encoding:'utf8'}).split('\0');
-           publish=names.some(name=>changed.some(file=>file.startsWith('packages/'+name+'/')&&file!=='packages/safe-bash/scripts/pack-dependencies.mjs'));
+          if(process.env.GITHUB_EVENT_NAME==='pull_request') {
+           appendFileSync(process.env.GITHUB_OUTPUT,'publish=false\n');
+           process.exit(0);
           }
-          appendFileSync(process.env.GITHUB_OUTPUT,'publish='+publish+'\n');
-          if(!publish)process.exit(0);
           const metadata=await Promise.all(names.map(async name=>{
            const response=await fetch('https://registry.npmjs.org/@poe-platform/'+name);
            assert.equal(response.status,200);
            return response.json();
           }));
+          let publish=process.env.GITHUB_EVENT_NAME==='workflow_dispatch';
+          if(process.env.GITHUB_EVENT_NAME==='push') {
+           // A newer queued push includes package changes from superseded pending runs.
+           publish=names.some((name,index)=>{
+            const previous=metadata[index].versions[metadata[index]['dist-tags'].latest].gitHead;
+            assert.ok(previous,'Published package is missing its source revision');
+            execFileSync('git',['fetch','--no-tags','--depth=1','origin',previous],{stdio:'inherit'});
+            const changed=execFileSync('git',['diff','--name-only','-z',previous,process.env.GITHUB_SHA,'--','packages/'+name+'/'],{encoding:'utf8'}).split('\0');
+            return changed.some(file=>file && file!=='packages/safe-bash/scripts/pack-dependencies.mjs');
+           });
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT,'publish='+publish+'\n');
+          if(!publish)process.exit(0);
           const versions=metadata.flatMap(item=>Object.values(item.versions));
           const parts=version=>version.split('.').map(Number);
           const stable=version=>{const values=parts(version);return values.length===3&&values.every(value=>Number.isSafeInteger(value)&&value>=0)&&values.join('.')===version;};
@@ -286,6 +294,6 @@ jobs:
       version: ${{ needs.select.outputs.version }}
 concurrency:
   group: ${{ inputs.package == 'safe-js' && 'npm-safe-js-release' || 'npm-safe-release' }}-${{ github.ref }}
-  queue: max
+  queue: single
   cancel-in-progress: false
 run-name: ${{ inputs.package == 'safe-js' && 'Publish SafeJS independently' || 'Publish SafeFS and Safe Bash' }}

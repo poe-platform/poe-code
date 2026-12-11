@@ -2,6 +2,7 @@
 import { error, numeric, numericResult, product, sum } from "../values.js";
 import { admitMatrix, collect, numberArg } from "./common.js";
 import { squaredDeviations } from "./database.js";
+import { matchNumber } from "./text.js";
 import { fakeFloor, fakeTrunc } from "./floating-point.js";
 import { statisticalMean, statisticalNumbers, statisticalPairs, statisticalSort, quantile } from "./statistics-range.js";
 import type { FunctionHost, FunctionImplementation, SpecialForm, Value } from "./types.js";
@@ -16,7 +17,11 @@ export function statisticalAggregate(name: string, values: readonly Value[], hos
   const count = name === 'COUNT' || name === 'EXCEL.COUNT';
   for (let value of values) {
     if (name !== 'COUNTA' && (value.kind === 'string' || value.kind === 'boolean')) {
-      const number = numeric(value);
+      let number = numeric(value);
+      if (number === undefined && value.kind === 'string' && (name === 'MIN' || name === 'MAX')) {
+        const matched = matchNumber(value.value, host);
+        if (typeof matched === 'number') number = matched;
+      }
       // Excel ignores invalid direct text; native Gnumeric COUNT reports #VALUE!.
       if (number === undefined && name === 'EXCEL.COUNT') continue;
       if (number === undefined && (!includeText || ['AVERAGEA','MINA','MAXA'].includes(name))) return error('#VALUE!');

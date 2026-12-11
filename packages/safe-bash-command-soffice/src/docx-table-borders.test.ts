@@ -8,8 +8,10 @@ import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive,
 const edges = ["top", "left", "bottom", "right", "insideH", "insideV"];
 const green = edges.map(edge => `<w:${edge} w:val="single" w:sz="24" w:color="008000"/>`).join("");
 const paragraph = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
-function document(borders: string | undefined, rows = 2, header = false) {
-  return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr>${borders === undefined ? "" : `<w:tblBorders>${borders}</w:tblBorders>`}</w:tblPr>${Array.from({length: rows}, (_, i) => `<w:tr>${header && i === 0 ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}<w:tc>${paragraph(`Left${i}`)}</w:tc><w:tc>${paragraph(`Right${i}`)}</w:tc></w:tr>`).join("")}</w:tbl>${paragraph("After")}<w:sectPr><w:pgMar w:left="1080" w:right="1080" w:top="1220" w:bottom="1080"/></w:sectPr></w:body></w:document>`)});
+function document(borders: string | undefined, rows = 2, header = false, styleBorders?: string) {
+  return createStoredZipArchive({
+    ...(styleBorders === undefined ? {} : {"word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="table" w:styleId="Bordered"><w:tblPr><w:tblBorders>${styleBorders}</w:tblBorders></w:tblPr></w:style></w:styles>`)}),
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr>${styleBorders === undefined ? "" : '<w:tblStyle w:val="Bordered"/>'}${borders === undefined ? "" : `<w:tblBorders>${borders}</w:tblBorders>`}</w:tblPr>${Array.from({length: rows}, (_, i) => `<w:tr>${header && i === 0 ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}<w:tc>${paragraph(`Left${i}`)}</w:tc><w:tc>${paragraph(`Right${i}`)}</w:tc></w:tr>`).join("")}</w:tbl>${paragraph("After")}<w:sectPr><w:pgMar w:left="1080" w:right="1080" w:top="1220" w:bottom="1080"/></w:sectPr></w:body></w:document>`)});
 }
 
 for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const) {
@@ -67,6 +69,31 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
       const paths = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().paths.filter(path => path.strokeColor);
       assert.equal(paths.length, ["left", "right", "insideV"].includes(edge!) ? 2 : 1, edge);
       assert.ok(paths.every(path => path.strokeWidth === index + 1 && path.strokeColor?.r === 1 && path.strokeColor.g === 0));
+    }
+  });
+
+  it(`keeps explicit absent edges with visible paint and inherited style borders (${mode})`, async () => {
+    for (const absent of ["nil", "none"]) {
+      const borders = edges.map(edge => `<w:${edge} w:val="${absent}"/>`).join("");
+      const plain = await convert(document(borders));
+      assert.equal(plain.exitCode, 0, plain.stderr);
+      const geometry = PdfDocument.load(plain.output).getPage(0).evaluateDisplayList().glyphs;
+      for (const visible of [false, true]) {
+        const direct = visible ? edges.map(edge => edge === "top"
+          ? '<w:top w:val="single" w:sz="24" w:color="008000"/>'
+          : `<w:${edge} w:val="${absent}"/>`).join("") : borders;
+        const result = await convert(document(direct, 2, false, green));
+        assert.equal(result.exitCode, 0, result.stderr);
+        const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+        assert.deepEqual(page.glyphs, geometry, "border overrides preserve text and geometry");
+        const strokes = page.paths.filter(path => path.strokeColor);
+        assert.equal(strokes.length, visible ? 1 : 0, "absent edges suppress inherited paint and the default grid");
+        if (visible) {
+          assert.deepEqual(strokes[0]!.segments.slice(-2), [{kind: "move", x: 54, y: 720}, {kind: "line", x: 558, y: 720}]);
+          assert.equal(strokes[0]!.strokeWidth, 3);
+          assert.deepEqual([strokes[0]!.strokeColor!.r, strokes[0]!.strokeColor!.g, strokes[0]!.strokeColor!.b].map(c => Math.round(c * 255)), [0, 128, 0]);
+        }
+      }
     }
   });
 

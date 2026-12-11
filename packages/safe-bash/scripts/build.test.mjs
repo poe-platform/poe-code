@@ -8,7 +8,6 @@ import { createFsFromVolume, Volume } from "memfs";
 import { buildPackage } from "./build.mjs";
 import { buildOptionalPackage } from "./build-optional.mjs";
 import { bindPeerArtifact, resolvePeerProfile, stagePeerArtifact, assertPeerArtifact } from "../tests/plugins/qualified-current-release/peer.mjs";
-import safeBashManifest from "../package.json" with { type: "json" };
 
 const checksumManifest = JSON.parse(readFileSync(new URL("../../safe-bash-checksum-engine/package.json", import.meta.url), "utf8"));
 const mediaManifest = JSON.parse(readFileSync(new URL("../../safe-bash-media-engine/package.json", import.meta.url), "utf8"));
@@ -139,7 +138,7 @@ for (const defect of ["none", "public", "version", "closure", "build-closure", "
   if (defect === "checksum-identity") media.devDependencies["safe-bash-checksum-engine"] = "npm:@poe-platform/other-engine@" + checksumManifest.version;
   if (defect === "filesystem-version") remote.dependencies["@poe-code/safe-fs"] = "npm:@poe-platform/safe-fs@0.0.0";
   const owned = fixture({
-    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: { "safe-bash-media-engine": "*", "@poe-code/remote-execution": "*", "safe-bash-checksum-engine": "*" }, poeCode: { integration: { privateWorkspaces: { "safe-bash-checksum-engine": safeBashManifest.poeCode.integration.privateWorkspaces["safe-bash-checksum-engine"] } } } }),
+    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: { "safe-bash-media-engine": "*", "@poe-code/remote-execution": "*", "safe-bash-checksum-engine": "*" }, poeCode: { integration: { privateWorkspaces: { "safe-bash-checksum-engine": { version: checksumManifest.version, dependencies: checksumManifest.dependencies ?? {}, devDependencies: checksumManifest.devDependencies ?? {} } } } } }),
     "../safe-bash-checksum-engine/package.json": JSON.stringify(checksumManifest),
     "src/index.ts": 'export { answer } from "safe-bash-media-engine";',
     "../safe-bash-media-engine/package.json": JSON.stringify(media),
@@ -324,7 +323,7 @@ for (const profile of ["dependencies", "devDependencies"]) for (const defect of 
   const codec = "node_modules/@poe-code/compression";
   const codecMetadata = { name: "@poe-code/compression", version: "0.0.1", private: true, type: "module", dependencies: { "safe-bash-byte-codec-engine": "*" }, exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } } };
   const owned = fixture({
-    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: { "safe-bash-checksum-engine": "*" }, [profile]: { ...(profile === "devDependencies" ? { "safe-bash-checksum-engine": "*" } : {}), "@noble/hashes": "2.4.0", "@noble/ciphers": "2.4.0", "@poe-code/office-package": "*" }, poeCode: { integration: { privateWorkspaces: { "safe-bash-checksum-engine": safeBashManifest.poeCode.integration.privateWorkspaces["safe-bash-checksum-engine"] } } } }),
+    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: { "safe-bash-checksum-engine": "*" }, [profile]: { ...(profile === "devDependencies" ? { "safe-bash-checksum-engine": "*" } : {}), "@noble/hashes": "2.4.0", "@noble/ciphers": "2.4.0", "@poe-code/office-package": "*" }, poeCode: { integration: { privateWorkspaces: { "safe-bash-checksum-engine": { version: checksumManifest.version, dependencies: checksumManifest.dependencies ?? {}, devDependencies: checksumManifest.devDependencies ?? {} } } } } }),
     "../safe-bash-checksum-engine/package.json": JSON.stringify(checksumManifest),
     "src/index.ts": 'export { archive } from "@poe-code/office-package/zip";',
     "node_modules/@noble/hashes/package.json": JSON.stringify({ name: "@noble/hashes", version: "2.4.0" }),

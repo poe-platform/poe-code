@@ -22,7 +22,7 @@ function walkFiles(fileSystem, rootDirectory, relativeDirectory, results = []) {
     .readdirSync(fullDirectory, { withFileTypes: true })
     .sort((a, b) => a.name.localeCompare(b.name));
   for (const entry of entries) {
-    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git") continue;
+    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git" || entry.name === ".turbo") continue;
     const relPath = path.posix.join(relativeDirectory, entry.name);
     if (entry.isDirectory()) {
       walkFiles(fileSystem, rootDirectory, relPath, results);

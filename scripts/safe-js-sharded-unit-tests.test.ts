@@ -18,6 +18,32 @@ it.each(["src/lib.rs", "src/hash.ts", "scripts/build-wasm.mjs", "Cargo.toml", "C
   }
 );
 
+it("ignores Turbo logs while retaining source and test cache invalidation", () => {
+  const fileSystem = createFsFromVolume(Volume.fromJSON({
+    "/repo/packages/safe-js/src/run.ts": "source",
+    "/repo/packages/safe-js/src/run.test.ts": "first test",
+    "/repo/packages/safe-js/src/other.test.ts": "second test",
+    "/repo/packages/safe-js/.turbo/turbo-test$colon$unit.log": "started",
+  }));
+  const shards = ["run", "other"].map((name, index) => ({
+    index, isolate: false, files: [`packages/safe-js/src/${name}.test.ts`],
+  }));
+  const keys = () => computeSafeJsShardKeys("/repo", shards, { fileSystem }).map(shard => ({
+    key: shard.key, fileKeys: shard.fileKeys,
+  }));
+  const before = keys();
+  fileSystem.writeFileSync("/repo/packages/safe-js/.turbo/turbo-test$colon$unit.log", "started\npassed");
+  expect(keys()).toEqual(before);
+  fileSystem.writeFileSync("/repo/packages/safe-js/src/run.ts", "changed source");
+  const sourceChanged = keys();
+  expect(sourceChanged[0]).not.toEqual(before[0]);
+  expect(sourceChanged[1]).not.toEqual(before[1]);
+  fileSystem.writeFileSync("/repo/packages/safe-js/src/run.test.ts", "changed first test");
+  const testChanged = keys();
+  expect(testChanged[0]).not.toEqual(sourceChanged[0]);
+  expect(testChanged[1]).toEqual(sourceChanged[1]);
+});
+
 it.each([
   ["native Turbo", ["/repo/node_modules/@turbo/linux-64/bin/turbo", "run", "build", "lint", "test:unit", "--filter=./packages/safe-js"], false],
   ["Node Turbo shim", ["/usr/bin/node", "/repo/node_modules/.bin/turbo", "run", "test:unit", "--filter=./packages/safe-js", "--cache-dir=/cache"], false],

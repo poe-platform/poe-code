@@ -72,7 +72,7 @@ export const distributionFunctions: Readonly<Record<string, FunctionImplementati
     return numericResult(distributionValue('nbinom',numberArg(a,3,h) ? 'p' : 'd',Math.trunc(x),[r,p],true,false,h));
   },
   WEIBULL:(a,h) => { const x = numberArg(a,0,h); return x < 0 ? error('#NUM!') : numericResult(distributionValue('weibull',numberArg(a,3,h) ? 'p' : 'd',x,[numberArg(a,1,h),numberArg(a,2,h)],true,false,h)); },
-  LOGINV:(a,h) => { const sd = numberArg(a,2,h); return sd <= 0 ? error('#NUM!') : numericResult(Math.exp(distributionValue('norm','q',numberArg(a,0,h),[numberArg(a,1,h),sd],true,false,h))); },
+  LOGINV:(a,h) => { const p = numberArg(a,0,h), sd = numberArg(a,2,h); return p <= 0 || p >= 1 || sd <= 0 ? error('#NUM!') : numericResult(Math.exp(distributionValue('norm','q',p,[numberArg(a,1,h),sd],true,false,h))); },
   LOGNORMDIST:(a,h) => { const x = numberArg(a,0,h), mean = numberArg(a,1,h), sd = numberArg(a,2,h); return x <= 0 || sd <= 0 ? error('#NUM!') : numericResult(normalProbability((Math.log(x) - mean) / sd)); },
   CONFIDENCE:(a,h) => { const n = fakeFloor(numberArg(a,2,h)), sd = numberArg(a,1,h), alpha = numberArg(a,0,h); return alpha <= 0 || alpha >= 1 ? error('#NUM!') : n < 1 || sd <= 0 ? error('#NUM!') : numericResult(-normalQuantile(alpha / 2) * sd / Math.sqrt(n)); },
   'CONFIDENCE.T':(a,h) => { const n = fakeFloor(numberArg(a,2,h)), sd = numberArg(a,1,h), alpha = numberArg(a,0,h); return alpha <= 0 || alpha >= 1 ? error('#NUM!') : n === 1 ? error('#DIV/0!') : n < 1 || sd <= 0 ? error('#NUM!') : numericResult(-distributionValue('t','q',alpha / 2,[n - 1],true,false,h) * sd / Math.sqrt(n)); },

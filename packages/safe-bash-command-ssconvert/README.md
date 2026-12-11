@@ -73,6 +73,12 @@ XLSX list and whole-number validations survive Gnumeric round trips, including
 ranges, blank handling, dropdowns, messages and formulas without relative cell
 references. Message flags use ignorable XML annotations. Unsupported validation
 types, extended rules, IME settings and relative formulas fail explicitly.
+XLSX cell comparisons and formula-based conditional formatting also survive
+Gnumeric round trips, including relative references, overlapping ranges, solid
+RGB fills and supported font overrides. Priorities and stop-if-true flags use
+ignorable XML annotations for ssconvert readback. Existing cell formatting can
+split a rule into equivalent range fragments. Other rule types and differential
+style fields fail explicitly instead of disappearing.
 
 These commands register only the selected formats. Their VFS, cancellation,
 resource limits and output publication use the same shell adapter as the

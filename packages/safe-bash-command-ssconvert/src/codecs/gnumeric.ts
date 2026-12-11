@@ -19,6 +19,7 @@ import { gnumericFormulaNodes } from "./gnumeric-formula-nodes.js";
 import { rewriteReferences } from "../formulas/rewriting.js";
 import { applyGnumericStyle, normalizeGnumericStyle, resolveGnumericStyleRegions } from "./gnumeric-style-regions.js";
 import { xlsxValidationRegions } from "./gnumeric-validations.js";
+import { xlsxConditionalRegions, mergeConditionalStyles, rebaseConditionalRegion } from "./gnumeric-conditional.js";
 import { gnumericNumber } from "./gnumeric-number.js";
 import { readGnumericRichText, writeGnumericRichText } from "./gnumeric-rich-text.js";
 import { objectKinds } from "../objects/registry.js";
@@ -959,9 +960,10 @@ async function* gnumericChunks(book: Workbook, context: CapabilityContext, sourc
               yield regionWriter.element("gnm:StyleRegion", { startCol: c.column, startRow: c.row, endCol: c.column, endRow: c.row }, "", style, 4);
             }
           }
-          const validations = xlsxValidationRegions(sheet, context, () => writer.admit(4));
-          async function* validatedRegions(): AsyncGenerator<string> {
-            if (!validations.length) { yield* regions(); return; }
+          const projected = [...xlsxValidationRegions(sheet, context, () => writer.admit(4)),
+            ...xlsxConditionalRegions(book, sheet, context, () => writer.admit(4))];
+          async function* projectedRegions(): AsyncGenerator<string> {
+            if (!projected.length) { yield* regions(); return; }
             const patches: { region: XmlElement; style: XmlElement | undefined; bounds: Range; replace: boolean }[] = [];
             const staging = new XmlWriter(maximum, context);
             const add = (xml: string, replace: boolean) => {
@@ -971,10 +973,11 @@ async function* gnumericChunks(book: Workbook, context: CapabilityContext, sourc
               patches.push({ region, style: child(region, "Style"), bounds: xmlRange(region), replace });
             };
             for await (const xml of regions(staging)) add(xml, true);
-            for (const validation of validations) add(emitRecord(validation, 4, staging), false);
-            for (const region of resolveGnumericStyleRegions(patches, () => writer.admit(4))) yield emitRecord(record(region), 4, writer);
+            for (const region of projected) add(emitRecord(region, 4, staging), false);
+            for (const region of resolveGnumericStyleRegions(patches, () => writer.admit(4), mergeConditionalStyles))
+              yield emitRecord(record(rebaseConditionalRegion(region, sheet, context, () => writer.admit(4))), 4, writer);
           }
-          yield* writer.container("gnm:Styles", {}, validatedRegions(), 3, true);
+          yield* writer.container("gnm:Styles", {}, projectedRegions(), 3, true);
           for (const [kind, info, entries] of [["Cols", "ColInfo", sheet.columns], ["Rows", "RowInfo", sheet.rows]] as const) {
             const retained = object(sheet.unsupportedRecords?.find(r => r.kind === kind && r.source === "Gnumeric_XmlIO:sax")?.data);
             const axisAttrs = Object.fromEntries((Array.isArray(retained?.attributes) ? retained.attributes : []).flatMap(a => {

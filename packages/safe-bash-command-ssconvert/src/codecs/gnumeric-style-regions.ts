@@ -86,7 +86,8 @@ export function normalizeGnumericStyle(style: XmlElement, tick: () => void): Xml
 }
 
 /** Resolve legacy partial overlays without enumerating cells in styled ranges. */
-export function resolveGnumericStyleRegions(regions: readonly {region: XmlElement; style: XmlElement | undefined; bounds: Range; replace?: boolean}[], tick: () => void): XmlElement[] {
+export function resolveGnumericStyleRegions(regions: readonly {region: XmlElement; style: XmlElement | undefined; bounds: Range; replace?: boolean}[], tick: () => void,
+  mergeStyle = applyGnumericStyle): XmlElement[] {
   type Region = {region: XmlElement; style: XmlElement; bounds: Range};
   let resolved: Region[] = [];
   const intersection = (a: Range, b: Range): Range | undefined => {
@@ -112,7 +113,7 @@ export function resolveGnumericStyleRegions(regions: readonly {region: XmlElemen
       const overlap = intersection(prior.bounds, patch.bounds);
       if (!overlap) {next.push(prior); continue;}
       for (const bounds of outside(prior.bounds, overlap)) {tick(); next.push({...prior, bounds});}
-      next.push({...patch, style: patch.replace ? patch.style : applyGnumericStyle(prior.style, patch.style, tick), bounds: overlap});
+      next.push({...patch, style: patch.replace ? patch.style : mergeStyle(prior.style, patch.style, tick), bounds: overlap});
       uncovered = uncovered.flatMap(bounds => {
         const cut = intersection(bounds, overlap);
         return cut ? outside(bounds, cut) : [bounds];

@@ -2,12 +2,15 @@ import { build } from "vite";
 import { fileURLToPath } from "node:url";
 import { safeBashBrowserPlugin } from "../src/engine/build-plugin.mjs";
 
+process.env.GOMEMLIMIT ??= "3GiB";
+const browserPlugin = safeBashBrowserPlugin();
+
 await build({
   root: fileURLToPath(new URL("../", import.meta.url)),
   configFile: false,
   base: "./",
-  plugins: [safeBashBrowserPlugin()],
-  worker: { format: "es", plugins: () => [safeBashBrowserPlugin()] },
+  plugins: [browserPlugin],
+  worker: { format: "es", plugins: () => [browserPlugin] },
   build: {
     outDir: "dist/site",
     emptyOutDir: true,

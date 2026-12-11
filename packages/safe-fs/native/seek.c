@@ -183,7 +183,9 @@ typedef struct RealDescriptor {
 } RealDescriptor;
 
 typedef struct {
-  RealDescriptor* descriptors;
+  RealDescriptor** descriptors;
+  size_t descriptor_capacity;
+  size_t descriptor_count;
   size_t pending;
   bool closing;
 } RealState;
@@ -217,12 +219,15 @@ static void release_real_descriptor_use(RealDescriptor* entry) {
  * request-owned storage; cleanup cannot retire any fd until all requests settle. */
 static void finish_real_state(RealState* state) {
   if (!state->closing || state->pending) return;
-  RealDescriptor* entry = state->descriptors;
-  while (entry) {
-    RealDescriptor* next = entry->next;
-    destroy_real_descriptor(entry);
-    entry = next;
+  for (size_t index = 0; index < state->descriptor_capacity; index++) {
+    RealDescriptor* entry = state->descriptors[index];
+    while (entry) {
+      RealDescriptor* next = entry->next;
+      destroy_real_descriptor(entry);
+      entry = next;
+    }
   }
+  free(state->descriptors);
   free(state);
 }
 
@@ -232,12 +237,56 @@ static void cleanup_real_state(void* data) {
   finish_real_state(state);
 }
 
+/* Mix sparse host fd values too, rather than relying on consecutive allocation.
+ * Buckets grow at load 1; entries themselves never move while requests hold them. */
+static size_t real_descriptor_bucket(int descriptor, size_t capacity) {
+  uint32_t hash = (uint32_t)descriptor;
+  hash ^= hash >> 16;
+  hash *= UINT32_C(0x7feb352d);
+  hash ^= hash >> 15;
+  hash *= UINT32_C(0x846ca68b);
+  hash ^= hash >> 16;
+  return hash & (capacity - 1);
+}
+
+static bool reserve_real_descriptor(RealState* state) {
+  if (state->descriptor_count < state->descriptor_capacity) return true;
+  if (state->descriptor_capacity > SIZE_MAX / 2 / sizeof(*state->descriptors)) return false;
+  const size_t capacity = state->descriptor_capacity ? state->descriptor_capacity * 2 : 64;
+  RealDescriptor** buckets = calloc(capacity, sizeof(*buckets));
+  if (!buckets) return false;
+  for (size_t index = 0; index < state->descriptor_capacity; index++) {
+    RealDescriptor* entry = state->descriptors[index];
+    while (entry) {
+      RealDescriptor* next = entry->next;
+      const size_t bucket = real_descriptor_bucket(entry->descriptor, capacity);
+      entry->next = buckets[bucket];
+      buckets[bucket] = entry;
+      entry = next;
+    }
+  }
+  free(state->descriptors);
+  state->descriptors = buckets;
+  state->descriptor_capacity = capacity;
+  return true;
+}
+
+static RealDescriptor* find_real_descriptor(RealState* state, int descriptor) {
+  if (!state->descriptor_capacity) return NULL;
+  for (RealDescriptor* entry = state->descriptors[real_descriptor_bucket(descriptor, state->descriptor_capacity)]; entry; entry = entry->next)
+    if (entry->descriptor == descriptor) return entry;
+  return NULL;
+}
+
 static RealDescriptor* remove_real_descriptor(RealState* state, int descriptor) {
-  RealDescriptor** previous = &state->descriptors;
+  if (!state->descriptor_capacity) return NULL;
+  RealDescriptor** previous = &state->descriptors[real_descriptor_bucket(descriptor, state->descriptor_capacity)];
   while (*previous) {
     RealDescriptor* entry = *previous;
     if (entry->descriptor == descriptor) {
       *previous = entry->next;
+      state->descriptor_count--;
+      entry->next = NULL;
       return entry;
     }
     previous = &entry->next;
@@ -246,8 +295,10 @@ static RealDescriptor* remove_real_descriptor(RealState* state, int descriptor) 
 }
 
 static void return_real_descriptor(RealState* state, RealDescriptor* entry) {
-  entry->next = state->descriptors;
-  state->descriptors = entry;
+  const size_t bucket = real_descriptor_bucket(entry->descriptor, state->descriptor_capacity);
+  entry->next = state->descriptors[bucket];
+  state->descriptors[bucket] = entry;
+  state->descriptor_count++;
 }
 typedef struct {
   uint64_t next_offset;
@@ -964,6 +1015,9 @@ static void complete_real(napi_env env, napi_status completion, void* data) {
   const napi_deferred deferred = request->deferred;
   const napi_status cleanup = napi_delete_async_work(env, request->work);
   napi_status status = completion != napi_ok ? completion : cleanup;
+  // Reserve before exposing the fd. Failure leaves it request-owned for cleanup.
+  if (status == napi_ok && request->opened >= 0 && !request->state->closing
+      && !reserve_real_descriptor(request->state)) status = napi_generic_failure;
   napi_value result;
   if (status == napi_ok) status = napi_create_object(env, &result);
   if (status == napi_ok) status = real_number(env, result, "errno", request->captured_errno);
@@ -1064,17 +1118,14 @@ static napi_value real_operation(napi_env env, napi_callback_info info) {
     }
   }
   if (kind != REAL_ROOT && !real_integer(env, args[0], INT_MAX, &request->descriptor)) goto invalid;
-  request->descriptor_owned = kind == REAL_ROOT;
-  RealDescriptor* authority = NULL;
-  for (RealDescriptor* entry = request->state->descriptors; !request->descriptor_owned && entry; entry = entry->next) {
-    if (entry->descriptor == request->descriptor) { request->descriptor_owned = true; authority = entry; }
-  }
+  RealDescriptor* authority = kind == REAL_ROOT ? NULL : find_real_descriptor(request->state, request->descriptor);
+  request->descriptor_owned = kind == REAL_ROOT || authority != NULL;
   if (authority && authority->directory_lock_ready != (kind == REAL_READDIR || kind == REAL_FSYNCDIR || kind == REAL_RELEASEDIR))
     request->descriptor_owned = false;
   if (kind == REAL_RENAME || kind == REAL_LINK) {
     if (!real_integer(env, args[kind == REAL_RENAME ? 2 : 1], INT_MAX, &request->descriptor2)) goto invalid;
-    for (RealDescriptor* entry = request->state->descriptors; entry; entry = entry->next)
-      if (entry->descriptor == request->descriptor2 && !entry->directory_lock_ready) request->descriptor2_owned = true;
+    RealDescriptor* destination = find_real_descriptor(request->state, request->descriptor2);
+    request->descriptor2_owned = destination && !destination->directory_lock_ready;
   }
   if (kind == REAL_CREATE || kind == REAL_MKDIR || kind == REAL_UNLINK || kind == REAL_RENAME || kind == REAL_LINK || kind == REAL_SYMLINK) {
     if (!real_name(env, args[kind == REAL_LINK ? 2 : 1], &request->bytes, false)) goto invalid;

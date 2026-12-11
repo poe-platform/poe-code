@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
-import { mkdtemp, writeFile, mkdir, rename, unlink, rmdir, chmod, readdir, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, mkdir, rename, unlink, rmdir, chmod, readdir, rm, open } from "node:fs/promises";
 import { join } from "node:path";
 import { openRealFuseFileSystem } from "../../src/fs/real/fuse.ts";
 import { loadBinding } from "../../dist/native/fs-seek/loader.mjs";
@@ -237,6 +237,67 @@ test("worker termination retires directory streams after settled and queued nati
   }
 });
 
+
+test("native descriptor ownership survives growth, retirement, and descriptor reuse", async context => {
+  const f = await fixture(context);
+  await writeFile(join(f.root, "file"), "data");
+  const binding = await loadBinding(), handles = new Set();
+  const root = await binding.realRoot(bytes(f.root));
+  assert.equal(root.errno, 0);
+  const foreign = await open(f.root, "r");
+  let directory;
+  try {
+    directory = await binding.realOpendir(root.fd);
+    assert.equal(directory.errno, 0);
+    for (let index = 0; index < 512; index++) {
+      const result = await binding.realLookup(root.fd, bytes("file"));
+      assert.equal(result.errno, 0);
+      handles.add(result.fd);
+    }
+    for (const fd of handles) {
+      const result = await binding.realGetattr(fd);
+      assert.equal(result.errno, 0);
+      assert.equal(result.stat.size, 4n);
+    }
+    const oldest = handles.values().next().value;
+    assert.equal((await binding.realLink(oldest, foreign.fd, bytes("foreign"))).errno, 9);
+    assert.equal((await binding.realLink(oldest, directory.fd, bytes("directory"))).errno, 9);
+    assert.equal((await binding.realRename(root.fd, bytes("file"), foreign.fd, bytes("moved"), 0)).errno, 9);
+    assert.equal((await binding.realRename(root.fd, bytes("file"), directory.fd, bytes("moved"), 0)).errno, 9);
+    assert.equal((await binding.realGetattr(foreign.fd)).errno, 9);
+    assert.equal((await binding.realClose(foreign.fd)).errno, 9);
+    assert.equal((await foreign.stat()).isDirectory(), true);
+    assert.equal((await binding.realGetattr(directory.fd)).errno, 9);
+    assert.equal((await binding.realClose(directory.fd)).errno, 9);
+    assert.equal((await binding.realReleasedir(root.fd)).errno, 9);
+    assert.equal((await binding.realReaddir(directory.fd, 0n, 16)).errno, 0);
+    assert.equal((await binding.realLink(oldest, root.fd, bytes("linked"))).errno, 0);
+    assert.equal((await binding.realRename(root.fd, bytes("linked"), root.fd, bytes("moved"), 0)).errno, 0);
+    // Retire both old and newer entries, keeping their neighbours live.
+    for (const fd of [...handles].filter((_, index) => index % 2 === 0)) {
+      const closing = binding.realClose(fd);
+      assert.equal((await binding.realGetattr(fd)).errno, 9);
+      assert.equal((await closing).errno, 0);
+      handles.delete(fd);
+      assert.equal((await binding.realClose(fd)).errno, 9);
+    }
+    for (let index = 0; index < 256; index++) {
+      const result = await binding.realLookup(root.fd, bytes("moved"));
+      assert.equal(result.errno, 0);
+      handles.add(result.fd);
+    }
+    for (const fd of handles) {
+      assert.equal((await binding.realGetattr(fd)).stat.size, 4n);
+      assert.equal((await binding.realClose(fd)).errno, 0);
+      handles.delete(fd);
+    }
+  } finally {
+    for (const fd of handles) await binding.realClose(fd);
+    if (directory?.errno === 0) assert.equal((await binding.realReleasedir(directory.fd)).errno, 0);
+    assert.equal((await binding.realClose(root.fd)).errno, 0);
+    await foreign.close();
+  }
+});
 
 test("direct native directory close races retire storage after admitted reads and syncs", async context => {
   const f = await fixture(context);

@@ -823,6 +823,7 @@ export function writeClipboardGnumeric(book: Workbook, sheet: Sheet, range: impo
         ...Object.fromEntries((Array.isArray(object(axis.style?.gnumeric)?.attributes) ? object(axis.style?.gnumeric)?.attributes as readonly ImportedValue[] : []).flatMap(raw => {
           const attr = object(raw); return attr?.name === "HardSize" && typeof attr.value === "string" ? [["HardSize", attr.value]] : [];
         })),
+        ...(kind === "Cols" && axis.style?.xlsxCustomWidth === true ? { HardSize: 1 } : {}),
         ...(axis.hidden ? { Hidden: 1 } : {}), ...(axis.collapsed ? { Collapsed: 1 } : {}),
         ...(axis.outlineLevel ? { OutlineLevel: axis.outlineLevel } : {})
       }, "", "", 2)).join("") ?? "", 1);
@@ -979,6 +980,7 @@ async function* gnumericChunks(book: Workbook, context: CapabilityContext, sourc
                 }));
                 yield writer.element(`gnm:${info}`, {
                   ...attrs, No: axis.index, ...(axis.repetitions === undefined ? {} : { Count: axis.repetitions }), Unit: axis.sizePoints === undefined ? axisAttrs.DefaultSizePts ?? (kind === "Cols" ? 48 : 12.75) : axisSizeXml(axis.sizePoints),
+                  ...(kind === "Cols" && axis.style?.xlsxCustomWidth === true ? { HardSize: 1 } : {}),
                   ...(axis.hidden ? { Hidden: 1 } : {}), ...(axis.collapsed ? { Collapsed: 1 } : {}), ...(axis.outlineLevel ? { OutlineLevel: axis.outlineLevel } : {})
                 }, "", "", 4);
               }

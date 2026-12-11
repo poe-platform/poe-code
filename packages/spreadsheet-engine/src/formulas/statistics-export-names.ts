@@ -1,5 +1,6 @@
 /** Released XLSX/OpenFormula statistical renames and namespaces. */
 export const excelStatisticsNames: Readonly<Record<string,string>> = {
+  "F.INV": "_xlfn.F.INV",
   "CHISQ.DIST": "_xlfn.CHISQ.DIST",
   "LOGNORM.DIST": "_xlfn.LOGNORM.DIST",
   "BINOM.INV": "_xlfn.BINOM.INV",
@@ -53,7 +54,7 @@ export const excelStatisticsNames: Readonly<Record<string,string>> = {
   "R.QCAUCHY": "_xlfngnumeric.R.QCAUCHY",
   "R.QCHISQ": "_xlfn.CHISQ.INV",
   "R.QEXP": "_xlfngnumeric.R.QEXP",
-  "R.QF": "_xlfn.F.INV",
+  "R.QF": "_xlfngnumeric.R.QF",
   "R.QGAMMA": "_xlfngnumeric.R.QGAMMA",
   "R.QGEOM": "_xlfngnumeric.R.QGEOM",
   "R.QGUMBEL": "_xlfngnumeric.R.QGUMBEL",
@@ -167,7 +168,6 @@ export const excelStatisticsImports: Readonly<Record<string,string>> = {
   "COVARIANCE.P": "COVAR",
   "EXPON.DIST": "EXPONDIST",
   "F.DIST.RT": "FDIST",
-  "F.INV": "R.QF",
   "F.INV.RT": "FINV",
   "F.TEST": "FTEST",
   "FORECAST.LINEAR": "FORECAST",
@@ -398,7 +398,6 @@ export const odfStatisticsImports: Readonly<Record<string,string>> = {
 export const statisticsQuantileExports: Readonly<Record<string,{readonly parameters:number;readonly probabilityIndex:number;readonly name:string;readonly rightName?:string}>> = {
   'R.QBETA':{parameters:2,probabilityIndex:0,name:'_xlfn.BETA.INV'},
   'R.QCHISQ':{parameters:1,probabilityIndex:0,name:'_xlfn.CHISQ.INV',rightName:'_xlfn.CHISQ.INV.RT'},
-  'R.QF':{parameters:2,probabilityIndex:0,name:'_xlfn.F.INV',rightName:'_xlfn.F.INV.RT'},
   'R.QGAMMA':{parameters:2,probabilityIndex:0,name:'_xlfn.GAMMA.INV'},
   'R.QLNORM':{parameters:2,probabilityIndex:0,name:'_xlfn.LOGNORM.INV'},
   'R.QNORM':{parameters:2,probabilityIndex:0,name:'_xlfn.NORM.INV'},

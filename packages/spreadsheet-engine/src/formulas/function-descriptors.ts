@@ -26,6 +26,7 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "group": "fn-stat"
   },
   "BINOM.INV": statisticsFunctionDescriptors.CRITBINOM!,
+  "F.INV": statisticsFunctionDescriptors.FINV!,
   "NEGBINOM.DIST": {
     "signature": "fffb",
     "flags": "GNM_FUNC_SIMPLE",

@@ -69,6 +69,10 @@ export const distributionFunctions: Readonly<Record<string, FunctionImplementati
   GAMMADIST:(a,h) => { const x = numberArg(a,0,h), shape = numberArg(a,1,h); return x < 0 || shape <= 0 ? error('#NUM!') : numericResult(distributionValue('gamma',numberArg(a,3,h) ? 'p' : 'd',x,[shape,numberArg(a,2,h)],true,false,h)); },
   GAMMAINV:(a,h) => { const shape = numberArg(a,1,h), scale=numberArg(a,2,h); return shape <= 0 || scale<=0 ? error('#NUM!') : numericResult(distributionValue('gamma','q',numberArg(a,0,h),[shape,scale],true,false,h)); },
   FDIST:(a,h) => { const x = numberArg(a,0,h), p = [fakeFloor(numberArg(a,1,h)),fakeFloor(numberArg(a,2,h))]; return x < 0 || p.some(n => n < 1) ? error('#NUM!') : numericResult(distributionValue('f','p',x,p,false,false,h)); },
+  'F.INV':(a,h) => {
+    const p = [Math.trunc(numberArg(a,1,h)),Math.trunc(numberArg(a,2,h))];
+    return p.some(n => n < 1) ? error('#NUM!') : numericResult(distributionValue('f','q',numberArg(a,0,h),p,true,false,h));
+  },
   FINV:(a,h) => { const p = [fakeFloor(numberArg(a,1,h)),fakeFloor(numberArg(a,2,h))]; return p.some(n => n < 1) ? error('#NUM!') : numericResult(distributionValue('f','q',numberArg(a,0,h),p,false,false,h)); },
   TDIST:(a,h) => { const x = numberArg(a,0,h), df = numberArg(a,1,h), tails = numberArg(a,2,h); return df < 1 || tails !== 1 && tails !== 2 || tails === 2 && x < 0 ? error('#NUM!') : numericResult(tails * distributionValue('t','p',Math.abs(x),[df],x < 0,false,h)); },
   TINV:(a,h) => { const df = Math.trunc(numberArg(a,1,h)); return df < 1 ? error('#NUM!') : numericResult(distributionValue('t','q',numberArg(a,0,h) / 2,[df],false,false,h)); },

@@ -1064,9 +1064,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         let bottomBorder: DocxParagraphBorder | undefined;
         const spacing = paragraphProperties?.spacing, spacingIndex = BigInt(block.first) * 4n;
         const before = await spacing?.get(spacingIndex), after = await spacing?.get(spacingIndex + 1n);
-        const line = await spacing?.get(spacingIndex + 2n), exact = await spacing?.get(spacingIndex + 3n);
+        const line = await spacing?.get(spacingIndex + 2n), rule = await spacing?.get(spacingIndex + 3n);
         const spaceBefore = before ? Number(before - 1n) / 20 : undefined, spaceAfter = after ? Number(after - 1n) / 20 : undefined;
-        const lineSpacing: DocxLineSpacing | undefined = line ? {line: Number(line), rule: exact ? "exact" : "auto"} : undefined;
+        const lineSpacing: DocxLineSpacing | undefined = line ? {line: Number(line), rule: rule === 2n ? "atLeast" : rule === 1n ? "exact" : "auto"} : undefined;
         if (documentBlocks) {
           for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"], true)) {
             for await (const borders of xml.elements(properties.open + 1, properties.end, ["pBdr"], true)) {

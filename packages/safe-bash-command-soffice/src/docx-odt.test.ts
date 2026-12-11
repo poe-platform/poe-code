@@ -145,3 +145,11 @@ it("streams large ODT output in bounded chunks and cancels before publication", 
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   }
 });
+
+for (const mode of modes) it(`preserves DOCX minimum line height in ODT (${mode})`, async () => {
+  const input = createStoredZipArchive({"word/document.xml": encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:spacing w:line="600" w:lineRule="atLeast"/></w:pPr><w:r><w:t>First</w:t><w:br/><w:t>Second</w:t></w:r></w:p></w:body></w:document>')});
+  const result = await convert(mode, input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output);
+  assert.ok(content.some(node => attr(node, "line-height-at-least") === "30pt" && attr(node, "line-height") === undefined));
+});

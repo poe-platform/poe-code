@@ -46,6 +46,10 @@ for (const mode of ["sync", "async", "command"] as const) {
     ["direct zero reset", style("Normal", 'w:before="720" w:after="480" w:line="480"', "", true), '<w:spacing w:before="0" w:after="0" w:line="240"/>', [720, 705, 690]],
     ["partial direct override", style("Normal", 'w:before="720" w:after="480" w:line="480"', "", true), '<w:spacing w:before="0"/>', [720, 690, 636]],
     ["inherited exact line rule", defaults('w:line="280" w:lineRule="exact"') + style("Normal", 'w:line="360"', "", true), "", [720, 702, 679]],
+    ["inherited minimum line rule", defaults('w:line="280" w:lineRule="atLeast"') + style("Base", 'w:line="600"') + style("Child", "", "Base"), '<w:pStyle w:val="Child"/>', [720, 690, 655]],
+    ["direct minimum value", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:line="800"/>', [720, 680, 635]],
+    ["direct minimum rule override", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 682.5, 640]],
+    ["direct minimum rule", style("Normal", 'w:line="600" w:lineRule="auto"', "", true), '<w:spacing w:lineRule="atLeast"/>', [720, 690, 655]],
     ["direct line rule", style("Normal", 'w:line="480" w:lineRule="exact"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 690, 655]],
     ["unrelated style", style("Unused", 'w:before="720" w:line="480"'), "", [720, 705, 685]]
   ] as const) it(`resolves DOCX ${name} geometrically (${mode})`, async () => {

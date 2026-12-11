@@ -116,7 +116,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     if (after !== undefined) await spacing.set(index + 1n, BigInt(Math.round(after * 20)) + 1n);
     if (line) {
       await spacing.set(index + 2n, BigInt(line.line));
-      if (line.rule === "exact") await spacing.set(index + 3n, 1n);
+      if (line.rule !== "auto") await spacing.set(index + 3n, line.rule === "exact" ? 1n : 2n);
     }
     if (alignment === "center" || alignment === "right") await alignments.set(BigInt(paragraph.first), alignment === "center" ? 1n : 2n);
   }

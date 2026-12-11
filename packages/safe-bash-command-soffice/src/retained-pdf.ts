@@ -1,4 +1,5 @@
 import { docxStrikeOffsets } from "./docx-strike.js";
+import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxPageNumberFormats, sameDocxPageSize } from "./docx-page-size.js";
@@ -361,7 +362,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const space = columns ? docxColumnTextWidth(" ", heading) : 1, decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const size = heading ? 18 : 11;
     const spacingRule = await text.lineSpacing?.(snapshot, block);
-    const lineSpacing = spacingRule?.rule === "exact" ? 1 : (spacingRule?.line ?? 240) / 240;
+    const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let measurementStyle = await measurementStyles?.next();
     let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = size, descent = size * 0.25;
@@ -462,7 +463,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         else if (units && units + space + next > lineMaximum(lines === 1)) { lines++; units = next; }
         else units += (units ? space : 0) + next;
       }
-      const needed = (spacingRule?.rule === "exact" ? lines * spacingRule.line / 20 : (lines * (heading ? 24 : 15) + mathHeight) * lineSpacing) + 11 + notes.length * 15 + 10;
+      const needed = lines * docxLineAdvance(heading ? 24 : 15, spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + notes.length * 15 + 10;
       if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
       if (y - needed < bodyBottom()) await finishPage();
       pageNotes.push(...notes);
@@ -489,7 +490,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       const extraAbove = ascent - size, extraBelow = descent - size * 0.25;
       if ((extraAbove || extraBelow) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
-      const advance = spacingRule?.rule === "exact" ? spacingRule.line / 20 : ((heading ? 24 : 15) + extraAbove + extraBelow) * lineSpacing;
+      const advance = docxLineAdvance((heading ? 24 : 15) + extraAbove + extraBelow, spacingRule);
       if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
       const border = end === count ? bottomBorder : undefined;
       const borderHeight = border ? border.space + border.width : 0;

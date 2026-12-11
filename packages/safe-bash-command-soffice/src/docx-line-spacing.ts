@@ -1,10 +1,16 @@
-/** Word uses 240ths of natural height for auto spacing and twips for exact spacing. */
-export interface DocxLineSpacing { line: number; rule: "auto" | "exact" }
+/** Word uses 240ths of natural height for auto spacing and twips for exact/minimum spacing. */
+export interface DocxLineSpacing { line: number; rule: "auto" | "exact" | "atLeast" }
 export function docxLineSpacing(line: string | undefined, rule: string | undefined): DocxLineSpacing | undefined {
   if (line === undefined) return undefined;
-  if (rule !== undefined && rule !== "auto" && rule !== "exact") throw new Error("Unsupported DOCX line spacing rule");
+  if (rule !== undefined && rule !== "auto" && rule !== "exact" && rule !== "atLeast") throw new Error("Unsupported DOCX line spacing rule");
   const value = Number(line);
   if (!line || line.length > 64 || [...line].some(char => char < "0" || char > "9") || !Number.isInteger(value) || value <= 0 || value > 2147483647)
     throw new Error("Invalid DOCX line spacing");
   return {line: value, rule: rule ?? "auto"};
+}
+
+export function docxLineAdvance(natural: number, spacing: DocxLineSpacing | undefined): number {
+  if (spacing?.rule === "exact") return spacing.line / 20;
+  if (spacing?.rule === "atLeast") return Math.max(natural, spacing.line / 20);
+  return natural * (spacing?.line ?? 240) / 240;
 }

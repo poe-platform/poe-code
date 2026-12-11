@@ -147,7 +147,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const fill = await document.paragraphFill(snapshot, block), line = await document.lineSpacing(snapshot, block);
       const properties = `fo:text-align="${alignment ?? "left"}"` + (indent ? ` fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"` : "") +
         (spacing.before !== undefined ? ` fo:margin-top="${spacing.before}pt"` : "") + (spacing.after !== undefined ? ` fo:margin-bottom="${spacing.after}pt"` : "") +
-        (fill ? ` fo:background-color="#${fill}"` : "") + (line ? ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${line.line / 240 * 100}%`}"` : "") +
+        (fill ? ` fo:background-color="#${fill}"` : "") + (line ? line.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${line.line / 240 * 100}%`}"` : "") +
         (await document.keepNext(snapshot, block) ? ' fo:keep-with-next="always"' : "") + (await document.keepLines(snapshot, block) ? ' fo:keep-together="always"' : "") +
         (pageBreak ? ' fo:break-before="page"' : "");
       const paragraphStyle = await style("paragraph", `<style:paragraph-properties ${properties}/>`, changed ? "Page" : "");

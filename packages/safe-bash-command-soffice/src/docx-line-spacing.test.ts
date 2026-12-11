@@ -52,7 +52,7 @@ for (const route of routes) {
     ["", 15], ["<w:spacing/>", 15], ['<w:spacing w:lineRule="auto"/>', 15],
     ['<w:spacing w:line="240" w:lineRule="auto"/>', 15],
     ['<w:spacing w:line="480" w:lineRule="auto"/>', 30],
-    ['<w:spacing w:line="480"/>', 30], ['<w:spacing w:line="280" w:lineRule="exact"/>', 14], ['<w:spacing w:line="360" w:lineRule="auto"/>', 22.5]
+    ['<w:spacing w:line="480"/>', 30], ['<w:spacing w:line="600" w:lineRule="atLeast"/>', 30], ['<w:spacing w:line="100" w:lineRule="atLeast"/>', 15], ['<w:spacing w:line="280" w:lineRule="exact"/>', 14], ['<w:spacing w:line="360" w:lineRule="auto"/>', 22.5]
   ] as const) it(`keeps neighboring paragraphs single-spaced (${route}, ${properties})`, async () => {
     const pages = await convert(document(paragraph("A</w:t><w:br/><w:t>B") + paragraph("T</w:t><w:br/><w:t>U", properties) + paragraph("C</w:t><w:br/><w:t>D")), route);
     assert.equal(pages.length, 1);
@@ -88,7 +88,7 @@ for (const route of ["sync", "soffice"] as const) {
   });
 }
 
-for (const attributes of ['w:line="0"', 'w:line="-1"', 'w:line="NaN"', 'w:line="1.5"', 'w:line="1e3"', 'w:line="2147483648"', 'w:line="24000" w:lineRule="exact"', 'w:line="480" w:lineRule="atLeast"', `w:line="${"1".repeat(65)}"`, 'w:line="24000"']) {
+for (const attributes of ['w:line="0"', 'w:line="-1"', 'w:line="NaN"', 'w:line="1.5"', 'w:line="1e3"', 'w:line="2147483648"', 'w:line="24000" w:lineRule="exact"', 'w:line="24000" w:lineRule="atLeast"', 'w:line="480" w:lineRule="unknown"', `w:line="${"1".repeat(65)}"`, 'w:line="24000"']) {
   for (const route of ["sync", "soffice"] as const) it(`rejects unsupported spacing atomically (${route}, ${attributes})`, async () => {
     const input = document(paragraph("A</w:t><w:br/><w:t>B", `<w:spacing ${attributes}/>`)), previous = Uint8Array.of(1, 2, 3);
     const files = new Map([["/input.docx", input], ["/input.pdf", previous]]), fs = createMemoryFuseFileSystem();
@@ -106,8 +106,9 @@ for (const attributes of ['w:line="0"', 'w:line="-1"', 'w:line="NaN"', 'w:line="
   });
 }
 
-for (const failure of ["output limit", "cancellation"] as const) it(`preserves double-spaced source and output on ${failure}`, async () => {
-  const input = document(paragraph("A</w:t><w:br/><w:t>B", '<w:spacing w:line="480"/>')), previous = Uint8Array.of(1, 2, 3);
+for (const spacing of ['w:line="480"', 'w:line="600" w:lineRule="atLeast"'])
+for (const failure of ["output limit", "cancellation"] as const) it(`preserves spaced source and output on ${failure} (${spacing})`, async () => {
+  const input = document(paragraph("A</w:t><w:br/><w:t>B", `<w:spacing ${spacing}/>`)), previous = Uint8Array.of(1, 2, 3);
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   try {
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
@@ -122,9 +123,38 @@ for (const failure of ["output limit", "cancellation"] as const) it(`preserves d
   } finally { await fs.destroy(); }
 });
 
-for (const route of ["sync", "soffice"] as const) it(`keeps double spacing after a page break within the paragraph (${route})`, async () => {
-  const pages = await convert(document(paragraph('A</w:t><w:br w:type="page"/><w:t>B</w:t><w:br/><w:t>C', '<w:spacing w:line="480"/>')), route);
+for (const spacing of ['w:line="480"', 'w:line="600" w:lineRule="atLeast"'])
+for (const route of ["sync", "soffice"] as const) it(`keeps spacing after a page break within the paragraph (${route}, ${spacing})`, async () => {
+  const pages = await convert(document(paragraph('A</w:t><w:br w:type="page"/><w:t>B</w:t><w:br/><w:t>C', `<w:spacing ${spacing}/>`)), route);
   assert.equal(pages.length, 2);
   assert.equal(pages.flat().map(g => g.unicode).join(""), "ABC");
   assert.deepEqual(pages[1]!.map(g => g.baselineY), [720, 690]);
 });
+
+for (const route of routes) it(`honors the supplied atLeast minimum (${route})`, async () => {
+  const pages = await convert(readFileSync(new URL("./fixtures/line-spacing/at-least.docx", import.meta.url)), route);
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0]!.map(g => g.unicode).join(""), "First lineSecond line");
+  const baselines = [...new Set(pages[0]!.map(g => g.baselineY))];
+  assert.equal(baselines.length, 2);
+  assert.equal(baselines[0]! - baselines[1]!, 30);
+});
+
+for (const route of ["sync", "soffice"] as const) {
+  for (const [rule, line, advance] of [["atLeast", 600, 46.25], ["exact", 600, 30], ["auto", 240, 46.25]] as const)
+    it(`lets a 36pt font exceed minimum spacing but preserves ${rule} semantics (${route})`, async () => {
+      const pages = await convert(document(paragraph("A</w:t><w:br/><w:t>B", `<w:spacing w:line="${line}" w:lineRule="${rule}"/>`, '<w:sz w:val="72"/>')), route);
+      assert.equal(pages.length, 1);
+      assert.equal(pages[0]!.map(g => g.unicode).join(""), "AB");
+      assert.ok(pages[0]!.every(g => g.fontSize === 36));
+      assert.equal(pages[0]![0]!.baselineY - pages[0]![1]!.baselineY, advance);
+    });
+  it(`paginates atLeast spacing without losing text (${route})`, async () => {
+    const body = paragraph("Filler").repeat(30) + paragraph("A</w:t><w:br/><w:t>B</w:t><w:br/><w:t>C", '<w:spacing w:line="600" w:lineRule="atLeast"/>') + paragraph("D</w:t><w:br/><w:t>E");
+    const pages = await convert(document(body), route);
+    assert.equal(pages.length, 2);
+    assert.equal(pages.flat().map(g => g.unicode).join(""), "Filler".repeat(30) + "ABCDE");
+    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => g.baselineY), [120, 90]);
+    assert.deepEqual(pages[1]!.map(g => g.baselineY), [720, 685, 670]);
+  });
+}

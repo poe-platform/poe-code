@@ -19,7 +19,7 @@ import { docxParagraphProperties } from "./docx-paragraph-properties.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { addDocxTabStop, nextDocxTab, docxTabLeader, type DocxTabStop } from "./docx-tab-stops.js";
 import { docxIndent } from "./docx-indent.js";
-import { docxLineSpacing } from "./docx-line-spacing.js";
+import { docxLineSpacing, docxLineAdvance } from "./docx-line-spacing.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxSmallCaps } from "./docx-small-caps.js";
@@ -960,7 +960,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (block.kind === "heading" || block.kind === "paragraph") {
       const heading = block.kind === "heading", size = heading ? 18 : 11;
       const spacingRule = block.lineSpacing;
-      const lineSpacing = spacingRule?.rule === "exact" ? 1 : (spacingRule?.line ?? 240) / 240;
+      const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
       const text = block.text ?? "", styles = block.styles ?? [];
       const alignment = block.alignment, unitScale = alignment ? 1_000_000 : 1000;
       const tabStops = block.tabStops?.length ? block.tabStops : undefined;
@@ -1041,7 +1041,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       if (!measuring && block.footnotes?.length) {
         const mathHeight = styles.reduce((height, style) => height + Math.max(0, (style.math?.ascent ?? 1) * (style.size ?? size) - size) + Math.max(0, (style.math?.descent ?? 0.25) * (style.size ?? size) - size * 0.25), 0);
-        const needed = (spacingRule?.rule === "exact" ? lines.length * spacingRule.line / 20 : (lines.length * (heading ? 24 : 15) + mathHeight) * lineSpacing) + 11 + block.footnotes.length * 15 + 10;
+        const needed = lines.length * docxLineAdvance(heading ? 24 : 15, spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + block.footnotes.length * 15 + 10;
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
         ensureSpace(needed);
         pageNotes.push(...block.footnotes);
@@ -1065,7 +1065,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         const extraAbove = ascent - size, extraBelow = descent - size * 0.25;
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
-        const advance = spacingRule?.rule === "exact" ? spacingRule.line / 20 : ((heading ? 24 : 15) + extraAbove + extraBelow) * lineSpacing;
+        const advance = docxLineAdvance((heading ? 24 : 15) + extraAbove + extraBelow, spacingRule);
         if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
         const border = lineIndex === lines.length - 1 ? block.bottomBorder : undefined;
         const borderHeight = border ? border.space + border.width : 0;

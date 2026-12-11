@@ -9,6 +9,7 @@ export * from "./fs/s3/index.js";
 export type { S3StreamGetInput, S3StreamGetOutput, S3StreamPutInput } from "./fs/s3/transport.js";
 export * from "./fs/s3/http/index.js";
 export * from "./fs/webdav/index.js";
+export * from "./fs/github/index.js";
 export * from "./fs/readonly/index.js";
 export * from "./fs/mount/index.js";
 export * from "./fs/overlay/index.js";

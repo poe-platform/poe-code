@@ -27,3 +27,29 @@ try {
   await assert.rejects(readFuseFile(real, "/missing"), error => error instanceof FsError && error.code === "ENOENT");
 } finally { await real.destroy(); }
 console.log("Standalone SafeFS: memory, Node adapter, typed errors and no CLI/interpreter dependency passed");
+
+// Lightweight installed-package smoke: the provider and mount are public exports.
+const { openGithubFuseFileSystem } = await import('@poe-platform/safe-fs/fs/github');
+const { createMountFuseFileSystem } = await import('@poe-platform/safe-fs/core');
+const sha = 'a'.repeat(40);
+let githubRequests = 0;
+const github = await openGithubFuseFileSystem({ owner: 'example', repo: 'source', fetch: async (url, init) => {
+  githubRequests++;
+  assert.equal(init.method, 'GET');
+  if (url.endsWith('/commits/HEAD')) return Response.json({ sha, commit: { tree: { sha } } });
+  if (url.endsWith('/git/trees/' + sha)) return Response.json({ sha, truncated: false, tree: [
+    { path: 'README.md', mode: '100644', type: 'blob', sha, size: 2 },
+  ] });
+  assert.ok(url.endsWith('/git/blobs/' + sha));
+  return Response.json({ sha, size: 2, encoding: 'base64', content: 'b2s=' });
+} });
+const scratch = createMemoryFuseFileSystem();
+const mounted = createMountFuseFileSystem([{ path: '/', core: scratch, readOnly: false }, { path: '/repo', core: github, readOnly: true }]);
+try {
+  assert.equal(githubRequests, 1);
+  assert.equal(github.commit.sha, sha);
+  assert.equal(new TextDecoder().decode(await readFuseFile(mounted, '/repo/README.md')), 'ok');
+  assert.equal(githubRequests, 3);
+  await assert.rejects(writeFuseFile(mounted, '/repo/README.md', new Uint8Array()), { code: 'EROFS' });
+} finally { await mounted.destroy(); await github.destroy(); await scratch.destroy(); }
+console.log('Standalone SafeFS: lazy pinned GitHub mount passed');

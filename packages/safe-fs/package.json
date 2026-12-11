@@ -177,6 +177,10 @@
       "browser": null,
       "worker": null,
       "import": "./dist/node/native-seek.js"
+    },
+    "./fs/github": {
+      "types": "./dist/fs/github/index.d.ts",
+      "import": "./dist/fs/github/index.js"
     }
   },
   "files": [

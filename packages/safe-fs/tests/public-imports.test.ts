@@ -7,6 +7,7 @@ import * as memory from "@poe-code/safe-fs/fs/memory";
 import * as real from "@poe-code/safe-fs/fs/real";
 import * as s3 from "@poe-code/safe-fs/fs/s3";
 import * as http from "@poe-code/safe-fs/fs/s3/http";
+import * as github from "@poe-code/safe-fs/fs/github";
 import * as webdav from "@poe-code/safe-fs/fs/webdav";
 import * as readonly from "@poe-code/safe-fs/fs/readonly";
 import * as mount from "@poe-code/safe-fs/fs/mount";
@@ -46,6 +47,7 @@ describe("public package boundary", () => {
     [s3, "createS3Transport"],
     [http, "createS3HttpTransport"],
     [webdav, "createWebDavFuseFileSystem"],
+    [github, "openGithubFuseFileSystem"],
     [readonly, "createReadOnlyFuseFileSystem"],
     [mount, "createMountFuseFileSystem"],
     [overlay, "createOverlayFuseFileSystem"],

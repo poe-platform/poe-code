@@ -93,7 +93,7 @@ Optional `getxattr`/`listxattr` inspect inode metadata, and `ioctl(ino, fh, oper
 | `@poe-platform/safe-fs` | Full Node API; selects the portable core under browser and Workerd conditions. |
 | `@poe-platform/safe-fs/core` | Portable backends, native inode helpers, codecs, types, and errors. |
 | `@poe-platform/safe-fs/node` | Native host storage, Node bridge, and kernel mounting; unavailable in browsers. |
-| `@poe-platform/safe-fs/fs/*` | Individual backends: memory, readonly, mount, overlay, quota, webdav, real, s3, and s3/http. |
+| `@poe-platform/safe-fs/fs/*` | Individual backends: memory, readonly, mount, overlay, quota, github, webdav, real, s3, and s3/http. |
 | `@poe-platform/safe-fs/contracts` | Filesystem, byte-source, path, and error contracts. |
 
 ```ts
@@ -281,6 +281,79 @@ Each batch lists from the beginning because previous keys have been deleted; it 
 | `verifiedConditionalOperations` | Optional `put`, `copy`, `delete` booleans, each defaulting to false; enable only after verifying the server's semantics |
 | `clock` | Current date/time function, used for signing |
 | `request` | Optional Node HTTP request factory; Node defaults to HTTP(S), browsers and Workers use global fetch |
+
+</details>
+
+<details>
+<summary>Read-only GitHub repositories</summary>
+
+Analyze a repository without cloning it. `openGithubFuseFileSystem` resolves `ref`
+(default `HEAD`) once, then fetches only visited directory trees and requested
+blobs from `api.github.com`. Keep the returned `commit.sha` for evidence or blame;
+later branch changes do not change this view.
+
+```ts
+import { openGithubFuseFileSystem } from "@poe-platform/safe-fs/fs/github";
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, readFuseFile }
+  from "@poe-platform/safe-fs/core";
+
+// The host owns the token and transport. The filesystem never receives credentials.
+const authenticatedFetch = (url, init) => fetch(url, {
+  ...init,
+  headers: { ...init.headers, Authorization: `Bearer ${githubToken}` },
+});
+const repo = await openGithubFuseFileSystem({
+  owner: "your-org", repo: "your-project", ref: "main", fetch: authenticatedFetch,
+  exclude: path => path === "/vendor", // Optional; nothing is excluded by default.
+});
+const scratch = createMemoryFuseFileSystem();
+const fs = createMountFuseFileSystem([
+  { path: "/", core: scratch, readOnly: false },
+  { path: "/repo", core: repo, readOnly: true },
+]);
+try {
+  const source = await readFuseFile(fs, "/repo/src/index.ts");
+  console.log(repo.commit.sha, source.byteLength);
+  // Pass fs to your normal shell, Node bridge, or interpreter.
+} finally {
+  await fs.destroy();
+  await repo.destroy();
+  await scratch.destroy();
+}
+```
+
+The provider itself refuses all writes, even without a read-only mount flag.
+Exclusions use absolute repository paths and apply to every descendant, including
+direct lookups. The predicate must be pure and stable for the view's lifetime.
+Symlinks are listed but cannot be followed (`ENOTSUP`); submodules are listed as
+directories but cannot be entered. Git LFS pointers remain ordinary file bytes.
+Only UTF-8 names of at most 255 bytes and paths of at most 4,096 bytes are supported.
+Truncated GitHub tree responses fail instead of returning incomplete directories.
+
+Directory listings never download blobs. A first file read downloads its complete
+base64 blob; subsequent positioned reads use the bounded cache. Concurrent readers
+share a request. Cancelling one reader does not cancel others; the last reader or
+`destroy()` aborts transport. The injected fetch must honor `signal` and redirect
+policy, and must bound any retries it adds. Authentication failures and transport
+exceptions produce filesystem errors without response bodies or credentials.
+
+All `limits` accept positive safe integers; defaults are finite:
+
+| Limit | Default |
+| --- | --- |
+| `maxRequests` | 10,000 over the view's lifetime |
+| `maxConcurrentRequests`, `maxPendingReads` | 8 requests, 128 waiting reads; overflow returns `EBUSY` |
+| `requestTimeoutMs` | 30,000 |
+| `maxResponseBytes`, `maxBlobBytes` | 24 MiB JSON response, 16 MiB decoded file |
+| `maxCacheBytes` | 32 MiB combined tree/blob accounting; least recently used entries are evicted |
+| `maxTreeEntries` | 100,000 per directory |
+| `maxInodes`, `maxHandles` | 16,384 retained inodes, 256 file/directory handles |
+
+Response collection, JSON parsing, and base64 decoding require temporary memory in
+addition to the cache, bounded by the response limit and concurrent request count.
+Limits reject excess data (`EFBIG`), inodes (`ENFILE`), or handles (`EMFILE`).
+The opening `signal` cancels ref resolution; later filesystem calls take their own
+signals. Destroy the repository core when its owner is finished with all mounts.
 
 </details>
 

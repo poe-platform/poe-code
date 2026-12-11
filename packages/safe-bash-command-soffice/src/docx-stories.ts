@@ -20,9 +20,10 @@ export interface DocxStories<Image = Uint8Array> {
   columnGap?: number;
   columnCount?: number;
   titlePage?: boolean;
-  first?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean };
-  even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean };
+  first?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
+  even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
   headerPresent?: boolean;
+  footerPresent?: boolean;
   header: DocxStoryPart<Image>[];
   footer: DocxStoryPart<Image>[];
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };

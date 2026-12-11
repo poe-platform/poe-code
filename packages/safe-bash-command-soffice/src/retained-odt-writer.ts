@@ -109,19 +109,17 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       if (stories?.footer.length) await append(styles, `<style:footer-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.bottom - margins.footer)}pt"/></style:footer-style>`);
       await append(styles, "</style:page-layout>");
       await append(masters, '<style:master-page style:name="Page" style:page-layout-name="Layout">');
-      if (stories) for (const kind of ["header", "footer"] as const) {
-        if (kind === "header") {
-          for (const [suffix, selected] of [["", stories], ["-left", stories.even], ["-first", stories.titlePage ? stories.first : undefined]] as const) {
-            if (!selected) continue;
-            if (selected.headerPresent || selected.header.length) {
-              await append(masters, `<style:header${suffix}>`); await story(selected.header); await append(masters, `</style:header${suffix}>`);
-            } else await append(masters, `<style:header${suffix} style:display="false"/>`);
-          }
-          continue;
+      if (stories) {
+        const variants = [["", stories], ["-left", stories.even], ["-first", stories.titlePage ? stories.first : undefined]] as const;
+        // ODT shares footer enablement across variants. An empty first-page
+        // wrapper would switch off the authored footer on every page.
+        const footerPresent = variants.some(([, selected]) => selected?.footerPresent || selected?.footer.length);
+        for (const kind of ["header", "footer"] as const) for (const [suffix, selected] of variants) {
+          if (!selected) continue;
+          if (kind === "footer" ? footerPresent : selected.headerPresent || selected.header.length) {
+            await append(masters, `<style:${kind}${suffix}>`); await story(selected[kind]); await append(masters, `</style:${kind}${suffix}>`);
+          } else await append(masters, `<style:${kind}${suffix} style:display="false"/>`);
         }
-        await append(masters, `<style:${kind}>`); await story(stories[kind]); await append(masters, `</style:${kind}>`);
-        if (stories.even) { await append(masters, `<style:${kind}-left>`); await story(stories.even[kind]); await append(masters, `</style:${kind}-left>`); }
-        if (stories.first?.[kind].length) { await append(masters, `<style:${kind}-first>`); await story(stories.first[kind]); await append(masters, `</style:${kind}-first>`); }
       }
       await append(masters, "</style:master-page>");
     }

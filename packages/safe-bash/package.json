@@ -111,7 +111,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "yaml": "2.9.0",
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.1",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
             "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
           },
@@ -153,7 +153,7 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.1",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1"
           },
@@ -515,7 +515,7 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.1",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1"
           },
           "portable": true
@@ -597,7 +597,7 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.1",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
@@ -1365,7 +1365,7 @@
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
           },
           "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.1",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
             "@types/css-tree": "3.2.0",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1"
           },
@@ -1616,7 +1616,7 @@
           }
         },
         "@poe-code/pdf-ast": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
@@ -1972,7 +1972,7 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.1",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
           },
@@ -1982,7 +1982,7 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.1",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
           },
@@ -2109,7 +2109,7 @@
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.1"
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2"
           },
           "portable": true
         },
@@ -2146,7 +2146,7 @@
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.1",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
             "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1",
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.1"
           },

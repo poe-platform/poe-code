@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { decodePngImage } from "@poe-code/image-ast";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommands, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+const routes = ["sync", "bytes", "file", "soffice", "libreoffice"] as const;
+const paragraph = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const row = (text: string, height?: number | string, header = false) => `<w:tr><w:trPr>${height === undefined ? "" : `<w:trHeight w:val="${height}" w:hRule="exact"/>`}${header ? "<w:tblHeader/>" : ""}</w:trPr><w:tc>${paragraph(text)}</w:tc><w:tc>${paragraph("Beta")}</w:tc></w:tr>`;
+const document = (body: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
+
+async function convert(input: Uint8Array, route: typeof routes[number]) {
+  const original = input.slice(), previous = Uint8Array.of(1, 2, 3), files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
+    const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
+    let stderr = "";
+    const io = { stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }} };
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "bytes" ? await runSofficeCli(args, files)
+      : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+      : await createSofficeCommands().find(command => command.name === route)!.execute({command: route, cwd: "/", env: {}, fs,
+        ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+    const output = route === "sync" || route === "bytes" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
+    assert.deepEqual(input, original);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+    if (result.exitCode) assert.deepEqual(output, previous, "failed conversion preserves the destination");
+    return {...result, stderr: "stderr" in result ? result.stderr : stderr, output};
+  } finally { await fs.destroy(); }
+}
+
+for (const route of routes) {
+  for (const height of [1200, 2400, 1201]) it(`honors exact DOCX row heights (${height} twips, ${route})`, async () => {
+    const result = await convert(document(`<w:tbl>${row("First Alpha", height)}${row("Second Alpha", height)}</w:tbl>${paragraph("After table")}`), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output);
+    assert.equal(pdf.pageCount, 1);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(glyphs.map(g => g.unicode).join(""), "First AlphaBetaSecond AlphaBetaAfter table");
+    for (const [offset, y] of [[0, 704], [15, 704 - height / 20], [31, 706 - height / 10]])
+      assert.ok(Math.abs(glyphs[offset!]!.baselineY - y!) < 0.001, `baseline ${glyphs[offset!]!.baselineY} != ${y}`);
+  });
+}
+
+for (const route of ["sync", "soffice"] as const) {
+  it(`keeps automatic rows and later tables independent of exact heights (${route})`, async () => {
+    const result = await convert(document(`<w:tbl>${row("A", 1200)}${row("B")}${row("C", 2400)}</w:tbl><w:tbl>${row("D")}</w:tbl>${paragraph("After")}`), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(pdf.pageCount, 1);
+    assert.equal(glyphs.map(g => g.unicode).join(""), "ABetaBBetaCBetaDBetaAfter");
+    assert.deepEqual([0, 5, 10, 15, 20].map(offset => glyphs[offset]!.baselineY), [704, 644, 622, 488, 468]);
+  });
+
+  it(`rejects a later exact row that cannot fit with its repeated header (${route})`, async () => {
+    const result = await convert(document(`<w:tbl>${row("Header", 2400, true)}${row("A", 1200)}${row("B", 12000)}</w:tbl>`), route);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /row height/);
+  });
+
+  it(`paginates exact rows and repeats headers with their own heights (${route})`, async () => {
+    const result = await convert(document(`<w:tbl>${row("Header", 1200, true)}${row("A", 6000)}${row("B", 2400)}${row("C", 6000)}</w:tbl>${paragraph("After")}`), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output);
+    assert.equal(pdf.pageCount, 2);
+    const pages = [0, 1].map(index => pdf.getPage(index).evaluateDisplayList().glyphs);
+    assert.equal(pages[0]!.map(g => g.unicode).join(""), "HeaderBetaABetaBBeta");
+    assert.equal(pages[1]!.map(g => g.unicode).join(""), "HeaderBetaCBetaAfter");
+    assert.deepEqual([pages[0]![0]!.baselineY, pages[0]![10]!.baselineY, pages[0]![15]!.baselineY, pages[1]![0]!.baselineY, pages[1]![10]!.baselineY, pages[1]![15]!.baselineY], [704, 644, 344, 704, 644, 346]);
+  });
+
+  for (const height of [0, 40, 200]) it(`clips text overflowing exact DOCX cells (${height} twips, ${route})`, async () => {
+    const withText = await convert(document(`<w:tbl>${row("Overflow", height)}</w:tbl>`), route);
+    const empty = await convert(document(`<w:tbl>${row("", height).replace(paragraph("Beta"), paragraph(""))}</w:tbl>`), route);
+    assert.equal(withText.exitCode, 0, withText.stderr);
+    assert.equal(empty.exitCode, 0, empty.stderr);
+    const raster = (bytes: Uint8Array) => decodePngImage(PdfDocument.load(bytes).getPage(0).renderToPng({scale: 1}));
+    const actual = raster(withText.output), control = raster(empty.output);
+    const bottom = 720 - height / 20;
+    let outsideDifferences = 0;
+    for (let y = 0; y < actual.height; y++) {
+      if (actual.height - y >= bottom && actual.height - y <= 720) continue;
+      for (let i = y * actual.width * 4; i < (y + 1) * actual.width * 4; i++)
+        if (actual.data[i] !== control.data[i]) outsideDifferences++;
+    }
+    assert.equal(outsideDifferences, 0, "no text outside the exact row");
+  });
+
+  for (const height of ["-1", "NaN", "1.5", "1e3", "", "4294967296", "1".repeat(65), 14400]) it(`rejects invalid or unpageable exact rows atomically (${height}, ${route})`, async () => {
+    const result = await convert(document(`<w:tbl>${row("Alpha", height)}</w:tbl>`), route);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /row height/);
+  });
+}
+
+for (const failure of ["output limit", "cancellation"] as const) it(`preserves exact row inputs and destination on ${failure}`, async () => {
+  const input = document(`<w:tbl>${row("Alpha", 2400)}</w:tbl>`), previous = Uint8Array.of(1, 2, 3);
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  try {
+    await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
+    if (failure === "cancellation") controller.abort();
+    const command = createSofficeCommands(failure === "output limit" ? {limits: {maxOutputBytes: 1}} : {})[0]!;
+    await assert.rejects(async () => command.execute({command: command.name, cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]), signal: controller.signal,
+      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
+    }), failure === "output limit" ? {message: "Output byte limit exceeded"} : {name: "AbortError"});
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+  } finally { await fs.destroy(); }
+});

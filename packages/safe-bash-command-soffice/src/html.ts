@@ -23,6 +23,7 @@ export interface DocBlock {
   headerRows?: number;
   borders?: DocxTableBorders | undefined;
   columnWidths?: number[] | undefined;
+  exactRowHeights?: (number | undefined)[];
   imageBytes?: Uint8Array;
   crop?: RetainedImage["crop"];
   rotation?: number;

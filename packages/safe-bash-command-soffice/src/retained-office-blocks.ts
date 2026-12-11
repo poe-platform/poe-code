@@ -130,11 +130,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (fill !== undefined) await this.cells.set(BigInt(this.cellCount * 4 + 3), BigInt(Number.parseInt(fill, 16)) + 1n);
     this.cellCount++;
   }
-  async endRow(count = this.cellCount - this.rowFirst, repeatHeader = false): Promise<void> {
+  async endRow(count = this.cellCount - this.rowFirst, repeatHeader = false, exactHeight?: number): Promise<void> {
     if (!count) return;
-    await this.rows.set(BigInt(this.rowCount * 3), BigInt(this.rowFirst));
-    await this.rows.set(BigInt(this.rowCount * 3 + 1), BigInt(count));
-    await this.rows.set(BigInt(this.rowCount * 3 + 2), repeatHeader ? 1n : 0n); this.rowCount++;
+    await this.rows.set(BigInt(this.rowCount * 4), BigInt(this.rowFirst));
+    await this.rows.set(BigInt(this.rowCount * 4 + 1), BigInt(count));
+    await this.rows.set(BigInt(this.rowCount * 4 + 2), repeatHeader ? 1n : 0n);
+    await this.rows.set(BigInt(this.rowCount * 4 + 3), BigInt(exactHeight === undefined ? 0 : exactHeight + 1)); this.rowCount++;
     this.columns = Math.max(this.columns, count); this.rowFirst = this.cellCount;
   }
   async endTable(preserveEmpty = false, rows = this.rowCount - this.tableFirst, columnWidths?: number[], borders?: DocxTableBorders): Promise<void> {
@@ -168,7 +169,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const first = Number(await this.blocks.get(BigInt(block + 1))), rows = Number(await this.blocks.get(BigInt(block + 2))), columns = Number(await this.blocks.get(BigInt(block + 3)));
     const rowTable = this.rows, cellTable = this.cells, read = this.read.bind(this);
     let headerRows = 0;
-    while (headerRows < rows && await rowTable.get(BigInt((first + headerRows) * 3 + 2)) === 1n) {
+    while (headerRows < rows && await rowTable.get(BigInt((first + headerRows) * 4 + 2)) === 1n) {
       this.signal.throwIfAborted(); headerRows++;
     }
     const pointer = await this.tableWidths.get(BigInt(snapshot.firstBlock + index));
@@ -181,22 +182,26 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const borderSize = Number(await this.tableBorders.get(BigInt(borderIndex + 1)));
     const borders: DocxTableBorders | undefined = borderSize ? JSON.parse(new TextDecoder().decode(await this.storage.read(Number(await this.tableBorders.get(BigInt(borderIndex))), borderSize))) : undefined;
     return { rows, columns, headerRows, borders, columnWidths,
-      async cells(row) { return Number(await rowTable.get(BigInt((first + row) * 3 + 1))); },
+      async exactRowHeight(row) {
+        const twips = Number(await rowTable.get(BigInt((first + row) * 4 + 3)));
+        return twips === 0 ? undefined : (twips - 1) / 20;
+      },
+      async cells(row) { return Number(await rowTable.get(BigInt((first + row) * 4 + 1))); },
       async fill(row, column) {
-        const cell = Number(await rowTable.get(BigInt((first + row) * 3))) + column;
+        const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const value = await cellTable.get(BigInt(cell * 4 + 3));
         return value ? (value - 1n).toString(16).padStart(6, "0") : undefined;
       },
       async isText(row, column) {
-        const cell = Number(await rowTable.get(BigInt((first + row) * 3))) + column;
+        const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         return await cellTable.get(BigInt(cell * 4 + 2)) === 0n;
       },
       async isNumeric(row, column) {
-        const cell = Number(await rowTable.get(BigInt((first + row) * 3))) + column;
+        const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         return await cellTable.get(BigInt(cell * 4 + 2)) === 1n;
       },
       async *streamCell(row, column) {
-        const cell = Number(await rowTable.get(BigInt((first + row) * 3))) + column;
+        const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const position = Number(await cellTable.get(BigInt(cell * 4))), size = Number(await cellTable.get(BigInt(cell * 4 + 1)));
         yield* read(position, size);
       }

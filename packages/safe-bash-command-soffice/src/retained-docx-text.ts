@@ -1,5 +1,6 @@
 import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
+import { docxExactRowHeight } from "./docx-row-height.js";
 import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
 import { docxIndent } from "./docx-indent.js";
@@ -731,8 +732,19 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               columnWidths ??= geometry.finish(cells);
               if (cells !== columnWidths.length) throw new Error("Unsupported DOCX fixed table grid");
             }
-            let repeatHeader = false;
+            let repeatHeader = false, exactHeight: number | undefined;
             for await (const properties of xml.elements(row.open + 1, row.end, ["trPr"])) {
+              for await (const height of xml.elements(properties.open + 1, properties.end, ["trHeight"], true)) {
+                const attribute = async (name: string) => {
+                  const range = await xml.attribute(height, name);
+                  if (!range) return undefined;
+                  if (range.length > 64) throw new Error("Invalid DOCX row height");
+                  let value = "";
+                  for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+                  return value;
+                };
+                exactHeight = docxExactRowHeight(await attribute("val"), await attribute("hRule"));
+              }
               for await (const header of xml.elements(properties.open + 1, properties.end, ["tblHeader"], true)) {
                 const value = await xml.attribute(header, "val");
                 let setting = "";
@@ -740,7 +752,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 repeatHeader = !value || ["1", "true", "on"].includes(setting);
               }
             }
-            await documentBlocks.endRow(undefined, repeatHeader);
+            await documentBlocks.endRow(undefined, repeatHeader, exactHeight);
           }
           if (markup && cells) await table.add(await literal(html ? "</tr>\n" : "</w:tr>"));
         }

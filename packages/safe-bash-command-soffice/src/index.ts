@@ -1,5 +1,6 @@
 import { docxTableBorder, docxTableEdges, docxTableBorderLines, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
+import { docxExactRowHeight } from "./docx-row-height.js";
 import { isBinaryWordInput } from "./binary-word.js";
 import { DocxRunFonts, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
@@ -258,7 +259,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           if (border) borders[edge] = border;
         }
       }
-      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, borders, ...(cellFills ? {cellFills} : {})});
+      const exactRowHeights = tableRows.map(row => {
+        const height = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "trHeight");
+        return pdf && height ? docxExactRowHeight(attribute(height, "val"), attribute(height, "hRule")) : undefined;
+      });
+      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, exactRowHeights, borders, ...(cellFills ? {cellFills} : {})});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
@@ -825,33 +830,37 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const colCount = Math.max(1, ...block.rows.map((r) => r.length));
       const tableWidth = block.columnWidths?.reduce((sum, width) => sum + width, 0) ?? layout.contentWidth;
       const colWidth = tableWidth / colCount;
-      const rowHeight = 22;
+      const rowHeight = (row: number) => (block.exactRowHeights?.[row] ?? 440) / 20;
       const headerRows = block.headerRows ?? 0;
+      let headerHeight = 0;
+      for (let header = 0; header < headerRows; header++) headerHeight += rowHeight(header);
       if (headerRows) {
-        const needed = Math.min(headerRows + 1, block.rows.length) * rowHeight + 6;
+        const needed = headerHeight + (headerRows < block.rows.length ? rowHeight(headerRows) : 0) + 6;
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported table headers: do not fit on page with a data row");
         ensureSpace(needed);
       }
       const drawRow = (rIdx: number, first: boolean, last: boolean) => {
         const row = block.rows![rIdx]!;
+        const height = rowHeight(rIdx);
+        const exact = block.exactRowHeights?.[rIdx] !== undefined;
         const rowTop = y;
-        const rowBottom = y - rowHeight;
-        if (rIdx === 0) page.drawRect({x: layout.left, y: rowBottom, width: tableWidth, height: rowHeight, fill: rgb(0.92, 0.94, 0.97)});
+        const rowBottom = y - height;
+        if (rIdx === 0) page.drawRect({x: layout.left, y: rowBottom, width: tableWidth, height: height, fill: rgb(0.92, 0.94, 0.97)});
         let fillX = layout.left;
         block.cellFills?.[rIdx]?.forEach((fill, cIdx) => {
           const width = block.columnWidths?.[cIdx] ?? colWidth;
-          if (fill) page.drawRect({x: fillX, y: rowBottom, width, height: rowHeight,
+          if (fill) page.drawRect({x: fillX, y: rowBottom, width, height: height,
             fill: rgb(Number.parseInt(fill.slice(0, 2), 16) / 255, Number.parseInt(fill.slice(2, 4), 16) / 255, Number.parseInt(fill.slice(4, 6), 16) / 255)});
           fillX += width;
         });
         if (block.borders) {
-          for (const line of docxTableBorderLines(block.borders, layout.left, rowTop, tableWidth, rowHeight, colCount, first, last, block.columnWidths)) page.drawLine(line);
+          for (const line of docxTableBorderLines(block.borders, layout.left, rowTop, tableWidth, height, colCount, first, last, block.columnWidths)) page.drawLine(line);
         } else if (rIdx === 0) {
           page.drawRect({
             x: layout.left,
             y: rowBottom,
             width: tableWidth,
-            height: rowHeight,
+            height,
             stroke: rgb(0.5, 0.55, 0.62),
             strokeWidth: 0.75
           });
@@ -860,7 +869,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             x: layout.left,
             y: rowBottom,
             width: tableWidth,
-            height: rowHeight,
+            height,
             stroke: rgb(0.7, 0.72, 0.75),
             strokeWidth: 0.5
           });
@@ -879,21 +888,31 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           page.drawText(cellText, {
             x: cellX + 6,
-            y: rowBottom + 6,
+            y: exact ? rowTop - 16 : rowBottom + 6,
             size: 10,
             font: rIdx === 0 ? "Helvetica-Bold" : "Helvetica"
           });
+          if (exact && cellText) {
+            const nodes = page.getContentAst(), text = nodes.pop()!;
+            nodes.push({kind: "graphics-group", ops: [
+              {kind: "path-op", segments: [{kind: "rect", x: cellX, y: rowBottom, width: block.columnWidths?.[cIdx] ?? colWidth, height}], paint: "n", clip: "W"}, text
+            ]});
+            page.setContentAst(nodes);
+          }
           cellX += block.columnWidths?.[cIdx] ?? colWidth;
         });
-        y -= rowHeight;
+        y -= height;
       };
       for (let rIdx = 0; rIdx < block.rows.length; rIdx++) {
         if (++work % 32 === 0) yield undefined;
         const previousPage = page;
-        ensureSpace(rowHeight + 6);
+        const needed = rowHeight(rIdx) + 6;
+        if (layout.top - needed - (rIdx >= headerRows ? headerHeight : 0) < layout.bottom)
+          throw new Error("Unsupported DOCX row height: row and repeated headers do not fit on page");
+        ensureSpace(needed);
         const newPage = page !== previousPage;
         if (newPage) for (let header = 0; header < headerRows; header++) drawRow(header, header === 0, false);
-        drawRow(rIdx, rIdx === 0 || newPage && !headerRows, rIdx === block.rows.length - 1 || y - rowHeight - 28 < layout.bottom);
+        drawRow(rIdx, rIdx === 0 || newPage && !headerRows, rIdx === block.rows.length - 1 || y - rowHeight(rIdx) - (rIdx + 1 < block.rows.length ? rowHeight(rIdx + 1) : 22) - 6 < layout.bottom);
       }
       y -= 14;
     } else if (block.kind === "image" && block.imageBytes) {

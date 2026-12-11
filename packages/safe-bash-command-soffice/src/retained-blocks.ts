@@ -30,6 +30,7 @@ export interface RetainedTable {
   readonly columnWidths?: number[] | undefined;
   cells(row: number): Promise<number>;
   fill?(row: number, column: number): Promise<string | undefined>;
+  exactRowHeight?(row: number): Promise<number | undefined>;
   isText?(row: number, column: number): Promise<boolean>;
   isNumeric?(row: number, column: number): Promise<boolean>;
   streamCell(row: number, column: number): AsyncIterable<Uint8Array>;

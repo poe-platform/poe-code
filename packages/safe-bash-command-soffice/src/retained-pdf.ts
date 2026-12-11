@@ -66,33 +66,36 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const tableWidth = table.columnWidths?.reduce((sum, width) => sum + width, 0) ?? contentWidth;
       const width = tableWidth / table.columns;
       const headerRows = table.headerRows ?? 0;
+      let headerHeight = 0;
+      for (let header = 0; header < headerRows; header++) headerHeight += await table.exactRowHeight?.(header) ?? 22;
       if (headerRows) {
-        const needed = Math.min(headerRows + 1, table.rows) * 22 + 6;
+        const needed = headerHeight + (headerRows < table.rows ? await table.exactRowHeight?.(headerRows) ?? 22 : 0) + 6;
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported table headers: do not fit on page with a data row");
         if (y - needed < bodyBottom()) await finishPage();
       }
       const drawRow = async (row: number, first: boolean, last: boolean) => {
         signal.throwIfAborted();
-        const bottom = y - 22;
+        const exactHeight = await table.exactRowHeight?.(row), height = exactHeight ?? 22;
+        const bottom = y - height;
         const cells = await table.cells(row);
-        if (row === 0) await pdf.append(`q\n0.92 0.94 0.97 rg\n${left} ${bottom} ${tableWidth} 22 re\nf\nQ\n`);
+        if (row === 0) await pdf.append(`q\n0.92 0.94 0.97 rg\n${left} ${bottom} ${tableWidth} ${height} re\nf\nQ\n`);
         let fillX = left;
         for (let cell = 0; cell < cells; cell++) {
           signal.throwIfAborted();
           const fill = await table.fill?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
-          if (fill) await pdf.append(`q\n${[0, 2, 4].map(offset => Number.parseInt(fill.slice(offset, offset + 2), 16) / 255).join(" ")} rg\n${fillX} ${bottom} ${cellWidth} 22 re\nf\nQ\n`);
+          if (fill) await pdf.append(`q\n${[0, 2, 4].map(offset => Number.parseInt(fill.slice(offset, offset + 2), 16) / 255).join(" ")} rg\n${fillX} ${bottom} ${cellWidth} ${height} re\nf\nQ\n`);
           fillX += cellWidth;
         }
         if (table.borders) {
-          for (const line of docxTableBorderLines(table.borders, left, y, tableWidth, 22, table.columns, first, last, table.columnWidths)) {
+          for (const line of docxTableBorderLines(table.borders, left, y, tableWidth, height, table.columns, first, last, table.columnWidths)) {
             signal.throwIfAborted();
             await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
           }
-        } else await pdf.append(row === 0 ? `q\n0.5 0.55 0.62 RG\n0.75 w\n${left} ${bottom} ${tableWidth} 22 re\nS\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${left} ${bottom} ${tableWidth} 22 re\nS\nQ\n`);
+        } else await pdf.append(row === 0 ? `q\n0.5 0.55 0.62 RG\n0.75 w\n${left} ${bottom} ${tableWidth} ${height} re\nS\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${left} ${bottom} ${tableWidth} ${height} re\nS\nQ\n`);
         let x = left;
         for (let cell = 0; cell < cells; cell++) {
           if (cell && !table.borders) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);
-          await pdf.append(`q\n0 0 0 rg\nBT\n/${row === 0 ? "Heading" : "Body"} 10 Tf\n1 0 0 1 ${x + 6} ${bottom + 6} Tm\n`);
+          await pdf.append(`q\n${exactHeight === undefined ? "" : `${x} ${bottom} ${table.columnWidths?.[cell] ?? width} ${height} re\nW n\n`}0 0 0 rg\nBT\n/${row === 0 ? "Heading" : "Body"} 10 Tf\n1 0 0 1 ${x + 6} ${exactHeight === undefined ? bottom + 6 : y - 16} Tm\n`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
           for await (const bytes of table.streamCell(row, cell)) {
             const value = decoder.decode(bytes, { stream: true });
@@ -106,12 +109,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         y = bottom; await yieldTurn(signal);
       };
       for (let row = 0; row < table.rows; row++) {
-        const newPage = y - 28 < bodyBottom();
+        signal.throwIfAborted();
+        const needed = (await table.exactRowHeight?.(row) ?? 22) + 6;
+        if (layout.top - needed - (row >= headerRows ? headerHeight : 0) < layout.bottom)
+          throw new Error("Unsupported DOCX row height: row and repeated headers do not fit on page");
+        const newPage = y - needed < bodyBottom();
         if (newPage) {
           await finishPage();
           for (let header = 0; header < headerRows; header++) await drawRow(header, header === 0, false);
         }
-        await drawRow(row, row === 0 || newPage && !headerRows, row === table.rows - 1 || y - 50 < bodyBottom());
+        await drawRow(row, row === 0 || newPage && !headerRows, row === table.rows - 1 || y - needed - (row + 1 < table.rows ? await table.exactRowHeight?.(row + 1) ?? 22 : 22) < bodyBottom());
       }
       y -= 14; continue;
     }

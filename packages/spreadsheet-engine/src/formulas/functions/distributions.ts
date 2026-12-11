@@ -37,6 +37,14 @@ for (const [name, descriptor] of Object.entries(statisticsFunctionDescriptors)) 
 }
 export const distributionFunctions: Readonly<Record<string, FunctionImplementation>> = {
   ...rFunctions,
+  ...Object.fromEntries(["T.INV", "T.INV.2T"].map(name => ["EXCEL." + name, ((a,h) => {
+    const probability = numberArg(a,0,h), df = Math.trunc(numberArg(a,1,h));
+    // Excel's zero-probability exception applies after degree coercion/truncation.
+    if (probability === 0 && df === 1) return error('#DIV/0!');
+    if (df < 1) return error('#NUM!');
+    const lower = name === "T.INV";
+    return numericResult(distributionValue('t','q',lower ? probability : probability / 2,[df],lower,false,h));
+  }) satisfies FunctionImplementation])),
   LANDAU:(a,h) => numericResult(landauDensity(numberArg(a,0,h))),
   OWENT:(a,h) => numericResult(owensT(numberArg(a,0,h),numberArg(a,1,h),h)),
   NORMSDIST:(a,h) => numericResult(normalProbability(numberArg(a,0,h))),

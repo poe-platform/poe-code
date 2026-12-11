@@ -27,8 +27,8 @@ it.each<[string,FormulaGrammar,string]>([
 ])('exports released statistical spelling %s',(source,grammar,expected)=> { const parsed=parseExpression(source,{position}); if(!parsed.ok)throw new Error('Fixture parse failed');expect(serializeExpression(parsed.document,grammar,false,true)).toBe(expected); });
 
 it.each([
- ['=_xlfn.T.INV(0.975,1.9)','=R.QT(0.975,TRUNC(1.9))'],
- ['=_xlfn.T.INV(0.975,A1)','=R.QT(0.975,TRUNC(A1))'],
+ ['=_xlfn.T.INV(0.975,1.9)','=EXCEL.T.INV(0.975,1.9)'],
+ ['=_xlfn.T.INV(0.975,A1)','=EXCEL.T.INV(0.975,A1)'],
  ['=_xlfngnumeric.R.QT(0.975,1.9)','=R.QT(0.975,1.9)'],
  ['=_xlfn.BINOM.INV(8,0.4,0.3)','=BINOM.INV(8,0.4,0.3)'],
  ['=_xlfn.CHISQ.DIST(2,4,TRUE)','=CHISQ.DIST(2,4,TRUE)'],

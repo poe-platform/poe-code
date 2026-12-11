@@ -516,12 +516,6 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
             return call("IF", [cumulative, call(distribution[1], p), call(distribution[2], parameters)]);
           }
         }
-        // Excel truncates T.INV degrees of freedom; native R quantiles accept fractions.
-        if (grammar.excelNumericHandlers && spelling.toUpperCase().startsWith("_XLFN.")) {
-          const imported = spelling.toUpperCase().slice(6);
-          const call = (name: string, args: readonly FormulaNode[]): FormulaNode => node({ kind: "call", start, end: offset, name, spelling: name, args });
-          if (imported === "T.INV" && args.length === 2) return call("R.QT", [args[0]!, call("TRUNC", [args[1]!])]);
-        }
         // Released OpenFormula import rewrites rounding modes into native calls.
         if (!prefixed && grammar.odfRoundingArguments && (name === "FLOOR" || name === "CEILING") && args.length > 0 && args.length <= 3) {
           const call = (name: string, args: readonly FormulaNode[]): FormulaNode => node({ kind: "call", start, end: offset, name, spelling: name, args });

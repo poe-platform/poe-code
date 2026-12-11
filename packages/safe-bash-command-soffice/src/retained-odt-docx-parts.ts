@@ -4,13 +4,52 @@ import type { RetainedXml, XmlLexicalToken } from "@poe-code/office-xml";
 import { odtImagePath, odtImagePlacement } from "./odt-image.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import type { SpanMap } from "./retained-office-xml.js";
+import { escapeHtmlText } from "./html.js";
 
 /** Package relationships share one directory; media remain in the bounded store. */
 export class OdtDocxParts {
   readonly metadata: Record<string, string> = {...docxMetadata};
   private readonly records: IntegerTable;
   private count = 0;
-  constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.records = new IntegerTable(storage); }
+  private readonly links: IntegerTable;
+  private linkCount = 0;
+  constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.records = new IntegerTable(storage); this.links = new IntegerTable(storage); }
+
+  async hyperlink(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>): Promise<string> {
+    let href = false, position = 0, size = 0, internal = false;
+    const decoder = new TextDecoder(), encoder = new TextEncoder();
+    for (;;) {
+      this.signal.throwIfAborted();
+      const next = await tokens.next();
+      if (next.done) return "";
+      const token = next.value;
+      if (token.kind === "start-end") {
+        if (token.empty || !size || internal) return "";
+        const id = ++this.linkCount;
+        await this.links.set(BigInt(id * 2), BigInt(position));
+        await this.links.set(BigInt(id * 2 + 1), BigInt(size));
+        return `<w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="link${id}">`;
+      }
+      if (token.kind === "attribute-name") {
+        let name = "";
+        if (token.range.length === 10) for await (const bytes of xml.read(token.range)) name += decoder.decode(bytes);
+        href = name === "xlink:href";
+      }
+      if (token.kind === "attribute-value" && href) {
+        position = this.storage.allocate(0); size = 0;
+        const append = async (text: string) => {
+          if (!size) internal = text.startsWith("#");
+          const bytes = encoder.encode(escapeHtmlText(text).replaceAll('"', "&quot;"));
+          await this.storage.append(bytes); size += bytes.length;
+        };
+        for await (const bytes of xml.value(token.range, true)) {
+          this.signal.throwIfAborted();
+          await append(decoder.decode(bytes, {stream: true}));
+        }
+        await append(decoder.decode());
+      }
+    }
+  }
 
   async frame(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>, resources: SpanMap): Promise<string> {
     const attributes = new Map<string, string>();
@@ -50,9 +89,10 @@ export class OdtDocxParts {
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {
     const header = this.metadata["word/header1.xml"] !== undefined;
-    if (!this.count && !header) return;
+    if (!this.count && !this.linkCount && !header) return;
     const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
     const records = this.records, count = this.count;
+    const links = this.links, linkCount = this.linkCount;
     for (let id = 1; id <= count; id++) {
       const position = Number(await records.get(BigInt(id * 3))), size = Number(await records.get(BigInt(id * 3 + 1)));
       const extension = await records.get(BigInt(id * 3 + 2)) ? "png" : "jpeg";
@@ -65,6 +105,15 @@ export class OdtDocxParts {
     }
     yield { name: "word/_rels/document.xml.rels", source: (async function* () {
       yield encoder.encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">');
+      for (let id = 1; id <= linkCount; id++) {
+        const position = Number(await links.get(BigInt(id * 2))), size = Number(await links.get(BigInt(id * 2 + 1)));
+        yield encoder.encode(`<Relationship Id="link${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" TargetMode="External" Target="`);
+        for (let offset = 0; offset < size; offset += 16384) {
+          signal.throwIfAborted();
+          yield new Uint8Array(await storage.read(position + offset, Math.min(16384, size - offset)));
+        }
+        yield encoder.encode('"/>');
+      }
       for (let id = 1; id <= count; id++) {
         signal.throwIfAborted();
         const extension = await records.get(BigInt(id * 3 + 2)) ? "png" : "jpeg";

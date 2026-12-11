@@ -143,16 +143,24 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   }
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && await name(token) === "draw:frame") { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["draw:frame", "text:a"].includes(await name(token))) { hasRuns = true; break; }
   }
   const docxRuns = async (end: string) => {
+    let hyperlink = false;
     for (;;) {
       signal.throwIfAborted();
       const next = await tokens.next();
       if (next.done) return;
       const token = next.value;
       if (token.kind === "end-name" && await name(token) === end) return;
-      if (token.kind === "start-name" && await name(token) === "draw:frame") {
+      if (token.kind === "start-name" && await name(token) === "text:a") {
+        const opening = await options.docx!.hyperlink(xml, tokens);
+        hyperlink = Boolean(opening);
+        if (hyperlink) await markup(opening);
+      } else if (token.kind === "end-name" && await name(token) === "text:a") {
+        if (hyperlink) await markup("</w:hyperlink>");
+        hyperlink = false;
+      } else if (token.kind === "start-name" && await name(token) === "draw:frame") {
         await markup(await options.docx!.frame(xml, tokens, resources));
       } else if (token.kind === "text") {
         const span = await retainXmlText(storage, xml.read(token.range), signal, false);

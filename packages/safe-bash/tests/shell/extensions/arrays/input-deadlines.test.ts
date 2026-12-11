@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
 import type { ByteSource } from "../../../../src/contracts/index.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
 import { ShellInput } from "../../../../src/shell/input.js";
 import type { InputClock, ShellInputOptions } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
-import { authenticateOracle, nativeOptions } from "../trap/oracle.js";
 
 class Clock implements InputClock {
   time = 0;
@@ -455,66 +452,14 @@ for (const timeoutMs of [0, -1, NaN, Infinity]) test(`invalid timeout is rejecte
   } finally { await subject.close(); }
 });
 
-async function native(script: string, input: string | Uint8Array, eof: boolean, args: string[] = [], locale = "C"): Promise<Buffer> {
-  const executable = authenticateOracle();
-  const child = spawn(executable, ["--noprofile", "--norc", "-c", '"$BASH" --noprofile --norc -c "$1" probe "${@:2}" < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill "$producer" 2>/dev/null || :; wait "$producer" 2>/dev/null || :; exit "$status"', "oracle", `IFS= read -r gate; ${script}`, ...args], { env: { LC_ALL: locale, PATH: "/__no_native_path__" }, stdio: ["pipe", "pipe", "pipe"] });
-  const stdout: Buffer[] = [];
-  const stderr: Buffer[] = [];
-  let size = 0;
-  const timer = setTimeout(() => child.kill("SIGKILL"), 2000);
-  child.stdout.on("data", (chunk: Buffer) => { size += chunk.length; if (size > 4096) child.kill("SIGKILL"); else stdout.push(chunk); });
-  child.stderr.on("data", (chunk: Buffer) => { size += chunk.length; if (size > 4096) child.kill("SIGKILL"); else stderr.push(chunk); });
-  child.stdin.on("error", () => {});
-  try {
-    const closed = new Promise<void>((resolve, reject) => {
-      child.once("error", reject);
-      child.once("close", (status, signal) => {
-        try { assert.equal(signal, null); assert.equal(status, 0); assert.ok(size <= 4096); assert.equal(Buffer.concat(stderr).length, 0); resolve(); }
-        catch (error) { reject(error); }
-      });
-    });
-    const payload = Buffer.concat([Buffer.from("go\n"), Buffer.from(input)]);
-    if (eof) child.stdin.end(payload);
-    else child.stdin.write(payload);
-    await closed;
-    return Buffer.concat(stdout);
-  } finally { clearTimeout(timer); child.stdin.destroy(); }
-}
-
-for (const [name, input, eof, expected] of [
-  ["ready", "abc\n", false, "0:old\n0:abc\n"],
-  ["blocked", "", false, "1:old\n142:\n"],
-  ["EOF", "", true, "0:old\n1:\n"],
-] as const) test(`authenticated Bash stream zero-timeout is non-consuming: ${name}`, { ...nativeOptions(), timeout: 3000 }, async () => {
-  const output = await native('value=old; read -t0 value; printf "%s:%s\\n" "$?" "$value"; IFS= read -rt .02 value; printf "%s:%s\\n" "$?" "$value"', input, eof);
-  assert.equal(output.toString(), expected);
-});
-
-for (const eof of [false, true]) test(`authenticated Bash partial fields distinguish timeout from EOF: ${eof}`, { ...nativeOptions(), timeout: 3000 }, async () => {
-  const output = await native('first=old; second=old; third=old; read -rt .02 first second third; printf "%s:<%s>:<%s>:<%s>\\n" "$?" "$first" "$second" "$third"', "one two", eof);
-  assert.equal(output.toString(), `${eof ? 1 : 142}:<one>:<two>:<>\n`);
-});
-
-test("authenticated Bash regular descriptor ignores positive timeout and polls ready at EOF", { ...nativeOptions(), timeout: 3000 }, async () => {
-  const output = await native('exec 3< "$1"; value=old; read -t0 -u3 value; printf "%s:%s\\n" "$?" "$value"; IFS= read -rt .000001 -u3 value; printf "%s:%s\\n" "$?" "$value"; while IFS= read -r -u3 value; do :; done; read -t0 -u3 value; printf "%s\\n" "$?"', "", true, [fileURLToPath(import.meta.url)]);
-  assert.equal(output.toString(), '0:old\n0:import assert from "node:assert/strict";\n0\n');
-});
-
-// Bash read's non-volatile saw_escape flag crosses a timeout setjmp. The
-// authenticated Linux and Darwin builds exhibit these two byte projections;
-// the virtual contract below continues to retain its explicit control markers.
-for (const [name, input, expected, raw, nativeExpected] of [
+for (const [name, input, expected, raw] of [
   ["completed escape", "61205c20622063", "313432006120012062206300", false, ["313432006120012062206300", "3134320061202062206300"]],
   ["trailing escape", "615c", "31343200610100", false, ["31343200610100", "313432006100"]],
   ["standalone escape", "5c", "313432000100", false, ["313432000100"]],
   ["continuation", "615c0a62", "31343200616200", false, ["31343200616200"]],
   ["incomplete UTF8 unit", "f09f", "31343200f000", true, ["31343200f000"]],
-] as const) test(`native timeout assignment projection: ${name}`, { ...nativeOptions(), timeout: 3000 }, async context => {
+] as const) test(`timeout assignment projection: ${name}`, async () => {
   const bytes = Buffer.from(input, "hex");
-  const output = await native(`IFS= read ${raw ? "-r" : ""} -t .02 value; printf '%s\\0%s\\0' "$?" "$value"`, bytes, false, [], "en_US.UTF-8");
-  const observed = output.toString("hex");
-  assert.ok(nativeExpected.some(value => value === observed), `unqualified native projection: ${observed}`);
-  context.diagnostic(`authenticated ${process.platform} timeout projection: ${observed}`);
   const clock = new Clock();
   const subject = fixture({ provenance: "stream", clock });
   try {

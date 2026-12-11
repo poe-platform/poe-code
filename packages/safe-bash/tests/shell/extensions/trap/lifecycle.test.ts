@@ -8,7 +8,7 @@ import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { streamCommands } from "../../../../src/commands/streams.js";
 import { trapExtension } from "../../../../src/shell/extensions/trap/index.js";
-import { nativeOptions, runNative } from "./oracle.js";
+import { runNative } from "./oracle.js";
 
 // Five child-shell fixtures explicitly override executable binding for the native oracle;
 // these overrides are not byte-identical sources. All other native sources pass through unchanged.
@@ -108,7 +108,7 @@ const cases: readonly [name: string, source: string, input?: string | undefined,
   ["EXIT source sees source arguments", `set -- outer; trap 'printf "exit:%s;" "$1"' EXIT; . /dev/stdin inner`, `exit 7`],
 ];
 
-for (const [name, source, input, nativeBindingOverride] of cases) test(`native EXIT lifecycle: ${name}`, { ...nativeOptions(), timeout: 3000 }, async context => {
+for (const [name, source, input, nativeBindingOverride] of cases) test(`native EXIT lifecycle: ${name}`, { timeout: 3000 }, async context => {
   const captured = runNative(nativeBindingOverride ?? source, input);
   const native = { ...captured, stdout: captured.stdout.toString(), stderr: captured.stderr.toString() };
   assert.ifError(native.error);

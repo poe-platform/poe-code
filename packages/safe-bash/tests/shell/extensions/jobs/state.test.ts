@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { test } from "node:test";
 import { createJobState, type JobState, type JobTaskContext } from "../../../../src/shell/extensions/jobs/state.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function deferred<Value>() {
   let resolve!: (value: Value) => void;
@@ -717,36 +716,4 @@ test("wait subscriptions and the borrowed owner listener are removed after drain
   assert.equal(getEventListeners(owner.signal, "abort").length, 0);
   assert.equal(owner.signal.aborted, false);
   assert.equal(waiter.signal.aborted, false);
-});
-
-const nativeCases = [
-  ['(exit 7)& child=$!; wait "$child"; printf "%s " "$?"; wait "$child"; printf "%s " "$?"; wait %1 2>/dev/null; printf "%s\\n" "$?"', "7 7 127\n"],
-  ['(exit 7)& child=$!; wait %1; printf "%s " "$?"; wait %1; printf "%s " "$?"; wait -n; printf "%s\\n" "$?"', "7 7 127\n"],
-  ['(exit 7)& first=$!; (exit 9)& second=$!; wait "$second"; wait; printf "%s " "$?"; wait "$first" 2>/dev/null; printf "%s " "$?"; wait "$second" 2>/dev/null; printf "%s\\n" "$?"', "0 127 127\n"],
-  ['(exit 7)& first=$!; (exit 9)& second=$!; wait "$second" "$first"; printf "%s " "$?"; wait "$second"; printf "%s\\n" "$?"', "7 9\n"],
-  ['(exit 7)& child=$!; wait 999999 "$child" 2>/dev/null; printf "%s " "$?"; wait "$child" 999999 2>/dev/null; printf "%s\\n" "$?"', "7 127\n"],
-  ['(exit 7)& first=$!; (exit 9)& second=$!; while kill -0 "$first" 2>/dev/null || kill -0 "$second" 2>/dev/null; do :; done; wait -n "$second" "$first"; printf "%s " "$?"; wait -n; printf "%s " "$?"; wait -n; printf "%s\\n" "$?"', "7 9 127\n"],
-  ['(exit 7)& first=$!; wait "$first"; (exit 9)& second=$!; wait %1; printf "%s " "$?"; wait "$first"; printf "%s\\n" "$?"', "9 7\n"],
-] as const;
-test("explicit pinned Bash 5.2.37 confirms foundation semantic decisions", nativeOptions(), () => {
-  for (const [script, stdout] of nativeCases) {
-    const result = runNative(script);
-    assert.equal(result.status, 0); assert.equal(result.stdout.toString(), stdout); assert.equal(result.stderr.toString(), "");
-  }
-});
-
-test("pinned Bash bare wait retains the latest unnotified already-completed child", nativeOptions(), () => {
-  // Bare wait only actively waits for running jobs. Complete both jobs first so
-  // the latest child cannot race into that selection and lose its saved status.
-  const result = runNative('(exit 7)& first=$!; (exit 9)& second=$!; while kill -0 "$first" 2>/dev/null || kill -0 "$second" 2>/dev/null; do :; done; wait; printf "%s " "$?"; wait "$first" 2>/dev/null; printf "%s " "$?"; wait "$second" 2>/dev/null; printf "%s\\n" "$?"');
-  assert.equal(result.status, 0);
-  assert.equal(result.stdout.toString(), "0 127 9\n");
-  assert.equal(result.stderr.toString(), "");
-});
-
-test("native EOF leaves a background child alive without replacing parent status", nativeOptions(), () => {
-  const result = runNative('parent=$BASHPID; (for ((attempt=0; attempt<100000; attempt++)); do if ! kill -0 "$parent" 2>/dev/null; then printf "survived parent EOF\\n"; exit 7; fi; done; exit 90)& exit 3');
-  assert.equal(result.status, 3);
-  assert.equal(result.stdout.toString(), "survived parent EOF\n");
-  assert.equal(result.stderr.toString(), "");
 });

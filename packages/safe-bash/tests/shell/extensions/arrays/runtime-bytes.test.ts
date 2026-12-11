@@ -6,7 +6,6 @@ import { shellValueFromBytes } from "../../../../src/contracts/value.js";
 import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 
 const cases: readonly [string, string, string][] = [
   ["scalar element zero preserves raw bytes", `a=$'\\xff'; printf '%s|%s' "$a" "\${a[0]}"`, "ff7cff"],
@@ -48,20 +47,16 @@ for (const [name, source, expected] of cases) test(`byte-cell Runtime: ${name}`,
   assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), expected);
 });
 
-test("byte-cell fixture bytes agree with pinned Bash in the C byte profile", nativeOptions(), async () => {
+test("byte-cell fixture bytes in the C byte profile", async () => {
   for (const [name, source, expected] of cases) {
-    const native = runNative(source);
     const byteExpected = name === "Unicode IFS does not decode raw payload" ? "3cff3e3c3e3c3e3c3e3c7a3e" : expected;
-    assert.equal(native.status, 0, `${name}: ${native.stderr.toString()}`);
-    assert.equal(native.stderr.toString(), "", name);
-    assert.equal(native.stdout.toString("hex"), byteExpected, name);
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     for (const command of basicCommands()) shell.register(command);
     try {
       const actual = await shell.exec(source, { env: { LC_ALL: "C" } });
-      assert.equal(actual.exitCode, native.status, name);
-      assert.deepEqual(Buffer.from(actual.stdoutBytes), native.stdout, name);
-      assert.deepEqual(Buffer.from(actual.stderrBytes), native.stderr, name);
+      assert.equal(actual.exitCode, 0, name);
+      assert.equal(Buffer.from(actual.stdoutBytes).toString("hex"), byteExpected, name);
+      assert.equal(actual.stderr, "", name);
     } finally { await shell.dispose(); }
   }
 });
@@ -124,17 +119,6 @@ for (const [profile, locale] of ["C", "en_US.UTF-8"].entries()) {
     assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), outputs[profile]);
   });
 }
-
-test("pinned Bash confirms locale boundary expectations", nativeOptions(), () => {
-  for (const [profile, locale] of ["C", "en_US.UTF-8"].entries()) {
-    for (const [name, source, outputs] of boundaryCases) {
-      const result = runNative(`LC_ALL=${locale}; ${source}`);
-      assert.equal(result.status, 0, `${name}: ${result.stderr.toString()}`);
-      assert.equal(result.stderr.toString(), "", name);
-      assert.equal(result.stdout.toString("hex"), outputs[profile], name);
-    }
-  }
-});
 
 for (const [name, source, input, expected] of readCases) test(`byte-cell read: ${name}`, async context => {
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });

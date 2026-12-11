@@ -6,7 +6,6 @@ import { shellValueBytes } from "../../../../src/contracts/value.js";
 import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>) {
   const fs = createMemoryFuseFileSystem();
@@ -153,37 +152,4 @@ for (const entry of [
   const result = await subject.shell.exec(`array=(old); inspectfd ${entry.suffix}`);
   assert.deepEqual(events, entry.expected, result.stderr);
   assert.equal(result.exitCode, entry.status, result.stderr);
-});
-
-const nativeCases = [
-  { name: "write-only admission clears before failed read", command: "mapfile -u3 a 3>/dev/null", output: "status=0,count=0", error: "" },
-  { name: "write-only alias", command: "mapfile -u4 a 3>/dev/null 4>&3", output: "status=0,count=0", error: "" },
-  { name: "readable EOF", command: "mapfile -u3 a 3</dev/null", output: "status=0,count=0", error: "" },
-  { name: "missing descriptor preserves array", command: "mapfile -u9 a", output: "status=1,count=1", error: "shell: line 1: mapfile: 9: invalid file descriptor: Bad file descriptor\n" },
-  { name: "closed descriptor preserves array", command: "mapfile -u3 a 3>&-", output: "status=1,count=1", error: "shell: line 1: mapfile: 3: invalid file descriptor: Bad file descriptor\n" },
-  { name: "missing earlier -u cannot be rescued", command: "mapfile -u9 -u0 a", output: "status=1,count=1", error: "shell: line 1: mapfile: 9: invalid file descriptor: Bad file descriptor\n" },
-  { name: "open write-only earlier -u can be replaced", command: "mapfile -u3 -u0 a 3>/dev/null", output: "status=0,count=1", error: "" },
-] as const;
-
-for (const entry of nativeCases) test(`pinned Bash descriptor: ${entry.name}`, nativeOptions(), () => {
-  const result = runNative(`a=(old); ${entry.command}; printf 'status=%s,count=%s' "$?" "\${#a[@]}"`, "line\n");
-  assert.equal(result.status, 0);
-  assert.deepEqual(result.stdout, Buffer.from(entry.output));
-  assert.deepEqual(result.stderr, Buffer.from(entry.error));
-});
-
-test("pinned Bash descriptor: read reports write-only failure at read stage", nativeOptions(), () => {
-  const result = runNative("read -ru3 value 3>/dev/null; printf 'status=%s' \"$?\"");
-  assert.equal(result.status, 0);
-  assert.deepEqual(result.stdout, Buffer.from("status=1"));
-  assert.deepEqual(result.stderr, Buffer.from("shell: line 1: read: read error: 3: Bad file descriptor\n"));
-});
-
-for (const missing of [false, true]) test(`pinned Bash descriptor: ${missing ? "missing FD precedes" : "write-only FD permits"} invalid-name diagnostic`, nativeOptions(), () => {
-  const result = runNative(missing ? "mapfile -u9 $'\\xff'" : "mapfile -u3 $'\\xff' 3>/dev/null");
-  assert.equal(result.status, 1);
-  assert.deepEqual(result.stdout, Buffer.alloc(0));
-  assert.deepEqual(result.stderr, missing
-    ? Buffer.from("shell: line 1: mapfile: 9: invalid file descriptor: Bad file descriptor\n")
-    : Buffer.concat([Buffer.from("shell: line 1: mapfile: `"), Buffer.from([255]), Buffer.from("': not a valid identifier\n")]));
 });

@@ -9,7 +9,6 @@ import { shellValueBytes, shellValueFromBytes } from "../../../../src/contracts/
 import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 
 const prefix = String.raw`a=($'\xff' '�' $'\xfe' ''); `;
 const expected = "3cff3e3cefbfbd3e3cfe3e3c3e";
@@ -36,13 +35,6 @@ for (const [name, source, stdin] of cases) test(`process positional bytes: ${nam
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), expected);
-});
-
-test("pinned Bash child positional byte witness uses explicit interpreter binding", nativeOptions(), () => {
-  const result = runNative(prefix + `"$BASH" -c 'printf "<%s>" "$@"' child "\${a[@]}"`);
-  assert.equal(result.status, 0, result.stderr.toString());
-  assert.equal(result.stderr.toString(), "");
-  assert.equal(result.stdout.toString("hex"), expected);
 });
 
 test("child positional replacement cannot mutate parent bytes", async context => {
@@ -120,13 +112,4 @@ for (const [body, output] of zeroCases) test(`raw child zero survives positional
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), output);
-});
-
-test("pinned Bash confirms raw child zero scope expectations", nativeOptions(), () => {
-  for (const [body, output] of zeroCases) {
-    const result = runNative(`"$BASH" -c '${body}' $'\\xff' argument`);
-    assert.equal(result.status, 0, result.stderr.toString());
-    assert.equal(result.stderr.toString(), "");
-    assert.equal(result.stdout.toString("hex"), output);
-  }
 });

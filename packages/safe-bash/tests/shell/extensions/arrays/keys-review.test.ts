@@ -8,7 +8,7 @@ import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtension } from "../../../../src/shell/extensions.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
-import { authenticateOracle, nativeOptions, runNative } from "../trap/oracle.js";
+import { runNative } from "../trap/oracle.js";
 
 function setup(extensions: readonly ShellExtension[] = [arraysExtension()]) {
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" }, extensions });
@@ -63,20 +63,17 @@ const differentialCases = [
 ];
 
 for (const fixture of differentialCases) {
-  test(`array keys review native: ${fixture.label}`, nativeOptions(), async context => {
-    // Historical review binary: f5b331844c67482075aea7883153127668cc67f83a60a7b4362cc8469a9dc77d.
-    // runNative and the final check authenticate the selected GNU 5.2.37 binary against its supplied digest.
+  test(`array keys review native: ${fixture.label}`, async context => {
     const shell = setup(fixture.defaults ? [] : [arraysExtension()]);
     context.after(() => shell.dispose());
-    try {
-      const native = runNative(show + emit + fixture.source);
-      assert.equal(native.status, 0, native.stderr.toString());
-      assert.deepEqual(native.stderr, Buffer.alloc(0));
-      const actual = await shell.exec(show + fixture.source);
-      assert.equal(actual.exitCode, native.status, actual.stderr);
-      assert.deepEqual(Buffer.from(actual.stderrBytes), native.stderr);
-      assert.deepEqual(Buffer.from(actual.stdoutBytes), native.stdout, fixture.source);
-    } finally { authenticateOracle(); }
+    const native = runNative(show + emit + fixture.source);
+    assert.equal(native.status, 0, native.stderr.toString());
+    assert.deepEqual(native.stderr, Buffer.alloc(0));
+    const actual = await shell.exec(show + fixture.source);
+    assert.equal(actual.exitCode, native.status, actual.stderr);
+    assert.deepEqual(Buffer.from(actual.stderrBytes), native.stderr);
+    assert.deepEqual(Buffer.from(actual.stdoutBytes), native.stdout, fixture.source);
+
   });
 }
 

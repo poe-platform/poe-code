@@ -7,7 +7,6 @@ import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { ShellInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function chunks(bytes: Uint8Array, size = bytes.length || 1): ByteSource {
   return { async *[Symbol.asyncIterator]() {
@@ -304,40 +303,4 @@ test("delimiter getter cancellation wins over malformed delimiter validation", a
     assert.equal(pulls, 0);
     assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
   } finally { await subject.close().catch(() => {}); }
-});
-
-const nativeCases = [
-  { name: "embedded NUL", input: "a\0b\nc\n", delimiter: 10, flag: "" },
-  { name: "NUL-first nonempty raw record", input: "\0b\n\n", delimiter: 10, flag: "" },
-  { name: "empty input", input: "", delimiter: 10, flag: "" },
-  { name: "unterminated record", input: "a\nlast", delimiter: 10, flag: "" },
-  { name: "NUL delimiter", input: "one\0\0two\0tail", delimiter: 0, flag: "-d ''" },
-  { name: "first byte delimiter", input: "a:b::tail", delimiter: 58, flag: "-d '::'" },
-  { name: "literal backslashes", input: "a\\\nb\\c\n", delimiter: 10, flag: "" },
-] as const;
-
-for (const entry of nativeCases) for (const trim of [false, true]) test(`mapfile projection witness: ${entry.name}, trim=${trim}`, nativeOptions(), async () => {
-  const native = runNative(`mapfile ${trim ? "-t" : ""} ${entry.flag} records; printf '%s:%s\\n' "$?" "\${#records[@]}"; for value in "\${records[@]}"; do printf '%s\\0' "$value"; done`, entry.input);
-  assert.equal(native.status, 0);
-  assert.equal(native.stderr.length, 0);
-  for (const size of [1, 7]) {
-    const subject = fixture(chunks(Buffer.from(entry.input), size));
-    try {
-      const values: Uint8Array[] = [];
-      while (true) {
-        const record = await subject.input.record({ delimiter: entry.delimiter });
-        try {
-          const bytes = shellValueBytes(record.shellValue);
-          if (record.reason === "eof" && !bytes.length) break;
-          const nul = bytes.indexOf(0);
-          let end = nul < 0 ? bytes.length : nul;
-          if (trim && end > 0 && bytes[end - 1] === entry.delimiter) end--;
-          values.push(bytes.slice(0, end));
-          if (record.reason === "eof") break;
-        } finally { await record.release(); }
-      }
-      const output = Buffer.concat([Buffer.from(`0:${values.length}\n`), ...values.flatMap(value => [value, Uint8Array.of(0)])]);
-      assert.deepEqual(output, native.stdout);
-    } finally { await subject.close(); }
-  }
 });

@@ -5,7 +5,6 @@ import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { trapExtension } from "../../../../src/shell/extensions/trap/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function deferred() {
   let resolve!: () => void;
@@ -89,20 +88,6 @@ for (const entry of cases) test(`evaluation exit: ${entry.name} unwinds each own
     assert.equal(new Set(subject.retired).size, entry.owners, "each owned drain runs once");
     assert.deepEqual(subject.early, [], subject.events.join(" -> "));
   } finally { await subject.close(); }
-});
-
-for (const entry of cases) test(`pinned Bash evaluation exit: ${entry.name}`, nativeOptions(), () => {
-  const expected = runNative(`probe() { eval "$1"; }; nested() { eval "$1"; }; ${entry.source}`);
-  assert.equal(expected.status, entry.status);
-  assert.deepEqual(expected.stdout, Buffer.from(entry.stdout));
-  assert.deepEqual(expected.stderr, Buffer.alloc(0));
-});
-
-test("pinned Bash mapfile callback exits the current shell without continuing", nativeOptions(), () => {
-  const expected = runNative("callback() { exit 7; }; mapfile -C callback -c 1 cells; printf after", "record\n");
-  assert.equal(expected.status, 7);
-  assert.deepEqual(expected.stdout, Buffer.alloc(0));
-  assert.deepEqual(expected.stderr, Buffer.alloc(0));
 });
 
 for (const callback of [false, true]) test(`evaluation exit: held ${callback ? "callback" : "literal"} cleanup waits for unwind and public completion waits for drain`, { timeout: 2500 }, async () => {

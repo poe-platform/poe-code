@@ -1,0 +1,72 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read -r first second; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"$first\\\" \\\"$second\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\" \\t\\n\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},\"2020616c7068612020626574612067616d6d6120200a\",null,null]": {
+    "stdout": "MABhbHBoYQBiZXRhIGdhbW1hAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read -r first second; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"$first\\\" \\\"$second\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\":\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},\"613a623a3a0a\",null,null]": {
+    "stdout": "MABhAGI6OgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read -r -a values; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"${values[@]}\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\":\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},\"3a3a613a0a\",null,null]": {
+    "stdout": "MAAAAGEA",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read -r -a values; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"${values[@]}\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\" :\\t\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},\"200961203a203a2062203a200a\",null,null]": {
+    "stdout": "MABhAABiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read  -a values; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"${values[@]}\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\" \"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},\"615c206220630a\",null,null]": {
+    "stdout": "MABhIGIAYwA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read -r -a values; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"${values[@]}\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\" :\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},\"20090a\",null,null]": {
+    "stdout": "MAAJAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read -r -a values; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"${values[@]}\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\"é\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},\"ceb1c3a9ceb2c3a9ceb30a\",null,null]": {
+    "stdout": "MADOsQAAzrIAAM6zAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read -r first second; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"$first\\\" \\\"$second\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\" \\t\\n\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},\"2020616c7068612020626574612067616d6d6120200a\",null,null]": {
+    "stdout": "MABhbHBoYQBiZXRhIGdhbW1hAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read -r first second; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"$first\\\" \\\"$second\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\":\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},\"613a623a3a0a\",null,null]": {
+    "stdout": "MABhAGI6OgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read -r -a values; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"${values[@]}\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\":\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},\"3a3a613a0a\",null,null]": {
+    "stdout": "MAAAAGEA",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read -r -a values; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"${values[@]}\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\" :\\t\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},\"200961203a203a2062203a200a\",null,null]": {
+    "stdout": "MABhAABiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read  -a values; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"${values[@]}\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\" \"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},\"615c206220630a\",null,null]": {
+    "stdout": "MABhIGIAYwA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read -r -a values; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"${values[@]}\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\" :\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},\"20090a\",null,null]": {
+    "stdout": "MAAJAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=$1 read -r -a values; status=$?; printf '%s\\\\0' \\\"$status\\\"; for value in \\\"${values[@]}\\\"; do printf '%s\\\\0' \\\"$value\\\"; done\",\"shell\",\"é\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},\"ceb1c3a9ceb2c3a9ceb30a\",null,null]": {
+    "stdout": "MADOsQDOsgDOswA=",
+    "stderr": "",
+    "status": 0
+  }
+}

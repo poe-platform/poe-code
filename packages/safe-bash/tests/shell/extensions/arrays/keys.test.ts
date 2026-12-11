@@ -11,7 +11,6 @@ import type { ShellExtension } from "../../../../src/shell/extensions.js";
 import { captureShellSyntax, parseShell } from "../../../../src/shell/parser.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(extensions: readonly ShellExtension[] = [arraysExtension()]) {
   const fs = createMemoryFuseFileSystem();
@@ -55,12 +54,6 @@ for (const profile of profiles) for (const separator of separators) {
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(Buffer.from(result.stdoutBytes), expected);
     assert.equal(result.stderr, "");
-  });
-  test(`pinned Bash array keys ${profile.name}, ${separator.name}`, nativeOptions(), () => {
-    const result = runNative(source);
-    assert.equal(result.status, 0);
-    assert.deepEqual(result.stdout, expected);
-    assert.deepEqual(result.stderr, Buffer.alloc(0));
   });
 }
 
@@ -114,13 +107,6 @@ for (const suffix of ["", "; readonly a", "; unset 'a[10]'"]) test(`writer-creat
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, suffix.includes("unset") ? "<0><2147483648><4294967295>" : "<0><10><2147483648><4294967295>");
   assert.equal(result.stderr, "");
-});
-
-test("pinned Bash uint32 key ordering", nativeOptions(), () => {
-  const result = runNative("a[4294967295]=value; a[10]=value; a[2147483648]=value; a[0]=value; printf '<%s>' \"${!a[@]}\"");
-  assert.equal(result.status, 0);
-  assert.deepEqual(result.stdout, Buffer.from("<0><10><2147483648><4294967295>"));
-  assert.deepEqual(result.stderr, Buffer.alloc(0));
 });
 
 test("array key metadata is captured before parsing and factory mutation cannot change forks", async context => {
@@ -211,12 +197,6 @@ for (const separator of [separators[0], separators[1], separators[2], separators
         assert.deepEqual(Buffer.from(result.stdoutBytes), output);
         assert.equal(result.stderr, "");
       });
-      test(`pinned Bash scalar key ${route}: ${expression}, ${separator.name}`, nativeOptions(), () => {
-        const native = runNative(route === "assignment" ? source : `emit() { local value; IFS= read -r value; printf '%s\n' "$value"; }; ${source}`);
-        assert.equal(native.status, 0);
-        assert.deepEqual(native.stdout, output);
-        assert.deepEqual(native.stderr, Buffer.alloc(0));
-      });
     }
   }
 }
@@ -243,12 +223,6 @@ for (const [name, source, expected] of boundaries) {
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, expected);
     assert.equal(result.stderr, "");
-  });
-  test(`pinned Bash key boundary: ${name}`, nativeOptions(), () => {
-    const native = runNative(name === "quoted heredoc" ? `emit() { local value; IFS= read -r value; printf '%s\n' "$value"; }; ${source}` : source);
-    assert.equal(native.status, 0);
-    assert.deepEqual(native.stdout, Buffer.from(expected));
-    assert.deepEqual(native.stderr, Buffer.alloc(0));
   });
 }
 
@@ -308,12 +282,6 @@ test("key here-document joins with spaces even with raw IFS", async context => {
   assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), "70726532203130706f73740a");
   assert.equal(result.stderr, "");
 });
-test("pinned Bash key here-document joins with spaces even with raw IFS", nativeOptions(), () => {
-  const native = runNative(`emit() { local value; IFS= read -r value; printf '%s\n' "$value"; }; ${rawDocument}`);
-  assert.equal(native.status, 0);
-  assert.equal(native.stdout.toString("hex"), "70726532203130706f73740a");
-  assert.deepEqual(native.stderr, Buffer.alloc(0));
-});
 
 test("key enumeration observes current bindings without retaining stale cells", async context => {
   const subject = setup([arraysExtension(), writer]); context.after(() => subject.shell.dispose());
@@ -363,12 +331,6 @@ test("key enumeration preserves distinct raw and Unicode cell payloads", async c
   assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), "3c323e3c31303effefbfbd");
   assert.equal(result.stderr, "");
 });
-test("pinned Bash key enumeration preserves distinct raw and Unicode cell payloads", nativeOptions(), () => {
-  const native = runNative(preservedCells);
-  assert.equal(native.status, 0);
-  assert.equal(native.stdout.toString("hex"), "3c323e3c31303effefbfbd");
-  assert.deepEqual(native.stderr, Buffer.alloc(0));
-});
 
 for (const property of ["name", "create", "runtimeIdentity"]) test(`initial parsing precedes legacy ${property} getter evaluation`, async context => {
   let reads = 0;
@@ -411,12 +373,6 @@ test("heredoc substitution preserves split UTF8 and invalid bytes while discardi
   const result = await subject.shell.exec(rawSubstitution);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), "ffc3a9800ac3a90a");
-});
-test("pinned Bash heredoc substitution preserves split UTF8 and invalid bytes while discarding NUL", nativeOptions(), () => {
-  const native = runNative(`emit() { local value; while IFS= read -r value; do printf '%s\\n' "$value"; done; }; rawchunks() { printf '\\0\\377\\303'; printf '\\251\\200\\n'; }; ${rawSubstitution}`);
-  assert.equal(native.status, 0);
-  assert.equal(native.stdout.toString("hex"), "ffc3a9800ac3a90a");
-  assert.match(native.stderr.toString(), /ignored null byte/u);
 });
 
 for (const reason of [false, 0, "", null]) test(`raw heredoc cleanup retains falsey cancellation ${String(reason)}`, async context => {

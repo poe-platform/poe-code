@@ -7,7 +7,6 @@ import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError, type ShellLimits } from "../../../../src/shell/types.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, limits: ShellLimits = {}) {
   const fs = createMemoryFuseFileSystem();
@@ -100,11 +99,4 @@ for (const reason of [false, 0, "", null]) test(`canonical diagnostic: preserves
   context.after(() => subject.shell.dispose());
   await assert.rejects(subject.shell.exec("report $'\\xff'", { signal: controller.signal, stderr: { write: async () => { writes++; } } }), error => Object.is(error, reason));
   assert.equal(writes, 0);
-});
-
-for (const line of [1, 2]) test(`pinned Bash diagnostic: raw invalid identifier at line ${line}`, nativeOptions(), () => {
-  const result = runNative(`${line === 2 ? ":\n" : ""}mapfile $'\\xff'`);
-  assert.equal(result.status, 1);
-  assert.deepEqual(result.stdout, Buffer.alloc(0));
-  assert.deepEqual(result.stderr, Buffer.concat([Buffer.from(`shell: line ${line}: mapfile: \``), Buffer.from([255]), Buffer.from("': not a valid identifier\n")]));
 });

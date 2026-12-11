@@ -8,7 +8,7 @@ import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtension } from "../../../../src/shell/extensions.js";
 import { trapExtension, type TrapSignalHost } from "../../../../src/shell/extensions/trap/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
-import { nativeOptions, runNative } from "./oracle.js";
+import { runNative } from "./oracle.js";
 
 const nativeCases: readonly [string, string, string?][] = [
   ["raw action byte ff", String.raw`action=$'printf "\377"'; trap "$action" EXIT`],
@@ -28,7 +28,7 @@ const nativeCases: readonly [string, string, string?][] = [
 ];
 
 for (const [name, source, input] of nativeCases) {
-  test(`independent native trap review: ${name}`, { ...nativeOptions(), timeout: 2500 }, async context => {
+  test(`independent native trap review: ${name}`, { timeout: 2500 }, async context => {
     const expected = runNative(source, input);
     const oracle = expected.executable;
     assert.equal(expected.error, undefined);

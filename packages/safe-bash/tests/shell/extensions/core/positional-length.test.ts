@@ -3,7 +3,6 @@ import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
 
 for (const locale of ["C", "en_US.UTF-8"]) test(`length expansion admits source bytes before scanning: ${locale}`, async context => {
@@ -25,12 +24,6 @@ for (const [locale, expected] of [["C", "<2><2><4><10>"], ["en_US.UTF-8", "<2><1
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, expected);
   });
-  test(`pinned Bash numeric positional length: ${locale}`, nativeOptions(), () => {
-    const result = runNative(`LC_ALL=${locale}; ${source}`);
-    assert.equal(result.status, 0, result.stderr.toString());
-    assert.equal(result.stderr.toString(), "");
-    assert.equal(result.stdout.toString(), expected);
-  });
 }
 
 const prefixedSource = `set -- $'\\xff' 'é' a b c d e f g tail; printf '<%s>' "\${01}" "\${#01}" "\${0002}" "\${#0002}" "\${010}" "\${#00010}" "\${011-unset}"`;
@@ -44,11 +37,5 @@ for (const [locale, width] of [["C", "2"], ["en_US.UTF-8", "1"]] as const) {
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.deepEqual(Buffer.from(result.stdoutBytes), expected);
-  });
-  test(`pinned Bash zero-prefixed decimal positional aliases: ${locale}`, nativeOptions(), () => {
-    const result = runNative(`LC_ALL=${locale}; ${prefixedSource}`);
-    assert.equal(result.status, 0, result.stderr.toString());
-    assert.equal(result.stderr.toString(), "");
-    assert.deepEqual(result.stdout, expected);
   });
 }

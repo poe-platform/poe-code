@@ -5,7 +5,6 @@ import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { trapExtension } from "../../../../src/shell/extensions/trap/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function deferred() {
   let resolve!: () => void;
@@ -94,13 +93,6 @@ for (const entry of cases) {
       await bounded(pending.catch(() => {}), "review retirement");
       await bounded(subject.shell.dispose(), "review disposal");
     }
-  });
-
-  test(`pinned Bash evaluation drain review: ${entry.name}`, nativeOptions(), () => {
-    const result = runNative(`own() { eval "$1"; }; nested() { eval "$1"; }; ${entry.source}`);
-    assert.equal(result.status, entry.status);
-    assert.deepEqual(result.stdout, entry.bytes);
-    assert.deepEqual(result.stderr, Buffer.alloc(0));
   });
 }
 

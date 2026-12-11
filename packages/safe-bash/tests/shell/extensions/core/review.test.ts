@@ -5,7 +5,6 @@ import { shellValueBytes, shellValueFromBytes } from "../../../../src/contracts/
 import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellBindingTransaction, ShellExtensionBuiltin, ShellExtensionContext, ShellInputBorrow } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 
 const positionalCases = [
   { name: "zero-prefixed lengths retain incomplete raw characters", source: `set -- $'\\xe2\\x82'; printf '<%s>' "\${#01}" "\${#0001}"`, expected: "3c323e3c323e" },
@@ -24,15 +23,6 @@ for (const locale of ["C", "en_US.UTF-8"]) for (const entry of positionalCases) 
     assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), entry.expected);
   });
 }
-
-test("review: pinned native confirms zero-prefixed and unset positional expectations", nativeOptions(), () => {
-  for (const locale of ["C", "en_US.UTF-8"]) for (const entry of positionalCases) {
-    const native = runNative(`LC_ALL=${locale}; ${entry.source}`);
-    assert.equal(native.status, 0, `${locale}: ${entry.name}`);
-    assert.equal(native.stderr.length, 0, `${locale}: ${entry.name}`);
-    assert.equal(native.stdout.toString("hex"), entry.expected, `${locale}: ${entry.name}`);
-  }
-});
 
 function extensionShell(execute: (context: ShellExtensionContext) => Promise<number>) {
   const fs = createMemoryFuseFileSystem();

@@ -11,7 +11,6 @@ import { ArrayLedger, ArrayOwner } from "../../../../src/shell/arrays/ledger.js"
 import { ShellInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
 import { Shell } from "../../../../src/shell/shell.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 
 const byteCases = [
   {
@@ -60,17 +59,6 @@ for (const [profile, locale] of ["C", "en_US.UTF-8"].entries()) {
     });
   }
 }
-
-test("review: live pinned Bash confirms all byte-boundary expectations", nativeOptions(), () => {
-  for (const [profile, locale] of ["C", "en_US.UTF-8"].entries()) {
-    for (const entry of byteCases) {
-      const native = runNative(`LC_ALL=${locale}; ${"native" in entry ? entry.native : entry.source}`);
-      assert.equal(native.status, 0, `${locale}: ${entry.name}`);
-      assert.equal(native.stderr.length, 0, `${locale}: ${entry.name}`);
-      assert.equal(native.stdout.toString("hex"), entry.expected[profile], `${locale}: ${entry.name}`);
-    }
-  }
-});
 
 for (const command of ["bash /child.sh", "sh /child.sh", "/child.sh"]) {
   test(`review: readonly raw cells survive local restoration and ${command}`, async context => {

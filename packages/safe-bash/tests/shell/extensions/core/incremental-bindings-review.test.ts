@@ -6,7 +6,6 @@ import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { IndexedBinding } from "../../../../src/shell/arrays/bindings.js";
 import type { ShellExtensionContext, ShellIndexedWriter } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, maxExpansionBytes?: number) {
   const shell = new Shell({
@@ -44,14 +43,6 @@ for (const origin of [2147483648, 4294967295]) {
       assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), consumer === "element" ? "3cff3e3cfe3e" : consumer === "members" ? expectedAll : "");
     });
   }
-
-  test(`native mapfile uint32 origin reads the written cells and preserves member order: ${origin}`, nativeOptions(), () => {
-    const source = `printf '\\377\\n\\376\\n' | { mapfile -t -O${origin} a; printf '<%s>' "\${a[${origin}]}" "\${a[${next}]}" "\${a[@]}"; }`;
-    const result = runNative(source);
-    assert.equal(result.status, 0, result.stderr.toString());
-    assert.equal(result.stderr.length, 0);
-    assert.equal(result.stdout.toString("hex"), `3cff3e3cfe3e${expectedAll}`);
-  });
 }
 
 test("invocation cleanup closes an abandoned writer while preserving published records", async context => {

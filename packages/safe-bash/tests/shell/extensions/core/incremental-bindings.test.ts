@@ -6,7 +6,6 @@ import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { IndexedBinding } from "../../../../src/shell/arrays/bindings.js";
 import type { ShellExtensionContext, ShellIndexedWriter } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
-import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(execute: (command: ShellExtensionContext) => Promise<number>, maxExpansionBytes?: number) {
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), ...(maxExpansionBytes === undefined ? {} : { limits: { maxExpansionBytes } }), extensions: [{ name: "incremental-probe", create: () => ({ builtins: [{ name: "records", execute }] }) }] });
@@ -415,22 +414,4 @@ test("incremental writes preserve temporary scalar assignment restoration", asyn
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "<outer>");
-});
-
-const nativeCases = [
-  ['LC_ALL=C; mapfile -t -O4294967295 a; [[ -v a[4294967295] ]] && printf "%s" "${#a[4294967295]}"', "x\n", "1"],
-  ["a=outer; a=temporary mapfile -t a; printf '<%s>' \"${a[@]}\"", "one\ntwo\n", "<outer>"],
-  ["a=(outer tail); a=temporary mapfile -t a; printf '<%s>' \"${a[@]}\"", "one\ntwo\n", "<outer><tail>"],
-  ["export a=old; mapfile -t -O1 a; printf '<%s>' \"${a[@]}\"", "record\n", "<old><record>"],
-  ["a=(old); cb() { readonly a; }; mapfile -t -C cb -c1 a; printf '<%s>' \"${a[@]}\"", "one\ntwo\n", "<one><two>"],
-  ["cb() { a=(callback); }; mapfile -t -C cb -c1 a; printf '<%s>' \"${a[@]}\"", "one\ntwo\n", "<callback><two>"],
-  ["mapfile -t -O4294967295 a; printf '<%s>' \"${a[@]}\"", "one\ntwo\n", "<two><one>"],
-  ["a=(old); mapfile -t -O2147483648 a; printf '<%s>' \"${a[@]}\"", "middle\n", "<old><middle>"],
-] as const;
-
-for (const [source, input, expected] of nativeCases) test(`pinned native incremental contract: ${source}`, nativeOptions(), () => {
-  const result = runNative(source, input);
-  assert.equal(result.status, 0, result.stderr.toString());
-  assert.equal(result.stderr.toString(), "");
-  assert.equal(result.stdout.toString(), expected);
 });

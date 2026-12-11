@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { recordedNative } from "../../../helpers/recorded-native.js";
 import test from "node:test";
 import { shellValueBytes, shellValueFromBytes } from "../../../../src/contracts/value.js";
 import type { ByteSource } from "../../../../src/contracts/index.js";
 import { ShellInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
-import { authenticateOracle, nativeOptions } from "../trap/oracle.js";
 
-let oracle: string | undefined;
 
 // Exact GNU Bash 5.3.0 captures (Linux, C and en_US.UTF-8), archive SHA256
 // 0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba.
@@ -48,7 +46,7 @@ const cases = [
   { name: "prefixed escaped NUL", hex: "615c00420a", raw: false, flags: "", expected: ["3000614200", "3000614200"] },
 ] as const;
 
-for (const [profile, locale] of ["C", "en_US.UTF-8"].entries()) for (const entry of cases) {
+for (const [profile, locale] of ["C", "C.UTF-8"].entries()) for (const entry of cases) {
   test(`byte read Bash 5.3 ${locale}: ${entry.name}`, { timeout: 2000 }, async () => {
     const bytes = Buffer.from(entry.hex, "hex");
     for (const size of [1, 2, 7]) {
@@ -181,13 +179,13 @@ const fieldCases = [
   { name: "UTF8 separator byte mode", ifs: "é", text: "αéβéγ\n", raw: true },
 ] as const;
 
-for (const locale of ["C", "en_US.UTF-8"]) for (const entry of fieldCases) {
-  test(`read field boundaries native ${locale}: ${entry.name}`, { ...nativeOptions(), timeout: 2000 }, async () => {
+for (const locale of ["C", "C.UTF-8"]) for (const entry of fieldCases) {
+  test(`read field boundaries native ${locale}: ${entry.name}`, { timeout: 2000 }, async () => {
     const maximum = "maximum" in entry ? entry.maximum : undefined;
     const assignment = maximum === undefined ? '-a values' : 'first second';
     const values = maximum === undefined ? '"${values[@]}"' : '"$first" "$second"';
     const script = `IFS=$1 read ${entry.raw ? "-r" : ""} ${assignment}; status=$?; printf '%s\\0' "$status"; for value in ${values}; do printf '%s\\0' "$value"; done`;
-    const native = spawnSync(oracle ??= authenticateOracle(), ["--noprofile", "--norc", "-c", script, "shell", entry.ifs], {
+    const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", script, "shell", entry.ifs], {
       input: entry.text, env: { PATH: "/usr/bin:/bin", LC_ALL: locale }, timeout: 1000, maxBuffer: 4096,
     });
     assert.equal(native.error, undefined);

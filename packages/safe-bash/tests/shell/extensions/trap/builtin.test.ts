@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { trapExtension } from "../../../../src/shell/extensions/trap/index.js";
-import { nativeOptions, runNative } from "./oracle.js";
+import { runNative } from "./oracle.js";
 
 const quote = (value: string): string => "'" + value.replaceAll("'", "'\\''") + "'";
 const cases: readonly [string, readonly (readonly string[])[]][] = [
@@ -20,7 +20,7 @@ const cases: readonly [string, readonly (readonly string[])[]][] = [
   ["terminator", [["--", "printf value", "EXIT"], ["--"]]],
 ];
 
-for (const [name, operations] of cases) test(`native trap builtin: ${name}`, nativeOptions(), async () => {
+for (const [name, operations] of cases) test(`native trap builtin: ${name}`, {}, async () => {
   const source = operations.map(args => "trap " + args.map(quote).join(" ")).join("; ") + "; trap - EXIT INT USR1";
   const captured = runNative(source);
   const native = { ...captured, stdout: captured.stdout.toString(), stderr: captured.stderr.toString() };

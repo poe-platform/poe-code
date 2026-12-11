@@ -375,7 +375,8 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
       const month = Math.trunc(factor);
       if (month < 1 || month > 12) return error("#NUM!");
       const period = Math.trunc(start);
-      if (cost === 0 || life <= 0 || salvage / cost < 0 || period <= 0) return error("#NUM!");
+      if (cost < 0 || salvage < 0 || life <= 0 || period <= 0 || period > life + 1) return error("#NUM!");
+      if (cost === 0) return numericResult(0);
       const rate = Math.round((1 - Math.pow(salvage / cost, 1 / life)) * 1000) / 1000;
       let total = cost * rate * month / 12;
       if (period === 1) return numericResult(total);

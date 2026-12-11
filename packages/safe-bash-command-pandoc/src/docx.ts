@@ -29,6 +29,35 @@ async function guarded<T>(ctx: AdapterContext, action: () => Promise<T>): Promis
       ctx.operation ?? "convert", error instanceof Error ? error.message : "Invalid DOCX", "docx");
   }
 }
+async function hyperlinkFieldTarget(instruction: string, ctx: AdapterContext): Promise<string | null> {
+  const words: string[] = [];
+  let position = 0;
+  while (position < instruction.length) {
+    await ctx.cooperate();
+    if (" \t\r\n".includes(instruction[position]!)) {position++; continue;}
+    if (words.length === 2) throw new PandocError("E_UNSUPPORTED_FEATURE", "read", "Unsupported DOCX HYPERLINK field arguments", "docx");
+    const quoted = instruction[position] === '"';
+    if (quoted && !words.length) throw new PandocError("E_PARSE", "read", "Malformed DOCX field name", "docx");
+    if (quoted) position++;
+    const start = position;
+    while (position < instruction.length && (quoted ? instruction[position] !== '"' : !" \t\r\n".includes(instruction[position]!))) {
+      await ctx.cooperate();
+      if (instruction[position] === "\\" || instruction[position] === '"')
+        throw new PandocError("E_UNSUPPORTED_FEATURE", "read", "Unsupported DOCX HYPERLINK field escape or switch", "docx");
+      position++;
+    }
+    words.push(instruction.slice(start, position));
+    // Other fields retain their stored result, as before; never evaluate their instructions.
+    if (words.length === 1 && words[0]!.toUpperCase() !== "HYPERLINK") return null;
+    if (quoted) {
+      if (position === instruction.length || position + 1 < instruction.length && !" \t\r\n".includes(instruction[position + 1]!))
+        throw new PandocError("E_PARSE", "read", "Malformed DOCX field instruction", "docx");
+      position++;
+    }
+  }
+  if (!words[1]) throw new PandocError("E_PARSE", "read", "Missing DOCX HYPERLINK field target", "docx");
+  return words[1];
+}
 export const docxReader: ReaderCapability = {format: "docx", async read(input, ctx) {
   return guarded(ctx, async () => {
     const {Document: openDocument, Paragraph, NumberingGraph, numberingAttribute, numberingChild, modelText, activeModelChildren} = await import("safe-bash-docx-engine/pandoc-adapter");
@@ -166,6 +195,7 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
       if (onlyChild(onlyChild(onlyChild(node, "pPr"), "pBdr"), "bottom") ||
           onlyChild(onlyChild(onlyChild(node, "r"), "pict"), "rect", "urn:schemas-microsoft-com:vml")) return {t: "HorizontalRule"};
       const inlines: Inline[] = [];
+      let field: {start: number; instructions: string[]; target: string | null | undefined} | undefined;
       for (const child of contentChildren(node, p.ref.part)) {
         ctx.checkpoint();
         if (mathNamespaces.has(child.namespace)) {
@@ -179,6 +209,7 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
         }
         if (child.localName !== "r" && child.localName !== "hyperlink") continue;
         const hyperlink = child.localName === "hyperlink" ? new Hyperlink(p.store, p.store.ref(p.ref.part, child)) : undefined;
+        if (hyperlink && field) throw new PandocError("E_UNSUPPORTED_FEATURE", "read", "Nested DOCX field hyperlinks are unsupported", "docx");
         const runs = hyperlink ? contentChildren(child, p.ref.part) : [child];
         const content: Inline[] = [];
         for (const runNode of runs) {
@@ -215,6 +246,37 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
           };
           for (const child of children(node)) {
             ctx.checkpoint();
+            if (child.namespace === node.namespace && child.localName === "instrText") {
+              if (!field || field.target !== undefined) throw new PandocError("E_PARSE", "read", "Misplaced DOCX field instruction", "docx");
+              // Account for the fragment list, joined instruction and parsed target.
+              ctx.charge("retainedBytes", 16 + child.text.length * 4);
+              field.instructions.push(child.text);
+              continue;
+            }
+            if (child.namespace === node.namespace && child.localName === "fldChar") {
+              await flush();
+              if (hyperlink || children(child).length) throw new PandocError("E_UNSUPPORTED_FEATURE", "read", "Unsupported DOCX field content", "docx");
+              inlines.push(...content);
+              content.length = 0;
+              const type = value(child, "fldCharType");
+              if (type === "begin") {
+                if (field) throw new PandocError("E_UNSUPPORTED_FEATURE", "read", "Nested DOCX fields are unsupported", "docx");
+                ctx.charge("retainedBytes", 64);
+                field = {start: inlines.length, instructions: [], target: undefined};
+              } else if (type === "separate" && field && field.target === undefined && inlines.length === field.start) {
+                field.target = await hyperlinkFieldTarget(field.instructions.join(""), ctx);
+                field.instructions.length = 0;
+              } else if (type === "end" && field && field.target !== undefined) {
+                if (field.target !== null) {
+                  ctx.charge("references", 1);
+                  ctx.charge("retainedBytes", 64 + (inlines.length - field.start) * 8);
+                  const label = inlines.splice(field.start);
+                  inlines.push({t: "Link", c: [attr, label, [field.target, ""]]});
+                }
+                field = undefined;
+              } else throw new PandocError("E_PARSE", "read", "Malformed DOCX field boundaries or instruction content", "docx");
+              continue;
+            }
             if (child.namespace === node.namespace && (child.localName === "footnoteReference" || child.localName === "endnoteReference")) {
               await flush();
               const kind = child.localName === "footnoteReference" ? "footnote" : "endnote";
@@ -282,6 +344,7 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
         if (hyperlink) inlines.push({t: "Link", c: [attr, content, [hyperlink.url || (hyperlink.fragment ? `#${hyperlink.fragment}` : ""), ""]]});
         else inlines.push(...content);
       }
+      if (field) throw new PandocError("E_UNSUPPORTED_FEATURE", "read", "Unclosed or cross-paragraph DOCX field is unsupported", "docx");
       const level = name.startsWith("Heading ") ? Number(name.slice(8)) : 0;
       if (!inlines.length) {
         const node = p.store.node(p.ref);

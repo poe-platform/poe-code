@@ -1726,7 +1726,7 @@
           "portable": true
         },
         "safe-bash-command-unzip": {
-          "version": "0.0.2",
+          "version": "0.0.3",
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
@@ -1737,7 +1737,7 @@
           "portable": true
         },
         "safe-bash-command-zip": {
-          "version": "0.0.2",
+          "version": "0.0.3",
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",

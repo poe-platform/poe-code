@@ -3,6 +3,7 @@ import { DocxBodyFields, isDocxPageField } from "./docx-body-fields.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
 import { PdfOutline } from "./pdf-outline.js";
+import { PdfParagraphTags, useTaggedPdf } from "./pdf-tags.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderLines, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTableBorder, docxTableEdges, docxTableBorderLines, type DocxTableBorders } from "./docx-table-borders.js";
@@ -789,10 +790,11 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories, pageBorders}: {width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories | undefined; pageBorders?: DocxPageBorders | undefined} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories, pageBorders, tagged = false}: {width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories | undefined; pageBorders?: DocxPageBorders | undefined; tagged?: boolean} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const hasPageFields = blocks.some(block => block.styles?.some(style => style.pageField));
   const outline = new PdfOutline(doc.cos);
+  const tags = tagged ? new PdfParagraphTags() : undefined;
   doc.setTitle(title);
   doc.setCreator("LibreOffice 24.8 (@poe-code/pdf-ast)");
 
@@ -1000,6 +1002,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         y -= extraAbove;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         const lineLeft = left() + lineIndent(lineIndex === 0) + (alignment ? (layout.contentWidth - lineIndent(lineIndex === 0) - lineWidths[lineIndex]!) / (alignment === "center" ? 2 : 1) : 0);
+        const contentStart = tags ? page.getContentAst().length : 0;
         if (!styles.length && !tabStops) page.drawText(line, {x: lineLeft, y, size, font, color});
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;
@@ -1074,6 +1077,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           finishLink();
         }
+        tags?.add(page, blockIndex, block.outline?.level ?? (heading ? 1 : 0), contentStart);
         if (border) {
           const borderY = y - descent - border.space - border.width / 2;
           page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: left() + layout.contentWidth, y1: borderY, y2: borderY, strokeWidth: border.width,
@@ -1261,7 +1265,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const before = docxStoryLayout(page.width, page.height, stories, index + 1, storyPageCount, number);
     const after = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, number);
     if (after.top < before.top || after.bottom > before.bottom)
-      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories, pageBorders}, doc.pageCount);
+      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories, pageBorders, tagged}, doc.pageCount);
   }
   if (stories) for (let index = 0; index < doc.pageCount; index++) {
     yield;
@@ -1879,7 +1883,7 @@ function* runSofficeSteps(
             ? parseOdtBlocks(inputBytes, targetExt === "pdf" && lowerIn.endsWith(".odt"))
             : parseRtfBlocks(inputBytes);
         if (targetExt === "pdf") {
-          outBytes = yield* renderBlocksToPdf(blocks, stem, docx);
+          outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx, tagged: useTaggedPdf(filterOpts)});
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem);
         } else if (targetExt === "docx") {
@@ -1932,7 +1936,7 @@ function* runSofficeSteps(
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml([{ kind: "table", rows }], stem);
         } else if (targetExt === "pdf") {
-          outBytes = yield* renderBlocksToPdf([{ kind: "table", rows }], stem);
+          outBytes = yield* renderBlocksToPdf([{ kind: "table", rows }], stem, {tagged: useTaggedPdf(filterOpts)});
         } else {
           outBytes = new TextEncoder().encode(rows.map(row => row.join("\t")).join("\n") + "\n");
         }
@@ -2000,7 +2004,7 @@ function* runSofficeSteps(
             ? { kind: "heading", text: l.slice(2).trim() }
             : { kind: "paragraph", text: l }
         );
-        if (targetExt === "pdf") outBytes = yield* renderBlocksToPdf(blocks, stem);
+        if (targetExt === "pdf") outBytes = yield* renderBlocksToPdf(blocks, stem, {tagged: useTaggedPdf(filterOpts)});
         else if (targetExt === "docx") outBytes = buildDocxFromBlocks(blocks);
         else if (targetExt === "html") outBytes = renderBlocksToHtml(blocks, stem);
         else if (targetExt === "xlsx" || targetExt === "csv") {

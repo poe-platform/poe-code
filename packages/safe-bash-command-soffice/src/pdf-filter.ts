@@ -1,4 +1,5 @@
 import { PdfOutline } from "./pdf-outline.js";
+import { useTaggedPdf, writePdfStructure } from "./pdf-tags.js";
 import { PdfDocument, dictGet, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
 
 /** Parse ordered, one-based page selections without coercing malformed input. */
@@ -60,6 +61,7 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8
         pdfDoc = filteredDoc;
       }
     }
+    if (useTaggedPdf(filterOptions)) writePdfStructure(pdfDoc);
     const verVal = unwrap("SelectPdfVersion");
     if (typeof verVal === "number") {
       if (verVal === 15) pdfDoc.setVersion("1.5");

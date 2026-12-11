@@ -3,6 +3,7 @@ import { ParsedCosDocument, embedTrueTypeFontInCos, type ParsedTrueTypeFont } fr
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
 import { pdfPageIndices } from "./pdf-filter.js";
+import { RetainedPdfTags } from "./retained-pdf-tags.js";
 import { docxImageRotationMatrix } from "./docx-image-rotation.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { measureStandard14TextWidth, createStandard14FontDict, encodeWinAnsiBytes, serializeCosNodeBytes, cosArray, formatPdfNumber, cosDict, cosName, cosNumber, cosRef, cosString, serializeRetainedCosDocumentChunks, type PdfRetainedOutputObject, type PdfSerializedOutputObject } from "@poe-code/pdf-ast";
@@ -37,6 +38,7 @@ async function* readChain(storage: PagedStorage, first: number, signal: AbortSig
 
 /** Retain page commands, image resources and serialized objects in caller storage. */
 export class RetainedPdf {
+  readonly tags: RetainedPdfTags | undefined;
   private readonly encoder = new TextEncoder();
   private readonly outlines: IntegerTable;
   private outlineCount = 0;
@@ -55,8 +57,9 @@ export class RetainedPdf {
   private imageCount = 0;
   private pageImageFirst = 0;
   pageCount = 0;
-  constructor(private readonly storage: PagedStorage, private readonly context: RetainedSofficeContext) {
+  constructor(private readonly storage: PagedStorage, private readonly context: RetainedSofficeContext, tagged = false) {
     this.signal = context.signal;
+    this.tags = tagged ? new RetainedPdfTags(storage, this.signal) : undefined;
     this.outlines = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
     this.pages = new IntegerTable(storage); this.images = new IntegerTable(storage); this.pageImages = new IntegerTable(storage);
@@ -151,6 +154,10 @@ export class RetainedPdf {
     this.outlineCount++;
   }
   async finishPage(size?: {width: number; height: number}): Promise<void> {
+    if (this.tags) {
+      await this.append(this.tags.end());
+      await this.tags.finishPage(this.pageCount);
+    }
     if (size) {
       const pointer = this.storage.allocate(16), bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
       view.setFloat64(0, size.width); view.setFloat64(8, size.height);
@@ -204,7 +211,7 @@ export class RetainedPdf {
   }
   async save(options: {title?: string; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const pageSize = this.pageSize.bind(this);
-    const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, standardFonts, embeddedFonts, outlines, outlineCount} = this;
+    const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, standardFonts, embeddedFonts, outlines, outlineCount, tags} = this;
     const unicode = unicodeMappings.size > 0;
     const {title, creator, filterOptions, width = 612, height = 792} = options;
   let selectedPages: number[] | undefined;
@@ -246,6 +253,7 @@ export class RetainedPdf {
   }
   fontObjects.objects.delete(lastFontObject);
   const outlineRoot = Math.max(lastFontObject, ...fontObjects.objects.keys()) + 1;
+  const structureRoot = outlineRoot + outlineCount + 1;
   const tree = new IntegerTable(storage), ancestors: {level: number; index: number}[] = [{level: 0, index: 0}];
   const getTree = async (index: number, field: number) => Number(await tree.get(BigInt(index * 7 + field)) ?? 0n);
   const setTree = async (index: number, field: number, value: number) => tree.set(BigInt(index * 7 + field), BigInt(value));
@@ -285,7 +293,8 @@ export class RetainedPdf {
   }
   let kidsLength = 0; for await (const bytes of kids()) kidsLength += bytes.length;
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
-    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}) }));
+    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
+      ...(tags ? {StructTreeRoot: cosRef(structureRoot), MarkInfo: cosDict({Marked: {kind: "boolean", value: true}})} : {}) }));
     yield { objectNumber: 2, generationNumber: 0, body: { length: kidsLength, chunks: kids() } };
     yield object(3, cosDict({ Producer: cosString("@poe-code/pdf-ast"), ...(!copied ? { ...(title === undefined ? {} : {Title: cosString(title)}), Creator: cosString(creator) } : {}) }));
     for (const [index, name] of (["Helvetica", "Helvetica-Bold"] as const).entries()) yield object(4 + index, createStandard14FontDict(name));
@@ -299,6 +308,7 @@ export class RetainedPdf {
           for (let image = first; image < first + count; image++) yield encoder.encode(`/Image${image} ${6 + outputPages * 2 + image * 2} 0 R `);
         }
         yield encoder.encode(`>> >> /Contents ${7 + index * 2} 0 R`);
+        if (tags) yield encoder.encode(` /StructParents ${index}`);
         const annotations = Number(await pageAnnotations.get(BigInt(selectedPages?.[index] ?? index)));
         if (annotations) {
           yield encoder.encode(" /Annots [");
@@ -343,6 +353,7 @@ export class RetainedPdf {
       for await (const bytes of outlineBody(index)) length += bytes.length;
       yield {objectNumber: outlineRoot + index, generationNumber: 0, body: {length, chunks: outlineBody(index)}};
     }
+    if (tags) yield* tags.objects(structureRoot, outputPages, selectedPages);
   }
   const output = new ByteChain(storage, signal);
   for await (const bytes of serializeRetainedCosDocumentChunks({ objects: objects(), version, rootRef: cosRef(1), infoRef: cosRef(3), signal, chunkBytes: 16384 }, { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || context.cwd) })) await output.append(bytes);

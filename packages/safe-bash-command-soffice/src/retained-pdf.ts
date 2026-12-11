@@ -7,6 +7,7 @@ import { docxColumnTextWidth } from "./docx-columns.js";
 import { docxStoryLayout } from "./docx-stories.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { RetainedPdf } from "./retained-pdf-storage.js";
+import { useTaggedPdf } from "./pdf-tags.js";
 import { retainPdfImage } from "./retained-pdf-image.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -17,7 +18,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
  * output objects live in caller storage, including arbitrarily long words. */
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
   title: string, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
-  const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context);
+  const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
   const initialSize = snapshot.count && text.pageSizeAt ? await text.pageSizeAt(snapshot, 0) : text.pageSize ?? {width: 612, height: 792};
   let {width, height} = initialSize;
   const initialPageNumber = snapshot.count ? await text.pageNumberStartAt?.(snapshot, 0) ?? 1 : 1;
@@ -31,6 +32,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const storyImages = new Map<number, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
   const bodyBottom = () => layout.bottom + (pageNotes.length ? pageNotes.length * 15 + 10 : 0);
   const finishPage = async () => {
+    if (pdf.tags) await pdf.append(pdf.tags.end());
     for (const [index, line] of pageNotes.entries()) {
       await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left} ${layout.bottom + (pageNotes.length - index - 1) * 15} Tm\n`);
       await pdf.text(line, false, 11); await pdf.append("ET\nQ\n");
@@ -258,6 +260,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       y -= 14; continue;
     }
     const heading = await text.isHeading(snapshot, block), columns = text.stories?.columnGap !== undefined;
+    const outline = await text.outline?.(snapshot, block);
     const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
     const tabStops = await text.tabStops?.(snapshot, block) ?? [];
     let sized = !!tabStops.length || !!text.stories || alignment !== undefined;
@@ -415,7 +418,6 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       if (y - lineNeeded < bodyBottom()) await nextColumn();
       if (firstLine) {
-        const outline = await text.outline?.(snapshot, block);
         if (outline) await pdf.outline(outline.level, outline.title, y);
       }
       if (paragraphFill) {
@@ -428,6 +430,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15";
       let paint = defaultPaint;
       const lineLeft = columnLeft() + lineIndent(firstLine) + (alignment ? (contentWidth - lineIndent(firstLine) - units / unitScale) / (alignment === "center" ? 2 : 1) : 0);
+      if (pdf.tags) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft} ${y} Tm\n`);
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       const finishLink = async () => {
@@ -554,6 +557,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await keeps.set(BigInt(block), BigInt(Math.ceil((measuredNeed + (notes.length ? notes.length * 15 + 10 : 0)) * 1_000_000)));
       continue;
     }
+    if (pdf.tags) await pdf.append(pdf.tags.end());
     previousAfter = spacing?.after ?? (heading ? 4 : 5);
     y -= previousAfter;
   }

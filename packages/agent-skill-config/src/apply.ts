@@ -1,4 +1,4 @@
-import { statFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { fileMutation, runMutations, templateMutation } from "@poe-code/config-mutations";
 import { UserError } from "@poe-code/user-error";
 import { resolveAgentSupport } from "./configs.js";

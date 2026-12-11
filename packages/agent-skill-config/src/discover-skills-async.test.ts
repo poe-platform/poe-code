@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { FsError, mkdirFusePath, renameFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseEntry, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { FsError, mkdirFusePath, renameFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseEntry, FuseFileSystem } from "@poe-platform/safe-fs/runtime-core";
 import { discoverSkillsAsync } from "./discover-skills-async.js";
 
 const stores: FuseFileSystem[] = [];

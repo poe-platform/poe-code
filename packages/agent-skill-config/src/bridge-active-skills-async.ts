@@ -7,11 +7,11 @@ import {
   writeFuseFile,
   removeFusePath,
   rmdirFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs";
+import { posixPath as path } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs";
 import { getAgentConfig, resolveAgentSupport, resolveSkillDir } from "./configs.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { appendExcludeBlockAsync, removeExcludeBlockAsync } from "./git-exclude-async.js";

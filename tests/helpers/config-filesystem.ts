@@ -1,6 +1,6 @@
 import { onTestFinished } from "vitest";
-import { posixPath, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { posixPath, type FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { readFuseDirectory, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { createMockFs as seed } from "@poe-code/config-mutations/testing";
 
 export async function createFs(files: Record<string, string> = {}, homeDir = "/home/test") {

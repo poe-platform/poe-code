@@ -5,9 +5,9 @@ import {
   writeFuseFile,
   renameFusePath,
   removeFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import type { SkillRuntimeOptions } from "./resolve-skill-reference-async.js";
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs/runtime-core";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { assertSingleLine, appendBlock, removeBlock, nextBlockId } from "./exclude-text.js";
 const defaultMarkerPrefix = "poe-code-spawn-skills";

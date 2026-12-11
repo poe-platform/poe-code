@@ -4,9 +4,9 @@ import {
   readFuseFile,
   statFusePath,
   readFuseDirectory
-} from "@poe-code/safe-fs/core";
+} from "@poe-platform/safe-fs/core";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs";
 import {
   resolveSkillReferenceAsync,
   bridgeActiveSkillsAsync,
@@ -113,7 +113,7 @@ it("rolls back its own partially copied target when cancellation arrives", async
   );
   const controller = new AbortController();
   const reason = new Error("cancel copy");
-  const fs: import("@poe-code/safe-fs").FuseFileSystem = {
+  const fs: import("@poe-platform/safe-fs").FuseFileSystem = {
     ...backing,
     async write(...args) {
       const result = await backing.write(...args);

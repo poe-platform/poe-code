@@ -1,8 +1,8 @@
-import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath } from "@poe-platform/safe-fs/core";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { expect, it, onTestFinished } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 
 it("bridges and cleans skills in a Worker bundle with isolated filesystem ownership", async () => {
   const bundle = await build({

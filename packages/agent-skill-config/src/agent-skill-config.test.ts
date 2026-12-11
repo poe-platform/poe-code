@@ -3,13 +3,13 @@ import {
   statFusePath,
   writeFuseFile,
   readFuseDirectory
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createFs as createMockFs, readText } from "../../../tests/helpers/config-filesystem.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import * as agentSkillConfig from "@poe-code/agent-skill-config";
 import {
   getAgentConfig,

@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import type { MutationObservers } from "@poe-code/config-mutations";
 import type { SkillScope } from "./configs.js";
 

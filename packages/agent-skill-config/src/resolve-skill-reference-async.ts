@@ -1,6 +1,6 @@
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs";
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs";
+import { posixPath as path } from "@poe-platform/safe-fs/runtime-core";
 import { getAgentConfig, resolveAgentSupport, resolveSkillDir } from "./configs.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 

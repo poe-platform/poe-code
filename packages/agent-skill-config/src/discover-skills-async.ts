@@ -1,5 +1,5 @@
-import { FsError, isFsError, toFsError, resolveFusePath, readFuseDirectory, posixPath as path } from "@poe-code/safe-fs/runtime-core";
-import type { FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import { FsError, isFsError, toFsError, resolveFusePath, readFuseDirectory, posixPath as path } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, ResolvedFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { hasOwnErrorCode } from "./error-codes.js";
 import type { SkillRuntimeOptions } from "./resolve-skill-reference-async.js";
 

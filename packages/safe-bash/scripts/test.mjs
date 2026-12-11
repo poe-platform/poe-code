@@ -22,9 +22,18 @@ export function parseTestExecution(env) {
   return { shardIndex: Number(shard.split("/")[0]) - 1, shardCount: sharded ? 4 : 1, concurrency: Number(concurrency) };
 }
 
+function aggregateFiles(files) {
+  return files.filter(file => !["tests/commands/", "tests/stress/", "tests/shell-stress/"].some(directory => file.startsWith(directory)));
+}
+
 export function runTests(root, args, spawn = spawnSync, fileSystem, execution) {
   const boundaries = loadBoundaries(root, fileSystem);
   let files = discoverTests(root, boundaries, fileSystem);
+  if (args.includes("--aggregate")) {
+    files = aggregateFiles(files);
+    args = args.filter(argument => argument !== "--aggregate");
+  }
+  assert.ok(files.length > 0, "No tests selected");
   console.log(`# safe-bash discovery: ${files.length} active TypeScript test files; ${boundaries.fixtureDirectories.length} authenticated fixture roots; ${boundaries.heldEvidenceDirectories.length} held evidence roots`);
   const selection = args.filter(argument => argument.startsWith("--test-file=")).map(argument => argument.slice("--test-file=".length));
   if (selection.length) {
@@ -69,9 +78,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const args = process.argv.slice(2);
   const execution = parseTestExecution(process.env);
   const root = fileURLToPath(new URL("../", import.meta.url));
-  if (args.length === 0 && process.env.SAFE_BASH_SHARD_RUNNER !== "0") {
+  const aggregate = args.length === 1 && args[0] === "--aggregate";
+  if ((args.length === 0 || aggregate) && process.env.SAFE_BASH_SHARD_RUNNER !== "0") {
     import("./run-sharded-unit-tests.mjs").then(({ runSafeBashShardedUnitTests }) => {
-      process.exitCode = runSafeBashShardedUnitTests({ root, env: process.env, execution });
+      const files = aggregate ? aggregateFiles(discoverTests(root, loadBoundaries(root))) : undefined;
+      if (files) console.log(`# safe-bash aggregate: ${files.length} shell and composition test files`);
+      process.exitCode = runSafeBashShardedUnitTests({ root, env: process.env, execution, files });
     });
   } else {
     process.exitCode = runTests(root, [...reporterArguments(args), ...args], spawnSync, undefined, execution);

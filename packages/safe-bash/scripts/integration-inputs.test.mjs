@@ -2918,6 +2918,23 @@ test("retired whole-gate controls reject success and external-effect regressions
   ]) assert.throws(() => assertWholeGateRetired(`${source}\n${effect}`));
 });
 
+test("aggregate runner keeps shell composition and leaves command and stress suites opt-in", () => {
+  const owned = ["tests/contracts/command.test.ts", "tests/docx/tests/public-shell.test.ts", "tests/plugins/registry.test.ts", "tests/shell/parser.test.ts", "tests/worker/filesystem.test.ts"];
+  const extended = ["tests/commands/python/default-runtime.test.ts", "tests/shell-stress/large.test.ts", "tests/stress/performance.test.ts"];
+  const files = [...owned, ...extended].sort();
+  const fileSystem = {
+    ...fileSystemFor(new Map([["/package/integration-boundaries.json", Buffer.from(JSON.stringify(boundary))], ["/package/" + fixture.owner, Buffer.from(owner)]])),
+    globSync() { return [...files]; },
+  };
+  for (const [options, expected] of [[["--aggregate"], owned], [[], files]]) {
+    assert.equal(runTests("/package", options, (executable, args) => {
+      assert.ok(!args.includes("--aggregate"));
+      assert.deepEqual(args.filter(arg => arg.endsWith(".test.ts")), expected);
+      return { status: 17 };
+    }, fileSystem), 17);
+  }
+});
+
 test("runner forwards serial options and preserves real failure status", () => {
   const metadata = Buffer.from(JSON.stringify(boundary));
   const fileSystem = {
@@ -3508,7 +3525,7 @@ test("Turbo admits maintained tests with a build dependency and prunes exact hel
   assert.ok(turbo.globalDependencies.includes("scripts/guard-package-dist.mjs"));
   assert.equal(source.scripts.test, "node scripts/test.mjs");
   assert.ok(source.scripts["test:runner"].split(" ").includes("scripts/historical-type-models.test.mjs"));
-  assert.equal(source.scripts["test:unit"], "npm run test:commands && npm run test:runner && node scripts/test.mjs");
+  assert.equal(source.scripts["test:unit"], "npm run test:commands && npm run test:runner && node scripts/test.mjs --aggregate");
 });
 
 test("sealed type inputs authenticate owner records before they can leave current compilation", () => {

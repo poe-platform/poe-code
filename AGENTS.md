@@ -48,7 +48,7 @@ Use `npm run lint:workflows`
 
 ## Release
 
-Each package tests its own implementation. Safe Bash aggregate checks must stay lightweight: shell behavior, command registration/composition, and published-package installability. Do not rerun dependency packages’ internal suites (DOCX, SafeFS, and other commands/engines) from Safe Bash.
+Each package tests its own implementation. Safe Bash aggregate checks must stay lightweight: shell behavior, command registration/composition, and published-package installability. Do not rerun dependency packages’ internal suites (DOCX, SafeFS, and other commands/engines) from Safe Bash. Safe Bash’s `test:unit` selects shell and composition tests; command implementation and stress suites remain available explicitly with `npm --prefix packages/safe-bash test`.
 
 **Public npm packages must be independently installable.** Safe Bash, SafeFS, and SafeJS must include every internal runtime dependency they need (including XML); consumers must never need GitHub Packages, GitHub credentials, or an unpublished npm dependency. Preserve their public npm names and provenance publishers. Before publishing, the exact packed artifact must pass fresh-cache, credential-free npm install + npm ci and Bun install + frozen-lockfile installation using only registry.npmjs.org, followed by its installed-runtime checks. Keep these release gates mandatory. Workspace tests, successful uploads, and metadata receipts alone do not establish installability. Verify the downloaded npm artifact after publication too.
 

@@ -93,9 +93,9 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       }
     }
   }
-  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; face?: SofficeSnapshot | undefined}) => {
+  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; face?: SofficeSnapshot | undefined}, source = content) => {
     let size: number | undefined, bold: boolean | undefined, italic: boolean | undefined, face: SofficeSnapshot | undefined;
-    let name = await key(content, element, "style-name");
+    let name = await key(source, element, "style-name");
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
       const record = await (family === "paragraph" ? paragraphs : spans).get(name);

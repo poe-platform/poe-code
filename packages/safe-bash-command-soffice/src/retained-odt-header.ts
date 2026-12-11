@@ -6,6 +6,7 @@ import { DocxStoryContent, type DocxStories } from "./docx-stories.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import type { SofficeSnapshot } from "./retained-input.js";
+import { retainOdtFonts } from "./retained-odt-fonts.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
 /** Resolve the initial Writer master page, its dimensions, margins and page-bounded header and footer. */
@@ -83,6 +84,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
   // ODT footers end at the page's print-area bottom, unlike DOCX's separate footer offset.
   margins.footer = margins.bottom;
   if (hasMargins) blocks.stories = {header: [], footer: [], margins};
+  const font = await retainOdtFonts(content, styles, storage, signal);
   for await (const element of styles.elements(master.open + 1, master.end, ["header", "footer"], true)) {
     const kind = await styles.name(element.name) === "header" ? "header" : "footer";
     const display = await styles.attribute(element, "display");
@@ -93,16 +95,32 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     }
     const story = new DocxStoryContent<SofficeSnapshot>(blocks.pageSize.width - margins.left - margins.right, blocks.pageSize.height);
     for await (const paragraph of styles.elements(element.open + 1, element.end, ["p", "h"], true)) {
+      let size = (await font(paragraph, "paragraph", undefined, styles)).size ?? 11;
+      let scope = -1;
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
         const token = await styles.token(index);
         if (token.kind === "text" || token.kind === "cdata") {
           const decoder = new TextDecoder();
-          for await (const bytes of styles.xml.value(token.range, token.kind === "text")) story.add(decoder.decode(bytes, {stream: true}));
-          story.add(decoder.decode());
+          for await (const bytes of styles.xml.value(token.range, token.kind === "text")) story.add(decoder.decode(bytes, {stream: true}), {size});
+          story.add(decoder.decode(), {size});
         } else if (token.kind === "start-name") {
-          const name = await styles.name(token.range);
+          const name = await styles.name(token.range), first = index;
+          while (++index < paragraph.end && (await styles.token(index)).kind !== "start-end") { /* Opening attributes. */ }
+          if (!(await styles.token(index)).empty) {
+            const saved = new DataView(new ArrayBuffer(16));
+            saved.setFloat64(0, scope); saved.setFloat64(8, size);
+            scope = storage.allocate(0);
+            await storage.append(new Uint8Array(saved.buffer));
+            if (name === "span") {
+              const span = {name: token.range, first, open: index, end: index, body: {start: 0, length: 0}};
+              size = (await font(span, "text", {size, bold: undefined, italic: undefined}, styles)).size ?? size;
+            }
+          }
           if (name === "line-break") story.endLine();
-          if (name === "tab" || name === "s") story.add(" ");
+          if (name === "tab" || name === "s") story.add(" ", {size});
+        } else if (token.kind === "end-name" && scope >= 0) {
+          const bytes = await storage.read(scope, 16), saved = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          scope = saved.getFloat64(0); size = saved.getFloat64(8);
         }
       }
       story.endLine();

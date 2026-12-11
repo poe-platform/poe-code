@@ -18,8 +18,10 @@ const plugin = patchCommands();
 
 Use the command with a `CommandContext`, or install the plugin in a Safe Bash shell. `createPatchCommands()` returns the command definitions without registering them. Limits are optional; omitted quotas are unbounded. Set finite limits for untrusted input.
 
-Patch input, target documents, rendered rejects and staged status messages share a 256 KiB
-page cache across all files and spill through the caller's filesystem. Status
+Patch input, target documents, rendered rejects and staged status messages share the SafeFS default
+page-cache byte budget across all files and spill through the caller's filesystem.
+Transient target output has one additional independent cache with the same default;
+resident storage pages are bounded by twice `defaultStorageCacheBytes`. Status
 output uses awaited blocks of at most 16 KiB, preserving atomic-mode timing.
 Hunk matching uses stored line indexes; merge and conditional output replay ranges
 without copying complete line lists.

@@ -11,7 +11,7 @@ export async function applyStoredHunks(original: IndexedDocument, patch: ReplayP
   } };
   budget.countLines(source.length);
   const result = new TargetOutput(documents);
-  const indices = new PagedStorage(budget.context, 16, documents.cache);
+  const indices = new PagedStorage(budget.context, undefined, documents.cache);
   try {
     let cursor = 0;
     let offset = 0;

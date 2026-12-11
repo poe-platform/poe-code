@@ -13,6 +13,7 @@ for (const failure of ["none", "write", "cancel"]) test(`stored hunk records rep
   const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const documents = new TargetDocuments(new Budget(context, {})), store = new PatchBodyStore(documents);
+  Reflect.set(documents.cache, "maxPages", 2); // Explicit small budget exercises spill and cleanup.
   let opened = 0, closed = 0, writes = 0;
   const core = fs, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
   const scratch = new Set<Awaited<ReturnType<typeof anonymous>>["fh"]>();

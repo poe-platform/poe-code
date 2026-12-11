@@ -55,7 +55,7 @@ export async function equalTargetLines(left: TargetLine, right: TargetLine, budg
 
 /** Owns caller-backed immutable targets for the duration of patch preflight/publication. */
 export class TargetDocuments {
-  readonly cache = new PagedStorageCache(16);
+  readonly cache = new PagedStorageCache();
   private readonly documents = new Set<IndexedDocument>();
   private readonly documentBudget: DocumentBudget;
   constructor(readonly budget: Budget) {
@@ -64,7 +64,7 @@ export class TargetDocuments {
   }
 
   async load(source: ByteSource): Promise<IndexedDocument> {
-    const document = new IndexedDocument(this.documentBudget, 2);
+    const document = new IndexedDocument(this.documentBudget);
     this.documents.add(document);
     await document.load(source);
     return document;
@@ -110,7 +110,7 @@ export class TargetOutput {
   private unterminated = false;
   length = 0;
   constructor(private readonly documents: TargetDocuments) {
-    this.data = new PagedStorage(documents.budget.context, 2);
+    this.data = new PagedStorage(documents.budget.context);
   }
 
   async append(line: TargetLine): Promise<void> {

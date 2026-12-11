@@ -19,6 +19,7 @@ for (const [original, options] of [
   const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const budget = new Budget(context, {}), documents = new TargetDocuments(budget);
+  Reflect.set(documents.cache, "maxPages", 2); // Explicit small budget exercises spill and cleanup.
   try {
     const [patch] = await parseUnified("--- target\n+++ target\n@@ -1,3 +1,3 @@\n head\n-old\n+new\n tail\n", budget);
     const expectedOutcomes: HunkOutcome[] = [], actualOutcomes: HunkOutcome[] = [];
@@ -43,6 +44,7 @@ for (const failure of ["none", "storage", "cancel"]) test(`generated hunk indexe
   const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const budget = new Budget(context, {}), documents = new TargetDocuments(budget);
+  Reflect.set(documents.cache, "maxPages", 2); // Explicit small budget exercises spill and cleanup.
   const count = 8192, block = new TextEncoder().encode("same\n".repeat(32));
   const original = await documents.load({ async *[Symbol.asyncIterator]() { for (let at = 0; at < count; at += 32) yield block; } });
   // Generate metadata on demand so the fixture cannot hide another retained list.

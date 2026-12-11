@@ -7,7 +7,7 @@ import { TargetDocuments } from "./stored-target.js";
 import { applyStoredHunks } from "./stored-hunks.js";
 import { parsePatch } from "./patch-formats.js";
 import { filesystem, run } from "./helpers.test.js";
-import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { defaultStorageCacheBytes, PagedStorage } from "@poe-code/safe-fs/storage";
 
 for (const args of [[], ["--atomic"]]) test(`multiple GNU patch targets share bounded document pages: ${args}`, async t => {
   const fs = await filesystem();
@@ -22,10 +22,13 @@ for (const args of [[], ["--atomic"]]) test(`multiple GNU patch targets share bo
   const stores = new Set<PagedStorage>();
   const resident = () => [...stores].reduce((sum, storage) => sum + (Reflect.get(storage, "pages") as Map<unknown, unknown>).size * 16384, 0);
   let peak = 0;
+  const capacities = new Set<number>();
   for (const key of ["read", "write"] as const) {
     const original = PagedStorage.prototype[key];
     t.mock.method(PagedStorage.prototype, key, async function(this: PagedStorage, ...params: unknown[]) {
       stores.add(this);
+      const owner = Reflect.get(this, "cache") ?? this;
+      capacities.add(Reflect.get(owner, "maxPages") * Reflect.get(this, "pageBytes"));
       const result = await Reflect.apply(original, this, params);
       peak = Math.max(peak, resident());
       return result;
@@ -33,7 +36,9 @@ for (const args of [[], ["--atomic"]]) test(`multiple GNU patch targets share bo
   }
   const result = await run("patch", args, { fs, input });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.ok(peak <= 20 * 16384, `aggregate cache grew to ${peak} bytes`);
+  assert.deepEqual([...capacities], [defaultStorageCacheBytes]);
+  // One shared document cache and one transient TargetOutput cache.
+  assert.ok(peak <= 2 * defaultStorageCacheBytes, `aggregate cache grew to ${peak} bytes`);
   assert.equal(resident(), 0);
   for (let index = 0; index < 24; index++) {
     assert.equal(new TextDecoder().decode((await readFuseFile(fs, `/work/file${index}`)).subarray(-5)), "\nnew\n");
@@ -111,7 +116,13 @@ for (const args of [[], ["--atomic"], ["--dry-run"], ["-D", "FEATURE"], ["--merg
 }
 
 for (const failure of ["none", "spill", "write", "finish", "publish", "cancel"] as const) {
-  test(`caller storage and retained publication retire after ${failure}`, async () => {
+  test(`caller storage and retained publication retire after ${failure} with a two-page budget`, async t => {
+    // Constrain the existing storage abstraction without adding command tuning options.
+    const write = PagedStorage.prototype.write;
+    t.mock.method(PagedStorage.prototype, "write", function(this: PagedStorage, ...args: Parameters<PagedStorage["write"]>) {
+      Reflect.set(Reflect.get(this, "cache") ?? this, "maxPages", 2);
+      return write.apply(this, args);
+    });
     const fs = await filesystem();
     const block = new Uint8Array(16384).fill(120);
     await writeFuseFile(fs, "/work/target", { async *[Symbol.asyncIterator]() {

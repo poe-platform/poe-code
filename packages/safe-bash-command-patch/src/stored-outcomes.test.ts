@@ -43,6 +43,7 @@ for (const failure of ["none", "write", "cancel"]) test(`outcome records spill a
   const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const documents = new TargetDocuments(new Budget(context, {})), store = new OutcomeStore(documents);
+  Reflect.set(documents.cache, "maxPages", 2); // Explicit small budget exercises spill and cleanup.
   const hunk: Hunk = { oldStart: 1, oldCount: 1, newStart: 1, newCount: 1, lines: [{ kind: "-", text: "old\n" }, { kind: "+", text: "new\n" }] };
   const hunks = new Proxy([] as Hunk[], { get(_target, key) {
     if (key === "length") return 8192;

@@ -49,9 +49,9 @@ export class PatchBodyStore {
   private recordEnd = 8;
   private hunkEnd = 8;
   constructor(documents: TargetDocuments) {
-    this.data = new PagedStorage(documents.budget.context, 16, documents.cache);
-    this.records = new PagedStorage(documents.budget.context, 16, documents.cache);
-    this.hunks = new PagedStorage(documents.budget.context, 16, documents.cache);
+    this.data = new PagedStorage(documents.budget.context, undefined, documents.cache);
+    this.records = new PagedStorage(documents.budget.context, undefined, documents.cache);
+    this.hunks = new PagedStorage(documents.budget.context, undefined, documents.cache);
   }
 
   begin(): HunkLineBuilder<BodyLines> {

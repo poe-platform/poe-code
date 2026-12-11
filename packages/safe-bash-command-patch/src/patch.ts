@@ -260,7 +260,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
   const documents = new TargetDocuments(budget);
   const bodies = new PatchBodyStore(documents);
   const outcomeStore = new OutcomeStore(documents);
-  const messages = new PagedStorage(budget.context, 16, documents.cache);
+  const messages = new PagedStorage(budget.context, undefined, documents.cache);
   try {
     if (!options.dryRun && !context.fs.publish) throw new ToolError("filesystem does not support conditional patch publication");
     const empty = await documents.load({ async *[Symbol.asyncIterator]() {} });

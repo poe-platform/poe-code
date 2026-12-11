@@ -6,7 +6,7 @@ import { patchHunk, type ReplayOutcome, type ReplayPatch } from "./stored-patch.
 export class OutcomeStore {
   private readonly records: PagedStorage;
   constructor(documents: TargetDocuments) {
-    this.records = new PagedStorage(documents.budget.context, 16, documents.cache);
+    this.records = new PagedStorage(documents.budget.context, undefined, documents.cache);
   }
   create(patch: ReplayPatch): StoredOutcomes {
     return new StoredOutcomes(this.records, this.records.allocate(patch.hunks.length * 64), patch);

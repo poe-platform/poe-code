@@ -8,13 +8,14 @@ import type { RetainedPdf } from "./retained-pdf-storage.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { docxRunWidth } from "./docx-run-size.js";
-import type { DocxFontFamily } from "./docx-run-font.js";
+import { docxRunFont } from "./docx-run-font.js";
 import { SlideRecords } from "./retained-slide.js";
 
 /** Render cached DrawingML bar, line, area, scatter, pie and doughnut data without buffering a chart or workbook. */
 export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedStorage, index: OfficeXml,
   frame: { x: number; y: number; width: number; height: number }, signal: AbortSignal,
-  themeAccents: () => Promise<readonly (number | undefined)[]>): Promise<void> {
+  themeAccents: () => Promise<readonly (number | undefined)[]>,
+  themeFonts: {major?: string | undefined; minor?: string | undefined}): Promise<void> {
   const root: OfficeElement = { first: -1, open: -1, end: index.count, name: { start: 0, length: 0 }, body: { start: 0, length: 0 } };
   const child = async (parent: OfficeElement, name: string) => {
     let depth = 0;
@@ -186,8 +187,10 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   const textProperties = space && await child(space, "txPr"), paragraph = textProperties && await child(textProperties, "p"),
     paragraphProperties = paragraph && await child(paragraph, "pPr"), defaults = paragraphProperties && await child(paragraphProperties, "defRPr");
   const latin = defaults && await child(defaults, "latin");
-  const face = latin && (await scalar(await index.attribute(latin, "typeface"), true))?.trim().toLowerCase();
-  const family: DocxFontFamily = face === "calibri" || face === "carlito" ? "Carlito" : "Helvetica";
+  const face = (latin && await scalar(await index.attribute(latin, "typeface"), true)) || "+mn-lt";
+  // Chart labels inherit the selected theme's minor face; direct faces override it.
+  const name = face === "+mn-lt" ? themeFonts.minor : face === "+mj-lt" ? themeFonts.major : face;
+  const family = docxRunFont(name || undefined) ?? "Helvetica";
   const boldText = defaults && ["1", "true"].includes(await scalar(await index.attribute(defaults, "b"), true) ?? "");
   const italic = !!defaults && ["1", "true"].includes(await scalar(await index.attribute(defaults, "i"), true) ?? "");
   const explicitSize = defaults && await scalar(await index.attribute(defaults, "sz"), true);

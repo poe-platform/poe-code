@@ -653,7 +653,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 } finally { await colors.xml.close(); }
               }
               return accents;
-            }); }
+            },textStyles!.fonts); }
             finally { await owner.xml.close(); }
           }
         }

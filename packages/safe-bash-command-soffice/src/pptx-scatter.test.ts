@@ -43,9 +43,16 @@ for (const variant of ["original", "bounds", "unsorted and missing"] as const) i
     assert.ok(Math.abs((markers[1]!.x - markers[0]!.x) / (markers[2]!.x - markers[1]!.x) - 2 / 5) < 0.001);
     assert.ok(Math.abs((markers[1]!.y - markers[0]!.y) / (markers[2]!.y - markers[0]!.y) - 5 / 2) < 0.001);
     if (variant !== "original") {
+      // Legend width follows the resolved font. Check values against the drawn
+      // axes rather than fixing plot margins to one font's advances.
+      const grid = display.paths.filter(path => path.strokeColor?.r === 0.8)
+        .flatMap(path => path.segments.filter(segment => segment.kind === "move" || segment.kind === "line"));
+      const left = Math.min(...grid.map(point => point.x)), right = Math.max(...grid.map(point => point.x));
+      const bottom = Math.min(...grid.map(point => point.y)), top = Math.max(...grid.map(point => point.y));
+      assert.ok(right > left && top > bottom);
       for (const [i, [x, y]] of [[1, 2], [3, 7], [8, 4]].entries()) {
-        assert.ok(Math.abs(markers[i]!.x + markers[i]!.width / 2 - (108 + (x! + 2) / 12 * 385.2)) < 0.01);
-        assert.ok(Math.abs(markers[i]!.y + markers[i]!.height / 2 - (237.6 + (y! + 5) / 20 * 219.6)) < 0.01);
+        assert.ok(Math.abs(markers[i]!.x + markers[i]!.width / 2 - (left + (x! + 2) / 12 * (right - left))) < 0.01);
+        assert.ok(Math.abs(markers[i]!.y + markers[i]!.height / 2 - (bottom + (y! + 5) / 20 * (top - bottom))) < 0.01);
       }
     }
     assert.deepEqual(await readFuseFile(fs, "/deck.pptx"), input);

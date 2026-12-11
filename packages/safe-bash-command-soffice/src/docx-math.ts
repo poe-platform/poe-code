@@ -95,7 +95,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       }
       box.ascent = size * docxFontAscent(docxMathSize, false, false, docxMathFont) / docxMathSize;
       box.descent = size * (docxFontHeight(docxMathSize, false, false, docxMathFont) - docxParagraphAscent(docxMathSize, false, false, docxMathFont)) / docxMathSize;
-    } else if (["oMath", "oMathPara", "e", "sup", "sub", "num", "den", "deg"].includes(node.localName)) {
+    } else if (["oMath", "oMathPara", "e", "sup", "sub", "num", "den", "deg", "lim"].includes(node.localName)) {
       sequence(node.children);
     } else if (node.localName === "r") {
       for (const child of node.children) {
@@ -111,6 +111,19 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         }
       }
       sequence(node.children.filter(child => child.localName === "t"));
+    } else if (node.localName === "limLow") {
+      const properties = node.children[0]?.localName === "limLowPr" ? node.children[0] : undefined;
+      const children = properties ? node.children.slice(1) : node.children;
+      const [operand, limit] = children;
+      if (properties?.children.length || children.length !== 2 || operand?.localName !== "e" ||
+          limit?.localName !== "lim") unsupported("limLow properties or operands");
+      const base = visit(operand, size, normal);
+      const lower = visit(limit, size * 0.6, normal);
+      const width = Math.max(base.width, lower.width);
+      place(base, (width - base.width) / 2, 0);
+      // WASM uses a 60% centered script, 9pt below a 12pt base. Larger
+      // operands extend the descent to keep their full layout boxes clear.
+      place(lower, (width - lower.width) / 2, -Math.max(size * 0.75, base.descent + lower.ascent));
     } else if (node.localName === "func") {
       const properties = node.children[0]?.localName === "funcPr" ? node.children[0] : undefined;
       const children = properties ? node.children.slice(1) : node.children;

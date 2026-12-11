@@ -96,3 +96,29 @@ it(`preserves table source and existing output on ${failure}`, async () => {
   assert.deepEqual(await readFuseFile(fs, "/doc.docx"), source); assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
 });
+
+it("still converts the attached merged table after retaining picture table grids", async () => {
+  const source = new Uint8Array(readFileSync(new URL("./fixtures/merged-table.docx", import.meta.url)));
+  const display = (await convert(source))!;
+  assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "Merged tableMERGEDLEFTRIGHT");
+  const left = display.glyphs.find(glyph => glyph.unicode === "L")!;
+  const right = display.glyphs.slice(18).find(glyph => glyph.unicode === "R")!;
+  assert.equal(left.baselineY, right.baselineY);
+  assert.ok(right.matrix[4] > left.matrix[4]);
+});
+for (const mergedFirst of [true, false])
+it(`retains cell pictures when a merged row is ${mergedFirst ? "first" : "last"}`, async () => {
+  const entries = readZipArchiveEntries(fixture(1, 1));
+  const xml = new TextDecoder().decode(entries.get("word/document.xml")!);
+  const merged = `<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>${paragraph("Merged")}</w:tc></w:tr>`;
+  entries.set("word/document.xml", encode(mergedFirst ? xml.replace("<w:tr>", merged + "<w:tr>") : xml.replace("</w:tbl>", merged + "</w:tbl>")));
+  const display = (await convert(createStoredZipArchive(Object.fromEntries(entries))))!;
+  assert.equal(display.images.length, 1);
+  assert.deepEqual(display.images[0]!.decodedRgba, decodePngImage(media).data);
+  assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), mergedFirst ? "MergedLeft0Right0After" : "Left0Right0MergedAfter");
+  const left = display.glyphs.find(glyph => glyph.unicode === "L")!;
+  const right = display.glyphs.find(glyph => glyph.unicode === "R")!;
+  assert.equal(left.matrix[4], display.images[0]!.matrix[4]);
+  assert.ok(right.matrix[4] > left.matrix[4] + display.images[0]!.matrix[0]);
+  assert.equal(left.baselineY, right.baselineY - 36);
+});

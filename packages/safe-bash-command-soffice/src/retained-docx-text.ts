@@ -893,8 +893,20 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           for await (const grid of xml.elements(block.open + 1, block.end, ["tblGrid", "tr"])) {
             if (await xml.name(grid.name) === "tr") break;
+            const fixed = !!geometry;
             geometry ??= new DocxTableWidths();
-            for await (const width of xml.elements(grid.open + 1, grid.end, ["gridCol"], true)) geometry.add("gridCol", await tableAttribute(width, "w"));
+            let columns = 0;
+            for await (const width of xml.elements(grid.open + 1, grid.end, ["gridCol"], true)) {
+              geometry.add("gridCol", await tableAttribute(width, "w")); columns++;
+            }
+            // An automatic table's grid describes logical columns, not physical
+            // cells. Keep the existing layout for merged rows until spans are
+            // represented by the renderer; rectangular picture tables use the grid.
+            if (!fixed) for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
+              let cells = 0;
+              for await (const ignoredCell of xml.elements(row.open + 1, row.end, ["tc"])) cells++;
+              if (cells !== columns) {geometry = undefined; break;}
+            }
           }
         }
         documentBlocks?.beginTable();

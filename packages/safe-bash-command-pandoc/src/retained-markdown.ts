@@ -257,10 +257,10 @@ class MarkdownTape {
       if (job.op === "citation") {
         if (!job.stage) {
           await this.push({...job, stage: 1});
-          await this.push(this.list((await this.tree.property(job.node, "citationPrefix"))!, await this.path(job.path, ".citationPrefix"), "inline"));
+          await this.push(this.list((await this.tree.property(job.node, "citationPrefix"))!, await this.path(job.path, ".citationPrefix"), "inline", {cell: job.cell}));
         } else if (job.stage === 1) {
           await this.push({...job, stage: 2, text: result});
-          await this.push(this.list((await this.tree.property(job.node, "citationSuffix"))!, await this.path(job.path, ".citationSuffix"), "inline"));
+          await this.push(this.list((await this.tree.property(job.node, "citationSuffix"))!, await this.path(job.path, ".citationSuffix"), "inline", {cell: job.cell}));
         } else {
           const mode = await this.tag((await this.tree.property(job.node, "citationMode"))!);
           const key = await this.scalar((await this.tree.property(job.node, "citationId"))!);
@@ -430,8 +430,15 @@ class MarkdownTape {
           }
           result = await this.escape(value, false, true, job.start, job.finish, job.digits, job.cell); continue;
         }
-        if (tag === "Space" || tag === "SoftBreak" || tag === "LineBreak" || tag === "HorizontalRule") {
-          result = await this.literal(tag === "Space" ? job.index === 0 || job.last ? "&#32;" : " " : tag === "SoftBreak" ? this.options.wrap === "none" ? " " : "\n" : tag === "LineBreak" ? "\\\n" : "---"); continue;
+        if (tag === "LineBreak") {
+          if (job.cell && !this.selection.extensions.raw_html) {
+            await this.loss(job.path, "Flattened cell line break", true, true);
+            result = await this.literal(" ");
+          } else result = await this.literal(job.cell ? "<br />" : "\\\n");
+          continue;
+        }
+        if (tag === "Space" || tag === "SoftBreak" || tag === "HorizontalRule") {
+          result = await this.literal(tag === "Space" ? job.index === 0 || job.last ? "&#32;" : " " : tag === "SoftBreak" ? job.cell || this.options.wrap === "none" ? " " : "\n" : "---"); continue;
         }
         if (tag === "Code" || tag === "CodeBlock" || tag === "RawInline" && this.selection.extensions.raw_attribute) {
           const attr = content! + 32, original = await this.scalar(await this.at(content!, 1)); let info = emptyText();
@@ -460,10 +467,10 @@ class MarkdownTape {
         if (tag === "Link" || tag === "Image") {
           if (tag !== "Image" || !this.selection.extensions.link_attributes) await this.attrs(content! + 32, job.path);
           await this.push({op: "link", node: content!, path: cp, first: tag === "Image" ? "![" : "["});
-          const inner = await child(1, "inline"); await this.push(this.list(inner.node, inner.path, "inline")); continue;
+          const inner = await child(1, "inline"); await this.push(this.list(inner.node, inner.path, "inline", {cell: job.cell})); continue;
         }
         if (tag === "Emph" || tag === "Strong" || tag === "Strikeout") {
-          if (tag === "Strikeout" && !this.selection.extensions.strikeout) {await this.loss(job.path, "strikeout"); await this.push(this.list(content!, cp, "inline"));}
+          if (tag === "Strikeout" && !this.selection.extensions.strikeout) {await this.loss(job.path, "strikeout"); await this.push(this.list(content!, cp, "inline", {cell: job.cell}));}
           else {const delimiter = job.choice!.repeat(tag === "Emph" ? 1 : 2); await this.push({op: "post", node: 0, path: job.path, mode: "surround", first: delimiter, rest: delimiter}); await this.push(this.list(content!, cp, "inline", {marker: job.choice, cell: job.cell}));}
           continue;
         }
@@ -478,17 +485,17 @@ class MarkdownTape {
         }
         if (tag === "Quoted") {
           const quote = await this.tag(content! + 32) === "DoubleQuote" ? '"' : "'";
-          await this.push({op: "post", node: 0, path: job.path, mode: "surround", first: quote, rest: quote}); const inner = await child(1, "inline"); await this.push(this.list(inner.node, inner.path, "inline")); continue;
+          await this.push({op: "post", node: 0, path: job.path, mode: "surround", first: quote, rest: quote}); const inner = await child(1, "inline"); await this.push(this.list(inner.node, inner.path, "inline", {cell: job.cell})); continue;
         }
         if (tag === "Cite") {
           if (!this.selection.extensions.citations || !await this.count(content! + 32)) {
             if (!this.selection.extensions.citations) await this.loss(job.path, "citations");
-            const inner = await child(1, "inline"); await this.push(this.list(inner.node, inner.path, "inline")); continue;
+            const inner = await child(1, "inline"); await this.push(this.list(inner.node, inner.path, "inline", {cell: job.cell})); continue;
           }
           const citations = content! + 32;
           const mode = await this.tag((await this.tree.property(citations + 32, "citationMode"))!);
           if (mode !== "AuthorInText") await this.push({op: "post", node: 0, path: job.path, mode: "surround", first: "[", rest: "]"});
-          await this.push(this.list(citations, await this.path(cp, "[0]"), "citation", {sep: "; "})); continue;
+          await this.push(this.list(citations, await this.path(cp, "[0]"), "citation", {sep: "; ", cell: job.cell})); continue;
         }
         if (tag === "Math" && this.selection.extensions.tex_math_dollars) {
           const delimiter = await this.tag(content! + 32) === "DisplayMath" ? "$$" : "$";
@@ -560,7 +567,7 @@ class MarkdownTape {
         }
         if (tag === "Table") {await this.push({op: "table", node: content!, path: job.path}); continue;}
         await this.loss(job.path, tag);
-        if (job.op === "inline") await this.push(this.list(content!, cp, "inline")); else result = emptyText();
+        if (job.op === "inline") await this.push(this.list(content!, cp, "inline", {cell: job.cell})); else result = emptyText();
         continue;
       }
       if (job.op === "span") {

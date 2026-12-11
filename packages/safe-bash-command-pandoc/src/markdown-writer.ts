@@ -79,10 +79,16 @@ class Markdown {
           parts.push(this.text(value, i === 0 || nodes[i - 1]?.t === "SoftBreak" || nodes[i - 1]?.t === "LineBreak", i === nodes.length - 1 || nodes[i + 1]?.t === "SoftBreak" || nodes[i + 1]?.t === "LineBreak", digitsBefore));
           digitsBefore = (i === 0 || digitsBefore) && value.length > 0 && [...value].every(ch => ch >= "0" && ch <= "9"); break;}
         case "Space": parts.push(i === 0 || i === nodes.length - 1 ? "&#32;" : " "); break;
-        case "SoftBreak": parts.push(this.context.wrap === "none" ? " " : "\n"); break;
-        case "LineBreak": parts.push("\\\n"); break;
+        case "SoftBreak": parts.push(cell || this.context.wrap === "none" ? " " : "\n"); break;
+        case "LineBreak":
+          if(cell && !this.selection.extensions.raw_html) {
+            if(!this.context.lossy) throw new PandocError("E_UNSUPPORTED_FEATURE", this.context.operation ?? "write", "Flattened cell line break", this.selection.descriptor.name, p);
+            this.context.report({code: "W_TABLE_LOSS", operation: this.context.operation ?? "write", format: this.selection.descriptor.name, location: p, message: "Flattened cell line break"});
+            parts.push(" ");
+          } else parts.push(cell ? "<br />" : "\\\n");
+          break;
         case "Emph": case "Strong": case "Strikeout": {
-          if(node.t === "Strikeout" && !this.selection.extensions.strikeout) {this.loss(p, "strikeout"); parts.push(this.inline(node.c, `${p}.c`)); break;}
+          if(node.t === "Strikeout" && !this.selection.extensions.strikeout) {this.loss(p, "strikeout"); parts.push(this.inline(node.c, `${p}.c`, "", false, cell)); break;}
           const touchingText = nodes[i - 1]?.t === "Str" || nodes[i + 1]?.t === "Str";
           const char = node.t === "Strikeout" ? "~" : nodes[i - 1]?.t === node.t ? previousMarker === "*" ? "_" : "*" : marker === "*" && !touchingText ? "_" : "*";
           previousMarker = char;
@@ -108,7 +114,7 @@ class Markdown {
             if (attr[0] || attr[1].length || attr[2].some(([key]) => key !== "width" && key !== "height")) this.loss(p, "attributes");
             for (const [key, value] of attr[2]) if (key === "width" || key === "height") widths.push(this.join([key, '="', this.escape(value, true), '"']));
           } else this.attrs(attr, p);
-          const label = this.inline(node.c[1], `${p}.c[1]`);
+          const label = this.inline(node.c[1], `${p}.c[1]`, "", false, cell);
           const url = this.escape(node.c[2][0], true);
           const title = node.c[2][1] ? this.join([' "', this.escape(node.c[2][1], true), '"']) : "";
           const reference = this.targets.get(JSON.stringify(node.c[2]));
@@ -131,17 +137,17 @@ class Markdown {
               attributes.push(this.join([key, '="', escaped, '"']));
             }
             parts.push(this.join(["[", this.inline(node.c[1], `${p}.c[1]`, marker, false, cell), "]{", this.join(attributes, " "), "}"]));
-          } else {this.attrs(attr, p); parts.push(this.inline(node.c[1], `${p}.c[1]`));} break;
+          } else {this.attrs(attr, p); parts.push(this.inline(node.c[1], `${p}.c[1]`, "", false, cell));} break;
         }
-        case "Quoted": {const quote = node.c[0] === "DoubleQuote" ? '"' : "'"; parts.push(this.join([quote, this.inline(node.c[1], `${p}.c[1]`), quote])); break;}
+        case "Quoted": {const quote = node.c[0] === "DoubleQuote" ? '"' : "'"; parts.push(this.join([quote, this.inline(node.c[1], `${p}.c[1]`, "", false, cell), quote])); break;}
         case "Cite": {
-          if (!this.selection.extensions.citations) {this.loss(p, "citations"); parts.push(this.inline(node.c[1], `${p}.c[1]`)); break;}
-          if (!node.c[0].length) {parts.push(this.inline(node.c[1], `${p}.c[1]`)); break;}
+          if (!this.selection.extensions.citations) {this.loss(p, "citations"); parts.push(this.inline(node.c[1], `${p}.c[1]`, "", false, cell)); break;}
+          if (!node.c[0].length) {parts.push(this.inline(node.c[1], `${p}.c[1]`, "", false, cell)); break;}
           const citations: string[] = [];
           for (const [j, citation] of node.c[0].entries()) {
             this.context.checkpoint();
-            const prefix = this.inline(citation.citationPrefix, `${p}.c[0][${j}].citationPrefix`);
-            const suffix = this.inline(citation.citationSuffix, `${p}.c[0][${j}].citationSuffix`);
+            const prefix = this.inline(citation.citationPrefix, `${p}.c[0][${j}].citationPrefix`, "", false, cell);
+            const suffix = this.inline(citation.citationSuffix, `${p}.c[0][${j}].citationSuffix`, "", false, cell);
             const key = this.join([citation.citationMode === "SuppressAuthor" ? "-@" : "@", citation.citationId]);
             const before = prefix ? this.join([prefix, " "]) : "";
             if (citation.citationMode === "AuthorInText") {
@@ -165,7 +171,7 @@ class Markdown {
           this.notes.push({blocks: node.c, path: `${p}.c`});
           parts.push(this.join(["[^", String(this.notes.length), "]"])); break;
         }
-        default: this.loss(p, node.t); parts.push(this.inline(node.c, `${p}.c`));
+        default: this.loss(p, node.t); parts.push(this.inline(node.c, `${p}.c`, "", false, cell));
       }
     }
     return this.join(parts);

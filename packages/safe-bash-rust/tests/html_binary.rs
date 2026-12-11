@@ -41,8 +41,13 @@ fn part(bytes: &[u8], name: &str) -> String {
     .unwrap()
 }
 fn png() -> Vec<u8> {
+    // Keep resource-limit fixtures larger than the limit after PNG compression.
+    let mut state = 1_u32;
     let pixels: Vec<_> = (0..32 * 32 * 4)
-        .map(|i| ((i * 57 + i / 7) % 251) as u8)
+        .map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 24) as u8
+        })
         .collect();
     terminal_png_rust::png::encode(32, 32, &pixels).unwrap()
 }

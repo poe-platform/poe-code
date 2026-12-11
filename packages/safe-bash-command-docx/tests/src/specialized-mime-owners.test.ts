@@ -1,11 +1,11 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Document, DocumentXmlEditor, NumberingPart, CorePropertiesPartView, ImagePartView, InputTypeError, InvalidValueError, OwnershipError, UnsupportedEditError, readArchive, writeArchive, applyStyleModelBatch, createDocxInspectionCommandEngine, type DocxBatchOperation } from "../../src/sdk.js";
-import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { rasterPng } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
-import { readPackage, xmlStructure } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { textFixture, textContext, w } from "../engine-fixtures/fixtures/text.js";
+import { rasterPng } from "../engine-fixtures/fixtures/raster.js";
+import { readPackage, xmlStructure } from "../engine-fixtures/assertions.js";
 
 const types = { numbering: "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml", core: "application/vnd.openxmlformats-package.core-properties+xml", image: "image/png" };
 type Role = keyof typeof types;

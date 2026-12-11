@@ -2,8 +2,8 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
 import { createDocxInspectionCommandEngine, getDocxDiscovery, parseDocxArguments } from "../../src/sdk.js";
-import { textContext as context, textFixture, paragraph } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readPackage, assertPackageLinks } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { textContext as context, textFixture, paragraph } from "../engine-fixtures/fixtures/text.js";
+import { readPackage, assertPackageLinks } from "../engine-fixtures/assertions.js";
 
 async function run(args: string[], template?: Uint8Array) {
   const volume = Volume.fromJSON({ "/content": JSON.stringify({ version: 1, blocks: [{ kind: "paragraph", text: "港湾 🌊" }] }), "/stdout": "", "/stderr": "", "/existing": "keep" });

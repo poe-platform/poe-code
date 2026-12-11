@@ -1,14 +1,14 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { textContext, textFixture, run } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture, run } from "../engine-fixtures/fixtures/text.js";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { MarkupCompatibility, documentCompatibilityProfile } from "../../../safe-bash-docx-engine/src/compatibility.js";
-import { parseDocumentXml } from "../../../safe-bash-docx-engine/src/package-xml.js";
-import { openDocumentLocations } from "../../../safe-bash-docx-engine/src/locations.js";
+import { MarkupCompatibility, documentCompatibilityProfile } from "safe-bash-docx-engine/compatibility";
+import { parseDocumentXml } from "safe-bash-docx-engine/package-xml";
+import { openDocumentLocations } from "safe-bash-docx-engine/locations";
 import { getDocumentXml } from "../../src/sdk.js";
-import { extractDocumentText } from "../../../safe-bash-docx-engine/src/text.js";
+import { extractDocumentText } from "safe-bash-docx-engine/text";
 
 it("admits checkbox attributes only on their exact owners while keeping unknown extensions opaque", () => {
   const root = parseDocumentXml(new TextEncoder().encode('<w:sdtPr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:c="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="c"><c:checkbox c:val="unknown"><c:checked c:val="1" c:font="unknown"/><c:unknown c:val="1"/></c:checkbox></w:sdtPr>')).root;
@@ -37,7 +37,7 @@ it("indexes nested controls independently and scopes their ordinals", async () =
 
 export const control = (properties: string, content = run("Old")) => `<w:sdt><w:sdtPr><w:id w:val="7"/><w:tag w:val="bay"/><w:alias w:val="Name"/>${properties}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
 it.each(["repeatingSection", "repeatingSectionItem"])("inventories native %s as an explicit non-scalar owner", async name => {
-  const module = await import("../../../safe-bash-docx-engine/src/controls.js"); const body = `<w:p>${control(`<v:${name} xmlns:v="http://schemas.microsoft.com/office/word/2012/wordml"/>`)}</w:p>`;
+  const module = await import("safe-bash-docx-engine/controls"); const body = `<w:p>${control(`<v:${name} xmlns:v="http://schemas.microsoft.com/office/word/2012/wordml"/>`)}</w:p>`;
   expect((await module.inspectDocumentControls(await textFixture(body), {}, textContext)).items[0]).toMatchObject({ kind: name === "repeatingSection" ? "repeating-section" : "repeating-item", value: null });
   await expect(fill(body, { text: "New" }).then(() => undefined)).rejects.toMatchObject({ code: "unsupported-edit" });
 });
@@ -53,12 +53,12 @@ it("escapes human control tags while retaining exact JSON stored values", async 
   const fs = Volume.fromJSON({ "/input": Buffer.from(input), "/out": "" });
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: ["controls", "list", "/input"].map(s => new TextEncoder().encode(s)), cwd: "/", signal: textContext.signal, filesystem: streamingFixture((path: string) => {  return streamVolume(fs, path); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { fs.appendFileSync("/out", bytes); } }, stderr: { async write() {} } });
   expect(result.exitCode).toBe(0); expect(String(fs.readFileSync("/out"))).not.toContain("\r\n\t");
-  const module = await import("../../../safe-bash-docx-engine/src/controls.js"); expect((await module.inspectDocumentControls(input, {}, textContext)).items[0]!.tag).toBe("Bay\r\n\tInjected");
+  const module = await import("safe-bash-docx-engine/controls"); expect((await module.inspectDocumentControls(input, {}, textContext)).items[0]!.tag).toBe("Bay\r\n\tInjected");
 });
 
 async function fill(body: string, options: Record<string, unknown>) {
   const input = await textFixture(body); const fs = Volume.fromJSON({ "/out": "" });
-  const module = await import("../../../safe-bash-docx-engine/src/controls.js");
+  const module = await import("safe-bash-docx-engine/controls");
   await module.editDocumentControls(input, { ...(options.all ? {} : { control: 1 }), ...options, output: "-" } as never, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { fs.appendFileSync("/out", bytes); } } });
   const bytes = new Uint8Array(fs.readFileSync("/out") as Buffer);
   return { bytes, items: (await module.inspectDocumentControls(bytes, {}, textContext)).items };
@@ -116,13 +116,13 @@ it("refuses malformed unused checkbox glyph mapping", async () => {
   await expect(fill(`<w:p>${control(type)}</w:p>`, { checked: true })).rejects.toMatchObject({ code: "unsupported-edit" });
 });
 it("keeps unsupported control types inventoried and refuses their fill", async () => {
-  const module = await import("../../../safe-bash-docx-engine/src/controls.js"); const body = `<w:p>${control('<w:docPartObj><w:docPartGallery w:val="Page Numbers"/></w:docPartObj>')}</w:p>`;
+  const module = await import("safe-bash-docx-engine/controls"); const body = `<w:p>${control('<w:docPartObj><w:docPartGallery w:val="Page Numbers"/></w:docPartObj>')}</w:p>`;
   const items = (await module.inspectDocumentControls(await textFixture(body), {}, textContext)).items;
   expect(items[0]).toMatchObject({ kind: "unsupported", support: "unsupported" });
   await expect(fill(body, { text: "New" }).then(() => undefined)).rejects.toMatchObject({ code: "unsupported-edit" });
 });
 it("inventories malformed repeated scalar metadata beside ordinary controls", async () => {
-  const module = await import("../../../safe-bash-docx-engine/src/controls.js"); const body = `<w:p>${control('<w:text/><w:tag w:val="second"/>')}${control("<w:text/>")}</w:p>`;
+  const module = await import("safe-bash-docx-engine/controls"); const body = `<w:p>${control('<w:text/><w:tag w:val="second"/>')}${control("<w:text/>")}</w:p>`;
   const items = (await module.inspectDocumentControls(await textFixture(body), {}, textContext)).items;
   expect(items).toHaveLength(2); expect(items[0]!.support).toBe("unsupported"); expect(items[1]!.support).toBe("supported");
 });
@@ -133,7 +133,7 @@ it("retains inherited XML semantics when the first affected run moves from a lat
 });
 it("lists compatibility-selected cached control text without inactive choices", async () => {
   const content = '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:c="http://schemas.microsoft.com/office/word/2010/wordml"><mc:Choice Requires="c"><w:r><w:t>Hidden</w:t></w:r></mc:Choice><mc:Fallback><w:r><w:t>Visible</w:t></w:r></mc:Fallback></mc:AlternateContent>';
-  const module = await import("../../../safe-bash-docx-engine/src/controls.js"); const input = await textFixture(`<w:p>${control("<w:richText/>", content)}</w:p>`);
+  const module = await import("safe-bash-docx-engine/controls"); const input = await textFixture(`<w:p>${control("<w:richText/>", content)}</w:p>`);
   expect((await module.inspectDocumentControls(input, {}, textContext)).items[0]!.value).toBe("Visible");
   await expect(fill(`<w:p>${control("<w:richText/>", content)}</w:p>`, { text: "New" }).then(() => undefined)).rejects.toMatchObject({ code: "unsupported-edit" });
 });
@@ -141,7 +141,7 @@ it("refuses nested leaf filling beneath an unsupported ancestor type", async () 
   await expect(fill(`<w:p>${control('<w:docPartObj/>', control("<w:text/>"))}</w:p>`, { text: "New", control: 2 }).then(() => undefined)).rejects.toMatchObject({ code: "unsupported-edit" });
 });
 it("scopes control positions within selected paragraphs and accepts stable control tokens", async () => {
-  const module = await import("../../../safe-bash-docx-engine/src/controls.js"); const input = await textFixture(`<w:p>${control("<w:text/>", run("First"))}</w:p><w:p>${control("<w:text/>", run("Second"))}</w:p>`);
+  const module = await import("safe-bash-docx-engine/controls"); const input = await textFixture(`<w:p>${control("<w:text/>", run("First"))}</w:p><w:p>${control("<w:text/>", run("Second"))}</w:p>`);
   const scoped = await module.inspectDocumentControls(input, { paragraph: 2, control: 1 }, textContext); expect(scoped.items[0]!.value).toBe("Second");
   expect((await module.inspectDocumentControls(input, { select: scoped.items[0]!.location.token }, textContext)).items[0]!.value).toBe("Second");
   const changed = await textFixture(`<w:p>${control("<w:text/>", run("Changed"))}</w:p>`);
@@ -149,14 +149,14 @@ it("scopes control positions within selected paragraphs and accepts stable contr
 });
 it("enforces explicit all cardinality and preflights mixed kinds before publication", async () => {
   const body = `<w:p>${control("<w:text/>")}${control("<w:text/>")}</w:p>`;
-  const module = await import("../../../safe-bash-docx-engine/src/controls.js"); const input = await textFixture(body);
+  const module = await import("safe-bash-docx-engine/controls"); const input = await textFixture(body);
   const owner = (await openDocumentLocations(input, textContext)).list("paragraph")[0]!;
   await expect(module.editDocumentControls(input, { select: owner.token, text: "New", output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" } })).rejects.toMatchObject({ code: "ambiguous-selection" });
   expect((await fill(body, { all: true, text: "New" })).items.map(item => item.value)).toEqual(["New", "New"]);
   await expect(fill(`<w:p>${control("<w:text/>")}${control("<w:date/>")}</w:p>`, { all: true, text: "New" }).then(() => undefined)).rejects.toMatchObject({ code: "unsupported-edit" });
 });
 it("supports dry run without sink publication and rejects cancellation and exact output-budget overflow", async () => {
-  const module = await import("../../../safe-bash-docx-engine/src/controls.js"); const input = await textFixture(`<w:p>${control("<w:text/>")}</w:p>`); const { DocumentBudget } = await import("../../../safe-bash-docx-engine/src/budget.js"); let writes = 0;
+  const module = await import("safe-bash-docx-engine/controls"); const input = await textFixture(`<w:p>${control("<w:text/>")}</w:p>`); const { DocumentBudget } = await import("safe-bash-docx-engine/budget"); let writes = 0;
   const args = { control: 1, text: "New", dryRun: true } as const; const context = { ...textContext, encoding: { order: "input", compression: "store" } as const, stdout: { async write() { writes++; } } };
   expect(await module.editDocumentControls(input, args, context)).toMatchObject({ changed: true, dryRun: true, output: null }); expect(writes).toBe(0);
   const controller = new AbortController(); controller.abort("stop"); await expect(module.editDocumentControls(input, args, { ...context, signal: controller.signal })).rejects.toMatchObject({ code: "cancelled" });

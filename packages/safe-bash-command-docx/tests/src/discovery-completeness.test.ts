@@ -7,9 +7,9 @@ import {
   type DocxCapabilitiesData,
   type DocxHelpData
 } from "../../src/discovery.js";
-import { docxOperationSchemas } from "../../../safe-bash-docx-engine/src/operation-schema.js";
+import { docxOperationSchemas } from "safe-bash-docx-engine/operation-schema";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { createDocumentFixture } from "../../../safe-bash-docx-engine/tests/fixtures/documents.js";
+import { createDocumentFixture } from "../engine-fixtures/fixtures/documents.js";
 import { readArchive, writeArchive } from "../../src/sdk.js";
 
 const encoder = new TextEncoder();

@@ -18,8 +18,8 @@ import {
   type DocxEnumValue,
   type DocxSchemaData
 } from "../../src/sdk.js";
-import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readPackage, xmlStructure } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
+import { readPackage, xmlStructure } from "../engine-fixtures/assertions.js";
 
 const setter = "model.text.paragraph.Paragraph.alignment.set";
 const paragraph = { resultHandle: "paragraphs", index: 0 };

@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import { getDocxDiscovery } from "../../src/discovery.js";
-import { getDocxOperationSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
+import { getDocxOperationSchema } from "safe-bash-docx-engine/operation-json-schema";
 import { parseDocxArguments, validateDocxInvocation } from "../../src/command.js";
-import { svgBinary } from "../../../safe-bash-docx-engine/tests/fixtures/svg-image.js";
-import { rasterPng } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
+import { svgBinary } from "../engine-fixtures/fixtures/svg-image.js";
+import { rasterPng } from "../engine-fixtures/fixtures/raster.js";
 
 it("keeps SVG and fallback on the existing closed byte/path SDK inputs", () => {
   for (const transport of ["sdk", "batch"] as const) {

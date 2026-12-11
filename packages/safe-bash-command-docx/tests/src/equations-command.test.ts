@@ -1,14 +1,14 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { paragraph, textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, textFixture, textContext } from "../engine-fixtures/fixtures/text.js";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { openDocumentLocations } from "../../../safe-bash-docx-engine/src/locations.js";
+import { openDocumentLocations } from "safe-bash-docx-engine/locations";
 import { parseDocxArguments, validateDocxInvocation } from "../../src/command.js";
-import { DocumentIo } from "../../../safe-bash-docx-engine/src/io.js";
+import { DocumentIo } from "safe-bash-docx-engine/io";
 import type { DocxInspectionCommandRequest } from "../../src/inspection-command.js";
-import { CancellationError, ResourceLimitError } from "../../../safe-bash-docx-engine/src/archive.js";
-import { encodeLocation } from "../../../safe-bash-docx-engine/src/location-token.js";
+import { CancellationError, ResourceLimitError } from "safe-bash-docx-engine/archive";
+import { encodeLocation } from "safe-bash-docx-engine/location-token";
 
 it("reads empty physical equation inventory with global properties without mutation", async () => {
   const input = await textFixture(paragraph("Original passage")), volume = Volume.fromJSON({ "/input.docx": Buffer.from(input) });
@@ -54,16 +54,16 @@ it("does not open a fragment for a stale host token", async () => {
   finally { await io.cleanup(); }
 });
 
-it("refuses a fragment path without bounded streaming authority before fragment reads", async () => {
+it("bounds a streamed fragment before publication", async () => {
   const { executeEquationsCommand } = await import("../../src/equations-command.js");
   const input = await textFixture(paragraph("Original passage"));
   const document = await openDocumentLocations(input, textContext), select = document.at("paragraph", 1).token;
-  const invocation = parseDocxArguments(["equations", "add", "input.docx", "--select", select, "--file", "fragment.xml", "--dry-run"].map(value => new TextEncoder().encode(value)));
+  const invocation = parseDocxArguments(["equations", "add", "input.docx", "--select", select, "--file", "fragment.xml", "--dry-run", "--limit", "xmlPartBytes=1"].map(value => new TextEncoder().encode(value)));
   let reads = 0;
   const request: DocxInspectionCommandRequest = { args: [], cwd: "/", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: streamingFixture(async function* () { reads++; yield new TextEncoder().encode('<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"/>'); }), stdout: { async write() {} }, stderr: { async write() {} } };
   const io = new DocumentIo(textContext);
   try {
-    await expect(executeEquationsCommand(invocation, input, undefined, request, textContext, io)).rejects.toMatchObject({ code: "unsupported-profile" });
+    await expect(executeEquationsCommand(invocation, input, undefined, request, textContext, io)).rejects.toMatchObject({ code: "limit-exceeded" });
     expect(reads).toBe(0);
   } finally { await io.cleanup(); }
 });

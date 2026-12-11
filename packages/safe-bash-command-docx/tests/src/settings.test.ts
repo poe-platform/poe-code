@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as docx from "../../src/sdk.js";
-import { paragraph, textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 const metadata = '<w:compat><w:compatSetting w:name="layoutMode" w:uri="urn:original:layout" w:val="15"/></w:compat><w:updateFields w:val="false"/><w:embedTrueTypeFonts/><w:saveSubsetFonts w:val="0"/><x:future x:value="retain"/>';
 const settingsXml = (body: string) => `<w:settings xmlns:w="${w}" xmlns:x="urn:original:future" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="x">${body}</w:settings>`;

@@ -1,10 +1,10 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { layoutContext, layoutFixture } from "../../../safe-bash-docx-engine/tests/fixtures/image-layout.js";
+import { layoutContext, layoutFixture } from "../engine-fixtures/fixtures/image-layout.js";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { inspectDocumentImages } from "../../../safe-bash-docx-engine/src/images.js";
-import { readArchive } from "../../../safe-bash-docx-engine/src/archive.js";
+import { inspectDocumentImages } from "safe-bash-docx-engine/images";
+import { readArchive } from "safe-bash-docx-engine/archive";
 
 it("publishes native layout through the SDK without acquiring media or altering relationship bytes", async () => {
   const input = await layoutFixture(), volume = Volume.fromJSON({ "/input.docx": Buffer.from(input), "/out": "" }); let reads = 0, diagnostics = "";

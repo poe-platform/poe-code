@@ -1,7 +1,7 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textFixture, textContext } from "../engine-fixtures/fixtures/text.js";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
 
 const body = '<w:p><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml" id="box" style="width:10pt;height:20pt"><v:textbox><w:txbxContent><w:p><w:r><w:t>Original box</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>';

@@ -2,10 +2,10 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import type { SectionDirectProperties } from "../../../safe-bash-docx-engine/src/section-properties.js";
-import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
-import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import type { SectionDirectProperties } from "safe-bash-docx-engine/section-properties";
+import { nativeStoryFixture } from "../engine-fixtures/fixtures/native-parts.js";
+import { textContext } from "../engine-fixtures/fixtures/text.js";
+import { readPackage } from "../engine-fixtures/assertions.js";
 
 const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const lengths = [

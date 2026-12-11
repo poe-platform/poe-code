@@ -2,8 +2,8 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
+import { readPackage } from "../engine-fixtures/assertions.js";
 
 for (const strict of [false, true]) for (const kind of ["footnote", "endnote"] as const)
 for (const id of [-2, -2147483649, -Number.MAX_SAFE_INTEGER]) for (const route of ["sdk", "cli"])

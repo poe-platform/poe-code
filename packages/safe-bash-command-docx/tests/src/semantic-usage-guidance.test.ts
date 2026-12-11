@@ -1,7 +1,7 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
 
 it.each([

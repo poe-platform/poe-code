@@ -1,10 +1,10 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Document, ParagraphStyle, DocumentBudget, Twips, WD_ALIGN_PARAGRAPH, applyStyleModelBatch, createDocxInspectionCommandEngine, editDocumentStyles, inspectDocumentStyles, readArchive } from "../../src/sdk.js";
-import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
+import { readPackage } from "../engine-fixtures/assertions.js";
 
 const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const pPr = '<w:jc w:val="center"/><w:keepNext/><w:tabs><w:tab w:pos="720" w:val="right" w:leader="dot"/></w:tabs>';

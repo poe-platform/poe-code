@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { getDocxDiscovery } from "../../src/discovery.js";
-import { getDocxOperationSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
+import { getDocxOperationSchema } from "safe-bash-docx-engine/operation-json-schema";
 import { validateDocxInvocation } from "../../src/command.js";
 
 it("admits shape owner chains but closes unrelated resource selectors", () => {

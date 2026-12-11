@@ -1,8 +1,8 @@
 import { expect, expectTypeOf, it } from "vitest";
 import { parseDocxArguments, validateDocxInvocation } from "../../src/command.js";
-import { getDocxOperationSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
-import { docxOperationSchemas } from "../../../safe-bash-docx-engine/src/operation-schema.js";
-import type { DocxOperationArgumentMap, DocxBatchArgumentMap } from "../../../safe-bash-docx-engine/src/operation-types.js";
+import { getDocxOperationSchema } from "safe-bash-docx-engine/operation-json-schema";
+import { docxOperationSchemas } from "safe-bash-docx-engine/operation-schema";
+import type { DocxOperationArgumentMap, DocxBatchArgumentMap } from "safe-bash-docx-engine/operation-types";
 import { getDocxDiscovery, type DocxSchemaData } from "../../src/discovery.js";
 import type { PackageResourceRecord } from "../../src/sdk.js";
 

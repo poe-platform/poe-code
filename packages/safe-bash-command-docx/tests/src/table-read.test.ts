@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import * as docx from "../../src/sdk.js";
-import { paragraph, table, textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, table, textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 it("inspects merged anchors, omitted slots and exact nested cell text", async () => {
   const body = '<w:tbl><w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/></w:tblGrid>' +

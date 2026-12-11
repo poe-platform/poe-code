@@ -2,8 +2,8 @@ import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as docx from "../../src/sdk.js";
-import { paragraph, run, table, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { publication } from "../../../safe-bash-docx-engine/tests/fixtures/object-publication.js";
+import { paragraph, run, table, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
+import { publication } from "../engine-fixtures/fixtures/object-publication.js";
 
 async function remove(body: string, operation: "paragraphs.remove" | "runs.remove" | "tables.remove", options: Record<string, unknown>, strict = false) {
   const input = await textFixture(body, {}, strict);
@@ -162,7 +162,7 @@ it("advertises precise removal schema and bounded capabilities", () => {
   expect(docx.getDocxOperationSchema("paragraphs.remove").properties?.markers).toMatchObject({ enum: ["exclude", "include"] });
 });
 it("retains every shared media byte and relationship during unrelated run removal", async () => {
-  const { replacementFixture, replacementContext } = await import("../../../safe-bash-docx-engine/tests/fixtures/image-replacement.js");
+  const { replacementFixture, replacementContext } = await import("../engine-fixtures/fixtures/image-replacement.js");
   const setup = Volume.fromJSON({ "/out": "" });
   await docx.editDocumentParagraphs(await replacementFixture(), { operation: "runs.add", options: { paragraph: 1, text: "Discard", output: "-" } }, {
     ...replacementContext, stdout: { async write(bytes) { setup.appendFileSync("/out", bytes); } }

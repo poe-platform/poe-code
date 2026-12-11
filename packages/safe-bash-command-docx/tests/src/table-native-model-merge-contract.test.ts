@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Document, createDocxInspectionCommandEngine, executeDocumentBatch, readArchive } from "../../src/sdk.js";
-import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 for (const strict of [false, true]) for (const route of ["model", "sdk", "cli"] as const)
 it.each(["direct", "choice", "fallback", "process"] as const)(`F20 native model merge ${route} strict=${strict} %s`, async carrier => {
   const wrap = (s: string) => carrier === "direct" ? s : carrier === "process" ? `<f:pass>${s}</f:pass>` : `<mc:AlternateContent><mc:Choice Requires="${carrier === "choice" ? "w" : "f"}">${carrier === "choice" ? s : '<f:keep stamp="inactive"/>'}</mc:Choice><mc:Fallback>${carrier === "fallback" ? s : '<f:keep stamp="inactive"/>'}</mc:Fallback></mc:AlternateContent>`;

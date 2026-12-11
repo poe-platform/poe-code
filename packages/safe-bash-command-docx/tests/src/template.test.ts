@@ -1,12 +1,12 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { textContext, textFixture, run, paragraph } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { extractDocumentText } from "../../../safe-bash-docx-engine/src/text.js";
-import { readArchive } from "../../../safe-bash-docx-engine/src/archive.js";
-import { validateDocumentArchive } from "../../../safe-bash-docx-engine/src/validation.js";
-import { inspectDocumentControls } from "../../../safe-bash-docx-engine/src/controls.js";
+import { textContext, textFixture, run, paragraph } from "../engine-fixtures/fixtures/text.js";
+import { extractDocumentText } from "safe-bash-docx-engine/text";
+import { readArchive } from "safe-bash-docx-engine/archive";
+import { validateDocumentArchive } from "safe-bash-docx-engine/validation";
+import { inspectDocumentControls } from "safe-bash-docx-engine/controls";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
 
 const field = (tag: string, type = '<w:text/>', content = run(`{{${tag}}}`)) => `<w:sdt><w:sdtPr><w:id w:val="30"/><w:tag w:val="${tag}"/>${type}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
@@ -178,7 +178,7 @@ it("refuses native repeat templates inside undeclared or locked enclosing contro
   }
 });
 it("preserves nested inline PNG media while remapping drawing IDs and owner-local relationships", async () => {
-  const { rasterPng } = await import("../../../safe-bash-docx-engine/tests/fixtures/raster.js");
+  const { rasterPng } = await import("../engine-fixtures/fixtures/raster.js");
   const { writeArchive, parseDocumentXml } = await import("../../src/sdk.js");
   const drawing = '<w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="9525" cy="9525"/><wp:docPr id="9" name="Survey pixel"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="9" name="Survey pixel"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="9525" cy="9525"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
   const base = await readArchive(await textFixture(region('people', region('places', `<w:p>${field('name')}<w:r>${drawing}</w:r></w:p>`))), textContext), media = rasterPng();
@@ -218,11 +218,11 @@ it("preflights scalar formats in later discarded nested prototypes", async () =>
   await expect(apply(body, [record('places', [record('day', '2025-01-01')])])).rejects.toMatchObject({ code: 'unsupported-edit' });
 });
 it("keeps CLI and SDK recursive record schemas identical and finite-number mappings truthful", async () => {
-  const { getDocxOperationSchema } = await import("../../../safe-bash-docx-engine/src/operation-json-schema.js");
+  const { getDocxOperationSchema } = await import("safe-bash-docx-engine/operation-json-schema");
   const cli = getDocxOperationSchema('template.apply', 'cli'), sdk = getDocxOperationSchema('template.apply');
   expect(cli.properties!.dataJson).toEqual(sdk.properties!.data);
   expect(cli.$defs).toEqual(sdk.$defs);
-  const terminal = sdk.$defs!.DeclaredTemplateRecord4!.properties!.values!.items as import("../../../safe-bash-docx-engine/src/operation-json-schema.js").DocxJsonSchema;
+  const terminal = sdk.$defs!.DeclaredTemplateRecord4!.properties!.values!.items as import("safe-bash-docx-engine/operation-json-schema").DocxJsonSchema;
   expect(terminal.properties!.value!.anyOf).toContainEqual({ type: 'number' });
 });
 it("refuses malformed native item containers in later discarded nested regions", async () => {

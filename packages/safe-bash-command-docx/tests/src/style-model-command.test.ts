@@ -2,9 +2,9 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { inspectDocumentStyles } from "../../../safe-bash-docx-engine/src/styles.js";
-import { textFixture, paragraph, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { rasterPng } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
+import { inspectDocumentStyles } from "safe-bash-docx-engine/styles";
+import { textFixture, paragraph, textContext } from "../engine-fixtures/fixtures/text.js";
+import { rasterPng } from "../engine-fixtures/fixtures/raster.js";
 const batch = { version: 1, operations: [
   { operation: "model.document.Document.styles.get", receiver: { resultHandle: "document" }, arguments: {}, resultHandle: "styles" },
   { operation: "model.styles.styles.Styles.add_style.call", receiver: { resultHandle: "styles" }, arguments: { name: "Channel", styleType: { enum: "WD_STYLE_TYPE", name: "PARAGRAPH" } }, resultHandle: "style" },
@@ -46,7 +46,7 @@ it("binds only the command VFS capability for immutable image batches without pu
   expect(result.exitCode).toBe(0);
   expect(JSON.parse(volume.readFileSync("/out", "utf8") as string)).toMatchObject({ affected: 0, data: { publication: null, results: [{ data: { owner: "batch" } }, { data: "Map.PNG" }] } });
 });
-it("refuses image paths without bounded stream acquisition before calling readFile", async () => {
+it("bounds streamed image bytes before image decoding", async () => {
   const input = await textFixture(paragraph("Harbor"));
   let imageReads = 0, output = "";
   const operations = [{ operation: "model.image.image.Image.from_file.call", arguments: { imageDescriptor: { path: "/large.png", capability: "command" } } }];
@@ -56,6 +56,6 @@ it("refuses image paths without bounded stream acquisition before calling readFi
     stdin: { async *[Symbol.asyncIterator]() { yield input; } }, stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } }, stderr: { async write() {} }
   });
   expect(result.exitCode).not.toBe(0);
-  expect(JSON.parse(output)).toMatchObject({ ok: false, errors: [{ code: "unsupported-profile" }] });
-  expect(imageReads).toBe(0);
+  expect(JSON.parse(output)).toMatchObject({ ok: false, errors: [{ code: "limit-exceeded" }] });
+  expect(imageReads).toBe(1);
 });

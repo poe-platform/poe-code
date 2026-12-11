@@ -1,13 +1,13 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, expectTypeOf, it } from "vitest";
 import { getDocxDiscovery, type DocxCapabilitiesData, type DocxSchemaData } from "../../src/discovery.js";
-import { docxOperationSchemas } from "../../../safe-bash-docx-engine/src/operation-schema.js";
-import { styleModelBatchActions } from "../../../safe-bash-docx-engine/src/style-model-batch-operations.js";
-import { structureModelBatchActions } from "../../../safe-bash-docx-engine/src/structure-model-batch-operations.js";
-import { imageBatchActions } from "../../../safe-bash-docx-engine/src/image-batch-operations.js";
+import { docxOperationSchemas } from "safe-bash-docx-engine/operation-schema";
+import { styleModelBatchActions } from "safe-bash-docx-engine/style-model-batch-operations";
+import { structureModelBatchActions } from "safe-bash-docx-engine/structure-model-batch-operations";
+import { imageBatchActions } from "safe-bash-docx-engine/image-batch-operations";
 
-import type { DocxOperationId } from "../../../safe-bash-docx-engine/src/operation-schema.js";
-import type { DocxOperationArgumentMap } from "../../../safe-bash-docx-engine/src/operation-types.js";
+import type { DocxOperationId } from "safe-bash-docx-engine/operation-schema";
+import type { DocxOperationArgumentMap } from "safe-bash-docx-engine/operation-types";
 
 const schema = () =>
   getDocxDiscovery({ operation: "schema", inputs: [], options: {} })!.data as DocxSchemaData;
@@ -72,7 +72,7 @@ it.each(Object.entries(docxOperationSchemas))(
   "executes closed help/schema discovery for %s",
   async (id, declaration) => {
     const { createDocxInspectionCommandEngine } = await import("../../src/sdk.js");
-    const { textContext } = await import("../../../safe-bash-docx-engine/tests/fixtures/text.js");
+    const { textContext } = await import("../engine-fixtures/fixtures/text.js");
     const target =
       declaration.transport === "typed-batch" ? ["batch", "--operation", id] : id.split(".");
     const engine = createDocxInspectionCommandEngine({ limits: textContext.limits });

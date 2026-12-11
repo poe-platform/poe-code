@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { getDocxOperationSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
+import { getDocxOperationSchema } from "safe-bash-docx-engine/operation-json-schema";
 import { getDocxDiscovery } from "../../src/discovery.js";
 import { parseDocxArguments } from "../../src/command.js";
 

@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createDocxInspectionCommandEngine, editDocumentFields, inspectDocumentFields, readArchive } from "../../src/sdk.js";
-import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 const enc = (value: string) => new TextEncoder().encode(value);
 const flags = [

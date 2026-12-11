@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import { assertDocxFields, docxOperationSchemas, validateDocxValue } from "../../../safe-bash-docx-engine/src/operation-schema.js";
-import { docxValueSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
-import { validateDocxOptionRules } from "../../../safe-bash-docx-engine/src/command-option-rules.js";
+import { assertDocxFields, docxOperationSchemas, validateDocxValue } from "safe-bash-docx-engine/operation-schema";
+import { docxValueSchema } from "safe-bash-docx-engine/operation-json-schema";
+import { validateDocxOptionRules } from "safe-bash-docx-engine/command-option-rules";
 
 const flags = [
   "allCaps",
@@ -101,7 +101,7 @@ it("advertises closed latent results and implemented editing routes", async () =
       expect.objectContaining({ id: "styles.latent.set", support: "edit" })
     ])
   });
-  const { inspectionOperationMetadata } = await import("../../../safe-bash-docx-engine/src/discovery-result-schema.js");
+  const { inspectionOperationMetadata } = await import("safe-bash-docx-engine/discovery-result-schema");
   expect(
     inspectionOperationMetadata["styles.latent.get"]?.result.oneOf?.[0]?.properties?.data
       ?.properties?.latent
@@ -162,7 +162,7 @@ it("retains nullable style names and IDs in inherited model declarations", () =>
     }
 });
 it("lists only declared supported model batch operation IDs", async () => {
-  const { styleModelBatchOperations } = await import("../../../safe-bash-docx-engine/src/style-model-batch-operations.js");
+  const { styleModelBatchOperations } = await import("safe-bash-docx-engine/style-model-batch-operations");
   expect(styleModelBatchOperations.filter((id) => !docxOperationSchemas[id])).toEqual([]);
 });
 it("admits canonical symbols for documented formatting enum aliases", () => {

@@ -2,8 +2,8 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { Volume } from "memfs";
 import { expect, it } from "vitest";
 import { Document, createDocxInspectionCommandEngine, replaceDocumentXmlPart, writeArchive } from "../../src/sdk.js";
-import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { textContext } from "../engine-fixtures/fixtures/text.js";
+import { readPackage } from "../engine-fixtures/assertions.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const relationships = (edges: string) => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${edges}</Relationships>`;

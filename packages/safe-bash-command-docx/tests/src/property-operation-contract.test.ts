@@ -1,8 +1,8 @@
 import { expect, expectTypeOf, it } from "vitest";
 import { parseDocxArguments, validateDocxInvocation } from "../../src/command.js";
 import { getDocxDiscovery, type DocxSchemaData } from "../../src/discovery.js";
-import { getDocxOperationSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
-import type { DocxOperationArgumentMap } from "../../../safe-bash-docx-engine/src/operation-types.js";
+import { getDocxOperationSchema } from "safe-bash-docx-engine/operation-json-schema";
+import type { DocxOperationArgumentMap } from "safe-bash-docx-engine/operation-types";
 
 const operations = ["properties.list", "properties.get", "properties.set", "properties.remove"] as const;
 function schema(operation: typeof operations[number]) {

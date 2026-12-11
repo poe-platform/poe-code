@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as docx from "../../src/sdk.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 async function command(input: Uint8Array, args: string[]) {
   const volume = Volume.fromJSON({ "/input.docx": Buffer.from(input), "/stdout": "", "/stderr": "" });

@@ -3,7 +3,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
 import { createDocxInspectionCommandEngine, getDocxDiscovery, parseDocxArguments } from "../../src/sdk.js";
-import { paragraph, textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 const parse = (...args: string[]) => parseDocxArguments(args.map(a => new TextEncoder().encode(a)));
 it("admits nullable style relationships and document default formatting through direct flags", () => {
@@ -35,7 +35,7 @@ it.each([["--name", ""], ["--name", "Coastal", "--priority", "-1"], ["--name", "
 });
 
 it("publishes a style edit as pure package stdout and matches the SDK dry-run result", async () => {
-  const { editDocumentStyles, inspectDocumentStyles } = await import("../../../safe-bash-docx-engine/src/styles.js");
+  const { editDocumentStyles, inspectDocumentStyles } = await import("safe-bash-docx-engine/styles");
   const bytes = await textFixture(paragraph("Coastal survey"), { styles: { kind: "styles", xml: `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Coastal"><w:name w:val="Coastal"/></w:style></w:styles>` } });
   const volume = Volume.fromJSON({ "/work/input.docx": Buffer.from(bytes), "/output": "" });
   const execute = async (flags: string[]) => {
@@ -88,7 +88,7 @@ it("publishes closed style inspection result schemas including nullable inherite
 });
 
 it("creates Title through paragraph heading level zero and advertises the bounded heading capability", async () => {
-  const { inspectDocumentStyles } = await import("../../../safe-bash-docx-engine/src/styles.js");
+  const { inspectDocumentStyles } = await import("safe-bash-docx-engine/styles");
   const bytes = await textFixture(paragraph("Coastal survey"));
   const volume = Volume.fromJSON({ "/input.docx": Buffer.from(bytes), "/output": "" });
   let stderr = "";

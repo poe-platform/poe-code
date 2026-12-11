@@ -1,10 +1,10 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, it } from "vitest";
 import { getDocxDiscovery, type DocxSchemaData } from "../../src/discovery.js";
-import { docxValueSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
+import { docxValueSchema } from "safe-bash-docx-engine/operation-json-schema";
 import { validateDocxBatch } from "../../src/command.js";
 import { applyStyleModelBatch } from "../../src/sdk.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 it("publishes valid draft 2020-12 input and result schemas for every declaration", () => {
   const ajv = new Ajv2020({ strict: false, validateFormats: false });

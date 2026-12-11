@@ -1,10 +1,10 @@
 import { expect, expectTypeOf, it } from "vitest";
 import { validateDocxInvocation } from "../../src/command.js";
-import { encodeLocation } from "../../../safe-bash-docx-engine/src/location-token.js";
-import { docxOperationSchemas } from "../../../safe-bash-docx-engine/src/operation-schema.js";
-import { getDocxOperationSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
+import { encodeLocation } from "safe-bash-docx-engine/location-token";
+import { docxOperationSchemas } from "safe-bash-docx-engine/operation-schema";
+import { getDocxOperationSchema } from "safe-bash-docx-engine/operation-json-schema";
 import { getDocxDiscovery, type DocxSchemaData, type DocxCapabilitiesData } from "../../src/discovery.js";
-import type { DocxOperationArgumentMap, DocxBatchArgumentMap } from "../../../safe-bash-docx-engine/src/operation-types.js";
+import type { DocxOperationArgumentMap, DocxBatchArgumentMap } from "safe-bash-docx-engine/operation-types";
 
 const fill = (options: Record<string, unknown>) => validateDocxInvocation({ operation: "controls.set", inputs: ["input"], options: { control: 1, dryRun: true, ...options } });
 it("admits exactly one explicit typed control value", () => {

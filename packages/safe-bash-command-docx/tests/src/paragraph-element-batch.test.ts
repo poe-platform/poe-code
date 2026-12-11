@@ -1,5 +1,5 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { afterEach, expect, expectTypeOf, it, vi } from "vitest";
 import { Ajv } from "ajv";
 import { Volume } from "memfs";
@@ -22,10 +22,10 @@ import {
   type DocxBatchArgumentMap,
   type DocxOperationArguments
 } from "../../src/sdk.js";
-import { DocxUsageError } from "../../../safe-bash-docx-engine/src/argument-json.js";
-import { docxOperationSchemas } from "../../../safe-bash-docx-engine/src/operation-schema.js";
-import { structureModelBatchActions } from "../../../safe-bash-docx-engine/src/structure-model-batch-operations.js";
-import { paragraph, table, textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { DocxUsageError } from "safe-bash-docx-engine/argument-json";
+import { docxOperationSchemas } from "safe-bash-docx-engine/operation-schema";
+import { structureModelBatchActions } from "safe-bash-docx-engine/structure-model-batch-operations";
+import { paragraph, table, textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 const getter = "model.text.paragraph.Paragraph.element.get";
 const ref = (resultHandle: string, index?: number) =>

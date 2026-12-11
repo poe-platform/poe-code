@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Document, createDocxInspectionCommandEngine, editDocumentTables, readArchive } from "../../src/sdk.js";
-import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const enc = (s: string) => new TextEncoder().encode(s);

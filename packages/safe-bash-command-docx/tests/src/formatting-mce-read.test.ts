@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Document, DocumentBudget, Twips, WD_ALIGN_PARAGRAPH, applyStyleModelBatch, createDocxInspectionCommandEngine, readArchive } from "../../src/sdk.js";
-import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const paragraphProperties = '<w:jc w:val="center"/><w:keepNext/><w:ind w:left="720"/><w:spacing w:after="200" w:line="360"/><w:tabs><w:tab w:val="right" w:pos="720" w:leader="dot"/></w:tabs>';

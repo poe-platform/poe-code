@@ -6,7 +6,7 @@ import {
   createDocxInspectionCommandEngine,
   UnsupportedEditError
 } from "../../src/sdk.js";
-import { textFixture, paragraph, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textFixture, paragraph, textContext } from "../engine-fixtures/fixtures/text.js";
 
 const ref = (resultHandle: string) => ({ resultHandle });
 const bootstrap = [

@@ -10,7 +10,7 @@ import {
   inspectDocumentStyles,
   type DocxSchemaData
 } from "../../src/sdk.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 async function execute(input: Uint8Array, words: string[]) {
   const volume = Volume.fromJSON({

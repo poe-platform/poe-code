@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as docx from "../../src/sdk.js";
-import { paragraph, run, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readPackage, xmlStructure } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { paragraph, run, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
+import { readPackage, xmlStructure } from "../engine-fixtures/assertions.js";
 
 type Node = ReturnType<typeof xmlStructure>;
 const children = (node: Node, tag?: string): Node[] => node.children.filter((n): n is Node => typeof n !== "string" && (!tag || n.name.endsWith("}" + tag)));

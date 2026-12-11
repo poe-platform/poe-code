@@ -2,8 +2,8 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, it, vi } from "vitest";
 import { createDocxInspectionCommandEngine, validateDocxBatch } from "../../src/sdk.js";
-import { docxValueSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
-import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { docxValueSchema } from "safe-bash-docx-engine/operation-json-schema";
+import { textContext } from "../engine-fixtures/fixtures/text.js";
 
 const operation = "model.document.Document.paragraphs.get";
 const root = { id: "document", type: "DocumentModel", owner: "document", revision: 0 };

@@ -1,5 +1,5 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import {
@@ -20,14 +20,14 @@ import {
   WD_TAB_LEADER,
   type DocumentModelContext
 } from "../../src/sdk.js";
-import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textFixture, textContext } from "../engine-fixtures/fixtures/text.js";
 import {
   rasterPng,
   rasterGif,
   rasterBmp,
   rasterJpeg,
   rasterTiff
-} from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
+} from "../engine-fixtures/fixtures/raster.js";
 
 const timestamp = "2026-09-15T12:34:56.000Z";
 const context: DocumentModelContext = { timestamp: new Date(timestamp), author: "Surveyor" };

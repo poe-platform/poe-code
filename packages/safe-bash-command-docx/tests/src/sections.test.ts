@@ -1,9 +1,9 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as docx from "../../src/sdk.js";
-import { paragraph, run, textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, run, textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 const geometry = '<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720" w:gutter="0"/>';
 const section = (props = geometry) => `<w:sectPr>${props}</w:sectPr>`;

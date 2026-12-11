@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { applyStyleModelBatch, createDocxInspectionCommandEngine, openDocumentStyleModel, WD_STYLE_TYPE } from "../../src/sdk.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 it.each([false, true])("counts definition creation once and existing definition reads zero times with an earlier value operation: %s", async earlierValue => {
   const input = await textFixture(paragraph("Tidal record"));

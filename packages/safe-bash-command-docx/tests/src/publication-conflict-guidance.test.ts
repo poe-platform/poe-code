@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { expect, it, onTestFinished } from "vitest";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
 import { commandDiagnostic } from "../../src/command.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 it.each([false, true])("explains publication conflict recovery without changing files (input alias: %s)", async alias => {
   const bytes = await textFixture(paragraph("Draft café 🌊"));

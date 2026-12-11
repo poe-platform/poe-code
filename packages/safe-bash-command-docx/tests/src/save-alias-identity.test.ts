@@ -1,8 +1,8 @@
 import { linkFusePath, mkdirFusePath, readFuseFile, removeFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import * as api from "../../src/sdk.js";
-import { saveFixture } from "../../../safe-bash-docx-engine/tests/fixtures/save-output.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { saveFixture } from "../engine-fixtures/fixtures/save-output.js";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 it.each((["document", "package", "styles"] as const).flatMap(owner => [true, false].map(dryRun => ({ owner, dryRun }))))("protects the admitted input inode after its pathname changes through $owner save, dry-run $dryRun", async ({ owner, dryRun }) => {
   const env = (await saveFixture()), original = await textFixture(paragraph("Original inlet record"));

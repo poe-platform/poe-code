@@ -2,8 +2,8 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Document, createDocxInspectionCommandEngine, editDocumentTables, readArchive } from "../../src/sdk.js";
-import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import type { TableEditRequest } from "../../../safe-bash-docx-engine/src/table-edit.js";
+import { textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
+import type { TableEditRequest } from "safe-bash-docx-engine/table-edit";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 for (const strict of [false, true]) for (const route of ["sdk", "cli"] as const)

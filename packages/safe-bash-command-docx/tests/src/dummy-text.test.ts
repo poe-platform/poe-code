@@ -1,9 +1,9 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { replacementFixture } from "../../../safe-bash-docx-engine/tests/fixtures/image-replacement.js";
+import { replacementFixture } from "../engine-fixtures/fixtures/image-replacement.js";
 import * as docx from "../../src/sdk.js";
-import { paragraph, run, textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, run, textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 async function generate(body: string, options: Partial<docx.DummyTextOptions> = {}) {
   const input = await textFixture(body);

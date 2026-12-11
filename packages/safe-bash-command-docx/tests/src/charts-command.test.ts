@@ -1,10 +1,10 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { paragraph, textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, textFixture, textContext } from "../engine-fixtures/fixtures/text.js";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { chartFixture, chartSpace, chartContext, sheetMime } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
-import { inspectDocumentCharts } from "../../../safe-bash-docx-engine/src/charts.js";
+import { chartFixture, chartSpace, chartContext, sheetMime } from "../engine-fixtures/fixtures/charts.js";
+import { inspectDocumentCharts } from "safe-bash-docx-engine/charts";
 
 it("returns an empty physical inventory through one explicit memfs read without mutation", async () => {
   const bytes = await textFixture(paragraph("Original chart area")), volume = Volume.fromJSON({ "/input.docx": Buffer.from(bytes) }); let reads = 0, stdout = "", stderr = "";

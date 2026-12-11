@@ -6,7 +6,7 @@ import type { DocxSchemaData } from "../../src/sdk.js";
 import addFormatsImport from "ajv-formats";
 const addFormats = addFormatsImport as unknown as (validator: Ajv) => void;
 import { applyStyleModelBatch, createDocxInspectionCommandEngine, getDocxDiscovery, docxOperationSchemas } from "../../src/sdk.js";
-import { textFixture, paragraph, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textFixture, paragraph, textContext } from "../engine-fixtures/fixtures/text.js";
 
 const ref = (resultHandle: string) => ({ resultHandle });
 const bootstrap = [
@@ -72,7 +72,7 @@ it("resolves nested relationship handle entries without arbitrary property dispa
 });
 
 it("executes image collection and owned part factories through the shared typed batch contract", async () => {
-  const { rasterPng } = await import("../../../safe-bash-docx-engine/tests/fixtures/raster.js");
+  const { rasterPng } = await import("../engine-fixtures/fixtures/raster.js");
   const input = await textFixture(paragraph("Coast"));
   const bytes = { kind: "bytes", base64: btoa(String.fromCharCode(...rasterPng(2, 3))) };
   const batch = { version: 1, operations: [...bootstrap,

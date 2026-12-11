@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import * as docx from "../../src/sdk.js";
-import { paragraph, run, table, textContext, textFixture, w, r } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, run, table, textContext, textFixture, w, r } from "../engine-fixtures/fixtures/text.js";
 
 afterEach(() => vi.unstubAllGlobals());
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);

@@ -1,12 +1,12 @@
 import * as publicApi from "../../src/sdk.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { structureModelBatchActions } from "../../../safe-bash-docx-engine/src/structure-model-batch-operations.js";
-import { Document } from "../../../safe-bash-docx-engine/src/document-model.js";
-import { paragraph, textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { Inches } from "../../../safe-bash-docx-engine/src/formatting-values.js";
-import { DocxUsageError } from "../../../safe-bash-docx-engine/src/argument-json.js";
-import { docxOperationSchemas } from "../../../safe-bash-docx-engine/src/operation-schema.js";
+import { structureModelBatchActions } from "safe-bash-docx-engine/structure-model-batch-operations";
+import { Document } from "safe-bash-docx-engine/document-model";
+import { paragraph, textFixture, textContext } from "../engine-fixtures/fixtures/text.js";
+import { Inches } from "safe-bash-docx-engine/formatting-values";
+import { DocxUsageError } from "safe-bash-docx-engine/argument-json";
+import { docxOperationSchemas } from "safe-bash-docx-engine/operation-schema";
 it("exposes only declared closed model actions and rejects forged owners", () => {
   expect(structureModelBatchActions.size).toBeGreaterThan(100);
   for (const key of structureModelBatchActions.keys())

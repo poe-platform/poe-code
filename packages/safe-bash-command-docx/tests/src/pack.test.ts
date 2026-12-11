@@ -1,8 +1,8 @@
 import { createMemoryFuseFileSystem, linkFusePath, mkdirFusePath, readFuseFile, removeFusePath, renameFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { describe, expect, it, onTestFinished } from "vitest";
 import * as sdk from "../../src/sdk.js";
-import { admitPackageInventory } from "../../../safe-bash-docx-engine/src/pack-inventory.js";
-import { textContext, textFixture, paragraph } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { admitPackageInventory } from "safe-bash-docx-engine/pack-inventory";
+import { textContext, textFixture, paragraph } from "../engine-fixtures/fixtures/text.js";
 
 const encoder = new TextEncoder();
 async function hash(bytes: Uint8Array) {

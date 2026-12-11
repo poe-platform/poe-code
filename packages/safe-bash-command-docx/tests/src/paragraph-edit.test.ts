@@ -1,9 +1,9 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as docx from "../../src/sdk.js";
-import { paragraph, run, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, run, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 async function edit(body: string, operation: "paragraphs.set" | "paragraphs.add" | "runs.add", options: Record<string, unknown>, strict = false) {
   const input = await textFixture(body, {}, strict);
@@ -239,12 +239,12 @@ it.each([0, 1, 9])("adds heading level %s through paragraph edits with a materia
 });
 
 it('checks grouped box restrictions before unchanged paragraph formatting', async () => {
- const {groupedNativeBox}=await import("../../../safe-bash-docx-engine/tests/fixtures/shapes.js");
+ const {groupedNativeBox}=await import("../engine-fixtures/fixtures/shapes.js");
  await expect(edit(groupedNativeBox(),'paragraphs.set',{scope:'text-boxes',paragraph:1,keepTogether:null})).rejects.toMatchObject({code:'unsupported-edit'});
 });
 
 it('destructive containing diagram paragraph rejects with its current paragraph location',async()=>{
- const {diagramFixture,diagramContext}=await import("../../../safe-bash-docx-engine/tests/fixtures/diagrams.js");const input=await diagramFixture();let writes=0;
+ const {diagramFixture,diagramContext}=await import("../engine-fixtures/fixtures/diagrams.js");const input=await diagramFixture();let writes=0;
  await expect(docx.editDocumentParagraphs(input,{operation:'paragraphs.set',options:{paragraph:1,text:'shore',output:'-'}},{...diagramContext,encoding:{order:'input',compression:'store'},stdout:{async write(){writes++;}}})).rejects.toMatchObject({code:'unsupported-edit',location:{kind:'paragraph',value:{part:'/word/document.xml',generation:0}}});expect(writes).toBe(0);
 });
-it('destructive paragraph assignment locates stored math at its containing paragraph',async()=>{const {equationFixture,equationContext}=await import("../../../safe-bash-docx-engine/tests/fixtures/equations.js");const input=await equationFixture(),document=await docx.openDocumentLocations(input,equationContext),paragraph=document.list('paragraph')[0]!;await expect(docx.editDocumentParagraphs(input,{operation:'paragraphs.set',options:{select:paragraph.token,text:'replacement',dryRun:true}},{...equationContext,encoding:{order:'input',compression:'store'}})).rejects.toMatchObject({code:'unsupported-edit',location:{token:paragraph.token}});});
+it('destructive paragraph assignment locates stored math at its containing paragraph',async()=>{const {equationFixture,equationContext}=await import("../engine-fixtures/fixtures/equations.js");const input=await equationFixture(),document=await docx.openDocumentLocations(input,equationContext),paragraph=document.list('paragraph')[0]!;await expect(docx.editDocumentParagraphs(input,{operation:'paragraphs.set',options:{select:paragraph.token,text:'replacement',dryRun:true}},{...equationContext,encoding:{order:'input',compression:'store'}})).rejects.toMatchObject({code:'unsupported-edit',location:{token:paragraph.token}});});

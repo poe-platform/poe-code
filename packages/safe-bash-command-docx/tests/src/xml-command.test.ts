@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createDocxInspectionCommandEngine, getDocxDiscovery, parseDocxArguments, getDocumentXml } from "../../src/sdk.js";
-import { textContext as context, textFixture, paragraph, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext as context, textFixture, paragraph, w } from "../engine-fixtures/fixtures/text.js";
 
 async function run(args: string[], replacement = `<w:document xmlns:w="${w}"><w:body>${paragraph("Revised coast")}</w:body></w:document>`) {
   const volume = Volume.fromJSON({ "/replacement": replacement, "/stdout": "", "/stderr": "" });

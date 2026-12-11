@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { DocumentBudget, createDocxInspectionCommandEngine, extractDocumentText, openDocumentLocations, replaceDocumentText, getDocumentXml } from "../../src/sdk.js";
-import { paragraph, run, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, run, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 const metadata = { author: "Mira & Bay", timestamp: "2025-02-03T04:05:06Z" };
 it("executes explicit tracked insertion through the existing command engine", async () => {
@@ -17,7 +17,7 @@ it("executes explicit tracked insertion through the existing command engine", as
   expect((await extractDocumentText(new Uint8Array(volume.readFileSync("/out") as Buffer), textContext)).text).toBe("BayPier");
 });
 async function revisionEdit(input: Uint8Array, options: Record<string, unknown>) {
-  const module = await import("../../../safe-bash-docx-engine/src/revision-edit.js");
+  const module = await import("safe-bash-docx-engine/revision-edit");
   const volume = Volume.fromJSON({ "/out": "" });
   await module.editDocumentRevisions(input, { ...metadata, ...options, output: "-" } as never,
     { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } } });
@@ -94,7 +94,7 @@ it("preserves carriage-return scalars in retained and deleted text", async () =>
 });
 
 it("admits the complete revision result envelope before publication", async () => {
-  const module = await import("../../../safe-bash-docx-engine/src/revision-edit.js");
+  const module = await import("safe-bash-docx-engine/revision-edit");
   const input = await textFixture(Array.from({ length: 20 }, () => paragraph("Bay")).join(""));
   const options = { kind: "insert", text: "Pier", all: true, ...metadata, dryRun: true } as const;
   const data = await module.editDocumentRevisions(input, options, { ...textContext, encoding: { order: "input", compression: "store" } });

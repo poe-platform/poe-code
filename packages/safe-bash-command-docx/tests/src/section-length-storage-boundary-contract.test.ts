@@ -2,8 +2,8 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
-import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { nativeStoryFixture } from "../engine-fixtures/fixtures/native-parts.js";
+import { textContext } from "../engine-fixtures/fixtures/text.js";
 
 const maximum = Math.floor(Number.MAX_SAFE_INTEGER / 635);
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const)

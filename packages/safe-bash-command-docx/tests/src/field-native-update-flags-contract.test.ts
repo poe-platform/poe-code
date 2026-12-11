@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createDocxInspectionCommandEngine, editDocumentFields, inspectDocumentFields, readArchive } from "../../src/sdk.js";
-import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 for (const strict of [false, true]) for (const form of ["simple", "complex"] as const)
 for (const present of [false, true]) for (const level of ["field", "result"] as const)
 for (const route of ["sdk", "cli"] as const) it.each(["direct", "choice", "fallback", "process"] as const)(`F22 native update flag ${form} present=${present} ${level} ${route} strict=${strict} %s`, async carrier => {

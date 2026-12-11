@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { DocxUsageError } from "../../../safe-bash-docx-engine/src/argument-json.js";
+import { DocxUsageError } from "safe-bash-docx-engine/argument-json";
 import { parseDocxArguments, validateDocxInvocation, validateDocxBatch } from "../../src/command.js";
 
 const parse = (...words: string[]) => parseDocxArguments(words.map(word => new TextEncoder().encode(word)));

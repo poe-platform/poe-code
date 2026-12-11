@@ -1,18 +1,18 @@
 import { readFuseDirectory } from "@poe-code/safe-fs/core";
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { publication } from "../../../safe-bash-docx-engine/tests/fixtures/object-publication.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { publication } from "../engine-fixtures/fixtures/object-publication.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { createDocumentFixture } from "../../../safe-bash-docx-engine/tests/fixtures/documents.js";
+import { createDocumentFixture } from "../engine-fixtures/fixtures/documents.js";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/core";
-import { extractDocumentImages, inspectDocumentImages, type ImageExtractionData } from "../../../safe-bash-docx-engine/src/images.js";
+import { extractDocumentImages, inspectDocumentImages, type ImageExtractionData } from "safe-bash-docx-engine/images";
 import { executeImagesCommand } from "../../src/images-command.js";
 import { validateDocxInvocation } from "../../src/command.js";
-import { DocumentBudget } from "../../../safe-bash-docx-engine/src/budget.js";
-import { rasterBmp, rasterGif, rasterTiff } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
-import { readArchive } from "../../../safe-bash-docx-engine/src/archive.js";
+import { DocumentBudget } from "safe-bash-docx-engine/budget";
+import { rasterBmp, rasterGif, rasterTiff } from "../engine-fixtures/fixtures/raster.js";
+import { readArchive } from "safe-bash-docx-engine/archive";
 const limits = { maxArchiveBytes: 65536, maxEntryBytes: 32768, maxTotalBytes: 65536, maxMembers: 64, maxPathBytes: 256, maxDepth: 32, maxExtraBytes: 1024, maxCommentBytes: 1024, maxRetainedBytes: 32000000, chunkSize: 512 };
 
 it.each([

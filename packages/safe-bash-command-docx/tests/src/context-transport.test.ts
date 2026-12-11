@@ -2,10 +2,10 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, expectTypeOf, it, vi } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { rasterPng } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
-import { docxOperationSchemas, validateDocxValue } from "../../../safe-bash-docx-engine/src/operation-schema.js";
-import { docxValueSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
+import { rasterPng } from "../engine-fixtures/fixtures/raster.js";
+import { docxOperationSchemas, validateDocxValue } from "safe-bash-docx-engine/operation-schema";
+import { docxValueSchema } from "safe-bash-docx-engine/operation-json-schema";
 import { Ajv } from "ajv";
 
 const packageOpen = "model.package.Package.open.call";

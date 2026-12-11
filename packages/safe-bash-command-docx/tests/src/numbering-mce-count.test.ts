@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Document, DocumentBudget, SemanticValidationError, applyStyleModelBatch, createDocxInspectionCommandEngine, readArchive, type DocxBatchOperation } from "../../src/sdk.js";
-import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const num = (id: number) => `<w:num w:numId="${id}"><w:abstractNumId w:val="0"/></w:num>`;

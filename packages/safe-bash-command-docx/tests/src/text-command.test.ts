@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createDocxInspectionCommandEngine, extractDocumentText, getDocxDiscovery, parseDocxArguments } from "../../src/sdk.js";
-import { textFixture, textContext, paragraph, table } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textFixture, textContext, paragraph, table } from "../engine-fixtures/fixtures/text.js";
 
 it("uses the extraction SDK for text aliases, JSON and scoped memfs reads", async () => {
   const bytes = await textFixture(paragraph("Coast é海") + table([paragraph("West"), paragraph("East")]));

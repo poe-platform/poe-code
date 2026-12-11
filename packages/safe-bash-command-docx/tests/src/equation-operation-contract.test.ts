@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { getDocxDiscovery, type DocxSchemaData } from "../../src/discovery.js";
-import { getDocxOperationSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
+import { getDocxOperationSchema } from "safe-bash-docx-engine/operation-json-schema";
 import { validateDocxInvocation, validateDocxBatch } from "../../src/command.js";
-import { encodeLocation } from "../../../safe-bash-docx-engine/src/location-token.js";
+import { encodeLocation } from "safe-bash-docx-engine/location-token";
 
 it("closes physical equation read and explicit fragment transports", () => {
   for (const transport of ["cli", "sdk", "batch"] as const) {

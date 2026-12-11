@@ -1,9 +1,9 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Document, DocumentBudget, applyStyleModelBatch, createDocxInspectionCommandEngine, extractDocumentText, readArchive } from "../../src/sdk.js";
-import { paragraph, run, table, textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, run, table, textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const choice = (active: string, inactive: string, requires = "w") =>

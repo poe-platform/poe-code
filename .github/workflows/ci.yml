@@ -8,7 +8,6 @@ on:
       - "!packages/safe-bash*/**"
       - packages/safe-bash/**
       - packages/safe-bash-command-csvgrep/**
-      - packages/safe-bash-command-docx/**
       - packages/safe-bash-command-dot/**
       - packages/safe-bash-command-ffmpeg/**
       - packages/safe-bash-command-imagemagick/**

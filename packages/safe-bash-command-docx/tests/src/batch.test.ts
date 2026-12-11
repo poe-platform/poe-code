@@ -1,19 +1,19 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it, vi } from "vitest";
 import { Volume } from "memfs";
-import { executeDocumentBatch } from "../../../safe-bash-docx-engine/src/batch.js";
+import { executeDocumentBatch } from "safe-bash-docx-engine/batch";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { DocumentBudget } from "../../../safe-bash-docx-engine/src/budget.js";
-import { extractDocumentText } from "../../../safe-bash-docx-engine/src/text.js";
-import { inspectDocumentFields } from "../../../safe-bash-docx-engine/src/fields.js";
-import { inspectDocumentRevisions } from "../../../safe-bash-docx-engine/src/revisions.js";
-import { inspectDocumentTable } from "../../../safe-bash-docx-engine/src/table-read.js";
-import { inspectDocumentImages } from "../../../safe-bash-docx-engine/src/images.js";
-import { inspectDocumentProperties } from "../../../safe-bash-docx-engine/src/document-properties.js";
-import { readDocumentArchive } from "../../../safe-bash-docx-engine/src/admission.js";
-import { paragraph, run, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { rasterPng } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
+import { DocumentBudget } from "safe-bash-docx-engine/budget";
+import { extractDocumentText } from "safe-bash-docx-engine/text";
+import { inspectDocumentFields } from "safe-bash-docx-engine/fields";
+import { inspectDocumentRevisions } from "safe-bash-docx-engine/revisions";
+import { inspectDocumentTable } from "safe-bash-docx-engine/table-read";
+import { inspectDocumentImages } from "safe-bash-docx-engine/images";
+import { inspectDocumentProperties } from "safe-bash-docx-engine/document-properties";
+import { readDocumentArchive } from "safe-bash-docx-engine/admission";
+import { paragraph, run, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
+import { rasterPng } from "../engine-fixtures/fixtures/raster.js";
 
 const pipeline = [
   { id: "cache", operation: "fields.set", arguments: { field: 1, result: "{{survey}}" } },

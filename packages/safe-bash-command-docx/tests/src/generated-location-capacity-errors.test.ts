@@ -2,11 +2,11 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { Volume } from "memfs";
 import { expect, it, vi } from "vitest";
 import * as api from "../../src/sdk.js";
-import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 const fixtureIndex = vi.hoisted(() => ({ pathDepth: 0 }));
-vi.mock("../../../safe-bash-docx-engine/src/location-index.js", async importOriginal => {
-  const actual = await importOriginal<typeof import("../../../safe-bash-docx-engine/src/location-index.js")>();
+vi.mock("safe-bash-docx-engine/location-index", async importOriginal => {
+  const actual = await importOriginal<typeof import("safe-bash-docx-engine/location-index")>();
   return { ...actual, LocationIndex: class extends actual.LocationIndex {
     constructor(...args: ConstructorParameters<typeof actual.LocationIndex>) {
       super(...args);

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { parseDocxArguments, validateDocxInvocation } from "../../src/command.js";
-import { encodeLocation } from "../../../safe-bash-docx-engine/src/location-token.js";
-import { getDocxOperationSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
+import { encodeLocation } from "safe-bash-docx-engine/location-token";
+import { getDocxOperationSchema } from "safe-bash-docx-engine/operation-json-schema";
 import { getDocxDiscovery, type DocxSchemaData } from "../../src/discovery.js";
 
 const args = (...values: string[]) => parseDocxArguments(values.map(value => new TextEncoder().encode(value)));

@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 for (const strict of [false, true]) for (const field of ["gridBefore", "gridAfter", "gridSpan"])
 for (const raw of ["0", "-000", " &#x9;+002&#xA; ", "", " &#x9; ", "1e0", "0x1", "1.0", "+", "-1", "&#xA0;1", "1&#x2003;", "9007199254740992"])

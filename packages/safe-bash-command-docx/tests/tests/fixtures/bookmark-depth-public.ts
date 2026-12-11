@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createInterface } from "node:readline";
 import { Volume } from "memfs";
 import * as api from "../../../src/sdk.js";
-import { textContext, textFixture } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture } from "../../engine-fixtures/fixtures/text.js";
 import { streamingFixture } from "../../fixtures/streaming-filesystem.js";
 
 console.log(JSON.stringify({ ready: true }));

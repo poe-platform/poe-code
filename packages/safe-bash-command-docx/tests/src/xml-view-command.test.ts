@@ -4,7 +4,7 @@ import { Volume } from "memfs";
 import { Ajv } from "ajv";
 import type { DocxSchemaData } from "../../src/sdk.js";
 import { createDocxInspectionCommandEngine, getDocxDiscovery } from "../../src/sdk.js";
-import { textFixture, paragraph, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textFixture, paragraph, textContext, w } from "../engine-fixtures/fixtures/text.js";
 
 it("exposes XML view batch behavior and truthful result schemas through the public CLI", async () => {
   const input = await textFixture(paragraph("Coast"), { styles: { kind: "styles", xml: `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Coast"><w:name w:val="Coast"/></w:style></w:styles>` } });

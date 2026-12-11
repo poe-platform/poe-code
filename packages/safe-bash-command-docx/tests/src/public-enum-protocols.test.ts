@@ -2,10 +2,10 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { validateDocxValue } from "../../../safe-bash-docx-engine/src/operation-schema.js";
-import { applyStyleModelBatch } from "../../../safe-bash-docx-engine/src/style-model-batch.js";
-import { styleModelBatchOperations } from "../../../safe-bash-docx-engine/src/style-model-batch-operations.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { validateDocxValue } from "safe-bash-docx-engine/operation-schema";
+import { applyStyleModelBatch } from "safe-bash-docx-engine/style-model-batch";
+import { styleModelBatchOperations } from "safe-bash-docx-engine/style-model-batch-operations";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 // Original domain boundaries; identical integers in different families stay typed.
 const families = [

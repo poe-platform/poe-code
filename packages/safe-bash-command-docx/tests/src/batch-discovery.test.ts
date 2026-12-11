@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { getDocxDiscovery, type DocxSchemaData, type DocxCapabilitiesData } from "../../src/discovery.js";
 import { parseDocxArguments } from "../../src/command.js";
-import { documentBatchOperations } from "../../../safe-bash-docx-engine/src/batch-operations.js";
+import { documentBatchOperations } from "safe-bash-docx-engine/batch-operations";
 const discover = (...words: string[]) => getDocxDiscovery(parseDocxArguments(words.map(word => new TextEncoder().encode(word))))!;
 it("advertises the bounded ordered utility registry without extending live model coverage", () => {
   const features = (discover("capabilities").data as DocxCapabilitiesData).features;

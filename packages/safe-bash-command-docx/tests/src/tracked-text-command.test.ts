@@ -1,10 +1,10 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { parseDocxArguments, validateDocxInvocation } from "../../src/command.js";
 import { getDocxDiscovery, type DocxSchemaData, type DocxCapabilitiesData } from "../../src/discovery.js";
-import { getDocxOperationSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
-import { encodeLocation } from "../../../safe-bash-docx-engine/src/location-token.js";
-import { docxOperationSchemas } from "../../../safe-bash-docx-engine/src/operation-schema.js";
-import type { DocxOperationArgumentMap, DocxBatchArgumentMap } from "../../../safe-bash-docx-engine/src/operation-types.js";
+import { getDocxOperationSchema } from "safe-bash-docx-engine/operation-json-schema";
+import { encodeLocation } from "safe-bash-docx-engine/location-token";
+import { docxOperationSchemas } from "safe-bash-docx-engine/operation-schema";
+import type { DocxOperationArgumentMap, DocxBatchArgumentMap } from "safe-bash-docx-engine/operation-types";
 
 const metadata = { author: "", timestamp: "2026-04-03T02:01:00.123Z" };
 const replace = { find: "before", with: "after", first: true, dryRun: true };

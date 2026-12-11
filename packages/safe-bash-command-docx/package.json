@@ -32,14 +32,14 @@
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src tests && npm run typecheck",
-    "test": "cd ../.. && vitest run packages/safe-bash-command-docx",
-    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-docx"
+    "test": "cd ../.. && vitest run --config packages/safe-bash-command-docx/vitest.config.ts packages/safe-bash-command-docx/",
+    "test:unit": "cd ../.. && vitest run --config packages/safe-bash-command-docx/vitest.config.ts packages/safe-bash-command-docx/"
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "*",
-    "@poe-code/safe-fs": "*",
-    "safe-bash-docx-engine": "*",
-    "@poe-code/terminal-text": "*"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.2",
+    "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.1"
   }
 }

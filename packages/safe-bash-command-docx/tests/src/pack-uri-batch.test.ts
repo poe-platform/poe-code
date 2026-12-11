@@ -4,7 +4,7 @@ import { Volume } from "memfs";
 import { expect, it } from "vitest";
 import { applyStyleModelBatch } from "../../src/sdk.js";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 const prefix = "model.opc.packuri.PackURI";
 const construct = { operation: `${prefix}.call`, arguments: { packUriStr: "/reports/page1.xml" }, resultHandle: "uri" };
@@ -58,7 +58,7 @@ it("uses SDK package URI operations through CLI JSON without document publicatio
   expect(new Uint8Array(fs.readFileSync("/input.docx") as Uint8Array)).toEqual(input);
 });
 it("describes immutable package URI results as strings and package feature reads", async () => {
-  const { styleModelOperationResultSchema } = await import("../../../safe-bash-docx-engine/src/style-model-result-schema.js");
+  const { styleModelOperationResultSchema } = await import("safe-bash-docx-engine/style-model-result-schema");
   const { getDocxDiscovery } = await import("../../src/discovery.js");
   expect(styleModelOperationResultSchema(`${prefix}.call`).properties?.data).toEqual({ type: "string" });
   const discovery = getDocxDiscovery({ operation: "schema", inputs: [], options: {} })!;

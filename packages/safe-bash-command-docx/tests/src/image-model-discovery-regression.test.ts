@@ -2,8 +2,8 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Document, Inches, createDocxInspectionCommandEngine } from "../../src/sdk.js";
-import { rasterPng } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { rasterPng } from "../engine-fixtures/fixtures/raster.js";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 it("describes live inline image routes only after SDK and CLI save/reload succeed", async () => {
   const input = await textFixture(paragraph("Estuary measurements"));

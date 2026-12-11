@@ -1,10 +1,10 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { Volume } from "memfs";
-import { readArchive } from "../../../safe-bash-docx-engine/src/archive.js";
-import { writeArchive } from "../../../safe-bash-docx-engine/src/archive-write.js";
+import { readArchive } from "safe-bash-docx-engine/archive";
+import { writeArchive } from "safe-bash-docx-engine/archive-write";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
 import { expect, it } from "vitest";
-import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 it("returns the closed global package inventory result without acquiring external resources", async () => {
   const { executePackageResourcesCommand } = await import("../../src/ancillary-resources-command.js");
   const request: Parameters<typeof executePackageResourcesCommand>[2] = { args: [], cwd: "/", signal: textContext.signal, filesystem: streamingFixture(function () { throw new Error("Unexpected resource acquisition"); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } };

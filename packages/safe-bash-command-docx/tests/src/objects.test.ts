@@ -1,11 +1,11 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
-import { inspectDocumentObjects, extractDocumentObjects } from "../../../safe-bash-docx-engine/src/objects.js";
-import { chartFixture, chartContext, sheetMime } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
-import { publication } from "../../../safe-bash-docx-engine/tests/fixtures/object-publication.js";
-import { r, paragraph } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readArchive } from "../../../safe-bash-docx-engine/src/archive.js";
-import { editDocumentParagraphs } from "../../../safe-bash-docx-engine/src/paragraph-edit.js";
+import { inspectDocumentObjects, extractDocumentObjects } from "safe-bash-docx-engine/objects";
+import { chartFixture, chartContext, sheetMime } from "../engine-fixtures/fixtures/charts.js";
+import { publication } from "../engine-fixtures/fixtures/object-publication.js";
+import { r, paragraph } from "../engine-fixtures/fixtures/text.js";
+import { readArchive } from "safe-bash-docx-engine/archive";
+import { editDocumentParagraphs } from "safe-bash-docx-engine/paragraph-edit";
 import { getDocxDiscovery } from "../../src/discovery.js";
 import { validateDocxInvocation } from "../../src/command.js";
 
@@ -380,7 +380,7 @@ it("bounds exact total extraction bytes and file counts including the manifest",
 
 it("preserves a complete original embedded workbook archive as inert bytes", async () => {
   const { Volume } = await import("memfs"),
-    { writeArchive } = await import("../../../safe-bash-docx-engine/src/archive-write.js");
+    { writeArchive } = await import("safe-bash-docx-engine/archive-write");
   const volume = Volume.fromJSON({ "/workbook": "" }),
     s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
   const files = {

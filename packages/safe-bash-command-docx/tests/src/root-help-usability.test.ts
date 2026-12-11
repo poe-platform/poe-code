@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { parseDocxArguments } from "../../src/command.js";
 import { getDocxDiscovery, type DocxHelpData } from "../../src/discovery.js";
-import { docxOperationSchemas } from "../../../safe-bash-docx-engine/src/operation-schema.js";
+import { docxOperationSchemas } from "safe-bash-docx-engine/operation-schema";
 
 it("leads root help with common flag-based workflows and keeps lines readable", () => {
   const help = getDocxDiscovery({ operation: "help", inputs: [], options: {} })!;

@@ -2,8 +2,8 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Document, DocumentPartView, PackageView, NumberingPart, DocumentXmlEditor, InputTypeError, createDocumentArchive, writeArchive, writeDocumentArchive, applyStyleModelBatch, createDocxInspectionCommandEngine, readDocumentArchive, type DocxBatchOperation } from "../../src/sdk.js";
-import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readPackage, assertPackageLinks } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { textContext } from "../engine-fixtures/fixtures/text.js";
+import { readPackage, assertPackageLinks } from "../engine-fixtures/assertions.js";
 
 const types = { docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", dotx: "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml" };
 async function inputFor(kind: "docx" | "dotx", dialect: "strict" | "transitional", uppercase = false, macro = false) {

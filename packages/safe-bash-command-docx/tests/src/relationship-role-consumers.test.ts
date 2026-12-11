@@ -2,8 +2,8 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { Volume } from "memfs";
 import { expect, it } from "vitest";
 import { DocumentXmlEditor, createDocxInspectionCommandEngine, inspectDocument, inspectDocumentCharts, inspectDocumentDiagrams, inspectDocumentEquations, inspectDocumentObjects, readArchive, replaceDocumentXmlPart, writeArchive } from "../../src/sdk.js";
-import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
+import { readPackage } from "../engine-fixtures/assertions.js";
 
 const encode = (xml: string) => new TextEncoder().encode(xml);
 const publication = { ...textContext, encoding: { order: "input", compression: "store" } as const };

@@ -1,17 +1,17 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import { deflateRawSync } from "node:zlib";
 import { afterEach, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
-import { readArchive, type ArchiveContext } from "../../../safe-bash-docx-engine/src/archive.js";
-import { validateDocumentArchive } from "../../../safe-bash-docx-engine/src/validation.js";
-import { validateDocument } from "../../../safe-bash-docx-engine/src/inspection.js";
+import { readArchive, type ArchiveContext } from "safe-bash-docx-engine/archive";
+import { validateDocumentArchive } from "safe-bash-docx-engine/validation";
+import { validateDocument } from "safe-bash-docx-engine/inspection";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { parseDocumentXml } from "../../../safe-bash-docx-engine/src/package-xml.js";
-import { DocumentBudget } from "../../../safe-bash-docx-engine/src/budget.js";
+import { parseDocumentXml } from "safe-bash-docx-engine/package-xml";
+import { DocumentBudget } from "safe-bash-docx-engine/budget";
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";

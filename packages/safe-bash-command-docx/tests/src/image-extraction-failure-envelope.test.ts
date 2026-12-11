@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { replacementFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/image-replacement.js";
+import { replacementFixture, textContext } from "../engine-fixtures/fixtures/image-replacement.js";
 
 it("returns null error data when image extraction lacks partial-output consent", async () => {
   const bytes = await replacementFixture(1);

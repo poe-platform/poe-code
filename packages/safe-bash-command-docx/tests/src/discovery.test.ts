@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import metadata from "../../../safe-bash-docx-engine/package.json" with { type: "json" };
+import metadata from "../../package.json" with { type: "json" };
 import {
   type DocxHelpData,
   getDocxDiscovery,
@@ -7,10 +7,10 @@ import {
   type DocxSchemaData
 } from "../../src/discovery.js";
 import { parseDocxArguments } from "../../src/command.js";
-import { DocumentBudget } from "../../../safe-bash-docx-engine/src/budget.js";
-import { CancellationError, ResourceLimitError } from "../../../safe-bash-docx-engine/src/archive.js";
-import { docxCommonOptions, docxOperationSchemas } from "../../../safe-bash-docx-engine/src/operation-schema.js";
-import { getDocxOperationSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
+import { DocumentBudget } from "safe-bash-docx-engine/budget";
+import { CancellationError, ResourceLimitError } from "safe-bash-docx-engine/archive";
+import { docxCommonOptions, docxOperationSchemas } from "safe-bash-docx-engine/operation-schema";
+import { getDocxOperationSchema } from "safe-bash-docx-engine/operation-json-schema";
 import { validateDocxBatch } from "../../src/command.js";
 
 const discover = (...words: string[]) =>

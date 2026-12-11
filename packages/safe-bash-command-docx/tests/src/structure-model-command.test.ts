@@ -1,10 +1,10 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { applyStyleModelBatch } from "../../../safe-bash-docx-engine/src/style-model-batch.js";
+import { applyStyleModelBatch } from "safe-bash-docx-engine/style-model-batch";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { paragraph, table, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { extractDocumentText } from "../../../safe-bash-docx-engine/src/text.js";
+import { paragraph, table, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
+import { extractDocumentText } from "safe-bash-docx-engine/text";
 const root = { id: "document", type: "DocumentModel", owner: "document", revision: 0 };
 const operations = [
   {
@@ -140,7 +140,7 @@ it("uses the explicit CLI model timestamp for created comment bodies", async () 
     }
   });
   expect(result.exitCode).toBe(0);
-  const { inspectDocumentComments } = await import("../../../safe-bash-docx-engine/src/comments.js");
+  const { inspectDocumentComments } = await import("safe-bash-docx-engine/comments");
   const read = await inspectDocumentComments(
     new Uint8Array(volume.readFileSync("/out") as Buffer),
     { operation: "comments.list", options: {} },

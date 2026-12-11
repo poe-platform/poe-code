@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { applyStyleModelBatch, createDocxInspectionCommandEngine } from "../../src/sdk.js";
-import { textFixture, paragraph, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textFixture, paragraph, textContext, w } from "../engine-fixtures/fixtures/text.js";
 
 const ref = (resultHandle: string) => ({ resultHandle });
 it.each([0, null, 24, 0.5, -4, -2147483648, 2147483647, -2147483649, 2147483648])("checks SDK and CLI priority assignment %s", async (value) => {

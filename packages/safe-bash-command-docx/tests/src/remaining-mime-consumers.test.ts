@@ -2,9 +2,9 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { Volume } from "memfs";
 import { expect, it } from "vitest";
 import { Document, DocumentXmlEditor, createDocxInspectionCommandEngine, editDocumentControls, editDocumentControlRepeats, inspectDocument, inspectDocumentImages, inspectDocumentProperties, readArchive, replaceDocumentImage, sanitizeDocument, writeArchive, type DocumentArchive } from "../../src/sdk.js";
-import { textContext, textFixture, w, r } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { rasterPng } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
-import { readPackage, xmlStructure } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { textContext, textFixture, w, r } from "../engine-fixtures/fixtures/text.js";
+import { rasterPng } from "../engine-fixtures/fixtures/raster.js";
+import { readPackage, xmlStructure } from "../engine-fixtures/assertions.js";
 
 const publication = { ...textContext, encoding: { order: "input", compression: "store" } as const };
 async function archiveBytes(archive: DocumentArchive) {

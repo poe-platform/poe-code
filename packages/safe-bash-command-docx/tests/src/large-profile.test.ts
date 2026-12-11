@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import { createDocumentArchive, createDocxInspectionCommandEngine, DocumentBudget, documentLimitDefaults, publishDocumentArchive, readDocumentArchive, parseDocumentXml, replaceDocumentText, extractDocumentText, writeArchive, writeDocumentArchive } from "../../src/sdk.js";
-import * as validation from "../../../safe-bash-docx-engine/src/validation.js";
+import * as validation from "safe-bash-docx-engine/validation";
 
 const MiB = 1048576;
 const limits = { maxArchiveBytes: 64 * MiB, maxEntryBytes: 64 * MiB, maxTotalBytes: 512 * MiB, maxMembers: 10000, maxPathBytes: 4096, maxDepth: 256, maxExtraBytes: 65536, maxCommentBytes: 65536, maxRetainedBytes: 2048 * MiB, chunkSize: 65536 };
@@ -99,3 +99,5 @@ it("keeps repeated-run edits unpublished when cumulative reparsing exhausts the 
   expect(writes).toBe(0);
   expect(volume.toJSON()).toEqual(before);
 });
+
+vi.mock("safe-bash-docx-engine/validation", async importOriginal => ({ ...await importOriginal<typeof validation>() }));

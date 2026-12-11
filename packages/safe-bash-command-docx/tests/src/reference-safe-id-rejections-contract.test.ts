@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 for (const strict of [false, true]) for (const domain of ["bookmark", "footnote", "endnote"] as const)
 for (const raw of ["9007199254740992", "-9007199254740992", "1e0", "0x3", "3.0", "+", "&#xA0;3", "-1", "-2"])

@@ -1,11 +1,11 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { paragraph, textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, textFixture, textContext } from "../engine-fixtures/fixtures/text.js";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { DocumentBudget } from "../../../safe-bash-docx-engine/src/budget.js";
-import { encodeLocation, type Location } from "../../../safe-bash-docx-engine/src/location-token.js";
-import { diagramFixture, diagramCarrier, diagramContext } from "../../../safe-bash-docx-engine/tests/fixtures/diagrams.js";
+import { DocumentBudget } from "safe-bash-docx-engine/budget";
+import { encodeLocation, type Location } from "safe-bash-docx-engine/location-token";
+import { diagramFixture, diagramCarrier, diagramContext } from "../engine-fixtures/fixtures/diagrams.js";
 import { inspectDocumentDiagrams } from "../../src/sdk.js";
 
 it.each([false, true])("pairs public SDK and CLI native diagram and unknown graphics records (%s)", async strict => {

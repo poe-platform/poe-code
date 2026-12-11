@@ -1,10 +1,10 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
-import "../../../safe-bash-docx-engine/tests/fixtures/semantic-scheduler.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
+import "../engine-fixtures/fixtures/semantic-scheduler.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as docx from "../../src/sdk.js";
-import { paragraph, run, table, textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, run, table, textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 const attr = (node: docx.XmlElement | undefined, name = "val") => node?.attributes.find(a => a.namespace === node.namespace && a.localName === name)?.value;
 const child = (node: docx.XmlElement | undefined, name: string) => node?.children.find(c => c.namespace === node.namespace && c.localName === name);

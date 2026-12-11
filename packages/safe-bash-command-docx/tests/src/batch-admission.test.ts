@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createDocxCommandEngine, parseDocxArguments, validateDocxBatch, validateDocxInvocation } from "../../src/command.js";
-import { docxValueSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
+import { docxValueSchema } from "safe-bash-docx-engine/operation-json-schema";
 const operation = { operation: "text.replace", arguments: { find: "Harbor", with: "Port", all: true } };
 const binary = { operation: "model.image.image.Image.from_file.call", arguments: { imageDescriptor: { kind: "stdin" } } };
 it("preserves stable item IDs and rejects duplicate or malformed IDs", () => {

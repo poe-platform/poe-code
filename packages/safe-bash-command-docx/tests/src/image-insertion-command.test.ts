@@ -3,12 +3,12 @@ import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { executeImageInsertionCommand } from "../../src/image-insertion-command.js";
 import { parseDocxArguments, validateDocxInvocation } from "../../src/command.js";
-import { rasterPng } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
-import { rasterGif } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
-import { staticSvg, svgBinary } from "../../../safe-bash-docx-engine/tests/fixtures/svg-image.js";
-import { inspectDocumentImages } from "../../../safe-bash-docx-engine/src/images.js";
-import { ResourceLimitError } from "../../../safe-bash-docx-engine/src/archive.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { rasterPng } from "../engine-fixtures/fixtures/raster.js";
+import { rasterGif } from "../engine-fixtures/fixtures/raster.js";
+import { staticSvg, svgBinary } from "../engine-fixtures/fixtures/svg-image.js";
+import { inspectDocumentImages } from "safe-bash-docx-engine/images";
+import { ResourceLimitError } from "safe-bash-docx-engine/archive";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 import type { DocxInspectionCommandRequest } from "../../src/inspection-command.js";
 
 it("rejects unadmitted file publication before reading media", async () => {

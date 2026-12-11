@@ -1,7 +1,7 @@
 import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { statFusePath } from '@poe-code/safe-fs/core';
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Ajv } from "ajv";
@@ -24,9 +24,9 @@ import {
   type DocxBatchOperation,
   type DocxSchemaData
 } from "../../src/sdk.js";
-import { textContext, textFixture, paragraph, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readPackage, assertPackageLinks, assertWordReferences } from "../../../safe-bash-docx-engine/tests/assertions.js";
-import { publication } from "../../../safe-bash-docx-engine/tests/fixtures/object-publication.js";
+import { textContext, textFixture, paragraph, w } from "../engine-fixtures/fixtures/text.js";
+import { readPackage, assertPackageLinks, assertWordReferences } from "../engine-fixtures/assertions.js";
+import { publication } from "../engine-fixtures/fixtures/object-publication.js";
 
 const operation = "model.parts.numbering.NumberingPart.new.call";
 const ref = (resultHandle: string) => ({ resultHandle });

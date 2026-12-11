@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { parseDocxArguments, validateDocxInvocation } from "../../src/command.js";
-import { getDocxOperationSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
+import { getDocxOperationSchema } from "safe-bash-docx-engine/operation-json-schema";
 import { getDocxDiscovery, type DocxSchemaData } from "../../src/discovery.js";
 
 const parse = (...flags: string[]) => parseDocxArguments(["images", "add", "input.docx", "--file", "image.png", "--output", "output.docx", ...flags].map(value => new TextEncoder().encode(value)));

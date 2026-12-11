@@ -2,8 +2,8 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import * as tokens from "../../../safe-bash-docx-engine/src/location-token.js";
-import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import * as tokens from "safe-bash-docx-engine/location-token";
+import { textContext } from "../engine-fixtures/fixtures/text.js";
 
 const generated = (tokens as typeof tokens & { encodeGeneratedLocation: typeof tokens.encodeLocation }).encodeGeneratedLocation;
 const payload: api.LocationPayload = { version: 1, sourceSha256: "a".repeat(64), generation: 0,

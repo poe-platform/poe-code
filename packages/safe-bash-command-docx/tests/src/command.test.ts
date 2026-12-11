@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseDocxArguments, validateDocxInvocation, validateDocxBatch, createDocxCommandEngine, type DocxCommandRequest } from "../../src/command.js";
 import { Volume } from "memfs";
-import { DocxUsageError } from "../../../safe-bash-docx-engine/src/argument-json.js";
-import { ResourceLimitError } from "../../../safe-bash-docx-engine/src/archive.js";
+import { DocxUsageError } from "safe-bash-docx-engine/argument-json";
+import { ResourceLimitError } from "safe-bash-docx-engine/archive";
 import { getDocxDiscovery } from "../../src/discovery.js";
 
 const argv = (...args: string[]) => args.map(value => new TextEncoder().encode(value));

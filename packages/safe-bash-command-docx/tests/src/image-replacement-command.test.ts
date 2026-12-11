@@ -2,11 +2,11 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { insertDocumentImage } from "../../../safe-bash-docx-engine/src/image-insertion.js";
-import { inspectDocumentImages } from "../../../safe-bash-docx-engine/src/images.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { rasterPng, rasterGif, rasterJpeg, rasterBmp, rasterTiff } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
-import { svgPairFixture } from "../../../safe-bash-docx-engine/tests/fixtures/svg-image.js";
+import { insertDocumentImage } from "safe-bash-docx-engine/image-insertion";
+import { inspectDocumentImages } from "safe-bash-docx-engine/images";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
+import { rasterPng, rasterGif, rasterJpeg, rasterBmp, rasterTiff } from "../engine-fixtures/fixtures/raster.js";
+import { svgPairFixture } from "../engine-fixtures/fixtures/svg-image.js";
 
 async function embeddedFixture() {
   const volume = Volume.fromJSON({ "/out": "" });
@@ -23,12 +23,12 @@ it.each([["PNG", rasterPng(), "image/png"], ["JPG", rasterJpeg(), "image/jpeg"],
   expect((await inspectDocumentImages(new Uint8Array(volume.readFileSync("/out") as Buffer), { operation: "images.get", image: 1 }, textContext)).item?.details.mime).toBe(mime);
   expect(volume.readFileSync("/input.docx")).toEqual(Buffer.from(input));
 });
-it("refuses unbounded image readFile capability before reading replacement bytes", async () => {
+it("refuses an exhausted media budget before replacement reads", async () => {
   const input = await embeddedFixture(); let imageReads = 0, output = "";
-  const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: ["images", "replace", "-", "--image", "1", "--file", "/Map.PNG", "--dry-run", "--json"].map(value => new TextEncoder().encode(value)), cwd: "/", signal: textContext.signal,
+  const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: ["images", "replace", "-", "--image", "1", "--file", "/Map.PNG", "--dry-run", "--json", "--limit", "embeddedMediaBytes=1"].map(value => new TextEncoder().encode(value)), cwd: "/", signal: textContext.signal,
     filesystem: streamingFixture(async function* () { imageReads++; yield rasterPng(); }), stdin: { async *[Symbol.asyncIterator]() { yield input; } }, stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
   expect(result.exitCode).not.toBe(0); expect(imageReads).toBe(0);
-  expect(JSON.parse(output)).toMatchObject({ ok: false, errors: [{ code: "unsupported-profile" }] });
+  expect(JSON.parse(output)).toMatchObject({ ok: false, errors: [{ code: "limit-exceeded" }] });
 });
 it.each([false, true])("refuses coherent SVG alternates before replacement acquisition, supplied fallback=%s", async supplied => {
   const input = await svgPairFixture(), reads: string[] = []; let output = "";

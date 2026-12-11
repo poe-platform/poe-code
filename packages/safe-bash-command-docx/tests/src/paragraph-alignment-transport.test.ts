@@ -8,9 +8,9 @@ import {
   editDocumentParagraphs,
   type PublicationOptions
 } from "../../src/sdk.js";
-import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { publication } from "../../../safe-bash-docx-engine/tests/fixtures/object-publication.js";
-import { readPackage, xmlStructure } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
+import { publication } from "../engine-fixtures/fixtures/object-publication.js";
+import { readPackage, xmlStructure } from "../engine-fixtures/assertions.js";
 
 const setter = "model.text.paragraph.Paragraph.alignment.set";
 const source = "/out/input.docx";

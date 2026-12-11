@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Volume } from "memfs";
 import * as api from "../../../src/sdk.js";
-import { textContext, textFixture, w } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture, w } from "../../engine-fixtures/fixtures/text.js";
 import { streamingFixture } from "../../fixtures/streaming-filesystem.js";
 let request = "";
 for await (const bytes of process.stdin) request += String(bytes);

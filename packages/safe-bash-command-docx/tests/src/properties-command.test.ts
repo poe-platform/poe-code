@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 import { Volume } from "memfs";
 import { createFsFromVolume } from "memfs";
 import { validateDocxInvocation } from "../../src/command.js";
@@ -20,7 +20,7 @@ it("publishes pure binary through the admitted sink and returns no text payload"
   expect(output).toEqual(new Uint8Array()); expect(req.stdout.write).toHaveBeenCalledWith(expect.any(Uint8Array), expect.any(AbortSignal));
 });
 async function opaqueFixture() {
-  const { readArchive } = await import("../../../safe-bash-docx-engine/src/archive.js"), { writeArchive } = await import("../../../safe-bash-docx-engine/src/archive-write.js"), archive = await readArchive(await textFixture("<w:p/>"), textContext), encode = (text: string) => new TextEncoder().encode(text);
+  const { readArchive } = await import("safe-bash-docx-engine/archive"), { writeArchive } = await import("safe-bash-docx-engine/archive-write"), archive = await readArchive(await textFixture("<w:p/>"), textContext), encode = (text: string) => new TextEncoder().encode(text);
   const members = [...archive.members.map(member => member.name !== "[Content_Types].xml" ? member : { ...member, bytes: encode(new TextDecoder().decode(member.bytes).replace("</Types>", '<Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/></Types>')) }), { name: "docProps/custom.xml", bytes: encode('<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property name="Opaque" pid="2" fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}"><vt:vector/></property></Properties>'), directory: false, modified: new Date("1980-01-01T00:00:00Z") }];
   const fs = Volume.fromJSON({ "/input": "" }); await writeArchive({ ...archive, members }, { async write(bytes) { fs.appendFileSync("/input", bytes); } }, { order: "input", compression: "store" }, textContext); return new Uint8Array(fs.readFileSync("/input") as Buffer);
 }

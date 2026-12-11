@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { compareDocument, DocumentBudget } from "../../src/sdk.js";
-import { createDocumentFixture } from "../../../safe-bash-docx-engine/tests/fixtures/documents.js";
+import { createDocumentFixture } from "../engine-fixtures/fixtures/documents.js";
 import { validateDocxInvocation } from "../../src/command.js";
-import { readArchive } from "../../../safe-bash-docx-engine/src/archive.js";
+import { readArchive } from "safe-bash-docx-engine/archive";
 
 const limits = {
   maxArchiveBytes: 65536, maxEntryBytes: 32768, maxTotalBytes: 65536,

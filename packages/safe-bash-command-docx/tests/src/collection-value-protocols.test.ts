@@ -2,8 +2,8 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { applyStyleModelBatch } from "../../../safe-bash-docx-engine/src/style-model-batch.js";
-import { textContext, w, textFixture, paragraph } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { applyStyleModelBatch } from "safe-bash-docx-engine/style-model-batch";
+import { textContext, w, textFixture, paragraph } from "../engine-fixtures/fixtures/text.js";
 
 function paragraphOwner() {
   const volume = Volume.fromJSON({ "/paragraph": `<w:p xmlns:w="${w}"><w:r><w:t>Tide gauge</w:t></w:r></w:p>` });

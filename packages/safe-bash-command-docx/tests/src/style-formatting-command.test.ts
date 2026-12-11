@@ -2,8 +2,8 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createDocxInspectionCommandEngine, parseDocxArguments } from "../../src/sdk.js";
-import { inspectDocumentStyles } from "../../../safe-bash-docx-engine/src/styles.js";
-import { paragraph, textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { inspectDocumentStyles } from "safe-bash-docx-engine/styles";
+import { paragraph, textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 async function execute(words: string[]) {
   const bytes = await textFixture(paragraph("Harbor log"), { styles: { kind: "styles", xml: `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Harbor"><w:name w:val="Harbor"/></w:style></w:styles>` } });

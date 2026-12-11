@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { useNativeProcess } from "../../../safe-bash-docx-engine/tests/native-process.js";
+import { useNativeProcess } from "../engine-fixtures/native-process.js";
 
 const execute = useNativeProcess(["--import", "tsx", "packages/safe-bash-command-docx/tests/tests/fixtures/bookmark-depth-public.ts"]);
 

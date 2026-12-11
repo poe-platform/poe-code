@@ -1,9 +1,9 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { editDocumentTables, type TableEditRequest } from "../../../safe-bash-docx-engine/src/table-edit.js";
+import { editDocumentTables, type TableEditRequest } from "safe-bash-docx-engine/table-edit";
 import { getDocumentXml, inspectDocumentTable, openDocumentLocations, createDocxInspectionCommandEngine, getDocxDiscovery, parseDocxArguments } from "../../src/sdk.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 const cell = (text: string, props = "") => `<w:tc><w:tcPr>${props}</w:tcPr>${text ? paragraph(text) : '<w:p/>'}</w:tc>`;
 const row = (...cells: string[]) => `<w:tr>${cells.join("")}</w:tr>`;

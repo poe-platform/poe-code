@@ -1,8 +1,8 @@
 import { linkFusePath, readFuseDirectory, readFuseFile, removeFusePath, renameFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it, vi } from "vitest";
 import * as api from "../../src/sdk.js";
-import { saveFixture } from "../../../safe-bash-docx-engine/tests/fixtures/save-output.js";
-import { textContext, textFixture, paragraph } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { saveFixture } from "../engine-fixtures/fixtures/save-output.js";
+import { textContext, textFixture, paragraph } from "../engine-fixtures/fixtures/text.js";
 
 // Untyped calls cover hostile runtime values; public-shell.cases.ts checks exported types.
 type Save = { save(output: unknown, options?: { force?: boolean; inPlace?: boolean; dryRun?: boolean }): Promise<void> };

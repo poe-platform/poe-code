@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
 import { getDocxDiscovery } from "../../src/discovery.js";
-import { paragraph, run, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, run, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 it("executes sanitize through the common JSON command envelope", async () => {
   const bytes = await textFixture(paragraph("Plain")); let output = "";
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: ["sanitize", "-", "--remove", "comments", "--allow-empty", "--dry-run", "--json"].map(value => new TextEncoder().encode(value)), cwd: "/", filesystem: streamingFixture(function () { throw new Error("undeclared source"); }), stdin: { async *[Symbol.asyncIterator]() { yield bytes; } }, stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } }, stderr: { async write() {} }, signal: textContext.signal });

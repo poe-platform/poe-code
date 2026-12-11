@@ -1,9 +1,9 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as docx from "../../src/sdk.js";
-import { paragraph, run, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, run, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 const identity = 'w:id="7" w:author="Mira" w:date="2025-02-03T04:05:06Z"';
 const history = `<w:rPr><w:b/><w:rPrChange ${identity}><w:rPr><w:i/></w:rPr></w:rPrChange></w:rPr>`;

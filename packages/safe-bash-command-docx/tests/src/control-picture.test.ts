@@ -1,8 +1,8 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { crc32, createCompressionCodec } from "@poe-code/office-package";
-import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { textFixture, r } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext } from "../engine-fixtures/fixtures/text.js";
+import { textFixture, r } from "../engine-fixtures/fixtures/text.js";
 import { Volume } from "memfs";
 import { readArchive, writeArchive } from "../../src/sdk.js";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
@@ -29,24 +29,24 @@ export async function pixelPng() {
   const png = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); offset = 0; for (const part of parts) { png.set(part, offset); offset += part.length; } return png;
 }
 it("admits original bounded PNG pixels and rejects CRC or encoded payload corruption", async () => {
-  const module = await import("../../../safe-bash-docx-engine/src/control-picture.js"); const png = await pixelPng();
+  const module = await import("safe-bash-docx-engine/control-picture"); const png = await pixelPng();
   expect(await module.admitControlPng(png, textContext)).toEqual(png);
   const bad = new Uint8Array(png); bad[20] = 2; await expect(module.admitControlPng(bad, textContext)).rejects.toMatchObject({ code: "unsupported-edit" });
 });
 it("rejects extra encoded bytes following the PNG deflate stream even with repaired CRC", async () => {
-  const module = await import("../../../safe-bash-docx-engine/src/control-picture.js"); const png = await pixelPng(); const length = new DataView(png.buffer).getUint32(33), insertion = 41 + length - 4;
+  const module = await import("safe-bash-docx-engine/control-picture"); const png = await pixelPng(); const length = new DataView(png.buffer).getUint32(33), insertion = 41 + length - 4;
   const changed = new Uint8Array(png.length + 1); changed.set(png.subarray(0, insertion)); changed[insertion] = 0; changed.set(png.subarray(insertion), insertion + 1);
   new DataView(changed.buffer).setUint32(33, length + 1); new DataView(changed.buffer).setUint32(41 + length + 1, crc32(changed.subarray(37, 41 + length + 1)));
   await expect(module.admitControlPng(changed, textContext).then(() => undefined)).rejects.toMatchObject({ code: "unsupported-edit" });
 });
 it("requires matching explicit streaming capability and owns reused fragments", async () => {
-  const module = await import("../../../safe-bash-docx-engine/src/control-picture.js"); const png = await pixelPng(); let opened = false;
+  const module = await import("safe-bash-docx-engine/control-picture"); const png = await pixelPng(); let opened = false;
   const binaryResolver = { capability: "owned", async *open(_path: string, options: { signal: AbortSignal; maxBytes: number }) { opened = true; expect(options.signal).toBe(textContext.signal); expect(options.maxBytes).toBeLessThanOrEqual(textContext.limits.maxEntryBytes); const buffer = new Uint8Array(7); for (let offset = 0; offset < png.length; offset += 7) { buffer.fill(0); buffer.set(png.subarray(offset, offset + 7)); yield buffer.subarray(0, Math.min(7, png.length - offset)); } } };
   await expect(module.acquireControlPng({ kind: "vfs", path: "/pixel", capability: "wrong" }, { ...textContext, binaryResolver })).rejects.toMatchObject({ code: "unsupported-edit" }); expect(opened).toBe(false);
   expect(await module.acquireControlPng({ kind: "vfs", path: "/pixel", capability: "owned" }, { ...textContext, binaryResolver })).toEqual(png);
 });
 it("enforces lowered media capability bounds before excess collection and closes the producer", async () => {
-  const module = await import("../../../safe-bash-docx-engine/src/control-picture.js"); const { DocumentBudget } = await import("../../../safe-bash-docx-engine/src/budget.js"); const png = await pixelPng(); let reads = 0, closed = false, maximum = 0;
+  const module = await import("safe-bash-docx-engine/control-picture"); const { DocumentBudget } = await import("safe-bash-docx-engine/budget"); const png = await pixelPng(); let reads = 0, closed = false, maximum = 0;
   const binaryResolver = { capability: "owned", async *open(_path: string, options: { maxBytes: number }) { maximum = options.maxBytes; try { reads++; yield png; reads++; yield new Uint8Array(10); reads++; yield new Uint8Array(10); } finally { closed = true; } } };
   await expect(module.acquireControlPng({ kind: "vfs", path: "/pixel", capability: "owned" }, { ...textContext, budget: new DocumentBudget({ embeddedMediaBytes: png.length + 5 }, textContext.signal), binaryResolver }).then(() => undefined)).rejects.toMatchObject({ code: "limit-exceeded" });
   expect(maximum).toBe(png.length + 5); expect(reads).toBe(2); expect(closed).toBe(true);
@@ -58,7 +58,7 @@ it("bounds actual command VFS PNG collection by the lowered media limit and clos
   expect(result.exitCode).not.toBe(0); expect(reads).toBe(2); expect(closed).toBe(true); expect(fs.readFileSync("/out").length).toBe(0);
 });
 it("replaces only an existing picture-control occurrence and retains shared media/geometry/crop/alt", async () => {
-  const input = await pictureFixture(); const module = await import("../../../safe-bash-docx-engine/src/controls.js"); const png = await pixelPng(); const fs = Volume.fromJSON({ "/out": "" });
+  const input = await pictureFixture(); const module = await import("safe-bash-docx-engine/controls"); const png = await pixelPng(); const fs = Volume.fromJSON({ "/out": "" });
   await module.editDocumentControls(input, { control: 1, file: { kind: "bytes", base64: btoa(String.fromCharCode(...png)) }, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { fs.appendFileSync("/out", bytes); } } });
   const output = new Uint8Array(fs.readFileSync("/out") as Buffer); const archive = await readArchive(output, textContext);
   expect(archive.members.find(member => member.name === "word/media/original.png")!.bytes).toEqual(png);
@@ -68,10 +68,10 @@ it("replaces only an existing picture-control occurrence and retains shared medi
 });
 it.each(["missing", "external", "multiple"])("refuses %s existing picture occurrence without publication", async scenario => {
   const input = await pictureFixture(scenario === "missing" ? "<w:r/>" : scenario === "multiple" ? drawing + drawing.split('id="1"').join('id="3"') : drawing, scenario === "external");
-  const module = await import("../../../safe-bash-docx-engine/src/controls.js"); const png = await pixelPng(); let writes = 0;
+  const module = await import("safe-bash-docx-engine/controls"); const png = await pixelPng(); let writes = 0;
   await expect(module.editDocumentControls(input, { control: 1, file: { kind: "bytes", base64: btoa(String.fromCharCode(...png)) }, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write() { writes++; } } })).rejects.toMatchObject({ code: "unsupported-edit" }); expect(writes).toBe(0);
 });
 it("refuses a stray DrawingML blip without an admitted picture/graphic occurrence", async () => {
-  const input = await pictureFixture('<w:r><w:drawing><a:blip xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" r:embed="old"/></w:drawing></w:r>'); const module = await import("../../../safe-bash-docx-engine/src/controls.js"); const png = await pixelPng();
+  const input = await pictureFixture('<w:r><w:drawing><a:blip xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" r:embed="old"/></w:drawing></w:r>'); const module = await import("safe-bash-docx-engine/controls"); const png = await pixelPng();
   await expect(module.editDocumentControls(input, { control: 1, file: { kind: "bytes", base64: btoa(String.fromCharCode(...png)) }, dryRun: true }, { ...textContext, encoding: { order: "input", compression: "store" } }).then(() => undefined)).rejects.toMatchObject({ code: "unsupported-edit" });
 });

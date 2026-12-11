@@ -2,13 +2,13 @@ import { readFuseDirectory } from "@poe-code/safe-fs/core";
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
-import { createDocumentArchive } from "../../../safe-bash-docx-engine/src/create.js";
-import { writeDocumentArchive } from "../../../safe-bash-docx-engine/src/document-write.js";
+import { createDocumentArchive } from "safe-bash-docx-engine/create";
+import { writeDocumentArchive } from "safe-bash-docx-engine/document-write";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { inspectDocument } from "../../../safe-bash-docx-engine/src/inspection.js";
-import { createDocumentFixture } from "../../../safe-bash-docx-engine/tests/fixtures/documents.js";
-import { ImageExtractionCancellationError } from "../../../safe-bash-docx-engine/src/images.js";
-import { publication } from "../../../safe-bash-docx-engine/tests/fixtures/object-publication.js";
+import { inspectDocument } from "safe-bash-docx-engine/inspection";
+import { createDocumentFixture } from "../engine-fixtures/fixtures/documents.js";
+import { ImageExtractionCancellationError } from "safe-bash-docx-engine/images";
+import { publication } from "../engine-fixtures/fixtures/object-publication.js";
 
 const limits = { maxArchiveBytes: 65536, maxEntryBytes: 16384, maxTotalBytes: 65536, maxMembers: 32, maxPathBytes: 256, maxDepth: 16, maxExtraBytes: 1024, maxCommentBytes: 1024, maxRetainedBytes: 500000, chunkSize: 1024 };
 const signal = new AbortController().signal;
@@ -72,7 +72,7 @@ it("maps malformed document input to structured document failure", async () => {
   expect(JSON.parse(stdout)).toMatchObject({ operation: "inspect", ok: false, data: null, affected: 0 });
 });
 it("collects unadmitted document bytes through owned I/O", async () => {
-  const { DocumentIo } = await import("../../../safe-bash-docx-engine/src/io.js");
+  const { DocumentIo } = await import("safe-bash-docx-engine/io");
   const io = new DocumentIo({ limits, signal });
   const bytes = await io.readBytes({ async *open() { yield encoder.encode("invalid document"); } });
   expect(new TextDecoder().decode(bytes)).toBe("invalid document");

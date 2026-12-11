@@ -3,8 +3,8 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
-import { chartFixture, chartContext, sheetMime } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
-import { r, paragraph } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { chartFixture, chartContext, sheetMime } from "../engine-fixtures/fixtures/charts.js";
+import { r, paragraph } from "../engine-fixtures/fixtures/text.js";
 
 it("inventories inert package bytes through the shared command engine", async () => {
   const input = await chartFixture({
@@ -62,9 +62,9 @@ it("inventories inert package bytes through the shared command engine", async ()
 });
 
 it("admits exact stdout limits and rejects one fewer byte before extraction staging", async () => {
-  const { publication } = await import("../../../safe-bash-docx-engine/tests/fixtures/object-publication.js");
+  const { publication } = await import("../engine-fixtures/fixtures/object-publication.js");
   const { executeObjectsCommand } = await import("../../src/objects-command.js");
-  const { DocumentBudget } = await import("../../../safe-bash-docx-engine/src/budget.js");
+  const { DocumentBudget } = await import("safe-bash-docx-engine/budget");
   const { validateDocxInvocation } = await import("../../src/command.js");
   const input = await chartFixture({
     definitions: [],

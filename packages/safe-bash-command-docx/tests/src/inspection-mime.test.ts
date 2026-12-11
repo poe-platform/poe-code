@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { Volume } from "memfs";
 import { expect, it } from "vitest";
 import { createDocxInspectionCommandEngine, DocumentXmlEditor, inspectDocument, readArchive, writeArchive, type InspectionData } from "../../src/sdk.js";
-import { textContext, textFixture, w, r } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { textContext, textFixture, w, r } from "../engine-fixtures/fixtures/text.js";
+import { readPackage } from "../engine-fixtures/assertions.js";
 
 const variants = ["canonical", "font", "rels", "all"] as const;
 async function fixture(strict: boolean, variant: typeof variants[number]) {

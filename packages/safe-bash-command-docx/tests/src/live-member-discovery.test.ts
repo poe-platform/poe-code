@@ -9,8 +9,8 @@ import {
   type DocxCapabilitiesData,
   type XmlElementView
 } from "../../src/sdk.js";
-import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { rasterPng } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
+import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
+import { rasterPng } from "../engine-fixtures/fixtures/raster.js";
 
 const context = {
   ...textContext,

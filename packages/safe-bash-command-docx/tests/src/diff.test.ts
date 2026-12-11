@@ -1,12 +1,12 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as sdk from "../../src/sdk.js";
-import { createDocumentFixture } from "../../../safe-bash-docx-engine/tests/fixtures/documents.js";
-import { readArchive } from "../../../safe-bash-docx-engine/src/archive.js";
-import { writeArchive } from "../../../safe-bash-docx-engine/src/archive-write.js";
-import { DocumentBudget } from "../../../safe-bash-docx-engine/src/budget.js";
+import { createDocumentFixture } from "../engine-fixtures/fixtures/documents.js";
+import { readArchive } from "safe-bash-docx-engine/archive";
+import { writeArchive } from "safe-bash-docx-engine/archive-write";
+import { DocumentBudget } from "safe-bash-docx-engine/budget";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
 
 const limits = { maxArchiveBytes: 65536, maxEntryBytes: 32768, maxTotalBytes: 65536, maxMembers: 40, maxPathBytes: 256, maxDepth: 32, maxExtraBytes: 1024, maxCommentBytes: 1024, maxRetainedBytes: 32000000, chunkSize: 4096 };
@@ -115,7 +115,7 @@ it("discovers the supported comparison schema and F48 capabilities", () => {
   expect(capabilities!.data).toMatchObject({ features: expect.arrayContaining([expect.objectContaining({ id: "F48", level: "read" })]) });
 });
 it("isolates nested text-box stories from body structure and accounts combined retention", async () => {
-  const { textFixture, paragraph, textContext } = await import("../../../safe-bash-docx-engine/tests/fixtures/text.js");
+  const { textFixture, paragraph, textContext } = await import("../engine-fixtures/fixtures/text.js");
   const wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
   const bytes = await textFixture(`<w:p><w:r><w:drawing><wp:wsp xmlns:wp="${wp}"><wp:txbx><wp:txbxContent>${paragraph("Boxed observation")}</wp:txbxContent></wp:txbx></wp:wsp></w:drawing></w:r></w:p>`);
   const changed = await repack(bytes, xmlChange("word/document.xml", "Boxed observation", "Boxed amendment"));
@@ -127,7 +127,7 @@ it("isolates nested text-box stories from body structure and accounts combined r
   await expect(compare(bytes, bytes, "parts", "package", new DocumentBudget({ retainedBytes: ceiling }, context.signal, async () => {}))).rejects.toMatchObject({ code: "limit-exceeded" });
 });
 it("resolves standard QName-valued XML attributes without rewriting arbitrary values", async () => {
-  const { textFixture } = await import("../../../safe-bash-docx-engine/tests/fixtures/text.js");
+  const { textFixture } = await import("../engine-fixtures/fixtures/text.js");
   const bytes = await textFixture('<w:p xmlns:i="http://www.w3.org/2001/XMLSchema-instance" xmlns:x="urn:original:typed" i:type="x:record"><w:r><w:t>Typed record</w:t></w:r></w:p>');
   const changed = await repack(bytes, (name, data) => name === "word/document.xml" ? encoder.encode(decoder.decode(data).split('xmlns:x="urn:original:typed"').join('xmlns:y="urn:original:typed"').split('i:type="x:record"').join('i:type="y:record"')) : data);
   expect((await compare(bytes, changed, "xml")).equal).toBe(true);

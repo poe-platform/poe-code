@@ -2,9 +2,9 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Document, DocumentXmlEditor, readArchive, writeArchive, inspectDocumentComments, inspectDocumentNotes, editDocumentComments, editDocumentNotes, insertDocumentImage, createDocxInspectionCommandEngine } from "../../src/sdk.js";
-import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { rasterPng } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
-import { readPackage, xmlStructure } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { textFixture, textContext, w } from "../engine-fixtures/fixtures/text.js";
+import { rasterPng } from "../engine-fixtures/fixtures/raster.js";
+import { readPackage, xmlStructure } from "../engine-fixtures/assertions.js";
 
 type Kind = "comments" | "notes";
 const variants = ["canonical", "main", "part", "all"] as const;

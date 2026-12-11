@@ -2,8 +2,8 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Document, createDocxInspectionCommandEngine, editDocumentLists } from "../../src/sdk.js";
-import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readPackage, xmlStructure, assertPackageLinks } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { textFixture, textContext, w } from "../engine-fixtures/fixtures/text.js";
+import { readPackage, xmlStructure, assertPackageLinks } from "../engine-fixtures/assertions.js";
 
 const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const abstract = (id: string) => `<w:abstractNum w:abstractNumId="${id}"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1"/></w:lvl></w:abstractNum>`;

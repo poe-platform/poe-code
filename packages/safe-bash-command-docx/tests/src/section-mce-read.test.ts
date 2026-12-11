@@ -2,7 +2,7 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { Document, applyStyleModelBatch, createDocxInspectionCommandEngine, editDocumentSections, inspectDocumentSections, openDocumentLocations, readArchive } from "../../src/sdk.js";
-import { paragraph, run, textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, run, textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const alternate = (selected: string, inactive: string) =>

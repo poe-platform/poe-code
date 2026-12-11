@@ -1,9 +1,9 @@
 import { expect, expectTypeOf, it } from "vitest";
 import { validateDocxInvocation } from "../../src/command.js";
 import { getDocxDiscovery, type DocxSchemaData, type DocxCapabilitiesData } from "../../src/discovery.js";
-import { getDocxOperationSchema } from "../../../safe-bash-docx-engine/src/operation-json-schema.js";
-import type { DocxOperationArgumentMap, DocxBatchArgumentMap } from "../../../safe-bash-docx-engine/src/operation-types.js";
-import { encodeLocation } from "../../../safe-bash-docx-engine/src/location-token.js";
+import { getDocxOperationSchema } from "safe-bash-docx-engine/operation-json-schema";
+import type { DocxOperationArgumentMap, DocxBatchArgumentMap } from "safe-bash-docx-engine/operation-types";
+import { encodeLocation } from "safe-bash-docx-engine/location-token";
 
 const decide = (operation: string, options: Record<string, unknown>) => validateDocxInvocation({ operation, inputs: ["input"], options: { dryRun: true, ...options } });
 

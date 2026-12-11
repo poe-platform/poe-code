@@ -1,7 +1,7 @@
 import { FsError, createMemoryFuseFileSystem, createMountFuseFileSystem, mkdirFusePath, readFuseFile, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { describe, expect, it, onTestFinished } from "vitest";
 import * as sdk from "../../src/sdk.js";
-import { textContext, textFixture, paragraph } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture, paragraph } from "../engine-fixtures/fixtures/text.js";
 import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
 import { getDocxDiscovery } from "../../src/discovery.js";
 import { parseDocxArguments } from "../../src/command.js";

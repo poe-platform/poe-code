@@ -9,9 +9,9 @@ import {
   type DocxBatchOperation,
   type PackageView
 } from "../../src/sdk.js";
-import { textFixture, paragraph, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { readPackage, assertPackageLinks, xmlStructure } from "../../../safe-bash-docx-engine/tests/assertions.js";
-import { publication } from "../../../safe-bash-docx-engine/tests/fixtures/object-publication.js";
+import { textFixture, paragraph, textContext, w } from "../engine-fixtures/fixtures/text.js";
+import { readPackage, assertPackageLinks, xmlStructure } from "../engine-fixtures/assertions.js";
+import { publication } from "../engine-fixtures/fixtures/object-publication.js";
 
 const operations: readonly DocxBatchOperation[] = [
   {

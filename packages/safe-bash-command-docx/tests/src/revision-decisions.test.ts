@@ -1,14 +1,14 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { DocumentBudget, createDocxInspectionCommandEngine, extractDocumentText, getDocumentXml, inspectDocumentRevisions, openDocumentLocations, replaceDocumentText } from "../../src/sdk.js";
-import { paragraph, run, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { paragraph, run, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 const encoding = { order: "input", compression: "store" } as const;
 async function decide(input: Uint8Array, operation: "revisions.accept" | "revisions.reject", options: Record<string, unknown> = {}) {
   const volume = Volume.fromJSON({ "/out": "" });
-  const module = await import("../../../safe-bash-docx-engine/src/revision-decisions.js");
+  const module = await import("safe-bash-docx-engine/revision-decisions");
   const result = await module.editDocumentRevisionDecisions(input, { operation, options: { ...options, output: "-" } as never },
     { ...textContext, encoding, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } } });
   return { result, bytes: new Uint8Array(volume.readFileSync("/out") as Buffer) };
@@ -48,7 +48,7 @@ it.each(["accept", "reject"])("decides direct formatting history by %s without m
 it("preflights a mixed supported and unsupported selection before any stdout effect", async () => {
   const input = await textFixture(`<w:p><w:ins w:id="1">${run("Bay")}</w:ins><w:moveTo w:id="2">${run("Coast")}</w:moveTo></w:p>`);
   const volume = Volume.fromJSON({ "/out": "original" });
-  const module = await import("../../../safe-bash-docx-engine/src/revision-decisions.js");
+  const module = await import("safe-bash-docx-engine/revision-decisions");
   await expect(module.editDocumentRevisionDecisions(input, { operation: "revisions.accept", options: { all: true, output: "-" } }, { ...textContext, encoding, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } } })).rejects.toMatchObject({ code: "unsupported-edit" });
   expect(volume.readFileSync("/out", "utf8")).toBe("original");
 });
@@ -124,7 +124,7 @@ it("selects a whole annotation token and rejects its stale reuse after publicati
 it("preserves owned input and output during dry-run, cancellation and sink failure", async () => {
   const input = await textFixture(`<w:p><w:del w:id="1"><w:r><w:delText>Bay</w:delText></w:r></w:del></w:p>`);
   const original = new Uint8Array(input);
-  const module = await import("../../../safe-bash-docx-engine/src/revision-decisions.js");
+  const module = await import("safe-bash-docx-engine/revision-decisions");
   const volume = Volume.fromJSON({ "/out": "unchanged" });
   const stdout = { async write(bytes: Uint8Array) { volume.appendFileSync("/out", bytes); } };
   const result = await module.editDocumentRevisionDecisions(input, { operation: "revisions.reject", options: { all: true, output: "-", dryRun: true } }, { ...textContext, encoding, stdout });
@@ -138,7 +138,7 @@ it("preserves owned input and output during dry-run, cancellation and sink failu
 
 it("checks the complete decision result envelope under a bounded output capability", async () => {
   const input = await textFixture(Array.from({ length: 15 }, (_, index) => `<w:p><w:ins w:id="${index + 1}">${run("Bay")}</w:ins></w:p>`).join(""));
-  const module = await import("../../../safe-bash-docx-engine/src/revision-decisions.js");
+  const module = await import("safe-bash-docx-engine/revision-decisions");
   const request = { operation: "revisions.accept", options: { all: true, dryRun: true } } as const;
   const data = await module.editDocumentRevisionDecisions(input, request, { ...textContext, encoding });
   const length = new TextEncoder().encode(JSON.stringify({ version: 1, operation: "revisions.accept", ok: true, data, affected: data.changes.length, locations: data.changes.map(change => change.after), warnings: [], errors: [] }) + "\n").length;
@@ -150,7 +150,7 @@ it.each(["ins", "del"])("preserves inherited XML language and space when lifting
   const input = await textFixture(`<w:p><w:${kind} w:id="1" xml:lang="ar" xml:space="preserve"><w:r>${text}</w:r><w:r xml:lang="en" xml:space="default">${text}</w:r></w:${kind}></w:p>`);
   const { bytes } = await decide(input, kind === "ins" ? "revisions.accept" : "revisions.reject", { revision: 1 });
   const xml = new TextDecoder().decode(await getDocumentXml(bytes, textContext, { part: "/word/document.xml", raw: true }) as Uint8Array);
-  const module = await import("../../../safe-bash-docx-engine/src/package-xml.js");
+  const module = await import("safe-bash-docx-engine/package-xml");
   const runs = module.parseDocumentXml(new TextEncoder().encode(xml)).root.children[0]!.children[0]!.children;
   const values = runs.map(run => Object.fromEntries(run.attributes.filter(attribute => attribute.namespace === "http://www.w3.org/XML/1998/namespace").map(attribute => [attribute.localName, attribute.value])));
   expect(values).toEqual([{ lang: "ar", space: "preserve" }, { lang: "en", space: "default" }]);
@@ -160,7 +160,7 @@ it("retains inherited XML semantics of an old formatting snapshot", async () => 
   const input = await textFixture('<w:p><w:r><w:rPr><w:b/><w:rPrChange w:id="1" xml:lang="ar" xml:space="preserve"><w:rPr><w:i/></w:rPr></w:rPrChange></w:rPr><w:t>Bay</w:t></w:r></w:p>');
   const { bytes } = await decide(input, "revisions.reject", { revision: 1 });
   const xml = new TextDecoder().decode(await getDocumentXml(bytes, textContext, { part: "/word/document.xml", raw: true }) as Uint8Array);
-  const module = await import("../../../safe-bash-docx-engine/src/package-xml.js");
+  const module = await import("safe-bash-docx-engine/package-xml");
   const properties = module.parseDocumentXml(new TextEncoder().encode(xml)).root.children[0]!.children[0]!.children[0]!.children[0]!;
   expect(Object.fromEntries(properties.attributes.filter(attribute => attribute.namespace === "http://www.w3.org/XML/1998/namespace").map(attribute => [attribute.localName, attribute.value]))).toEqual({ lang: "ar", space: "preserve" });
 });

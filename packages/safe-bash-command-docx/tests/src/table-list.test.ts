@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as docx from "../../src/sdk.js";
-import { executeDocumentBatch } from "../../../safe-bash-docx-engine/src/batch.js";
-import { paragraph, table, textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { executeDocumentBatch } from "safe-bash-docx-engine/batch";
+import { paragraph, table, textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 it("lists original logical table records in body order and returns empty reads", async () => {
   const input = await textFixture(table([paragraph("First")]) + table([paragraph("Second")]));

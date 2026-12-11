@@ -1,9 +1,9 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
+import { streamVolume } from "../engine-fixtures/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as docx from "../../src/sdk.js";
-import { textContext, textFixture, w, r } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { textContext, textFixture, w, r } from "../engine-fixtures/fixtures/text.js";
 
 const a = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const encode = (value: string) => new TextEncoder().encode(value);

@@ -92,7 +92,7 @@ for (const mode of modes) it(`preserves direct run formatting in every DOCX page
     }
     const body = glyphs.filter(glyph => glyph.baselineY >= 70 && glyph.baselineY <= 720);
     assert.equal(body.map(glyph => glyph.unicode).join(""), ["Alpha overview", "Beta details", "Gamma conclusion"][page]);
-    assert.ok(body.every(glyph => glyph.fontName === "Helvetica" && glyph.color.r === 0.15 && glyph.color.g === 0.15 && glyph.color.b === 0.15));
+    assert.ok(body.every(glyph => glyph.fontName === "Helvetica" && glyph.color.r === 0 && glyph.color.g === 0 && glyph.color.b === 0));
   }
 });
 

@@ -35,6 +35,29 @@ it.each(["GCD", "LCM"])("preserves numeric inputs and error propagation in %s", 
   }
 });
 
+it.each(["GCD", "LCM"])("rejects omitted operands in %s", name => {
+  for (const args of [",5", "5,", "5,,10", ",", "A5,"]) {
+    expect(evaluate(`=${name}(${args})`), args).toEqual({ kind: "error", value: "#N/A" });
+  }
+});
+
+it.each(["GCD", "LCM"])("requires numeric operands among blank references in %s", name => {
+  for (const args of ["A5", "A5,A6,A7", "A5:A7"]) {
+    expect(evaluate(`=${name}(${args})`), args).toEqual({ kind: "error", value: "#VALUE!" });
+  }
+  for (const args of ["A5,5", "5,A5", "A5:A7,5"]) {
+    expect(evaluate(`=${name}(${args})`), args).toEqual({ kind: "number", value: 5 });
+  }
+});
+
+it.each([
+  ["MULTINOMIAL", "#NUM!"], ["SUMA", 0], ["SUMSQ", 0], ["HYPOT", 0], ["G_PRODUCT", 0]
+] as const)("retains %s blank handling", (name, expected) => {
+  expect(evaluate(`=${name}(A5:A7)`)).toEqual({
+    kind: typeof expected === "number" ? "number" : "error", value: expected
+  });
+});
+
 it.each([
   ["SUMA", 5], ["SUMSQ", 16], ["HYPOT", 4], ["G_PRODUCT", 4]
 ] as const)("retains %s Boolean handling", (name, expected) => {

@@ -303,6 +303,7 @@ export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
 };
 export const mathSpecialForms: Readonly<Record<string, SpecialForm>> = {
   ...Object.fromEntries(["GCD", "LCM", "MULTINOMIAL", "SUMSQ", "SUMA", "HYPOT", "G_PRODUCT"].map(name => [name, ((nodes, host) => {
+    if ((name === "GCD" || name === "LCM") && nodes.some(node => node.kind === "omitted")) return error("#N/A");
     const values: number[] = [];
     for (const node of nodes) for (const cell of collect(host.evaluate(node, true, false, true), host)) {
       if (cell.kind === "error") return cell;
@@ -327,7 +328,7 @@ export const mathSpecialForms: Readonly<Record<string, SpecialForm>> = {
       if (last - first === 2) return numericResult(preciseHypot(values[first]!, values[first + 1]!, host));
       return numericResult(Math.sqrt(sum(values.slice(first, last).map(x => x * x), host.tick)));
     }
-    if (!values.length) return error("#NUM!");
+    if (!values.length) return error(name === "MULTINOMIAL" ? "#NUM!" : "#VALUE!");
     if (name === "MULTINOMIAL" && values.some(x => x < 0)) return error("#NUM!");
     if (name === "MULTINOMIAL") {
       let total = 0, result = 1;

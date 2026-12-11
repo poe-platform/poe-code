@@ -1,3 +1,4 @@
+import { DocxTableWidths } from "./docx-table-widths.js";
 import { isBinaryWordInput } from "./binary-word.js";
 import { DocxRunFonts, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
@@ -225,7 +226,21 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (!header || ![undefined, "1", "true", "on"].includes(attribute(header, "val"))) break;
         headerRows++;
       }
-      if (rows.length) blocks.push({kind: "table", rows, headerRows});
+      let columnWidths: number[] | undefined;
+      const properties = element.children.find(child => child.localName === "tblPr");
+      if (pdf && properties?.children.some(child => child.localName === "tblLayout" && attribute(child, "type") === "fixed")) {
+        const geometry = new DocxTableWidths();
+        for (const width of properties.children.filter(child => child.localName === "tblW")) geometry.add("tblW", attribute(width, "w"), attribute(width, "type"));
+        for (const width of element.children.find(child => child.localName === "tblGrid")?.children ?? [])
+          if (width.localName === "gridCol") geometry.add("gridCol", attribute(width, "w"));
+        for (const cell of tableRows[0] ? pptxElements(tableRows[0], "tc") : []) {
+          const width = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcW");
+          if (width) geometry.add("tcW", attribute(width, "w"), attribute(width, "type"));
+        }
+        columnWidths = geometry.finish(rows[0]?.length ?? 0);
+        if (rows.some(row => row.length !== columnWidths!.length)) throw new Error("Unsupported DOCX fixed table grid");
+      }
+      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
@@ -790,7 +805,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       y -= previousAfter;
     } else if (block.kind === "table" && block.rows) {
       const colCount = Math.max(1, ...block.rows.map((r) => r.length));
-      const tableWidth = layout.contentWidth;
+      const tableWidth = block.columnWidths?.reduce((sum, width) => sum + width, 0) ?? layout.contentWidth;
       const colWidth = tableWidth / colCount;
       const rowHeight = 22;
       const headerRows = block.headerRows ?? 0;
@@ -823,8 +838,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             strokeWidth: 0.5
           });
         }
+        let cellX = layout.left;
         row.forEach((cellText, cIdx) => {
-          const cellX = layout.left + cIdx * colWidth;
           if (cIdx > 0) {
             page.drawLine({
               x1: cellX,
@@ -841,6 +856,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             size: 10,
             font: rIdx === 0 ? "Helvetica-Bold" : "Helvetica"
           });
+          cellX += block.columnWidths?.[cIdx] ?? colWidth;
         });
         y -= rowHeight;
       };

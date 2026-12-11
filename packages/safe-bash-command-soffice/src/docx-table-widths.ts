@@ -1,0 +1,32 @@
+/** Fixed Word tables have at most 63 columns. Keep their small geometry separate
+ * from the potentially unbounded cell text retained in caller storage. */
+export class DocxTableWidths {
+  private readonly grid: number[] = [];
+  private readonly cells: number[] = [];
+  private total: number | undefined;
+
+  add(name: string, value?: string, type?: string): void {
+    if (name === "tblW" && type !== "dxa" || name === "tcW" && type !== "dxa") return;
+    const width = Number(value);
+    if (!value || value.length > 16 || [...value].some(c => c < "0" || c > "9") || !Number.isSafeInteger(width) || width <= 0)
+      throw new Error("Invalid DOCX fixed table width");
+    if (name === "tblW") this.total = width / 20;
+    else {
+      const widths = name === "gridCol" ? this.grid : this.cells;
+      if (widths.length === 63) throw new Error("Unsupported DOCX fixed table: more than 63 columns");
+      widths.push(width / 20);
+    }
+  }
+
+  finish(columns: number): number[] {
+    const widths = this.grid.length ? this.grid : this.cells;
+    if (columns < 1 || columns > 63 || widths.length && widths.length !== columns)
+      throw new Error("Unsupported DOCX fixed table grid");
+    if (!widths.length) {
+      if (!this.total) throw new Error("Missing DOCX fixed table widths");
+      return Array<number>(columns).fill(this.total / columns);
+    }
+    const sum = widths.reduce((sum, width) => sum + width, 0);
+    return widths.map(width => width * (this.total ?? sum) / sum);
+  }
+}

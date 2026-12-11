@@ -62,7 +62,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const table = await text.table?.(snapshot, block);
     if (table) {
-      const width = contentWidth / table.columns;
+      const tableWidth = table.columnWidths?.reduce((sum, width) => sum + width, 0) ?? contentWidth;
+      const width = tableWidth / table.columns;
       const headerRows = table.headerRows ?? 0;
       if (headerRows) {
         const needed = Math.min(headerRows + 1, table.rows) * 22 + 6;
@@ -72,10 +73,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const drawRow = async (row: number) => {
         signal.throwIfAborted();
         const bottom = y - 22;
-        await pdf.append(row === 0 ? `q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n${left} ${bottom} ${contentWidth} 22 re\nB\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${left} ${bottom} ${contentWidth} 22 re\nS\nQ\n`);
+        await pdf.append(row === 0 ? `q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n${left} ${bottom} ${tableWidth} 22 re\nB\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${left} ${bottom} ${tableWidth} 22 re\nS\nQ\n`);
         const cells = await table.cells(row);
+        let x = left;
         for (let cell = 0; cell < cells; cell++) {
-          const x = left + cell * width;
           if (cell) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);
           await pdf.append(`q\n0 0 0 rg\nBT\n/${row === 0 ? "Heading" : "Body"} 10 Tf\n1 0 0 1 ${x + 6} ${bottom + 6} Tm\n`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -86,6 +87,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const tail = decoder.decode();
           if (tail) await pdf.text(tail, row === 0, 10);
           await pdf.append("ET\nQ\n");
+          x += table.columnWidths?.[cell] ?? width;
         }
         y = bottom; await yieldTurn(signal);
       };

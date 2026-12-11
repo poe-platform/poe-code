@@ -1,3 +1,4 @@
+import { DocxTableWidths } from "./docx-table-widths.js";
 import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
 import { docxIndent } from "./docx-indent.js";
@@ -645,10 +646,31 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         await closeLists();
         const table = new RetainedSpans(storage, signal); let rows = 0;
+        let geometry: DocxTableWidths | undefined, columnWidths: number[] | undefined;
+        const tableAttribute = async (element: OfficeElement, name: string) => {
+          const range = await xml.attribute(element, name);
+          if (!range) return undefined;
+          if (range.length > 64) throw new Error("Invalid DOCX fixed table width");
+          let value = "";
+          for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+          return value;
+        };
+        if (documentBlocks) {
+          for await (const properties of xml.elements(block.open + 1, block.end, ["tblPr"])) {
+            for await (const layout of xml.elements(properties.open + 1, properties.end, ["tblLayout"], true))
+              if (await tableAttribute(layout, "type") === "fixed") geometry = new DocxTableWidths();
+            if (geometry) for await (const width of xml.elements(properties.open + 1, properties.end, ["tblW"], true))
+              geometry.add("tblW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
+          }
+          if (geometry) for await (const grid of xml.elements(block.open + 1, block.end, ["tblGrid"]))
+            for await (const width of xml.elements(grid.open + 1, grid.end, ["gridCol"], true)) geometry.add("gridCol", await tableAttribute(width, "w"));
+        }
         documentBlocks?.beginTable();
         for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
           let cells = 0;
           for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
+            if (geometry && !columnWidths) for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr"]))
+              for await (const width of xml.elements(properties.open + 1, properties.end, ["tcW"], true)) geometry.add("tcW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
             if (documentBlocks) { await documentBlocks.cell(await text(cell)); cells++; } else if (markup) {
               if (!cells) {
                 if (!rows) await table.add(await literal(html ? "<table>\n" : "<w:tbl>"));
@@ -663,6 +685,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
           }
           if (documentBlocks) {
+            if (geometry) {
+              columnWidths ??= geometry.finish(cells);
+              if (cells !== columnWidths.length) throw new Error("Unsupported DOCX fixed table grid");
+            }
             let repeatHeader = false;
             for await (const properties of xml.elements(row.open + 1, row.end, ["trPr"])) {
               for await (const header of xml.elements(properties.open + 1, properties.end, ["tblHeader"], true)) {
@@ -676,7 +702,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           if (markup && cells) await table.add(await literal(html ? "</tr>\n" : "</w:tr>"));
         }
-        if (documentBlocks) await documentBlocks.endTable();
+        if (documentBlocks) await documentBlocks.endTable(false, undefined, columnWidths);
         if (rows) {
           if (markup) { await table.add(await literal(html ? "</table>\n" : "</w:tbl>")); await output.add(await table.finish()); }
           else await addBlock(await table.finish());

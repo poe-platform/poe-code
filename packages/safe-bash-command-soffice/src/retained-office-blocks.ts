@@ -15,6 +15,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly notes: IntegerTable;
   private readonly lineSpacings: IntegerTable;
   private readonly spacing: IntegerTable;
+  private readonly tableWidths: IntegerTable;
   private readonly rows: IntegerTable;
   private readonly cells: IntegerTable;
   private count = 0;
@@ -24,6 +25,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private rowFirst = 0;
   private columns = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
+    this.tableWidths = new IntegerTable(storage);
     this.notes = new IntegerTable(storage);
     this.lineSpacings = new IntegerTable(storage);
     this.spacing = new IntegerTable(storage);
@@ -130,7 +132,15 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     await this.rows.set(BigInt(this.rowCount * 3 + 2), repeatHeader ? 1n : 0n); this.rowCount++;
     this.columns = Math.max(this.columns, count); this.rowFirst = this.cellCount;
   }
-  async endTable(preserveEmpty = false, rows = this.rowCount - this.tableFirst): Promise<void> {
+  async endTable(preserveEmpty = false, rows = this.rowCount - this.tableFirst, columnWidths?: number[]): Promise<void> {
+    if (columnWidths) {
+      if (columnWidths.length !== this.columns) throw new Error("Unsupported DOCX fixed table grid");
+      const bytes = new Uint8Array(columnWidths.length * 8), view = new DataView(bytes.buffer);
+      columnWidths.forEach((width, index) => view.setFloat64(index * 8, width));
+      const position = this.storage.allocate(bytes.length);
+      await this.storage.write(position, bytes);
+      await this.tableWidths.set(BigInt(this.count), BigInt(position) + 1n);
+    }
     if (preserveEmpty || rows > 0) await this.record(2, this.tableFirst, rows, Math.max(1, this.columns));
   }
   private async record(kind: number, first: number, length: number, columns: number): Promise<void> {
@@ -149,7 +159,13 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     while (headerRows < rows && await rowTable.get(BigInt((first + headerRows) * 3 + 2)) === 1n) {
       this.signal.throwIfAborted(); headerRows++;
     }
-    return { rows, columns, headerRows,
+    const pointer = await this.tableWidths.get(BigInt(snapshot.firstBlock + index));
+    let columnWidths: number[] | undefined;
+    if (pointer) {
+      const bytes = await this.storage.read(Number(pointer - 1n), columns * 8), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+      columnWidths = Array.from({length: columns}, (_, index) => view.getFloat64(index * 8));
+    }
+    return { rows, columns, headerRows, columnWidths,
       async cells(row) { return Number(await rowTable.get(BigInt((first + row) * 3 + 1))); },
       async isText(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 3))) + column;

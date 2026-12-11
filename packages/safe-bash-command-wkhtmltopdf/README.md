@@ -5,6 +5,11 @@
 Use the opt-in HTML-to-PDF invocation parser and byte adapter through
 `@poe-platform/safe-bash/commands/wkhtmltopdf`. The built-in PDF AST renderer converts static HTML by default.
 Supply `renderer` to override it with a trusted first-party static renderer.
+The built-in Helvetica/Courier fonts preserve selectable WinAnsi text (including
+`Résumé`, `Š`, `Œ`, `Ž`, and `€`). Characters outside that coverage, such as `Ł`,
+`İ`, Cyrillic, CJK, and emoji, fail with `UNSUPPORTED_CAPABILITY` and the unsupported
+Unicode code point before any PDF is published. Existing destinations and input
+bytes remain intact. Supply a renderer with suitable fonts for those scripts.
 HTML5 parsing excludes comments and preserves nested containers, list markers,
 and table cell content. The parser is bundled into the private command workspace
 along with its declarations in the Safe Bash artifact. Do not install it separately.

@@ -10,6 +10,8 @@ import {
   cosNumber,
   cosString,
   decodePng,
+  decodeWinAnsiByte,
+  encodeWinAnsiChar,
   dictSet,
   type PdfCosDict,
   type PdfRgbColor,
@@ -388,7 +390,7 @@ function wrapTextLines(text: string, maxCharsPerLine: number): string[] {
   return lines;
 }
 
-type DrawAction = (page: ReturnType<PdfDocument["addPage"]>, doc: PdfDocument, grayscale: boolean) => void;
+type DrawAction = (page: ReturnType<PdfDocument["addPage"]>, doc: PdfDocument, grayscale: boolean) => Generator<void> | void;
 
 interface LaidOutPageSpec {
   readonly actions: DrawAction[];
@@ -399,6 +401,23 @@ function rgbColor(r: number, g: number, b: number, grayscale: boolean): PdfRgbCo
   if (!grayscale) return { r, g, b };
   const lum = Math.round((0.299 * r + 0.587 * g + 0.114 * b) * 1000) / 1000;
   return { r: lum, g: lum, b: lum };
+}
+
+// These Standard 14 fonts use WinAnsi; never let its lossy '?' fallback reach a PDF.
+function* drawText(page: ReturnType<PdfDocument["addPage"]>, signal: AbortSignal, text: string, options: Parameters<typeof page.drawText>[1]): Generator<void> {
+  let work = 0;
+  for (const char of text) {
+    if (work++ % 1024 === 0) {
+      yield;
+      signal.throwIfAborted();
+    }
+    const code = char.codePointAt(0)!;
+    if (code < 0x20 || (code >= 0x7f && code < 0xa0) || decodeWinAnsiByte(encodeWinAnsiChar(char)) !== char) {
+      throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY",
+        `The built-in Helvetica/Courier fonts cannot render U+${code.toString(16).toUpperCase().padStart(4, "0")}. Supply a renderer with a font covering this character/script.`);
+    }
+  }
+  page.drawText(text, options);
 }
 
 function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<typeof resolvePageBox>, settings: PageSettings, signal: AbortSignal): Generator<void, LaidOutPageSpec[], void> {
@@ -498,8 +517,8 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     yield;
                 const drawY = cursorY - fontSize;
                 const x = contentLeft;
-                currentActions.push((page, _doc, grayscale) => {
-                    page.drawText(line, {
+                currentActions.push(function* (page, _doc, grayscale) {
+                    yield* drawText(page, signal, line, {
                         x,
                         y: drawY,
                         size: fontSize,
@@ -539,8 +558,8 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                 const drawY = cursorY - fontSize;
                 const x = contentLeft;
                 const hasLink = (block.links?.length ?? 0) > 0;
-                currentActions.push((page, _doc, grayscale) => {
-                    page.drawText(line, {
+                currentActions.push(function* (page, _doc, grayscale) {
+                    yield* drawText(page, signal, line, {
                         x,
                         y: drawY,
                         size: fontSize,
@@ -592,8 +611,8 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     yield;
                 const drawY = cursorY - fontSize;
                 const x = contentLeft + 6;
-                currentActions.push((page, _doc, grayscale) => {
-                    page.drawText(rawLine, {
+                currentActions.push(function* (page, _doc, grayscale) {
+                    yield* drawText(page, signal, rawLine, {
                         x,
                         y: drawY,
                         size: fontSize,
@@ -623,8 +642,8 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     const drawY = cursorY - fontSize;
                     const x = contentLeft + indent + (lineIdx === 0 ? 10 : 22);
                     const lineText = lines[lineIdx]!;
-                    currentActions.push((page, _doc, grayscale) => {
-                        page.drawText(lineText, {
+                    currentActions.push(function* (page, _doc, grayscale) {
+                        yield* drawText(page, signal, lineText, {
                             x,
                             y: drawY,
                             size: fontSize,
@@ -662,8 +681,8 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     yield;
                 const drawY = cursorY - fontSize;
                 const x = contentLeft + 14;
-                currentActions.push((page, _doc, grayscale) => {
-                    page.drawText(line, {
+                currentActions.push(function* (page, _doc, grayscale) {
+                    yield* drawText(page, signal, line, {
                         x,
                         y: drawY,
                         size: fontSize,
@@ -681,7 +700,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             ensureHeight(h + 8);
             const topBoxY = cursorY;
             const prims = block.svgPrimitives ?? [];
-            currentActions.push((page, _doc, grayscale) => {
+            currentActions.push(function* (page, _doc, grayscale) {
                 for (const p of prims) {
                     if (p.kind === "rect") {
                         const rw = p.w ?? 40;
@@ -697,7 +716,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         });
                     }
                     else if (p.kind === "text" && p.text) {
-                        page.drawText(p.text, {
+                        yield* drawText(page, signal, p.text, {
                             x: contentLeft + p.x,
                             y: topBoxY - p.y,
                             size: 10,
@@ -732,7 +751,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     const cellW = span * colWidth;
                     const cellText = cell.text;
                     const isHeader = row.header;
-                    currentActions.push((page, _doc, grayscale) => {
+                    currentActions.push(function* (page, _doc, grayscale) {
                         page.drawRect({
                             x: cellX,
                             y: rowBottom,
@@ -743,7 +762,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                             strokeWidth: 0.6,
                         });
                         for (const [lineIndex, line] of cellText.split("\n").entries()) {
-                          page.drawText(line.replaceAll("\t", "   "), {
+                          yield* drawText(page, signal, line.replaceAll("\t", "   "), {
                             x: cellX + 5,
                             y: rowBottom + rowHeight - 14 - lineIndex * 13,
                             size: 9.5,
@@ -899,7 +918,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
         const footer = meta.settings.footer;
         const headerY = box.height - Math.max(18, box.marginTop * 0.6);
         if (header.left) {
-            page.drawText(substituteFurnitureTokens(header.left, tokens, repl), {
+            yield* drawText(page, signal, substituteFurnitureTokens(header.left, tokens, repl), {
                 x: box.marginLeft,
                 y: headerY,
                 size: Math.min(10, header.fontSize || 9),
@@ -909,7 +928,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
         }
         if (header.center) {
             const text = substituteFurnitureTokens(header.center, tokens, repl);
-            page.drawText(text, {
+            yield* drawText(page, signal, text, {
                 x: Math.max(box.marginLeft, (box.width - text.length * 4.5) / 2),
                 y: headerY,
                 size: Math.min(10, header.fontSize || 9),
@@ -919,7 +938,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
         }
         if (header.right) {
             const text = substituteFurnitureTokens(header.right, tokens, repl);
-            page.drawText(text, {
+            yield* drawText(page, signal, text, {
                 x: Math.max(box.marginLeft, box.width - box.marginRight - text.length * 4.8),
                 y: headerY,
                 size: Math.min(10, header.fontSize || 9),
@@ -940,11 +959,12 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
         for (const action of spec.actions) {
             if (++cooperativeWork % 64 === 0)
                 yield;
-            action(page, doc, grayscale);
+            const steps = action(page, doc, grayscale);
+            if (steps) yield* steps;
         }
         const footerY = Math.max(12, box.marginBottom * 0.5);
         if (footer.left) {
-            page.drawText(substituteFurnitureTokens(footer.left, tokens, repl), {
+            yield* drawText(page, signal, substituteFurnitureTokens(footer.left, tokens, repl), {
                 x: box.marginLeft,
                 y: footerY,
                 size: Math.min(10, footer.fontSize || 9),
@@ -954,7 +974,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
         }
         if (footer.center) {
             const text = substituteFurnitureTokens(footer.center, tokens, repl);
-            page.drawText(text, {
+            yield* drawText(page, signal, text, {
                 x: Math.max(box.marginLeft, (box.width - text.length * 4.5) / 2),
                 y: footerY,
                 size: Math.min(10, footer.fontSize || 9),
@@ -964,7 +984,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
         }
         if (footer.right) {
             const text = substituteFurnitureTokens(footer.right, tokens, repl);
-            page.drawText(text, {
+            yield* drawText(page, signal, text, {
                 x: Math.max(box.marginLeft, box.width - box.marginRight - text.length * 4.8),
                 y: footerY,
                 size: Math.min(10, footer.fontSize || 9),

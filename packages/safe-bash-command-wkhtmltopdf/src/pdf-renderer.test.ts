@@ -171,7 +171,7 @@ test("wkhtmltopdf preserves &amp;lt; entities, recurses into nested containers, 
   const fs = createMemoryFuseFileSystem();
   const html = `<html><body>
 <h1><a href="https://example.com/heading-link">Heading Link</a></h1>
-<p>Literal entity: &amp;lt;tag&amp;gt; &#x110000; and <a href="https://example.com/first">First</a> and <a href="https://example.com/second">Second</a></p>
+<p>Literal entity: &amp;lt;tag&amp;gt; and <a href="https://example.com/first">First</a> and <a href="https://example.com/second">Second</a></p>
 <section><div style="page-break-before: always">Page 1 div</div><div style="page-break-before: always">Page 2 div</div></section>
 </body></html>`;
   await writeFuseFile(fs, "/issue1037.html", new TextEncoder().encode(html));

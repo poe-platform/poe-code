@@ -38,6 +38,10 @@ and `--xpath`. Use `--noblanks` to remove ignorable whitespace before queries
 or serialization, `--nocdata` to serialize CDATA as escaped text, and `--output FILE` / `-o FILE` to write serialized XML to
 the virtual filesystem. File output streams into retained staging when the filesystem
 supports guarded atomic publication, preserving existing file identity and aliases.
+Retained output staging inherits SafeFS's `defaultStorageCacheBytes` budget and
+spills through the caller's filesystem when it exceeds that budget. Replay uses
+16 KiB chunks; staging pages and spill handles are released on success, failure,
+and cancellation.
 Other backends use a 64 KiB caller-backed spool and replay after serialization and
 output-budget admission, with that backend's normal write guarantees. `--recover` repairs truncated elements, mismatched end
 tags, and undeclared entities, reporting repairs on stderr. `--encode ENCODING`

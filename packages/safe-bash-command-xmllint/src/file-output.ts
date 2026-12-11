@@ -16,7 +16,7 @@ export class XmlFileOutput {
 
   constructor(private readonly context: CommandContext, private readonly path: string) {
     this.fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
-    this.storage = new PagedStorage({ ...context, fs: this.fs }, 4);
+    this.storage = new PagedStorage({ ...context, fs: this.fs });
     this.start = this.storage.allocate(0);
     context.registerCleanup?.(() => this.close());
   }

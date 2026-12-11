@@ -2,10 +2,71 @@ import { linkFusePath, readFuseDirectory, readFuseFile, removeFusePath, readlink
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { defaultStorageCacheBytes, PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output";
 import { createXmllintCommand } from "./index.js";
 import { XmlFileOutput } from "./file-output.js";
+
+test("XML file output inherits the shared cache byte budget and spills only beyond it", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const opened = fs.createAnonymous = t.mock.fn(fs.createAnonymous!);
+  const released = t.mock.method(fs, "release");
+  const output = new XmlFileOutput({ fs, cwd: "/", env: {}, signal: new AbortController().signal } as CommandContext, "/target");
+  const bytes = new Uint8Array(defaultStorageCacheBytes - 8).fill(37);
+  try {
+    await output.write(bytes);
+    assert.equal(opened.mock.callCount(), 0, "output fits the shared cache, including its reserved pointer");
+    await output.write(new Uint8Array([42]));
+    assert.equal(opened.mock.callCount(), 1, "the next page spills through the caller filesystem");
+    await output.finish();
+    const result = await readFuseFile(fs, "/target");
+    assert.deepEqual(result.subarray(0, -1), bytes);
+    assert.equal(result.at(-1), 42);
+  } finally { await output.close(); }
+  const backing = await opened.mock.calls[0]!.result;
+  assert.ok(backing);
+  assert.equal(released.mock.calls.filter(call => call.arguments[0] === backing.ino).length, 1);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
+});
+
+for (const scenario of ["success", "cancel", "spill-error"] as const)
+test(`XML file output respects a small explicit storage budget and cleans up (${scenario})`, async t => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("output interrupted");
+  await writeFuseFile(fs, "/target", new TextEncoder().encode("original"));
+  const opened = fs.createAnonymous = t.mock.fn(fs.createAnonymous!), released = t.mock.method(fs, "release");
+  const write = fs.write!;
+  fs.write = async (...args: Parameters<typeof write>) => {
+    if (scenario === "cancel") { controller.abort(failure); throw failure; }
+    if (scenario === "spill-error") throw failure;
+    return write(...args);
+  };
+  const stores = new Set<PagedStorage>(), allocate = PagedStorage.prototype.allocate;
+  // Constrain real eviction in the test without adding a command tuning option.
+  t.mock.method(PagedStorage.prototype, "allocate", function (this: PagedStorage, length: number) {
+    stores.add(this); Reflect.set(this, "maxPages", 1);
+    return allocate.call(this, length);
+  });
+  const output = new XmlFileOutput({ fs, cwd: "/", env: {}, signal: controller.signal } as CommandContext, "/target");
+  const bytes = new Uint8Array(3 * 16384).fill(37);
+  try {
+    if (scenario === "success") {
+      await output.write(bytes);
+      for (const storage of stores) assert.equal(Reflect.get(storage, "pages").size, 1);
+      await output.finish();
+      assert.deepEqual(await readFuseFile(fs, "/target"), bytes);
+    } else {
+      await assert.rejects(output.write(bytes), error => error === failure);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/target")), "original");
+    }
+  } finally { await output.close(); }
+  assert.equal(opened.mock.callCount(), 1);
+  const backing = await opened.mock.calls[0]!.result;
+  assert.ok(backing);
+  assert.equal(released.mock.calls.filter(call => call.arguments[0] === backing.ino).length, 1);
+  for (const storage of stores) assert.equal(Reflect.get(storage, "pages").size, 0);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
+});
 
 test("XML output follows a dangling final symlink and preserves its binding", async () => {
   const fs = createMemoryFuseFileSystem();

@@ -1,5 +1,5 @@
 import { error, numericResult, numericText, product, sum } from "../values.js";
-import { collect, numberArg } from "./common.js";
+import { collect, numberArg, scalarArg } from "./common.js";
 import { fakeFloor, fakeTrunc, nextAfter } from "./floating-point.js";
 import { capturedTrig } from "./captured-trigonometry.js";
 import { capturedExp } from "./numeric-arithmetic.js";
@@ -278,16 +278,17 @@ export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return numericResult(a / scale);
   },
   SERIESSUM: (args, host) => {
-    const x = numberArg(args, 0, host), n = numberArg(args, 1, host), step = numberArg(args, 2, host);
+    const x = scalarArg(args, 0, host), n = scalarArg(args, 1, host), step = scalarArg(args, 2, host);
+    if (x.kind !== "number" || n.kind !== "number" || step.kind !== "number") return error("#VALUE!");
     const coefficients = collect(args[3]!, host), terms: number[] = [];
     for (let i = 0; i < coefficients.length; i++) {
       host.tick();
       const cell = coefficients[i]!;
       if (cell.kind === "error") return cell;
       if (cell.kind !== "number") return error("#VALUE!");
-      const exponent = n + i * step;
-      if (x === 0 && exponent === 0) return error("#NUM!");
-      terms.push(cell.value * x ** exponent);
+      const exponent = n.value + i * step.value;
+      if (x.value === 0 && exponent === 0) return error("#NUM!");
+      terms.push(cell.value * x.value ** exponent);
     }
     return numericResult(sum(terms, host.tick));
   },

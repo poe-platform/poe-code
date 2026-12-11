@@ -561,10 +561,10 @@ export async function makeZipEntry(name: string, bytes: Uint8Array, attributes: 
   let textual = false;
   let binary = false;
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    if (level !== 0 && !entry.directory && !entry.symlink) {
+    if (!binary && level !== 0 && !entry.directory && !entry.symlink) {
       for (let index = offset; index < Math.min(bytes.length, offset + chunkSize); index++) {
         const byte = bytes[index]!;
-        if (byte <= 6 || byte >= 14 && byte <= 25 || byte >= 28 && byte <= 31) binary = true;
+        if (byte <= 6 || byte >= 14 && byte <= 25 || byte >= 28 && byte <= 31) { binary = true; break; }
         else if (byte === 9 || byte === 10 || byte === 13 || byte >= 32) textual = true;
       }
     }
@@ -1002,8 +1002,8 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
             const view = chunk.subarray(offset, Math.min(chunk.length, offset + chunkSize));
             size += view.length;
             checksum = crc32(view, checksum);
-            if (method !== 0) for (const byte of view) {
-              if (byte <= 6 || byte >= 14 && byte <= 25 || byte >= 28 && byte <= 31) binary = true;
+            if (!binary && method !== 0) for (const byte of view) {
+              if (byte <= 6 || byte >= 14 && byte <= 25 || byte >= 28 && byte <= 31) { binary = true; break; }
               else if (byte === 9 || byte === 10 || byte === 13 || byte >= 32) textual = true;
             }
             // A consumer can still reference the consumed slab while next()
@@ -1140,8 +1140,8 @@ export async function makeZipEntryFromSource(name: string, source: ByteSource, a
       number(size + chunk.length, Math.min(limits.maxEntryBytes, limits.maxTotalBytes), "input byte");
       size += chunk.length;
       checksum = crc32(chunk, checksum);
-      if (level !== 0) for (const byte of chunk) {
-        if (byte <= 6 || byte >= 14 && byte <= 25 || byte >= 28 && byte <= 31) binary = true;
+      if (!binary && level !== 0) for (const byte of chunk) {
+        if (byte <= 6 || byte >= 14 && byte <= 25 || byte >= 28 && byte <= 31) { binary = true; break; }
         else if (byte === 9 || byte === 10 || byte === 13 || byte >= 32) textual = true;
       }
       yield chunk;

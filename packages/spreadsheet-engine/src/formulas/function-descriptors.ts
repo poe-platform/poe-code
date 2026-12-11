@@ -356,6 +356,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-lookup"
   },
+  "EXCEL.FILTER": {
+    "signature": null,
+    "flags": "GNM_FUNC_RETURNS_NON_SCALAR",
+    "group": "fn-lookup"
+  },
   "EXCEL.SORT": {
     "signature": "A|ffb",
     "flags": "GNM_FUNC_RETURNS_NON_SCALAR",

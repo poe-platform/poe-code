@@ -282,6 +282,34 @@ export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
       return value.kind === "blank" ? numericResult(0) : value;
     })), host);
   },
+  "EXCEL.FILTER": (args, host) => {
+    if (args.length < 2 || args.length > 3) return error("#VALUE!");
+    const source = host.evaluate(args[0]!, true, true), include = host.evaluate(args[1]!, true, true);
+    if (source.kind === "error") return source;
+    if (include.kind === "error") return include;
+    if (source.kind === "range" && source.sheets.length !== 1 || include.kind === "range" && include.sheets.length !== 1)
+      return error("#VALUE!");
+    const dims = dimensions(source), mask = dimensions(include);
+    const vertical = mask.width === 1 && mask.height === dims.height;
+    if (!vertical && !(mask.height === 1 && mask.width === dims.width)) return error("#VALUE!");
+    const length = vertical ? dims.height : dims.width;
+    if (length > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+    const selected: number[] = [];
+    for (let index = 0; index < length; index++) {
+      const value = entry(include, vertical ? index : 0, vertical ? 0 : index, host);
+      if (value.kind === "error") return value;
+      const keep = asBoolean(value);
+      if (keep === undefined) return error("#VALUE!");
+      if (keep) selected.push(index);
+    }
+    if (!selected.length) return !args[2] ? error("#CALC!") : args[2].kind === "omitted" ? numericResult(0) : host.evaluate(args[2], true, true);
+    const height = vertical ? selected.length : dims.height, width = vertical ? dims.width : selected.length;
+    if (height * width > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+    return admitMatrix(Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => {
+      const value = entry(source, vertical ? selected[row]! : row, vertical ? column : selected[column]!, host);
+      return value.kind === "blank" ? numericResult(0) : value;
+    })), host);
+  },
   CHOOSE: (args, host) => {
     if (!args.length) return error("#VALUE!");
     const index = host.scalar(host.evaluate(args[0]!, false));

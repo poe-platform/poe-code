@@ -73,10 +73,26 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       for (const kind of ["header", "footer"] as const) {
         const story = page.stories?.[kind];
         if (!story?.length) continue;
-        const text = story.flatMap(part => "text" in part ? [part.text] : []).join("");
-        const paragraphs = (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
+        let body = "", paragraph = "";
+        for (const part of story) {
+          signal.throwIfAborted();
+          if ("alignment" in part) {
+            paragraph += `<w:pPr><w:jc w:val="${part.alignment}"/></w:pPr>`;
+          } else if ("field" in part) {
+            paragraph += `<w:fldSimple w:instr=" ${part.field} " w:dirty="true"><w:r><w:t></w:t></w:r></w:fldSimple>`;
+          } else if ("text" in part) {
+            const family = part.fontFamily === "Times-Roman" ? "Times New Roman" : part.fontFamily === "Helvetica" ? "Arial" : part.fontFamily === "Courier" ? "Courier New" : part.fontFamily;
+            const properties = family ? `<w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/></w:rPr>` : "";
+            const lines = part.text.split("\n");
+            for (const [index, text] of lines.entries()) {
+              if (index) { body += `<w:p>${paragraph}</w:p>`; paragraph = ""; }
+              if (text) paragraph += `<w:r>${properties}<w:t xml:space="preserve">${escapeHtmlText(text)}</w:t></w:r>`;
+            }
+          }
+        }
+        if (paragraph) body += `<w:p>${paragraph}</w:p>`;
         const tag = kind === "header" ? "hdr" : "ftr";
-        options.docx.metadata[`word/${kind}1.xml`] = `<?xml version="1.0" encoding="UTF-8"?><w:${tag} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${paragraphs.map(text => `<w:p><w:r><w:t xml:space="preserve">${escapeHtmlText(text)}</w:t></w:r></w:p>`).join("")}</w:${tag}>`;
+        options.docx.metadata[`word/${kind}1.xml`] = `<?xml version="1.0" encoding="UTF-8"?><w:${tag} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${body}</w:${tag}>`;
         options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", `<Override PartName="/word/${kind}1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml"/></Types>`);
         section += `<w:${kind}Reference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="${kind}"/>`;
       }

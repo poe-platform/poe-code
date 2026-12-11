@@ -8,10 +8,10 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
-function document(footer: string, body = '<text:p>BODY marker</text:p>', header = "") {
+function document(footer: string, body = '<text:p>BODY marker</text:p>', header = "", styles = "") {
   return createStoredZipArchive({
     "content.xml": encode(`<office:document-content ${ns}><office:body><office:text>${body}</office:text></office:body></office:document-content>`),
-    "styles.xml": encode(`<office:document-styles ${ns}><office:automatic-styles><style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="0.75in"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Layout">${header}${footer}</style:master-page></office:master-styles></office:document-styles>`)
+    "styles.xml": encode(`<office:document-styles ${ns}><office:styles>${styles}</office:styles><office:automatic-styles><style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="0.75in"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Layout">${header}${footer}</style:master-page></office:master-styles></office:document-styles>`)
   });
 }
 function* elements(node: XmlElement): Generator<XmlElement> {
@@ -104,3 +104,29 @@ for (const mode of ["cancel publication", "output limit"] as const) it(`preserve
   assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), previous);
 });
+
+for (const route of ["command", "file"] as const) {
+  for (const [fixture, family] of [["times", "Times New Roman"], ["arial", "Arial"]]) it(`preserves the supplied ${fixture} DOCX footer family (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-font-family/odt-footer-${fixture}11.odt`, import.meta.url)));
+    const parts = readZipArchiveEntries(await convert(input, route));
+    const footer = parseXml(new TextDecoder().decode(parts.get("word/footer1.xml")));
+    const runs = [...elements(footer)].filter(node => node.localName === "r" && node.children.some(child => child.localName === "t" && child.text));
+    assert.ok(runs.length);
+    for (const run of runs) {
+      const fonts = [...elements(run)].find(node => node.localName === "rFonts");
+      assert.ok(fonts);
+      assert.equal(attribute(fonts, "ascii"), family);
+      assert.equal(attribute(fonts, "hAnsi"), family);
+    }
+  });
+  it(`preserves inherited and nested DOCX footer families with fields and paragraphs (${route})`, async () => {
+    const styles = '<style:style style:name="Parent" style:family="paragraph"><style:text-properties fo:font-family="Times New Roman"/></style:style><style:style style:name="Child" style:family="paragraph" style:parent-style-name="Parent"/><style:style style:name="Mono" style:family="text"><style:text-properties fo:font-family="Courier New"/></style:style><style:style style:name="Sans" style:family="text"><style:text-properties fo:font-family="Arial"/></style:style>';
+    const input = document('<style:footer><text:p text:style-name="Child">Serif<text:span text:style-name="Mono">Mono<text:span text:style-name="Sans">Sans</text:span>Mono</text:span>Serif<text:page-number>1</text:page-number></text:p><text:p text:style-name="Child">End<text:page-count>1</text:page-count></text:p></style:footer>', undefined, undefined, styles);
+    const parts = readZipArchiveEntries(await convert(input, route));
+    const footer = parseXml(new TextDecoder().decode(parts.get("word/footer1.xml")));
+    const runs = [...elements(footer)].filter(node => node.localName === "r" && node.children.some(child => child.localName === "t" && child.text));
+    assert.deepEqual(runs.map(run => [run.children.find(node => node.localName === "t")!.text, attribute([...elements(run)].find(node => node.localName === "rFonts")!, "ascii")]), [["Serif", "Times New Roman"], ["Mono", "Courier New"], ["Sans", "Arial"], ["Mono", "Courier New"], ["Serif", "Times New Roman"], ["End", "Times New Roman"]]);
+    assert.equal(footer.children.filter(node => node.localName === "p").length, 2);
+    assert.deepEqual([...elements(footer)].filter(node => node.localName === "fldSimple").map(node => attribute(node, "instr")?.trim()), ["PAGE", "NUMPAGES"]);
+  });
+}

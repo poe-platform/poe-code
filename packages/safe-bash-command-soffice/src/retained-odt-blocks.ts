@@ -8,6 +8,7 @@ import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
 import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtFamilies } from "./retained-odt-families.js";
+import { retainOdtTabs } from "./retained-odt-tabs.js";
 import { retainOdtAlignment } from "./retained-odt-alignment.js";
 import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
 
@@ -21,6 +22,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const colors = await retainOdtColors(index, definitions, storage, signal);
   const families = await retainOdtFamilies(index, definitions, storage, signal);
   const alignment = await retainOdtAlignment(index, definitions, storage, signal);
+  const tabs = await retainOdtTabs(index, definitions, storage, signal);
   const attribute = async (element: OfficeElement, name: string, maximum = 64, source = index) => {
     const range = await source.attribute(element, name);
     if (!range) return undefined;
@@ -76,7 +78,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const paragraph = async (first: number, end: number, heading: boolean, element: OfficeElement) => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
     let {size, bold, italic} = await font(element, "paragraph");
-    let stack = 0, length = 0, trim = -1, last = 0;
+    let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
     for (let at = first; at < end; at++) {
       const token = await index.token(at);
       const lineBreak = token.kind === "start-name" && await index.name(token.range) === "line-break";
@@ -93,6 +95,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
         const bytes = await storage.read(stack, 32), view = new DataView(bytes.buffer, bytes.byteOffset, 32);
         stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24);
+      } else if (token.kind === "start-name" && await index.name(token.range) === "tab") {
+        const position = await storage.append(new Uint8Array([9]));
+        await runs.add({position, size: 1});
+        if (trim < 0) trim = length;
+        last = ++length; hasTabs = true;
       } else if (token.kind === "text" || lineBreak) {
         const run = lineBreak ? {position: await storage.append(Uint8Array.of(10)), size: 1}
           : await retainXmlText(storage, xml.read(token.range), signal, false);
@@ -119,7 +126,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
     if (trim >= 0) {
       const joined = await runs.finish();
-      await blocks.paragraph({position: joined.position + trim, size: last - trim}, heading, await formats.finish(), -trim, await alignment(element));
+      await blocks.paragraph({position: joined.position + trim, size: last - trim}, heading, await formats.finish(), -trim, await alignment(element), undefined, hasTabs ? await tabs(element, blocks.pageSize.width) : []);
     }
   };
   const frame = async (element: OfficeElement, continues = false) => {

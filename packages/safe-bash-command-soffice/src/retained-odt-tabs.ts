@@ -1,0 +1,78 @@
+import type { PagedStorage } from "@poe-code/safe-fs/storage";
+import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
+import { retainXmlText } from "./retained-xml-text.js";
+import { odtLength } from "./odt-length.js";
+import type { DocxTabStop } from "./docx-tab-stops.js";
+
+/** Keep named styles in caller storage; materialize only a bounded paragraph's stops. */
+export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
+  const named = new SpanMap(storage, signal), offset = styles?.count ?? 0;
+  let count = 0, defaults: {distance?: number; stops?: DocxTabStop[]} = {};
+  const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
+    const range = await owner.attribute(element, name);
+    return range ? retainXmlText(storage, owner.xml.read(range), signal, false) : undefined;
+  };
+  const small = async (owner: OfficeXml, element: OfficeElement, name: string) => {
+    const range = await owner.attribute(element, name);
+    if (!range) return undefined;
+    if (range.length > 64) throw new Error("Invalid ODT tab attribute");
+    let value = "";
+    for await (const bytes of owner.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+    return value;
+  };
+  const properties = async (owner: OfficeXml, style: OfficeElement) => {
+    const result: typeof defaults = {};
+    for await (const paragraph of owner.elements(style.open + 1, style.end, ["paragraph-properties"], true)) {
+      const distance = await small(owner, paragraph, "tab-stop-distance");
+      if (distance !== undefined) {
+        result.distance = odtLength(distance);
+        if (result.distance <= 0) throw new Error("Invalid ODT tab distance");
+      }
+      for await (const tabs of owner.elements(paragraph.open + 1, paragraph.end, ["tab-stops"], true)) {
+        result.stops = [];
+        for await (const stop of owner.elements(tabs.open + 1, tabs.end, ["tab-stop"], true)) {
+          if (result.stops.length >= 64) throw new Error("Unsupported ODT tab stops: more than 64 stops");
+          const position = odtLength(await small(owner, stop, "position"));
+          const type = await small(owner, stop, "type");
+          result.stops.push({position, alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left"});
+        }
+      }
+    }
+    return result;
+  };
+  for (const owner of [styles, content]) if (owner) {
+    for await (const style of owner.elements(0, owner.count, ["style", "default-style"], true)) {
+      if (await small(owner, style, "family") !== "paragraph") continue;
+      if (await owner.name(style.name) === "default-style") { defaults = {...defaults, ...await properties(owner, style)}; continue; }
+      const name = await key(owner, style, "name");
+      if (name) { await named.set(name, {position: style.first + (owner === content ? offset : 0), size: style.end + 1 - style.first}); count++; }
+    }
+  }
+  return async (paragraph: OfficeElement, width: number): Promise<DocxTabStop[]> => {
+    let name = await key(content, paragraph, "style-name"), result: typeof defaults = {};
+    for (let visited = 0; name; visited++) {
+      signal.throwIfAborted();
+      const span = await named.get(name);
+      if (!span) break;
+      if (visited >= count) throw new Error("Invalid ODT paragraph style inheritance cycle");
+      const owner = span.position >= offset ? content : styles!;
+      const start = span.position - (owner === content ? offset : 0);
+      name = undefined;
+      for await (const style of owner.elements(start, start + span.size, ["style"], true)) {
+        result = {...await properties(owner, style), ...result};
+        name = await key(owner, style, "parent-style-name");
+      }
+    }
+    result = {...defaults, ...result};
+    // ODF's unauthored Writer default is 2 cm, independent of glyph widths.
+    const distance = result.distance ?? 144 / 2.54, stops = [...result.stops ?? []];
+    const last = Math.max(0, ...stops.map(stop => stop.position));
+    for (let position = (Math.floor(last / distance) + 1) * distance; position < width; position += distance) {
+      if (stops.length >= 64) throw new Error("Unsupported ODT tab stops: more than 64 stops");
+      stops.push({position, alignment: "left"});
+    }
+    // A final stop clips tabs at the text area's edge instead of using Word's grid.
+    stops.push({position: width, alignment: "left"});
+    return stops;
+  };
+}

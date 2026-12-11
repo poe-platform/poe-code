@@ -1537,15 +1537,16 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
           const node = inode(ino, "getattr").node;
           if (node.type !== "directory" && !census.counts.has(node)) extraFiles.add(node);
         }
-        // The ordinary scan compares each retained orphan with every other file.
-        operations += extraFiles.size * (census.files + extraFiles.size - 1);
+        // Generic scans resolve each file identity when retained orphans need
+        // grouping; memory's distinct node keys need no pairwise comparisons.
+        if (extraFiles.size) operations += census.files + extraFiles.size;
         if (admission) {
           const target = inode(admission.target, "getattr").node;
           const targetFile = target.type !== "directory" && (census.counts.has(target) || extraFiles.has(target));
           operations += admission.directory ? census.directories : census.files + extraFiles.size - (targetFile ? 1 : 0);
         }
         const { names, aliases, pages, overlayPages } = census;
-        return { total, entries, operations, names, aliases, pages, overlayPages, directories: census.directoryNames };
+        return { total, entries, operations, names, aliases, orphans: extraFiles.size, pages, overlayPages, directories: census.directoryNames };
       } catch (error) {
         // Let the ordinary scan charge caller scopes up to a resource refusal.
         // Decorated traversal errors occur outside this trusted observation.

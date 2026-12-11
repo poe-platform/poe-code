@@ -172,14 +172,38 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     // Every visible name stays charged. A retained token without a name adds
     // storage only when it is not a proven alias of an already charged inode.
     const chargedCounts = new Map(counts);
-    for (const [ino, size] of sizes) {
-      if (counts.has(ino)) continue;
-      for (const [other, previous] of sizes) {
-        if (ino === other || chargedCounts.get(other) === 0n) continue;
-        if (await compareFuseInodes(owned, ino, owned, other, controls) !== true) continue;
-        chargedCounts.set(ino, 0n);
-        if (size > previous) sizes.set(other, size);
-        break;
+    if ([...sizes.keys()].some(ino => !counts.has(ino))) {
+      const identities = new Map<FuseInode, Awaited<ReturnType<typeof resolveFuseIdentity>>>();
+      const groups = new Map<object | undefined, Map<object | string, Set<FuseInode>>>();
+      const sharedDomains = new Set<object | undefined>();
+      for (const ino of sizes.keys()) {
+        const identity = await resolveFuseIdentity(owned, ino, controls);
+        identities.set(ino, identity);
+        if (!identity?.isolated) sharedDomains.add(identity?.domain);
+        let nodes = groups.get(identity?.domain);
+        if (!nodes) groups.set(identity?.domain, nodes = new Map());
+        const key = identity?.node ?? ino;
+        let group = nodes.get(key);
+        if (!group) nodes.set(key, group = new Set());
+        group.add(ino);
+      }
+      for (const [ino, size] of sizes) {
+        if (counts.has(ino)) continue;
+        const identity = identities.get(ino);
+        findAlias: for (const [domain, nodes] of groups) {
+          // Distinct nodes in one trusted domain and independently owned domains
+          // cannot alias. Shared or unknown storage still needs a comparison.
+          if (identity?.isolated && domain !== identity.domain && !sharedDomains.has(domain)) continue;
+          const candidates = identity && domain === identity.domain ? [nodes.get(identity.node)] : nodes.values();
+          for (const group of candidates) if (group) for (const other of group) {
+            if (ino === other) continue;
+            if (await compareFuseInodes(owned, ino, owned, other, controls) !== true) continue;
+            chargedCounts.set(ino, 0n);
+            if (size > sizes.get(other)!) sizes.set(other, size);
+            groups.get(identity?.domain)!.get(identity?.node ?? ino)!.delete(ino);
+            break findAlias;
+          }
+        }
       }
     }
     let total = 0n;

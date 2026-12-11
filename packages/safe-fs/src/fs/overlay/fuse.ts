@@ -1567,9 +1567,11 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       if (directories !== low.names) return undefined;
     }
     // Overlay tokens identify paths, whereas memory tokens identify hardlinks.
-    // Each visible alias therefore contributes a separate comparison dispatch.
+    // Each visible alias contributes a comparison dispatch, plus an identity
+    // resolution when retained orphans require grouping.
     return { ...current, operations: current.operations + current.overlayPages - current.pages
-        + (admission && !admission.directory ? current.aliases : 0),
+        + (admission && !admission.directory ? current.aliases : 0)
+        + (current.orphans ? current.aliases : 0),
       pages: current.overlayPages,
       entries: new Map([...mapped].map(([ino, backing]) => [ino, current.entries.get(backing)!])) };
   });

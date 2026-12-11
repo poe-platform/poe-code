@@ -22,6 +22,8 @@ export interface FuseCensus {
   operations: number;
   names: number;
   aliases: number;
+  /** Retained non-directory inodes with no visible name. */
+  orphans: number;
   overlayPages: number;
   pages: number;
   /** Fresh directory names relative to the root, excluding files and symlinks. */

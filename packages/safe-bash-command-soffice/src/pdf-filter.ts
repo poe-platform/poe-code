@@ -1,6 +1,6 @@
 import { PdfOutline } from "./pdf-outline.js";
 import { useTaggedPdf, writePdfStructure } from "./pdf-tags.js";
-import { PdfDocument, dictGet, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
+import { PdfDocument, dictGet, dictDelete, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
 
 /** Parse ordered, one-based page selections without coercing malformed input. */
 export function pdfPageIndices(range: string, pageCount: number): number[] {
@@ -36,6 +36,8 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8
       return v && typeof v === "object" && "value" in v ? (v as { value: unknown }).value : v;
     };
     let pdfDoc = PdfDocument.load(bytes);
+    const bookmarks = unwrap("ExportBookmarks");
+    if (bookmarks === false || bookmarks === "false") dictDelete(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "Outlines");
     const pageRangeVal = unwrap("PageRange");
     if (typeof pageRangeVal === "string" && pageRangeVal.trim().length > 0) {
       const indices = pdfPageIndices(pageRangeVal, pdfDoc.pageCount);

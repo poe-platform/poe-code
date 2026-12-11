@@ -1713,10 +1713,10 @@
           "portable": true
         },
         "safe-bash-zip-engine": {
-          "version": "0.0.4",
+          "version": "0.0.5",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
             "@noble/ciphers": "2.4.0",
@@ -1729,7 +1729,7 @@
           "version": "0.0.3",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
             "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.5"
@@ -1900,12 +1900,12 @@
         "safe-bash-command-mcp": {
           "version": "0.0.2",
           "dependencies": {
-            "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.1",
-            "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.1",
+            "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2",
+            "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.2",
             "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
-            "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.29"
+            "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30"
           },
           "portable": true,
           "devDependencies": {}
@@ -2522,9 +2522,9 @@
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
-            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-            "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.2",
-            "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
+            "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.3",
+            "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2",
             "@noble/hashes": "2.4.0",
             "yaml": "2.9.0"
           },

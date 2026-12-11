@@ -151,10 +151,10 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if ((style.color || style.size !== undefined || style.verticalAlign || style.uri) && value) {
         const { verticalAlign, ...run } = style;
         const size = style.size ?? (kind === "heading" ? 18 : 11);
-        // Writer HTML uses HTML_ESC_PROP=80 and HTML_ESC_SUPER=33, in twips.
+        // Writer HTML uses HTML_ESC_PROP=80, HTML_ESC_SUPER=33 and HTML_ESC_SUB=-8, in twips.
         styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...run,
-          ...(verticalAlign === "superscript" ? { size: Math.round(size * 0.8 * 20) / 20,
-            baselineRise: Math.round(docxFontHeight(size, kind === "heading") * 0.33 * 20) / 20 } : {}) });
+          ...(verticalAlign ? { size: Math.round(size * 0.8 * 20) / 20,
+            baselineRise: Math.round(docxFontHeight(size, kind === "heading") * (verticalAlign === "superscript" ? 0.33 : -0.08) * 20) / 20 } : {}) });
       }
       text += value;
     }
@@ -174,7 +174,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       const uri = node.attrs.find(attr => attr.name === "href")?.value;
       if (uri) style = { ...style, uri };
     }
-    if (tag === "sup" && !exit) style = { ...style, verticalAlign: "superscript" };
+    if ((tag === "sup" || tag === "sub") && !exit) style = { ...style, verticalAlign: tag === "sup" ? "superscript" : "subscript" };
     if (tag === "table") {
       if (exit) {
         const table = tables.pop()!;

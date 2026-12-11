@@ -282,7 +282,7 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
   const use1904 = host.book.dateSystem === "1904", serial = Math.floor(seconds / 86400);
   if (!Number.isSafeInteger(roundedUnits) || hasDate && !use1904 && (value < 0 || serial === 60)) return error("#VALUE!");
   const date = new Date(Date.UTC(use1904 ? 1904 : 1899, use1904 ? 0 : 11, use1904 ? 1 : 31) + (serial - (!use1904 && serial > 60 ? 1 : 0)) * 86400000);
-  if (hasDate && (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999 || !Number.isFinite(date.getTime()))) return error("#VALUE!");
+  if ((hasDate || !unit) && (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999 || !Number.isFinite(date.getTime()))) return error("#VALUE!");
   const profile = host.locale ?? formattingLocale(host.context.environment.locale);
   const needsDateNames = tokens.some(token => !token.literal && token.text.length > 2 && "md".includes(token.text[0]!));
   const calendar = host.dateLocale && needsDateNames ? dateLocale(host.dateLocale).profile : profile;

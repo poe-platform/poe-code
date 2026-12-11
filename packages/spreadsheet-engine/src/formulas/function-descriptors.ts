@@ -387,11 +387,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-lookup"
   },
-  "OFFSET": {
-    "signature": "rff|ff",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-lookup"
-  },
+  ...Object.fromEntries(["OFFSET", "EXCEL.OFFSET"].map(name => [name, {
+    signature: "rff|ff",
+    flags: "GNM_FUNC_SIMPLE",
+    group: "fn-lookup"
+  }])),
   "ROW": {
     "signature": "|A",
     "flags": "GNM_FUNC_SIMPLE",

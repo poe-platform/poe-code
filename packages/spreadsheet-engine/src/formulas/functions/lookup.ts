@@ -139,18 +139,21 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
   },
   HYPERLINK: args => args[1] ?? args[0]!,
   INDIRECT: (args, host) => host.indirect(textArg(args, 0, host), args[1] === undefined || asBoolean(scalarArg(args, 1, host)) === true),
-  OFFSET: (args, host) => {
+  ...Object.fromEntries(["OFFSET", "EXCEL.OFFSET"].map(functionName => [functionName, ((args, host) => {
     const range = args[0]; if (range?.kind !== "range") return error("#VALUE!");
     const row = Math.trunc(numberArg(args, 1, host)), column = Math.trunc(numberArg(args, 2, host));
-    const height = Math.trunc(numberArg(args, 3, host, range.lastRow - range.firstRow + 1)), width = Math.trunc(numberArg(args, 4, host, range.lastColumn - range.firstColumn + 1));
+    const height = numberArg(args, 3, host, range.lastRow - range.firstRow + 1), width = numberArg(args, 4, host, range.lastColumn - range.firstColumn + 1);
     const firstRow = range.firstRow + row, firstColumn = range.firstColumn + column;
     const size = host.book.sheets.find(sheet => sheet.id === host.position.sheet)?.size ?? DEFAULT_SHEET_SIZE;
     if (firstRow < 0 || firstColumn < 0 || firstRow >= size.rows || firstColumn >= size.columns) return error("#REF!");
+    if (height < 0 || width < 0) return error("#VALUE!");
+    // Excel rejects an empty reference with #REF!; native Gnumeric uses #VALUE!.
+    if (functionName === "EXCEL.OFFSET" && (height === 0 || width === 0)) return error("#REF!");
     if (height < 1 || width < 1) return error("#VALUE!");
-    const lastRow = firstRow + height - 1, lastColumn = firstColumn + width - 1;
+    const lastRow = firstRow + Math.trunc(height) - 1, lastColumn = firstColumn + Math.trunc(width) - 1;
     if (lastRow >= size.rows || lastColumn >= size.columns) return error("#REF!");
     return { ...range, firstRow, lastRow, firstColumn, lastColumn };
-  },
+  }) satisfies FunctionImplementation])),
   SHEETS: (args, host) => numericResult(args[0] === undefined ? host.book.sheets.length : args[0].kind === "range" ? args[0].sheets.length : 1),
   SHEET: (args, host) => {
     const value = args[0];

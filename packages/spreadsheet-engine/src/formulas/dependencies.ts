@@ -120,7 +120,7 @@ export function buildDependencyGraph(
       const parsed = parseExpression(text.value, { grammar: a1 ? gnumericGrammar : sylkGrammar, position, workbook: book });
       return parsed.ok && ["reference", "table-column", "parentheses", "name"].includes(parsed.document.root.kind) ? staticRanges(parsed.document.root, position, names, depth + 1) : [];
     }
-    if (node.kind === "call" && node.name === "OFFSET" && node.args[0]) {
+    if (node.kind === "call" && (node.name === "OFFSET" || node.name === "EXCEL.OFFSET") && node.args[0]) {
       const number = (node: FormulaNode | undefined) => { const value = staticScalar(node, position); return value && numeric(value); };
       const row = number(node.args[1]), column = number(node.args[2]);
       const height = node.args[3] ? number(node.args[3]) : undefined, width = node.args[4] ? number(node.args[4]) : undefined;
@@ -184,7 +184,7 @@ export function buildDependencyGraph(
           }
         } else if (value) range(cell, value);
       }
-      if (node.kind === "call" && (node.name === "INDIRECT" || node.name === "OFFSET")) for (const value of staticRanges(node, position, names, depth)) range(cell, value);
+      if (node.kind === "call" && ["INDIRECT", "OFFSET", "EXCEL.OFFSET"].includes(node.name)) for (const value of staticRanges(node, position, names, depth)) range(cell, value);
       if (node.kind === "binary" && node.op === ":") for (const value of staticRanges(node, position, names, depth)) range(cell, value);
       if (node.kind === "name" && (node.workbook === undefined || node.workbook === "")) {
         const name = named(node, position);

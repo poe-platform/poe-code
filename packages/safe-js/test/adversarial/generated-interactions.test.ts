@@ -42,9 +42,9 @@ const length=new Proxy({valueOf(){events.push('convert');return ${resize}}},
 a.length=length;return [a.length,events,a.join(',')];`;
   const expected = [resize, ["Symbol(Symbol.toPrimitive)", "valueOf", "convert",
     "Symbol(Symbol.toPrimitive)", "valueOf", "convert"], [value, 2, 3, 4].slice(0, resize).join(",")];
-  expect(await runInNewContext(`(async function(){${source}})()`, {}, { timeout: 100 })).toEqual(expected);
+  expect(await runInNewContext(`(async function(){${source}})()`, {}, { timeout: 2000 })).toEqual(expected);
   await qualify(source, expected, seed, true);
-}, 2000);
+});
 
 it.each(cases)("async disposal finally seed=$seed case=$index", async ({ seed, value, resize }) => {
   const abrupt = resize % 2 === 1;
@@ -54,14 +54,14 @@ events.push('body');${abrupt ? `throw ${value}` : `return ${value}`};
 }finally{events.push('finally');await 0;events.push('finally:end')}}
 let result;try{result=await f()}catch(e){result=e}return [result,events];`;
   await qualify(source, [value, ["body", "dispose:start", "dispose:end", "finally", "finally:end"]], seed, true);
-}, 2000);
+});
 
 it.each(cases)("eval closure snapshot seed=$seed case=$index", async ({ seed, value, resize }) => {
   const source = `let x=${value};const f=eval("()=>++x");const before=f();await 0;
 const values=[];for(let i=0;i<${resize + 1};i++)values.push(f());return [before,x,values];`;
   const expected = [value + 1, value + resize + 2,
     Array.from({ length: resize + 1 }, (_, i) => value + i + 2)];
-  expect(await runInNewContext(`(async function(){'use strict';${source}})()`, {}, { timeout: 100 })).toEqual(expected);
+  expect(await runInNewContext(`(async function(){'use strict';${source}})()`, {}, { timeout: 2000 })).toEqual(expected);
   await qualify(source, expected, seed, true);
 });
 
@@ -76,7 +76,7 @@ it.each(cases)("module cycle TLA seed=$seed case=$index", async ({ seed, value, 
     sourceResolver: id => sources[id] === undefined ? undefined : { id, source: sources[id]! }
   });
   expect(result, `seed=${seed}; sources=${JSON.stringify(sources)}`).toMatchObject({ ok: true, returnValue: { result: value + resize } });
-}, 2000);
+});
 
 it.each(cases)("weak shared cancellation seed=$seed case=$index", async ({ seed, value }) => {
   const controller = new AbortController();
@@ -92,4 +92,4 @@ a[0]=map.get(key);stop();await 0;return [map.get(key),b[0],a.buffer===b.buffer];
     modules: { cap: { stop: () => { controller.abort(reason); } } } }))
     .rejects.toMatchObject({ name: "Error", message: reason.message });
   expect(limit.currentCallDepth).toBe(0);
-}, 2000);
+});

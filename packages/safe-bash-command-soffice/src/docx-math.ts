@@ -103,6 +103,8 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         if (child.localName !== "rPr") unsupported("math run properties or content");
         for (const property of child.children) {
           const value = property.attributes.find(attribute => attribute.localName === "val")?.value ?? "1";
+          // The pinned LibreOffice WASM accepts these styles with the default variable face.
+          if (property.localName === "sty" && !property.children.length && ["p", "i", "b", "bi"].includes(value)) continue;
           if (!["nor", "lit"].includes(property.localName) || property.children.length ||
               !["0", "1", "false", "true", "off", "on"].includes(value)) unsupported("math run properties or content");
           normal ||= ["1", "true", "on"].includes(value);

@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "@poe-code/agent-defs": "^0.0.1",
-    "@poe-code/config-mutations": "^0.0.2",
+    "@poe-code/config-mutations": "^0.0.3",
     "yaml": "^2.8.3",
     "@poe-code/safe-fs": "*"
   }

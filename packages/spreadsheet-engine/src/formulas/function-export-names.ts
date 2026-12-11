@@ -12,6 +12,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
     ["COT", "CSC", "SEC", "COTH", "CSCH", "SECH", "ACOT", "ACOTH"].includes(name) ? "_xlfn." + name : name])),
   ...excelDateFinanceNames,
   ...excelStatisticsNames,
+  "ENCODEURL": "_xlfn.ENCODEURL",
   "NEGBINOM.DIST": "_xlfn.NEGBINOM.DIST",
   "ORG.OPENOFFICE.STYLE": "_xlfn.ORG.OPENOFFICE.STYLE",
   "ODF.QUOTIENT": "QUOTIENT",

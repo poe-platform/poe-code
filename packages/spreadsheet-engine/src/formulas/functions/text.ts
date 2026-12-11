@@ -291,8 +291,18 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return bool(a.length === b.length && a.every((point, index) => { host.tick(); return point === b[index]; }));
   },
   ENCODEURL: (args, host) => {
+    const value = scalarArg(args, 0, host);
+    let source = textArg([value], 0, host);
+    if (value.kind === "number") {
+      // Excel coerces numbers at 15 significant digits, with decimal text for
+      // small fractions. Leave literal strings and stored numbers untouched.
+      const decimal = value.value.toPrecision(15), rounded = Number(decimal);
+      source = Math.abs(rounded) >= 1e-9 && Math.abs(rounded) < 1e-4
+        ? rounded.toLocaleString("en-US", { useGrouping: false, maximumSignificantDigits: 15 })
+        : Number.isFinite(rounded) ? rendered({ kind: "number", value: rounded }) : decimal.toUpperCase();
+    }
     let result = "";
-    for (const byte of new TextEncoder().encode(textArg(args, 0, host))) {
+    for (const byte of new TextEncoder().encode(source)) {
       host.tick(); const c = String.fromCharCode(byte);
       result += byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122 || byte >= 48 && byte <= 57 || "-._~".includes(c) ? c : "%" + byte.toString(16).toUpperCase().padStart(2, "0");
       if (result.length > 32767) return error("#VALUE!");

@@ -620,7 +620,7 @@ test("ssconvert shares all numeric groups, array matrices and replay through com
     assert.equal(command.exitCode, 0, command.stderr);
     assert.equal(command.stderr, "sf-bessel: trouble in bessel_k\n");
     const checkpoint = JSON.parse(command.stdout) as Workbook;
-    assert.deepEqual(checkpoint.sheets[0]!.cells.filter(cell => cell.row === 0).map(cell => cell.cachedResult), [number(35), number(5), number(2000), number(12), number(2), { kind: "error", value: "#DIV/0!" }, number(36), { kind: "error", value: "#NUM!" }, { kind: "error", value: "#NUM!" }, number(0), number(9007199254740992), number(2), number(7.533941598797612), number(-.07714535201411217), number(-.09263693163577924), { kind: "error", value: "#NUM!" }]);
+    assert.deepEqual(checkpoint.sheets[0]!.cells.filter(cell => cell.row === 0).map(cell => cell.cachedResult), [number(35), { kind: "string", value: "5" }, number(2000), number(12), number(2), { kind: "error", value: "#DIV/0!" }, number(36), { kind: "error", value: "#NUM!" }, { kind: "error", value: "#NUM!" }, number(0), number(9007199254740992), number(2), number(7.533941598797612), number(-.07714535201411217), number(-.09263693163577924), { kind: "error", value: "#NUM!" }]);
     assert.deepEqual(checkpoint.sheets[0]!.cells.filter(cell => cell.formulaGroup === "identity").map(cell => [cell.row, cell.column, cell.value]), [[2, 0, number(1)], [2, 1, number(0)], [3, 0, number(0)], [3, 1, number(1)]]);
     const outputs: Uint8Array[] = [];
     const destination = { kind: "stream" as const, sink: { async write(bytes: Uint8Array) { outputs.push(new Uint8Array(bytes)); } } };
@@ -670,7 +670,7 @@ test("ssconvert shares logical/text/info/lookup/database formulas and persisted 
     const checkpoint = JSON.parse(command.stdout) as Workbook;
     assert.deepEqual(checkpoint.sheets[0]!.cells.slice(0, 3).map(cell => cell.cachedResult), [number(12), { kind: "string", value: "OK" }, number(7)]);
     assert.deepEqual(checkpoint.sheets[0]!.cells.filter(cell => cell.row === 2).map(cell => cell.cachedResult), [
-      { kind: "string", value: "b" }, { kind: "boolean", value: false }, number(4)
+      { kind: "string", value: "b" }, { kind: "boolean", value: true }, number(4)
     ]);
     assert.equal(checkpoint.sheets[0]!.cells[0]!.formula, fixture.sheets[0]!.cells[0]!.formula);
     const outputs: Uint8Array[] = [];

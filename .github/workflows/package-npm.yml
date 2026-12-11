@@ -185,6 +185,17 @@ jobs:
           NPM_TOKEN: ""
           GITHUB_TOKEN: ""
           GH_TOKEN: ""
+      - name: Upload the verified npm package
+        if: steps.version.outputs.publish == 'true'
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: npm-package-${{ inputs.package }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            out/npm-package/*.tgz
+            out/npm-package/pack.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
       - name: Publish with npm provenance
         if: steps.version.outputs.publish == 'true'
         env:

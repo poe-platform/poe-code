@@ -191,6 +191,8 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const n = numberArg(a, 0, h), months = numberArg(a, 1, h), date = serialDate(n, h);
     if (!date) return error(name === "EDATE" ? "#NUM!" : "#VALUE!");
     if (name === "EDATE" && n < 0 || Math.abs(months) > 1073741823) return error("#NUM!");
+    // EOMONTH treats Excel serial zero as January 0, not Gregorian December 31.
+    if (name === "EOMONTH" && n === 0 && h.book.dateSystem !== "1904") date.setUTCFullYear(1900, 0, 1);
     const shifted = shiftMonths(date, Math.trunc(months), name === "EOMONTH");
     return shifted.getUTCFullYear() < 1900 || shifted.getUTCFullYear() > 9999 ? error("#NUM!") : numericResult(dateSerial(shifted, h));
   }) satisfies FunctionImplementation])),

@@ -187,8 +187,10 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
       const resultDims = dimensions(args[2]!);
       if (dims.width !== 1 && dims.height !== 1 || (vertical ? dims.height !== resultDims.height : dims.width !== resultDims.width)) return error("#VALUE!");
     }
+    const mode = Math.trunc(numberArg(args, lookup ? 4 : 2, host));
+    if (![-1, 0, 1, 2, 3].includes(mode)) return error("#VALUE!");
     if (!validSeek(seek)) return lookup ? args[3] ?? error("#N/A") : error("#N/A");
-    const index = find(area, seek, vertical, Math.trunc(numberArg(args, lookup ? 4 : 2, host)), Math.trunc(numberArg(args, lookup ? 5 : 3, host, 1)), host);
+    const index = find(area, seek, vertical, mode, Math.trunc(numberArg(args, lookup ? 5 : 3, host, 1)), host);
     if (index === -2) return error("#VALUE!");
     if (index < 0) return lookup ? args[3] ?? error("#N/A") : error("#N/A");
     if (!lookup) return numericResult(index + 1);

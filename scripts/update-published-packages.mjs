@@ -21,24 +21,15 @@ export async function updatePublishedPackages(root, metadata, refreshLock) {
     names.set(name, entry);
   }
   const fields = ["dependencies", "devDependencies", "optionalDependencies"];
-  const selected = new Set();
-  const pending = [manifests.get("safe-bash")];
-  assert.ok(pending[0], "Missing packages/safe-bash/package.json");
-  while (pending.length) {
-    const entry = pending.pop();
-    if (selected.has(entry)) continue;
-    selected.add(entry);
-    for (const field of fields) for (const name of Object.keys(entry.manifest[field] ?? {})) {
-      const dependency = names.get(name);
-      if (dependency?.manifest.private) pending.push(dependency);
-    }
-  }
+  const selected = [manifests.get("safe-bash")];
+  assert.ok(selected[0], "Missing packages/safe-bash/package.json");
   const requests = new Map();
   const edits = [];
   for (const entry of selected) for (const field of fields) {
     for (const [name, pin] of Object.entries(entry.manifest[field] ?? {})) {
       const dependency = names.get(name);
-      if (!selected.has(dependency) || ["file:", "link:", "workspace:"].some(prefix => pin.startsWith(prefix))) continue;
+      if (!dependency || !dependency.manifest.private && !dependency.name.startsWith("@poe-platform/safe-")
+        || ["file:", "link:", "workspace:"].some(prefix => pin.startsWith(prefix))) continue;
       const registry = ["safe-fs", "safe-js", "safe-bash"].includes(dependency.directory)
         ? "https://registry.npmjs.org/" : "https://npm.pkg.github.com/";
       requests.set(dependency.name, { name: dependency.name, registry });

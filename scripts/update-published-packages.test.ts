@@ -52,3 +52,11 @@ it("refreshes an affected package lock after all version lookups succeed", async
   await updatePublishedPackages("/repo",metadata,refresh);
   expect(refresh).toHaveBeenCalledWith("/repo/packages/safe-bash");
 });
+
+it("updates the aggregate pins without editing a command's own release manifest", async () => {
+  const file="/repo/packages/engine/package.json";
+  const engine=read(file);engine.dependencies={"@poe-code/safe-fs":"npm:@poe-platform/safe-fs@1.0.0"};write(file,engine);
+  await updatePublishedPackages("/repo",metadata,vi.fn());
+  expect(read(file)).toEqual(engine);
+  expect(read("/repo/packages/safe-bash/package.json").dependencies.engine).toBe("npm:@poe-platform/engine@0.0.2");
+});

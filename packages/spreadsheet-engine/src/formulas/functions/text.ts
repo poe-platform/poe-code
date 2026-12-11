@@ -42,11 +42,17 @@ function sliceText(name: string, args: readonly (Value | undefined)[], host: Fun
 }
 function search(name: string, args: readonly (Value | undefined)[], host: FunctionHost): CellValue {
   const start = numberArg(args, 2, host, 1), bytes = name.endsWith("B");
-  if (name.startsWith("FIND")) {
-    const found = findByteText(byteTextArg(args, 0, host), byteTextArg(args, 1, host), start, bytes, host.tick);
+  const needle = byteTextArg(args, 0, host), source = byteTextArg(args, 1, host);
+  if (name.startsWith("EXCEL.") && needle.length === 0) {
+    // Excel FIND permits an empty match just past the text; SEARCH does not.
+    const initial = Math.trunc(start), maximum = byteTextLength(source, host.tick) + (name === "EXCEL.FIND" ? 1 : 0);
+    return initial >= 1 && initial <= maximum ? numericResult(initial) : error("#VALUE!");
+  }
+  if (name.startsWith("FIND") || name === "EXCEL.FIND") {
+    const found = findByteText(needle, source, start, bytes, host.tick);
     return found === undefined ? error("#VALUE!") : numericResult(found);
   }
-  const found = searchByteText(byteTextArg(args, 0, host), byteTextArg(args, 1, host), start, bytes, host.tick);
+  const found = searchByteText(needle, source, start, bytes, host.tick);
   return found === undefined ? error("#VALUE!") : numericResult(found);
 }
 function width(name: string, source: string, host: FunctionHost): CellValue {
@@ -227,7 +233,7 @@ function delimiterSlice(source: string, start: number, end: number | undefined, 
 export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
   REGEXREPLACE: regexReplace,
   ...Object.fromEntries(["LEFT", "LEFTB", "MID", "MIDB", "RIGHT", "RIGHTB"].map(name => [name, ((args, host) => sliceText(name, args, host)) satisfies FunctionImplementation])),
-  ...Object.fromEntries(["FIND", "FINDB", "SEARCH", "SEARCHB"].map(name => [name, ((args, host) => search(name, args, host)) satisfies FunctionImplementation])),
+  ...Object.fromEntries(["FIND", "FINDB", "SEARCH", "SEARCHB", "EXCEL.FIND", "EXCEL.SEARCH"].map(name => [name, ((args, host) => search(name, args, host)) satisfies FunctionImplementation])),
   ...Object.fromEntries(["ASC", "JIS"].map(name => [name, ((args, host) => width(name, textArg(args, 0, host), host)) satisfies FunctionImplementation])),
   CHAR: (args, host) => {
     const n = numberArg(args, 0, host), point = Math.trunc(n), mapped = point >= 128 && point < 160 ? cp1252[point - 128] : point;

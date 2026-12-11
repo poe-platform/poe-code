@@ -527,11 +527,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
-  "FIND": {
-    "signature": "SS|f",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-string"
-  },
+  ...Object.fromEntries(["FIND", "EXCEL.FIND"].map(name => [name, {
+    signature: "SS|f", flags: "GNM_FUNC_SIMPLE", group: "fn-string"
+  }])),
   "FINDB": {
     "signature": "SS|f",
     "flags": "GNM_FUNC_SIMPLE",
@@ -615,11 +613,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
-  "SEARCH": {
-    "signature": "SS|f",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-string"
-  },
+  ...Object.fromEntries(["SEARCH", "EXCEL.SEARCH"].map(name => [name, {
+    signature: "SS|f", flags: "GNM_FUNC_SIMPLE", group: "fn-string"
+  }])),
   "SEARCHB": {
     "signature": "SS|f",
     "flags": "GNM_FUNC_SIMPLE",

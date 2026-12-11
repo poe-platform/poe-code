@@ -528,10 +528,13 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
       continue;
     }
     if (ver >= 8 && opcode === 0x59) {
-      const book = supbooks.at(-1), sheetIndex = data.u16(2);
-      if (book?.kind !== "external" || book.workbook === undefined || sheetIndex >= book.sheets.length)
+      const book = supbooks.at(-1), sheetIndex = data.u16(2), count = data.u16(0);
+      if (book?.kind !== "external" || sheetIndex >= book.sheets.length || book.workbook === undefined && count !== 0)
         invalidBiff("external cache without workbook sheet");
-      const count = data.u16(0), remaining = count > 0x7fff ? 0x10000 - count : count;
+      // An unsupported VirtualPath may have an empty cache; retain its SUPBOOK warning
+      // without inventing a workbook identity or rejecting unrelated local cells.
+      if (book.workbook === undefined) { externalCache = undefined; continue; }
+      const remaining = count > 0x7fff ? 0x10000 - count : count;
       let sheets = externalCaches.get(supbooks.length - 1);
       if (!sheets) externalCaches.set(supbooks.length - 1, sheets = new Map());
       let rows = sheets.get(sheetIndex);

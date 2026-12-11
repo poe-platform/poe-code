@@ -143,3 +143,18 @@ it.each(["failure", "cancellation", "shutdown", "service shutdown"] as const)("d
   }
   expect(release).toHaveBeenCalledTimes(1);
 });
+
+it('closes read-only handles without requiring a writable flush capability', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/source.py', new TextEncoder().encode('answer = 42'));
+  const service = new PythonFileSystem(fs, { cwd: '/' });
+  const flush = vi.spyOn(fs, 'flush').mockRejectedValue(new FsError('ENOTSUP'));
+  const release = vi.spyOn(fs, 'release');
+  try {
+    const fd = await service.dispatch({ op: 'open', args: ['/source.py', 0] });
+    await expect(service.dispatch({ op: 'read', args: [fd, 11, 0] })).resolves.toEqual(new TextEncoder().encode('answer = 42'));
+    await expect(service.dispatch({ op: 'close', args: [fd] })).resolves.toBeUndefined();
+    expect(flush).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
+  } finally { await service.close(); await fs.destroy(); }
+});

@@ -134,7 +134,7 @@ export class PythonFileSystem {
         await handle.tail;
         let failed = false;
         try {
-          if (!this.#scope.signal.aborted) await this.#fs.flush?.(handle.ino, handle.fh, { signal: this.#scope.signal });
+          if (handle.access !== 'read' && !this.#scope.signal.aborted) await this.#fs.flush?.(handle.ino, handle.fh, { signal: this.#scope.signal });
         } catch (error) { failed = true; throw error; }
         finally { await finishCleanup(() => handle.release({ discard: failed || this.#scope.signal.aborted }), failed); }
       }

@@ -20797,26 +20797,34 @@ test("JavaScript and Rust can exchange cold session snapshots", async () => {
 });
 
 
-test("WASM Bash forceNative lists metadata and preserves literal -l filenames", async () => {
+test("WASM Bash forceNative lists metadata and preserves literal -l filenames", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2032, 0, 2) });
   const bash = new RustWasmBash({ forceNative: true, cwd: "/work" });
   try {
     await mkdirFusePath(bash.fs, "/work", { recursive: true });
     await writeFuseFile(bash.fs, "/work/-l", Buffer.from("twelve bytes"));
     await setattrFusePath(bash.fs, "/work/-l", {mode:0o640});
-    for (const flags of ["-l", "-la", "-lh", "-l1", "-1l"]) {
-      const result = await bash.exec(`ls ${flags} -- -l`);
-      assert.equal(result.exitCode, 0, result.stderr);
-      assert.match(result.stdout, /^-rw-r----- 1 0 0 12 \d{4}-\d{2}-\d{2} \d{2}:\d{2} -l\n$/);
-      assert.equal(result.stderr, "");
-    }
-    for (const flag of ["g", "o", "n"]) {
-      const result = await bash.exec(`ls -${flag} -- -l`);
-      assert.equal(result.exitCode, 2);
-      assert.equal(result.stderr, `ls: invalid option -- '${flag}'\n`);
+    for (const [mtimeNs, timestamp] of [
+      [BigInt(Date.UTC(2032, 0, 1, 12, 34)) * 1_000_000n, "Jan  1 12:34"],
+      [0n, "Jan  1  1970"],
+    ]) {
+      await setattrFusePath(bash.fs, "/work/-l", {mtimeNs});
+      for (const [flags, ownership] of [
+        ["-l", "0 0"], ["-la", "0 0"], ["-lh", "0 0"],
+        ["-l1", "0 0"], ["-1l", "0 0"],
+        ["-g", "0"], ["-o", "0"], ["-n", "0 0"],
+      ]) {
+        const script = `ls ${flags} -- -l`;
+        const result = await bash.exec(script);
+        assert.equal(result.exitCode, 0, `${script}: ${result.stderr}`);
+        assert.equal(result.stdout, `-rw-r----- 1 ${ownership} 12 ${timestamp} -l\n`, script);
+        assert.equal(result.stderr, "", script);
+      }
     }
     const result = await bash.exec("ls -- -l");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "-l\n");
+    assert.equal(result.stderr, "");
   } finally { await bash.dispose(); }
 });
 

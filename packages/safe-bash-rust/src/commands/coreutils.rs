@@ -21221,8 +21221,8 @@ fn cmd_install(
                     if backup_target.canonical_path == source.canonical_path {
                         return Err(format!("backing up {dst_label} might destroy source;  {src_label} not copied"));
                     }
-                    if numbered && (stat.kind != VfsEntryKind::File || backup_target.entry.is_some()) {
-                        return Err(format!("cannot backup {dst_label}: {}", if backup_target.entry.is_some() { "File exists" } else { "Operation not supported" }));
+                    if numbered && backup_target.entry.is_some() {
+                        return Err(format!("cannot backup {dst_label}: File exists"));
                     }
                     backup = Some((backup_target, label));
                 }

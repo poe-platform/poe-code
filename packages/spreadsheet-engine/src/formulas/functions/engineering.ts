@@ -1,5 +1,5 @@
 import type { CellValue } from "@poe-code/spreadsheet-ast";
-import { error, numericResult } from "../values.js";
+import { error, numericResult, rendered } from "../values.js";
 import { numberArg, scalarArg, str } from "./common.js";
 import { fakeTrunc } from "./floating-point.js";
 import { matchNumber } from "./text.js";
@@ -82,16 +82,30 @@ export const engineeringFunctions: Readonly<Record<string, FunctionImplementatio
     convert(scalarArg(args, 0, host), args[1] === undefined ? undefined : host.scalar(args[1]),
       { ...config, generalString: config.source === 10 }, host)) satisfies FunctionImplementation])),
   BASE: (args, host) => {
+    const number = numberArg(args, 0, host);
+    if (!Number.isFinite(number) || number < 0 || number >= 2 ** 53) return error("#NUM!");
     const base = numberArg(args, 1, host);
     if (base < 2 || base >= 37) return error("#NUM!");
-    return convert(scalarArg(args, 0, host), args[2] === undefined ? undefined : host.scalar(args[2]),
-      { source: 10, destination: Math.trunc(base), minimum: -(2 ** 52), maximum: 2 ** 52, generalString: true }, host);
+    const places = numberArg(args, 2, host);
+    if (places < 0 || places >= 256) return error("#NUM!");
+    return str(Math.trunc(number).toString(Math.trunc(base)).toUpperCase().padStart(Math.trunc(places), "0"));
   },
   DECIMAL: (args, host) => {
-    const base = numberArg(args, 1, host);
-    if (base < 2 || base >= 37) return error("#NUM!");
-    return convert(scalarArg(args, 0, host), undefined,
-      { source: Math.trunc(base), destination: 10, minimum: 0, maximum: 2 ** 40 - 1, numeric: true }, host);
+    const base = Math.trunc(numberArg(args, 1, host));
+    if (!Number.isFinite(base) || base < 2 || base > 36) return error("#NUM!");
+    const value = scalarArg(args, 0, host);
+    if (value.kind === "error") return value;
+    const text = rendered(value);
+    if (text.length > 255) return error("#VALUE!");
+    // DECIMAL parses unsigned text; the ten-digit signed engineering rules do not apply.
+    const radix = BigInt(base);
+    let result = 0n;
+    for (const char of text.trimStart()) {
+      const digit = "0123456789abcdefghijklmnopqrstuvwxyz".indexOf(char.toLowerCase());
+      if (digit < 0 || digit >= base) return error("#NUM!");
+      result = result * radix + BigInt(digit);
+    }
+    return numericResult(Number(result));
   },
   DELTA: (args, host) => numericResult(Number(numberArg(args, 0, host) === numberArg(args, 1, host))),
   GESTEP: (args, host) => numericResult(Number(numberArg(args, 0, host) >= numberArg(args, 1, host)))

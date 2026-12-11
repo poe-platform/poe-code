@@ -506,7 +506,7 @@ export const numericFunctionDescriptors = {
     "group": "fn-math"
   },
   "BASE": {
-    "signature": "Sf|f",
+    "signature": "FF|F",
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-eng"
   },

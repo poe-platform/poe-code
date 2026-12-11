@@ -8,7 +8,12 @@ import { capturedAcos } from "./captured-acos.js";
 import type { FunctionHost, FunctionImplementation, SpecialForm } from "./types.js";
 
 function fakeCeil(x: number): number { return x === Math.floor(x) ? x : Math.ceil(nextAfter(x, -Infinity)); }
-function fakeRound(x: number): number { return x === Math.floor(x) ? x : Math.sign(x) * fakeFloor(Math.abs(x) + .5); }
+function fakeRound(x: number): number {
+  if (x === Math.floor(x)) return x;
+  const magnitude = Math.abs(x), midpoint = Math.floor(magnitude) + .5;
+  // Match Excel's decimal precision only at half-integers; preserve other values.
+  return Math.sign(x) * (Number(magnitude.toPrecision(15)) === midpoint ? Math.ceil(magnitude) : fakeFloor(magnitude + .5));
+}
 function roundDown(x: number): number {
   const integer = Math.round(x);
   // Excel suppresses binary arithmetic noise at decimal rounding boundaries.

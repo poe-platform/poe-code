@@ -8629,26 +8629,36 @@ test("split zip tests the complete candidate beside the destination and stages e
   const {Shell, archiveCommands}=await import("@poe-platform/safe-bash");
   const ref=createMemoryFuseFileSystem();let baseline;
   for(const [sh,supplied] of [[new Shell({fs:ref,cwd:"/"}).use(archiveCommands()),ref],[new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),createMemoryFuseFileSystem()]]){
-    const fs=supplied??sh.fs,volumes=[];let checked;
+    const fs=supplied??sh.fs,spools=[],volumes=new Set();let checked;
     if(supplied){
       const anonymous=fs.createAnonymous.bind(fs),release=fs.release.bind(fs);
-      const spools=new Map();
+      const read=fs.read.bind(fs),publishBatch=fs.publishBatch.bind(fs),active=new Map();
+      let publishing=false;
       fs.createAnonymous=async(parent,...args)=>{
         const entry=await anonymous(parent,...args);
         if(Buffer.from((await fs.getpath(parent)).bytes()).toString()==="/scratch"){
-          const part={size:0n,closed:false};volumes.push(part);spools.set(entry.fh,part);
+          const part={size:0n,closed:false};spools.push(part);active.set(entry.fh,part);
         }
         return entry;
       };
+      fs.read=async(ino,fh,...args)=>{
+        if(publishing&&active.has(fh))volumes.add(active.get(fh));
+        return read(ino,fh,...args);
+      };
+      fs.publishBatch=async(...args)=>{
+        publishing=true;
+        try{return await publishBatch(...args);}finally{publishing=false;}
+      };
       fs.release=async(ino,fh,options)=>{
-        const part=spools.get(fh);
-        if(part){part.size=(await fs.getattr(ino,fh)).size;part.closed=true;spools.delete(fh);}
+        const part=active.get(fh);
+        if(part){part.size=(await fs.getattr(ino,fh)).size;part.closed=true;active.delete(fh);}
         return release(ino,fh,options);
       };
     }
     sh.register({name:"checkzip",async execute(ctx){checked=ctx.args[0];return {exitCode:0};}});
     try{
       await t.test(sh instanceof RustWasmBash ? (supplied ? "Rust external" : "Rust built-in") : "TypeScript", {skip: sh instanceof RustWasmBash && !hasJspi ? "Rust JavaScript checkers require WebAssembly Promise Integration" : false}, async()=>{
+        if(supplied)await assert.rejects(statFusePath(fs,"/dev",{followFinal:false}),{code:"ENOENT"});
         await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/src",new Uint8Array(160000).fill(7));await setattrFusePath(fs, "/src",{atimeNs:1700000000000000000n, mtimeNs:1700000000000000000n});
         const r=await sh.exec("zip -q0T -TT checkzip -b scratch -s64k work.zip src",{fs});
         assert.equal(r.exitCode,0,r.stderr);
@@ -8658,8 +8668,10 @@ test("split zip tests the complete candidate beside the destination and stages e
         assert.deepEqual(await readFuseDirectory(fs, "/scratch"),[]);
         const parts=await Promise.all(["/work.z01","/work.z02","/work.zip"].map(p=>readFuseFile(fs, p)));
         if(supplied){
-          assert.ok(volumes.every(part=>part.closed));
-          assert.deepEqual(volumes.map(part=>part.size),parts.map(bytes=>BigInt(bytes.length)));
+          assert.ok(spools.every(part=>part.closed));
+          assert.equal(volumes.size,3);
+          assert.deepEqual([...volumes].map(part=>part.size),parts.map(bytes=>BigInt(bytes.length)));
+          await assert.rejects(statFusePath(fs,"/dev",{followFinal:false}),{code:"ENOENT"});
         }
         if(baseline)assert.deepEqual(parts,baseline);else baseline=parts;
       });

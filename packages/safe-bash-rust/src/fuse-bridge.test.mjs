@@ -271,7 +271,7 @@ for (const operation of ["openSnapshot", "openReadRange"]) test(`${operation} br
 
 test("native FUSE replies preserve provider diagnostics and the requested operation", () => {
   const memory = { buffer: new ArrayBuffer(4096) };
-  let next = 8, failure;
+  let next = 8, failure, consumed = false, captured;
   const allocations = new Set();
   const shell = {
     sessionId: 1,
@@ -286,7 +286,14 @@ test("native FUSE replies preserve provider diagnostics and the requested operat
     exports: {
       memory, __stack_pointer: {value: 4096},
       safe_bash_fuse_request(_session, _input, _length, cell) {
-        const text = typeof failure === "string" ? failure : fuseDriver(shell).context.capture(failure);
+        const driver = fuseDriver(shell);
+        captured = driver.context.calls.get(cell).errors;
+        const text = typeof failure === "string" ? failure : driver.context.capture(failure);
+        if (typeof failure !== "string") {
+          assert.ok(text.startsWith((failure instanceof FsError ? failure.code : "EIO") + ":fuse-host:"));
+          assert.equal(captured.size, 1);
+        }
+        if (consumed) return 0;
         const result = shell._allocBytes(new TextEncoder().encode(text));
         new DataView(memory.buffer).setUint32(cell, result.ptr, true);
         return -result.len;
@@ -309,9 +316,18 @@ test("native FUSE replies preserve provider diagnostics and the requested operat
     });
     assert.equal(allocations.size, 0);
   }
-  failure = new Error("private host failure");
   const frame = new Writer();
   frame.string("lookup");
-  assert.throws(() => nativeRequest(shell, frame.finish(), undefined, true), error => error === failure);
+  for (failure of [new FsError("ENOENT"), new Error("private host failure"), undefined, null, false]) {
+    assert.throws(() => nativeRequest(shell, frame.finish(), undefined, true), error => error === failure);
+    assert.equal(allocations.size, 0);
+    assert.equal(fuseDriver(shell).context.calls.size, 0);
+    assert.equal(captured.size, 0);
+  }
+  failure = new FsError("ENOENT");
+  consumed = true;
+  assert.deepEqual(nativeRequest(shell, frame.finish(), undefined, true), new Uint8Array());
   assert.equal(allocations.size, 0);
+  assert.equal(fuseDriver(shell).context.calls.size, 0);
+  assert.equal(captured.size, 0);
 });

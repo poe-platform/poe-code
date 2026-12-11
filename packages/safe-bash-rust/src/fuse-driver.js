@@ -20,7 +20,7 @@ export function createFuseImports(suspendingCallback) {
     capture(error, cell = active) {
       const errors = callsByCell.get(cell)?.errors;
       if (!errors) return undefined;
-      const marker = "EIO:fuse-host:" + cell.toString(16) + ":" + errors.size.toString(16);
+      const marker = (isFsError(error) ? error.code : "EIO") + ":fuse-host:" + cell.toString(16) + ":" + errors.size.toString(16);
       errors.set(marker, error);
       return marker;
     },
@@ -113,6 +113,7 @@ export function nativeRequest(shell, data, signal, synchronous = false, invoke =
     signal?.removeEventListener("abort", cancel);
     if (answer) shell._freeBytes(answer);
     if (cell) { driver.context.calls.delete(cell.ptr); shell._freeBytes(cell); }
+    errors.clear();
     shell._freeBytes(input);
   };
   const receive = length => {

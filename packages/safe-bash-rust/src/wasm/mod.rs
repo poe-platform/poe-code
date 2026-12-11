@@ -652,7 +652,7 @@ pub unsafe extern "C" fn safe_bash_seed(
 }
 
 fn host_error_marker(message: &str) -> bool {
-    let Some(marker) = message.strip_prefix("EIO:fuse-host:") else {
+    let Some((_, marker)) = message.split_once(":fuse-host:") else {
         return false;
     };
     let Some((cell, seq)) = marker.split_once(':') else {

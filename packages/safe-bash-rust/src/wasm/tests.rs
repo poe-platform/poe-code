@@ -53,6 +53,23 @@ fn exec(id: u32, script: &[u8]) -> (i32, Vec<u8>) {
 }
 
 #[test]
+fn host_fuse_error_markers_survive_file_cleanup() {
+    for code in ["ENOENT", "EACCES", "EIO"] {
+        let marker = format!("{code}:fuse-host:1:2");
+        let mut response = std::ptr::null_mut();
+        let status = unsafe {
+            write_reply(
+                &mut response,
+                Err(format!("{marker}; file cleanup failed: EIO: cleanup")),
+            )
+        };
+        assert_eq!(status, -(marker.len() as i32));
+        let output = unsafe { Vec::from_raw_parts(response, marker.len(), marker.len()) };
+        assert_eq!(output, marker.as_bytes());
+    }
+}
+
+#[test]
 fn initial_namespace_obeys_memory_limits() {
     let inf = f64::INFINITY;
     for (bytes, units) in [(inf, 0.), (inf, 8.), (39., inf)] {

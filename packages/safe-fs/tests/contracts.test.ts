@@ -197,7 +197,7 @@ it("copies bytes between distinct machine handles and renames using retained par
   const fs = own(await openRealFuseFileSystem("/machine"));
   await createNodeFsBridge(fs).copyFile("/source", "/copy");
   expect(binding.realOpen.mock.calls).toEqual([[11, 0], [12, 1]]);
-  expect(binding.realSetattr).toHaveBeenCalledExactlyOnceWith(22, { size: 0n });
+  expect(binding.realSetattr.mock.calls).toEqual([[22, { size: 0n }], [22, { mode: 0o644 }]]);
   expect(binding.realRead.mock.calls).toEqual([[21, 0n, 65536], [21, 4n, 65536]]);
   expect(binding.realWrite).toHaveBeenCalledExactlyOnceWith(22, 0n, bytes);
   expect(binding.realClose.mock.calls.flat().sort()).toEqual([11, 11, 12, 12, 21, 22]);

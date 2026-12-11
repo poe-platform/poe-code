@@ -448,6 +448,10 @@ export class FileSystemBridge<Binary extends Uint8Array> {
           }
           offset += BigInt(chunk.length);
         }
+        if (output.creation !== 'created' && output.attr.permissions !== false
+          && input.attr.permissions !== false && input.attr.mode !== undefined) {
+          await fs.setattr(output.ino, { mode: input.attr.mode & 0o7777 }, output.fh, signal);
+        }
         if (fs.flush) await fs.flush(output.ino, output.fh, signal);
       } catch (error) { failed = true; throw error; }
       finally {

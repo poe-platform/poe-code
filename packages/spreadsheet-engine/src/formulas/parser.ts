@@ -499,7 +499,6 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
             "CHISQDIST": [3, "R.PCHISQ", "R.DCHISQ"],
             "COM.MICROSOFT.F.DIST": [4, "R.PF", "R.DF"],
             "COM.MICROSOFT.T.DIST": [3, "R.PT", "R.DT"],
-            "COM.MICROSOFT.LOGNORM.DIST": [4, "LOGNORMDIST", "R.DLNORM"],
             "COM.MICROSOFT.NEGBINOM.DIST": [4, "R.PNBINOM", "NEGBINOMDIST"],
             "COM.MICROSOFT.NORM.S.DIST": [2, "R.DNORM", "NORMSDIST"]
           };

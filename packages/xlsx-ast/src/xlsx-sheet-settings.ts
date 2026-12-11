@@ -298,6 +298,11 @@ export async function writeXlsxSheetSettings(sheet: Sheet,
     for (const [name, text] of Object.entries(value.attributes)) {
       charge();
       if (fields[value.name]?.includes(name)) attributes[name] = text;
+      else if (value.name === "sheetFormatPr" && name.slice(name.indexOf(":") + 1) === "dyDescent"
+        && value.attributeNamespaces?.[name] === "http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac") {
+        attributes["xmlns:x14ac"] = value.attributeNamespaces[name];
+        attributes["x14ac:dyDescent"] = text;
+      }
       else await context.diagnostic?.({ code: "xlsx-write-loss", severity: "warning", message: `XLSX writer does not export sheet '${sheet.name}' metadata attribute '${value.name}.${name}'` });
     }
     let content = escapeXlsx(value.text);

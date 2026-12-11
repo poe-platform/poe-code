@@ -3,6 +3,8 @@
 Read and write XLSX workbooks using the shared spreadsheet model and explicit
 resource limits, cancellation and host capabilities. The implementation covers
 worksheet cells, formulas, styles, names, comments and workbook metadata.
+Worksheet saves retain Excel's `sheetFormatPr` descent metadata (`dyDescent`),
+including alternate namespace prefixes, through cell edits.
 XLSX imports and saves use the Normal font for explicit and default column
 widths and retain column default fonts for new cells. ODS exports retain the
 effective default font and physical column widths alongside explicit cell formatting.

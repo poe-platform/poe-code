@@ -19,6 +19,14 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
   output?: {readonly format: string; readonly title: string; readonly filterOptions?: string | undefined}): Promise<SofficeSnapshot> {
   const {signal} = context, encoder = new TextEncoder(), records = new IntegerTable(storage), heap = new IntegerTable(storage), names = new SpanMap(storage,signal);
   const pdf = output?.format === "pdf" ? new RetainedPdf(storage, context) : undefined, resources = new SpanMap(storage, signal);
+  let exportHiddenSlides = false;
+  if (pdf && output?.filterOptions?.trim().startsWith('{')) {
+    try {
+      const option = JSON.parse(output.filterOptions).ExportHiddenSlides;
+      const value = option && typeof option === 'object' ? option.value : option;
+      exportHiddenSlides = value === true || value === 'true';
+    } catch { /* Invalid JSON FilterData uses the default export settings. */ }
+  }
   let count = 0, declared = false;
   const literal = async (text: string) => {
     const position = storage.allocate(0); let size = 0;
@@ -238,6 +246,15 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     if(!declared&&remaining){await heap.set(0n,BigInt(await at(remaining)));await sift(0,remaining);}
     const index=await open(await span(row,2)),xml=index.xml;let failed=true;
     try{
+      if (pdf && !exportHiddenSlides) {
+        let hidden = false;
+        for await (const root of index.elements(0,index.count,['sld'],true,true)) {
+          const show = await attributeText(index,root,'show');
+          hidden = show === '0' || show === 'false';
+          break;
+        }
+        if (hidden) { failed=false; continue; }
+      }
       let paragraphs=0; const presentation=pdf?new RetainedSlide(storage,signal):undefined;
       if (pdf) {
         let fill = await background(index), path = await key(row);

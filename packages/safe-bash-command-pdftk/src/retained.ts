@@ -71,7 +71,7 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
     for (const input of options.inputs) {
       const source = inputs.get(input.file); if (!source) return await diagnostic(`Error: Unable to find file '${input.file}'\n`);
       try {
-        document = await PdfRetainedDocument.open(source, storage, { signal, recovery: "strict", ...(input.password ? { password: input.password } : {}) });
+        document = await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", ...(input.password ? { password: input.password } : {}) });
         if (input === idInput) selectedId = document.crossReference.idArray;
         for await (const object of retainedCosObjects(document, storage, { signal })) if (object.stream) for await (const ignored of object.stream.chunks) void ignored;
         let count = 0; for await (const ignored of document.pages()) { void ignored; count++; } counts.set(input, count);
@@ -82,7 +82,7 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
       }
       await document.close(); document = undefined; await source.releaseCache();
     }
-    document = await PdfRetainedDocument.open(inputs.get(primary.file)!, storage, { signal, recovery: "strict", ...(primary.password ? { password: primary.password } : {}) });
+    document = await PdfRetainedDocument.open(inputs.get(primary.file)!, storage, { signal, recovery: "repair", ...(primary.password ? { password: primary.password } : {}) });
     const formSource = formPath === undefined ? undefined : inputs.get(formPath);
     if (formPath !== undefined && !formSource) return await diagnostic(`Error: Unable to open form data file '${formPath}'\n`);
     const infoSource = infoPath === undefined ? undefined : inputs.get(infoPath);
@@ -90,7 +90,7 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
     let overlayPages = 0;
     if (overlayPath !== undefined) {
       const source = inputs.get(overlayPath); if (!source) return await diagnostic(`Error: Unable to open '${overlayPath}'\n`);
-      overlayDocument = await PdfRetainedDocument.open(source, storage, { signal, recovery: "strict" });
+      overlayDocument = await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair" });
       for await (const object of retainedCosObjects(overlayDocument, storage, { signal })) if (object.stream) for await (const ignored of object.stream.chunks) void ignored;
       for await (const ignored of overlayDocument.pages()) { void ignored; overlayPages++; }
     }
@@ -107,7 +107,7 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
       return { exitCode: 0 };
     }
     if (options.operation === "cat" || options.operation === "shuffle") {
-      assembled = await assembleRetainedPdftk(document, storage, options, counts, handles, async input => PdfRetainedDocument.open(inputs.get(input.file)!, storage, { signal, recovery: "strict", ...(input.password ? { password: input.password } : {}) }), signal);
+      assembled = await assembleRetainedPdftk(document, storage, options, counts, handles, async input => PdfRetainedDocument.open(inputs.get(input.file)!, storage, { signal, recovery: "repair", ...(input.password ? { password: input.password } : {}) }), signal);
     }
     output = await PdfFileSource.fromStream(context.fs, storage.directory, (["output", "rotate", "attach_files", "stamp", "multistamp", "background", "multibackground", "update_info", "update_info_utf8", "cat", "shuffle", "fill_form", "flatten"].includes(options.operation) ? retainedOutput(assembled?.document ?? document, storage, options, selectedId, signal, new Map([...handles].map(([handle, input]) => [handle, { pageCount: counts.get(input)! }])), counts.get(primary), attachments(), attachmentPage, overlayDocument ? [{ source: overlayDocument, mode: options.operation.includes("background") ? "underlay" : "overlay", preserveStreams: true, pages: stampPages() }] : undefined, infoSource ? { updates: retainedInfoUpdates(infoSource.stream(0, infoSource.size, signal), signal, storage), useUpdatedId: idInput === primary } : undefined, formSource) : options.operation === "generate_fdf" ? retainedFdf(document, storage, signal) : options.operation === "dump_data_fields" || options.operation === "dump_data_fields_utf8" ? retainedFieldReport(document, options.operation.endsWith("_utf8"), signal) : retainedInspectionReport(document, storage, options.operation.endsWith("_utf8"), signal, options.operation === "dump_data" || options.operation === "dump_data_utf8" ? "document" : "annotations")), { signal });
     const destination = options.outputTarget;

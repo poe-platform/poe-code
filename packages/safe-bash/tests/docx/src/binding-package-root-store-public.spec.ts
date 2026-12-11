@@ -74,8 +74,10 @@ it(`binding store declaration carrier preserves singleton ownership; strict=${st
   expect((await product.inspectDocumentControls(output, {}, context)).items.map(item => item.value)).toEqual(["Fresh海🌊", "Fresh海🌊"]);
   expect((await product.inspectDocumentControls(output, {}, context)).items.map(item => item.binding?.storeItemId)).toEqual([store, store]);
   expect(product.parseDocumentXml(after.get("records/item.xml")!).root.children[0]!.text).toBe("Fresh海🌊");
-  const model = await product.Document(output, context), saved = Volume.fromJSON({ "/saved": "" });
+  const model = await product.Document(output, context), saved = Volume.fromJSON({ "/saved": "", "/expected": "" });
+  // Model saves use stored entries; CLI publication uses deflate.
+  await product.writeArchive(await product.readArchive(output, context), { async write(bytes) { saved.appendFileSync("/expected", bytes); } }, context.encoding, context);
   await model.save({ async write(bytes) { saved.appendFileSync("/saved", bytes); } });
-  expect(new Uint8Array(saved.readFileSync("/saved") as Buffer)).toEqual(output);
+  expect(new Uint8Array(saved.readFileSync("/saved") as Buffer)).toEqual(new Uint8Array(saved.readFileSync("/expected") as Buffer));
   expect((await product.validateDocument(output, context)).valid).toBe(true);
 });

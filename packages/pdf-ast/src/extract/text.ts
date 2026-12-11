@@ -345,7 +345,12 @@ export function formatExtractedPageText(
     const rows: PdfTextLine[][] = [];
     for (const l of allLines) {
       const lastRow = rows[rows.length - 1];
-      if (lastRow && !vertical(l) && !vertical(lastRow[0]!) && Math.abs(lastRow[0]!.baselineY - l.baselineY) < Math.abs(lastRow[0]!.words[0]?.fontSize ?? 12) * 0.5) {
+      const previous = lastRow?.at(-1);
+      // A large heading cannot bridge separate small-text baselines before
+      // horizontal sorting: an indent would otherwise reverse those lines.
+      if (lastRow && previous && !vertical(l) && !vertical(lastRow[0]!)
+        && Math.abs(lastRow[0]!.baselineY - l.baselineY) < Math.abs(lastRow[0]!.words[0]?.fontSize ?? 12) * 0.5
+        && Math.abs(previous.baselineY - l.baselineY) <= Math.abs(previous.words[0]?.fontSize ?? 12) * 0.5) {
         lastRow.push(l);
       } else {
         rows.push([l]);

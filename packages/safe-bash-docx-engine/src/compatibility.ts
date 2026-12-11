@@ -11,6 +11,35 @@ const graphicNamespaces = [...drawingNamespaces,
   "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing", "http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing",
   "http://schemas.openxmlformats.org/drawingml/2006/picture", "http://purl.oclc.org/ooxml/drawingml/picture"];
 
+/** DPI metadata does not introduce another image representation; retain it opaque. */
+function hasOnlyLocalDpiExtension(element: XmlElement, budget: DocumentBudget): boolean {
+  budget.charge("work", element.children.length);
+  const lists = element.children.filter(child => child.namespace === element.namespace && child.localName === "extLst");
+  if (lists.length !== 1) return false;
+  const list = lists[0]!;
+  const extension = list.children[0];
+  const dpi = extension?.children[0];
+  if (list.children.length !== 1 || !extension || extension.namespace !== element.namespace ||
+    extension.localName !== "ext" || extension.children.length !== 1 || !dpi ||
+    dpi.namespace !== "http://schemas.microsoft.com/office/drawing/2010/main" ||
+    dpi.localName !== "useLocalDpi" || dpi.children.length) return false;
+  for (const node of [list, extension, dpi]) {
+    budget.charge("work", node.attributes.length + node.content.length);
+    if (node.content.some(token => token.kind === "text" || token.kind === "cdata" ? token.text.trim().length > 0 :
+      !["element", "comment", "processing-instruction"].includes(token.kind))) return false;
+    const attributes = node.attributes.filter(attribute => attribute.namespace !== xmlns);
+    if (node === list) {
+      if (attributes.length) return false;
+    } else {
+      const attribute = attributes[0];
+      if (attributes.length !== 1 || !attribute || attribute.namespace !== "" ||
+        attribute.localName !== (node === extension ? "uri" : "val") ||
+        !(node === extension ? ["{28A0092B-C50C-407E-A947-70E740481C1C}"] : ["0", "1", "true", "false"]).includes(attribute.value)) return false;
+    }
+  }
+  return true;
+}
+
 export interface ExpandedXmlName { readonly namespace: string; readonly localName: string; }
 export interface CompatibilityProfile {
   readonly understoodNamespaces: readonly string[];
@@ -299,7 +328,8 @@ export class MarkupCompatibility {
       mustUnderstand(element);
       const known = understood.has(element.namespace) || exact !== undefined;
       const pairedImage = drawingNamespaces.includes(element.namespace) && element.localName === "blip" &&
-        element.children.some(child => child.namespace === element.namespace && child.localName === "extLst");
+        element.children.some(child => child.namespace === element.namespace && child.localName === "extLst") &&
+        !hasOnlyLocalDpiExtension(element, budget);
       // Reading a selected graphics representation does not authorize changing
       // it independently of its retained alternatives.
       const alternateGraphic = scope.alternate && (graphicNamespaces.includes(element.namespace)

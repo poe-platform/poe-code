@@ -33,6 +33,8 @@ Classic comments anchored by a single reference support reading,
 text updates, and removal, including removal with `--all`; incomplete ranges are rejected.
 Appending a paragraph to a supported modern comment synchronizes its last-paragraph
 metadata and reply links while preserving its durable identity and earlier content.
+Plain text-box assignment retains paragraph identities, paragraph properties and
+shape geometry; unsupported bindings remain preserve-only.
 Bookmark inspection and renaming support paragraph and document-body boundaries
 without moving their markers. Reference policies also apply to these ranges;
 unsafe, overlapping, or cross-story boundaries remain rejected.

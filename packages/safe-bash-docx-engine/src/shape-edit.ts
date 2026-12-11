@@ -10,9 +10,11 @@ import { paragraphTextRun } from './paragraph-content.js';
 import { DocumentArchiveEditor } from './package-write.js';
 import { assertDocumentEditable, publishDocumentArchive, type PublicationInput, type PublicationContext } from './publication.js';
 import { resolveDocxSelection } from './simple-selection.js';
-import { UnsupportedEditError } from './xml-write.js';
+import { nativeElementSourceTokens, UnsupportedEditError } from './xml-write.js';
 import type { XmlElement } from './package-xml.js';
-import { runElementOpen } from './run-properties.js';
+import { documentCompatibilityProfile, MarkupCompatibility } from './compatibility.js';
+import type { DocumentBudget } from './budget.js';
+import { commentParagraphNamespace } from './comment-extensions.js';
 import { measurePackageResourceSerialization } from './ancillary-resources.js';
 export interface ShapeRecord {
  readonly kind:'shape'; readonly location:Location<'shape'>; readonly name?:string; readonly properties:readonly [];
@@ -23,7 +25,17 @@ export interface ShapeInspectionData {readonly items:readonly ShapeRecord[];read
 export interface ShapeEditRequest {readonly operation:'shapes.set';readonly options:DocxOperationArguments<'shapes.set'>;readonly input?:PublicationInput}
 export interface ShapeEditData {readonly changed:boolean;readonly changes:readonly {readonly kind:'replace';readonly before:Location;readonly after:Location}[];readonly output:{readonly path:string|null;readonly bytes:number;readonly sha256:string}|null;readonly dryRun:boolean}
 export interface ShapeEditContext extends PublicationContext {readonly admitPublication?:(planned:ShapeEditData)=>undefined}
-function plainParagraph(body: XmlElement, w: string): XmlElement | undefined {
+// Assignment retains the paragraph and its identities; it never splits or clones it.
+const shapeAssignmentProfile = {
+ ...documentCompatibilityProfile,
+ understoodElements: [...documentCompatibilityProfile.understoodElements!, ...Object.values(documentDialects).map(({w}) => ({
+  namespace: w, localName: 'p', attributes: [
+   ...['rsidR','rsidRPr','rsidRDefault','rsidP','rsidDel'].map(localName => ({namespace: w, localName})),
+   ...['paraId','textId'].map(localName => ({namespace: commentParagraphNamespace, localName}))
+  ]
+ }))]
+};
+function plainParagraph(body: XmlElement, w: string, budget: DocumentBudget): XmlElement | undefined {
  const clean = (node: XmlElement) => node.content.every(n => n.kind === 'element' || n.kind === 'text' && !n.text.trim());
  const pNames = ['pStyle','bidi','jc','spacing','ind','keepNext','keepLines','pageBreakBefore','widowControl','outlineLvl','tabs'];
  const rNames = ['b','i','u','color','sz','szCs','bCs','iCs','rtl','vanish','rFonts','lang','rStyle','highlight','strike','dstrike','caps','smallCaps','vertAlign'];
@@ -44,6 +56,15 @@ function plainParagraph(body: XmlElement, w: string): XmlElement | undefined {
    else if(!['tab','br','cr'].includes(c.localName) || c.content.length) return undefined;
   }
  }
+ const view = new MarkupCompatibility(body, shapeAssignmentProfile, budget);
+ const pending = [p];
+ while(pending.length) {
+  const node = pending.pop()!;
+  budget.charge('work', 1 + node.attributes.length);
+  if(!view.canEdit(node) || node.attributes.some(a => a.namespace !== 'http://www.w3.org/2000/xmlns/' && !view.canEdit(a))) return undefined;
+  budget.charge('retainedBytes', node.children.length * 8);
+  for(const child of node.children) pending.push(child);
+ }
  return p;
 }
 /** Inventories logical carriers and explicit non-rendering support evidence. */
@@ -60,7 +81,7 @@ export async function inspectDocumentShapes(input:Uint8Array, options:DocxOperat
   const containingGroup=carrier.group ? all.find(candidate=>document.shapeCarrier(candidate.token).node===carrier.group)??null : null;
   const name=carrier.node.attributes.find(a=>!a.namespace && a.localName==='id')?.value;
   const stories=document.list('story',{owner:location.token});
-  const plain=carrier.bodies.length===1 && plainParagraph(carrier.bodies[0]!.node,carrier.bodies[0]!.wordNamespace);
+  const plain=carrier.bodies.length===1 && plainParagraph(carrier.bodies[0]!.node,carrier.bodies[0]!.wordNamespace,budget);
   const shared=document.references(location.token).length>1;
   const editable=carrier.support==='supported' && !!plain && !shared;
   const sectionReferences=document.references(location.token);
@@ -81,7 +102,7 @@ export async function editDocumentShapes(input:Uint8Array, request:ShapeEditRequ
  const document=await openDocumentLocations(input,{...settings,budget});
  const selected=resolveDocxSelection(document,invocation);
  const archive=document.snapshot();assertDocumentEditable(archive,{...settings,budget});
- const editor=new DocumentArchiveEditor(archive,{},undefined,budget);
+ const editor=new DocumentArchiveEditor(archive,{},shapeAssignmentProfile,budget);
  const changes:ShapeEditData['changes'][number][]=[];
  for(const before of selected) {
   if(document.references(before.token).length>1)throw new SelectionError('ambiguous-selection');
@@ -93,10 +114,11 @@ export async function editDocumentShapes(input:Uint8Array, request:ShapeEditRequ
   const bodyLocation=document.shapeStory(before.token);
   let body=xml.root;for(const index of bodyLocation.value.path)body=body.children[index]!;
   const dialect=dialectForNamespace(xml.root.namespace)!,w=documentDialects[dialect].w;
-  const paragraph=plainParagraph(body,w);
+  const paragraph=plainParagraph(body,w,budget);
   if(!paragraph)throw new UnsupportedEditError('Shape assignment requires one plain paragraph and supported properties.');
   const props=paragraph.children.find(n=>n.localName==='pPr');
-  const replacement=runElementOpen(paragraph)+(props?xml.sourceXml(props):'')+paragraphTextRun(w,opts.text??'')+'</'+paragraph.name+'>';
+  const [opening,closing]=xml[nativeElementSourceTokens](paragraph);
+  const replacement=(closing?opening:opening.slice(0,-2)+'>')+(props?xml.sourceXml(props):'')+paragraphTextRun(w,opts.text??'')+(closing||'</'+paragraph.name+'>');
   if(replacement===xml.sourceXml(paragraph))continue;
   xml.replaceElement(paragraph,replacement);
   const value={...before.value,generation:1};

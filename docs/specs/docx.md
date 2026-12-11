@@ -971,7 +971,7 @@ appropriate semantic error. Unsupported affected content is `unsupported-edit`.
   them does not declare their whole namespace understood or activate otherwise
   inactive compatibility choices. Date filling updates fullDate at UTC midnight
   and renders admitted numeric Gregorian formats without host locale inference:
-  absent/default or yyyy-MM-dd, MM-dd-yyyy and dd/MM/yyyy. Unsupported stored
+  absent/default or yyyy-MM-dd, MM-dd-yyyy, dd/MM/yyyy and M/d/yyyy. Unsupported stored
   formats, languages or calendars reject; numeric rendering is bounded to absent
   language or en-US/en-GB and absent/default Gregorian calendar.
   Picture filling replaces one admitted existing internal DrawingML image

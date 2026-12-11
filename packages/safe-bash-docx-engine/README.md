@@ -27,7 +27,10 @@ their helper and `Length`; RGB colors support `instanceof RGBColor`.
 
 [Usage](../../docs/docx/usage.md) covers imports, explicit Safe Bash registration,
 selection, mutation, and publication. Generated `help` and `schema` describe
-operation arguments. `fields set` supports cached-result and update-flag edits for
+operation arguments. `controls set --date 2026-01-05` preserves a stored numeric
+Gregorian date format, including `M/d/yyyy` (displayed as `1/5/2026`), and stores UTC
+midnight. Scalar SDK calls and ordered batches use the same date behavior.
+`fields set` supports cached-result and update-flag edits for
 `AUTHOR` and `CREATEDATE`, preserving field instructions without executing them.
 Classic comments anchored by a single reference support reading,
 text updates, and removal, including removal with `--all`; incomplete ranges are rejected.

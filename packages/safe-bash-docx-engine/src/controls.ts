@@ -304,11 +304,11 @@ export function prepareControlValue(xml: DocumentXmlEditor, node: XmlElement, it
       value = String.fromCodePoint(code); const current = child(checkbox, "checked", w14)!; stages.push(() => xml.setAttribute(current, { namespace: w14, localName: "val" }, checked ? "1" : "0"));
     } else if (item.kind === "date" && date !== undefined) {
       const stored = child(properties, "date")!; const format = attr(child(stored, "dateFormat"), "val") ?? "yyyy-MM-dd", language = attr(child(stored, "lid"), "val"), calendar = attr(child(stored, "calendar"), "val");
-      if (!["yyyy-MM-dd", "MM-dd-yyyy", "dd/MM/yyyy"].includes(format) || language !== null && !["en-US", "en-GB"].includes(language) || calendar !== null && calendar !== "gregorian") throw new UnsupportedEditError("Stored date formatting has no deterministic support.");
+      if (!["yyyy-MM-dd", "MM-dd-yyyy", "dd/MM/yyyy", "M/d/yyyy"].includes(format) || language !== null && !["en-US", "en-GB"].includes(language) || calendar !== null && calendar !== "gregorian") throw new UnsupportedEditError("Stored date formatting has no deterministic support.");
       if (date.length !== 10 || date[4] !== "-" || date[7] !== "-" || [...date].some((c, index) => index !== 4 && index !== 7 && !"0123456789".includes(c))) throw new InvalidValueError("Expected a Gregorian date yyyy-MM-dd.");
       const canonical = date + "T00:00:00Z";
       parseStoredDateTime(canonical, "xsd");
-      value = format === "MM-dd-yyyy" ? date.slice(5, 7) + "-" + date.slice(8) + "-" + date.slice(0, 4) : format === "dd/MM/yyyy" ? date.slice(8) + "/" + date.slice(5, 7) + "/" + date.slice(0, 4) : date;
+      value = format === "MM-dd-yyyy" ? date.slice(5, 7) + "-" + date.slice(8) + "-" + date.slice(0, 4) : format === "dd/MM/yyyy" ? date.slice(8) + "/" + date.slice(5, 7) + "/" + date.slice(0, 4) : format === "M/d/yyyy" ? Number(date.slice(5, 7)) + "/" + Number(date.slice(8)) + "/" + date.slice(0, 4) : date;
       if (attr(stored, "fullDate") !== null) stages.push(() => xml.setAttribute(stored, { namespace: node.namespace, localName: "fullDate" }, canonical));
       else { const prefix = stored.name.includes(":") ? stored.name.slice(0, stored.name.indexOf(":") + 1) : "";
         const replacement = opening(stored).slice(0, -1) + ` ${prefix}fullDate="${canonical}">` + xml.sourceXml(stored, new Map(), true) + `</${stored.name}>`;

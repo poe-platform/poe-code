@@ -482,8 +482,9 @@ export async function packageSafeLibraries({ rootDir, outDir, version, files = f
       // the workspace builds; map only declared entries, retaining conditions.
       const runtimeEntries = new Map(Object.values(source.exports ?? {})
         .filter(target => typeof target?.import === "string" && target.import.startsWith("./dist/"))
-        .map(target => [`./dist/shared/${name}/${target.import.slice("./dist/".length)}`,
-          `./packages/${name}/${target.import.slice(2)}`]));
+        .flatMap(target => ["shared", "published"].map(directory => [
+          `./dist/${directory}/${name}/${target.import.slice("./dist/".length)}`,
+          `./packages/${name}/${target.import.slice(2)}`])));
       const scopedExport = value => typeof value === "string" ? runtimeEntries.get(value) ?? value
         : value && typeof value === "object"
           ? Object.fromEntries(Object.entries(value).map(([condition, target]) => [condition, scopedExport(target)])) : value;

@@ -36,6 +36,7 @@ it("packages isolated root SafeJS exports from canonical workspace artifacts", a
     };
     root.exports[route] = {
       types: { default: `./packages/safe-js/dist/${entry}.d.ts` },
+      workerd: `./dist/published/safe-js/${entry}.js`,
       browser: null,
       import: `./dist/shared/safe-js/${entry}.js`,
     };
@@ -50,7 +51,7 @@ it("packages isolated root SafeJS exports from canonical workspace artifacts", a
   const manifest = JSON.parse(volume.readFileSync("/output/safe-js/package.json", "utf8") as string);
   for (const [route, entry] of [[".", "index"], ["./core", "core"], ["./cli", "cli"]]) {
     expect(manifest.exports[route]).toEqual({
-      types: { default: `./dist/safe-js/${entry}.d.ts` }, browser: null, import: `./dist/safe-js/${entry}.js`,
+      types: { default: `./dist/safe-js/${entry}.d.ts` }, workerd: `./dist/safe-js/${entry}.js`, browser: null, import: `./dist/safe-js/${entry}.js`,
     });
     expect(volume.readFileSync(`/output/safe-js/dist/safe-js/${entry}.js`, "utf8")).toContain('"./value.js"');
   }
@@ -335,16 +336,16 @@ function getCachedDeclaration(distPath: string, source: string, compilerOptions:
   return emitted;
 }
 
-it.each(["index", "undeclared"])("stages only declared root-owned SafeJS runtime exports: %s", async entry => {
+it.each(["shared", "published"].flatMap(directory => ["index", "undeclared"].map(entry => ({ directory, entry }))))("stages only declared root-owned SafeJS runtime exports: $directory/$entry", async ({ directory, entry }) => {
   const { volume, options } = optionalLeftovers();
   const manifest = JSON.parse(volume.readFileSync("/repo/package.json", "utf8").toString());
   manifest.exports["./safe-js"] = {
     types: "./packages/safe-js/dist/index.d.ts", browser: null,
-    import: `./dist/shared/safe-js/${entry}.js`
+    import: `./dist/${directory}/safe-js/${entry}.js`
   };
   volume.writeFileSync("/repo/package.json", JSON.stringify(manifest));
-  volume.mkdirSync("/repo/dist/shared/safe-js", { recursive: true });
-  volume.writeFileSync("/repo/dist/shared/safe-js/index.js", "throw new Error('root runtime must not enter scoped archive');");
+  volume.mkdirSync(`/repo/dist/${directory}/safe-js`, { recursive: true });
+  volume.writeFileSync(`/repo/dist/${directory}/safe-js/index.js`, "throw new Error('root runtime must not enter scoped archive');");
   volume.writeFileSync("/repo/packages/safe-js/dist/index.js", "export const scopedIdentity = {};\n");
   if (entry === "undeclared") {
     await expect(packageSafeLibraries({ ...options, outDir: "/output" })).rejects.toThrow("Not a built package file");

@@ -199,6 +199,23 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       box.descent = -top + height + thickness / 2 + size / 20;
       const last = box.runs.at(-1);
       if (last) last.actualText = (last.actualText ?? last.text) + "⏟";
+    } else if (node.localName === "borderBox") {
+      const properties = node.children[0]?.localName === "borderBoxPr" ? node.children[0] : undefined;
+      const children = properties ? node.children.slice(1) : node.children;
+      const strike = properties?.children[0];
+      const value = strike?.attributes.find(attribute => attribute.localName === "val")?.value ?? "1";
+      if (children.length !== 1 || children[0]?.localName !== "e" ||
+          properties && properties.children.length > 1 ||
+          strike && (strike.localName !== "strikeH" || strike.children.length ||
+            !["0", "1", "false", "true", "off", "on"].includes(value))) unsupported("borderBox properties or operand");
+      place(visit(children[0], size, normal), 0, 0);
+      if (strike && ["1", "true", "on"].includes(value)) {
+        // WASM overstrike: 1/30-em rule, 1/20-em side bearings and
+        // a math axis 3.524pt above the baseline at the default 12pt size.
+        const border = size / 20;
+        box.bars.push({x: border, y: size * 3.524 / 12,
+          width: Math.max(0, box.width - 2 * border), thickness: size / 30});
+      }
     } else if (node.localName === "bar") {
       const [properties, operand] = node.children;
       const position = properties?.children[0];

@@ -12,6 +12,8 @@ const operation = process.argv[3];
 // The parent keeps this borrowed descriptor alive across every Worker exit.
 const file = await open(new URL("allocator-stats.c", import.meta.url));
 const size = (await file.stat({ bigint: true })).size;
+// The file operations have initialized libuv; no Worker threads exist yet.
+const threads = new Set(await readdir("/proc/self/task"));
 
 async function run(mode) {
   const worker = new Worker(`
@@ -69,7 +71,18 @@ async function run(mode) {
         if (mode === "pending" && message === "queued") resolve();
       });
     });
-  } finally { await worker.terminate(); }
+  } finally {
+    await worker.terminate();
+    // Linux can still list a joined thread while it finishes kernel teardown.
+    // Wait for identities to disappear so a retiring thread cannot mask a leak.
+    const deadline = performance.now() + 5000;
+    for (;;) {
+      const remaining = (await readdir("/proc/self/task")).filter(thread => !threads.has(thread));
+      if (remaining.length === 0) break;
+      assert.ok(performance.now() < deadline, `Worker leaked threads: ${remaining.join(", ")}`);
+      await nextTurn();
+    }
+  }
 }
 
 async function measure() {
@@ -78,11 +91,10 @@ async function measure() {
   return allocated();
 }
 
-// Warm up Node's worker/libuv infrastructure before checking fd/thread counts.
+// Warm up Node's Worker infrastructure before checking descriptor counts.
 await run("settled");
 await run("pending");
 const descriptors = (await readdir("/proc/self/fd")).length;
-const threads = (await readdir("/proc/self/task")).length;
 const growth = [];
 for (const mode of ["settled", "pending", "settled", "pending"]) {
   const before = await measure();
@@ -91,7 +103,6 @@ for (const mode of ["settled", "pending", "settled", "pending"]) {
   growth.push(bytes);
   console.log(JSON.stringify({ mode, allocatedGrowth: bytes }));
   assert.equal((await readdir("/proc/self/fd")).length, descriptors, "Worker leaked descriptors");
-  assert.equal((await readdir("/proc/self/task")).length, threads, "Worker leaked threads");
 }
 const limit = Math.max(growth[0], growth[2], 0) + 1024 * 1024;
 for (const index of [1, 3]) {

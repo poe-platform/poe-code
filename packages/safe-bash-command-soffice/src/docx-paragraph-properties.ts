@@ -1,6 +1,6 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
-/** Resolve paragraph alignment and paragraph/section page breaks in one style walk. */
+/** Resolve paragraph alignment, indentation and paragraph/section page breaks in one style walk. */
 export function docxParagraphProperties(root: XmlElement | undefined, document: XmlElement) {
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name && entry.namespace !== "http://www.w3.org/2000/xmlns/")?.value;
@@ -11,6 +11,10 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
   const justification = (node: XmlElement | undefined) => {
     const element = child(child(node, "pPr"), "jc");
     return element ? attribute(element, "val") ?? "" : undefined;
+  };
+  const indentation = (node: XmlElement | undefined) => {
+    const element = child(child(node, "pPr"), "ind");
+    return [attribute(element, "left"), attribute(element, "firstLine"), attribute(element, "hanging")];
   };
   const definitions = new Map<string, XmlElement>();
   let defaultStyle: XmlElement | undefined;
@@ -23,6 +27,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
   }
   const defaults = property(child(child(root, "docDefaults"), "pPrDefault"));
   const defaultAlignment = justification(child(child(root, "docDefaults"), "pPrDefault"));
+  const defaultIndent = indentation(child(child(root, "docDefaults"), "pPrDefault"));
   const sectionBreaks = new Set<XmlElement>(), pending = [document];
   let sectionStart: XmlElement | undefined, afterSection = false;
   while (pending.length) {
@@ -35,19 +40,24 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     if (sectionStart && (type === undefined || type === "nextPage")) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
-  return (paragraph: XmlElement): {pageBreakBefore: boolean; alignment: "center" | "right" | undefined} => {
+  return (paragraph: XmlElement): {pageBreakBefore: boolean; alignment: "center" | "right" | undefined; indent: (string | undefined)[] | undefined} => {
     let enabled = property(paragraph);
     let alignment = justification(paragraph);
+    const indent = indentation(paragraph);
     let style = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     for (let visited = 0; style; visited++) {
       if (visited >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
       enabled ??= property(style);
       alignment ??= justification(style);
+      const inherited = indentation(style);
+      for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
     alignment ??= defaultAlignment;
+    for (let index = 0; index < indent.length; index++) indent[index] ??= defaultIndent[index];
     return {
       pageBreakBefore: sectionBreaks.has(paragraph) || (paragraph.localName === "p" && (enabled ?? defaults ?? false)),
+      indent: indent.some(value => value !== undefined) ? indent : undefined,
       alignment: alignment === "center" || alignment === "right" ? alignment : undefined
     };
   };

@@ -10,7 +10,7 @@ import { retainDocxParagraphProperties } from "./retained-docx-paragraph-propert
 import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
 import { addDocxTabStop, type DocxTabStop } from "./docx-tab-stops.js";
-import { docxIndent } from "./docx-indent.js";
+import type { DocxIndent } from "./docx-indent.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
@@ -1060,22 +1060,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         const paragraphHeading = await heading(block);
         const paragraphList = await lists?.next(xml, block);
-        let indent: ReturnType<typeof docxIndent> | undefined;
-        if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
-          for await (const element of xml.elements(properties.open + 1, properties.end, ["ind"], true)) {
-            const values: (string | undefined)[] = [];
-            for (const name of ["left", "firstLine", "hanging"]) {
-              const range = await xml.attribute(element, name);
-              let value: string | undefined;
-              if (range) {
-                if (range.length > 64) throw new Error("Invalid DOCX paragraph indent");
-                value = "";
-                for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
-              }
-              values.push(value);
-            }
-            indent = docxIndent(values[0], values[1], values[2]);
-          }
+        let indent: DocxIndent | undefined;
+        const indentPosition = await paragraphProperties?.indents.get(BigInt(block.first));
+        if (indentPosition !== undefined) {
+          const bytes = await storage.read(Number(indentPosition), 16);
+          const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          indent = {left: view.getFloat64(0), firstLine: view.getFloat64(8)};
         }
         const tabStops: DocxTabStop[] = [];
         if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {

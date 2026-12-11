@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
@@ -109,4 +110,61 @@ it(`combines ${alignment} alignment with paragraph indentation (${mode})`, async
     assert.ok(Math.abs(after.matrix[4] - before.matrix[4] - (alignment === "center" ? indent / 2 : 0)) < 0.002);
     assert.equal(after.baselineY, before.baselineY);
   }
+});
+
+const style = (id: string, properties: string, base = "", defaultStyle = false) => `<w:style w:type="paragraph" w:styleId="${id}"${defaultStyle ? ' w:default="1"' : ""}>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:pPr>${properties}</w:pPr></w:style>`;
+const inheritedFixture = (styles: string, properties = "") => createStoredZipArchive({
+  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("Target</w:t><w:br/><w:t>Continuation", properties)}<w:sectPr><w:pgMar w:left="1800" w:right="1800"/></w:sectPr></w:body></w:document>`),
+  "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${styles}</w:styles>`)
+});
+const baseIndent = style("Base", '<w:ind w:left="1440"/>');
+for (const mode of modes) for (const [name, styles, properties, first, continuation] of [
+  ["default style", style("Normal", '<w:ind w:left="1440"/>', "", true), "", 72, 72],
+  ["named style chain", baseIndent + style("Middle", "", "Base") + style("Child", "", "Middle"), '<w:pStyle w:val="Child"/>', 72, 72],
+  ["document defaults", '<w:docDefaults><w:pPrDefault><w:pPr><w:ind w:left="1440"/></w:pPr></w:pPrDefault></w:docDefaults>', "", 72, 72],
+  ["first line", baseIndent + style("Child", '<w:ind w:firstLine="360"/>', "Base"), '<w:pStyle w:val="Child"/>', 90, 72],
+  ["hanging", baseIndent + style("Child", '<w:ind w:hanging="360"/>', "Base"), '<w:pStyle w:val="Child"/>', 54, 72],
+  ["partial direct override", baseIndent, '<w:pStyle w:val="Base"/><w:ind w:firstLine="360"/>', 90, 72],
+  ["direct left zero", baseIndent, '<w:pStyle w:val="Base"/><w:ind w:left="0"/>', 0, 0],
+  ["direct first line zero", style("Base", '<w:ind w:left="1440" w:firstLine="360"/>'), '<w:pStyle w:val="Base"/><w:ind w:firstLine="0"/>', 72, 72],
+  ["direct hanging zero", style("Base", '<w:ind w:left="1440" w:hanging="360"/>'), '<w:pStyle w:val="Base"/><w:ind w:hanging="0"/>', 72, 72],
+  ["direct indent replaces inherited value", baseIndent, '<w:pStyle w:val="Base"/><w:ind w:left="720"/>', 36, 36],
+  ["child zero", baseIndent + style("Child", '<w:ind w:left="0"/>', "Base"), '<w:pStyle w:val="Child"/>', 0, 0]
+] as const) it(`inherits DOCX paragraph indentation with ${name} (${mode})`, async () => {
+  const input = inheritedFixture(styles, properties), pdf = await convert(input, mode);
+  assert.equal(pdf.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), "TargetContinuation");
+  assert.equal(glyphs.find(g => g.unicode === "T")!.matrix[4], 90 + first);
+  assert.equal(glyphs.find(g => g.unicode === "C")!.matrix[4], 90 + continuation);
+});
+
+for (const mode of modes) it(`applies the one-inch Normal style indent in a real DOCX (${mode})`, async () => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/style-indent.docx", import.meta.url)));
+  const pdf = await convert(input, mode), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(pdf.pageCount, 1);
+  assert.equal(glyphs.map(g => g.unicode).join(""), "Formatting marker");
+  assert.equal(glyphs[0]!.matrix[4], 162);
+});
+
+for (const failure of ["invalid inherited indent", "output limit", "cancel publication"] as const)
+it(`preserves source and existing PDF with inherited indentation on ${failure}`, async () => {
+  const input = inheritedFixture(style("Normal", `<w:ind w:left="${failure === "invalid inherited indent" ? "invalid" : "1440"}"/>`, "", true));
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3);
+  const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
+    if (failure === "cancel publication") controller.abort();
+    return backing.publish!(...args);
+  }};
+  try {
+    await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
+    const command = createSofficeCommand(failure === "output limit" ? {limits: {maxOutputBytes: 8}} : {});
+    const run = async () => command.execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--convert-to", "pdf", "/doc.docx"]), signal: controller.signal,
+      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
+    if (failure === "invalid inherited indent") assert.equal((await run()).exitCode, 1);
+    else await assert.rejects(run, failure === "output limit" ? /Output byte limit/ : {name: "AbortError"});
+    assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
+  } finally { await backing.destroy(); }
 });

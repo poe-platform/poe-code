@@ -377,8 +377,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const spaceAfter = docxParagraphSpacing(spacing && attribute(spacing, "after"));
       const bottom = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pBdr")?.children.find(child => child.localName === "bottom") : undefined;
       const bottomBorder = bottom ? docxParagraphBorder(attribute(bottom, "val"), attribute(bottom, "sz"), attribute(bottom, "color"), attribute(bottom, "space")) : undefined;
-      const indentation = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "ind");
-      let indent = pdf && indentation ? docxIndent(attribute(indentation, "left"), attribute(indentation, "firstLine"), attribute(indentation, "hanging")) : undefined;
+      const indentation = properties?.indent;
+      let indent = pdf && indentation ? docxIndent(indentation[0], indentation[1], indentation[2]) : undefined;
       const lineSpacing = spacing ? docxLineSpacing(attribute(spacing, "line"), attribute(spacing, "lineRule")) : undefined;
       const keep = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "keepLines");
       const keepLines = !!keep && [undefined, "1", "true", "on"].includes(attribute(keep, "val"));

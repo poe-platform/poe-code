@@ -1,10 +1,11 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
+import { docxIndent } from "./docx-indent.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
-/** Resolve paragraph alignment and page breaks, retaining only block positions. */
+/** Resolve paragraph alignment, indentation and page breaks in bounded storage. */
 export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext) {
-  const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
+  const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
     const range = await owner.attribute(element, name);
     if (!range) return undefined;
@@ -32,12 +33,20 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         return await value(owner, alignment, "val") ?? "";
     return undefined;
   };
+  const indentation = async (owner: OfficeXml, element: OfficeElement): Promise<(string | undefined)[]> => {
+    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
+      for await (const indent of owner.elements(properties.open + 1, properties.end, ["ind"], true))
+        return [await value(owner, indent, "left"), await value(owner, indent, "firstLine"), await value(owner, indent, "hanging")];
+    return [undefined, undefined, undefined];
+  };
+  let defaultIndent: (string | undefined)[] = [];
   let defaults: boolean | undefined, defaultStyle: OfficeElement | undefined, count = 0;
   let defaultAlignment: string | undefined;
   if (styles) {
     for await (const fallback of styles.elements(0, styles.count, ["pPrDefault"])) {
       defaults = await property(styles, fallback);
       defaultAlignment = await justification(styles, fallback);
+      defaultIndent = await indentation(styles, fallback);
     }
     for await (const style of styles.elements(0, styles.count, ["style"])) {
       if (await value(styles, style, "type") !== "paragraph") continue;
@@ -57,16 +66,26 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   for await (const paragraph of xml.elements(0, xml.count, ["p"])) {
     let enabled = await property(xml, paragraph);
     let alignment = await justification(xml, paragraph);
+    const indent = await indentation(xml, paragraph);
     let style = await lookup(xml, paragraph, "pStyle") ?? defaultStyle;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
       enabled ??= await property(styles, style);
       alignment ??= await justification(styles, style);
+      const inherited = await indentation(styles, style);
+      for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
       style = await lookup(styles, style, "basedOn");
     }
     if (enabled ?? defaults) await breaks.set(BigInt(paragraph.first), 1n);
     alignment ??= defaultAlignment;
+    for (let index = 0; index < indent.length; index++) indent[index] ??= defaultIndent[index];
+    if (indent.some(value => value !== undefined)) {
+      const resolved = docxIndent(indent[0], indent[1], indent[2]);
+      const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
+      view.setFloat64(0, resolved.left); view.setFloat64(8, resolved.firstLine);
+      await indents.set(BigInt(paragraph.first), BigInt(await storage.append(bytes)));
+    }
     if (alignment === "center" || alignment === "right") await alignments.set(BigInt(paragraph.first), alignment === "center" ? 1n : 2n);
   }
   // A sectPr ends its section, but its type describes how that section starts.
@@ -85,5 +104,5 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     if (sectionStart !== undefined && (type === undefined || type === "nextPage")) await breaks.set(BigInt(sectionStart), 1n);
     sectionStart = undefined; afterSection = true;
   }
-  return {breaks, alignments};
+  return {breaks, alignments, indents};
 }

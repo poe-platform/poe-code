@@ -1575,7 +1575,7 @@
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-            "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.2",
+            "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.3",
             "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.1"
           },
           "portable": true
@@ -1904,7 +1904,7 @@
           "devDependencies": {}
         },
         "safe-bash-docx-engine": {
-          "version": "0.0.2",
+          "version": "0.0.3",
           "dependencies": {
             "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",

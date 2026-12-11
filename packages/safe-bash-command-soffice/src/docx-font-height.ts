@@ -77,3 +77,16 @@ export function docxFontInkAscent(text: string, size: number, italic: boolean, f
   for (const character of text) top = Math.max(top, font.glyphForCodePoint(character.codePointAt(0)!).bbox.maxY);
   return top * size / font.unitsPerEm;
 }
+
+/** StarMath's text rectangle includes ink borders and inclusive device bounds. */
+export function docxMathTextBounds(text: string, size: number, italic: boolean) {
+  const {font} = metrics(false, italic, "Times-Roman");
+  const run = font.layout(text), scale = size / font.unitsPerEm;
+  const width = run.advanceWidth * scale;
+  // The reference exports in twips; its glyph rectangle has an inclusive
+  // right edge in 1/100 mm, in addition to the 1/20-em ornament border.
+  return {
+    left: Math.min(0, Math.floor((run.bbox.minX * scale - size / 20) * 20) / 20),
+    right: Math.max(width, Math.ceil((run.bbox.maxX * scale + size / 20 + 72 / 2540) * 20) / 20)
+  };
+}

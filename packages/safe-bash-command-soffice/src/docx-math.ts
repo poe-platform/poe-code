@@ -2,7 +2,7 @@ import { cosDict, cosName, PdfDocument, resolvePageFonts, measureStandard14TextW
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
-import { docxFontAscent, docxFontHeight, docxFontInkAscent, docxParagraphAscent } from "./docx-font-height.js";
+import { docxFontAscent, docxFontHeight, docxFontInkAscent, docxParagraphAscent, docxMathTextBounds } from "./docx-font-height.js";
 
 // LibreOffice SmFormat defaults: 12pt, Times-compatible serif for equation text.
 export const docxMathSize = 12;
@@ -302,7 +302,23 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       if (!rows.length || !columns || rows.some(row => row.localName !== "mr" ||
           row.children.length !== columns || row.children.some(cell => cell.localName !== "e"))) unsupported("matrix rows or cells");
       const cells = rows.map(row => row.children.map(cell => visit(cell, size, normal)));
-      const widths = Array.from({length: columns}, (_, column) => Math.max(...cells.map(row => row[column]!.width)));
+      // SmMatrixNode sizes and centers columns by italic rectangles: advance
+      // boxes expanded by ink bearings, including nested ornaments.
+      const bounds = cells.map(row => row.map(cell => {
+        if (!cell.runs.length) return {left: 0, right: cell.width};
+        let left = Infinity, right = -Infinity;
+        for (const run of cell.runs) {
+          const ink = run.symbol || run.scaleX !== undefined ? mathInk({...cell, runs: [run], bars: []}) : undefined;
+          const text = ink ?? docxMathTextBounds(run.text, run.size * docxMathSize, run.italic);
+          left = Math.min(left, ink ? ink.left : run.x + text.left / docxMathSize);
+          right = Math.max(right, ink ? ink.right : run.x + text.right / docxMathSize);
+        }
+        for (const bar of cell.bars) {
+          left = Math.min(left, bar.x); right = Math.max(right, bar.x + bar.width);
+        }
+        return {left, right};
+      }));
+      const widths = Array.from({length: columns}, (_, column) => Math.max(...bounds.map(row => row[column]!.right - row[column]!.left)));
       const ascents = cells.map(row => Math.max(...row.map(cell => cell.ascent)));
       const descents = cells.map(row => Math.max(...row.map(cell => cell.descent)));
       // SmMatrixNode uses three ems times SmFormat's 30% column / 3% row distances.
@@ -313,7 +329,8 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         const baseline = top - ascents[rowIndex]!;
         let x = 0;
         for (const [column, cell] of row.entries()) {
-          place(cell, x + (widths[column]! - cell.width) / 2, baseline);
+          const ink = bounds[rowIndex]![column]!;
+          place(cell, x + (widths[column]! - ink.left - ink.right) / 2, baseline);
           x += widths[column]! + columnGap;
         }
         top = baseline - descents[rowIndex]! - rowGap;

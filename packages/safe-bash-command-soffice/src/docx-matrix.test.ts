@@ -52,9 +52,10 @@ it(`renders selectable, aligned matrix cells (${mode}, ${sample})`, async () => 
         const cells = group(text);
         return (cells[0]!.matrix[4] + cells.at(-1)!.matrix[4] + cells.at(-1)!.advanceWidth) / 2;
       };
-      assert.ok(Math.abs(center("1") - center("5")) < 0.01);
-      assert.ok(Math.abs(center("2") - center("6")) < 0.01);
-      assert.ok(Math.abs(center("4") - center("7")) < 0.01);
+      // Ink bearings and kerning shift advance-box centers within a point.
+      assert.ok(Math.abs(center("1") - center("5")) < 0.6);
+      assert.ok(Math.abs(center("2") - center("6")) < 0.6);
+      assert.ok(Math.abs(center("4") - center("7")) < 0.6);
       assert.equal(group("1")[0]!.baselineY, group("4")[0]!.baselineY);
       assert.equal(group("5")[0]!.baselineY, group("6")[0]!.baselineY);
       assert.ok(Math.min(...group("1234").map(g => g.bbox[1])) > Math.max(...group("567").map(g => g.bbox[3])), "tall cells clear the next row");
@@ -108,7 +109,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     const glyphs = PdfDocument.load(files.get("/matrix.pdf")!).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "1234");
     const [one, two, three, four] = glyphs;
-    assert.equal(two!.matrix[4], three!.matrix[4]);
+    assert.ok(Math.abs(two!.matrix[4] - three!.matrix[4]) < 0.2, "ink-centered cells retain their column");
     assert.ok(two!.matrix[4] < one!.matrix[4] && one!.matrix[4] < four!.matrix[4]);
     assert.ok(one!.bbox[1] > two!.bbox[3] && two!.bbox[1] > three!.bbox[3]);
   });
@@ -125,3 +126,45 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     assert.ok(glyphs.every(g => g.bbox[0] >= 54 && g.bbox[2] <= 558 && g.bbox[1] >= 54 && g.bbox[3] <= 740));
   });
 }
+
+// Matbee 2.7.2 / LibreOffice WASM 24.8.8 PDFs, retained with their DOCX inputs.
+for (const name of ["math-matrix", "math-matrix-zero", "math-matrix-three", "math-matrix-wide"])
+it(`matches WASM matrix column origins and row baselines (${name})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/math-matrix/${name}.docx`, import.meta.url)));
+  const reference = PdfDocument.load(readFileSync(new URL(`./fixtures/math-matrix/${name}-wasm.pdf`, import.meta.url)))
+    .getPage(0).evaluateDisplayList().glyphs;
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/matrix.docx", input);
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", "pdf", "--outdir", "/output", "/matrix.docx"]),
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
+    assert.equal(result.exitCode, 0);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/output/matrix.pdf"));
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(glyphs.map(g => g.unicode).join(""), reference.map(g => g.unicode).join(""));
+    const origins = name === "math-matrix-wide" ? [0, 3, 4, 5] : glyphs.map((_, i) => i);
+    for (const i of origins) {
+      const actual = glyphs[i]!.matrix[4] - glyphs[0]!.matrix[4];
+      const expected = reference[i]!.matrix[4] - reference[0]!.matrix[4];
+      assert.ok(Math.abs(actual - expected) < 0.1, `cell ${i}: relative x ${actual}, expected ${expected}`);
+      assert.ok(Math.abs(glyphs[i]!.baselineY - reference[i]!.baselineY) < 0.1, `cell ${i}: baseline`);
+    }
+    assert.equal(pdf.extractText("raw").split(/\s+/).join(""), reference.map(g => g.unicode).join(""));
+    assert.deepEqual(await readFuseFile(fs, "/matrix.docx"), input);
+  } finally { await fs.destroy(); }
+});
+
+for (const columns of [4, 8, 16])
+it(`keeps the reference zero-cell pitch across ${columns} columns`, () => {
+  const input = archive(matrix([Array.from({length: columns}, () => run("0"))]));
+  const files = new Map([["/matrix.docx", input]]);
+  const result = runSofficeCliSync(["--convert-to", "pdf", "/matrix.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const glyphs = PdfDocument.load(files.get("/matrix.pdf")!).getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.length, columns);
+  for (const [i, glyph] of glyphs.entries()) {
+    assert.ok(Math.abs(glyph.matrix[4] - glyphs[0]!.matrix[4] - i * 17.15) < 0.05);
+    assert.equal(glyph.baselineY, glyphs[0]!.baselineY);
+  }
+});

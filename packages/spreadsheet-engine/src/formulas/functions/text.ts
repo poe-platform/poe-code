@@ -142,7 +142,8 @@ function temporalNumber(source: string, host: Pick<FunctionHost, "context" | "bo
   else if (fractional && !meridiem) [minute, second] = values as [number, number];
   else { hour = values[0]!; minute = values[1] ?? 0; }
   if (meridiem) { if (hour < 1 || hour > 12) return undefined; hour = hour % 12 + (meridiem === "pm" ? 12 : 0); }
-  if (minute < 0 || minute >= 60 && !(fractional && timeParts.length === 2) || second < 0 || second >= 60 || !Number.isFinite(hour)) return undefined;
+  // Excel accepts second 60; the arithmetic below carries it into the next minute.
+  if (minute < 0 || minute >= 60 && !(fractional && timeParts.length === 2) || second < 0 || second > 60 || !Number.isFinite(hour)) return undefined;
   if (!dateAllowed && (hour >= 24 || minute >= 60)) return undefined;
   return sign * (hour * 3600 + minute * 60 + second) / 86400;
 }

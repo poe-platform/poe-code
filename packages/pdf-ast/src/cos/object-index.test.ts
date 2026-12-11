@@ -222,7 +222,7 @@ describe("externally backed PDF object index", () => {
       const staged=await create(...args);if(++count===3)failing=staged.fh;return staged;
     });
     vi.spyOn(backing.fs, "write").mockImplementation(async (...args)=>{if(args[1]===failing)throw failure;return write(...args);});
-    function* entries() { for (let i = 0; i < 8; i++) yield { objectNumber: i, type: "uncompressed" as const, offset: i }; }
+    function* entries() { for (let i = 7; i >= 0; i--) yield { objectNumber: i, type: "uncompressed" as const, offset: i }; }
     await expect(PdfObjectIndex.build(entries(), backing, options)).rejects.toBe(failure);
     expect(await readFuseDirectory(backing.fs,"/authorized")).toEqual([]);
   });

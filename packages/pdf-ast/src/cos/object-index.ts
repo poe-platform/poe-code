@@ -147,16 +147,18 @@ export class PdfObjectIndex {
       } catch (error) { stagedBytes -= reserved; throw error; }
     };
     const flush = async () => {
-      // Stable sort preserves row order; reversing selects the last duplicate.
-      if (duplicate === "last") batch.reverse();
-      batch.sort((a, b) => a.objectNumber - b.objectNumber);
-      const sorted = batch;
-      batch = [];
-      function* unique() {
+      async function* orderedBatches(): AsyncGenerator<PdfXRefEntry> {
         let previous = -1;
-        for (const entry of sorted) if (entry.objectNumber !== previous) { previous = entry.objectNumber; yield entry; }
+        while (batch.length) {
+          // Adjacent nonoverlapping batches already form one sorted run. Write
+          // them once; overlapping revisions still use the ordinary merge path.
+          if (batch[0]!.objectNumber <= previous) return;
+          for (const entry of batch) if (entry.objectNumber !== previous) { previous = entry.objectNumber; yield entry; }
+          batch = [];
+          await fill();
+        }
       }
-      let run = await stage(unique());
+      let run = await stage(orderedBatches());
       let level = 0;
       while (levels[level]) {
         const earlier = levels[level]!;
@@ -183,8 +185,8 @@ export class PdfObjectIndex {
       try { return await Promise.race([pending, cancelled]); }
       finally { dispose(); }
     };
-    try {
-      while (true) {
+    const fill = async () => {
+      while (!ended && batch.length < runEntries) {
         const step = await next();
         signal?.throwIfAborted();
         if (step.done) { ended = true; break; }
@@ -198,10 +200,15 @@ export class PdfObjectIndex {
             ? { objectNumber: values[0], type: "free", nextFreeObjectNumber: values[1], generationNumber: values[2] }
             : { objectNumber: values[0], type: "uncompressed", offset: values[1], generationNumber: values[2] };
         batch.push(entry);
-        if (batch.length === runEntries) await flush();
         if (admitted % 1024 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
       }
-      if (batch.length) await flush();
+      // Stable sort preserves row order; reversing selects the last duplicate.
+      if (duplicate === "last") batch.reverse();
+      batch.sort((a, b) => a.objectNumber - b.objectNumber);
+    };
+    try {
+      await fill();
+      while (batch.length) await flush();
       let result: PdfFileSource | undefined;
       for (let level = levels.length - 1; level >= 0; level--) {
         const run = levels[level];

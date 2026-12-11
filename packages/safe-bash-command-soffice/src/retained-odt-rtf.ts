@@ -151,6 +151,14 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   if (page.margins) for (const [side, control] of [["left", "l"], ["top", "t"], ["right", "r"], ["bottom", "b"]] as const)
     await append(`\\marg${control}sxn${Math.round(page.margins[side] * 20)}`);
   await append("\n");
+  const header = document.stories?.header;
+  if (header?.length) {
+    // The reader bounds this story to one page; it must not enter the body flow.
+    const text = header.flatMap(part => "text" in part ? [part.text] : []).join("");
+    await append("{\\header\\pard\\plain\\f0\\fs22 ");
+    await escaped(text.endsWith("\n") ? text.slice(0, -1) : text);
+    await append("\\par}\n");
+  }
   const footer = document.stories?.footer;
   if (footer?.length) {
     await append("{\\footer\\pard\\plain\\f0\\fs22 ");

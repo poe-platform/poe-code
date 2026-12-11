@@ -12,7 +12,8 @@ import { FsError } from "../../src/contracts/errors.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const limits = { maxArchiveBytes: 65536, maxEntryBytes: 16384, maxTotalBytes: 65536, maxMembers: 32, maxPathBytes: 256, maxDepth: 16, maxExtraBytes: 1024, maxCommentBytes: 1024, maxRetainedBytes: 500000, chunkSize: 1024 };
+// Retain the document allowance plus the portable deflate workspace.
+const limits = { maxArchiveBytes: 65536, maxEntryBytes: 16384, maxTotalBytes: 65536, maxMembers: 32, maxPathBytes: 256, maxDepth: 16, maxExtraBytes: 1024, maxCommentBytes: 1024, maxRetainedBytes: 500000 + 1024 * 1024, chunkSize: 1024 };
 
 async function packFixture() {
   const { createDocxInspectionCommandEngine } = await import("safe-bash-command-docx/sdk");

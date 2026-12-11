@@ -81,7 +81,7 @@ test("built shell creates from JSON stdin and retains binary bytes through pipes
     assert.deepEqual(envelope.data, sdkText);
     const expected = Volume.fromJSON({ "/bytes": "" });
     await sdk.createDocument({ content }, { output: "-" }, { ...context(),
-      encoding: { order: "name", compression: "store" }, stdout: {
+      encoding: { order: "name", compression: "deflate" }, stdout: {
         async write(chunk) { expected.appendFileSync("/bytes", chunk); }
       } });
     assert.deepEqual(bytes, new Uint8Array(expected.readFileSync("/bytes") as Uint8Array));
@@ -106,7 +106,7 @@ test("built stored sh workflow preserves quoted replacements and CLI SDK mutatio
     const bytes = new Uint8Array((await readFuseFile(fs, "/work/source doc.docx")) as Uint8Array);
     const expected = Volume.fromJSON({ "/bytes": "" });
     await sdk.replaceDocumentText(bytes, { find: "Coast café", with: "Harbor 🌊", all: true, output: "-" }, {
-      ...context(), encoding: { order: "input", compression: "store" }, stdout: {
+      ...context(), encoding: { order: "input", compression: "deflate" }, stdout: {
         async write(chunk) { expected.appendFileSync("/bytes", chunk); }
       }
     });

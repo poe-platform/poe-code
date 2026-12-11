@@ -85,9 +85,6 @@ export class RetainedPdf {
     await this.append(`/${name} gs\n`);
   }
   async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]}, x: number, y: number): Promise<void> {
-    let actual = "feff";
-    for (let i = 0; i < line.text.length; i++) actual += line.text.charCodeAt(i).toString(16).padStart(4, "0");
-    await this.append(`/Span << /ActualText <${actual}> >> BDC\n`);
     for (const glyph of line.glyphs) {
       this.signal.throwIfAborted();
       let resource = this.embeddedFonts.get(glyph.font);
@@ -98,7 +95,13 @@ export class RetainedPdf {
       const left = x + glyph.x, bottom = y + glyph.y + rise;
       if (style?.highlight) await this.append(`ET\nq\n1 1 0 rg\n${left} ${bottom - glyph.size * 0.25} ${glyph.advance} ${glyph.size * 1.25} re f\nQ\nBT\n`);
       const color = style?.color ? [0, 2, 4].map(i => parseInt(style.color!.slice(i, i + 2), 16) / 255).join(" ") : "0.15 0.15 0.15";
+      if (glyph.actualText !== undefined) {
+        await this.append("/Span << /ActualText ");
+        await this.append(serializeCosNodeBytes(cosString(glyph.actualText)));
+        await this.append(" >> BDC\n");
+      }
       await this.append(`${color} rg\n/${resource.name} ${glyph.size} Tf\n1 0 0 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
+      if (glyph.actualText !== undefined) await this.append("EMC\n");
       if (style?.underline || style?.strike) {
         await this.append(`ET\nq\n${color} RG\n`);
         for (const offset of [...(style.underline === 2 ? [-0.1, -0.2] : style.underline ? [-0.1] : []), ...docxStrikeOffsets(style.strike)]) {
@@ -111,8 +114,11 @@ export class RetainedPdf {
       if (style?.uri) await this.link(style.uri, [left, bottom - glyph.size * 0.25, left + glyph.advance, bottom + glyph.size]);
     }
     // A control-only line still needs a text-showing operation for ActualText.
-    if (!line.glyphs.length) await this.append("3 Tr\n/Body 11 Tf\n( ) Tj\n0 Tr\n");
-    await this.append("EMC\n");
+    if (!line.glyphs.length) {
+      await this.append("/Span << /ActualText ");
+      await this.append(serializeCosNodeBytes(cosString(line.text)));
+      await this.append(" >> BDC\n3 Tr\n/Body 11 Tf\n( ) Tj\n0 Tr\nEMC\n");
+    }
   }
   async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily): Promise<number> {
     // Preserve standard faces; embed supported Unicode and validate CJK coverage.

@@ -66,7 +66,8 @@ for (const [text, properties] of [
   const run = await convert(document(text!, properties));
   assert.equal((await run.execute()).exitCode, 0, run.errors());
   const pdf = PdfDocument.load(await readFuseFile(run.fs, "/input.pdf"));
-  assert.equal(pdf.extractPages({mode: "raw"}).flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text))).join("\n").trim(), text);
+  // Assert authored spaces; visual bidi jumps are not additional word gaps.
+  assert.equal(pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity}).flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text))).join("\n").trim(), text);
 });
 
 test("Arabic output limits and cancellation preserve existing output and source", async () => {

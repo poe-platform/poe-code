@@ -12,7 +12,7 @@ const arabic = (cp: number) => cp >= 0x600 && cp <= 0x6ff || cp >= 0x750 && cp <
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph {
   font: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;
-  style: Style | undefined; index: number;
+  style: Style | undefined; index: number; actualText?: string;
 }
 
 /** Resolve a paragraph once, then reorder and reshape only its wrapped lines.
@@ -127,6 +127,13 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
       // Paint in logical order at visual coordinates, also helping readers that
       // use ToUnicode and content order without consulting ActualText.
       glyphs.sort((a, b) => a.index - b.index);
+      // Keep omitted direction controls and mirrored punctuation local to their
+      // glyph. Whole-line ActualText makes PDFium reorder logical Arabic again.
+      for (let i = 0; i < glyphs.length; i++) {
+        const glyph = glyphs[i]!;
+        const logical = text.slice(i ? glyph.index : first, glyphs[i + 1]?.index ?? end);
+        if (logical !== glyph.unicode) glyph.actualText = logical;
+      }
       return {text: text.slice(first, end), glyphs, width};
     }
   };

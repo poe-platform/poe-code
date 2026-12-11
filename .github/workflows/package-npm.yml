@@ -199,6 +199,7 @@ jobs:
         run: |-
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
           import {readFileSync,appendFileSync} from 'node:fs';
           import {setTimeout} from 'node:timers/promises';
           const packed = JSON.parse(readFileSync('out/npm-package/pack.json','utf8'))[0];
@@ -211,6 +212,13 @@ jobs:
             const receipt = await response.json();
             assert.equal(receipt.dist.integrity, packed.integrity);
             assert.equal(receipt.gitHead, process.env.GITHUB_SHA);
+              const tarball = new URL(receipt.dist.tarball);
+              assert.equal(tarball.origin, 'https://registry.npmjs.org');
+              const archive = await fetch(tarball);
+              if (archive.status === 404 && attempt < 60) { await setTimeout(10000); continue; }
+              assert.equal(archive.status, 200);
+              const integrity = 'sha512-' + createHash('sha512').update(Buffer.from(await archive.arrayBuffer())).digest('base64');
+              assert.equal(integrity, packed.integrity, 'Downloaded npm archive differs from the tested package');
             appendFileSync(process.env.GITHUB_STEP_SUMMARY, name + '@' + receipt.version + '\n\n' + receipt.dist.integrity + '\n');
             break;
           }

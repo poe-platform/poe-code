@@ -9,7 +9,9 @@ const context: CapabilityContext = {
   limits: { inputBytes: 100000, outputBytes: 100000, cells: 100, sheets: 1, operations: 10000 }
 };
 
-it.each([true, false])("rejects %s date and month references, including formula results", value => {
+it.each([
+  ["EDATE", true], ["EDATE", false], ["EOMONTH", true], ["EOMONTH", false]
+] as const)("%s rejects %s date and month references, including formula results", (name, value) => {
   const cases: Omit<Cell, "row" | "column">[][] = [];
   for (const formula of [undefined, value ? "=TRUE()" : "=FALSE()", value ? "=1=1" : "=1=0"]) {
     const boolean: Omit<Cell, "row" | "column"> = { value: { kind: "boolean", value }, ...(formula ? { formula } : {}) };
@@ -18,7 +20,7 @@ it.each([true, false])("rejects %s date and month references, including formula 
   }
   const cells: Cell[] = cases.flatMap((inputs, row) => [
     ...inputs.map((input, column) => ({ row, column, ...input })),
-    { row, column: 2, formula: `=EDATE(A${row + 1},B${row + 1})`, value: { kind: "blank" } },
+    { row, column: 2, formula: `=${name}(A${row + 1},B${row + 1})`, value: { kind: "blank" } },
     { row, column: 3, formula: `=IF(ISERROR(C${row + 1}),"Rejected","Accepted")`, value: { kind: "blank" } }
   ]);
   const output = recalculateWorkbook({ sheets: [{ id: "s", name: "Renewals", cells }] }, context, true);
@@ -41,6 +43,11 @@ it.each([
   ["EDATE(45667,0)", 45667],
   ["EDATE(1/0,1)", "#DIV/0!"],
   ["EDATE(45667,1/0)", "#DIV/0!"],
+  ["EOMONTH(44987,1)", 45046],
+  ["EOMONTH(44987,0)", 45016],
+  ["EOMONTH(44987,-1)", 44985],
+  ["EOMONTH(1/0,1)", "#DIV/0!"],
+  ["EOMONTH(44987,1/0)", "#DIV/0!"],
   ["SUM(TRUE,72)", 73]
 ] as const)("preserves %s", (formula, value) => {
   const output = recalculateWorkbook({ sheets: [{ id: "s", name: "Renewals", cells: [

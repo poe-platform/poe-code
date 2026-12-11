@@ -176,7 +176,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return numericResult(name === "HOUR" ? Math.floor(seconds / 3600) : name === "MINUTE" ? Math.floor(seconds / 60) % 60 : seconds % 60);
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["EDATE", "EOMONTH"].map(name => [name, ((a, h) => {
-    if (name === "EDATE" && (scalarArg(a, 0, h).kind === "boolean" || scalarArg(a, 1, h).kind === "boolean"))
+    if (scalarArg(a, 0, h).kind === "boolean" || scalarArg(a, 1, h).kind === "boolean")
       return error("#VALUE!");
     const n = numberArg(a, 0, h), months = numberArg(a, 1, h), date = serialDate(n, h);
     if (!date) return error(name === "EDATE" ? "#NUM!" : "#VALUE!");

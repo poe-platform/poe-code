@@ -33,7 +33,8 @@
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
     "miniflare": "4.20260708.1",
-    "esbuild": "0.28.1"
+    "esbuild": "0.28.1",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.7"
   },
   "sideEffects": false,
   "poeCode": {

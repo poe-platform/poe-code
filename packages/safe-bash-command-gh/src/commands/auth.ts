@@ -33,6 +33,7 @@ async function persistHostsConfig(context: CommandContext, backend: GitHubBacken
 }
 
 export interface AuthHandlerEnv {
+  readonly externalAuth?: boolean | undefined;
   readonly limits: GhLimits;
   readonly context: CommandContext;
   readonly backend: GitHubBackend;
@@ -48,6 +49,40 @@ export async function handleAuthCommand(
   const { context, backend, readStdinText, writeOut, writeErr } = env;
   const subcommand = rawArgs[0];
   const restArgs = rawArgs.slice(1);
+
+  if (env.externalAuth) {
+    if (!subcommand || subcommand === "--help" || subcommand === "-h" || subcommand === "help") {
+      await writeOut("Authentication is managed externally by the HTTP transport.\n\nUSAGE\n  gh auth status [flags]\n");
+      return 0;
+    }
+    if (subcommand === "status") {
+      const parsed = parseCommandArgs(restArgs, [
+        { short: "h", long: "hostname", type: "string" },
+        { short: "t", long: "show-token", type: "boolean" },
+        { short: "a", long: "active", type: "boolean" },
+      ]);
+      if (!getBoolFlag(parsed, "show-token")) {
+        const host = getStringFlag(parsed, "hostname") ?? context.env.GH_HOST ?? backend.defaultHost;
+        const formatted = await formatCommandOutput({
+          data: { hosts: { [host]: [{ host, state: "external" }] } },
+          availableFields: ["hosts"],
+          jsonFlag: getStringFlag(parsed, "json"),
+          jqFlag: getStringFlag(parsed, "jq"),
+          templateFlag: getStringFlag(parsed, "template"),
+          signal: context.signal,
+          maxOutputBytes: env.limits.maxOutputBytes,
+        });
+        if (formatted) {
+          await writeOut(formatted);
+        } else {
+          await writeOut(`${host}\n  Authentication is managed externally by the HTTP transport.\n`);
+        }
+        return 0;
+      }
+    }
+    await writeErr("gh: authentication is managed externally; credentials cannot be read or changed by gh\n");
+    return 1;
+  }
 
   if (!subcommand || subcommand === "--help" || subcommand === "-h" || subcommand === "help") {
     await writeOut(

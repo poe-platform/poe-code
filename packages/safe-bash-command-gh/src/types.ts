@@ -32,6 +32,16 @@ export interface GhHttpResponse {
   readonly body: Uint8Array;
 }
 
+/**
+ * Trusted transport that owns external authentication. Keep credentials only in
+ * its closure, never in gh options/backend state, shell env, VFS, or model input.
+ * gh omits simulated/environment auth and rejects credential header/URL overrides.
+ * The transport must allow only intended HTTPS GitHub hosts, reject unsafe
+ * redirects (never forward credentials to another origin), and sanitize response
+ * headers, bodies (including echoed credentials), and errors before returning.
+ * All returned response data is agent-readable, including errors and --include.
+ * Enforce permitted operations here too; gh itself does not impose read-only access.
+ */
 export type GhHttpTransport = (request: GhHttpRequest) => Promise<GhHttpResponse>;
 
 export interface GhSshKeyPair {

@@ -218,7 +218,7 @@ export async function handleApiCommand(
     requestBodyBytes = encodeUtf8(JSON.stringify(payload));
   }
 
-  const token = backend.getActiveToken(host, context.env);
+  const token = http ? undefined : backend.getActiveToken(host, context.env);
   const headers: Record<string, string> = {
     accept: "application/vnd.github+json",
     ...(token ? { authorization: `Bearer ${token}` } : {}),

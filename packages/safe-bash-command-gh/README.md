@@ -11,7 +11,7 @@ GitHub CLI (`gh`) command plugin for `@poe-platform/safe-bash`, written in pure 
 | `gh issue` | `create`, `list`, `view`, `edit`, `close`, `reopen`, `comment`, `delete`, `lock`, `unlock`, `pin`, `unpin`, `status`, `transfer`, `develop` | Issue lifecycle with URL repository resolution, assignee/project/milestone edits, body files/stdin, current-user comment editing/deletion (`--edit-last`, `--delete-last`, `--create-if-none`), linked branch creation (`gh issue develop --checkout`), cross-repo issue transfer |
 | `gh project`, `gh ruleset`, `gh org`, `gh extension`, `gh codespace` | `create`, `list`, `view`, `edit`, `close`, `delete`, `field-*`, `item-*`, `check`, `install`, `stop` | GitHub Projects v2 management, repository rulesets, organization listings, extensions, and codespace state management |
 | `gh api` | REST & `graphql` | `:owner`/`:repo`/`:branch` expansion, `-f` raw fields, `-F` typed/file/nested fields, `--input`, `--paginate`, `--slurp`, `--include`, `--jq`, `--template` |
-| `gh auth` | `login`, `logout`, `status`, `token`, `switch`, `refresh`, `setup-git` | Multi-account & multi-host auth state persisted in `~/.config/gh/hosts.yml`, `GH_TOKEN`/`GITHUB_TOKEN` support |
+| `gh auth` | `status`; offline simulation also supports `login`, `logout`, `token`, `switch`, `refresh`, `setup-git` | Injected HTTP owns authentication; credentials cannot be retrieved or changed through `gh`. Offline simulation supports multi-account & multi-host state in virtual `hosts.yml` and `GH_TOKEN`/`GITHUB_TOKEN`. |
 | `gh release` | `create`, `list`, `view`, `edit`, `upload`, `download`, `delete`, `delete-asset`, `verify`, `verify-asset` | VFS asset upload/download with `--clobber` / `--skip-existing`, release edits with file/stdin notes, target and latest selection, `--generate-notes`, attestation verification |
 | `gh run` & `gh workflow` | `list`, `view`, `watch`, `rerun`, `cancel`, `delete`, `download`, `run`, `enable`, `disable` | Workflow dispatch, job log inspection (`--log`, `--log-failed`), VFS artifact extraction |
 | `gh gist`, `gh search`, `gh label` | `create`, `list`, `view`, `edit`, `clone`, `delete`, `rename`, `prs`, `issues`, `repos`, `commits`, `code` | Gist VFS cloning, multi-entity search qualifiers, label management |
@@ -37,6 +37,22 @@ All resource limits default to `Infinity` (disabled). Configure `limits` with po
 
 Default backend state (including tokens and aliases) is scoped to the filesystem and persists across commands, substitutions, pipelines, and shells sharing the same plugin and filesystem. Separate filesystem policy views keep separate backend state. Pass `backend` explicitly to share state across filesystems. Commands consume stdin only when an input option or subcommand requires it. Per invocation, `limits.maxInputBytes` caps aggregate stdin and file bytes, and `limits.maxFiles` caps distinct input file paths, including Git worktree reads.
 
+## External authentication
+
+Pass `createGhCommand({ http: trustedTransport })` to keep credentials outside the agent's shell. Supplying `http` makes authentication externally managed automatically. The command sends no simulated or environment `Authorization` header, ignores `defaultToken`, and rejects agent-supplied `Authorization`, `Proxy-Authorization`, `Cookie`, `Host`, and URL credentials. `gh auth status` reports external management, without claiming that a particular account has been verified. `gh auth token`, `status --show-token`, login/logout/refresh/switch, and Git credential setup/export fail without reading stdin or writing credentials. Aliases and synchronous evaluation cannot bypass this behavior. Without `http`, the existing offline simulation remains available.
+
+```text
+Agent shell → gh (no credential) → trusted HTTP closure (credential) → GitHub
+Agent shell ← gh                ← sanitized response               ← GitHub
+```
+
+The trusted transport must keep its credential only in its closure: never put it in shell environment variables, the virtual filesystem, model input, `defaultToken`, or backend state. Those are not secret stores. The transport must:
+
+- Allow only explicitly selected HTTPS GitHub hosts, validating every request, including pagination URLs. Reject URL credentials and unapproved hosts before attaching authentication.
+- Disable automatic redirects or validate each redirect itself. Never forward credentials to another origin.
+- Sanitize all response bodies and headers, including errors, redirect locations, cookies, and upstream echoes of the credential. Returned data is agent-readable through normal output, `--include`, JSON, jq, and templates. `gh` cannot redact a secret it never receives. Transport exceptions become a fixed error message, but the transport must also keep its own errors and logs free of secrets.
+- Enforce the integration's allowed methods, endpoints, and GraphQL operations. Authentication isolation does not make the API read-only.
+
 ## Injectable / Faked OpenSSH & OpenSSL and Skipped Host Capabilities
 
 - **Injectable & Faked OpenSSL (`options.openssl` / `GhOpenSslProvider`)**:
@@ -44,6 +60,6 @@ Default backend state (including tokens and aliases) is scoped to the filesystem
 - **Injectable & Faked OpenSSH (`options.ssh` / `GhSshProvider`)**:
   - Provides deterministic `keygen` (`ed25519`, `rsa`, `ecdsa`), `fingerprint` (`SHA256:...`), `parsePublicKey`, `sign`, `verify`, and `connect` (used by `gh repo clone` over SSH and `gh ssh-key add`). Any method can be overridden via `options.ssh`.
 - **Explicitly Skipped Host/Interactive Features**:
-  - **Interactive Browser OAuth Device Flow & Native System Keychain (`keytar`/macOS Keychain/libsecret)**: Browser login flows are replaced by `--with-token`, environment variables (`GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`), and VFS `~/.config/gh/hosts.yml`.
+  - **Interactive Browser OAuth Device Flow & Native System Keychain (`keytar`/macOS Keychain/libsecret)**: Injected HTTP owns external authentication. Offline simulation uses `--with-token`, environment variables (`GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`), and VFS `~/.config/gh/hosts.yml`.
   - **Interactive Terminal Survey Prompts (`AlecAivazis/survey`) & External TUI Pagers**: All commands run non-interactively via CLI flags, stdin, `--fill`, and VFS templates.
   - **Codespaces SSH Daemon / Port Forwarding (`gh codespace`) & Native `gh extension` Binary Execution**: Excluded because virtual shell sandboxes do not spawn host OS daemons or download native platform binaries.

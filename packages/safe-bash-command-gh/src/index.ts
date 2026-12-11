@@ -82,6 +82,7 @@ export { parseRepoSpec } from "./git-vfs.js";
 
 export interface GhCommandOptions {
   readonly backend?: GitHubBackend | undefined;
+  /** Trusted, externally authenticated HTTP; see GhHttpTransport for the credential boundary. */
   readonly http?: GhHttpTransport | undefined;
   readonly openssl?: Partial<GhOpenSslProvider> | undefined;
   readonly ssh?: Partial<GhSshProvider> | undefined;
@@ -240,7 +241,7 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
         backend = createGitHubBackend({
           defaultHost: options.defaultHost,
           defaultUser: options.defaultUser,
-          defaultToken: options.defaultToken,
+          defaultToken: options.http ? "" : options.defaultToken,
           now: options.now,
         });
         backends.set(filesystem, backend);
@@ -394,6 +395,7 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
             case "auth":
               return handleAuthCommand(
                 {
+                  externalAuth: Boolean(options.http),
                   limits,
                   context,
                   backend,
@@ -688,7 +690,7 @@ export function evalSyncGh(
 ): string | undefined {
   const meta = ghBackendByExecutor.get(execFn);
   // File reads need the invocation budget supplied by execute().
-  if (!meta || readFileSync) return undefined;
+  if (!meta || readFileSync || meta.hasCustomHttp) return undefined;
   const { backend, hasCustomHttp, limits } = meta;
 
   let argsToRun: readonly string[] = rawArgs;

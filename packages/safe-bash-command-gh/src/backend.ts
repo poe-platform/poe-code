@@ -609,9 +609,22 @@ export class GitHubBackend {
       throw new Error("gh HTTP byte limit exceeded");
     }
     if (customHttp) {
+      const url = new URL(request.url);
+      if (url.username || url.password || Object.keys(request.headers).some(name =>
+        ["authorization", "proxy-authorization", "cookie", "host"].includes(name.trim().toLowerCase())
+      )) {
+        throw new Error("authentication overrides are unavailable with externally managed HTTP");
+      }
       usage.requests += 1;
       usage.bytes += request.body.length;
-      const response = await customHttp(request);
+      let response: GhHttpResponse;
+      try {
+        response = await customHttp(request);
+      } catch {
+        request.signal.throwIfAborted();
+        // Transport errors can contain authenticated request headers or URLs.
+        throw new Error("external HTTP transport failed");
+      }
       usage.bytes += response.body.length;
       if (usage.bytes > limits.maxHttpBytes) {
         throw new Error("gh HTTP byte limit exceeded");

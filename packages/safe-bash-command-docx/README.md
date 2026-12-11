@@ -46,6 +46,15 @@ Explore command groups with `docx help tables`, `docx tables --help`, or
 without opening a document. Use `docx help tables split` for operation options;
 `--json` returns the same help entries in the existing result format.
 
+`docx tables set input.docx --table 1 --cell A1 --text Revised -o revised.docx`
+assigns the whole cell: it rebuilds paragraphs, resets paragraph/run formatting,
+and removes admitted native nested tables. Cell properties and merge spans remain
+unless explicitly edited; fields, opaque content and other unsafe structures still
+reject destructive replacement. To preserve paragraph/run formatting while replacing
+matching text, use `docx text replace input.docx --table 1 --cell A1 --find Corner
+--with Revised --all -o revised.docx`. Replacement text inherits the first matched
+run's formatting, with optional explicit `--bold`/`--italic` overrides.
+
 `docx notes list input.docx` and `notes get` show reusable selectors such as
 `--kind endnote --note 1 (stored ID 2): Note text`. Copy `--kind endnote --note 1`
 into `notes get` or `notes set`; the one-based ordinal is separate from the stored

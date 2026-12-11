@@ -208,7 +208,13 @@ function details(id: string, declaration: DocxOperationSchema): string {
     if (id === "tables.merge") lines.push("", "Select a table and top-left --from A1 / bottom-right --to B2 corners.", "--join paragraphs preserves rich blocks in row order; --join reject accepts only empty cells.", "Partial overlaps, omitted slots and range markers reject before publication.");
     if (id === "tables.split") lines.push("", "Select a logical cell. Rows/cols must divide its existing merged grid slots exactly.", "--distribute anchor retains all blocks in the first cell; paragraphs requires exactly one paragraph per resulting cell.", "Covered coordinates identify the whole owner for this explicit operation.");
     if (id === "tables.set") lines.push("Set changes values or formatting only; growth and deletion require explicit row/column operations.",
-      "Text requires a cell. Covered coordinates reject writes unless --covered owner is explicit. Fields, nested tables and opaque content reject destructive replacement.");
+      "Text requires a cell. Covered coordinates reject writes unless --covered owner is explicit.",
+      "--text replaces the whole cell content: it rebuilds paragraphs and resets paragraph/run formatting.",
+      "Cell properties and merge spans remain unless explicitly edited. Admitted native nested tables are removed.",
+      "Fields, opaque content and other unsafe structures still reject destructive replacement.",
+      "To replace matching text and preserve existing paragraph/run formatting, use scoped text replace:",
+      "  docx text replace INPUT --table 1 --cell A1 --find Corner --with Revised --all --output OUTPUT",
+      "Replacement text inherits the first matched run's formatting; --bold/--italic explicitly override it.");
     if (["tables.rows.add", "tables.rows.remove", "tables.columns.add", "tables.columns.remove"].includes(id)) lines.push("",
       "Select one table using --table or --select. Indexes are 1-based.",
       "Add inserts before the given index; count+1 appends. Omitted add index appends.",

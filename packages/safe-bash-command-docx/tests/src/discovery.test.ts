@@ -15,6 +15,18 @@ import { validateDocxBatch } from "../../src/command.js";
 
 const discover = (...words: string[]) =>
   getDocxDiscovery(parseDocxArguments(words.map((word) => new TextEncoder().encode(word))));
+it("distinguishes whole-cell assignment from formatting-preserving text replacement", () => {
+  const help = discover("help", "tables", "set")!.human;
+  expect(help).toContain("--text replaces the whole cell content");
+  expect(help).toContain("resets paragraph/run formatting");
+  expect(help).toContain("Cell properties and merge spans remain");
+  expect(help).toContain("Admitted native nested tables are removed");
+  expect(help).toContain("Fields, opaque content and other unsafe structures still reject");
+  expect(help).toContain("docx text replace INPUT --table 1 --cell A1 --find Corner --with Revised --all");
+  expect(help).toContain("preserve existing paragraph/run formatting");
+  expect(help).not.toContain("Fields, nested tables and opaque content reject");
+});
+
 it("advertises bounded equation fragments independently of full math models", () => {
   expect(discover("capabilities")!.data).toMatchObject({
     features: expect.arrayContaining([

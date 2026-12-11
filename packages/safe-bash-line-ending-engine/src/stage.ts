@@ -72,7 +72,11 @@ export class Stage {
       if (current) {
         if (!this.expected) throw new LineEndingError("destination changed before publication");
         if (!this.expected.attr.revision) throw new FsError("ENOTSUP");
-        try { await fs.getattr(current.ino, undefined, { signal, expected: this.expected.attr.revision }); }
+        try {
+          const getattr = fs.getattr;
+          life.assertOpen();
+          await getattr.call(fs, current.ino, undefined, { signal, expected: this.expected.attr.revision });
+        }
         catch (error) {
           signal.throwIfAborted();
           if (isFsError(error, "EAGAIN")) throw new LineEndingError("destination changed before publication");

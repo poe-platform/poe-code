@@ -50,6 +50,7 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
     else if (name === '+mj-lt') name = fonts.major;
     name = name?.trim().toLowerCase();
     if (name === 'courier new' || name === 'courier') return docxFontFamilies.indexOf('Courier');
+    if (name === 'times new roman' || name === 'times-roman' || name === 'liberation serif') return docxFontFamilies.indexOf('Times-Roman');
     return name === 'calibri' || name === 'carlito' ? docxFontFamilies.indexOf('Carlito') : 0;
   };
   const font = async (index: OfficeXml, properties: OfficeElement): Promise<number | undefined> => {

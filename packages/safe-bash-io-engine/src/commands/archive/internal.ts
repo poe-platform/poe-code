@@ -104,7 +104,7 @@ export function settings(options: ArchiveCommandsOptions): ArchiveLimits {
   return Object.freeze(limits);
 }
 
-export function invocationLimits(configured: ArchiveLimits, context: CommandContext): ArchiveLimits {
+export function invocationLimits(configured: ArchiveLimits, context: Pick<CommandContext, "capabilities">): ArchiveLimits {
   const profile = (context.capabilities?.commandLimits as { archive?: ArchiveCommandsOptions["limits"] } | undefined)?.archive;
   if (!profile) return configured;
   settings({ limits: profile });

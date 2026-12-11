@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { DEFAULT_ARCHIVE_LIMITS, invocationLimits, settings } from "./commands/archive/internal.js";
 
 test("archive quotas default to Infinity and accept explicit Infinity independently", () => {
@@ -32,12 +30,7 @@ test("unlimited archive quotas retain a finite chunk size", () => {
 });
 
 test("explicit Infinity cannot remove a finite archive registration or invocation quota", () => {
-  const values = createCommandArguments([]);
-  const context: CommandContext = {
-    command: "tar", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
-    stdout: { async write() {} }, stderr: { async write() {} },
-    signal: new AbortController().signal,
+  const context = {
     capabilities: { commandLimits: { archive: { maxArchiveBytes: Infinity, maxEntryBytes: 5, maxTotalBytes: undefined, chunkSize: undefined } } },
   };
   const configured = settings({ limits: { maxArchiveBytes: 10, maxEntryBytes: Infinity } });

@@ -2631,8 +2631,8 @@
         "browser": "./dist/commands/network/public.d.ts",
         "default": "./dist/commands/network/index.d.ts"
       },
-      "workerd": "./dist/commands/network/index.browser.js",
-      "browser": "./dist/commands/network/index.browser.js",
+      "workerd": "./dist/commands/network/index.js",
+      "browser": "./dist/commands/network/index.js",
       "import": "./dist/commands/network/index.js"
     },
     "./commands/network/node": {
@@ -2831,8 +2831,8 @@
     },
     "./commands/yq": {
       "types": "./dist/commands/yq/index.d.ts",
-      "workerd": "./dist/commands/yq/index.browser.js",
-      "browser": "./dist/commands/yq/index.browser.js",
+      "workerd": "./dist/commands/yq/index.js",
+      "browser": "./dist/commands/yq/index.js",
       "import": "./dist/commands/yq/index.js"
     },
     "./fs/s3": {
@@ -3382,8 +3382,8 @@
     },
     "./commands/mdq": {
       "types": "./dist/commands/mdq/index.d.ts",
-      "workerd": "./dist/commands/mdq/index.browser.js",
-      "browser": "./dist/commands/mdq/index.browser.js",
+      "workerd": "./dist/commands/mdq/index.js",
+      "browser": "./dist/commands/mdq/index.js",
       "import": "./dist/commands/mdq/index.js"
     },
     "./commands/openssl": {

@@ -11,6 +11,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   ...Object.fromEntries(Object.entries(excelMathImports).map(([name, internal]) => [internal,
     ["COT", "CSC", "SEC", "COTH", "CSCH", "SECH", "ACOT", "ACOTH"].includes(name) ? "_xlfn." + name : name])),
   ...excelDateFinanceNames,
+  "EXCEL.IF": "IF",
+  "IF": "_xlfngnumeric.IF",
   "EXCEL.DATEDIF": "DATEDIF",
   "DATEDIF": "_xlfngnumeric.DATEDIF",
   ...excelStatisticsNames,

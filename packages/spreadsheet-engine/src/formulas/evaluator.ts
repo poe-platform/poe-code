@@ -402,7 +402,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         if (node.args.length !== 1) return error("#N/A");
         return scalar(evaluate(node.args[0]!, position, true, names, undefined, undefined, locals), position);
       }
-      if (node.name === "IF") {
+      if (node.name === "IF" || node.name === "EXCEL.IF") {
         if (node.args.length < 1 || node.args.length > 3) return error("#N/A");
         if (array) {
           // func.c's array path evaluates precomputed arguments before element dispatch.
@@ -420,10 +420,10 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
             if (value.kind === "range" || value.kind === "matrix") {
               const height = value.kind === "range" ? value.sheets.length * (value.lastRow - value.firstRow + 1) : value.rows.length;
               const width = value.kind === "range" ? value.lastColumn - value.firstColumn + 1 : value.rows[0]?.length ?? 0;
-              // Precomputed function arguments require identical area dimensions;
-              // unlike binary operators, even singleton array axes do not broadcast.
-              if (shape && (shape.height !== height || shape.width !== width)) return error("#VALUE!");
-              shape = { height, width };
+              // Native IF requires identical areas. Excel selects over their union,
+              // broadcasting singleton axes and padding unavailable elements with #N/A.
+              if (node.name === "IF" && shape && (shape.height !== height || shape.width !== width)) return error("#VALUE!");
+              shape = { height: Math.max(shape?.height ?? 0, height), width: Math.max(shape?.width ?? 0, width) };
             }
             evaluated.push(value);
           }

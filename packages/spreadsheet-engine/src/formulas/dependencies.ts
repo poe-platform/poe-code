@@ -108,9 +108,9 @@ export function buildDependencyGraph(
       if (!name || names.has(name)) return [];
       return staticRanges(parseNamedExpression(name, book, parse, tick, maximumDepth, node.relocation), position, new Set([...names, name]), depth + 1);
     }
-    if (node.kind === "call" && (node.name === "IF" || node.name === "CHOOSE")) {
+    if (node.kind === "call" && (node.name === "IF" || node.name === "EXCEL.IF" || node.name === "CHOOSE")) {
       const ranges: CalculationRange[] = [];
-      for (const branch of node.args.slice(1, node.name === "IF" ? 3 : undefined)) for (const value of staticRanges(branch, position, names, depth + 1)) { tick(); ranges.push(value); }
+      for (const branch of node.args.slice(1, node.name === "CHOOSE" ? undefined : 3)) for (const value of staticRanges(branch, position, names, depth + 1)) { tick(); ranges.push(value); }
       return ranges;
     }
     if (node.kind === "call" && node.name === "INDIRECT") {

@@ -23,6 +23,7 @@ export async function updatePublishedPackages(root, metadata, refreshLock) {
   const fields = ["dependencies", "devDependencies", "optionalDependencies"];
   const selected = [manifests.get("safe-bash")];
   assert.ok(selected[0], "Missing packages/safe-bash/package.json");
+  selected.push(...[...manifests.values()].filter(entry => entry.directory.startsWith("safe-bash-command-")));
   const requests = new Map();
   const edits = [];
   for (const entry of selected) for (const field of fields) {

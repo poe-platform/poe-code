@@ -53,10 +53,22 @@ it("refreshes an affected package lock after all version lookups succeed", async
   expect(refresh).toHaveBeenCalledWith("/repo/packages/safe-bash");
 });
 
-it("updates the aggregate pins without editing a command's own release manifest", async () => {
+it("leaves engine source manifests unchanged while updating aggregate pins", async () => {
   const file="/repo/packages/engine/package.json";
   const engine=read(file);engine.dependencies={"@poe-code/safe-fs":"npm:@poe-platform/safe-fs@1.0.0"};write(file,engine);
   await updatePublishedPackages("/repo",metadata,vi.fn());
   expect(read(file)).toEqual(engine);
   expect(read("/repo/packages/safe-bash/package.json").dependencies.engine).toBe("npm:@poe-platform/engine@0.0.2");
+});
+
+
+it("updates every command's internal dependencies and locks without editing third-party pins", async () => {
+  const command="/repo/packages/safe-bash-command-curl";
+  memoryFs.mkdirSync(command,{recursive:true});
+  write(command+"/package.json",{name:"safe-bash-command-curl",private:true,version:"0.0.1",dependencies:{engine:"npm:@poe-platform/engine@0.0.1",typescript:"^5.0.0"},devDependencies:{"@poe-code/safe-fs":"npm:@poe-platform/safe-fs@1.0.0"}});
+  write(command+"/package-lock.json",{});
+  const refresh=vi.fn();
+  await updatePublishedPackages("/repo",metadata,refresh);
+  expect(read(command+"/package.json")).toMatchObject({version:"0.0.1",dependencies:{engine:"npm:@poe-platform/engine@0.0.2",typescript:"^5.0.0"},devDependencies:{"@poe-code/safe-fs":"https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz"}});
+  expect(refresh).toHaveBeenCalledWith(command);
 });

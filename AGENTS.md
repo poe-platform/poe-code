@@ -56,7 +56,7 @@ Install exact published dependencies and check only the selected package with Tu
 
 `push curl → curl checks and publication → push Safe Bash's new curl pin → Safe Bash checks and publication`
 
-Run `npm run update:safe-bash` to update Safe Bash’s command, engine, and runtime pins to their latest published releases, including integration metadata and affected lockfiles. It preserves npm/GitHub registry ownership and leaves command source manifests, third-party dependencies, and unrelated packages unchanged. Registry lookup failures stop before manifest edits. Review the diff and run Safe Bash’s checks before pushing; the updater does not publish.
+Run `npm run update:safe-bash` to update Safe Bash’s command, engine, and runtime pins and each command package’s own internal dependencies to their latest published releases, including integration metadata and affected lockfiles. It preserves npm/GitHub registry ownership and leaves third-party dependencies, peer ranges, engine source manifests, and unrelated packages unchanged. Registry lookup failures stop before manifest edits. Review the diff and run Safe Bash’s checks before pushing; the updater does not publish.
 
 Publish dependencies first, then update intended consumer pins, lockfiles, and admission metadata. Safe Bash bundles its selected published commands and engines with one Contracts runtime; its published SafeFS dependency remains external. Never silently follow a dependency's latest version. Publication chooses the next unused patch unless the source version is higher; the registry and workflow summary record it, so no follow-up source-version-only commit is needed. Excluded packages are not root workspace lockfile owners.
 

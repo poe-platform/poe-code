@@ -11,6 +11,7 @@ import { htmlPngImage } from "./html-image.js";
 import { parse as parseCss, ident } from "css-tree";
 import type { RetainedImage } from "./retained-blocks.js";
 import type { DocxMathBox } from "./docx-math.js";
+import { docxFontHeight } from "./docx-font-height.js";
 
 type Node = DefaultTreeAdapterMap["node"];
 
@@ -33,7 +34,7 @@ export interface DocBlock {
   text?: string;
   alignment?: "center" | "right" | undefined;
   preformatted?: boolean;
-  styles?: { start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean | "double"; underline?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined }[];
+  styles?: { start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean | "double"; underline?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; baselineRise?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined }[];
   rows?: string[][];
   cellVerticals?: DocxCellVertical[][];
   cellColSpans?: number[][];
@@ -63,7 +64,7 @@ const hidden = new Set(["head", "script", "style", "template"]);
 const boundaries = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
 const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
-type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size" | "uri"> & Pick<DocBlock, "alignment">;
+type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size" | "verticalAlign" | "uri"> & Pick<DocBlock, "alignment">;
 
 function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
   const declarations = parseCss(style, { context: "declarationList" });
@@ -119,7 +120,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           const active = styles[styleIndex];
           const previous = normalized.at(-1);
           if (active && active.start <= offset) {
-            if (previous?.color === active.color && previous?.size === active.size && previous?.uri === active.uri && previous?.end === outputOffset) previous.end++;
+            if (previous?.color === active.color && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.end === outputOffset) previous.end++;
             else normalized.push({ ...active, start: outputOffset, end: outputOffset + 1 });
           }
           outputOffset++;
@@ -147,7 +148,14 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     if (table) {
       if (table.cell !== undefined) table.cell += value;
     } else {
-      if ((style.color || style.size !== undefined || style.uri) && value) styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...style });
+      if ((style.color || style.size !== undefined || style.verticalAlign || style.uri) && value) {
+        const { verticalAlign, ...run } = style;
+        const size = style.size ?? (kind === "heading" ? 18 : 11);
+        // Writer HTML uses HTML_ESC_PROP=80 and HTML_ESC_SUPER=33, in twips.
+        styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...run,
+          ...(verticalAlign === "superscript" ? { size: Math.round(size * 0.8 * 20) / 20,
+            baselineRise: Math.round(docxFontHeight(size, kind === "heading") * 0.33 * 20) / 20 } : {}) });
+      }
       text += value;
     }
   };
@@ -166,6 +174,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       const uri = node.attrs.find(attr => attr.name === "href")?.value;
       if (uri) style = { ...style, uri };
     }
+    if (tag === "sup" && !exit) style = { ...style, verticalAlign: "superscript" };
     if (tag === "table") {
       if (exit) {
         const table = tables.pop()!;

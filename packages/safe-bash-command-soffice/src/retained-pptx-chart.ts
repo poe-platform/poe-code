@@ -351,7 +351,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     if (!raw?.trim() || !Number.isFinite(value)) throw new Error("Invalid PPTX chart scale");
     return value;
   };
-  const renderAxis = async (valueAxis: OfficeElement | undefined, minimum: number, maximum: number, positiveMinimum: number, across: boolean) => {
+  const mapAxis = async (valueAxis: OfficeElement | undefined, minimum: number, maximum: number, positiveMinimum: number, across: boolean) => {
     const scaling = valueAxis && await child(valueAxis, "scaling");
     const explicitMinimum = await axisNumber(scaling, "min"), explicitMaximum = await axisNumber(scaling, "max");
     const majorUnit = await axisNumber(valueAxis, "majorUnit"), logBase = await axisNumber(scaling, "logBase");
@@ -386,23 +386,30 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       low = explicitMinimum ?? Math.floor(minimum / step) * step; high = explicitMaximum ?? (percent ? maximum : Math.ceil(maximum / step + 0.1) * step);
       first = low; intervals = (high - low) / step;
     }
-    const axis = createAxisMap({ scale: logBase === undefined ? "linear" : "logarithmic", minimum: low, maximum: high, offset: across ? left : bottom, length: across ? width : height });
+    const axis = createAxisMap({ scale: logBase === undefined ? "linear" : "logarithmic", minimum: low, maximum: high, offset: across ? left : bottom, length: across ? width : height, inverted: !!scaling && await property(scaling, "orientation") === "maxMin" });
     // Bound work for manual intervals, as LibreOffice does for manual increments.
     if (!axis.valid || !Number.isFinite(step) || step <= 0 || !Number.isFinite(intervals) || intervals > 500
       || (logBase === undefined && !Number.isFinite(high - low)) || !Number.isFinite(axis.toView(low)) || !Number.isFinite(axis.toView(high)))
       throw new Error("Invalid PPTX chart scale");
+    const crosses = valueAxis && await property(valueAxis, "crosses"), crossesAt = await axisNumber(valueAxis, "crossesAt");
+    const crossing = axis.toView(Math.max(low, Math.min(high, crossesAt ?? (crosses === "min" ? low : crosses === "max" ? high : 0))));
+    return { axis, low, high, step, first, logBase, intervals, crossing };
+  };
+  const renderAxis = async ({ axis, high, step, first, logBase, intervals }: Awaited<ReturnType<typeof mapAxis>>, across: boolean, crossing: number) => {
     for (let tick = 0, count = Math.floor(intervals + Number.EPSILON * Math.max(1, Math.abs(intervals)) * 4); tick <= count; tick++) {
       await yieldTurn(signal);
       const increment = first + tick * step, value = Math.min(high, logBase === undefined ? increment : logBase ** increment), y = axis.toView(value);
       if (across) {
         await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(y)} ${n(bottom)} m ${n(y)} ${n(bottom + height)} l S\n`);
-        await label((percent ? `${Number((value * 100).toPrecision(12))}%` : Number(value.toPrecision(12)).toString()), y, bottom - fontSize * 1.3, fontSize, true);
+        await label((percent ? `${Number((value * 100).toPrecision(12))}%` : Number(value.toPrecision(12)).toString()), y, crossing - fontSize * 1.3, fontSize, true);
         continue;
       }
       await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(left)} ${n(y)} m ${n(left + width)} ${n(y)} l S\n`);
-      await label((percent ? `${Number((value * 100).toPrecision(12))}%` : Number(value.toPrecision(12)).toString()), frame.x + padding, y - fontSize * 0.3);
+      await label((percent ? `${Number((value * 100).toPrecision(12))}%` : Number(value.toPrecision(12)).toString()), crossing - (left - frame.x - padding), y - fontSize * 0.3);
     }
-    return { axis, low, high };
+    if (scatter) await pdf.append(across
+      ? `0 0 0 RG\n0.5 w\n${n(left)} ${n(crossing)} m ${n(left + width)} ${n(crossing)} l S\n`
+      : `0 0 0 RG\n0.5 w\n${n(crossing)} ${n(bottom)} m ${n(crossing)} ${n(bottom + height)} l S\n`);
   };
   let valueAxis = await child(plot, "valAx"), xAxis: OfficeElement | undefined;
   if (scatter) {
@@ -421,8 +428,11 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     }
     if (!xAxis || !valueAxis) throw new Error("Invalid PPTX scatter axes");
   }
-  const { axis, low, high } = await renderAxis(valueAxis, minimum, maximum, positiveMinimum, horizontal);
-  const xMap = scatter ? (await renderAxis(xAxis, xMinimum, xMaximum, xPositiveMinimum, true)).axis : undefined;
+  const yScale = await mapAxis(valueAxis, minimum, maximum, positiveMinimum, horizontal);
+  const xScale = scatter ? await mapAxis(xAxis, xMinimum, xMaximum, xPositiveMinimum, true) : undefined;
+  await renderAxis(yScale, horizontal, xScale?.crossing ?? (horizontal ? bottom : left));
+  if (xScale) await renderAxis(xScale, true, yScale.crossing);
+  const { axis, low, high } = yScale, xMap = xScale?.axis;
   const gap = Number(await property(data, "gapWidth") ?? 150);
   if (!Number.isFinite(gap) || gap < 0 || gap > 500) throw new Error("Invalid PPTX chart gap width");
   const slot = (horizontal ? height : width) / categories, barWidth = slot / ((stacked ? 1 : series.count) + gap / 100);

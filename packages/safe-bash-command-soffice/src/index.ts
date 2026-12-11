@@ -1,3 +1,4 @@
+import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
 import {DocxCellLines, docxCellMargin} from "./docx-cell-lines.js";
 import { odtPdfBlocks } from "./odt-blocks.js";
 import { docxCellParagraphs } from "./docx-cell.js";
@@ -18,6 +19,7 @@ import { docxStyleFonts } from "./docx-style-fonts.js";
 import { addDocxTabStop, nextDocxTab, docxTabLeader, type DocxTabStop } from "./docx-tab-stops.js";
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
+import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxSmallCaps } from "./docx-small-caps.js";
 import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
@@ -35,7 +37,6 @@ import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
 import { docxImageCropEdges } from "./docx-image-crop.js";
 import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
-import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
 import { footnoteLines, validateNoteElement } from "./docx-footnotes.js";
@@ -346,6 +347,18 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           return text.trim();
         });
       });
+      const cellVerticals = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
+        const vertical: DocxCellVertical = {top: 6, bottom: 6};
+        const alignment = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "vAlign");
+        const value = alignment && attribute(alignment, "val");
+        if (value === "center" || value === "bottom") vertical.alignment = value;
+        for (const [owner, container, name] of [[element, "tblPr", "tblCellMar"], [cell, "tcPr", "tcMar"]] as const) {
+          const margins = owner.children.find(child => child.localName === container)?.children.find(child => child.localName === name);
+          for (const edge of margins?.children ?? []) if (edge.localName === "top" || edge.localName === "bottom")
+            vertical[edge.localName] = docxCellMargin(attribute(edge, "w"), vertical[edge.localName]);
+        }
+        return vertical;
+      }));
       const cellDirections = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
         const property = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "textDirection");
         const value = property && attribute(property, "val");
@@ -391,7 +404,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         const height = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "trHeight");
         return pdf && height ? docxExactRowHeight(attribute(height, "val"), attribute(height, "hRule")) : undefined;
       });
-      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, exactRowHeights, cellStyles, cellParagraphs, cellDirections, borders, ...(cellFills ? {cellFills} : {})});
+      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, exactRowHeights, cellStyles, cellParagraphs, cellDirections, cellVerticals, borders, ...(cellFills ? {cellFills} : {})});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
@@ -1189,24 +1202,27 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           return result;
         });
       }));
-      const rowHeights = block.rows.map((row, rIdx) => {
+      const cellHeights = block.rows.map((row, rIdx) => row.map((text, cIdx) => {
+        let height = 10;
+        for (const paragraph of cellParagraphs?.[rIdx]?.[cIdx] ?? []) height = Math.max(height, paragraph.top + 10);
+        if (!block.cellDirections?.[rIdx]?.[cIdx]) return height;
+        const styles = block.cellStyles?.[rIdx]?.[cIdx] ?? [];
+        let length = 0, offset = 0, styleIndex = 0;
+        for (const character of text) {
+          while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
+          const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
+          length += docxRunWidth(character, 10, !!active?.bold, !!active?.italic);
+          offset += character.length;
+        }
+        return Math.max(height, length);
+      }));
+      const rowHeights = cellHeights.map((row, rIdx) => {
         const exact = block.exactRowHeights?.[rIdx];
         if (exact !== undefined) return exact / 20;
-        let height = 22;
-        for (const cell of cellParagraphs?.[rIdx] ?? []) for (const paragraph of cell) height = Math.max(height, paragraph.top + 22);
-        row.forEach((text, cIdx) => {
-          if (!block.cellDirections?.[rIdx]?.[cIdx]) return;
-          const styles = block.cellStyles?.[rIdx]?.[cIdx] ?? [];
-          let length = 0, offset = 0, styleIndex = 0;
-          for (const character of text) {
-            while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
-            const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
-            length += docxRunWidth(character, 10, !!active?.bold, !!active?.italic);
-            offset += character.length;
-          }
-          height = Math.max(height, length + 12);
-        });
-        return height;
+        return row.reduce((height, contentHeight, cIdx) => {
+          const vertical = block.cellVerticals?.[rIdx]?.[cIdx];
+          return Math.max(height, contentHeight + (vertical?.top ?? 6) + (vertical?.bottom ?? 6));
+        }, 22);
       });
       const rowHeight = (row: number) => rowHeights[row]!;
       const headerRows = block.headerRows ?? 0;
@@ -1264,6 +1280,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               strokeWidth: 0.5
             });
           }
+          const vertical = block.cellVerticals?.[rIdx]?.[cIdx];
+          const offsetY = vertical ? docxCellVerticalOffset(vertical, height, cellHeights[rIdx]![cIdx]!) : 0;
           const paragraphs = cellParagraphs?.[rIdx]?.[cIdx];
           const contents = paragraphs?.length ? paragraphs : [{left: 0, top: undefined, inset: undefined, text: cellText, styles: block.cellStyles?.[rIdx]?.[cIdx] ?? []}];
           for (const paragraph of contents) {
@@ -1276,7 +1294,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
             const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length);
             const value = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : cellText.slice(offset, end), font = doc.embedStandardFont(docxFontName(undefined, active?.bold, active?.italic));
-            page.drawText(value, {x, y: paragraph.top !== undefined ? rowTop - 16 - paragraph.top : direction ? 0 : exact || cellParagraphs?.[rIdx]?.some(cell => cell.length) ? rowTop - 16 : rowBottom + 6, size: 10, font});
+            page.drawText(value, {x, y: paragraph.top !== undefined ? rowTop - 16 - paragraph.top - offsetY : direction ? 0 : vertical ? rowTop - 16 - offsetY : exact || cellParagraphs?.[rIdx]?.some(cell => cell.length) ? rowTop - 16 : rowBottom + 6, size: 10, font});
             x += font.widthOfTextAtSize(value, 10); offset = end; draws++;
           }
           if ((exact || direction) && draws) {

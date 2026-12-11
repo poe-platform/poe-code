@@ -1,3 +1,4 @@
+import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxPageNumberFormats, sameDocxPageSize } from "./docx-page-size.js";
 import { retainCellLines } from "./retained-cell-lines.js";
@@ -152,46 +153,50 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const tableWidth = table.columnWidths?.reduce((sum, width) => sum + width, 0) ?? contentWidth;
       const width = tableWidth / table.columns;
       const headerRows = table.headerRows ?? 0;
-      const rowHeights = new IntegerTable(storage);
+      const rowHeights = new IntegerTable(storage), cellHeights = new IntegerTable(storage);
       for (let row = 0; row < table.rows; row++) {
         signal.throwIfAborted();
         const exact = await table.exactRowHeight?.(row);
-        let height = exact ?? 22;
-        if (exact === undefined) for (let cell = 0, count = await table.cells(row); cell < count; cell++) {
-          if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell, table.columnWidths?.[cell] ?? width)) height = Math.max(height, paragraph.top + 22);
+        let height = 22;
+        for (let cell = 0, count = await table.cells(row); cell < count; cell++) {
+          let contentHeight = 10;
+          if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell, table.columnWidths?.[cell] ?? width)) contentHeight = Math.max(contentHeight, paragraph.top + 10);
           let imageHeight = 0, previousText = 0;
           const cellWidth = table.columnWidths?.[cell] ?? width;
           if (table.images) for await (const image of table.images(row, cell)) {
             imageHeight += image.height * Math.min(1, Math.max(1, cellWidth - 12) / image.width) + (image.textOffset > previousText ? 16 : 0);
             previousText = image.textOffset;
           }
-          if (imageHeight) height = Math.max(height, imageHeight + 22);
-          if (!await table.direction?.(row, cell)) {
-            const lines = await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - 12), signal);
-            height = Math.max(height, 22 + lines.count * 15);
-            continue;
-          }
-          const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-          const styles = table.styles?.(row, cell)[Symbol.asyncIterator]();
-          let style = await styles?.next(), position = 0, length = 0;
-          for await (const bytes of table.streamCell(row, cell)) {
-            signal.throwIfAborted();
-            let offset = 0;
-            while (offset < bytes.length) {
-              while (style && !style.done && style.value.start + style.value.length <= position) style = await styles!.next();
-              const next = style && !style.done ? style.value : undefined;
-              const active = next && next.start <= position ? next : undefined;
-              const count = Math.min(bytes.length - offset, (active ? active.start + active.length : next?.start ?? Infinity) - position);
-              for (const character of decoder.decode(bytes.subarray(offset, offset + count), {stream: true}))
-                length += docxRunWidth(character, 10, !!active?.bold, !!active?.italic);
-              offset += count; position += count;
+          if (imageHeight) contentHeight = Math.max(contentHeight, imageHeight + 10);
+          if (await table.direction?.(row, cell)) {
+            const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+            const styles = table.styles?.(row, cell)[Symbol.asyncIterator]();
+            let style = await styles?.next(), position = 0, length = 0;
+            for await (const bytes of table.streamCell(row, cell)) {
+              signal.throwIfAborted();
+              let offset = 0;
+              while (offset < bytes.length) {
+                while (style && !style.done && style.value.start + style.value.length <= position) style = await styles!.next();
+                const next = style && !style.done ? style.value : undefined;
+                const active = next && next.start <= position ? next : undefined;
+                const count = Math.min(bytes.length - offset, (active ? active.start + active.length : next?.start ?? Infinity) - position);
+                for (const character of decoder.decode(bytes.subarray(offset, offset + count), {stream: true}))
+                  length += docxRunWidth(character, 10, !!active?.bold, !!active?.italic);
+                offset += count; position += count;
+              }
+              await yieldTurn(signal);
             }
-            await yieldTurn(signal);
+            for (const character of decoder.decode()) length += docxRunWidth(character, 10, false, false);
+            contentHeight = Math.max(contentHeight, length);
+          } else {
+            const lines = await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - 12), signal);
+            contentHeight = Math.max(contentHeight, 10 + lines.count * 15);
           }
-          for (const character of decoder.decode()) length += docxRunWidth(character, 10, false, false);
-          height = Math.max(height, length + 12);
+          await cellHeights.set(BigInt(row * table.columns + cell), BigInt(Math.ceil(contentHeight * 1000)));
+          const vertical = await table.vertical?.(row, cell);
+          height = Math.max(height, contentHeight + (vertical?.top ?? 6) + (vertical?.bottom ?? 6));
         }
-        await rowHeights.set(BigInt(row), BigInt(Math.ceil(height * 1000)));
+        await rowHeights.set(BigInt(row), BigInt(Math.ceil((exact ?? height) * 1000)));
         await yieldTurn(signal);
       }
       const rowHeight = async (row: number) => Number(await rowHeights.get(BigInt(row))) / 1000;
@@ -225,8 +230,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         for (let cell = 0; cell < cells; cell++) {
           if (cell && !table.borders) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);
           const direction = await table.direction?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
+          const vertical = await table.vertical?.(row, cell);
+          const offsetY = vertical && !direction ? docxCellVerticalOffset(vertical, height, Number(await cellHeights.get(BigInt(row * table.columns + cell))) / 1000) : 0;
           const images = table.images?.(row, cell)[Symbol.asyncIterator]();
-          let nextImage = await images?.next(), textY = y - 16, previousText = 0;
+          let nextImage = await images?.next(), textY = y - 16 - offsetY, previousText = 0;
           async function* contents() {
             let nested = false;
             if (table!.paragraphs) for await (const paragraph of table!.paragraphs(row, cell, cellWidth)) { nested = true; yield paragraph; }
@@ -250,7 +257,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             if (chunk) await pdf.text(chunk, bold, 10, italic);
           };
-          const matrix = paragraph.top !== undefined ? `1 0 0 1 ${x + (paragraph.inset ?? 6 + paragraph.left * (cellWidth - 12))} ${y - 16 - paragraph.top}` : direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${y - 6}`
+          const matrix = paragraph.top !== undefined ? `1 0 0 1 ${x + (paragraph.inset ?? 6 + paragraph.left * (cellWidth - 12))} ${y - 16 - paragraph.top - offsetY}` : direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${y - 6}`
             : direction === "btLr" ? `0 1 -1 0 ${x + 16} ${bottom + 6}`
             : `1 0 0 1 ${x + 6} ${textY}`;
           await pdf.append(`q\n${exactHeight === undefined && !direction ? "" : `${x} ${bottom} ${cellWidth} ${height} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n`);
@@ -282,7 +289,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (tail) await paint(tail, false);
           await pdf.append("ET\nQ\n");
           }
-          let imageTop = y - 6;
+          let imageTop = y - 6 - offsetY;
           previousText = 0;
           if (table.images) for await (const image of table.images(row, cell)) {
             signal.throwIfAborted();

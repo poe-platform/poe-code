@@ -1,4 +1,5 @@
 import type { DocxPageSize } from "./docx-page-size.js";
+import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
@@ -34,6 +35,7 @@ export interface DocBlock {
   preformatted?: boolean;
   styles?: { start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean; underline?: boolean | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined }[];
   rows?: string[][];
+  cellVerticals?: DocxCellVertical[][];
   cellDirections?: ("tbRl" | "btLr" | undefined)[][];
   cellFills?: (string | undefined)[][];
   cellStyles?: NonNullable<DocBlock["styles"]>[][];

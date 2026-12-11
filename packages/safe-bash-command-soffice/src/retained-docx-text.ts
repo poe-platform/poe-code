@@ -1,6 +1,8 @@
+import {docxCellMargin} from "./docx-cell-lines.js";
+import type {DocxCellVertical} from "./docx-cell-vertical.js";
+import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { retainDocxCell } from "./retained-docx-cell.js";
 import { DocxBodyFields, docxPageField } from "./docx-body-fields.js";
-import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, validateDocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
@@ -969,9 +971,24 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               for await (const width of xml.elements(properties.open + 1, properties.end, ["tcW"], true)) geometry.add("tcW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
             }
             if (documentBlocks) {
+              const vertical: DocxCellVertical = {top: 6, bottom: 6};
+              for (const [owner, container, name] of [[block, "tblPr", "tblCellMar"], [cell, "tcPr", "tcMar"]] as const) {
+                for await (const properties of xml.elements(owner.open + 1, owner.end, [container, container === "tblPr" ? "tr" : "p", "tbl"], true)) {
+                  if (await xml.name(properties.name) !== container) break;
+                  for await (const margins of xml.elements(properties.open + 1, properties.end, [name], true))
+                    for await (const edge of xml.elements(margins.open + 1, margins.end, ["top", "bottom"], true)) {
+                      const name = await xml.name(edge.name) as "top" | "bottom";
+                      vertical[name] = docxCellMargin(await tableAttribute(edge, "w"), vertical[name]);
+                    }
+                }
+              }
               let fill: string | undefined, direction: "tbRl" | "btLr" | undefined;
               for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
                 if (await xml.name(properties.name) !== "tcPr") break;
+                for await (const property of xml.elements(properties.open + 1, properties.end, ["vAlign"], true)) {
+                  const value = await tableAttribute(property, "val");
+                  if (value === "center" || value === "bottom") vertical.alignment = value;
+                }
                 for await (const property of xml.elements(properties.open + 1, properties.end, ["textDirection"], true)) {
                   const value = await tableAttribute(property, "val");
                   if (value === "tbRl" || value === "btLr") direction = value;
@@ -994,7 +1011,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const layout = await retainDocxCell(xml, cell, storage, signal, block, paragraphProperties?.alignments, paragraph => text(paragraph, true));
               const cellText = layout ? {position: 0, size: 0} : await text(cell, true);
               await addImages(cell, true, cellText.trim);
-              await documentBlocks.cell(cellText, false, true, fill, direction, layout); cells++;
+              await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical); cells++;
             } else if (markup) {
               if (!cells) {
                 if (!rows) await table.add(await literal(html ? "<table>\n" : "<w:tbl>"));

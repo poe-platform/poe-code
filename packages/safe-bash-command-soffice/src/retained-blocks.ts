@@ -1,4 +1,5 @@
 import type { DocxPageSize } from "./docx-page-size.js";
+import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
@@ -51,6 +52,7 @@ export interface RetainedTable {
   images?(row: number, column: number): AsyncIterable<RetainedImage & {readonly textOffset: number}>;
   paragraphs?(row: number, column: number, width: number): AsyncIterable<{left: number; top: number; inset?: number; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
   cells(row: number): Promise<number>;
+  vertical?(row: number, column: number): Promise<DocxCellVertical | undefined>;
   direction?(row: number, column: number): Promise<"tbRl" | "btLr" | undefined>;
   fill?(row: number, column: number): Promise<string | undefined>;
   exactRowHeight?(row: number): Promise<number | undefined>;

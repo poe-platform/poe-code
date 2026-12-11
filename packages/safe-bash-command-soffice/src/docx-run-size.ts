@@ -1,5 +1,6 @@
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
-import { encodeWinAnsiChar, measureStandard14TextWidth } from "@poe-code/pdf-ast";
+import { docxPdfFont } from "./docx-pdf-font.js";
+import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 
 /** Word stores direct run sizes in half points, from 0.5 to 819 points. */
 export function docxRunSize(value: string): number {
@@ -11,6 +12,7 @@ export function docxRunSize(value: string): number {
 
 /** Match the PDF writer's selected standard/Unicode font selection and advances. */
 export function docxRunWidth(character: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily): number {
-  return character.codePointAt(0)! >= 0xa0 && encodeWinAnsiChar(character) === 63 ? size
-    : measureStandard14TextWidth(character, docxFontName(family, bold, italic), size);
+  const font = docxPdfFont(character, bold, italic);
+  return font === "cjk" ? size : font === "standard" ? measureStandard14TextWidth(character, docxFontName(family, bold, italic), size)
+    : font.measureTextWidth(character, size);
 }

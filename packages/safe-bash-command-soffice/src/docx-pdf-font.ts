@@ -1,0 +1,40 @@
+import { cosArray, cosDict, cosName, cosNumber, parseTrueTypeFont, PdfDocument, PdfError, resolvePageFonts, encodeWinAnsiChar, type ParsedTrueTypeFont, type ResolvedPageFont } from "@poe-code/pdf-ast";
+import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
+import { calcFontData } from "./calc-font-data.js";
+
+// Four bundled faces bound decoding and metrics independently of document size.
+const fonts = new Map<string, ParsedTrueTypeFont>();
+let japanese: ResolvedPageFont | undefined;
+
+/** Standard text, an embedded simple-script font, or the checked Japanese CMap. */
+export function docxPdfFont(character: string, bold: boolean, italic: boolean): ParsedTrueTypeFont | "standard" | "cjk" {
+  const cp = character.codePointAt(0)!;
+  const unsupported = (): never => { throw new PdfError("E_CAPABILITY", `E_CAPABILITY: Word PDF has no supported font/shaping path for U+${cp.toString(16).toUpperCase().padStart(4, "0")}; use a converter with a font and shaping support for this character, or export to DOCX/text`); };
+  // Match the simple-script PDF writer's repertoire; combining and bidi controls
+  // need shaping, even when a font happens to contain an isolated glyph.
+  const simple = cp >= 32 && cp <= 126 || cp >= 160 && cp <= 0x2af ||
+    cp >= 0x370 && cp <= 0x52f && !(cp >= 0x483 && cp <= 0x489) ||
+    cp >= 0x1e00 && cp <= 0x1fff || cp >= 0x2010 && cp <= 0x2027 || cp >= 0x2030 && cp <= 0x2bff;
+  if (simple) {
+    if (encodeWinAnsiChar(character) !== 63 || character === "?") return "standard";
+    const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
+    let font = fonts.get(style);
+    if (!font) {
+      const bytes = readZipArchiveEntries(Uint8Array.from(atob(calcFontData[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
+      font = parseTrueTypeFont(bytes); fonts.set(style, font);
+    }
+    if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) unsupported();
+    return font;
+  }
+  if (cp >= 0x3000 && cp <= 0x30ff && cp !== 0x3099 && cp !== 0x309a ||
+      cp >= 0x3400 && cp <= 0x9fff || cp >= 0xf900 && cp <= 0xfaff ||
+      cp >= 0xff01 && cp <= 0xff9d || cp >= 0x20000 && cp <= 0x2fa1f) {
+    japanese ??= resolvePageFonts(PdfDocument.create().cos, cosDict({Font: cosDict({CJK: cosDict({
+      Subtype: cosName("Type0"), BaseFont: cosName("HeiseiMin-W3"), Encoding: cosName("UniJIS-UTF16-H"),
+      DescendantFonts: cosArray([cosDict({Subtype: cosName("CIDFontType0"), DW: cosNumber(1000)})])
+    })})})).get("CJK")!;
+    const code = character.length === 2 ? character.charCodeAt(0) * 65536 + character.charCodeAt(1) : cp;
+    if (japanese.encodingCMap?.lookup(code)) return "cjk";
+  }
+  return unsupported();
+}

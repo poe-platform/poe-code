@@ -1,9 +1,11 @@
+import { docxPdfFont } from "./docx-pdf-font.js";
+import { ParsedCosDocument, embedTrueTypeFontInCos, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
 import { pdfPageIndices } from "./pdf-filter.js";
 import { docxImageRotationMatrix } from "./docx-image-rotation.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
-import { measureStandard14TextWidth, createStandard14FontDict, encodeWinAnsiChar, encodeWinAnsiBytes, serializeCosNodeBytes, cosArray, formatPdfNumber, cosDict, cosName, cosNumber, cosRef, cosString, serializeRetainedCosDocumentChunks, type PdfRetainedOutputObject, type PdfSerializedOutputObject } from "@poe-code/pdf-ast";
+import { measureStandard14TextWidth, createStandard14FontDict, encodeWinAnsiBytes, serializeCosNodeBytes, cosArray, formatPdfNumber, cosDict, cosName, cosNumber, cosRef, cosString, serializeRetainedCosDocumentChunks, type PdfRetainedOutputObject, type PdfSerializedOutputObject } from "@poe-code/pdf-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedSofficeContext } from "./retained-input.js";
 import type { retainPdfImage } from "./retained-pdf-image.js";
@@ -46,6 +48,7 @@ export class RetainedPdf {
   private readonly unicodeCharacters: IntegerTable;
   private readonly unicodeMappings: ByteChain;
   private readonly standardFonts = new Set<ReturnType<typeof docxFontName>>();
+  private readonly embeddedFonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
   private imageCount = 0;
   private pageImageFirst = 0;
   pageCount = 0;
@@ -60,16 +63,26 @@ export class RetainedPdf {
   }
   async append(value: string | Uint8Array): Promise<void> { await this.page.append(typeof value === "string" ? this.encoder.encode(value) : value); }
   async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily): Promise<number> {
-    // Keep the selected face's metrics for WinAnsi runs; predefined CJK fonts use UTF-16
-    // character codes and let PDF viewers supply the corresponding CID font.
+    // Preserve standard faces; embed supported Unicode and validate CJK coverage.
     const name = docxFontName(family, heading, italic);
     const font = family && family !== "Helvetica" ? name : italic ? heading ? "BoldItalic" : "Italic" : heading ? "Heading" : "Body";
     if (family && family !== "Helvetica") this.standardFonts.add(name);
     await this.append(`/${font} ${size} Tf\n`);
-    let run = "", unicode = false, width = 0;
+    let run = "", selected: ReturnType<typeof docxPdfFont> = "standard", width = 0;
     const flush = async () => {
       if (!run) return;
-      if (unicode) {
+      if (typeof selected !== "string") {
+        let resource = this.embeddedFonts.get(selected);
+        if (!resource) {
+          resource = {name: `Embedded${this.embeddedFonts.size}`, glyphs: new Map()};
+          this.embeddedFonts.set(selected, resource);
+        }
+        const encoded = selected.encodeTextToCidHex(run);
+        for (const [glyph, character] of encoded.usedGlyphs) resource.glyphs.set(glyph, character);
+        await this.append(`/${resource.name} ${size} Tf\n`);
+        await this.append(serializeCosNodeBytes(cosString(encoded.hexBytes)));
+        await this.append(` Tj\n/${font} ${size} Tf\n`);
+      } else if (selected === "cjk") {
         const bytes = new Uint8Array(run.length * 2);
         const view = new DataView(bytes.buffer);
         for (let index = 0; index < run.length; index++) view.setUint16(index * 2, run.charCodeAt(index));
@@ -83,9 +96,10 @@ export class RetainedPdf {
       run = "";
     };
     for (const character of value) {
-      const next = character.codePointAt(0)! >= 0xa0 && encodeWinAnsiChar(character) === 63;
-      if (next !== unicode) await flush();
-      if (next) {
+      this.signal.throwIfAborted();
+      const next = docxPdfFont(character, heading, italic);
+      if (next !== selected) await flush();
+      if (next === "cjk") {
         const code = BigInt(character.codePointAt(0)!);
         if (!await this.unicodeCharacters.get(code)) {
           await this.unicodeCharacters.set(code, 1n);
@@ -94,8 +108,8 @@ export class RetainedPdf {
           await this.unicodeMappings.append(this.encoder.encode(`1 beginbfchar\n<${hex}> <${hex}>\nendbfchar\n`));
         }
       }
-      width += next ? size : measureStandard14TextWidth(character, name, size);
-      unicode = next; run += character;
+      width += next === "cjk" ? size : next === "standard" ? measureStandard14TextWidth(character, name, size) : next.measureTextWidth(character, size);
+      selected = next; run += character;
     }
     await flush();
     return width;
@@ -153,7 +167,7 @@ export class RetainedPdf {
     await this.append(`${formatPdfNumber(width)} 0 0 ${formatPdfNumber(height)} ${formatPdfNumber(x)} ${formatPdfNumber(y)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
   }
   async save(options: {title?: string; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
-    const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, standardFonts} = this;
+    const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, standardFonts, embeddedFonts} = this;
     const unicode = unicodeMappings.size > 0;
     const {title, creator, filterOptions, width = 612, height = 792} = options;
   let selectedPages: number[] | undefined;
@@ -184,7 +198,16 @@ export class RetainedPdf {
   }
   const italicFont = 6 + outputPages * 2 + imageCount * 2;
   const unicodeFont = italicFont + 2 + standardFonts.size;
-  const fontResources = [...standardFonts].map((name, index) => `/${name} ${italicFont + 2 + index} 0 R `).join("");
+  let fontResources = [...standardFonts].map((name, index) => `/${name} ${italicFont + 2 + index} 0 R `).join("");
+  const fontObjects = new ParsedCosDocument({version, bytes: new Uint8Array(), objects: new Map(), revisions: [], rootRef: cosRef(1)});
+  const lastFontObject = unicodeFont + (unicode ? 3 : -1);
+  fontObjects.setObject(lastFontObject, cosNumber(0));
+  for (const [font, resource] of embeddedFonts) {
+    signal.throwIfAborted();
+    const ref = embedTrueTypeFontInCos(fontObjects, font, resource.glyphs);
+    fontResources += `/${resource.name} ${ref.objectNumber} 0 R `;
+  }
+  fontObjects.objects.delete(lastFontObject);
   let kidsLength = 0; for await (const bytes of kids()) kidsLength += bytes.length;
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
     yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2) }));
@@ -233,6 +256,7 @@ export class RetainedPdf {
         chunks: (async function* () { yield prefix; yield* readChain(storage, unicodeMappings.first, signal); yield suffix; })()
       }};
     }
+    yield* fontObjects.objects.values();
   }
   const output = new ByteChain(storage, signal);
   for await (const bytes of serializeRetainedCosDocumentChunks({ objects: objects(), version, rootRef: cosRef(1), infoRef: cosRef(3), signal, chunkBytes: 16384 }, { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || context.cwd) })) await output.append(bytes);

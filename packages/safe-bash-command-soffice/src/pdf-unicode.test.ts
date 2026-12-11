@@ -6,7 +6,7 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 
-for (const text of ["Hello Tokyo 東京 and café.", "A東京B café ? € — 𠮷"])
+for (const text of ["Hello Tokyo 東京 and café.", "A東京B café ? € — 𠮷", "Łódź İstanbul Отчёт Καλημέρα 東京"])
 for (const location of ["paragraph", "heading", "table"]) test(`DOCX PDF preserves mixed CJK and WinAnsi text in ${location}: ${text}`, async () => {
   const paragraph = `<w:p>${location === "heading" ? '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : ""}<w:r><w:t>${text}</w:t></w:r></w:p>`;
   const encode = (value: string) => new TextEncoder().encode(value);

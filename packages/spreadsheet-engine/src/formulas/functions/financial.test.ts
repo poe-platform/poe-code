@@ -47,12 +47,12 @@ it.each([0.3, 0.1, 0.01, 1.1])("finds the unique two-payment XIRR for recovery %
   });
 });
 
-it("terminates the XIRR search when all payments have the same sign", () => {
+it.each(["100000;30000", "-100000;-30000", "0;30000", "-100000;0", "0;0"])("rejects XIRR payments without both signs: %s", values => {
   const book = recalculateWorkbook({ sheets: [{ id: "s", name: "Recovery", cells: [{ row: 0, column: 0,
-    formula: "=XIRR({100000;30000},{45000;45090})", value: { kind: "blank" },
+    formula: `=XIRR({${values}},{45000;45090})`, value: { kind: "blank" },
   }] }] }, {
     signal: new AbortController().signal, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 10000, outputBytes: 10000, cells: 10, sheets: 1, operations: 1000, workbookWork: 10000 },
   }, true);
-  expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "error", value: "#VALUE!" });
+  expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "error", value: "#NUM!" });
 });

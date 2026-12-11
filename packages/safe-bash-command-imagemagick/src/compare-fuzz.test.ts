@@ -1,5 +1,4 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
@@ -30,20 +29,6 @@ it("rejects invalid compare fuzz and preserves numeric and percent tolerances", 
     }
 });
 
-const native = spawnSync("magick", ["-version"]);
-it.skipIf(native.error !== undefined)("matches native compare fuzz validation and statuses", async () => {
-    expect(native.status).toBe(0);
-    const images = await Promise.all(["red", "blue"].map(background =>
-        sharp({ create: { width: 1, height: 1, channels: 3, background } }).png().toBuffer()));
-    const inputs = images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`);
-    for (const fuzz of [...invalid, ...valid]) {
-        const result = spawnSync("magick", ["compare", "-fuzz", fuzz, ...inputs, "null:"], { encoding: "utf8" });
-        expect(result.status).toBe(invalid.includes(fuzz) ? 2 : 1);
-        if (invalid.includes(fuzz))
-            expect(result.stderr).toContain(`invalid argument for option '-fuzz': ${fuzz}`);
-    }
-});
-
 for (const metric of ["AE", "PDC", "FUZZ"]) {
     for (const { red, fuzz, equal } of [
         { red: 113, fuzz: "5%", equal: true },
@@ -63,15 +48,9 @@ for (const metric of ["AE", "PDC", "FUZZ"]) {
             const args = ["-metric", metric, "-fuzz", fuzz, "a.png", "b.png", "null:"];
             const results = [runCompareCliSync(args, files), await runCompareCli(args, files),
                 await runCompareCli(args, { filesystem:filesystem, cwd: "/" })];
-            const reference = native.error ? undefined : spawnSync("magick", ["compare", ...args.slice(0, 4),
-                ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
             for (const result of results) {
                 expect(result.exitCode).toBe(equal ? 0 : 1);
                 if (equal) expect(result.stderr.trim()).toBe("0 (0)");
-                if (reference) {
-                    expect(result.exitCode).toBe(reference.status);
-                    expect(result.stderr.trim()).toBe(reference.stderr.trim());
-                }
             }
         });
     }

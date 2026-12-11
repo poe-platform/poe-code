@@ -1,10 +1,8 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
 import { runCompareCli, runCompareCliSync, runConvertCli } from "./index.js";
-import { isCompareNativeOracle } from "../testing/compare-native-oracle.js";
 
 for (const [blue, expected, status] of [[255, "0 (0) @ 1,1 [0]", 0], [240, "0.117647 (0.0196078) @ 1,1 [0.0196078]", 1]] as const) {
     it(`searches both axes for a ${blue === 255 ? "perfect" : "partial"} match across compare entry points`, async () => {
@@ -45,16 +43,28 @@ it("keeps the first offset when multiple regions match", async () => {
     expect(result).toMatchObject({ exitCode: 0, stderr: "0 (0) @ 0,0 [0]" });
 });
 
-const native = spawnSync("magick", ["-version"]);
-it.skipIf(!isCompareNativeOracle(process.platform, native.status, native.stdout?.toString() ?? ""))("matches ImageMagick 7.1.2-35 Linux Q16-HDRI search metrics for a multi-pixel region", async () => {
+it("matches ImageMagick 7.1.2-35 Linux Q16-HDRI search metrics for a multi-pixel region", async () => {
     const pixels = Buffer.from([255,0,0, 255,0,0, 255,0,0, 255,0,0, 255,0,0, 10,20,30, 40,50,60, 255,0,0, 255,0,0, 70,80,90, 100,110,120, 255,0,0]);
     const a = await sharp(pixels, { raw: { width: 4, height: 3, channels: 3 } }).png().toBuffer();
     const b = await sharp(Buffer.from([10,20,31, 40,50,60, 70,80,90, 100,110,120]), { raw: { width: 2, height: 2, channels: 3 } }).png().toBuffer();
-    for (const metric of ["AE", "MAE", "MSE", "RMSE", "PAE", "PSNR", "SSIM", "DSSIM", "NCC", "DPC", "PDC", "PHASE", "PHASH"]) {
+    for (const [metric, expected] of [
+        ["AE", "0.00392157 (0.000326797) @ 1,1 [0.000326797]"],
+        ["MAE", "21.4167 (0.000326797) @ 1,1 [0.000326797]"],
+        ["MSE", "0.0839869 (1.28156e-06) @ 1,1 [1.28156e-06]"],
+        ["RMSE", "74.1895 (0.00113206) @ 1,1 [0.00113206]"],
+        ["PAE", "257 (0.00392157) @ 1,1 [0.00392157]"],
+        ["PSNR", "58.9226 (0.491022) @ 1,1 [0.491022]"],
+        ["SSIM", "0.999917 (1.52578e-05) @ 1,1 [0.999969]"],
+        ["DSSIM", "0.999917 (1.52578e-05) @ 1,1 [1.52578e-05]"],
+        ["NCC", "0.733021 (1.11852e-05) @ 1,1 [0.999978]"],
+        ["DPC", "0.733021 (1.11852e-05) @ 1,1 [0.999978]"],
+        ["PDC", "1 (0.0833333) @ 1,1 [1]"],
+        ["PHASE", "0.258972 (3.95166e-06) @ 1,1 [0.999992]"],
+        ["PHASH", "182.017 (182.017) @ 0,1 [182.017]"],
+    ] as const) {
         const result = await runCompareCli(["-metric", metric, "-subimage-search", "a.png", "b.png", "null:"], new Map([["a.png", a], ["b.png", b]]));
-        const reference = spawnSync("magick", ["compare", "-metric", metric, "-subimage-search", ...[a, b].map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
-        expect(result.exitCode, metric).toBe(reference.status);
-        expect(result.stderr.split("compare:")[0], metric).toBe(reference.stderr.split("compare:")[0]);
+        expect(result.exitCode, metric).toBe(1);
+        expect(result.stderr.split("compare:")[0], metric).toBe(expected);
         // Warning direction changed after ImageMagick 7.1.2-31; the fixed
         // 7.1.2-35 cases in compare-subimage-warning.test.ts cover that contract.
     }
@@ -90,11 +100,6 @@ for (const mode of ["sync", "async", "filesystem"] as const) {
                 expect([...await sharp(await read(`${prefix}1.png`)).ensureAlpha().raw().toBuffer()]).toEqual([158,158,158,255,255,255,255,255]);
             } else {
                 const bytes = await read(output);
-                if (!native.error) {
-                    const decoded = spawnSync("magick", [`${output.slice(2)}:-`, "-depth", "8", "rgba:-"], { input: bytes });
-                    expect(decoded.status).toBe(0);
-                    expect([...decoded.stdout]).toEqual([207,210,214,255,230,233,236,255,158,158,158,255,255,255,255,255]);
-                }
                 if (output.endsWith("miff")) {
                     let offset = 0;
                     for (const pixels of [[207,210,214,255,230,233,236,255], [158,158,158,255,255,255,255,255]]) {

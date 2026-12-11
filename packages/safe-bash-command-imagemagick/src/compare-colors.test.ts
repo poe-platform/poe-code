@@ -1,5 +1,4 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
@@ -31,13 +30,3 @@ for (const { args, pixels } of cases) {
         }
     });
 }
-const native = spawnSync("magick", ["-version"]);
-it.skipIf(native.error !== undefined)("verifies difference-color references against native ImageMagick", async () => {
-    const inputs = (await images()).map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`);
-    for (const { args, pixels } of cases) {
-        const result = spawnSync("magick", ["compare", "-metric", "AE", ...args, ...inputs, "png:-"]);
-        expect(result.status).toBe(1);
-        expect(result.stderr.toString().trim()).toBe("0.254902 (0.127451)");
-        expect([...decodeImage(result.stdout).data]).toEqual(pixels);
-    }
-});

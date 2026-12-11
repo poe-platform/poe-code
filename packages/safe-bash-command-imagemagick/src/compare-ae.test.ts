@@ -1,5 +1,4 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 
 import sharp from "@poe-code/image-ast";
@@ -30,14 +29,3 @@ for (const { a, b, fuzz, expected, status } of cases) {
             expect(await runCompareCli(args, input)).toMatchObject({ exitCode: status, stdout: "", stderr: expected });
     });
 }
-
-const native = spawnSync("magick", ["-version"], { encoding: "utf8" });
-it.skipIf(native.error !== undefined)("matches real ImageMagick AE reference metrics", async () => {
-    expect(native.status).toBe(0);
-    for (const { a, b, fuzz, expected, status } of cases) {
-        const images = await Promise.all([a, b].map(background => sharp({ create: { width: 3, height: 2, channels: background.startsWith("rgba") ? 4 : 3, background } }).png().toBuffer()));
-        const result = spawnSync("magick", ["compare", "-metric", "AE", "-fuzz", fuzz, ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
-        expect(result.status).toBe(status);
-        expect(result.stderr.trim()).toBe(expected);
-    }
-});

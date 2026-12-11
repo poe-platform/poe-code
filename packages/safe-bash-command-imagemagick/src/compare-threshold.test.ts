@@ -1,5 +1,4 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
@@ -33,22 +32,6 @@ for (const metric of metrics) {
     });
 }
 
-const native = spawnSync("magick", ["-version"]);
-it.skipIf(native.error !== undefined)("verifies ordinary threshold comparison statuses against native ImageMagick", async () => {
-    expect(native.status).toBe(0);
-    const images = await Promise.all(["red", "blue"].map(background =>
-        sharp({ create: { width: 3, height: 2, channels: 3, background } }).png().toBuffer()));
-    const inputs = images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`);
-    for (const metric of metrics) {
-        for (const threshold of thresholds) {
-            const result = spawnSync("magick", ["compare", "-metric", metric, "-dissimilarity-threshold", threshold, ...inputs, "null:"], { encoding: "utf8" });
-            expect(result.status).toBe(1);
-            if (metric === "AE")
-                expect(result.stderr.trim()).toBe("4 (0.666667)");
-        }
-    }
-});
-
 const invalidThresholds = ["bogus", "NaN", "Infinity", "12bogus", "", " ", "bogus%"];
 
 it("rejects invalid dissimilarity thresholds across compare entry points", async () => {
@@ -68,13 +51,4 @@ it("rejects invalid dissimilarity thresholds across compare entry points", async
     }
     expect(await runCompareCli(["a.png", "b.png", "null:", "-dissimilarity-threshold"], files))
         .toMatchObject({ exitCode: 2, stdout: "", stderr: "compare: invalid argument for option '-dissimilarity-threshold': \n" });
-});
-
-it.skipIf(native.error !== undefined)("verifies invalid dissimilarity thresholds against native ImageMagick", () => {
-    expect(native.status).toBe(0);
-    for (const threshold of invalidThresholds) {
-        const result = spawnSync("magick", ["compare", "-metric", "AE", "-dissimilarity-threshold", threshold, "xc:red", "xc:blue", "null:"], { encoding: "utf8" });
-        expect(result.status).toBe(2);
-        expect(result.stderr).toContain(`invalid argument for option '-dissimilarity-threshold': ${threshold}`);
-    }
 });

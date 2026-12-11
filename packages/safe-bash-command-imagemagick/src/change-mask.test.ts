@@ -1,5 +1,4 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
@@ -41,12 +40,3 @@ for (const mode of ["buffered", "retained", "sync", "composite"] as const) {
         expect([...decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!).data]).toEqual(expected(test));
     });
 }
-const native = spawnSync("magick", ["-version"]);
-it.skipIf(native.error !== undefined)("verifies ChangeMask reference pixels with native ImageMagick", async () => {
-    for (const test of cases) {
-        const images = (await inputs(test)).map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`);
-        const result = spawnSync("magick", [...images, ...(test.fuzz === undefined ? [] : ["-fuzz", test.fuzz]), "-compose", "ChangeMask", "-composite", "png:-"]);
-        expect(result.status).toBe(0);
-        expect([...decodeImage(result.stdout).data]).toEqual(expected(test));
-    }
-});

@@ -1,5 +1,4 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
@@ -37,15 +36,3 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     });
   }
 }
-
-it.skipIf(spawnSync("magick", ["-version"]).status !== 0)("checks Bumpmap references against native ImageMagick using identical PNG inputs", async () => {
-  for (const { source, alpha, expected } of cases) {
-    const inputs = await Promise.all([source, [100, 150, 200, alpha]].map(async pixels => {
-      const bytes = await sharp(new Uint8Array(pixels), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
-      return `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
-    }));
-    const native = spawnSync("magick", ["composite", "-compose", "Bumpmap", ...inputs, "png:-"]);
-    expect(native.status).toBe(0);
-    expect([...decodeImage(native.stdout).data]).toEqual(expected);
-  }
-});

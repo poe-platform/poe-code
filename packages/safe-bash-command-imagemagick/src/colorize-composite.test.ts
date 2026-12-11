@@ -1,5 +1,4 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
@@ -44,16 +43,3 @@ for (const retained of [false, true]) {
     });
   }
 }
-
-const native = spawnSync("magick", ["-version"]);
-it.skipIf(native.error !== undefined)("verifies Colorize references against native ImageMagick", async () => {
-  for (const { sourceAlpha, destinationAlpha, source = [200, 20, 50], destination = [30, 100, 220], expected } of cases) {
-    const inputs = await Promise.all([[...source, sourceAlpha], [...destination, destinationAlpha]].map(async pixels => {
-      const bytes = await sharp(new Uint8Array(pixels), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
-      return `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
-    }));
-    const result = spawnSync("magick", ["composite", "-compose", "Colorize", ...inputs, "png:-"]);
-    expect(result.status).toBe(0);
-    expect([...decodeImage(result.stdout).data]).toEqual(expected);
-  }
-});

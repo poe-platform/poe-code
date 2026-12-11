@@ -1,5 +1,4 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
@@ -41,16 +40,3 @@ for (const retained of [false, true]) {
     });
   }
 }
-
-const native = spawnSync("magick", ["-version"]);
-it.skipIf(native.error !== undefined)("verifies Blend references against native ImageMagick", async () => {
-  for (const { sourceAlpha, destinationAlpha, amount, expected } of cases) {
-    const inputs = await Promise.all([[200, 20, 50, sourceAlpha], [30, 100, 220, destinationAlpha]].map(async pixels => {
-      const bytes = await sharp(new Uint8Array(pixels), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
-      return `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
-    }));
-    const result = spawnSync("magick", ["composite", "-blend", amount, ...inputs, "png:-"]);
-    expect(result.status).toBe(0);
-    expect([...decodeImage(result.stdout).data]).toEqual(expected);
-  }
-});

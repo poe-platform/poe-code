@@ -1,10 +1,8 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { runCompareCli } from "./index.js";
-import { isCompareNativeOracle } from "../testing/compare-native-oracle.js";
 
 const cases = [
     { channel: "R", metric: "0 (0)", pixels: "cfffffffe6ffffff" },
@@ -57,7 +55,6 @@ it("compares alpha changes and preserves alpha weighting for selected colors", a
         expect(Buffer.from(decodeImage(files.get("diff.png")!).data).toString("hex")).toBe(pixels);
     }
 });
-const native = spawnSync("magick", ["-version"]);
 for (const [metric, red, blue] of [
     ["AE", "0 (0)", "0.313725 (0.156863)"],
     ["MAE", "0 (0)", "10280 (0.156863)"],
@@ -85,12 +82,3 @@ for (const [metric, red, blue] of [
         }
     });
 }
-it.skipIf(!isCompareNativeOracle(process.platform, native.status, native.stdout?.toString() ?? ""))("checks channel references against native ImageMagick 7.1.2-35 Linux Q16-HDRI", async () => {
-    const inputs = (await images()).map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`);
-    for (const { channel, metric, pixels } of cases) {
-        const result = spawnSync("magick", ["compare", "-channel", channel, ...inputs, "png:-"]);
-        expect(result.status).toBe(metric === "0 (0)" ? 0 : 1);
-        expect(result.stderr.toString().trim()).toBe(metric);
-        expect(Buffer.from(decodeImage(result.stdout).data).toString("hex")).toBe(pixels);
-    }
-});

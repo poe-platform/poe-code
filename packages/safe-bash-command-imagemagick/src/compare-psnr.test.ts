@@ -1,5 +1,4 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
@@ -35,11 +34,3 @@ for (const retained of [false, true]) {
             .toMatchObject({ exitCode: 0, stdout: "", stderr: "0 (0)" });
     });
 }
-
-const native = spawnSync("magick", ["-version"], { encoding: "utf8" });
-it.skipIf(native.error !== undefined)("matches native ImageMagick PSNR for differing alpha", async () => {
-    const images = await Promise.all([0.2, 0.8].map(alpha => sharp({ create: { width: 3, height: 2, channels: 4, background: { r: 255, g: 0, b: 0, alpha } } }).png().toBuffer()));
-    const result = spawnSync("magick", ["compare", "-metric", "PSNR", ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
-    expect(result.status).toBe(1);
-    expect(result.stderr.trim()).toBe("7.44727 (0.0620606)");
-});

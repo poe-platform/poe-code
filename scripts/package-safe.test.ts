@@ -100,6 +100,13 @@ it.each([false, true])("treats bare relative asset URLs as URLs rather than depe
 });
 
 const bashManifest = JSON.parse(readFileSync(new URL("../packages/safe-bash/package.json", import.meta.url), "utf8"));
+// Legacy workspace packager fixtures admit the manifests injected below; the
+// main package's published dependency versions advance independently.
+for (const [name, profile] of Object.entries(bashManifest.poeCode.integration.privateWorkspaces) as [string, Record<string, unknown>][]) {
+  const directory = name.startsWith("@") ? name.split("/")[1] : name;
+  const pkg = JSON.parse(readFileSync(new URL(`../packages/${directory}/package.json`, import.meta.url), "utf8"));
+  Object.assign(profile, { version: pkg.version, dependencies: pkg.dependencies ?? {}, devDependencies: pkg.devDependencies ?? {} });
+}
 it("omits compiled tests with checkout-relative resources from published packages", async () => {
   const { volume, options } = optionalLeftovers();
   const directory = "/repo/packages/safe-bash/dist/commands/python";

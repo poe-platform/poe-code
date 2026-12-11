@@ -1095,7 +1095,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ascent = Math.max(ascent, (style.math?.ascent ?? 1) * runSize);
           descent = Math.max(descent, (style.math?.descent ?? (style.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25)) * runSize);
         }
-        if (covered < end || !natural) natural = Math.max(natural, docxFontHeight(size, heading));
+        if (covered < end) natural = Math.max(natural, docxFontHeight(size, heading));
+        if (!natural) natural = docxFontHeight(styles[0]?.size ?? size, heading || !!styles[0]?.bold, !!styles[0]?.italic, styles[0]?.fontFamily);
         if (equations.length) natural = Math.max(natural, ascent + descent);
         const extraAbove = ascent - size;
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
@@ -2262,7 +2263,9 @@ function* runSofficeSteps(
         if (preserveEmptyLines && lines.at(-1) === "") lines.pop();
         const isHtml = lowerIn.endsWith(".html") || lowerIn.endsWith(".htm");
         const blocks: DocBlock[] = isHtml ? parseHtmlBlocks(rawText, targetExt === "pdf") : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
-          l.startsWith("# ")
+          preserveEmptyLines
+            ? { kind: "paragraph", text: l, styles: [{start: 0, end: l.length, bold: false, italic: false, fontFamily: "Courier", size: 10}] }
+            : l.startsWith("# ")
             ? { kind: "heading", text: l.slice(2).trim() }
             : { kind: "paragraph", text: l }
         );

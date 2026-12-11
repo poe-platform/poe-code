@@ -11,7 +11,7 @@ export class RetainedPlainText {
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage);
   }
-  async retain(position: number, size: number, preserveEmptyLines = false): Promise<RetainedTextSnapshot> {
+  async retain(position: number, size: number, plainText = false): Promise<RetainedTextSnapshot> {
     const { storage, signal, pages, blocks } = this, firstPage = this.page, firstBlock = this.count;
     const decoder = new TextDecoder(), encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let used = 0, length = 0, start = 0, prefix = "", visible = false, trimStart = -1, trimEnd = 0, pendingCr = false;
@@ -30,11 +30,11 @@ export class RetainedPlainText {
       }
     };
     const line = async () => {
-      if (visible || preserveEmptyLines) {
-        const heading = prefix === "# ";
+      if (visible || plainText) {
+        const heading = !plainText && prefix === "# ";
         await blocks.set(BigInt(this.count * 3), BigInt(heading ? trimStart < 0 ? length : trimStart : start));
         await blocks.set(BigInt(this.count * 3 + 1), BigInt(heading ? trimStart < 0 ? length : trimEnd : length));
-        await blocks.set(BigInt(this.count * 3 + 2), heading ? 1n : 0n); this.count++;
+        await blocks.set(BigInt(this.count * 3 + 2), plainText ? 2n : heading ? 1n : 0n); this.count++;
       }
       start = length; prefix = ""; visible = false; trimStart = -1; trimEnd = length;
     };
@@ -67,6 +67,12 @@ export class RetainedPlainText {
       if (index) yield new TextEncoder().encode(separator);
       yield* this.streamBlock(snapshot, index);
     }
+  }
+  async *styles(snapshot: RetainedTextSnapshot, index: number) {
+    const block = BigInt((snapshot.firstBlock + index) * 3);
+    if (await this.blocks.get(block + 2n) !== 2n) return;
+    const length = Number(await this.blocks.get(block + 1n)) - Number(await this.blocks.get(block));
+    yield { start: 0, length, bold: false, italic: false, fontFamily: "Courier" as const, size: 10 };
   }
   async *streamBlock(snapshot: RetainedTextSnapshot, index: number, range?: { readonly start: number; readonly length: number }): AsyncGenerator<Uint8Array> {
     const { storage, signal, pages, blocks } = this, block = snapshot.firstBlock + index;

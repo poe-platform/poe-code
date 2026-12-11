@@ -395,6 +395,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let measurementStyle = await measurementStyles?.next();
+    const paragraphStyle = measurementStyle && !measurementStyle.done ? measurementStyle.value : undefined;
     let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = frame ? 0 : size, descent = size * 0.25, natural = 0;
     let gapUnits = 0, gapPosition = 0, whitespace = false;
     let tab = -1, spanUnits = 0, decimalUnits: number | undefined, wordDecimal: number | undefined;
@@ -526,7 +527,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         descent = Math.max(descent, Number(await words.get(BigInt(end * 9 + 4))) / 1000);
         units += (end > first ? space : 0) + next; end++;
       }
-      natural ||= docxFontHeight(size, heading);
+      natural ||= docxFontHeight(paragraphStyle?.size ?? size, heading || !!paragraphStyle?.bold, !!paragraphStyle?.italic, paragraphStyle?.fontFamily);
       const extraAbove = ascent - size, extraBelow = descent - size * 0.25;
       if ((extraAbove || extraBelow) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
       const advance = docxLineAdvance(natural, spacingRule);

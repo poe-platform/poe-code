@@ -5,17 +5,19 @@ import { docxCaladeaFontData } from "./docx-caladea-font-data.js";
 import { docxNotoSerifFontData } from "./docx-noto-serif-font-data.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 import { calcFontData } from "./calc-font-data.js";
+import { calcMonoFontData } from "./calc-mono-font-data.js";
+import { docxMonoUnicodeFontData } from "./docx-mono-unicode-font-data.js";
 
 // Bundled faces bound decoding and metrics independently of document size.
 const fonts = new Map<string, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
 export function docxEmbeddedFont(style: keyof typeof calcFontData, family?: DocxFontFamily): ParsedTrueTypeFont {
-  const data = family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
-  const key = data && style !== "Unicode" ? `${family}${style}` : style;
+  const data = family === "Courier" ? calcMonoFontData : family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
+  const key = data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style;
   let font = fonts.get(key);
   if (!font) {
-    const bytes = readZipArchiveEntries(Uint8Array.from(atob((data && style !== "Unicode" ? data[style] : calcFontData[style]).zip), char => char.charCodeAt(0))).get("font.ttf")!;
+    const bytes = readZipArchiveEntries(Uint8Array.from(atob((style === "Unicode" && family === "Courier" ? docxMonoUnicodeFontData : data && style !== "Unicode" ? data[style] : calcFontData[style]).zip), char => char.charCodeAt(0))).get("font.ttf")!;
     font = parseTrueTypeFont(bytes); fonts.set(key, font);
   }
   return font;
@@ -37,7 +39,7 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
     const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
     let font = docxEmbeddedFont(style, family);
     if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) {
-      font = docxEmbeddedFont("Unicode");
+      font = docxEmbeddedFont("Unicode", family);
       if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) unsupported();
     }
     return font;

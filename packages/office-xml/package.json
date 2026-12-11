@@ -46,7 +46,9 @@
     "directory": "packages/office-xml"
   },
   "devDependencies": {
-    "@noble/hashes": "2.4.0"
+    "@noble/hashes": "2.4.0",
+    "esbuild": "0.28.1",
+    "miniflare": "4.20260708.1"
   },
   "poeCode": {
     "scriptTests": [

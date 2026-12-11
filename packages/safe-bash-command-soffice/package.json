@@ -46,7 +46,9 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
-    "safe-bash-command-unrtf": "0.0.2"
+    "safe-bash-command-unrtf": "0.0.2",
+    "esbuild": "0.28.1",
+    "miniflare": "4.20260708.1"
   },
   "sideEffects": false,
   "poeCode": {

@@ -45,7 +45,9 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
-    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
+    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
+    "esbuild": "0.28.1",
+    "miniflare": "4.20260708.1"
   },
   "imports": {
     "#truncate-wasm": {

@@ -30,7 +30,8 @@
   },
   "devDependencies": {
     "tiny-oauth-test-server": "npm:@poe-platform/tiny-oauth-test-server@0.1.1",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "esbuild": "0.28.1"
   },
   "files": [
     "dist",

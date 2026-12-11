@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { installInMemoryHttp } from "./test-support.js";
 import { runCli } from "./cli.js";
+
+const { version } = JSON.parse(readFileSync(new URL("../../tiny-oauth-test-server/package.json", import.meta.url), "utf8"));
 
 installInMemoryHttp();
 
@@ -78,7 +81,7 @@ describe("tiny-oauth-test-server CLI", () => {
     });
 
     expect(exitCode).toBe(0);
-    expect(output.stdout).toContain("tiny-oauth-test-server 0.1.0");
+    expect(output.stdout).toContain(`tiny-oauth-test-server ${version}`);
     expect(output.stdout).toContain("Bound URL: http://127.0.0.1:");
     expect(output.stdout).toContain("Issuer: http://127.0.0.1:");
     expect(output.stdout).toContain("Authorization server metadata URL: http://127.0.0.1:");

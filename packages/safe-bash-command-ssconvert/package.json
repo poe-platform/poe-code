@@ -121,7 +121,8 @@
   },
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
-    "jpeg-js": "0.4.4"
+    "jpeg-js": "0.4.4",
+    "esbuild": "0.28.1"
   },
   "poeCode": {
     "bundle": {

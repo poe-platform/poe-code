@@ -63,7 +63,9 @@
     "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.3",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-command-numfmt": "npm:@poe-platform/safe-bash-command-numfmt@0.0.2",
-    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0"
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
+    "esbuild": "0.28.1",
+    "miniflare": "4.20260708.1"
   },
   "imports": {
     "#printf-wasm": {

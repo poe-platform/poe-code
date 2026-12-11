@@ -47,5 +47,8 @@
     "scriptTests": [
       "scripts/workerd-auth-store.test.ts"
     ]
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
   }
 }

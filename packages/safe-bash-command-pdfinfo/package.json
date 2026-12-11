@@ -34,7 +34,8 @@
     "safe-bash-command-pdfimages": "npm:@poe-platform/safe-bash-command-pdfimages@0.0.3",
     "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.3",
     "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.3",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "esbuild": "0.28.1"
   },
   "sideEffects": false,
   "poeCode": {

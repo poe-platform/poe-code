@@ -179,7 +179,8 @@
     "memfs": "4.56.10",
     "@fast-csv/parse": "4.3.6",
     "@fast-csv/format": "4.3.5",
-    "nanoid": "3.3.18"
+    "nanoid": "3.3.18",
+    "miniflare": "4.20260708.1"
   },
   "poeCode": {
     "packageLint": {

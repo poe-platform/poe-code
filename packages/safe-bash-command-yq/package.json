@@ -135,7 +135,9 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
     "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.3",
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.3",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "esbuild": "0.28.1",
+    "miniflare": "4.20260708.1"
   },
   "peerDependencies": {
     "yaml": "2.9.0"

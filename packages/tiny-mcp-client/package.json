@@ -29,7 +29,8 @@
     "@modelcontextprotocol/sdk": "^1.26.0",
     "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",
     "tiny-oauth-test-server": "npm:@poe-platform/tiny-oauth-test-server@0.1.1",
-    "tiny-stdio-mcp-test-server": "npm:@poe-platform/tiny-stdio-mcp-test-server@0.1.0"
+    "tiny-stdio-mcp-test-server": "npm:@poe-platform/tiny-stdio-mcp-test-server@0.1.0",
+    "esbuild": "0.28.1"
   },
   "poeCode": {
     "inlinedDependencies": [

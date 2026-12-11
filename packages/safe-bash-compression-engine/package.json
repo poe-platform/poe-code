@@ -103,7 +103,9 @@
     "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
-    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
+    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
+    "esbuild": "0.28.1",
+    "miniflare": "4.20260708.1"
   },
   "imports": {
     "#compression-wasm": {

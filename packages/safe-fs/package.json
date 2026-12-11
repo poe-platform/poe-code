@@ -186,7 +186,8 @@
     "LICENSE"
   ],
   "devDependencies": {
-    "node-api-headers": "1.9.0"
+    "node-api-headers": "1.9.0",
+    "esbuild": "0.28.1"
   },
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc -p tsconfig.json && node scripts/native-assets.mjs",

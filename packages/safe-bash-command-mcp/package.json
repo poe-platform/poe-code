@@ -62,5 +62,8 @@
     "scriptTests": [
       "scripts/workerd-safe-bash-command-mcp.test.ts"
     ]
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
   }
 }

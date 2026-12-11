@@ -35,5 +35,9 @@
     "scriptTests": [
       "scripts/compression-reader-worker.test.ts"
     ]
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1",
+    "miniflare": "4.20260708.1"
   }
 }

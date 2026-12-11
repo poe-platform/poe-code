@@ -118,14 +118,15 @@ for (const defect of ["none", "public", "version", "closure", "build-closure", "
   assert.equal(owned.descriptors.size, 0);
 });
 
-for (const defect of ["none", "pin", "name", "version", "export", "lua-export", "lua-dependency", "pdf-export", "pdf-image-export", "closure", "missing-docx", "missing-ssconvert", "fengari-version", "link", "source-import", "runtime-import", "unapproved-import", "fengari-import"]) test(`build explicit Pandoc SDK declaration admission: ${defect}`, async () => {
+for (const defect of ["none", "pin", "name", "version", "pdf-ast-version", "pdf-versionless", "pdf-profileless", "export", "lua-export", "lua-dependency", "pdf-export", "pdf-image-export", "closure", "missing-docx", "missing-ssconvert", "fengari-version", "link", "source-import", "runtime-import", "unapproved-import", "fengari-import"]) test(`build explicit Pandoc SDK declaration admission: ${defect}`, async () => {
   const exports = {".": {types: "./dist/index.d.ts", import: "./dist/index.js"}};
   const pandoc = {name: "safe-bash-command-pandoc", version: "0.0.1", private: true, type: "module", exports: { ...exports, "./command": { types: "./dist/command.d.ts", import: "./dist/command.js" }, "./lua-filters": { types: "./dist/lua-filters.d.ts", import: "./dist/lua-filters.js" }, "./citeproc-filters": { types: "./dist/citeproc-filters.d.ts", import: "./dist/citeproc-filters.js" } }, dependencies: {"@poe-code/office-package": "*", citeproc: "2.4.63", entities: "^6.0.1", fengari: "^0.1.5", "@poe-code/image-ast": "*", "jsonc-parser": "^3.3.1", parse5: "7.3.0", saxes: "6.0.0", yaml: "2.9.0", "safe-bash-pdf-engine": "0.0.1", "@poe-code/pdf-ast": "*", "safe-bash-presentation-engine": "*", "safe-bash-docx-engine": "*", "safe-bash-command-ssconvert": "*", "safe-bash-markdown-engine": "*"}};
-  const pdf = {name: "safe-bash-pdf-engine", version: "0.0.1", private: true, type: "module", exports, dependencies: {"pdf-lib": "1.17.1", "@pdf-lib/fontkit": "1.1.1"}};
-  const pdfAst = {name: "@poe-code/pdf-ast", version: "0.0.2", private: true, type: "module", exports: {...exports, "./image": {types: "./dist/image.d.ts", import: "./dist/image.js"}}, dependencies: {}};
+  const pdf = {name: "safe-bash-pdf-engine", version: "0.0.2", private: true, type: "module", exports, dependencies: {"pdf-lib": "1.17.1", "@pdf-lib/fontkit": "1.1.1"}};
+  const pdfAst = {name: "@poe-code/pdf-ast", version: "0.0.3", private: true, type: "module", exports: {...exports, "./image": {types: "./dist/image.d.ts", import: "./dist/image.js"}}, dependencies: {}};
   const profile = {version: "0.0.1", dependencies: structuredClone(pandoc.dependencies), devDependencies: {}};
+  const pdfProfiles = Object.fromEntries([pdf, pdfAst].map(dependency => [dependency.name, {version: dependency.version, dependencies: dependency.dependencies, devDependencies: {}}]));
   const owned = fixture({
-    "package.json": JSON.stringify({name: "virtual-bash", private: true, type: "module", devDependencies: {"safe-bash-command-pandoc": defect === "pin" ? "unapproved" : "*", "safe-bash-pdf-engine": "*"}, poeCode: {integration: {privateWorkspaces: {"safe-bash-command-pandoc": profile}}}}),
+    "package.json": JSON.stringify({name: "virtual-bash", private: true, type: "module", devDependencies: {"safe-bash-command-pandoc": defect === "pin" ? "unapproved" : "*", "safe-bash-pdf-engine": "*", "@poe-code/pdf-ast": "*"}, poeCode: {integration: {privateWorkspaces: {"safe-bash-command-pandoc": profile, ...pdfProfiles}}}}),
     "src/index.ts": 'import type { Page } from "safe-bash-command-pandoc"; export const page: Page = { width: 12 };',
     "../safe-bash-command-pandoc/package.json": JSON.stringify(pandoc),
     "../safe-bash-command-pandoc/dist/command.d.ts": "export declare function createPandocCommand(): void;",
@@ -145,7 +146,20 @@ for (const defect of ["none", "pin", "name", "version", "export", "lua-export", 
     "../safe-bash-command-pandoc/node_modules/fengari/index.d.ts": 'export declare const hidden: number;',
   });
   if (defect === "name") pandoc.name = "other";
-  if (defect === "version") pdf.version = "0.0.2";
+  if (defect === "version") pdf.version = "0.0.1";
+  if (defect === "pdf-ast-version") {
+    pdfAst.version = "0.0.2";
+    owned.memory.writeFileSync(root + "/../pdf-ast/package.json", JSON.stringify(pdfAst));
+  }
+  if (defect === "pdf-versionless" || defect === "pdf-profileless") {
+    delete pdf.version;
+    const manifest = JSON.parse(owned.memory.readFileSync(root + "/package.json", "utf8"));
+    const profiles = manifest.poeCode.integration.privateWorkspaces;
+    if (defect === "pdf-profileless") delete profiles["safe-bash-pdf-engine"];
+    else delete profiles["safe-bash-pdf-engine"].version;
+    owned.memory.writeFileSync(root + "/package.json", JSON.stringify(manifest));
+    owned.memory.writeFileSync(root + "/../safe-bash-pdf-engine/package.json", JSON.stringify(pdf));
+  }
   if (defect === "export") pandoc.exports = {".": {types: "./src/private.d.ts", import: "./dist/index.js"}};
   if (defect === "lua-export") pandoc.exports["./lua-filters"].types = "./src/private.d.ts";
   if (defect === "lua-dependency") pandoc.dependencies.fengari = "^0.2.0";

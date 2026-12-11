@@ -163,13 +163,32 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     await pdf.append("Q\n");
     return;
   }
+  const valueAxis = await child(plot, "valAx"), scaling = valueAxis && await child(valueAxis, "scaling");
+  const axisNumber = async (parent: OfficeElement | undefined, name: string) => {
+    const element = parent && await child(parent, name);
+    if (!element) return undefined;
+    const raw = await scalar(await index.attribute(element, "val"), true), value = Number(raw);
+    if (!raw?.trim() || !Number.isFinite(value)) throw new Error("Invalid PPTX chart scale");
+    return value;
+  };
+  const explicitMinimum = await axisNumber(scaling, "min"), explicitMaximum = await axisNumber(scaling, "max");
+  const majorUnit = await axisNumber(valueAxis, "majorUnit");
+  minimum = explicitMinimum ?? Math.min(minimum, explicitMaximum ?? minimum);
+  maximum = explicitMaximum ?? Math.max(maximum, explicitMinimum ?? maximum);
+  // An omitted bound must still give a fixed bound outside the data some room.
+  if (minimum === maximum && explicitMinimum !== undefined && explicitMaximum === undefined) maximum += Math.abs(minimum) || 1;
+  if (minimum === maximum && explicitMaximum !== undefined && explicitMinimum === undefined) minimum -= Math.abs(maximum) || 1;
   const range = maximum - minimum || 1, magnitude = 10 ** Math.floor(Math.log10(range / 5));
-  const step = [1, 2, 5, 10].find(value => value * magnitude >= range / 5)! * magnitude;
-  const low = Math.floor(minimum / step) * step, high = Math.ceil(maximum / step + 0.1) * step;
+  const step = majorUnit ?? [1, 2, 5, 10].find(value => value * magnitude >= range / 5)! * magnitude;
+  const low = explicitMinimum ?? Math.floor(minimum / step) * step, high = explicitMaximum ?? Math.ceil(maximum / step + 0.1) * step;
   const axis = createAxisMap({ scale: "linear", minimum: low, maximum: high, offset: horizontal ? left : bottom, length: horizontal ? width : height });
-  if (!axis.valid || !Number.isFinite(step) || step <= 0 || !Number.isFinite(high - low)) throw new Error("Invalid PPTX chart scale");
-  for (let tick = 0, count = Math.round((high - low) / step); tick <= count; tick++) {
-    const value = low + tick * step, y = axis.toView(value);
+  const intervals = (high - low) / step;
+  // Bound work for manual intervals, as LibreOffice does for manual increments.
+  if (!axis.valid || !Number.isFinite(step) || step <= 0 || !Number.isFinite(intervals) || intervals > 500 || !Number.isFinite(high - low))
+    throw new Error("Invalid PPTX chart scale");
+  for (let tick = 0, count = Math.floor(intervals + Number.EPSILON * Math.max(1, intervals) * 4); tick <= count; tick++) {
+    await yieldTurn(signal);
+    const value = Math.min(high, low + tick * step), y = axis.toView(value);
     if (horizontal) {
       await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(y)} ${n(bottom)} m ${n(y)} ${n(bottom + height)} l S\n`);
       await label(Number(value.toPrecision(12)).toString(), y, bottom - fontSize * 1.3, fontSize, true);
@@ -190,12 +209,12 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     let previous: { id: number; x: number; y: number } | undefined;
     const [first, count, position, size] = await series.get(row), color = palette[row % palette.length]!;
     for (let point = first!; point < first! + count!; point++) {
-      const [id, value, labelPosition, labelSize] = await points.get(point), y = axis.toView(value!), base = axis.baseline();
+      const [id, value, labelPosition, labelSize] = await points.get(point), y = axis.toView(line ? value! : Math.max(low, Math.min(high, value!))), base = axis.baseline();
       const x = (horizontal ? bottom : left) + id! * slot + (slot - barWidth * series.count) / 2 + row * barWidth;
       if (line) {
         const center = left + (id! + 0.5) * slot;
         if (previous && id === previous.id + 1)
-          await pdf.append(`${color} RG\n1.5 w\n${n(previous.x)} ${n(previous.y)} m ${n(center)} ${n(y)} l S\n`);
+          await pdf.append(`q\n${n(left)} ${n(bottom)} ${n(width)} ${n(height)} re W n\n${color} RG\n1.5 w\n${n(previous.x)} ${n(previous.y)} m ${n(center)} ${n(y)} l S\nQ\n`);
         previous = { id: id!, x: center, y };
       } else if (horizontal) {
         await pdf.append(`${color} rg\n${n(Math.min(base, y))} ${n(x)} ${n(Math.abs(y - base))} ${n(barWidth)} re f\n`);

@@ -4024,6 +4024,14 @@
     "./spreadsheet-ast": {
       "types": "./dist/spreadsheet-ast.d.ts",
       "import": "./dist/spreadsheet-ast.js"
+    },
+    "./image-ast": {
+      "types": "./dist/image-ast.d.ts",
+      "import": "./dist/image-ast.js"
+    },
+    "./sharp": {
+      "types": "./dist/image-ast.d.ts",
+      "import": "./dist/image-ast.js"
     }
   },
   "sideEffects": [

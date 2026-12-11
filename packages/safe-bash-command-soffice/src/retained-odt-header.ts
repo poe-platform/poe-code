@@ -8,7 +8,7 @@ import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
-/** Resolve the initial Writer master page, its dimensions, margins and page-bounded header. */
+/** Resolve the initial Writer master page, its dimensions, margins and page-bounded header and footer. */
 export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "stories">): Promise<void> {
   const content = new OfficeXml(contentXml, storage, signal), styles = new OfficeXml(stylesXml, storage, signal);
   await content.retain();
@@ -81,15 +81,16 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     for await (const properties of styles.elements(layout.open + 1, layout.end, ["page-layout-properties"], true)) await applyMargins(properties);
   if (properties) await applyMargins(properties);
   if (hasMargins) blocks.stories = {header: [], footer: [], margins};
-  for await (const header of styles.elements(master.open + 1, master.end, ["header"], true)) {
-    const display = await styles.attribute(header, "display");
+  for await (const element of styles.elements(master.open + 1, master.end, ["header", "footer"], true)) {
+    const kind = await styles.name(element.name) === "header" ? "header" : "footer";
+    const display = await styles.attribute(element, "display");
     if (display && display.length === 5) {
       let value = "";
       for await (const bytes of styles.xml.read(display)) value += new TextDecoder().decode(bytes);
-      if (value === "false") return;
+      if (value === "false") continue;
     }
     const story = new DocxStoryContent<SofficeSnapshot>(blocks.pageSize.width - margins.left - margins.right, blocks.pageSize.height);
-    for await (const paragraph of styles.elements(header.open + 1, header.end, ["p", "h"], true)) {
+    for await (const paragraph of styles.elements(element.open + 1, element.end, ["p", "h"], true)) {
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
         const token = await styles.token(index);
         if (token.kind === "text" || token.kind === "cdata") {
@@ -104,7 +105,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       }
       story.endLine();
     }
-    blocks.stories = {header: story.parts, footer: [], margins};
-    return;
+    blocks.stories ??= {header: [], footer: [], margins};
+    blocks.stories[kind] = story.parts;
   }
 }

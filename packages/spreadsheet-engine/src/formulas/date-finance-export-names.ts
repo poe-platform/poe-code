@@ -1,5 +1,7 @@
 /** Released XLSX implementation-status prefixes and OpenFormula renames. */
 export const excelDateFinanceNames = {
+  "EXCEL.YEARFRAC": "YEARFRAC",
+  "YEARFRAC": "_xlfngnumeric.YEARFRAC",
   "EXCEL.WORKDAY": "WORKDAY",
   "WORKDAY": "_xlfngnumeric.WORKDAY",
   "EXCEL.ACCRINTM": "ACCRINTM",

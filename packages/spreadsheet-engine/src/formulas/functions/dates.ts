@@ -255,10 +255,11 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (d2 === 31 && d1 === 30) d2 = 30;
     return numericResult((to.getUTCFullYear() - from.getUTCFullYear()) * 360 + (to.getUTCMonth() - from.getUTCMonth()) * 30 + d2 - d1);
   },
-  YEARFRAC: (a, h) => {
+  ...Object.fromEntries(["YEARFRAC", "EXCEL.YEARFRAC"].map(name => [name, ((a, h) => {
+    if (name === "EXCEL.YEARFRAC" && a.some(value => value?.kind === "boolean")) return error("#VALUE!");
     const from = serialDate(numberArg(a, 0, h), h), to = serialDate(numberArg(a, 1, h), h), rawBasis = numberArg(a, 2, h), basis = Math.trunc(rawBasis);
     return !from || !to || rawBasis < 0 || basis > 4 ? error("#NUM!") : numericResult(yearFraction(from, to, basis));
-  },
+  }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["DATEDIF", "EXCEL.DATEDIF"].map(name => [name, ((a, h) => {
     const n1 = Math.floor(numberArg(a, 0, h)), n2 = Math.floor(numberArg(a, 1, h));
     if (n1 > n2) return error("#NUM!");

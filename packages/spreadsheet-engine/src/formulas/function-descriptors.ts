@@ -75,6 +75,7 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   "ODF.PDURATION": dateFinanceFunctionDescriptors.G_DURATION,
   "EXCEL.PDURATION": dateFinanceFunctionDescriptors.G_DURATION,
   "EXCEL.ACCRINTM": dateFinanceFunctionDescriptors.ACCRINTM,
+  "EXCEL.YEARFRAC": dateFinanceFunctionDescriptors.YEARFRAC,
   "EXCEL.WORKDAY": dateFinanceFunctionDescriptors.WORKDAY,
   "ODF.QUOTIENT": numericFunctionDescriptors.QUOTIENT,
   ...Object.fromEntries(["BITAND", "BITOR", "BITXOR", "BITLSHIFT", "BITRSHIFT"].map(name => [

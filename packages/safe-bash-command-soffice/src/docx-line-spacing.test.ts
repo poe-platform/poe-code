@@ -42,11 +42,11 @@ for (const route of routes) {
     assert.equal(glyphs.map(g => g.unicode).join(""), "Anchor beforeTarget paragraphContinuation lineAnchor after");
     const baselines = [0, 13, 29, 46].map(index => glyphs[index]!.baselineY);
     // The fixtures inherit Calibri (Carlito), 276/240 line spacing and 200 twips after each paragraph.
-    // Carlito line height at 11pt: 11 * 2500 / 2048 = 13.427734375pt.
+    // Carlito height rounds to 13.45pt before 276/240 spacing: 15.4675pt per line.
     if (name === "page-break") {
       assert.equal(pages[0]!.map(g => g.unicode).join(""), "Anchor before");
-      assert.deepEqual(baselines.map(y => Math.round((baselines[0]! - y) * 100) / 100), [0, 0, 15.47, 40.93]);
-    } else assert.deepEqual(baselines.map(y => Math.round((baselines[0]! - y) * 100) / 100), [0, 25.47, name === "double" ? 52.37 : 40.93, name === "double" ? 89.27 : 66.4]);
+      assert.deepEqual(baselines.map(y => Math.round((baselines[0]! - y) * 100) / 100), [0, 0, 15.47, 40.94]);
+    } else assert.deepEqual(baselines.map(y => Math.round((baselines[0]! - y) * 100) / 100), [0, 25.47, name === "double" ? 52.37 : 40.94, name === "double" ? 89.27 : 66.4]);
     assert.ok(glyphs.every(g => g.fontSize === 11));
   });
   for (const [properties, advance] of [

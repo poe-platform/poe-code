@@ -246,6 +246,33 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     } catch (error) { failed = true; throw error; }
     finally { await finishCleanup(binding.forget, failed); }
   };
+  const hiddenLinks = async (side: Side, entry: FuseEntry, remaining: bigint, options: FsOptions): Promise<bigint> => {
+    if (entry.attr.type !== "directory") {
+      const identity = await resolveFuseIdentity(lower, entry.ino, options) ?? { domain: lower, node: entry.ino };
+      return identity.domain === side.identity!.domain && identity.node === side.identity!.node ? 1n : 0n;
+    }
+    const dh = await lower.opendir(entry.ino, options);
+    let hidden = 0n, offset = 0n, failed = false;
+    try {
+      for (;;) {
+        const page = await lower.readdir(entry.ino, dh, offset, 128, options);
+        for (const item of page.entries) {
+          const child = await maybe({ core: lower, ino: entry.ino }, item.name, options);
+          if (child) {
+            let childFailed = false;
+            try { hidden += await hiddenLinks(side, child, remaining - hidden, options); }
+            catch (error) { childFailed = true; throw error; }
+            finally { await finishCleanup(() => lower.forget(child.ino, 1), childFailed); }
+            if (hidden === remaining) return hidden;
+          }
+          offset = item.nextOffset;
+        }
+        if (page.eof) return hidden;
+        if (!page.entries.length) fail("EIO");
+      }
+    } catch (error) { failed = true; throw error; }
+    finally { await finishCleanup(() => lower.releasedir(entry.ino, dh), failed); }
+  };
   const visibleLinkCount = async (entry: Node, side: Side, stat: FuseStat, options: FsOptions): Promise<bigint | undefined> => {
     if (!side.identity || stat.nlink === undefined || stat.nlink === 0n || !whiteouts.size) return stat.nlink;
     // Proving the sole link is still visible avoids scanning unrelated whiteouts.
@@ -253,10 +280,17 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     if (stat.nlink === 1n && entry.parent && lowerChildrenVisible(entry.parent) && !whiteouts.has(entry.path)
       && await matchesLowerBinding(side, entry.path, options)) return 1n;
     let hidden = 0n;
-    // A whiteout can hide a different inode after an external lower mutation.
-    // Count current bindings, including inodes never unlinked through this view.
+    // Directory whiteouts replace descendant markers. Count their current
+    // subtrees too, including bindings added or rebound by external mutations.
+    const controls = metadataOptions(options);
     for (const path of whiteouts) {
-      if (await matchesLowerBinding(side, path, options)) hidden++;
+      let binding: ResolvedFusePath;
+      try { binding = await resolveFusePath(lower, path, { ...controls, root: lower.root, followFinal: false }); }
+      catch (error) { if (isFsError(error, "ENOENT") || isFsError(error, "ENOTDIR")) continue; throw error; }
+      let failed = false;
+      try { hidden += await hiddenLinks(side, binding, stat.nlink - hidden, controls); }
+      catch (error) { failed = true; throw error; }
+      finally { await finishCleanup(binding.forget, failed); }
       if (hidden === stat.nlink) return 0n;
     }
     return stat.nlink - hidden;

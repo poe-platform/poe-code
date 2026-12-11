@@ -133,6 +133,61 @@ test("guarded metadata rejects an alias unlink during its backing observation", 
 });
 
 for (const type of ["file", "symlink"] as const) {
+  test.each(["rmdir", "rename"])(`lower ${type} link counts survive %s of a hidden alias's ancestors`, async operation => {
+    const { fs, lower, seed, bridge, clock } = await fixture();
+    await seed.mkdir("/hidden/nested", { recursive: true });
+    if (type === "file") await seed.writeFile("/survivor", "content");
+    else await seed.symlink("target", "/survivor");
+    await seed.link("/survivor", "/hidden/nested/alias");
+    const backing = await statFusePath(lower, "/survivor", { followFinal: false });
+    const survivor = await fs.lookup(fs.root, bytes("survivor"));
+    const handle = type === "file" ? await fs.open(survivor.ino) : undefined;
+    try {
+      clock.mockReturnValue(2100);
+      await bridge.unlink("/hidden/nested/alias");
+      const afterUnlink = await fs.getattr(survivor.ino, handle);
+      expect(afterUnlink).toMatchObject({ nlink: 1n, ctimeNs: 2100000000n });
+      await bridge.rmdir("/hidden/nested");
+      expect(await fs.getattr(survivor.ino, handle)).toEqual(afterUnlink);
+      if (operation === "rmdir") await bridge.rmdir("/hidden");
+      else await bridge.rename("/hidden", "/moved");
+      expect(await fs.getattr(survivor.ino, handle)).toEqual(afterUnlink);
+      expect((await bridge.lstat("/survivor")).nlink).toBe(1);
+      await bridge.mkdir("/hidden");
+      expect(await bridge.readdir("/hidden")).toEqual([]);
+      expect((await bridge.lstat("/survivor")).nlink).toBe(1);
+      expect(await statFusePath(lower, "/survivor", { followFinal: false })).toEqual(backing);
+      expect(await seed.readdir("/hidden/nested")).toEqual(["alias"]);
+      if (type === "file") expect(await bridge.readFile("/survivor", "utf8")).toBe("content");
+      else expect(await bridge.readlink("/survivor")).toBe("target");
+
+      // Reconcile the current subtree, including aliases that were never
+      // individually whiteouted and directories created after the removal.
+      await seed.mkdir("/hidden/new");
+      await seed.link("/survivor", "/hidden/new/alias");
+      expect((await fs.getattr(survivor.ino, handle)).nlink).toBe(1n);
+      await seed.rename("/hidden/nested/alias", "/visible");
+      expect((await fs.getattr(survivor.ino, handle)).nlink).toBe(2n);
+      expect((await bridge.lstat("/visible")).nlink).toBe(2);
+      await seed.unlink("/hidden/new/alias");
+      expect((await bridge.lstat("/survivor")).nlink).toBe(2);
+      await seed.writeFile("/rebound", "replacement");
+      const rebound = await fs.lookup(fs.root, bytes("rebound"));
+      try {
+        await seed.link("/rebound", "/hidden/nested/alias");
+        expect((await fs.getattr(rebound.ino)).nlink).toBe(1n);
+        expect((await bridge.lstat("/rebound")).nlink).toBe(1);
+        expect((await bridge.lstat("/survivor")).nlink).toBe(2);
+      } finally { await fs.forget(rebound.ino, 1); }
+      await seed.rename("/hidden", "/restored");
+      expect((await bridge.lstat("/rebound")).nlink).toBe(2);
+      expect((await bridge.lstat("/restored/nested/alias")).nlink).toBe(2);
+    } finally {
+      if (handle) await fs.release(survivor.ino, handle);
+      await fs.forget(survivor.ino, 1);
+    }
+  });
+
   test(`lower ${type} link counts follow whiteouts rebound to a different inode`, async () => {
     const { fs, lower, seed, bridge } = await fixture();
     if (type === "file") await seed.writeFile("/survivor", "new content");
@@ -218,6 +273,30 @@ for (const type of ["file", "symlink"] as const) {
     }
   });
 }
+
+test("hidden subtree reconciliation reads every page without following directory symlinks", async () => {
+  const { fs, seed, bridge } = await fixture();
+  await seed.mkdir("/hidden");
+  await bridge.rmdir("/hidden");
+  for (let index = 0; index < 129; index++) await seed.writeFile(`/hidden/f${index}`, "unrelated");
+  await seed.symlink("/other", "/hidden/directory-link");
+  await seed.mkdir("/hidden/nested");
+  await seed.link("/file", "/hidden/nested/alias");
+  expect((await bridge.lstat("/file")).nlink).toBe(3);
+  expect((await bridge.lstat("/other/last")).nlink).toBe(3);
+  await bridge.unlink("/file");
+  await bridge.unlink("/alias");
+  const other = await fs.lookup(fs.root, bytes("other"));
+  const retained = await fs.lookup(other.ino, bytes("last"));
+  try {
+    await bridge.unlink("/other/last");
+    await bridge.rmdir("/other");
+    expect((await fs.getattr(retained.ino)).nlink).toBe(0n);
+    await seed.rename("/hidden/nested/alias", "/restored");
+    expect((await fs.getattr(retained.ino)).nlink).toBe(1n);
+    expect((await bridge.lstat("/restored")).nlink).toBe(1);
+  } finally { await fs.forget(retained.ino, 1); await fs.forget(other.ino, 1); }
+});
 
 test("hidden bindings are counted again when restored and independently across aliases", async () => {
   const { fs, seed, bridge } = await fixture();

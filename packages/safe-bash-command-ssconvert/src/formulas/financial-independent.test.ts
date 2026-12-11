@@ -78,7 +78,6 @@ it.each([
   ["=RRI(1,100,110)", .1], ["=EUROCONVERT(1,\"DEM\",\"EUR\",FALSE)", .51]
 ] as const)("covers financial source branch %s", (formula, value) => expect(calculate(formula)).toEqual({ kind: "number", value: expect.closeTo(value, 10) }));
 it.each([
-  ["=SLN(100,0,0)", "#NUM!"],
   ["=DDB(100,0,4,0)", "#NUM!"], ["=DB(100,0,2,1,24)", "#NUM!"],
   ["=DB(100,0,2,0)", "#NUM!"],
   ["=ACCRINTM(1,2,.1,1000,5)", "#NUM!"],

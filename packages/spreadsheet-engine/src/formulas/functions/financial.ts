@@ -372,7 +372,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     const x1 = dateRatio(anchor, settle, d, freq, basis, h), x2 = dateRatio(anchor, mature, d, freq, basis, h), x3 = dateRatio(settle, mature, d, freq, basis, h);
     return numericResult(name === "ODDLPRICE" ? (redemption * freq + 100 * rate * (x2 - x1 * (1 + value * x3 / freq))) / (value * x3 + freq) : (freq * (redemption - value) + 100 * rate * (x2 - x1)) / (x3 * value + 100 * rate * x1 * x3 / freq));
   }) satisfies FunctionImplementation])),
-  SLN: (a, h) => { const life = numberArg(a, 2, h); return life <= 0 ? error("#NUM!") : numericResult((numberArg(a, 0, h) - numberArg(a, 1, h)) / life); },
+  SLN: (a, h) => { const life = numberArg(a, 2, h); return life === 0 ? error("#DIV/0!") : life < 0 ? error("#NUM!") : numericResult((numberArg(a, 0, h) - numberArg(a, 1, h)) / life); },
   SYD: (a, h) => { const life = numberArg(a, 2, h), period = numberArg(a, 3, h); return life <= 0 || period <= 0 || period > life ? error("#NUM!") : numericResult((numberArg(a, 0, h) - numberArg(a, 1, h)) * (life - period + 1) * 2 / (life * (life + 1))); },
   ...Object.fromEntries(["DB", "DDB", "VDB"].map(name => [name, ((a, h) => {
     const cost = numberArg(a, 0, h), salvage = numberArg(a, 1, h), life = numberArg(a, 2, h), start = numberArg(a, 3, h), end = name === "VDB" ? numberArg(a, 4, h) : start, factor = numberArg(a, name === "VDB" ? 5 : 4, h, name === "DB" ? 12 : 2);

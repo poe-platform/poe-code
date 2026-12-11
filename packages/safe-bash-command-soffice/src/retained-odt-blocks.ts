@@ -85,7 +85,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   })(), signal);
   let textFrame: {x: number; y: number; width: number; height: number; first: boolean} | undefined;
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
-  const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement) => {
+  const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false) => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
     let {size, bold, italic} = await font(element, "paragraph");
     if (presentation) size ??= 18;
@@ -99,6 +99,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
     for (let at = first; at < end; at++) {
       const token = await index.token(at);
+      if (cell && token.kind === "start-name" && await index.name(token.range) === "frame") {
+        for await (const image of index.elements(at, end, ["frame"], true)) {
+          await frame(image, false, trim < 0 ? 0 : length - trim);
+          at = image.end; break;
+        }
+        continue;
+      }
       const pageCount = token.kind === "start-name" && await index.name(token.range) === "page-count";
       const lineBreak = token.kind === "start-name" && await index.name(token.range) === "line-break";
       if (token.kind === "start-name" && ["p", "h"].includes(await index.name(token.range))) {
@@ -223,14 +230,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (textFrame) textFrame.first = false;
     }
   };
-  const frame = async (element: OfficeElement, continues = false) => {
+  const frame = async (element: OfficeElement, continues = false, cellTextOffset?: number) => {
     for await (const image of index.elements(element.open + 1, element.end, ["image"], true)) {
       const path = odtImagePath(await attribute(image, "href", 4096));
       const bytes = new TextEncoder().encode(path), position = await storage.append(bytes);
       const resource = await resources.get({position, size: bytes.length});
       if (!resource?.size) throw new Error("Missing referenced ODT image");
       const placement = odtImagePlacement(await attribute(element, "width"), await attribute(element, "height"), await attribute(element, "anchor-type"), await attribute(element, "x"), await attribute(element, "y"));
-      await blocks.addImage(resource, placement.width, placement.height, 0, false, false, undefined, placement.pagePosition, undefined, await margins(await attribute(element, "style-name", 4096)), continues);
+      await blocks.addImage(resource, placement.width, placement.height, 0, false, false, undefined, placement.pagePosition, cellTextOffset, await margins(await attribute(element, "style-name", 4096)), continues);
       // ODF permits alternate representations in one frame. Use its first image.
       break;
     }
@@ -282,7 +289,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (tag === "table") {
       blocks.beginTable();
       for await (const row of index.elements(element.open + 1, element.end, ["table-row"])) {
-        for await (const cell of index.elements(row.open + 1, row.end, ["table-cell"], true)) await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell));
+        for await (const cell of index.elements(row.open + 1, row.end, ["table-cell"], true)) await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell, true));
         await blocks.endRow();
       }
       await blocks.endTable();

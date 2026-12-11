@@ -43,13 +43,12 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
   const xml = await open(content ?? { position: storage.allocate(0), size: 0 });
   let failed = true;
   try {
-    if (styles && options.blocks) {
-      const styleXml = await open(styles);
-      try { await retainOdtHeader(xml, styleXml, storage, signal, options.blocks); }
-      finally { await styleXml.close(); }
-    }
     if (options.blocks) {
-      await retainOdtBlocks(xml, storage, signal, options.blocks, resources);
+      const styleXml = styles ? await open(styles) : undefined;
+      try {
+        if (styleXml) await retainOdtHeader(xml, styleXml, storage, signal, options.blocks);
+        await retainOdtBlocks(xml, storage, signal, options.blocks, resources, styleXml);
+      } finally { await styleXml?.close(); }
       failed = false;
       return {position: storage.allocate(0), size: 0};
     }

@@ -337,10 +337,6 @@ export interface ToolDefinition<T = Record<string, unknown>, TOut = ToolReturn> 
 }
 
 // Transport types
-export interface Transport {
-  readable: NodeJS.ReadableStream;
-  writable: NodeJS.WritableStream;
-}
 
 // SDK-compatible transport interface
 export interface SDKTransport {

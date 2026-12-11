@@ -1,3 +1,4 @@
+import type { Transport } from "./stdio-types.js";
 import { prepareToolSchema, formatToolIssues, type PreparedToolSchema } from "./tool-schema.js";
 import type {
   ServerOptions,
@@ -18,7 +19,6 @@ import type {
   ResourceHandler,
   ResourceTemplate,
   ResourceTemplateDefinition,
-  Transport,
   JSONSchema,
   OutputSchema,
   SDKTransport,

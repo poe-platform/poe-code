@@ -68,7 +68,6 @@ export type {
   JSONSchema,
   OutputSchema,
   JSONSchemaProperty,
-  Transport,
   SDKTransport,
   JSONRPCRequest,
   JSONRPCResponse,
@@ -82,3 +81,5 @@ export type {
 
 export { JSON_RPC_ERROR_CODES, ToolError } from "./types.js";
 export type { Skill, SkillResource, ListSkillsResult, GetSkillResult, ReadResourceDirectoryResult, SkillsHandlers } from "./skills.js";
+
+export type { Transport } from "./stdio-types.js";

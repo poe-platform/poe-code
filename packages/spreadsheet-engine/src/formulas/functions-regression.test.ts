@@ -90,7 +90,7 @@ it.each<[string, CellValue]>([
   ['=GETENV("missing")', error("#N/A")], ['=GETENV(1/0)', error("#DIV/0!")],
   ['=CELL("row",A3)', number(3)], ['=CELL("unknown",A3)', error("#VALUE!")]
   ,['=AREAS((A1,B2))', number(2)], ['=AREAS(7)', error("#VALUE!")],
-  ['=CHOOSE(2,1/0,7)', number(7)], ['=CHOOSE(TRUE,7)', error("#VALUE!")],
+  ['=CHOOSE(2,1/0,7)', number(7)], ['=CHOOSE(TRUE,7)', number(7)],
   ['=COLUMN(C1)', number(3)], ['=COLUMN({1,2})', error("#VALUE!")],
   ['=COLUMNNUMBER("IV")', number(256)], ['=COLUMNNUMBER("IW")', error("#VALUE!")],
   ['=COLUMNS({1,2;3,4})', number(2)], ['=COLUMNS(7)', number(1)],

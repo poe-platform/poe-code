@@ -29,7 +29,7 @@
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.5",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.6",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
     "@poe-code/compression": "npm:@poe-platform/compression@0.0.1"
   }

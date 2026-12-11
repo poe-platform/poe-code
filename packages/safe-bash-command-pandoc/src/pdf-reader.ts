@@ -1,4 +1,4 @@
-import type { PdfDocument as PdfDocumentType } from "@poe-code/pdf-ast";
+import type { PdfDocument as PdfDocumentType, PdfSemanticLink } from "@poe-code/pdf-ast";
 import type {
   Alignment,
   Attr,
@@ -42,6 +42,27 @@ function textToInlines(text: string): Inline[] {
       }
     }
   }
+  return inlines;
+}
+
+function linkedTextToInlines(text: string, links: readonly PdfSemanticLink[] = []): Inline[] {
+  if (!links.length) return textToInlines(text);
+  const inlines: Inline[] = [];
+  let offset = 0;
+  const appendText = (value: string): void => {
+    if (!value) return;
+    if (value.trimStart().length < value.length) inlines.push({ t: "Space" });
+    inlines.push(...textToInlines(value));
+    if (value.trim().length && value.trimEnd().length < value.length) inlines.push({ t: "Space" });
+  };
+  for (const link of links) {
+    appendText(text.slice(offset, link.start));
+    const label: Inline[] = text.slice(link.start, link.end).split(/(\s+)/).filter(Boolean)
+      .map(token => token.trim() ? { t: "Str", c: token } : { t: "Space" });
+    inlines.push({ t: "Link", c: [EMPTY_ATTR, label, [link.uri, ""]] });
+    offset = link.end;
+  }
+  appendText(text.slice(offset));
   return inlines;
 }
 
@@ -142,7 +163,7 @@ export const pdfReader: ReaderCapability = Object.freeze({
       await context.cooperate(1);
       context.checkpoint(1);
       if (block.kind === "heading") {
-        const inlines = textToInlines(block.text);
+        const inlines = linkedTextToInlines(block.text, block.links);
         if (inlines.length > 0) {
           blocks.push({
             t: "Header",
@@ -150,7 +171,7 @@ export const pdfReader: ReaderCapability = Object.freeze({
           });
         }
       } else if (block.kind === "paragraph") {
-        const inlines = textToInlines(block.text);
+        const inlines = linkedTextToInlines(block.text, block.links);
         if (inlines.length > 0) {
           blocks.push({ t: "Para", c: inlines });
         }
@@ -185,17 +206,6 @@ export const pdfReader: ReaderCapability = Object.freeze({
         if (block.headers.length > 0 || block.rows.length > 0) {
           blocks.push(buildPandocTable(block.headers, block.rows));
         }
-      } else if (block.kind === "link") {
-        const label = textToInlines(block.text || block.uri);
-        blocks.push({
-          t: "Para",
-          c: [
-            {
-              t: "Link",
-              c: [EMPTY_ATTR, label, [block.uri, ""]],
-            },
-          ],
-        });
       }
     }
 

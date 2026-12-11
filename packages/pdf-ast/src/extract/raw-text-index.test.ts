@@ -244,11 +244,14 @@ it("reads a shared stored replacement once for a long glyph run", async () => {
   } finally { await table.close(); }
 });
 
-it("charges coexisting text order caches before consuming the producer", async () => {
+it.each([['bbox',524288],['layout',524288],['logical',606208]] as const)("charges %s text order caches before consuming the producer", async (mode, maxWorkingBytes) => {
   const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/scratch');let consumed=false;
   function* source(){consumed=true;yield glyph('a',0,80);}
-  await expect(PdfRawTextIndex.create(source(),{fs:fs,directory:'/scratch'},{mode:'bbox',maxWorkingBytes:81920})).rejects.toMatchObject({code:'E_LIMIT'});
+  await expect(PdfRawTextIndex.create(source(),{fs:fs,directory:'/scratch'},{mode,maxWorkingBytes:maxWorkingBytes-1})).rejects.toMatchObject({code:'E_LIMIT'});
   expect(consumed).toBe(false);
+  const index=await PdfRawTextIndex.create(source(),{fs:fs,directory:'/scratch'},{mode,maxWorkingBytes});
+  await index.close();
+  expect(consumed).toBe(true);
 });
 it("charges all coexisting text storage owners to the same limit", async () => {
   const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/scratch');

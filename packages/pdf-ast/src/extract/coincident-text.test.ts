@@ -19,7 +19,7 @@ for (const mode of ["logical", "layout", "raw"] as const) it(`keeps distinct geo
   const buffered = extractPageFromDisplayList(display, { mode }).blocks.flatMap(b => b.lines.flatMap(l => l.words.flatMap(w => w.glyphs)));
   expect(buffered).toHaveLength(unique.length * (mode === "raw" ? 2 : 1));
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
-  const index = await PdfRawTextIndex.create(glyphs, { fs: fs, directory: "/scratch" }, { mode, maxWorkingBytes: mode === "logical" ? 409600 : mode === "layout" ? 327680 : 81920 });
+  const index = await PdfRawTextIndex.create(glyphs, { fs: fs, directory: "/scratch" }, { mode, maxWorkingBytes: mode === "logical" ? 606208 : mode === "layout" ? 524288 : 81920 });
   try {
     let text = "";
     for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const part of word.text()) text += part;

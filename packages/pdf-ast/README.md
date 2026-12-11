@@ -324,10 +324,13 @@ Traverse `blocks()`, `lines()`, `words()` and
 chunked `word.text()` without collecting arrays; close the index after all
 borrowed iterators finish. The index uses four 16 KiB cache pages and admits
 80 KiB of fixed byte buffers with `maxWorkingBytes` (128 KiB for stored
-replacement decoding); caller glyph strings and
-evaluator resources are separate. `maxStorageBytes` bounds page-rounded backing
+replacement decoding). Geometric ordering admits 512 KiB and logical ordering
+592 KiB, including a fixed duplicate filter and bounded decoded-glyph cache.
+Layout assigns equal left edges once and scans compact column records in
+storage order. Caller glyph strings and evaluator resources are separate.
+`maxStorageBytes` bounds page-rounded backing
 allocation, with optional word, line and block limits. Traversals and large
-individual strings yield to cancellation. Logical/layout ordering is not provided.
+individual strings yield to cancellation.
 
 `page.annotations()` pulls link rectangles, contents, and external or internal
 URIs from a retained page. Named and legacy destinations share the buffered

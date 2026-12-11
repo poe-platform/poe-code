@@ -22,6 +22,9 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
     // Store collision chains with the glyph records, using the same storage
     // budget and fixed page cache as extraction. Hash matches are checked exactly.
     const seen = new IntegerTable(backing, 64);
+    // Negative lookups dominate dense pages. Two bits rule out absent hashes
+    // without walking the sparse on-disk radix index; matches still check exactly.
+    const seenBits = new Uint8Array(65536);
     const accents = new PdfTextAccentNormalizer();
     async function* stage(glyph:PdfTextGlyph){
       let prefix='';for await(const text of glyphText(glyph,signal)){prefix+=text.slice(0,2-prefix.length);if(prefix.length===2)break;}
@@ -36,7 +39,9 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       for (const geometry of textGlyphKeys(glyph)) {
         let hash = textHash;
         for (let i = 0; i < geometry.length; i++) hash = Math.imul(hash ^ geometry.charCodeAt(i), 16777619) >>> 0;
-        const head = Number(await seen.get(BigInt(hash)) ?? 0n);
+        const low = hash & 524287, high = hash >>> 13;
+        const head = (seenBits[low >>> 3]! & (1 << (low & 7))) && (seenBits[high >>> 3]! & (1 << (high & 7)))
+          ? Number(await seen.get(BigInt(hash)) ?? 0n) : 0;
         if (ownHash === undefined) { ownHash = hash; duplicateNext = head; }
         for (let position = head; position;) {
           signal.throwIfAborted();
@@ -53,6 +58,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       horizontal &&= !value.vertical&&value.matrix[0]>0&&value.matrix[1]===0;
       lastRecord=await appendStoredRecord(backing,value,lastRecord,signal);if(firstRecord===-1)firstRecord=lastRecord;
       await seen.set(BigInt(ownHash!), BigInt(lastRecord));
+      for (const bit of [ownHash! & 524287, ownHash! >>> 13]) seenBits[bit >>> 3]! |= 1 << (bit & 7);
       yield lastRecord;
     }
     for await(const original of input){signal.throwIfAborted();if(++work%64===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
@@ -65,7 +71,20 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
     }
     if(pending)yield* stage(pending);
   }
-  async function read(position:number){return (await readStoredRecord<PdfTextGlyph & PdfTextRunGlyph>(backing,position,signal)).value;}
+  // Records contain only fixed geometry, a two-unit prefix and stored text
+  // references. Keep at most 64 decoded records, independent of document size.
+  const decoded = new Map<number, PdfTextGlyph & PdfTextRunGlyph>();
+  async function read(position:number){
+    signal.throwIfAborted();
+    let glyph = decoded.get(position);
+    if (glyph) decoded.delete(position);
+    else {
+      glyph = (await readStoredRecord<PdfTextGlyph & PdfTextRunGlyph>(backing,position,signal)).value;
+      if (decoded.size === 64) decoded.delete(decoded.keys().next().value!);
+    }
+    decoded.set(position,glyph);
+    return glyph;
+  }
   const global=await PdfTextRecordOrder.create(records(),async(left,right)=>{
     return order.compare(await read(left), await read(right));
   },storage,options);

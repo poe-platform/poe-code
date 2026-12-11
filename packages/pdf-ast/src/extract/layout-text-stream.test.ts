@@ -30,6 +30,12 @@ it('recomputes cropped text columns',async()=>{
  const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/scratch');const index=await PdfRawTextIndex.create([glyph('left',0,80),glyph('right',150,80),glyph('next',10,50)],{fs:fs,directory:'/scratch'},{mode:'layout'});
  try{let result='';for await(const part of index.layoutText({crop:[0,0,20,100]}))result+=part;expect(result).toBe('left\n\n\n       next');}finally{await index.close();}expect(await readFuseDirectory(fs, '/scratch')).toEqual([]);
 });
+it('streams empty layout within the minimum storage budget',async()=>{
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs,'/scratch');
+ const index=await PdfRawTextIndex.create([],{fs,directory:'/scratch'},{mode:'layout',maxStorageBytes:16384});
+ try{expect(await index.layoutText().next()).toEqual({done:true,value:undefined});}
+ finally{await index.close();await fs.destroy();}
+});
 it('admits all layout caches and retires scratch after early output cancellation',async()=>{
  const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/scratch');const storage={fs:fs,directory:'/scratch'};
  const limited=await PdfRawTextIndex.create([glyph('a',0,80)],storage,{maxWorkingBytes:81920});

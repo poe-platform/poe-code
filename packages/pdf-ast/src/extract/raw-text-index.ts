@@ -24,7 +24,9 @@ export interface PdfRawTextIndexOptions extends Pick<ExtractTextOptions, "discar
   /** Retain font names, colours and glyph boundaries within each word for styled extraction. */
   readonly retainFontNames?:boolean;
   /** Fixed scratch: 81920 bytes for string inputs, 131072 when decoding stored
-   * replacements, 327680 for geometric order, 409600 for logical column order (three caches and normalization). Caller-owned glyph strings are not included. */
+   * replacements, 524288 for geometric order, 606208 for logical column order
+   * (page caches, normalization, a 64 KiB duplicate filter and 64 decoded glyphs).
+   * Caller-owned glyph strings are not included. */
   readonly maxWorkingBytes?: number;
   readonly maxWords?: number;
   readonly maxLines?: number;
@@ -82,7 +84,7 @@ export class PdfRawTextIndex {
   static async create(glyphs: AsyncIterable<PdfRawTextGlyph> | Iterable<PdfRawTextGlyph>, storage: PdfIndexStorage,
     options: PdfRawTextIndexOptions = {}): Promise<PdfRawTextIndex> {
     for (const value of [options.maxStorageBytes, options.maxWorkingBytes, options.maxWords, options.maxLines, options.maxBlocks]) maximum(value);
-    if (maximum(options.maxWorkingBytes) < (options.mode !== undefined && options.mode !== "raw" ? (options.mode === "logical" ? 409600 : 327680) : 81920)) throw new PdfError("E_LIMIT", "PDF text index working byte limit exceeded");
+    if (maximum(options.maxWorkingBytes) < (options.mode !== undefined && options.mode !== "raw" ? (options.mode === "logical" ? 606208 : 524288) : 81920)) throw new PdfError("E_LIMIT", "PDF text index working byte limit exceeded");
     options.signal?.throwIfAborted();
     const table = new PdfRawTextIndex(storage, options);
     try { await table.build(glyphs); return table; }
@@ -377,17 +379,33 @@ export class PdfRawTextIndex {
       const horizontal=await PdfTextRecordOrder.create(lines(),async(a,b)=>(await read(a))[3]!-(await read(b))[3]!,storage,sortOptions);
       let failed=false;
       try{
+        let previousLeft = NaN, previousColumn = 0;
+        // Keep the column frontier in horizontal order, separate from the
+        // linked page-order records. Prefix scans then read sequential chunks.
+        let columns=0,columnBytes=0;
         for await(const position of horizontal.values()){
-          const line=await read(position,72);let column=0;
+          const line=await read(position,88);let column=previousColumn;
           if(line[8])continue;
-          for await(const prior of horizontal.values()){
-            if(prior===position)break;
-            const previous=await read(prior,72);if(previous[8])continue;
-            const bytes=await backing.read(prior+72,16),view=new DataView(bytes.buffer,bytes.byteOffset,16);
-            const width=view.getFloat64(0),start=view.getFloat64(8);
-            const offset=line[3]!>previous[5]!?width+3:previous[5]===previous[3]?0:Math.trunc((line[3]!-previous[3]!)/(previous[5]!-previous[3]!)*width);
-            column=Math.max(column,start+offset);
+          // Equal left edges have the same assigned column: each intervening
+          // line contributes that column plus zero. Dense tables paint hundreds
+          // of cells at each edge, so replay predecessors only once per edge.
+          if(line[3]!==previousLeft){
+            column=0;
+            for(let at=0;at<columnBytes;at+=4096){
+              if(at&&at%65536===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
+              assertOpen();
+              const bytes=await backing.read(columns+at,Math.min(4096,columnBytes-at)),view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+              for(let i=0;i<bytes.length;i+=32){
+                const left=view.getFloat64(i),right=view.getFloat64(i+8),width=view.getFloat64(i+16),start=view.getFloat64(i+24);
+                const offset=line[3]!>right?width+3:right===left?0:Math.trunc((line[3]!-left)/(right-left)*width);
+                column=Math.max(column,start+offset);
+              }
+            }
           }
+          previousLeft=Number.isFinite(line[3])&&line[5]!>=line[3]!?line[3]!:NaN;
+          previousColumn=column;
+          const at=allocate(32);if(!columnBytes)columns=at;
+          await writeRecord(at,[line[3]!,line[5]!,line[9]!,column]);columnBytes+=32;
           await writeRecord(position+80,[column]);
         }
       }catch(error){failed=true;throw error;}finally{await horizontal.close().catch(error=>{if(!failed)throw error;});}

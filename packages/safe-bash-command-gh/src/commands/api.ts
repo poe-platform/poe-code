@@ -13,6 +13,7 @@ import { decodeUtf8, encodeUtf8 } from "../crypto-ssh.js";
 import { findGitRoot, readCurrentBranch, resolveRepoFromContext } from "../git-vfs.js";
 import { evaluateGoTemplate, evaluateJqExpression } from "../template.js";
 import type { GhHttpTransport, GhLimits } from "../types.js";
+import { nextHttpPage } from "../http.js";
 
 function setNestedField(target: Record<string, unknown>, keyPath: string, value: unknown): void {
   const bracketMatch = /^([^[\]]+)((?:\[[^\]]*\])+)$/u.exec(keyPath);
@@ -125,12 +126,15 @@ export async function handleApiCommand(
       );
       owner = coords.owner;
       repoName = coords.name;
-    } catch {
+    } catch (error) {
+      if (http) throw error;
       // use defaults if not in git repo
     }
     const gitRoot = await findGitRoot(context.fs, context.cwd, context.signal);
     if (gitRoot) {
       branch = await readCurrentBranch(context, gitRoot, git);
+    } else if (http && (endpoint.includes(":branch") || endpoint.includes("{branch}"))) {
+      throw new Error("could not determine branch: run inside a git repository");
     }
     endpoint = endpoint
       .replace(/:owner|\{owner\}/gu, owner)
@@ -244,8 +248,14 @@ export async function handleApiCommand(
   let lastStatus = 200;
   let lastHeaders: Readonly<Record<string, string>> = {};
   let lastBodyText = "";
+  const visitedPages = new Set<string>();
+  let itemCount = 0;
 
   while (nextUrl) {
+    context.signal.throwIfAborted();
+    const pageKey = `${nextUrl}\n${decodeUtf8(requestBodyBytes)}`;
+    if (visitedPages.has(pageKey)) throw new Error("GitHub pagination repeated a page");
+    visitedPages.add(pageKey);
     const response = await backend.dispatchHttp(
       {
         url: nextUrl,
@@ -257,6 +267,7 @@ export async function handleApiCommand(
       http,
       limits
     );
+    context.signal.throwIfAborted();
     lastStatus = response.status;
     lastHeaders = response.headers;
     lastBodyText = decodeUtf8(response.body);
@@ -266,24 +277,48 @@ export async function handleApiCommand(
       return 1;
     }
 
+    let parsedPage: unknown;
     if (lastBodyText.trim()) {
       try {
-        const parsedPage = JSON.parse(lastBodyText);
-        if (Array.isArray(parsedPage) && paginate && !slurp) {
-          hasArrayPage = true;
-          collectedPages.push(...parsedPage);
-        } else {
-          collectedPages.push(parsedPage);
-        }
+        parsedPage = JSON.parse(lastBodyText);
       } catch {
-        collectedPages.push(lastBodyText);
+        parsedPage = lastBodyText;
+      }
+      if (isGraphQl && parsedPage && typeof parsedPage === "object" && "errors" in parsedPage && Array.isArray(parsedPage.errors) && parsedPage.errors.length) {
+        throw new Error(`GraphQL: ${parsedPage.errors.map((error: { message?: string }) => error.message ?? JSON.stringify(error)).join("; ")}`);
+      }
+      itemCount += Array.isArray(parsedPage) ? parsedPage.length : 1;
+      if (itemCount > limits.maxItems) throw new Error("gh item limit exceeded");
+      if (Array.isArray(parsedPage) && paginate && !slurp) {
+        hasArrayPage = true;
+        collectedPages.push(...parsedPage);
+      } else {
+        collectedPages.push(parsedPage);
       }
     }
 
     if (!paginate) break;
-    const linkHeader = response.headers.link ?? response.headers.Link ?? "";
-    const nextMatch = /<([^>]+)>;\s*rel="next"/u.exec(linkHeader);
-    nextUrl = nextMatch ? nextMatch[1] : undefined;
+    if (isGraphQl) {
+      const cursors = new Set<string>();
+      const pending: unknown[] = [parsedPage];
+      while (pending.length) {
+        const value = pending.pop();
+        if (!value || typeof value !== "object") continue;
+        if ("pageInfo" in value && value.pageInfo && typeof value.pageInfo === "object" && "hasNextPage" in value.pageInfo && value.pageInfo.hasNextPage) {
+          if (!("endCursor" in value.pageInfo) || typeof value.pageInfo.endCursor !== "string" || !value.pageInfo.endCursor) throw new Error("GraphQL pagination has no endCursor");
+          cursors.add(value.pageInfo.endCursor);
+        }
+        pending.push(...Object.values(value));
+      }
+      if (cursors.size > 1) throw new Error("GraphQL pagination requires a single connection cursor");
+      const cursor = [...cursors][0];
+      if (cursor === undefined) break;
+      const body = JSON.parse(decodeUtf8(requestBodyBytes)) as { variables?: Record<string, unknown> };
+      body.variables = { ...body.variables, endCursor: cursor };
+      requestBodyBytes = encodeUtf8(JSON.stringify(body));
+    } else {
+      nextUrl = nextHttpPage(response.headers, nextUrl);
+    }
   }
 
   if (silent) return 0;

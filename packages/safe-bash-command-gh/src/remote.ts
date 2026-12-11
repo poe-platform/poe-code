@@ -1,0 +1,504 @@
+import { loadGraphqlFields, needsGraphqlField } from "./graphql.js";
+import { nextHttpPage } from "./http.js";
+import { readFuseFile } from "safe-bash-contracts/filesystem";
+import { resolvePath } from "@poe-code/safe-fs/core";
+import { getBoolFlag, getIntFlag, getStringArrayFlag, getStringFlag, parseCommandArgs, type FlagSchema } from "./args.js";
+import { decodeUtf8, encodeUtf8 } from "./crypto-ssh.js";
+import { findGitRoot, parseRepoSpec, readCurrentBranch, resolveRepoFromContext } from "./git-vfs.js";
+import { formatCommandOutput } from "./template.js";
+import type { ApiHandlerEnv } from "./commands/api.js";
+import type { GhBrowserOpener, GhHttpTransport } from "./types.js";
+import { PR_JSON_FIELDS, CHECK_JSON_FIELDS } from "./commands/pr.js";
+import { ISSUE_JSON_FIELDS } from "./commands/issue.js";
+import { REPO_JSON_FIELDS } from "./commands/repo.js";
+import { RELEASE_JSON_FIELDS, RUN_JSON_FIELDS, WORKFLOW_JSON_FIELDS } from "./commands/release-run-workflow.js";
+
+type Data = Record<string, unknown>;
+function object(value: unknown): Data {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid GitHub API object response");
+  return value as Data;
+}
+function records(value: unknown): Data[] {
+  if (!Array.isArray(value)) throw new Error("invalid GitHub API list response");
+  return value.map(object);
+}
+function optionalObject(value: unknown): Data { return value == null ? {} : object(value); }
+function rename(data: Data, fields: Record<string, string>): Data {
+  const result = { ...data };
+  for (const [target, source] of Object.entries(fields)) if (source in data) result[target] = data[source];
+  return result;
+}
+function repository(data: Data): Data {
+  return { ...rename(data, { id: "node_id", nameWithOwner: "full_name", url: "html_url", isPrivate: "private", isFork: "fork", isArchived: "archived", isTemplate: "is_template", createdAt: "created_at", updatedAt: "updated_at", pushedAt: "pushed_at", homepageUrl: "homepage", diskUsage: "size", forkCount: "forks_count", stargazerCount: "stargazers_count", sshUrl: "ssh_url", hasIssuesEnabled: "has_issues", hasProjectsEnabled: "has_projects", hasWikiEnabled: "has_wiki", hasDiscussionsEnabled: "has_discussions", deleteBranchOnMerge: "delete_branch_on_merge", mergeCommitAllowed: "allow_merge_commit", squashMergeAllowed: "allow_squash_merge", rebaseMergeAllowed: "allow_rebase_merge", licenseInfo: "license" }),
+    ...(data.default_branch !== undefined ? { defaultBranchRef: data.default_branch ? { name: data.default_branch } : null } : {}),
+    ...(data.visibility !== undefined ? { visibility: String(data.visibility).toUpperCase() } : {}),
+    ...(data.language !== undefined ? { primaryLanguage: data.language ? { name: data.language } : null } : {}),
+  };
+}
+function discussion(data: Data): Data {
+  const head = optionalObject(data.head);
+  const base = optionalObject(data.base);
+  return { ...rename(data, { id: "node_id", url: "html_url", author: "user", isDraft: "draft", createdAt: "created_at", updatedAt: "updated_at", closedAt: "closed_at", mergedAt: "merged_at", mergedBy: "merged_by", changedFiles: "changed_files", maintainerCanModify: "maintainer_can_modify", stateReason: "state_reason", reviewRequests: "requested_reviewers" }),
+    state: data.merged || data.merged_at || optionalObject(data.pull_request).merged_at ? "MERGED" : String(data.state).toUpperCase(),
+    closed: data.state === "closed",
+    ...(data.head ? { headRefName: head.ref, headRefOid: head.sha, headRepository: head.repo, headRepositoryOwner: optionalObject(head.repo).owner, baseRefName: base.ref, baseRefOid: base.sha } : {}),
+    ...(data.mergeable !== undefined ? { mergeable: data.mergeable === null ? "UNKNOWN" : data.mergeable ? "MERGEABLE" : "CONFLICTING" } : {}),
+    ...(data.mergeable_state !== undefined ? { mergeStateStatus: String(data.mergeable_state).toUpperCase() } : {}),
+    ...(data.merge_commit_sha !== undefined ? { mergeCommit: data.merge_commit_sha ? { oid: data.merge_commit_sha } : null } : {}),
+  };
+}
+
+function release(data: Data): Data {
+  return { ...rename(data, { id: "node_id", databaseId: "id", tagName: "tag_name", isDraft: "draft", isPrerelease: "prerelease", isImmutable: "immutable", targetCommitish: "target_commitish", createdAt: "created_at", publishedAt: "published_at", apiUrl: "url", url: "html_url", tarballUrl: "tarball_url", zipballUrl: "zipball_url", uploadUrl: "upload_url" }),
+    author: data.author ? { id: object(data.author).node_id, login: object(data.author).login } : undefined,
+    assets: records(data.assets ?? []).map(asset => ({ id: asset.node_id, name: asset.name, label: asset.label ?? "", size: asset.size, digest: asset.digest ?? null, state: asset.state, contentType: asset.content_type, downloadCount: asset.download_count, createdAt: asset.created_at, updatedAt: asset.updated_at, url: asset.browser_download_url, apiUrl: asset.url })),
+  };
+}
+function run(data: Data): Data {
+  return { ...rename(data, { databaseId: "id", displayTitle: "display_title", workflowName: "name", workflowDatabaseId: "workflow_id", headBranch: "head_branch", headSha: "head_sha", attempt: "run_attempt", number: "run_number", createdAt: "created_at", updatedAt: "updated_at", startedAt: "run_started_at", url: "html_url" }), conclusion: data.conclusion ?? "" };
+}
+
+
+export async function handleRemoteCommand(
+  env: ApiHandlerEnv & { readonly http: GhHttpTransport; readonly openBrowser?: GhBrowserOpener | undefined },
+  command: string,
+  rawArgs: readonly string[],
+): Promise<number> {
+  const { context, backend, limits, http, writeOut } = env;
+  let sub = rawArgs[0] ?? "";
+  if (sub === "ls") sub = "list";
+  const unsupported = (detail = `${command} ${sub}`): never => { throw new Error(`${detail} is not supported with injected HTTP; use gh api for this operation`); };
+  const schemas: FlagSchema[] = [
+    { short: "L", long: "limit", type: "string" }, { short: "s", long: "state", type: "string" },
+    { short: "S", long: "search", type: "string" }, { short: "A", long: "author", type: "string" },
+    { short: "a", long: "assignee", type: "string" }, { short: "l", long: "label", type: "string[]" },
+    { short: "B", long: "base", type: "string" }, { short: "H", long: "head", type: "string" },
+    { short: "d", long: "draft", type: "boolean" }, { short: "c", long: "comments", type: "boolean" },
+    ...["merged", "name-only", "patch", "required", "watch", "log", "log-failed", "exit-status", "verbose", "all", "exclude-drafts", "exclude-pre-releases", "yaml", "edit-last", "delete-last", "create-if-none", "force", "public", "private", "approve", "request-changes", "comment", "squash", "rebase", "merge", "auto", "delete-branch", "clobber"].map(long => ({ long, type: "boolean" as const })),
+    { short: "b", long: command === "run" ? "branch" : "body", type: "string" },
+    { short: "F", long: "body-file", type: "string" },
+    ...(command === "run" ? [{ short: "w", long: "workflow", type: "string" as const }, { short: "s", long: "status", type: "string" as const }, { short: "u", long: "user", type: "string" as const }, { short: "e", long: "event", type: "string" as const }, { short: "j", long: "job", type: "string" as const }] : []),
+    ...(["create", "edit"].includes(sub) ? [{ short: "t", long: "title", type: "string" as const }] : []),
+    ...(command === "workflow" ? [{ short: "r", long: "ref", type: "string" as const }, { short: "f", long: "raw-field", type: "string[]" as const }, { short: "F", long: "field", type: "string[]" as const }, { short: "y", long: "yaml", type: "boolean" as const }] : []),
+    ...(command === "release" ? [{ short: "n", long: "notes", type: "string" as const }, { short: "p", long: "prerelease", type: "boolean" as const }, { long: "latest", type: "boolean" as const }] : []),
+    ...(command === "label" ? [{ short: "c", long: "color", type: "string" as const }, { short: "d", long: "description", type: "string" as const }, { short: "n", long: "name", type: "string" as const }] : []),
+    ...(["secret", "variable"].includes(command) ? [{ short: "o", long: "org", type: "string" as const }, { short: "e", long: "env", type: "string" as const }, { short: "a", long: "app", type: "string" as const }] : []),
+  ];
+  const parsed = parseCommandArgs(rawArgs.slice(1), schemas);
+  const flag = (name: string) => getStringFlag(parsed, name);
+  const bool = (name: string) => getBoolFlag(parsed, name);
+  const operations: Record<string, Record<string, string>> = {
+    repo: { view: "", list: "limit visibility", edit: "description homepage default-branch enable-issues enable-wiki enable-projects enable-discussions delete-branch-on-merge allow-squash-merge allow-rebase-merge allow-merge-commit visibility", delete: "", archive: "", unarchive: "", rename: "" },
+    pr: { create: "title body body-file head base draft", view: "comments", list: "limit state base head label author assignee search draft app", diff: "name-only patch color", checks: "required", comment: "body body-file", close: "", reopen: "", lock: "reason", unlock: "", review: "approve request-changes comment body body-file", merge: "squash rebase merge match-head-commit subject body body-file", edit: "title body body-file base" },
+    issue: { view: "comments", list: "limit state label author assignee search", comment: "body body-file", create: "title body body-file label assignee", edit: "title body body-file", close: "reason", reopen: "", lock: "reason", unlock: "" },
+    search: { code: "limit owner language filename extension match", issues: "limit state author assignee label owner match visibility updated created sort order", prs: "limit state author assignee label owner match visibility updated created sort order draft merged base head", repos: "limit owner language visibility updated created sort order", commits: "limit author owner sort order" },
+    release: { view: "", list: "limit exclude-drafts exclude-pre-releases", create: "title notes body body-file draft prerelease target", edit: "title notes target tag draft prerelease latest", delete: "" },
+    run: { view: "log log-failed job verbose exit-status", list: "limit branch status user event workflow commit created", cancel: "", rerun: "failed", delete: "" },
+    workflow: { view: "yaml ref", list: "limit all", enable: "", disable: "", run: "ref raw-field field" },
+    gist: { view: "", list: "limit", delete: "" }, label: { list: "limit", create: "color description", edit: "name color description", delete: "" },
+    secret: { list: "limit org env app", delete: "org env app", remove: "org env app" },
+    variable: { list: "limit org env", get: "org env", set: "body body-file org env visibility", delete: "org env" },
+    cache: { list: "limit key ref sort order", delete: "ref" }, "ssh-key": { list: "limit type", delete: "type" }, "gpg-key": { list: "limit", delete: "" },
+    org: { list: "limit" }, ruleset: { list: "limit", view: "" }, codespace: { list: "limit", view: "", delete: "", stop: "" }, cs: { list: "limit", view: "", delete: "", stop: "" },
+  };
+  if (!(command in operations)) unsupported();
+  if (!sub || sub === "help" || sub === "--help" || sub === "-h" || parsed.help) {
+    await writeOut(`Usage: gh ${command} <command> [flags]\nRemote commands use the injected GitHub HTTP transport.\n`);
+    return 0;
+  }
+  const operation = operations[command]?.[sub];
+  if (operation === undefined) unsupported();
+  const outputFlags = ["view", "list", "checks", "get"].includes(sub) || command === "search" ? ["json", "jq", "template"] : [];
+  const allowed = new Set(["repo", "help", "yes", ...outputFlags, ...(sub === "view" ? ["web"] : []), ...operation!.split(" ")]);
+  for (const name of parsed.flags.keys()) if (!allowed.has(name)) unsupported(`${command} ${sub} --${name}`);
+  const jsonFields = command === "pr" ? sub === "checks" ? CHECK_JSON_FIELDS : PR_JSON_FIELDS : command === "issue" ? ISSUE_JSON_FIELDS : command === "repo" ? REPO_JSON_FIELDS : command === "release" ? RELEASE_JSON_FIELDS : command === "run" ? RUN_JSON_FIELDS : command === "workflow" ? WORKFLOW_JSON_FIELDS : undefined;
+  if (jsonFields) for (const field of flag("json")?.split(",").map(value => value.trim()).filter(Boolean) ?? []) {
+    if (!jsonFields.includes(field)) throw new Error(`Unknown JSON field: ${field}`);
+  }
+  if (command !== "search" && parsed.positionals.length > 1) throw new Error("too many positional arguments");
+  if (parsed.passthrough.length && command !== "search") unsupported(`${command} ${sub} --`);
+  let selector = parsed.positionals[0];
+  let repoFlag = parsed.repoFlag;
+  let host = context.env.GH_HOST ?? backend.defaultHost;
+  if ((command === "pr" || command === "issue") && selector?.startsWith("https://")) {
+    const url = new URL(selector);
+    const parts = url.pathname.split("/").filter(Boolean);
+    if (parts.length !== 4 || !["pull", "issues"].includes(parts[2]!)) throw new Error("invalid issue or pull request URL");
+    repoFlag ??= `${url.host}/${parts[0]}/${parts[1]}`;
+    selector = parts[3];
+  }
+  const global = ["search", "gist", "ssh-key", "gpg-key", "org", "codespace", "cs"].includes(command) || command === "repo" && sub === "list" || ["secret", "variable"].includes(command) && Boolean(flag("org"));
+  let repoPath = "";
+  let repoName = "";
+  if (!global) {
+    const explicit = (command === "repo" && sub === "view" ? selector ?? repoFlag : repoFlag) ?? context.env.GH_REPO;
+    if (explicit && !explicit.includes("/")) throw new Error("repository must include OWNER/REPO");
+    const coords = await resolveRepoFromContext(context, explicit, host, backend.getActiveUser());
+    host = coords.host;
+    repoName = `${coords.owner}/${coords.name}`;
+    repoPath = `repos/${encodeURIComponent(coords.owner)}/${encodeURIComponent(coords.name)}`;
+  } else if (repoFlag) {
+    host = parseRepoSpec(repoFlag, host, backend.getActiveUser()).host;
+  }
+  const baseUrl = host === "github.com" ? "https://api.github.com/" : `https://${host}/api/v3/`;
+  const request = async (path: string, method = "GET", body?: unknown, accept = command === "search" && sub === "code" ? "application/vnd.github.text-match+json" : "application/vnd.github+json") => {
+    context.signal.throwIfAborted();
+    const response = await backend.dispatchHttp({ url: new URL(path, baseUrl).href, method,
+      headers: { accept, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+      body: body === undefined ? new Uint8Array() : encodeUtf8(JSON.stringify(body)), signal: context.signal,
+    }, http, limits);
+    context.signal.throwIfAborted();
+    if (response.status < 200 || response.status >= 300) throw new Error(`HTTP ${response.status}: ${decodeUtf8(response.body)}`);
+    return response;
+  };
+  const get = async (path: string): Promise<Data> => object(JSON.parse(decodeUtf8((await request(path)).body)));
+  const list = async (path: string, key?: string, count = Math.min(getIntFlag(parsed, "limit", command === "run" ? 20 : 30), limits.maxItems), keep?: (item: Data) => boolean): Promise<Data[]> => {
+    if (count === 0) return [];
+    const first = new URL(path, baseUrl);
+    first.searchParams.set("per_page", String(Math.min(count, 100)));
+    let next: string | undefined = first.href;
+    const seen = new Set<string>();
+    const items: Data[] = [];
+    while (next && items.length < count) {
+      if (seen.has(next)) throw new Error("GitHub pagination repeated a page");
+      seen.add(next);
+      const response = await request(next);
+      const data: unknown = JSON.parse(decodeUtf8(response.body));
+      const page = records(key ? object(data)[key] : data);
+      items.push(...(keep ? page.filter(keep) : page).slice(0, count - items.length));
+      next = nextHttpPage(response.headers, next);
+    }
+    return items;
+  };
+  const query = (path: string, values: Record<string, string | undefined>) => {
+    const url = new URL(path, baseUrl);
+    for (const [key, value] of Object.entries(values)) if (value !== undefined) url.searchParams.set(key, value);
+    return url.href;
+  };
+  const emit = async (data: Data | Data[], fields: readonly string[] | undefined, plain: () => string) => {
+    if (bool("web")) {
+      const url = String(object(data).html_url ?? object(data).url);
+      if (!url.startsWith("https://")) throw new Error("GitHub response has no browser URL");
+      await env.openBrowser?.(url);
+      await writeOut(`Opening ${url} in your browser.\n`);
+      return;
+    }
+    await writeOut(await formatCommandOutput({ data, availableFields: fields ?? (Array.isArray(data) ? [...new Set(data.flatMap(item => Object.keys(item)))] : Object.keys(data)),
+      jsonFlag: flag("json"), jqFlag: flag("jq"), templateFlag: flag("template"), signal: context.signal, maxOutputBytes: limits.maxOutputBytes }) ?? plain());
+  };
+  const lines = (items: Data[], render: (item: Data) => string) => items.length ? items.map(render).join("\n") + "\n" : "";
+  const bodyText = async () => flag("body-file") === "-" ? env.readStdinText() : flag("body-file") !== undefined ? decodeUtf8(await readFuseFile(context.fs, resolvePath(context.cwd, flag("body-file")!), { signal: context.signal })) : flag("body");
+  const mutate = async (path: string, method: string, body?: unknown) => {
+    const response = await request(path, method, body);
+    if (response.body.length) {
+      const data = object(JSON.parse(decodeUtf8(response.body)));
+      if (data.merged === false) throw new Error(String(data.message ?? "pull request was not merged"));
+      if (data.html_url) await writeOut(`${data.html_url}\n`);
+    }
+    return 0;
+  };
+
+  if (command === "search") {
+    const terms = [...parsed.positionals, ...parsed.passthrough];
+    if (sub === "prs" || sub === "issues") terms.push(`is:${sub === "prs" ? "pr" : "issue"}`);
+    if (repoFlag) {
+      const coords = parseRepoSpec(repoFlag, host, backend.getActiveUser());
+      terms.push(`repo:${coords.owner}/${coords.name}`);
+    }
+    for (const name of ["owner", "author", "assignee", "state", "language", "filename", "extension", "match", "visibility", "updated", "created", "base", "head"]) if (flag(name)) terms.push(`${name === "match" ? "in" : name}:${flag(name)}`);
+    for (const value of getStringArrayFlag(parsed, "label")) terms.push(`label:${JSON.stringify(value)}`);
+    for (const name of ["draft", "merged"]) if (parsed.flags.has(name)) terms.push(`${bool(name) ? "" : "-"}is:${name}`);
+    const endpoint = sub === "repos" ? "repositories" : sub === "prs" ? "issues" : sub;
+    const data = await list(query(`search/${endpoint}`, { q: terms.join(" "), sort: flag("sort"), order: flag("order") }), "items");
+    const searchUser = (value: unknown) => {
+      const user = optionalObject(value);
+      return { id: user.node_id ?? "", login: user.node_id ? user.login : `app/${user.login ?? ""}`, type: user.type ?? "", url: user.html_url ?? "", is_bot: !user.node_id };
+    };
+    const items = data.map(item => {
+      if (sub === "issues" || sub === "prs") {
+        const parts = String(item.repository_url ?? "").split("/");
+        return { ...rename(item, { id: "node_id", url: "html_url", authorAssociation: "author_association", commentsCount: "comments", createdAt: "created_at", updatedAt: "updated_at", closedAt: "closed_at", isLocked: "locked", isDraft: "draft" }),
+          author: searchUser(item.user), assignees: records(item.assignees ?? []).map(searchUser),
+          state: optionalObject(item.pull_request).merged_at ? "merged" : item.state, isPullRequest: Boolean(item.pull_request),
+          closedAt: item.closed_at ?? "0001-01-01T00:00:00Z",
+          labels: records(item.labels ?? []).map(label => ({ id: label.node_id, name: label.name, description: label.description ?? "", color: label.color })),
+          repository: { name: parts.at(-1), nameWithOwner: parts.slice(-2).join("/") } };
+      }
+      if (sub === "repos") return { ...rename(item, { id: "node_id", url: "html_url", createdAt: "created_at", updatedAt: "updated_at", pushedAt: "pushed_at", defaultBranch: "default_branch", fullName: "full_name", forksCount: "forks_count", hasDownloads: "has_downloads", hasIssues: "has_issues", hasPages: "has_pages", hasProjects: "has_projects", hasWiki: "has_wiki", isArchived: "archived", isDisabled: "disabled", isFork: "fork", isPrivate: "private", openIssuesCount: "open_issues_count", stargazersCount: "stargazers_count", watchersCount: "watchers_count" }), owner: searchUser(item.owner), description: item.description ?? "", homepage: item.homepage ?? "", language: item.language ?? "", license: { key: optionalObject(item.license).key ?? "", name: optionalObject(item.license).name ?? "", url: optionalObject(item.license).url ?? "" } };
+      const repo = optionalObject(item.repository);
+      if (sub === "commits") return { ...item, id: item.node_id, url: item.html_url, author: searchUser(item.author), committer: searchUser(item.committer),
+        commit: { author: optionalObject(item.commit).author, committer: optionalObject(item.commit).committer, comment_count: optionalObject(item.commit).comment_count, message: optionalObject(item.commit).message, tree: { sha: optionalObject(optionalObject(item.commit).tree).sha } },
+        parents: records(item.parents ?? []).map(parent => ({ sha: parent.sha, url: parent.html_url })),
+        repository: { description: repo.description ?? "", fullName: repo.full_name, name: repo.name, id: repo.node_id, isFork: repo.fork, isPrivate: repo.private, owner: searchUser(repo.owner), url: repo.html_url } };
+      return { path: item.path, sha: item.sha, url: item.html_url,
+        repository: { id: repo.node_id, nameWithOwner: repo.full_name, url: repo.html_url, isPrivate: repo.private, isFork: repo.fork },
+        textMatches: records(item.text_matches ?? []).map(match => ({ fragment: match.fragment, matches: match.matches, type: match.object_type, property: match.property })) };
+    });
+    await emit(items, undefined, () => lines(items, item => sub === "code" ? `${optionalObject(item.repository).nameWithOwner ?? ""}:${item.path}` : sub === "repos" ? `${item.fullName}\t${item.description ?? ""}` : sub === "commits" ? `${item.sha}\t${optionalObject(item.commit).message}` : `${item.number}\t${item.state}\t${item.title}`));
+    return 0;
+  }
+  if (command === "repo") {
+    if (sub === "view") {
+      const data = repository(await get(repoPath));
+      const wanted = (flag("json")?.split(",").map(field => field.trim()) ?? []).filter(field => REPO_JSON_FIELDS.includes(field) && needsGraphqlField(field, data));
+      Object.assign(data, await loadGraphqlFields(request, host === "github.com" ? "https://api.github.com/graphql" : `https://${host}/api/graphql`, repoName, "repo", undefined, wanted, limits.maxItems));
+      await emit(data, REPO_JSON_FIELDS, () => `${data.nameWithOwner}\n${data.description ?? ""}\n${data.url}\n`);
+      return 0;
+    }
+    if (sub === "list") {
+      const path = selector ? `users/${encodeURIComponent(selector)}/repos` : "user/repos";
+      const data = (await list(query(path, { sort: "updated" }), undefined, undefined, item => !flag("visibility") || item.visibility === flag("visibility"))).map(repository);
+      await emit(data, REPO_JSON_FIELDS, () => lines(data, item => `${item.nameWithOwner}\t${item.description ?? ""}\t${item.visibility ?? ""}`));
+      return 0;
+    }
+    if (sub === "delete") return mutate(repoPath, "DELETE");
+    const patch: Data = {};
+    if (sub === "archive" || sub === "unarchive") patch.archived = sub === "archive";
+    else if (sub === "rename") { if (!selector) throw new Error("new repository name required"); patch.name = selector; }
+    else {
+      for (const [name, key] of Object.entries({ description: "description", homepage: "homepage", "default-branch": "default_branch", "enable-issues": "has_issues", "enable-wiki": "has_wiki", "enable-projects": "has_projects", "enable-discussions": "has_discussions", "delete-branch-on-merge": "delete_branch_on_merge", "allow-squash-merge": "allow_squash_merge", "allow-rebase-merge": "allow_rebase_merge", "allow-merge-commit": "allow_merge_commit" })) if (parsed.flags.has(name)) patch[key] = name === "description" || name === "homepage" || name === "default-branch" ? flag(name) : bool(name);
+      if (flag("visibility")) patch.private = flag("visibility") === "private";
+    }
+    return mutate(repoPath, "PATCH", patch);
+  }
+  if (command === "pr" || command === "issue") {
+    const isPr = command === "pr";
+    const path = `${repoPath}/${isPr ? "pulls" : "issues"}`;
+    const fields = isPr ? PR_JSON_FIELDS : ISSUE_JSON_FIELDS;
+    const requested = new Set(flag("json")?.split(",").map(field => field.trim()) ?? []);
+    if (bool("comments")) requested.add("comments");
+    const enrich = async (raw: Data): Promise<Data> => {
+      const data = discussion(raw);
+      const wanted = [...requested].filter(field => fields.includes(field) && needsGraphqlField(field, data));
+      Object.assign(data, await loadGraphqlFields(request, host === "github.com" ? "https://api.github.com/graphql" : `https://${host}/api/graphql`, repoName, isPr ? "pr" : "issue", Number(raw.number), wanted, limits.maxItems));
+      return data;
+    };
+    if (sub === "list") {
+      const useSearch = ["search", "author", "assignee", "label", "draft", "app"].some(name => parsed.flags.has(name)) || flag("state") === "merged";
+      let rows: Data[];
+      if (useSearch) {
+        const terms = [`repo:${repoName}`, `is:${isPr ? "pr" : "issue"}`];
+        if (flag("search")) terms.push(flag("search")!);
+        if (flag("state") !== "all" && (!flag("search") || flag("state"))) terms.push(`is:${flag("state") ?? "open"}`);
+        for (const name of ["author", "assignee", "base", "head", "app"]) if (flag(name)) terms.push(`${name}:${flag(name)}`);
+        for (const label of getStringArrayFlag(parsed, "label")) terms.push(`label:${JSON.stringify(label)}`);
+        if (parsed.flags.has("draft")) terms.push(`${bool("draft") ? "" : "-"}is:draft`);
+        rows = await list(query("search/issues", { q: terms.join(" "), sort: "created", order: "desc" }), "items");
+        if (isPr) { const full: Data[] = []; for (const row of rows) full.push(await get(`${path}/${row.number}`)); rows = full; }
+      } else {
+        rows = await list(query(path, { state: flag("state") ?? "open", base: flag("base"), head: flag("head"), sort: "created", direction: "desc" }), undefined, undefined, isPr ? undefined : row => !row.pull_request);
+      }
+      const data: Data[] = [];
+      for (const row of rows) data.push(await enrich(row));
+      await emit(data, fields, () => lines(data, item => `${item.number}\t${item.title}\t${isPr ? `${item.headRefName}\t` : ""}${item.isDraft ? "DRAFT" : item.state}`));
+      return 0;
+    }
+    if (sub === "create") {
+      if (!flag("title")) throw new Error("title required");
+      if (isPr) {
+        if (!flag("head")) throw new Error("head branch required with injected HTTP");
+        return mutate(path, "POST", { title: flag("title"), body: await bodyText(), head: flag("head"), base: flag("base") ?? (await get(repoPath)).default_branch, draft: bool("draft") });
+      }
+      return mutate(path, "POST", { title: flag("title"), body: await bodyText(), labels: getStringArrayFlag(parsed, "label"), assignees: getStringArrayFlag(parsed, "assignee") });
+    }
+    if (!selector && isPr) { const root = await findGitRoot(context.fs, context.cwd, context.signal); if (root) selector = await readCurrentBranch(context, root, env.git); }
+    if (!selector) throw new Error(`${command} number or URL required`);
+    let raw: Data | undefined;
+    if (isPr && !Number.isSafeInteger(Number(selector))) {
+      const matches = await list(query(path, { head: selector.includes(":") ? selector : `${repoName.split("/")[0]}:${selector}`, state: "open" }), undefined, 1);
+      raw = matches[0];
+      if (!raw) throw new Error(`no pull request found for branch ${selector}`);
+      selector = String(raw.number);
+    }
+    const itemPath = `${path}/${encodeURIComponent(selector)}`;
+    const issuePath = `${repoPath}/issues/${encodeURIComponent(selector)}`;
+    if (sub === "view") {
+      const data = await enrich(raw ?? await get(itemPath));
+      await emit(data, fields, () => `${data.title} #${data.number}\n${data.isDraft ? "DRAFT" : data.state}\n\n${data.body || "No description provided."}\n${bool("comments") ? lines(records(data.comments ?? []), item => `${optionalObject(item.author).login} (${item.createdAt}):\n${item.body}\n`) : ""}\n${data.url}\n`);
+      return 0;
+    }
+    if (sub === "diff") {
+      if (bool("name-only")) await writeOut(lines(await list(`${itemPath}/files`, undefined, limits.maxItems), item => String(item.filename)));
+      else await writeOut(decodeUtf8((await request(itemPath, "GET", undefined, `application/vnd.github.${bool("patch") ? "patch" : "diff"}`)).body));
+      return 0;
+    }
+    if (sub === "checks") {
+      raw ??= await get(itemPath);
+      const result = await loadGraphqlFields(request, host === "github.com" ? "https://api.github.com/graphql" : `https://${host}/api/graphql`, repoName, "pr", Number(raw.number), ["checks"], limits.maxItems, String(raw.node_id));
+      const checks = records(result.checks).filter(check => !bool("required") || check.isRequired);
+      const rows = checks.map(check => {
+        const state = String(check.conclusion || check.status || check.state);
+        const workflowRun = optionalObject(optionalObject(check.checkSuite).workflowRun);
+        return { name: check.name ?? check.context, state,
+          bucket: state === "SUCCESS" ? "pass" : ["NEUTRAL", "SKIPPED"].includes(state) ? "skipping" : state === "CANCELLED" ? "cancel" : ["FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED"].includes(state) ? "fail" : "pending",
+          link: check.detailsUrl ?? check.targetUrl ?? "", startedAt: check.startedAt ?? check.createdAt ?? "", completedAt: check.completedAt ?? "", description: check.description ?? "", event: workflowRun.event ?? "", workflow: optionalObject(workflowRun.workflow).name ?? "" };
+      });
+      await emit(rows, CHECK_JSON_FIELDS, () => lines(rows, item => `${item.name}\t${item.bucket}\t${item.link}`));
+      return rows.some(row => row.bucket === "fail" || row.bucket === "cancel") ? 1 : rows.some(row => row.bucket === "pending") ? 8 : 0;
+    }
+    if (sub === "comment") { const body = await bodyText(); if (body === undefined) throw new Error("comment body required"); return mutate(`${issuePath}/comments`, "POST", { body }); }
+    if (sub === "close" || sub === "reopen") {
+      if (flag("comment")) unsupported(`${command} ${sub} --comment`);
+      return mutate(itemPath, "PATCH", { state: sub === "close" ? "closed" : "open", ...(!isPr && flag("reason") ? { state_reason: flag("reason") } : {}) });
+    }
+    if (sub === "lock" || sub === "unlock") return mutate(`${issuePath}/lock`, sub === "lock" ? "PUT" : "DELETE", sub === "lock" && flag("reason") ? { lock_reason: flag("reason") } : undefined);
+    if (sub === "review") return mutate(`${itemPath}/reviews`, "POST", { event: bool("approve") ? "APPROVE" : bool("request-changes") ? "REQUEST_CHANGES" : "COMMENT", body: await bodyText() });
+    if (sub === "merge") return mutate(`${itemPath}/merge`, "PUT", { merge_method: bool("squash") ? "squash" : bool("rebase") ? "rebase" : "merge", sha: flag("match-head-commit"), commit_title: flag("subject"), commit_message: await bodyText() });
+    const patch: Data = {};
+    if (flag("title") !== undefined) patch.title = flag("title");
+    const body = await bodyText(); if (body !== undefined) patch.body = body;
+    if (flag("base") !== undefined && isPr) patch.base = flag("base");
+    for (const name of ["add-label", "remove-label", "add-assignee", "remove-assignee", "add-reviewer", "remove-reviewer", "milestone", "add-project", "remove-project"]) if (parsed.flags.has(name)) unsupported(`${command} edit --${name}`);
+    return mutate(itemPath, "PATCH", patch);
+  }
+  if (command === "release") {
+    const path = `${repoPath}/releases`;
+    if (sub === "list") {
+      const data = (await list(path, undefined, undefined, item => !(bool("exclude-drafts") && item.draft) && !(bool("exclude-pre-releases") && item.prerelease))).map(release);
+      await emit(data, RELEASE_JSON_FIELDS, () => lines(data, item => `${item.name}\t${item.isDraft ? "Draft" : item.isPrerelease ? "Pre-release" : ""}\t${item.tagName}\t${item.publishedAt}`));
+      return 0;
+    }
+    if (sub === "create") {
+      if (!selector) throw new Error("release tag required");
+      if (parsed.positionals.length > 1) unsupported("release create with assets");
+      return mutate(path, "POST", { tag_name: selector, name: flag("title") ?? selector, body: flag("notes") ?? await bodyText(), draft: bool("draft"), prerelease: bool("prerelease"), target_commitish: flag("target") });
+    }
+    const raw = await get(selector ? `${path}/tags/${encodeURIComponent(selector)}` : `${path}/latest`);
+    if (sub === "view") {
+      const data = release(raw);
+      if (flag("json")?.split(",").includes("isLatest")) data.isLatest = (await get(`${path}/latest`)).id === raw.id;
+      await emit(data, RELEASE_JSON_FIELDS, () => `${data.name}\n${data.body ?? ""}\n${data.url}\n`);
+      return 0;
+    }
+    if (sub === "delete") { if (bool("cleanup-tag")) unsupported("release delete --cleanup-tag"); return mutate(`${path}/${raw.id}`, "DELETE"); }
+    const patch: Data = {};
+    for (const [name, key] of Object.entries({ title: "name", notes: "body", target: "target_commitish", tag: "tag_name" })) if (flag(name) !== undefined) patch[key] = flag(name);
+    for (const name of ["draft", "prerelease"]) if (parsed.flags.has(name)) patch[name] = bool(name);
+    if (parsed.flags.has("latest")) patch.make_latest = String(bool("latest"));
+    return mutate(`${path}/${raw.id}`, "PATCH", patch);
+  }
+  if (command === "run") {
+    let path = `${repoPath}/actions/runs`;
+    if (sub === "list") {
+      if (flag("workflow")) path = `${repoPath}/actions/workflows/${encodeURIComponent(flag("workflow")!)}/runs`;
+      const data = (await list(query(path, { branch: flag("branch"), status: flag("status"), actor: flag("user"), event: flag("event"), head_sha: flag("commit"), created: flag("created") }), "workflow_runs")).map(run);
+      await emit(data, RUN_JSON_FIELDS, () => lines(data, item => `${item.status}\t${item.conclusion ?? ""}\t${item.displayTitle}\t${item.workflowName}\t${item.headBranch}\t${item.event}\t${item.databaseId}`));
+      return 0;
+    }
+    if (!selector && !flag("job")) throw new Error("run ID required");
+    path += `/${encodeURIComponent(selector ?? "")}`;
+    if (sub === "cancel" || sub === "rerun") return mutate(`${path}/${sub === "cancel" ? "cancel" : bool("failed") ? "rerun-failed-jobs" : "rerun"}`, "POST");
+    if (sub === "delete") return mutate(path, "DELETE");
+    let job: Data | undefined;
+    if (flag("job")) { job = await get(`${repoPath}/actions/jobs/${encodeURIComponent(flag("job")!)}`); path = `${repoPath}/actions/runs/${job.run_id}`; }
+    const data = run(await get(path));
+    const jobs = job ? [job] : await list(`${path}/jobs`, "jobs", limits.maxItems);
+    data.jobs = jobs.map(item => rename(item, { databaseId: "id", startedAt: "started_at", completedAt: "completed_at", url: "html_url" }));
+    if (bool("log") || bool("log-failed")) {
+      for (const item of jobs) if (!bool("log-failed") || item.conclusion === "failure") await writeOut(decodeUtf8((await request(`${repoPath}/actions/jobs/${item.id}/logs`, "GET", undefined, "text/plain")).body));
+    } else await emit(data, RUN_JSON_FIELDS, () => `${data.headBranch} ${data.workflowName} · ${data.databaseId}\n${data.status}\t${data.conclusion ?? ""}\n${lines(jobs, item => `${item.name}\t${item.conclusion ?? item.status}`)}${data.url}\n`);
+    return bool("exit-status") && data.status === "completed" && data.conclusion !== "success" ? 1 : 0;
+  }
+  if (command === "workflow") {
+    const path = `${repoPath}/actions/workflows`;
+    if (sub === "list") {
+      const data = (await list(path, "workflows", undefined, item => bool("all") || item.state === "active"));
+      await emit(data, WORKFLOW_JSON_FIELDS, () => lines(data, item => `${item.name}\t${item.state}\t${item.id}`));
+      return 0;
+    }
+    if (!selector) throw new Error("workflow ID or filename required");
+    const itemPath = `${path}/${encodeURIComponent(selector)}`;
+    if (sub === "enable" || sub === "disable") return mutate(`${itemPath}/${sub}`, "PUT");
+    if (sub === "run") {
+      const inputs: Data = {};
+      const inputArgs = parseCommandArgs(rawArgs.slice(1), [{ short: "f", long: "raw-field", type: "string[]" }, { short: "F", long: "field", type: "string[]" }, { short: "r", long: "ref", type: "string" }]);
+      for (const name of ["field", "raw-field"]) for (const entry of getStringArrayFlag(inputArgs, name)) {
+        const index = entry.indexOf("=");
+        if (index < 1) throw new Error("workflow inputs must be key=value");
+        const value = entry.slice(index + 1);
+        inputs[entry.slice(0, index)] = name === "field" && value.startsWith("@") ? decodeUtf8(await readFuseFile(context.fs, resolvePath(context.cwd, value.slice(1)), { signal: context.signal })) : value;
+      }
+      if (getBoolFlag(inputArgs, "json")) Object.assign(inputs, object(JSON.parse(await env.readStdinText())));
+      const ref = getStringFlag(inputArgs, "ref") ?? (await get(repoPath)).default_branch;
+      return mutate(`${itemPath}/dispatches`, "POST", { ref, inputs });
+    }
+    const data = await get(itemPath);
+    if (bool("yaml")) {
+      const content = await get(query(`${repoPath}/contents/${String(data.path).split("/").map(encodeURIComponent).join("/")}`, { ref: flag("ref") }));
+      if (content.encoding !== "base64" || typeof content.content !== "string") throw new Error("unsupported workflow content encoding");
+      const binary = atob(content.content.split("\n").join(""));
+      await writeOut(decodeUtf8(Uint8Array.from(binary, ch => ch.charCodeAt(0))));
+    } else await emit(data, WORKFLOW_JSON_FIELDS, () => `${data.name} - ${data.id}\n${data.path}\n${data.state}\n`);
+    return 0;
+  }
+  if (command === "gist") {
+    if (sub === "list") {
+      const data = await list("gists");
+      await emit(data, undefined, () => lines(data, item => `${item.id}\t${item.description ?? ""}\t${item.public ? "public" : "secret"}`));
+      return 0;
+    }
+    if (!selector) throw new Error("gist ID required");
+    const path = `gists/${encodeURIComponent(selector)}`;
+    if (sub === "delete") return mutate(path, "DELETE");
+    const data = await get(path);
+    await emit(data, undefined, () => Object.values(object(data.files)).map(file => String(object(file).content ?? "")).join("\n") + "\n");
+    return 0;
+  }
+  if (command === "org" || command === "ssh-key" || command === "gpg-key" || command === "codespace" || command === "cs") {
+    const path = `user/${command === "org" ? "orgs" : command === "ssh-key" ? flag("type") === "signing" ? "ssh_signing_keys" : "keys" : command === "gpg-key" ? "gpg_keys" : "codespaces"}`;
+    if (sub === "list") {
+      const data = await list(path, path.endsWith("codespaces") ? "codespaces" : undefined);
+      await emit(data, undefined, () => lines(data, item => `${item.login ?? item.name ?? item.title ?? item.id}\t${item.key ?? item.state ?? ""}`));
+      return 0;
+    }
+    if (!selector) throw new Error("ID required");
+    if (sub === "delete" || sub === "stop") return mutate(`${path}/${encodeURIComponent(selector)}${sub === "stop" ? "/stop" : ""}`, sub === "delete" ? "DELETE" : "POST");
+    const data = await get(`${path}/${encodeURIComponent(selector)}`);
+    await emit(data, undefined, () => `${data.name}\t${data.state}\n`);
+    return 0;
+  }
+  if (command === "label") {
+    const path = `${repoPath}/labels`;
+    if (sub === "list") {
+      const data = await list(path);
+      await emit(data, ["id", "name", "color", "description", "isDefault"], () => lines(data, item => `${item.name}\t${item.description ?? ""}\t#${item.color}`));
+      return 0;
+    }
+    if (!selector) throw new Error("label name required");
+    if (sub === "delete") return mutate(`${path}/${encodeURIComponent(selector)}`, "DELETE");
+    return mutate(sub === "create" ? path : `${path}/${encodeURIComponent(selector)}`, sub === "create" ? "POST" : "PATCH", { name: sub === "create" ? selector : flag("name"), new_name: flag("name"), color: flag("color"), description: flag("description") });
+  }
+  if (command === "secret" || command === "variable") {
+    const resource = command === "secret" ? "secrets" : "variables";
+    const path = flag("org") ? `orgs/${encodeURIComponent(flag("org")!)}/actions/${resource}` : flag("env") ? `${repoPath}/environments/${encodeURIComponent(flag("env")!)}/${resource}` : `${repoPath}/${flag("app") ?? "actions"}/${resource}`;
+    if (sub === "list") {
+      const data = (await list(path, resource)).map(item => rename(item, { updatedAt: "updated_at", createdAt: "created_at" }));
+      await emit(data, undefined, () => lines(data, item => `${item.name}\t${command === "variable" ? `${item.value}\t` : ""}${item.updatedAt}`));
+      return 0;
+    }
+    if (!selector) throw new Error(`${command} name required`);
+    const itemPath = `${path}/${encodeURIComponent(selector)}`;
+    if (sub === "delete" || sub === "remove") return mutate(itemPath, "DELETE");
+    if (sub === "get") { const data = await get(itemPath); await emit(data, undefined, () => `${data.value}\n`); return 0; }
+    const value = await bodyText() ?? await env.readStdinText();
+    return mutate(path, "POST", { name: selector, value, ...(flag("visibility") ? { visibility: flag("visibility") } : {}) });
+  }
+  if (command === "cache") {
+    const path = `${repoPath}/actions/caches`;
+    if (sub === "delete") {
+      if (bool("all")) unsupported("cache delete --all");
+      if (!selector) throw new Error("cache ID or key required");
+      return mutate(Number.isSafeInteger(Number(selector)) ? `${path}/${selector}` : query(path, { key: selector, ref: flag("ref") }), "DELETE");
+    }
+    const data = (await list(query(path, { key: flag("key"), ref: flag("ref"), sort: flag("sort"), direction: flag("order") }), "actions_caches")).map(item => rename(item, { sizeInBytes: "size_in_bytes", createdAt: "created_at", lastAccessedAt: "last_accessed_at" }));
+    await emit(data, undefined, () => lines(data, item => `${item.id}\t${item.key}\t${item.sizeInBytes}\t${item.ref}`));
+    return 0;
+  }
+  if (command === "ruleset") {
+    const path = `${repoPath}/rulesets`;
+    if (sub === "list") { const data = await list(path); await emit(data, undefined, () => lines(data, item => `${item.id}\t${item.name}\t${item.enforcement}`)); }
+    else { if (!selector) throw new Error("ruleset ID required"); const data = await get(`${path}/${encodeURIComponent(selector)}`); await emit(data, undefined, () => `${data.name}\n${JSON.stringify(data.rules, null, 2)}\n`); }
+    return 0;
+  }
+  return unsupported();
+}

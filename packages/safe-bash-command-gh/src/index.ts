@@ -1,6 +1,7 @@
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { getFuseRuntimeIdentity } from "@poe-code/safe-fs/runtime-core";
 import { createGhInput } from "./input.js";
+import { handleRemoteCommand } from "./remote.js";
 import {
   commandRuntimeIdentity,
   writeBytes,
@@ -317,6 +318,11 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
               ? expandedTokens
               : [...expandedTokens, ...subArgs];
             return dispatch(nextArgs, depth + 1);
+          }
+
+          if (options.http && !["api", "auth", "config", "alias", "completion"].includes(command)) {
+            return handleRemoteCommand({ context, backend, http: options.http, git: options.git,
+              openBrowser: options.openBrowser, limits, readStdinBytes, readStdinText, writeOut, writeErr }, command, subArgs);
           }
 
           const miscEnv = {

@@ -1,0 +1,283 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { createGhCommand, createGitHubBackend, evalSyncGh, type GhHttpRequest, type GhHttpResponse, type GhCommandOptions } from "./index.js";
+
+const encoder = new TextEncoder();
+function json(data: unknown, headers: Record<string, string> = {}, status = 200): GhHttpResponse {
+  return { status, headers, body: encoder.encode(JSON.stringify(data)) };
+}
+function harness(reply: (request: GhHttpRequest) => GhHttpResponse | Promise<GhHttpResponse>, options: GhCommandOptions = {}) {
+  const requests: GhHttpRequest[] = [];
+  const backend = createGitHubBackend();
+  const command = createGhCommand({ backend, ...options, http: async request => { requests.push(request); return reply(request); } });
+  const fs = createMemoryFuseFileSystem();
+  return { requests, backend, command, async run(args: string[], signal = new AbortController().signal) {
+    let stdout = "";
+    let stderr = "";
+    const result = await command.execute({ command: "gh", args, cwd: "/", env: {}, fs, signal,
+      stdin: (async function* () {})(),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    return { ...result, stdout, stderr };
+  } };
+}
+
+const repo = { id: 9, node_id: "R_live", name: "repo", full_name: "owner/repo", owner: { login: "owner" }, default_branch: "live-branch", html_url: "https://github.com/owner/repo", description: "Live repository", private: true };
+const pull = { id: 10, node_id: "PR_live", number: 123, title: "Live PR", body: "From GitHub", state: "open", draft: false, html_url: "https://github.com/owner/repo/pull/123", user: { login: "human" }, head: { ref: "feature", sha: "head-sha", repo }, base: { ref: "live-branch", sha: "base-sha", repo }, labels: [], assignees: [] };
+
+test("HTTP repo metadata and JSON projection use the response without creating offline repositories", async () => {
+  const h = harness(() => json(repo));
+  const result = await h.run(["repo", "view", "owner/repo", "--json", "defaultBranchRef,nameWithOwner"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), { defaultBranchRef: { name: "live-branch" }, nameWithOwner: "owner/repo" });
+  assert.equal(h.requests[0]?.url, "https://api.github.com/repos/owner/repo");
+  assert.equal(h.backend.repos.size, 1);
+  assert.equal(h.backend.repos.has("owner/repo"), false);
+});
+
+test("HTTP search sends qualifiers and follows pagination, preserving JSON and jq", async () => {
+  const h = harness(request => {
+    const url = new URL(request.url);
+    assert.equal(url.pathname, "/search/code");
+    assert.equal(url.searchParams.get("q"), "needle repo:owner/repo");
+    return url.searchParams.has("page") ? json({ items: [{ path: "second.ts" }] }) : json({ items: [{ path: "first.ts" }] }, { Link: '<https://api.github.com/search/code?q=needle+repo%3Aowner%2Frepo&page=2>; rel="next"' });
+  });
+  const result = await h.run(["search", "code", "needle", "--repo", "owner/repo", "--limit", "2", "--json", "path", "--jq", ".[].path"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "first.ts\nsecond.ts\n");
+  assert.equal(h.requests.length, 2);
+  assert.equal(h.requests[0]?.headers.accept, "application/vnd.github.text-match+json");
+});
+
+test("HTTP PR views resolve URLs, fetch comments, and preserve templates", async () => {
+  const h = harness(request => request.url.endsWith("/graphql") ? json({ data: { repository: { pullRequest: { comments: { nodes: [{ id: "IC_7", author: { login: "reviewer" }, body: "Real comment", createdAt: "today", url: "comment-url" }], pageInfo: { hasNextPage: false } } } } } }) : json(pull));
+  const result = await h.run(["pr", "view", "https://github.com/owner/repo/pull/123", "--json", "number,comments", "--template", "{{.number}} {{range .comments}}{{.body}}{{end}}"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "123 Real comment\n");
+  assert.equal(h.requests[0]?.url, "https://api.github.com/repos/owner/repo/pulls/123");
+  assert.equal(new URL(h.requests[1]!.url).pathname, "/graphql");
+});
+
+test("HTTP sync evaluation always defers, including mutations and aliases", () => {
+  const h = harness(() => json(repo));
+  h.backend.config.aliases.live = "repo view owner/repo --json name";
+  for (const args of [["repo", "view", "owner/repo", "--json", "name"], ["issue", "create", "-R", "owner/repo", "-t", "Title"], ["live"]]) {
+    assert.equal(evalSyncGh(h.command.execute, args, {}), undefined);
+  }
+  assert.equal(h.backend.repos.size, 1);
+  assert.equal(h.backend.repos.has("owner/repo"), false);
+});
+
+test("unsupported HTTP capabilities fail explicitly without mutating offline state", async () => {
+  const h = harness(() => { throw new Error("unexpected request"); });
+  for (const args of [["repo", "clone", "owner/repo"], ["pr", "checkout", "123", "-R", "owner/repo"], ["release", "verify", "v1", "-R", "owner/repo"], ["extension", "install", "owner/ext"], ["project", "item-add", "1", "--owner", "owner"]]) {
+    const result = await h.run(args);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /not supported with injected HTTP/u);
+  }
+  assert.equal(h.backend.repos.size, 1);
+  assert.equal(h.backend.repos.has("owner/repo"), false);
+});
+
+test("HTTP errors, budgets and cancellation cannot become simulated success", async () => {
+  const failed = harness(() => json({ message: "Not Found" }, {}, 404));
+  const result = await failed.run(["repo", "view", "owner/repo"]);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /HTTP 404/u);
+  const bounded = harness(() => json({ items: [{ path: "one" }] }, { link: '<https://api.github.com/search/code?page=2>; rel="next"' }), { limits: { maxHttpRequests: 1 } });
+  assert.match((await bounded.run(["search", "code", "needle"])).stderr, /HTTP request limit/u);
+  assert.equal(bounded.requests.length, 1);
+  const controller = new AbortController();
+  const cancelled = harness(request => { assert.equal(request.signal, controller.signal); controller.abort(); return json(repo); });
+  await assert.rejects(cancelled.run(["repo", "view", "owner/repo"], controller.signal), { name: "AbortError" });
+});
+
+test("HTTP read families use real response fields and endpoints", async () => {
+  const cases: Array<{ args: string[]; path: string; response: unknown; expected: unknown }> = [
+    { args: ["issue", "view", "7", "--json", "number,state"], path: "/repos/owner/repo/issues/7", response: { number: 7, user: { login: "reporter" }, state: "closed" }, expected: { number: 7, state: "CLOSED" } },
+    { args: ["pr", "list", "--json", "number,title"], path: "/repos/owner/repo/pulls", response: [pull], expected: [{ number: 123, title: "Live PR" }] },
+    { args: ["release", "view", "v2", "--json", "tagName,assets"], path: "/repos/owner/repo/releases/tags/v2", response: { tag_name: "v2", assets: [{ name: "binary", content_type: "application/octet-stream", browser_download_url: "https://github.com/binary" }] }, expected: { tagName: "v2", assets: [{ name: "binary", label: "", digest: null, contentType: "application/octet-stream", url: "https://github.com/binary" }] } },
+    { args: ["run", "list", "--json", "databaseId,number,headBranch"], path: "/repos/owner/repo/actions/runs", response: { workflow_runs: [{ id: 98, run_number: 4, head_branch: "live" }] }, expected: [{ databaseId: 98, number: 4, headBranch: "live" }] },
+    { args: ["workflow", "list", "--json", "name,state"], path: "/repos/owner/repo/actions/workflows", response: { workflows: [{ name: "Release", state: "active" }, { name: "Old", state: "disabled_manually" }] }, expected: [{ name: "Release", state: "active" }] },
+    { args: ["variable", "get", "TARGET", "--json", "value"], path: "/repos/owner/repo/actions/variables/TARGET", response: { name: "TARGET", value: "production" }, expected: { value: "production" } },
+    { args: ["secret", "list", "--json", "name"], path: "/repos/owner/repo/actions/secrets", response: { secrets: [{ name: "SECRET_NAME" }] }, expected: [{ name: "SECRET_NAME" }] },
+    { args: ["cache", "list", "--json", "sizeInBytes"], path: "/repos/owner/repo/actions/caches", response: { actions_caches: [{ size_in_bytes: 42 }] }, expected: [{ sizeInBytes: 42 }] },
+    { args: ["label", "list", "--json", "name"], path: "/repos/owner/repo/labels", response: [{ name: "bug" }], expected: [{ name: "bug" }] },
+    { args: ["ruleset", "view", "2", "--json", "name"], path: "/repos/owner/repo/rulesets/2", response: { name: "Main" }, expected: { name: "Main" } },
+    { args: ["org", "list", "--json", "login"], path: "/user/orgs", response: [{ login: "team" }], expected: [{ login: "team" }] },
+    { args: ["gist", "list", "--json", "id"], path: "/gists", response: [{ id: "abc" }], expected: [{ id: "abc" }] },
+    { args: ["ssh-key", "list", "--json", "title"], path: "/user/keys", response: [{ title: "Laptop" }], expected: [{ title: "Laptop" }] },
+    { args: ["gpg-key", "list", "--json", "id"], path: "/user/gpg_keys", response: [{ id: 8 }], expected: [{ id: 8 }] },
+    { args: ["codespace", "list", "--json", "name"], path: "/user/codespaces", response: { codespaces: [{ name: "work" }] }, expected: [{ name: "work" }] },
+  ];
+  for (const fixture of cases) {
+    const h = harness(() => json(fixture.response));
+    const result = await h.run([...fixture.args, "-R", "owner/repo"]);
+    assert.equal(result.exitCode, 0, `${fixture.args.join(" ")}: ${result.stderr}`);
+    assert.deepEqual(JSON.parse(result.stdout), fixture.expected);
+    assert.equal(new URL(h.requests[0]!.url).pathname, fixture.path);
+  }
+});
+
+test("HTTP PR diff and checks use diff media type, check runs and commit statuses", async () => {
+  const h = harness(request => {
+    const path = new URL(request.url).pathname;
+    if (request.headers.accept === "application/vnd.github.diff") return { status: 200, headers: {}, body: encoder.encode("diff --git a/file b/file\n") };
+    if (path === "/graphql") return json({ data: { repository: { pullRequest: { checks: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ __typename: "CheckRun", name: "tests", status: "IN_PROGRESS", conclusion: null }, { __typename: "StatusContext", context: "deploy", state: "SUCCESS" }], pageInfo: { hasNextPage: false } } } } }] } } } } });
+    return json(pull);
+  });
+  assert.equal((await h.run(["pr", "diff", "123", "-R", "owner/repo"])).stdout, "diff --git a/file b/file\n");
+  const checks = await h.run(["pr", "checks", "123", "-R", "owner/repo", "--json", "name,bucket"]);
+  assert.equal(checks.exitCode, 8, checks.stderr);
+  assert.deepEqual(JSON.parse(checks.stdout), [{ name: "tests", bucket: "pending" }, { name: "deploy", bucket: "pass" }]);
+});
+
+test("HTTP mutations send their body and never update offline state, even on failure", async () => {
+  const h = harness(request => request.method === "POST" ? json({ html_url: "https://github.com/owner/repo/issues/7#comment" }, {}, 201) : json({ message: "denied" }, {}, 403));
+  const before = JSON.stringify([...h.backend.repos]);
+  const created = await h.run(["issue", "comment", "7", "-R", "owner/repo", "--body", "Real comment"]);
+  assert.equal(created.exitCode, 0, created.stderr);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(h.requests[0]!.body)), { body: "Real comment" });
+  assert.equal(new URL(h.requests[0]!.url).pathname, "/repos/owner/repo/issues/7/comments");
+  assert.equal((await h.run(["issue", "close", "7", "-R", "owner/repo"])).exitCode, 1);
+  assert.equal(JSON.stringify([...h.backend.repos]), before);
+});
+
+test("HTTP enterprise repository hosts, byte limits, item limits and repeated pages", async () => {
+  const enterprise = harness(() => json(repo));
+  assert.equal((await enterprise.run(["repo", "view", "git.example.com/owner/repo", "--json", "name"])).exitCode, 0);
+  assert.equal(enterprise.requests[0]?.url, "https://git.example.com/api/v3/repos/owner/repo");
+  const bytes = harness(() => json(repo), { limits: { maxHttpBytes: 1 } });
+  assert.match((await bytes.run(["repo", "view", "owner/repo"])).stderr, /HTTP byte limit/u);
+  const output = harness(() => json(repo), { limits: { maxOutputBytes: 1 } });
+  assert.match((await output.run(["repo", "view", "owner/repo"])).stderr, /output byte limit/u);
+  const bounded = harness(() => json({ items: [{ path: "first" }, { path: "second" }] }), { limits: { maxItems: 1 } });
+  assert.deepEqual(JSON.parse((await bounded.run(["search", "code", "needle", "--json", "path"])).stdout), [{ path: "first" }]);
+  const repeated = harness(request => json({ items: [{ path: "first" }] }, { link: `<${request.url}>; rel="next"` }));
+  assert.match((await repeated.run(["search", "code", "needle"])).stderr, /repeated a page/u);
+});
+
+test("HTTP GraphQL API pagination carries endCursor and reports GraphQL errors", async () => {
+  const h = harness(request => {
+    const body = JSON.parse(new TextDecoder().decode(request.body));
+    assert.equal(body.query, "query($endCursor:String){viewer{repositories(first:1,after:$endCursor){nodes{name} pageInfo{hasNextPage endCursor}}}}");
+    const second = body.variables.endCursor === "cursor1";
+    return json({ data: { viewer: { repositories: { nodes: [{ name: second ? "second" : "first" }], pageInfo: { hasNextPage: !second, endCursor: second ? "cursor2" : "cursor1" } } } } });
+  });
+  const result = await h.run(["api", "graphql", "-f", "query=query($endCursor:String){viewer{repositories(first:1,after:$endCursor){nodes{name} pageInfo{hasNextPage endCursor}}}}", "--paginate", "--slurp"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(h.requests.length, 2);
+  assert.equal(JSON.parse(result.stdout).length, 2);
+  const error = harness(() => json({ errors: [{ message: "Resource not accessible" }] }));
+  const failed = await error.run(["api", "graphql", "-f", "query={viewer{login}}"]);
+  assert.equal(failed.exitCode, 1);
+  assert.match(failed.stderr, /Resource not accessible/u);
+});
+
+test("HTTP API cannot invent repository placeholders or ignore cancellation", async () => {
+  const h = harness(() => json(repo));
+  const result = await h.run(["api", "repos/{owner}/{repo}"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(h.requests.length, 0);
+  const controller = new AbortController();
+  const cancelled = harness(() => { controller.abort(); return json(repo); });
+  await assert.rejects(cancelled.run(["api", "repos/owner/repo", "--silent"], controller.signal), { name: "AbortError" });
+});
+
+test("HTTP nested PR JSON matches native gh and paginates GraphQL connections", async () => {
+  const h = harness(request => {
+    if (!request.url.endsWith("/graphql")) return json(pull);
+    const body = JSON.parse(new TextDecoder().decode(request.body));
+    assert.deepEqual(body.variables, { owner: "owner", name: "repo", number: 123 });
+    if (body.query.includes('after:"next"')) return json({ data: { repository: { pullRequest: { files: { nodes: [{ path: "second", additions: 0, deletions: 2, changeType: "DELETED" }], pageInfo: { hasNextPage: false } } } } } });
+    return json({ data: { repository: { pullRequest: {
+      author: { __typename: "User", id: "U_1", login: "human", name: "Human" },
+      headRepository: { id: "R_1", name: "repo", nameWithOwner: "owner/repo" },
+      reviewDecision: "APPROVED",
+      files: { nodes: [{ path: "first", additions: 1, deletions: 0, changeType: "ADDED" }], pageInfo: { hasNextPage: true, endCursor: "next" } },
+      commits: { nodes: [{ commit: { oid: "abc", messageHeadline: "Fix", messageBody: "Body", committedDate: "today", authoredDate: "yesterday", authors: { nodes: [{ name: "Human", email: "h@example.com", user: { id: "U_1", login: "human" } }] } } }], pageInfo: { hasNextPage: false } },
+      statusCheckRollup: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ __typename: "CheckRun", name: "test", checkSuite: { workflowRun: { workflow: { name: "CI" } } }, status: "COMPLETED", conclusion: "SUCCESS", startedAt: "today", completedAt: "today", detailsUrl: "https://github.com/check" }], pageInfo: { hasNextPage: false } } } } }] },
+    } } } });
+  });
+  const result = await h.run(["pr", "view", "123", "-R", "owner/repo", "--json", "author,headRepository,reviewDecision,files,commits,statusCheckRollup"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    author: { id: "U_1", is_bot: false, login: "human", name: "Human" }, headRepository: { id: "R_1", name: "repo", nameWithOwner: "owner/repo" }, reviewDecision: "APPROVED",
+    files: [{ path: "first", additions: 1, deletions: 0, changeType: "ADDED" }, { path: "second", additions: 0, deletions: 2, changeType: "DELETED" }],
+    commits: [{ oid: "abc", messageHeadline: "Fix", messageBody: "Body", committedDate: "today", authoredDate: "yesterday", authors: [{ name: "Human", email: "h@example.com", id: "U_1", login: "human" }] }],
+    statusCheckRollup: [{ __typename: "CheckRun", name: "test", workflowName: "CI", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "today", completedAt: "today", detailsUrl: "https://github.com/check" }],
+  });
+  assert.equal(h.requests.length, 3);
+});
+
+test("HTTP GraphQL output uses native bot, empty enum and reaction shapes", async () => {
+  const h = harness(request => request.url.endsWith("/graphql") ? json({ data: { repository: { pullRequest: {
+    author: { __typename: "Bot", login: "robot" }, reviewDecision: null,
+    comments: { nodes: [{ id: "C_1", body: "Comment", author: { login: "robot" }, minimizedReason: null, reactionGroups: [{ content: "HEART", users: { totalCount: 0 } }] }] },
+    reviews: { nodes: [{ id: "R_1", body: "Review", reactionGroups: [{ content: "HEART", users: { totalCount: 1 } }, { content: "LAUGH", users: { totalCount: 0 } }] }] },
+  } } } }) : json(pull));
+  const result = await h.run(["pr", "view", "123", "-R", "owner/repo", "--json", "author,reviewDecision,comments,reviews"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const data = JSON.parse(result.stdout);
+  assert.deepEqual(data.author, { is_bot: true, login: "app/robot" });
+  assert.equal(data.reviewDecision, "");
+  assert.equal(data.comments[0].minimizedReason, "");
+  assert.deepEqual(data.comments[0].reactionGroups, []);
+  assert.deepEqual(data.reviews[0].reactionGroups, [{ content: "HEART", users: { totalCount: 1 } }]);
+});
+
+test("HTTP rejects unsupported flags before any request or mutation", async () => {
+  for (const args of [["issue", "create", "-R", "owner/repo", "--title", "Title", "--project", "Planning"], ["repo", "edit", "-R", "owner/repo", "--unknown-option"], ["pr", "list", "-R", "owner/repo", "--json", "invented"]]) {
+    const h = harness(() => json([]));
+    const result = await h.run(args);
+    assert.equal(result.exitCode, 1, args.join(" "));
+    assert.equal(h.requests.length, 0);
+  }
+});
+
+test("HTTP search results preserve native search-specific repository, author and lowercase state", async () => {
+  const h = harness(() => json({ items: [{ number: 7, state: "open", user: { node_id: "U_1", login: "human", type: "User", html_url: "https://github.com/human" }, repository_url: "https://api.github.com/repos/owner/repo", labels: [{ node_id: "L_1", name: "bug", description: null, color: "aabbcc" }] }] }));
+  const result = await h.run(["search", "issues", "bug", "--repo", "owner/repo", "--json", "number,state,author,repository,labels"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), [{ number: 7, state: "open", author: { id: "U_1", login: "human", type: "User", url: "https://github.com/human", is_bot: false }, repository: { name: "repo", nameWithOwner: "owner/repo" }, labels: [{ id: "L_1", name: "bug", description: "", color: "aabbcc" }] }]);
+});
+
+test("HTTP required checks use GitHub policy and native check buckets", async () => {
+  const h = harness(request => {
+    if (!request.url.endsWith("/graphql")) return json(pull);
+    const body = JSON.parse(new TextDecoder().decode(request.body));
+    assert.ok(body.query.includes('isRequired(pullRequestId:"PR_live")'));
+    return json({ data: { repository: { pullRequest: { checks: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [
+      { __typename: "CheckRun", name: "optional", status: "COMPLETED", conclusion: "FAILURE", isRequired: false },
+      { __typename: "CheckRun", name: "required", status: "COMPLETED", conclusion: "SKIPPED", isRequired: true, checkSuite: { workflowRun: { event: "pull_request", workflow: { name: "CI" } } } },
+    ], pageInfo: { hasNextPage: false } } } } }] } } } } });
+  });
+  const result = await h.run(["pr", "checks", "123", "-R", "owner/repo", "--required", "--json", "name,state,bucket,event,workflow"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), [{ name: "required", state: "SKIPPED", bucket: "skipping", event: "pull_request", workflow: "CI" }]);
+});
+
+test("HTTP list limits count matching issues rather than pull requests", async () => {
+  const h = harness(request => new URL(request.url).searchParams.has("page") ? json([{ number: 2, state: "open", title: "Issue" }]) : json([{ number: 1, pull_request: { url: "pull" }, state: "open" }], { link: '<https://api.github.com/repos/owner/repo/issues?page=2>; rel="next"' }));
+  const result = await h.run(["issue", "list", "-R", "owner/repo", "--limit", "1", "--json", "number"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), [{ number: 2 }]);
+  assert.equal(h.requests.length, 2);
+});
+
+test("HTTP repository resolution never invents an owner", async () => {
+  const h = harness(() => json(repo));
+  const result = await h.run(["repo", "view", "repo"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(h.requests.length, 0);
+});
+
+test("HTTP PR creation uses explicit remote branches without a local Git repository", async () => {
+  const h = harness(() => json(pull, {}, 201));
+  const result = await h.run(["pr", "create", "-R", "owner/repo", "--head", "feature", "--base", "live-branch", "--title", "Live PR", "--body", "From GitHub", "--draft"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(h.requests[0]?.method, "POST");
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(h.requests[0]!.body)), { title: "Live PR", body: "From GitHub", head: "feature", base: "live-branch", draft: true });
+});

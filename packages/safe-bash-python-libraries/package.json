@@ -1,0 +1,76 @@
+{
+  "name": "@poe-platform/safe-bash-python-libraries",
+  "version": "0.0.1",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./lxml": {
+      "types": "./dist/lxml.d.ts",
+      "import": "./dist/lxml.js"
+    },
+    "./pillow": {
+      "types": "./dist/pillow.d.ts",
+      "import": "./dist/pillow.js"
+    },
+    "./python-docx": {
+      "types": "./dist/python-docx.d.ts",
+      "import": "./dist/python-docx.js"
+    },
+    "./openpyxl": {
+      "types": "./dist/openpyxl.d.ts",
+      "import": "./dist/openpyxl.js"
+    },
+    "./xlsxwriter": {
+      "types": "./dist/xlsxwriter.d.ts",
+      "import": "./dist/xlsxwriter.js"
+    },
+    "./pypdf": {
+      "types": "./dist/pypdf.d.ts",
+      "import": "./dist/pypdf.js"
+    },
+    "./fpdf2": {
+      "types": "./dist/fpdf2.d.ts",
+      "import": "./dist/fpdf2.js"
+    },
+    "./fonttools": {
+      "types": "./dist/fonttools.d.ts",
+      "import": "./dist/fonttools.js"
+    },
+    "./defusedxml": {
+      "types": "./dist/defusedxml.d.ts",
+      "import": "./dist/defusedxml.js"
+    },
+    "./et-xmlfile": {
+      "types": "./dist/et-xmlfile.d.ts",
+      "import": "./dist/et-xmlfile.js"
+    },
+    "./typing-extensions": {
+      "types": "./dist/typing-extensions.d.ts",
+      "import": "./dist/typing-extensions.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build.mjs",
+    "lint": "eslint scripts",
+    "test:unit": "node --test scripts/*.test.mjs"
+  },
+  "devDependencies": {
+    "fflate": "0.8.2",
+    "esbuild": "0.28.1"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  }
+}

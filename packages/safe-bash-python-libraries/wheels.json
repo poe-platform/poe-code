@@ -1,0 +1,68 @@
+{
+  "lxml": {
+    "version": "6.0.2",
+    "file": "lxml-6.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+    "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/lxml-6.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+    "sha256": "13b273a49a4737efb22148af07644fb1b2db6540768b92d14ecdf852ed2d6148"
+  },
+  "pillow": {
+    "version": "12.2.0",
+    "file": "pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+    "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+    "sha256": "18b0c6a423b9b9ffe0b6679f8ebe9dc619d557c5647bfda449583d276d79d422"
+  },
+  "python-docx": {
+    "version": "1.2.0",
+    "file": "python_docx-1.2.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl",
+    "sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7"
+  },
+  "openpyxl": {
+    "version": "3.1.5",
+    "file": "openpyxl-3.1.5-py2.py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+    "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2"
+  },
+  "xlsxwriter": {
+    "version": "3.2.9",
+    "file": "xlsxwriter-3.2.9-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/3a/0c/3662f4a66880196a590b202f0db82d919dd2f89e99a27fadef91c4a33d41/xlsxwriter-3.2.9-py3-none-any.whl",
+    "sha256": "9a5db42bc5dff014806c58a20b9eae7322a134abb6fce3c92c181bfb275ec5b3"
+  },
+  "pypdf": {
+    "version": "6.18.1",
+    "file": "pypdf-6.18.1-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/58/13/645df3995075112cb3cce15e8797c205f0f88fb50acc11012b84b071bc22/pypdf-6.18.1-py3-none-any.whl",
+    "sha256": "ee93a2665670ecf57ee81d197a4ca548f3dc15f9cefc56e59b8140866aaa3de5"
+  },
+  "fpdf2": {
+    "version": "2.8.8",
+    "file": "fpdf2-2.8.8-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/f5/be/af012eda9507494f28b99b077423806c43a11573eb6225dd46f19ae2d263/fpdf2-2.8.8-py3-none-any.whl",
+    "sha256": "3557a478fc577a929c94aace9666aed4dcc432b5ab6764232e6a59f1ccd75f17"
+  },
+  "fonttools": {
+    "version": "4.65.0",
+    "file": "fonttools-4.65.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/e6/35/f894ceb867118c0261d0f69a9bd516b045a3754238f76c88a49513ac7a83/fonttools-4.65.0-py3-none-any.whl",
+    "sha256": "3060b8c1fc2329fa20265b7c138614143ea7c1624e26c5c180c76aeb74deae6f"
+  },
+  "defusedxml": {
+    "version": "0.7.1",
+    "file": "defusedxml-0.7.1-py2.py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/07/6c/aa3f2f849e01cb6a001cd8554a88d4c77c5c1a31c95bdf1cf9301e6d9ef4/defusedxml-0.7.1-py2.py3-none-any.whl",
+    "sha256": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61"
+  },
+  "et-xmlfile": {
+    "version": "2.0.0",
+    "file": "et_xmlfile-2.0.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+    "sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa"
+  },
+  "typing-extensions": {
+    "version": "4.16.0",
+    "file": "typing_extensions-4.16.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+    "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+  }
+}

@@ -1,0 +1,32 @@
+name: CI safe-bash-python-libraries
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/safe-bash-python-libraries/**
+      - .github/workflows/ci-github-safe-bash-python-libraries.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/safe-bash-python-libraries/**
+      - .github/workflows/ci-github-safe-bash-python-libraries.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-safe-bash-python-libraries-${{ github.ref }}
+  queue: max
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: safe-bash-python-libraries
+      publish: ${{ github.event_name == 'push' }}

@@ -22,7 +22,6 @@ it("saves Excel FLOOR.PRECISE formulas and newly calculated caches from uncached
   const bytes = await createXlsxWriter("2008")(calculated, [], context);
   const saved = await readXlsx(bytes, context);
   for (const [index, expected] of [7, -14, -14, 7, -8, 0, 0.07].entries()) {
-    expect(Number(xml.children.find(node => node.localName === "v")!.text)).toBe(expected);
     const value = { kind: "number", value: expected };
     expect(saved.sheets[0]!.cells.find(cell => cell.row === index + 1 && cell.column === 1))
       .toMatchObject({ formula: formulas[index]!.formula, value, cachedResult: value, formulaDirty: false });

@@ -428,7 +428,7 @@
           "portable": true
         },
         "safe-bash-calendar-engine": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
@@ -439,7 +439,7 @@
           "portable": true
         },
         "safe-bash-byte-input-engine": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
@@ -512,7 +512,7 @@
           "portable": true
         },
         "safe-bash-command-pdfimages": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
@@ -1972,7 +1972,7 @@
           "portable": true
         },
         "safe-bash-command-pdfunite": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
@@ -1982,7 +1982,7 @@
           "portable": true
         },
         "safe-bash-command-pdfseparate": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",

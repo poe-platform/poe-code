@@ -530,8 +530,9 @@ optional retained `globals` through fixed range caches, skipping unused extensio
 payloads. With `bitmapStorage`, packed page, text/halftone-region pixels, halftone
 gray-code planes, shared pattern pixels, arithmetic/refined symbols and Huffman
 collective symbol bitmaps, symbol descriptors, width tables, export flags, custom Huffman and symbol-ID tables, and dictionary indexes
-use caller backing and two fixed
-read/write caches. Generic regions stream through a bounded
+use caller backing with a fixed 64 KiB bitmap cache. Small symbols share aligned
+backing pages, and composition updates packed bytes to reduce storage traffic.
+Generic regions stream through a bounded
 template-row window, and sequential/random-access segment headers use bounded
 passes, with extended reference lists read on demand from the source. The retained PDF adapter supplies safe-fs backing and shares its
 staging/cleanup budgets. It emits owned RGBA `rows()`; standalone files use their

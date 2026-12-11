@@ -3146,8 +3146,11 @@ function* createStoredJbigBitmap(width, height, fill = 0) {
     position: yield {kind: "bitmap-allocate", length, fill: fill ? 255 : 0}};
 }
 function* storeJbigRow(bitmap, row, y) {
-  for (let x = 0; x < bitmap.width; x++) if (row[x])
-    yield {kind: "bitmap-update", bitmap, offset: y * bitmap.rowSize + (x >> 3), mask: 128 >> (x & 7), operator: "or"};
+  for (let x = 0; x < bitmap.width; x += 8) {
+    let mask = 0;
+    for (let bit = 0; bit < Math.min(8, bitmap.width - x); bit++) if (row[x + bit]) mask |= 128 >> bit;
+    if (mask) yield {kind: "bitmap-update", bitmap, offset: y * bitmap.rowSize + (x >> 3), mask, operator: "or"};
+  }
 }
 function* jbigBitmapPixel(bitmap, x, y) {
   if (bitmap.position === undefined) return bitmap[y][x];
@@ -3226,12 +3229,19 @@ function* decodeTextRegion(huffman, refinement, width, height, defaultPixelValue
         if (!row) continue;
         if (combinationOperator !== 0 && combinationOperator !== 2)
           throw new Jbig2Error(`operator ${combinationOperator} is not supported`);
+        let sourceByte, mask = 0;
         for (let x = 0; x < maxWidth; x++) {
           const destX = left + x;
-          const pixel = yield* jbigBitmapPixel(symbolBitmap, x, y);
+          const sourceX = x + (symbolBitmap.xOffset ?? 0);
+          if (symbolBitmap.position !== undefined && (x === 0 || (sourceX & 7) === 0))
+            sourceByte = yield {kind: "bitmap-read", bitmap: symbolBitmap, offset: y * symbolBitmap.rowSize + (sourceX >> 3)};
+          const pixel = symbolBitmap.position !== undefined ? (sourceByte >> (7 - (sourceX & 7))) & 1 : symbolBitmap[y][x];
           if (stored) {
-            if (destX >= 0 && destX < width && pixel)
-              yield {kind: "bitmap-update", bitmap, offset: destY * rowSize + (destX >> 3), mask: 128 >> (destX & 7), operator: combinationOperator === 0 ? "or" : "xor"};
+            if (destX >= 0 && destX < width && pixel) mask |= 128 >> (destX & 7);
+            if ((destX & 7) === 7 || x === maxWidth - 1) {
+              if (mask) yield {kind: "bitmap-update", bitmap, offset: destY * rowSize + (destX >> 3), mask, operator: combinationOperator === 0 ? "or" : "xor"};
+              mask = 0;
+            }
           } else if (combinationOperator === 0) row[destX] |= pixel;
           else row[destX] ^= pixel;
         }
@@ -3853,52 +3863,28 @@ class SimpleSegmentVisitor {
     const buffer = this.buffer;
     const mask0 = 128 >> (regionInfo.x & 7);
     let offset0 = regionInfo.y * rowSize + (regionInfo.x >> 3);
-    let i, j, mask, offset, byte;
-    switch (combinationOperator) {
-      case 0:
-        for (i = 0; i < height; i++) {
-          mask = mask0;
-          offset = offset0;
-          for (j = 0; j < width; j++) {
-            if (bitmap.position !== undefined && (j & 7) === 0)
-              byte = yield {kind: "bitmap-read", bitmap, offset: i * bitmap.rowSize + (j >> 3)};
-            if (bitmap.position !== undefined ? (byte >> (7 - (j & 7))) & 1 : bitmap[i][j]) {
-              if (this.storedBitmap) yield {kind: "bitmap-update", bitmap: buffer, offset, mask, operator: "or"};
-              else buffer[offset] |= mask;
-            }
-            mask >>= 1;
-            if (!mask) {
-              mask = 128;
-              offset++;
-            }
+    if (combinationOperator !== 0 && combinationOperator !== 2)
+      throw new Jbig2Error(`operator ${combinationOperator} is not supported`);
+    for (let i = 0; i < height; i++) {
+      let mask = mask0, offset = offset0, byte, update = 0;
+      for (let j = 0; j < width; j++) {
+        if (bitmap.position !== undefined && (j & 7) === 0)
+          byte = yield {kind: "bitmap-read", bitmap, offset: i * bitmap.rowSize + (j >> 3)};
+        if (bitmap.position !== undefined ? (byte >> (7 - (j & 7))) & 1 : bitmap[i][j]) update |= mask;
+        mask >>= 1;
+        if (!mask || j === width - 1) {
+          if (update) {
+            if (this.storedBitmap) yield {kind: "bitmap-update", bitmap: buffer, offset, mask: update, operator: combinationOperator === 0 ? "or" : "xor"};
+            else if (combinationOperator === 0) buffer[offset] |= update;
+            else buffer[offset] ^= update;
           }
-          offset0 += rowSize;
+          update = 0; mask = 128; offset++;
         }
-        break;
-      case 2:
-        for (i = 0; i < height; i++) {
-          mask = mask0;
-          offset = offset0;
-          for (j = 0; j < width; j++) {
-            if (bitmap.position !== undefined && (j & 7) === 0)
-              byte = yield {kind: "bitmap-read", bitmap, offset: i * bitmap.rowSize + (j >> 3)};
-            if (bitmap.position !== undefined ? (byte >> (7 - (j & 7))) & 1 : bitmap[i][j]) {
-              if (this.storedBitmap) yield {kind: "bitmap-update", bitmap: buffer, offset, mask, operator: "xor"};
-              else buffer[offset] ^= mask;
-            }
-            mask >>= 1;
-            if (!mask) {
-              mask = 128;
-              offset++;
-            }
-          }
-          offset0 += rowSize;
-        }
-        break;
-      default:
-        throw new Jbig2Error(`operator ${combinationOperator} is not supported`);
+      }
+      offset0 += rowSize;
     }
   }
+
   *onImmediateGenericRegion(region, data, start, end) {
     const regionInfo = region.info;
     const admit = this.regionAllocation();

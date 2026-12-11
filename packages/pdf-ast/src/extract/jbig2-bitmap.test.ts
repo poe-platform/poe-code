@@ -23,7 +23,9 @@ it.each([8193,32769].flatMap(height=>[false,true].map(fill=>({height,fill}))))("
    for(let x=0;x<64;x++){const value=expected[y*8+(x>>3)]!>>(7-(x&7))&1?0:255;
     if(row[x*4]!==value||row[x*4+1]!==value||row[x*4+2]!==value||row[x*4+3]!==255)throw Error("bitmap pixel mismatch");}
    y++;
-  }expect(y).toBe(height);expect(allocations).toContain(height*8);}finally{image.close();}
+  }expect(y).toBe(height);expect(allocations).toHaveLength(1);
+   expect(allocations[0]).toBeGreaterThanOrEqual(height*8);expect(allocations[0]).toBeLessThan(height*8+8192);
+  }finally{image.close();}
  }finally{vi.unstubAllGlobals();await storage.close();await source.close();expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);}
 });
 

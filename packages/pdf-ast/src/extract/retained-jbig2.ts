@@ -73,12 +73,39 @@ export class PdfRetainedJbig2 {
     let standalone = true;
     const signature = [0x97, 0x4a, 0x42, 0x32, 0x0d, 0x0a, 0x1a, 0x0a];
     for (let i = 0; i < signature.length; i++) if (await read(0, i) !== signature[i]) {standalone = false; break;}
-    if (options.bitmapStorage) charge(4096 * 4 + 1024);
+    const pageBytes = 4096, cachePages = 16;
+    // Cache pages, a borrowed read and its owned copy, and bounded metadata.
+    if (options.bitmapStorage) charge(pageBytes * (cachePages + 2) + 4096);
     const decoder = new Jbig2Image(dimensions, charge, {storedBitmap: options.bitmapStorage !== undefined});
-    const pages: {position: number; bytes: Uint8Array; dirty: boolean}[] = [];
+    const pages = new Map<number, {position: number; bytes: Uint8Array; dirty: boolean}>();
+    let arenaPosition = 0, arenaEnd = 0;
     const selected = options.signal ? {signal: options.signal} : undefined;
-    async function flush(selectedPages = pages) {
+    async function flush(selectedPages = [...pages.values()].sort((a, b) => a.position - b.position)) {
       for (const page of selectedPages) if (page.dirty) {await options.bitmapStorage!.write(page.position, page.bytes, selected); page.dirty = false;}
+    }
+    async function loadPage(position: number, fill?: number) {
+      let page = pages.get(position);
+      if (!page) {
+        if (pages.size === cachePages) {
+          const oldest = pages.values().next().value!;
+          if (oldest.dirty) {
+            const start = Math.floor(oldest.position / 16384) * 16384;
+            await flush([...pages.values()].filter(page => page.position >= start && page.position < start + 16384));
+          }
+          pages.delete(oldest.position);
+        }
+        let bytes: Uint8Array;
+        if (fill !== undefined) bytes = new Uint8Array(pageBytes).fill(fill);
+        else {
+          const borrowed = await options.bitmapStorage!.read(position, pageBytes, selected);
+          options.signal?.throwIfAborted();
+          if (borrowed.length !== pageBytes) throw new PdfError("E_PARSE", "Incomplete JBIG2 bitmap read");
+          bytes = borrowed.slice();
+        }
+        page = {position, bytes, dirty: fill !== undefined};
+      }
+      pages.delete(position); pages.set(position, page);
+      return page;
     }
     const chunks = options.globals ? [{data: inputs[1]!.data, start: 0, end: inputs[1]!.data.length}] : [];
     chunks.push({data: inputs[0]!.data, start: 0, end: source.size});
@@ -92,17 +119,34 @@ export class PdfRetainedJbig2 {
         if ("kind" in request) {
           const storage = options.bitmapStorage!;
           if (request.kind === "bitmap-allocate") {
-            await flush(); pages.length = 0;
             const {length, fill} = request;
             if (!Number.isSafeInteger(length) || length < 0) throw new PdfError("E_LIMIT", "Invalid JBIG2 bitmap size");
-            const position = storage.allocate(length);
-            if (!Number.isSafeInteger(position) || position < 0 || !Number.isSafeInteger(position + length)) throw new PdfError("E_LIMIT", "Invalid JBIG2 bitmap allocation");
-            const bytes = new Uint8Array(Math.min(4096, length)).fill(fill);
-            for (let at = 0; at < length; at += bytes.length) {
-              options.signal?.throwIfAborted();
-              await storage.write(position + at, bytes.subarray(0, Math.min(bytes.length, length - at)), selected);
-              if (at % 65536 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+            // Pack small symbols and numeric records into shared pages. Reserve
+            // complete aligned pages so every cached read is caller-owned, even
+            // when a symbol occupies only a few bytes. Numeric records align to 8.
+            let position = Math.ceil(arenaPosition / 8) * 8;
+            if (length > arenaEnd - position) {
+              const reserved = Math.max(16384, Math.ceil(length / pageBytes) * pageBytes);
+              if (!Number.isSafeInteger(reserved + pageBytes - 1)) throw new PdfError("E_LIMIT", "Invalid JBIG2 bitmap size");
+              const start = storage.allocate(reserved + pageBytes - 1);
+              if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(start + reserved + pageBytes - 1)) throw new PdfError("E_LIMIT", "Invalid JBIG2 bitmap allocation");
+              position = Math.ceil(start / pageBytes) * pageBytes;
+              arenaEnd = position + reserved;
+              for (let at = position; at < arenaEnd; at += pageBytes) {
+                options.signal?.throwIfAborted();
+                await loadPage(at, fill);
+                if ((at - position) % 65536 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+              }
+            } else {
+              for (let at = position; at < position + length;) {
+                options.signal?.throwIfAborted();
+                const start = Math.floor(at / pageBytes) * pageBytes;
+                const page = await loadPage(start), end = Math.min(position + length, start + pageBytes);
+                page.bytes.fill(fill, at - start, end - start); page.dirty = true;
+                at = end;
+              }
             }
+            arenaPosition = position + length;
             step = program.next(position);
           } else {
             const bitmap = "bitmap" in request ? request.bitmap : request.buffer, offset = request.offset;
@@ -111,18 +155,12 @@ export class PdfRetainedJbig2 {
               throw new PdfError("E_PARSE", "Invalid JBIG2 table offset");
             let value: number | undefined;
             if (Number.isInteger(offset) && offset >= 0 && offset < bitmap.length) {
-              const start = Math.floor(offset / 4096) * 4096, position = bitmap.position + start;
-              const index = pages.findIndex(page => page.position === position);
-              let page = index >= 0 ? pages.splice(index, 1)[0] : undefined;
-              if (!page) {
-                if (pages.length === 2) await flush([pages.shift()!]);
-                const length = Math.min(4096, bitmap.length - start), bytes = await storage.read(position, length, selected);
-                options.signal?.throwIfAborted();
-                if (bytes.length !== length) throw new PdfError("E_PARSE", "Incomplete JBIG2 bitmap read");
-                page = {position, bytes: bytes.slice(), dirty: false};
-              }
-              pages.push(page);
-              const at = offset - start;
+              const absolute = bitmap.position + offset, position = Math.floor(absolute / pageBytes) * pageBytes;
+              // Cache hits remain synchronous; only misses suspend pixel decoding.
+              let page = pages.get(position);
+              if (!page) page = await loadPage(position);
+              else { pages.delete(position); pages.set(position, page); }
+              const at = absolute - position;
               value = page.bytes[at];
               if (request.kind === "number-read" || request.kind === "number-write") {
                 const view = new DataView(page.bytes.buffer, page.bytes.byteOffset, page.bytes.byteLength);

@@ -79,7 +79,8 @@ callbacks to enforce requested image budgets before pixel/region allocation,
 preserve budget errors through JPX recovery, add per-instance JPX pre-allocation
 charges for decoder buffers and conservative structural metadata, add JBIG2
 packed standalone output and per-instance admission for contexts, symbols,
-regions, segment metadata and custom Huffman state, add JPEG row-window conversion
+regions, segment metadata and custom Huffman state, combine retained JBIG2
+composition into packed-byte updates, add JPEG row-window conversion
 and per-instance pre-allocation callbacks for typed buffers and conservative
 metadata accounting, add a generated-code lint
 comment, and provide a local TypeScript declaration for the used API.

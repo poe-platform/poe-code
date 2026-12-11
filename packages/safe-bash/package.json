@@ -4020,6 +4020,10 @@
       "workerd": null,
       "browser": null,
       "import": "./dist/commands/ocrmypdf/index.js"
+    },
+    "./spreadsheet-ast": {
+      "types": "./dist/spreadsheet-ast.d.ts",
+      "import": "./dist/spreadsheet-ast.js"
     }
   },
   "sideEffects": [

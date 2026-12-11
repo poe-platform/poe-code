@@ -102,13 +102,20 @@ test("malformed JavaScript argv rejects rather than encodes replacement bytes", 
   assert.equal((await run(["-t", "\ud800"])).exitCode, 1);
 });
 
-test("native source acquisition abort still releases its admitted handle", async () => {
+for (const acquisition of ["open", "openSnapshot"] as const) test(`native source ${acquisition} acquisition abort still releases its admitted handle`, async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input", Buffer.from("a\n"));
   const controller = new AbortController();
   let returned = 0, pulled = 0;
-  const native = fs, open = native.open, release = native.release;
-  native.open = async (...args) => { const handle = await open(...args); controller.abort(false); return handle; };
+  const native = fs, release = native.release;
+  if (acquisition === "open") {
+    delete native.openSnapshot;
+    const open = native.open;
+    native.open = async (...args) => { const handle = await open(...args); controller.abort(false); return handle; };
+  } else {
+    const openSnapshot = native.openSnapshot!;
+    native.openSnapshot = async (...args) => { const handle = await openSnapshot(...args); controller.abort(false); return handle; };
+  }
   native.read = async () => { pulled++; return new Uint8Array(); };
   native.release = async (...args) => { returned++; await release(...args); };
   await assert.rejects(run(["-t", "input"], "", {}, { fs: fs, signal: controller.signal }), reason => reason === false);

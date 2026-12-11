@@ -222,6 +222,7 @@ test("absolute 65536-byte target admitted, next byte refused", async () => {
     const names = length - 300;
     const target = "/" + Array.from({ length: 300 }, (_, index) => "x".repeat(Math.floor(names / 300) + (index < names % 300 ? 1 : 0))).join("/");
     await mkdirFusePath(memory, target, { recursive: true });
+    calls.length = 0;
     const result = await execute(fs, 'cd "$DEST"', { env: { DEST: target } });
     assert.equal(result.exitCode, length === 65_536 ? 0 : 1);
     assert.equal(calls.filter(call => call === `lookup:${target}`).length, length === 65_536 ? 3 : 0);
@@ -293,11 +294,18 @@ for (const adapter of ["memory", "readonly", "s3", "webdav"] as const) test(`pub
     assert.equal(result.stderr, "");
     assert.ok(requests.every(request => request.startsWith("PROPFIND:0:")));
     if (adapter === "webdav") {
+      // Published lookup refreshes parent metadata before resolving each child.
       assert.deepEqual(requests, [
-        "PROPFIND:0:/dav/", "PROPFIND:0:/dav/work", "PROPFIND:0:/dav/absent",
+        "PROPFIND:0:/dav/", "PROPFIND:0:/dav/work",
+        "PROPFIND:0:/dav/", "PROPFIND:0:/dav/absent",
+        "PROPFIND:0:/dav/", "PROPFIND:0:/dav/one",
         "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
+        "PROPFIND:0:/dav/", "PROPFIND:0:/dav/one",
         "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
+        "PROPFIND:0:/dav/one/target",
+        "PROPFIND:0:/dav/", "PROPFIND:0:/dav/one",
         "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
+        "PROPFIND:0:/dav/", "PROPFIND:0:/dav/one",
         "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
       ]);
     }

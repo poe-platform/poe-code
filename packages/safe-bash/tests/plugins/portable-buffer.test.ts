@@ -5,7 +5,7 @@ import test from "node:test";
 import { portableRuntime } from "../helpers/portable-runtime.js";
 
 test("agentCommands executes the reported portable command set after Buffer is deleted", async () => {
-  const { api: core } = await portableRuntime('export * from "./packages/safe-bash/src/core.ts";', { removeBuffer: true });
+  const { api: core } = await portableRuntime('export * from "./src/core.ts";', { removeBuffer: true });
   const fs = core.createMemoryFuseFileSystem();
   for (const [path, contents] of Object.entries({
     '/in.txt': 'alice\nbob\n', '/in2.txt': 'alice\ncarol\n',
@@ -108,7 +108,7 @@ test("agentCommands executes the reported portable command set after Buffer is d
 });
 
 test("core imports and executes commands without a host Buffer", async () => {
-  const { api: core } = await portableRuntime('export * from "./packages/safe-bash/src/core.ts";');
+  const { api: core } = await portableRuntime('export * from "./src/core.ts";');
   const fs = core.createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/a.txt", new TextEncoder().encode("hello\nworld\n"));
   await writeFuseFile(fs, "/b.txt", new TextEncoder().encode("hello\nthere\n"));
@@ -153,7 +153,7 @@ test("core imports and executes commands without a host Buffer", async () => {
 });
 
 test("custom plugins execute multi-command scripts and enforce UTF-8 source limits without Node globals", async () => {
-  const { api: core } = await portableRuntime('export * from "./packages/safe-bash/src/core.browser.ts";');
+  const { api: core } = await portableRuntime('export * from "./src/core.browser.ts";');
   const fs = core.createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/workspace", { recursive: true });
   const commands: string[] = [];

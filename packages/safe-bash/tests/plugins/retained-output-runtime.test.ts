@@ -8,8 +8,8 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 
 describe("compiled retained output descriptors", { skip: selected === undefined ? "Requires a current build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   test("renaming an open output preserves its file identity", async context => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const fs = createMemoryFuseFileSystem();
     const shell = new published.Shell({ fs: fs, env: { LC_ALL: "C" } }).use(published.agentCommands());
     context.after(() => shell.dispose());
@@ -23,8 +23,8 @@ describe("compiled retained output descriptors", { skip: selected === undefined 
   });
 
   test("unavailable native creation refuses output without another writer", async context => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const backing = createMemoryFuseFileSystem();
     const fs = new Proxy(backing, { get(target, key) {
       if (key === "create") return undefined;
@@ -41,8 +41,8 @@ describe("compiled retained output descriptors", { skip: selected === undefined 
   });
 
   test("public redirections acquire existing and newly created native files", async context => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const backing = createMemoryFuseFileSystem();
     await writeFuseFile(backing, "/existing", Uint8Array.of(9));
     const core = backing, existing = await core.lookup(core.root, new TextEncoder().encode("existing"));
@@ -65,8 +65,8 @@ describe("compiled retained output descriptors", { skip: selected === undefined 
   });
 
   test("a rejected native open cannot fall back to another public writer", async context => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem, FsError } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem, FsError } = await import("@poe-code/safe-fs");
     const backing = createMemoryFuseFileSystem();
     await writeFuseFile(backing, "/out", Uint8Array.of(9));
     let opens = 0;
@@ -86,8 +86,8 @@ describe("compiled retained output descriptors", { skip: selected === undefined 
   });
 
   for (const writer of ["printf b", "bash -c 'printf b'", "sh -c 'printf b'"]) test(`public counted output survives forwarding through ${writer}`, async context => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const fs = createMemoryFuseFileSystem();
     const shell = new published.Shell({ fs: fs }).use(published.agentCommands());
     context.after(() => shell.dispose());

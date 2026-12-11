@@ -127,8 +127,9 @@ for (const failing of ["reader", "writer"] as const) {
 test("selected unsupported streams fail before consuming input", async () => {
   const root = createMemoryFuseFileSystem(), limited = createMemoryFuseFileSystem();
   await writeFuseFile(limited, "/file", Uint8Array.of(1));
-  const open = limited.open.bind(limited);
+  const open = limited.open.bind(limited), openSnapshot = limited.openSnapshot!.bind(limited);
   limited.open = async () => { throw new FsError("ENOTSUP"); };
+  limited.openSnapshot = async () => { throw new FsError("ENOTSUP"); };
   delete limited.write;
   const mount = mounted(root, limited);
   await writeFuseFile(mount, "/valid", Uint8Array.of(0, 255));
@@ -139,6 +140,7 @@ test("selected unsupported streams fail before consuming input", async () => {
   await assert.rejects(writeFuseFile(mount, "/disk/file", input), { code: "ENOTSUP" });
   assert.equal(acquired, false);
   limited.open = open;
+  limited.openSnapshot = openSnapshot;
   assert.deepEqual(await readFuseFile(limited, "/file"), Uint8Array.of(1));
 });
 

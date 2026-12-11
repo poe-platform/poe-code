@@ -5,6 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const compiler = vi.hoisted(() => vi.fn());
 const stage = vi.hoisted(() => vi.fn());
 const browserBuild = vi.hoisted(() => vi.fn());
+const publishedBrowserBuild = vi.hoisted(() => vi.fn());
+const manifest = vi.hoisted(() => ({ devDependencies: {} as Record<string, string> }));
+vi.mock("node:fs", async importOriginal => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return { ...actual, readFileSync: (...args: Parameters<typeof actual.readFileSync>) =>
+    String(args[0]).endsWith("/packages/safe-bash/package.json") ? JSON.stringify(manifest) : actual.readFileSync(...args) };
+});
+vi.mock("../packages/safe-bash/scripts/build-browser-entries.mjs", async () => {
+  await publishedBrowserBuild();
+  return {};
+});
 const lifecycleURL = new URL("../packages/safe-bash/scripts/build-optional-cli.mjs", import.meta.url).href;
 vi.mock("../packages/safe-bash/scripts/build.mjs", () => ({ buildPackage: compiler }));
 vi.mock("../packages/safe-bash/scripts/build-optional.mjs", () => ({ buildOptionalPackage: stage }));
@@ -24,6 +35,8 @@ describe("optional distribution production lifecycle", () => {
     compiler.mockReset();
     stage.mockReset();
     browserBuild.mockReset();
+    publishedBrowserBuild.mockReset();
+    manifest.devDependencies = {};
   });
 
   afterEach(() => {
@@ -41,6 +54,15 @@ describe("optional distribution production lifecycle", () => {
     });
     expect(compiler).not.toHaveBeenCalled();
     expect(browserBuild).toHaveBeenCalledExactlyOnceWith(fileURLToPath(new URL("..", import.meta.url)));
+    expect(process.exitCode).toBe(0);
+  });
+
+  it("builds published browser entrypoints without loading the workspace bundler", async () => {
+    manifest.devDependencies["safe-bash-contracts"] = "npm:@poe-platform/safe-bash-contracts@0.0.2";
+    stage.mockResolvedValue({ status: 0 });
+    await import(lifecycleURL);
+    expect(publishedBrowserBuild).toHaveBeenCalledOnce();
+    expect(browserBuild).not.toHaveBeenCalled();
     expect(process.exitCode).toBe(0);
   });
 

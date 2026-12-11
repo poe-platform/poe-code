@@ -128,6 +128,13 @@ function observedFileSystem() {
     handles.push(record); retained.set(fh, record);
     return fh;
   };
+  const openSnapshot = fs.openSnapshot!;
+  fs.openSnapshot = async (...args) => {
+    const fh = await openSnapshot(...args);
+    const record = { path: paths.get(args[0])!, closes: 0, reads: 0, writes: 0 };
+    handles.push(record); retained.set(fh, record);
+    return fh;
+  };
   fs.create = async (...args) => {
     const entry = await create(...args);
     const record = { path: `/${new TextDecoder().decode(args[1])}`, closes: 0, reads: 0, writes: 0 };

@@ -9,8 +9,8 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 describe("compiled command descriptor close acknowledgement", { skip: selected === undefined ? "Requires a current public build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   for (const acknowledge of [false, true]) {
     test(`public close failure recovery requires explicit acknowledgement: ${acknowledge}`, async () => {
-      const published = await import("poe-code/safe-bash");
-      const { createMemoryFuseFileSystem, FsError } = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const { createMemoryFuseFileSystem, FsError } = await import("@poe-code/safe-fs");
       const helpers = await import(new URL("../../dist/contracts/filesystem-descriptor.js", import.meta.url).href) as typeof import("../../src/contracts/filesystem-descriptor.js");
       const fs = createMemoryFuseFileSystem();
       const core = fs, release = core.release.bind(core);

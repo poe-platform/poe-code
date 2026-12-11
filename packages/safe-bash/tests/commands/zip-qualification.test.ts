@@ -39,6 +39,16 @@ for (const vector of upstream.cases) {
   });
 }
 
+test("ZIP Unix host byte does not hide an unsupported extraction version", async () => {
+  const vector = upstream.cases.find(item => item.name === "test_read_format_zip_bzip2.zipx original version 0x032e")!;
+  const bytes = Buffer.from(vector.base64, "base64");
+  const central = bytes.indexOf(Buffer.from([80, 75, 1, 2]));
+  assert.ok(central > 0);
+  bytes.writeUInt16LE(0x03ff, 4);
+  bytes.writeUInt16LE(0x03ff, central + 6);
+  await assert.rejects(readZipArchive(bytes, limits, signal), /unsupported extraction version/);
+});
+
 function random(seed: number) {
   let state = seed;
   return () => { state ^= state << 13; state ^= state >>> 17; state ^= state << 5; return state >>> 0; };
@@ -108,7 +118,9 @@ async function roundTrip(input: Case) {
     await assert.rejects(readZipArchive(damaged, limits, signal), field);
   }
   const corrupt = { ...archive.entries[0]!, data: Uint8Array.from(archive.entries[0]!.data) };
-  corrupt.data[0] = corrupt.data[0]! ^ 1;
+  // LZMA's first two bytes identify its producer; corrupt the decoding property instead.
+  if (corrupt.method === 14) corrupt.data[4] = 255;
+  else corrupt.data[0] = corrupt.data[0]! ^ 1;
   await assert.rejects(collectBytes(decodeZipEntry(corrupt, limits, signal), { maxBytes: limits.maxEntryBytes }));
   // Raw comments and an embedded EOCD signature must not change member bytes.
   const comment = Buffer.from([0, 255, 80, 75, 5, 6]);

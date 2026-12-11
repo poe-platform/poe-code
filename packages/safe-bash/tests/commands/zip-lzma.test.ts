@@ -283,12 +283,21 @@ for (const body of [new Uint8Array(), Uint8Array.of(0, 255), random]) {
   });
 }
 
-for (const [offset, value] of [[0, 0], [1, 255], [2, 4], [2, 6], [3, 1], [4, 225], [4, 255], [4, 44]] as const) {
+for (const [offset, value] of [[0, 0], [1, 255]] as const) {
+  test(`LZMA producer version ${offset}:${value} preserves decoded bytes`, async () => {
+    const abort = signal();
+    const entry = (await readZipArchive(oracle, limits, abort)).entries[0]!;
+    entry.data[offset] = value;
+    assert.deepEqual(Buffer.from(await collect(decodeZipEntry(entry, limits, abort))), Buffer.from("x"));
+  });
+}
+
+for (const [offset, value] of [[2, 4], [2, 6], [3, 1], [4, 225], [4, 255], [4, 44]] as const) {
   test(`LZMA refuses malformed properties ${offset}:${value}`, async () => {
     const abort = signal();
     const entry = (await readZipArchive(oracle, limits, abort)).entries[0]!;
     entry.data[offset] = value;
-    await assert.rejects(collect(decodeZipEntry(entry, limits, abort)), /LZMA.*(?:version|properties|dictionary)/u);
+    await assert.rejects(collect(decodeZipEntry(entry, limits, abort)), /LZMA.*(?:property length|properties|dictionary)/u);
   });
 }
 

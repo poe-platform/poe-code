@@ -7,10 +7,10 @@ import { portableRuntime } from "../helpers/portable-runtime.js";
 test("portable shell runs default network factories and all WinZip AES strengths", async context => {
   const { api } = await portableRuntime(`
     globalThis.fetch = async () => new Response("portable response");
-    export { Shell } from "./packages/safe-bash/src/shell/index.ts";
-    export { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
-    export * from "./packages/safe-bash/src/commands/network/public.ts";
-    export * from "./packages/safe-bash/src/commands/archive/index.ts";
+    export { Shell } from "./src/shell/index.ts";
+    export { createMemoryFuseFileSystem } from "./src/fs/memory/index.ts";
+    export * from "./src/commands/network/public.ts";
+    export * from "./src/commands/archive/index.ts";
   `);
   assert.equal(api.createCurlCommand().name, "curl");
   assert.equal(api.createWgetCommand().name, "wget");
@@ -34,9 +34,9 @@ test("portable shell runs default network factories and all WinZip AES strengths
 test("portable network accepts default and explicit unlimited quotas without Buffer", async context => {
   const { api } = await portableRuntime(`
     globalThis.fetch = async request => new Response(new URL(request.url).searchParams.get("message") ?? "download");
-    export { Shell } from "./packages/safe-bash/src/shell/index.ts";
-    export { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
-    export * from "./packages/safe-bash/src/commands/network/public.ts";
+    export { Shell } from "./src/shell/index.ts";
+    export { createMemoryFuseFileSystem } from "./src/fs/memory/index.ts";
+    export * from "./src/commands/network/public.ts";
   `);
   for (const limits of [undefined, { maxUrls: Infinity, maxBufferBytes: Infinity }]) {
     const options = { authorize: () => true, ...(limits ? { limits } : {}) };

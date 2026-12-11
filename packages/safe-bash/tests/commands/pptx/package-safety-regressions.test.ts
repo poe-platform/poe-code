@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, mock, test } from "node:test";
 import { createHash } from "node:crypto";
 import { createPptxCommandEngine, createPresentation, extractPackage } from "safe-bash-pptx-engine";
-import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { inspectZip } from "../../fixtures/presentation/zip-reader.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { FsError } from "../../../src/contracts/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";

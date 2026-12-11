@@ -7,8 +7,8 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 describe("compiled incremental indexed bindings", { skip: selected === undefined ? "Requires a current optional build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   for (const index of [2147483648, 4294967295]) for (const consumer of ["binding", "element"]) {
     test(`public uint32 cell round-trips through ${consumer}: ${index}`, async () => {
-      const published = await import("poe-code/safe-bash");
-      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
       const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
         name: "incremental-high-index", runtimeIdentity: published.commandRuntimeIdentity,
         create: () => ({ builtins: [{ name: "fill", async execute(context) {
@@ -31,8 +31,8 @@ describe("compiled incremental indexed bindings", { skip: selected === undefined
   }
 
   for (const readonly of [false, true]) test(`public outer writer cannot mutate a local shadow: readonly=${readonly}`, async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     let outer: { set(index: number, value: string): Promise<void>; close(): Promise<void> } | undefined;
     const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
       name: "incremental-local-shadow", runtimeIdentity: published.commandRuntimeIdentity,
@@ -60,8 +60,8 @@ describe("compiled incremental indexed bindings", { skip: selected === undefined
   });
 
   test("admitted writes retain bytes after a callback adds readonly", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
       name: "incremental-readonly", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "fill", async execute(context) {
@@ -87,8 +87,8 @@ describe("compiled incremental indexed bindings", { skip: selected === undefined
   });
 
   test("callback replacement remains the visible target of the next write", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
       name: "incremental-replacement", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "fill", async execute(context) {
@@ -110,8 +110,8 @@ describe("compiled incremental indexed bindings", { skip: selected === undefined
   });
 
   test("scalar command prefixes restore the prior binding after indexed promotion", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
       name: "incremental-prefix", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "fill", async execute(context) {

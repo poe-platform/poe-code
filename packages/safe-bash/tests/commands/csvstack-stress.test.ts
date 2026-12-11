@@ -105,8 +105,8 @@ test("csvstack stress: reopen failure happens after union header and preceding f
       names.set(entry.ino, `/work/${new TextDecoder().decode(args[1])}`);
       return entry;
     },
-    async open(...args: Parameters<typeof core.open>) {
-      const handle = await core.open(...args);
+    async openSnapshot(...args: Parameters<NonNullable<typeof core.openSnapshot>>) {
+      const handle = await core.openSnapshot!(...args);
       const path = names.get(args[0])!;
       const attempt = (opens.get(path) ?? 0) + 1;
       opens.set(path, attempt); readers.set(handle, { path, attempt });
@@ -242,7 +242,7 @@ test("csvstack stress: cancellation also closes a pending second-pass reopen", a
   await writeFuseFile(fs, "/pending.csv", new TextEncoder().encode("a\nx\n"));
   const core = fs;
   const native = { ...core,
-    async open(...args: Parameters<typeof core.open>) { opens++; return core.open(...args); },
+    async openSnapshot(...args: Parameters<NonNullable<typeof core.openSnapshot>>) { opens++; return core.openSnapshot!(...args); },
     async read(...args: Parameters<typeof core.read>) {
       if (opens === 1) return core.read(...args);
       const signal = args[4]?.signal;

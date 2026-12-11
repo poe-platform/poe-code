@@ -141,7 +141,7 @@ test("access distinguishes missing paths, virtual traversal, readonly policy and
   await accessFusePath(fs, "/directory", 7);
   await accessFusePath(fs, "/file", 6);
   assert.equal((await statFusePath(fs, "/file")).permissions, false);
-  await accessFusePath(fs, "/file", 1);
+  await assert.rejects(accessFusePath(fs, "/file", 1), errno("EACCES"));
   await assert.rejects(accessFusePath(readonly, "/file", 2), errno("EROFS"));
   await assert.rejects(accessFusePath(readonly, "/missing", 2), errno("ENOENT"));
   deny = true;

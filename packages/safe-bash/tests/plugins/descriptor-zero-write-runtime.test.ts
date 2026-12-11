@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { FuseDescriptorSource } from "poe-code/safe-fs";
+import type { FuseDescriptorSource } from "@poe-code/safe-fs";
 
 const selected = process.env.SAFE_BASH_TEST_OPTIONAL_BUILD;
 if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_OPTIONAL_BUILD must be 1 when supplied");
@@ -10,7 +10,7 @@ describe("compiled public native zero-length writes", { skip: selected === undef
     for (const refuseEmpty of [true, false]) {
       for (const access of ["read", "write", "readwrite"] as const) {
         test(`${entry}: ${access} empty writes preserve backend refusal ${refuseEmpty}`, async context => {
-          const published = entry === "poe-code/safe-fs" ? await import("poe-code/safe-fs") : await import("poe-code/safe-fs/core");
+          const published = entry === "poe-code/safe-fs" ? await import("@poe-code/safe-fs") : await import("@poe-code/safe-fs/core");
           const resource = { writes: [] as number[], reads: 0, releases: 0 };
           const attr = { type: "character" as const, size: 0n, mode: 0o020666, atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n };
           const source: FuseDescriptorSource = {

@@ -22,25 +22,24 @@ for (const merged of [false, true]) {
     await writeFuseFile(lower, "/hidden", encode("old whiteout"));
     if (merged) await mkdirFusePath(lower, "/empty");
     const lowerBefore = await snapshot(lower);
-    const empty = await upper.lookup(upper.root, encode("empty"));
     let removals = 0;
     let injected = false;
+    let removing = false;
     const overlay = createOverlayFuseFileSystem({ lower, upper: snapshotUpper(upper, {
-      async readdir(ino, dh, offset, size, options) {
-        const entries = await upper.readdir(ino, dh, offset, size, options);
-        if (ino === empty.ino && !injected) {
+      async access(ino, mode, options) {
+        await upper.access(ino, mode, options);
+        if (removing && ino === upper.root && mode === 3 && !injected) {
           injected = true;
           await mkdirFusePath(upper, "/empty/nested");
           await writeFuseFile(upper, "/empty/nested/late", encode("surviving child"));
         }
-        return entries;
       },
       async rmdir() { removals++; },
     }) });
     await removeFusePath(overlay, "/hidden");
-    await assert.rejects(rmdirFusePath(overlay, "/empty"), { code: "EAGAIN" });
+    removing = true;
+    await assert.rejects(rmdirFusePath(overlay, "/empty"), { code: "ENOTSUP" });
     await assert.rejects(rmdirFusePath(overlay, "/empty"), { code: "ENOTEMPTY" });
-    await upper.forget(empty.ino, 1);
     assert.equal(removals, 0, "refuse before marker removal, not after it");
     assert.equal(injected, true);
     assert.deepEqual(await readFuseFile(overlay, "/empty/nested/late"), encode("surviving child"));
@@ -101,18 +100,23 @@ test("overlay rechecks a snapshot profile enabled during the final emptiness obs
   assert.equal((await statFusePath(overlay, "/empty")).type, "directory");
 });
 
-test("snapshot upper preserves pre-aborted cancellation and provider inspection errors", async () => {
+test("snapshot upper preserves pre-aborted cancellation and refuses opaque inspection errors", async () => {
   const upper = createMemoryFuseFileSystem();
   await mkdirFusePath(upper, "/empty");
-  const overlay = createOverlayFuseFileSystem({ lower: createMemoryFuseFileSystem(), upper: snapshotUpper(upper, {
-    async readdir() { throw new FsError("EACCES"); },
+  let inspections = 0;
+  // A plain facade has no registered atomic inspection and must use directory reads.
+  const provider = { ...snapshotUpper(upper, {
+    async readdir() { inspections++; throw new FsError("EACCES"); },
     async rmdir() { assert.fail("unexpected marker removal"); },
-  }) });
+  }) };
+  const overlay = createOverlayFuseFileSystem({ lower: createMemoryFuseFileSystem(), upper: provider });
   const controller = new AbortController();
   const reason = new FsError("ENOENT");
   controller.abort(reason);
   await assert.rejects(rmdirFusePath(overlay, "/empty", { signal: controller.signal }), error => error === reason);
-  await assert.rejects(rmdirFusePath(overlay, "/empty"), { code: "EACCES" });
+  assert.equal(inspections, 0);
+  await assert.rejects(rmdirFusePath(overlay, "/empty"), { code: "ENOTSUP" });
+  assert.equal(inspections, 1);
   assert.equal((await statFusePath(upper, "/empty")).type, "directory");
 });
 

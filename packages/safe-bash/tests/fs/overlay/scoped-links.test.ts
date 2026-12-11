@@ -240,7 +240,7 @@ test("upper symlink override that changes a lower link's unprovable route reject
   assert.equal(decode(await readFuseFile(overlay, "/target")), "upper");
 });
 
-test("dangling and cross-layer-only targets reject until their origin backend can prove them", async (context) => {
+test("cross-layer-only targets reject while upper-owned dangling targets can be created", async (context) => {
   const { overlay } = await fixture(context, async (lower, upper) => {
     await symlinkFusePath(lower, "/upper-only", "/lower-link");
     await writeFuseFile(upper, "/upper-only", encode("upper"));
@@ -250,7 +250,8 @@ test("dangling and cross-layer-only targets reject until their origin backend ca
   await assert.rejects(readFuseFile(overlay, "/lower-link"), unsupported);
   await assert.rejects(readFuseFile(overlay, "/upper-link"), unsupported);
   await symlinkFusePath(overlay, "/created-later", "/dangling");
-  await assert.rejects(writeFuseFile(overlay, "/dangling", encode("bad")), unsupported);
+  await writeFuseFile(overlay, "/dangling", encode("created through link"));
+  assert.equal(decode(await readFuseFile(overlay, "/created-later")), "created through link");
   await writeFuseFile(overlay, "/created-later", encode("created"));
   assert.equal(decode(await readFuseFile(overlay, "/dangling")), "created");
 });

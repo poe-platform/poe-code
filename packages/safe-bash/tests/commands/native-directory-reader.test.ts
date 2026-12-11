@@ -60,8 +60,14 @@ for(const type of ["fifo","socket"] as const) test(`native directory entry prese
  assert.deepEqual(await createDirectoryReader()(context(fs),"/dir"),[{name:"special",type}]);
 });
 test("bridge directory predicates preserve FIFO and socket types",async()=>{
- const {bridgeDirent}=await import("../../../safe-fs/src/bridge/stats.js");
- const pipe=bridgeDirent("pipe","/", "fifo"),socket=bridgeDirent("socket","/", "socket");
+ const {createNodeFsBridge}=await import("@poe-code/safe-fs/node/filesystem");
+ const fs=await fixture(),core={...fs};
+ Object.assign(fs,{...core,async readdir(){return {entries:[
+  {name:encoder.encode("pipe"),type:"fifo" as const,nextOffset:1n},
+  {name:encoder.encode("socket"),type:"socket" as const,nextOffset:2n}
+ ],eof:true};}});
+ const [pipe,socket]=await createNodeFsBridge(fs).readdir("/dir",{withFileTypes:true});
+ assert.ok(pipe);assert.ok(socket);
  assert.equal(pipe.isFIFO(),true);assert.equal(pipe.isSocket(),false);assert.equal(pipe.isFile(),false);
  assert.equal(socket.isSocket(),true);assert.equal(socket.isFIFO(),false);assert.equal(socket.isFile(),false);
 });

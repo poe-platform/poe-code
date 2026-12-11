@@ -4,13 +4,13 @@ import { portableRuntime } from "../helpers/portable-runtime.js";
 
 test("shuf entropy, explicit traps, and node path contracts work without Node globals", async context => {
   const { api } = await portableRuntime(`
-    import { Shell as BaseShell } from "./packages/safe-bash/src/shell/index.ts";
-    import { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
-    import { shufCommands } from "./packages/safe-bash/src/core.ts";
-    import { basicCommands } from "./packages/safe-bash/src/commands/basic.ts";
-    import { trapExtension } from "./packages/safe-bash/src/shell/extensions/trap/index.ts";
-    import { posixPath } from "./packages/safe-bash/src/contracts/node.ts";
-    import { posixPath as otherPath } from "./packages/safe-bash/src/contracts/node-path.ts";
+    import { Shell as BaseShell } from "./src/shell/index.ts";
+    import { createMemoryFuseFileSystem } from "./src/fs/memory/index.ts";
+    import { shufCommands } from "./src/core.ts";
+    import { basicCommands } from "./src/commands/basic.ts";
+    import { trapExtension } from "./src/shell/extensions/trap/index.ts";
+    import { posixPath } from "./src/contracts/node.ts";
+    import { posixPath as otherPath } from "./src/contracts/node-path.ts";
     if (posixPath !== otherPath || posixPath.resolve("/workspace", "../input") !== "/input") {
       throw new Error("portable node path contracts disagree");
     }

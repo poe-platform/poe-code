@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { posixPath as canonicalPortablePath } from "poe-code/safe-fs/core";
+import { posixPath as canonicalPortablePath } from "@poe-code/safe-fs/core";
 import {
   assertPathWithin, basename, dirname, extname, isAbsolutePath, isFsError,
   isPathWithin, joinPath, normalizePath, posixPath as portablePath, relativePath, resolvePath,

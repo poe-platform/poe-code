@@ -2,8 +2,8 @@ import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { FuseFileSystem } from "poe-code/safe-fs";
-import type { ShellOptions } from "poe-code/safe-bash";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
+import type { ShellOptions } from "@poe-platform/safe-bash";
 
 type PublicExtension = NonNullable<ShellOptions["extensions"]>[number];
 type ShellExtensionContext = Parameters<ReturnType<PublicExtension["create"]>["builtins"][number]["execute"]>[0];
@@ -12,8 +12,8 @@ const selected = process.env.SAFE_BASH_TEST_OPTIONAL_BUILD;
 if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_OPTIONAL_BUILD must be 1 when supplied");
 
 async function fixture(readiness: "ready" | "blocked" | "unknown", inspect: (invocation: ShellExtensionContext) => Promise<number>) {
-  const published = await import("poe-code/safe-bash");
-  const filesystem = await import("poe-code/safe-fs");
+  const published = await import("@poe-platform/safe-bash");
+  const filesystem = await import("@poe-code/safe-fs");
   const backing = filesystem.createMemoryFuseFileSystem();
   await writeFuseFile(backing, "/device", new Uint8Array());
   const resource = { opens: 0, closes: 0, reads: 0, writes: 0, probes: 0 };

@@ -1,4 +1,4 @@
-import { createReadOnlyFuseFileSystem, type FuseFileSystem, type FsOptions } from "poe-code/safe-fs";
+import { createReadOnlyFuseFileSystem, type FuseFileSystem, type FsOptions } from "@poe-code/safe-fs";
 import { compareFuseInodes, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 
 export async function compareEntries(filesystem: FuseFileSystem, path: string, peer: FuseFileSystem, peerPath: string, options: FsOptions = {}) {

@@ -3,11 +3,11 @@ import { resolveFusePath, type FuseFileHandle, writeFuseFile } from "@poe-code/s
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import type { FuseFileSystem } from "poe-code/safe-fs";
-import type { Shell, ShellResult } from "poe-code/safe-bash";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
+import type { Shell, ShellResult } from "@poe-platform/safe-bash";
 import { nextJobReference } from "../shell/extensions/jobs/next53-reference.js";
 
-type Extension = NonNullable<import("poe-code/safe-bash").ShellOptions["extensions"]>[number];
+type Extension = NonNullable<import("@poe-platform/safe-bash").ShellOptions["extensions"]>[number];
 type Optional = { arraysExtension(): Extension; jobsExtension(): Extension };
 const selected = process.env.SAFE_BASH_TEST_OPTIONAL_BUILD;
 if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_OPTIONAL_BUILD must be 1 when supplied");
@@ -15,8 +15,8 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 async function fixture(context: TestContext, profile: "enabled" | "default" | "name-only" | "keys-only" | "readonly-only" = "enabled") {
   const owner: { shell?: Shell } = {};
   context.after(async () => { await owner.shell?.dispose(); });
-  const published = await import("poe-code/safe-bash");
-  const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+  const published = await import("@poe-platform/safe-bash");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
   const fs = createMemoryFuseFileSystem();
   const extensions: Extension[] = profile === "enabled" ? [optional.arraysExtension(), optional.jobsExtension()] : profile === "default" ? [] : [{
@@ -62,8 +62,8 @@ describe("compiled opt-in literal indexed element operators", { skip: selected =
         await owner.running?.catch(() => undefined);
         await owner.shell?.dispose();
       });
-      const published = await import("poe-code/safe-bash");
-      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
       const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
       const memory = createMemoryFuseFileSystem();
       await writeFuseFile(memory, "/gate3", Buffer.from(reference.request.gates[0]!.bytesHex, "hex"));

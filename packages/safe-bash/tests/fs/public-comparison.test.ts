@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, createMemoryFuseFileSystem, createReadOnlyFuseFileSystem } from "poe-code/safe-fs";
+import { FsError, createMemoryFuseFileSystem, createReadOnlyFuseFileSystem } from "@poe-code/safe-fs";
 import { linkFusePath, readFuseFile, registerFuseIdentity, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { compareEntries } from "./public-comparison.js";
 

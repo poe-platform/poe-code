@@ -4,7 +4,7 @@ import { utf8Codec, type DatabaseProvider, type DatabaseResult } from "safe-bash
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
-import reference from "../../../../docs/csvkit/sql2csv-reference.json" with { type: "json" };
+import reference from "../fixtures/csvkit/sql2csv-reference.json" with { type: "json" };
 
 function fixture(result: (effects: string[]) => DatabaseResult) {
   const effects: string[] = [];

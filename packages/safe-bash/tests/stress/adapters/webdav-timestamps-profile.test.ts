@@ -62,7 +62,7 @@ test("webdav: original provider's PROPPATCH 501 remains typed ENOTSUP with no fa
     const count = mock.requests.length;
     await assert.rejects(setattrFusePath(fs, "/file", { atimeNs: 1000000n, mtimeNs: 2000000n }), rejected("ENOTSUP"));
     assert.deepEqual(statuses, [501]);
-    assert.deepEqual(mock.requests.slice(count).map(request => request.init.method), ["PROPFIND", "PROPPATCH"]);
+    assert.deepEqual(mock.requests.slice(count).map(request => request.init.method), ["PROPFIND", "PROPFIND", "PROPPATCH"]);
     assert.deepEqual(await statFusePath(fs, "/file"), before);
     assert.deepEqual(await readFuseFile(fs, "/file"), binary);
     assert.deepEqual([...mock.files.keys()], ["/", "/file"]);
@@ -80,7 +80,7 @@ for (const [status, code] of [[403, "EACCES"], [423, "EBUSY"], [424, "EIO"], [50
     const count = mock.base.requests.length;
     mock.propertyStatus = status;
     await assert.rejects(setattrFusePath(fs, "/file", { atimeNs: 30000000n, mtimeNs: 40000000n }), rejected(code));
-    assert.deepEqual(mock.base.requests.slice(count).map(request => request.init.method), ["PROPFIND", "PROPPATCH"]);
+    assert.deepEqual(mock.base.requests.slice(count).map(request => request.init.method), ["PROPFIND", "PROPFIND", "PROPPATCH"]);
     assert.equal(mock.properties.get("/file"), property);
     assert.deepEqual(mock.base.files.get("/file"), binary);
     const stat = await statFusePath(fs, "/file");

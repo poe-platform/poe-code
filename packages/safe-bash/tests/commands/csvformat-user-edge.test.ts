@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
-import { utf8Codec } from "poe-code/csvkit";
+import { utf8Codec } from "safe-bash-command-csvkit";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 const settings = {

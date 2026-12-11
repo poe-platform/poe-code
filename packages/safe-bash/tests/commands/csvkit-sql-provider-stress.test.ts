@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { DatabaseProvider } from "safe-bash-command-csvkit";
 import { utf8Codec } from "safe-bash-command-csvkit";
-import urlReference from "../../../../docs/csvkit/sql-url-reference.json" with { type: "json" };
+import urlReference from "../fixtures/csvkit/sql-url-reference.json" with { type: "json" };
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";

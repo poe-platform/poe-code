@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { Shell, agentCommands, createMemoryFuseFileSystem, parseShell, ShellSyntaxError, ShellLimitError } from "../../src/index.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs";
-import { MockS3Client, createS3FuseFileSystem } from "poe-code/safe-fs";
+import { MockS3Client, createS3FuseFileSystem } from "@poe-code/safe-fs";
 import { hereDocumentWords } from "../../src/shell/parser.js";
 
 const cases = [

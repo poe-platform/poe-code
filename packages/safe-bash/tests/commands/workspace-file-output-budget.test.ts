@@ -2,30 +2,30 @@ import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
 import { PdfDocument, encodePng } from "@poe-code/pdf-ast";
 import { createSyntheticMp4 } from "@poe-code/mp4-ast";
 import { createMemoryFuseFileSystem, type FuseFileSystem, type FuseInode } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output-budget";
-import { createSpongeCommand } from "../../../safe-bash-command-sponge/src/index.js";
-import { createSqlite3Command } from "../../../safe-bash-command-sqlite3/src/index.js";
-import { SqliteDatabase } from "../../../safe-bash-command-sqlite3/src/engine.js";
-import { createQpdfCommand } from "../../../safe-bash-command-qpdf/src/index.js";
-import { createSofficeCommand } from "../../../safe-bash-command-soffice/src/index.js";
-import { createMmdcCommand } from "../../../safe-bash-command-mmdc/src/index.js";
-import { createPdfimagesCommand } from "../../../safe-bash-command-pdfimages/src/index.js";
-import { createPdfuniteCommand, createPdfseparateCommand } from "../../../safe-bash-command-pdfinfo/src/index.js";
-import { createPdftkCommand } from "../../../safe-bash-command-pdftk/src/index.js";
-import { createPdftoppmCommand, createPdftocairoCommand } from "../../../safe-bash-command-pdftoppm/src/index.js";
-import { createPdftotextCommand, createPdftohtmlCommand } from "../../../safe-bash-command-pdftotext/src/index.js";
-import { createSipsCommand } from "../../../safe-bash-command-sips/src/index.js";
-import { createConvertCommand } from "../../../safe-bash-command-imagemagick/src/index.js";
-import { createFfmpegCommand } from "../../../safe-bash-command-ffmpeg/src/index.js";
-import { createHostnameCommand } from "../../../safe-bash-command-hostname/src/index.js";
-import { mikeYqCommands } from "../../../safe-bash-command-yq/src/mike.js";
+import { createSpongeCommand } from "safe-bash-command-sponge";
+import { createSqlite3Command } from "safe-bash-command-sqlite3";
+import { createQpdfCommand } from "safe-bash-command-qpdf";
+import { createSofficeCommand } from "safe-bash-command-soffice";
+import { createMmdcCommand } from "safe-bash-command-mmdc";
+import { createPdfimagesCommand } from "safe-bash-command-pdfimages";
+import { createPdfuniteCommand, createPdfseparateCommand } from "safe-bash-command-pdfinfo";
+import { createPdftkCommand } from "safe-bash-command-pdftk";
+import { createPdftoppmCommand, createPdftocairoCommand } from "safe-bash-command-pdftoppm";
+import { createPdftotextCommand, createPdftohtmlCommand } from "safe-bash-command-pdftotext";
+import { createSipsCommand } from "safe-bash-command-sips";
+import { createConvertCommand } from "safe-bash-command-imagemagick";
+import { createFfmpegCommand } from "safe-bash-command-ffmpeg";
+import { createHostnameCommand } from "safe-bash-command-hostname";
+import { mikeYqCommands } from "safe-bash-command-yq/mike";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
-import workbook from "../../../../docs/csvkit/in2csv-workbook-package-reference.json" with { type: "json" };
+import workbook from "../fixtures/csvkit/in2csv-workbook-package-reference.json" with { type: "json" };
 
 const encoder = new TextEncoder();
 const document = PdfDocument.create();
@@ -42,8 +42,18 @@ const fixtures: Record<string, Uint8Array> = {
 };
 
 function createSqliteWithoutSerializer(): CommandDefinition {
-  const database = new SqliteDatabase();
-  return createSqlite3Command({ engine: { exec: database.exec.bind(database) } });
+  const database = new DatabaseSync(":memory:");
+  const command = createSqlite3Command({ engine: { exec(sql) {
+    const statement = database.prepare(sql);
+    const columns = statement.columns().map(column => column.name);
+    if (columns.length === 0) { statement.run(); return []; }
+    const rows = statement.all().map(row => columns.map(column => row[column]!));
+    return [{ columns, rows }];
+  } } });
+  return { ...command, async execute(context) {
+    try { return await command.execute(context); }
+    finally { database.close(); }
+  } };
 }
 
 const cases: [string, () => CommandDefinition, string[], string?][] = [
@@ -161,10 +171,17 @@ for (const [name, create, args, input = ""] of cases) {
       assert.equal(success.charged, 8, "each statement must consume only its new output bytes");
     }
     if (name.startsWith("sqlite injected")) {
-      const saved = new SqliteDatabase();
-      saved.loadFromBytes(await readFuseFile(success.fs, "/db"));
-      assert.ok(saved.tables.has("t"), "fallback persistence must retain the schema");
-      if (name === "sqlite injected persistence") assert.deepEqual(saved.exec("SELECT a FROM t;")[0]!.rows, [[1]]);
+      const shell = new Shell({ fs: success.fs }).register(createSqlite3Command());
+      try {
+        const schema = await shell.exec('sqlite3 /db "SELECT name FROM sqlite_schema WHERE name = \'t\';"');
+        assert.equal(schema.exitCode, 0, schema.stderr);
+        assert.equal(schema.stdout, "t\n", "fallback persistence must retain the schema");
+        if (name === "sqlite injected persistence") {
+          const query = await shell.exec('sqlite3 /db "SELECT a FROM t;"');
+          assert.equal(query.exitCode, 0, query.stderr);
+          assert.equal(query.stdout, "1\n");
+        }
+      } finally { await shell.dispose(); }
     }
     const denied = await run(0);
     assert.ok(denied.attempts > 0, "the bound budget must be consulted");

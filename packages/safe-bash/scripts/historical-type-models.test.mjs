@@ -482,7 +482,7 @@ test("historical raw-memory lstat narrows numeric metadata without claiming curr
 });
 
 test("current raw MemoryNode excludes devices while the public FileType includes character", () => {
-  const memoryPath = join(packageRoot, "../safe-fs/src/fs/memory/store.ts");
+  const memoryPath = fileURLToPath(new URL("./store.d.ts", import.meta.resolve("@poe-code/safe-fs/fs/memory")));
   const memory = ts.createSourceFile(memoryPath, fs.readFileSync(memoryPath, "utf8"), ts.ScriptTarget.Latest, true);
   const nodes = memory.statements.find(statement => ts.isTypeAliasDeclaration(statement) && statement.name.text === "MemoryNode");
   assert.ok(ts.isUnionTypeNode(nodes.type));
@@ -494,7 +494,7 @@ test("current raw MemoryNode excludes devices while the public FileType includes
     return property.type.literal.text;
   });
   assert.deepEqual(kinds.sort(), ["directory", "file", "symlink"]);
-  const contractPath = join(packageRoot, "../safe-fs/src/contracts/filesystem.ts");
+  const contractPath = fileURLToPath(new URL("./contracts/filesystem.d.ts", import.meta.resolve("@poe-code/safe-fs/runtime-core")));
   const contract = ts.createSourceFile(contractPath, fs.readFileSync(contractPath, "utf8"), ts.ScriptTarget.Latest, true);
   const fileType = contract.statements.find(statement => ts.isTypeAliasDeclaration(statement) && statement.name.text === "FileType");
   assert.deepEqual(fileType.type.types.map(type => type.literal.text).sort(), ["character", "directory", "file", "symlink"]);

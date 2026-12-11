@@ -4,15 +4,15 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { primaryJobReference } from "../shell/extensions/jobs/primary53-reference.js";
 
-type Extension = NonNullable<import("poe-code/safe-bash").ShellOptions["extensions"]>[number];
+type Extension = NonNullable<import("@poe-platform/safe-bash").ShellOptions["extensions"]>[number];
 type Optional = { jobsExtension(): Extension };
 
 const selected = process.env.SAFE_BASH_TEST_OPTIONAL_BUILD;
 if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_OPTIONAL_BUILD must be 1 when supplied");
 
 async function setup() {
-  const published = await import("poe-code/safe-bash");
-  const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+  const published = await import("@poe-platform/safe-bash");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
   const extension = optional.jobsExtension();
   const fs = createMemoryFuseFileSystem();
@@ -22,8 +22,8 @@ async function setup() {
 
 describe("compiled optional background jobs", { skip: selected === undefined ? "Requires current public/optional builds and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   test("default public entry neither exports jobs nor installs wait", async context => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
     context.after(() => shell.dispose());
     assert.equal((published as unknown as Record<string, unknown>).jobsExtension, undefined);
@@ -33,8 +33,8 @@ describe("compiled optional background jobs", { skip: selected === undefined ? "
   });
 
   test("default public shell keeps asynchronous syntax disabled", async context => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec("true &");

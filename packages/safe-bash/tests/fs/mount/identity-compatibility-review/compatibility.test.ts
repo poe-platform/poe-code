@@ -334,7 +334,9 @@ test("declared S3 default rename limit remains typed ENOTSUP and effect-free", a
   const offset = pair.trace().length;
   await assert.rejects(renameFusePath(pair.left, "/source", "/target"), { code: "ENOTSUP" });
   const operations = pair.trace().slice(offset);
-  assert.deepEqual(operations.filter(request => request.operation !== "headObject"), []);
+  assert.deepEqual(operations.filter(request => request.operation !== "headObject"), [
+    { operation: "listObjectsV2", key: "" }, { operation: "listObjectsV2", key: "" },
+  ]);
   const after = await snapshot(pair.left, pair.right);
   assert.deepEqual(after, before);
   context.diagnostic(JSON.stringify({ case: context.name, expectedCode: "ENOTSUP", before, after, operations }));

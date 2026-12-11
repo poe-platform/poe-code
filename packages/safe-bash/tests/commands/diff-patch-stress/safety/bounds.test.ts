@@ -150,7 +150,7 @@ test("provider path-length refusal prevents target reads and writes", async () =
     const observed = instrument(backing);
     const result = await invoke(observed.fs, "patch", { input: replacement(name) });
     assert.equal(result.exitCode, 2);
-    assert.deepEqual(observed.calls.map(call => [call.method, call.path]), [["getattr", "/"], ["lookup", "/sandbox"], ["lookup", cwd], ["lookup", `${cwd}/${name}`], ["forget", cwd], ["forget", "/sandbox"]]);
+    assert.deepEqual(observed.calls.map(call => [call.method, call.path]), [["lookup", "/sandbox"], ["lookup", cwd], ["lookup", `${cwd}/${name}`], ["forget", cwd], ["forget", "/sandbox"]]);
     assert.match(result.stderr, /ENAMETOOLONG/);
     assert.deepEqual(observed.mutations(), []);
     assert.deepEqual(await snapshot(backing), before);

@@ -8,7 +8,7 @@ import { Shell } from "../../src/shell/shell.js";
 import { ShellLimitError } from "../../src/shell/types.js";
 import { createPrintfCommands } from "safe-bash-command-printf";
 import { openFileOutput } from "../../src/contracts/filesystem-output.js";
-import { BytePath } from "../../../safe-fs/src/contracts/object.js";
+import { BytePath } from "@poe-code/safe-fs/contracts/object";
 import { predicateCommands } from "../../src/commands/predicates.js";
 
 async function fixture() {

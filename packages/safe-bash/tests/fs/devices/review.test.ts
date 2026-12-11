@@ -5,7 +5,7 @@ import test from "node:test";
 import { promisify } from "node:util";
 import {
   createMemoryFuseFileSystem,
-} from "poe-code/safe-fs";
+} from "@poe-code/safe-fs";
 
 import { createDeviceFuseFileSystem } from "../../../src/fs/devices/index.js";
 import { basicCommands } from "../../../src/commands/basic.js";

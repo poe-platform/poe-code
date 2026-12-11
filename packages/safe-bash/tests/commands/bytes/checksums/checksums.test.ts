@@ -43,11 +43,11 @@ test("cksum additional engines yield during CPU work and preserve cancellation",
   for (const algorithm of ["bsd", "sysv", "crc32b", "sm3", "blake2b", "sha3"]) {
     const controller = new AbortController();
     const reason = new Error(`cancel ${algorithm}`);
-    const timer = setTimeout(() => controller.abort(reason), 0);
+    const timer = setImmediate(() => controller.abort(reason));
     try {
       await assert.rejects(run("cksum", ["-a", algorithm, ...(algorithm === "sha3" ? ["-l", "256"] : [])],
         { stdin: bytes, signal: controller.signal }), error => error === reason);
-    } finally { clearTimeout(timer); }
+    } finally { clearImmediate(timer); }
   }
 });
 

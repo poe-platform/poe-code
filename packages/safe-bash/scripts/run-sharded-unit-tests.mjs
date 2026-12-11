@@ -259,7 +259,6 @@ export function runSafeBashShardedUnitTests({
       const nodeArgs = [
         "--import",
         "tsx",
-        "--conditions=poe-code-source",
         "--test",
         "--test-concurrency=1",
         ...(isolate ? [] : ["--experimental-test-isolation=none"]),

@@ -9,8 +9,8 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 describe("compiled extension binding and input contracts", { skip: selected === undefined ? "Requires a current public build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   for (const prefix of ["", "command ", "builtin "]) {
     test(`public declaration metadata preserves canonical values through ${prefix || "direct invocation"}`, async () => {
-      const published = await import("poe-code/safe-bash");
-      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
       const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
         name: "capture-declaration", runtimeIdentity: published.commandRuntimeIdentity,
         create: () => ({ builtins: [{ name: "capture", expansion: "declaration", async execute(context) {
@@ -33,8 +33,8 @@ describe("compiled extension binding and input contracts", { skip: selected === 
   }
 
   test("public input descriptor aliases retain one cursor across borrowed lease release", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input", Uint8Array.of(255, 10, 116, 97, 105, 108, 10));
     const shell = new published.Shell({ fs: fs, extensions: [{
@@ -62,8 +62,8 @@ describe("compiled extension binding and input contracts", { skip: selected === 
 
   for (const [locale, expected] of [["C", "2"], ["en_US.UTF-8", "1"]] as const) {
     test(`public positional length expansion respects ${locale}`, async () => {
-      const published = await import("poe-code/safe-bash");
-      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
       const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
       try {
         const result = await shell.exec('bash -c \'printf "%s" "${#1}"\' child "é"', { env: { LC_ALL: locale } });
@@ -76,8 +76,8 @@ describe("compiled extension binding and input contracts", { skip: selected === 
 
   for (const locale of ["C", "en_US.UTF-8"]) {
     test(`public zero-prefixed positionals retain raw values and lengths in ${locale}`, async () => {
-      const published = await import("poe-code/safe-bash");
-      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
       const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
       try {
         const result = await shell.exec("bash -c 'printf \"%s:%s:%s\" \"${01}\" \"${#01}\" \"${#0001}\"' child $'\\xff'", { env: { LC_ALL: locale } });

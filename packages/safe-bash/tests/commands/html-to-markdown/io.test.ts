@@ -38,6 +38,15 @@ test("native reads retain the same owned operation signal and bounded requests",
       operationSignals.set(handle, signal);
       return handle;
     },
+    async openSnapshot(...args) {
+      const signal = args[1]?.signal;
+      assert.ok(signal instanceof AbortSignal); assert.notEqual(signal, controller.signal);
+      assert.equal(signal.aborted, false);
+      const handle = await original.openSnapshot!(...args);
+      assert.equal(operationSignals.has(handle), false);
+      operationSignals.set(handle, signal);
+      return handle;
+    },
     async read(...args) {
       if (args[2] === 0n) calls.push(args[3]);
       assert.equal(args[4]?.signal, operationSignals.get(args[1]));

@@ -63,9 +63,12 @@ export function flatStore() {
       if (fh !== undefined) {
         const held = handles.get(fh);
         if (!held || held.ino !== ino) throw new FsError("EBADF");
+        if (options?.expected !== undefined && options.expected !== held.row.version) throw new FsError("EAGAIN");
         return attr(held.row);
       }
-      return attr(objects.get(ino) ?? missing());
+      const attributes = attr(objects.get(ino) ?? missing());
+      if (options?.expected !== undefined && options.expected !== attributes.revision) throw new FsError("EAGAIN");
+      return attributes;
     },
     async open(ino, options) {
       check(options);

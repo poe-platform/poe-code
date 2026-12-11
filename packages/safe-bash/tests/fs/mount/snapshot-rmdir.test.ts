@@ -92,7 +92,9 @@ test("snapshot mount propagates provider errors and pre-aborted errno-shaped rea
       assert.ok(received?.signal);
       throw failure;
     }),readOnly:false}]);
-  await assert.rejects(rmdirFusePath(filesystem, "/disk/empty", options), error => error instanceof FsError && error.code === "EACCES" && error.cause === failure);
+  await assert.rejects(rmdirFusePath(filesystem, "/disk/empty", options), error => error instanceof FsError
+    && error.code === "EACCES" && error.path === "/disk/empty"
+    && error.cause instanceof FsError && error.cause.path === "/disk/empty" && error.cause.cause === failure);
   const reason = new FsError("ENOENT");
   controller.abort(reason);
   await assert.rejects(rmdirFusePath(filesystem, "/disk/empty", options), error => error === reason);

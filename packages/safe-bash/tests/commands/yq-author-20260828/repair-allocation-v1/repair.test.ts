@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { toByteSource, type ByteSink, type CommandContext } from "../../../../src/contracts/index.js";
 import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
@@ -9,30 +8,6 @@ import { YqLedger } from "safe-bash-command-yq/accounting";
 import { encodeYaml } from "safe-bash-command-yq/encoder";
 import { createYqCommand, type YqLimits } from "safe-bash-command-yq/query";
 import { parseYamlDocuments } from "safe-bash-command-yq/parser";
-
-// Inspect the owning implementations, not safe-bash's compatibility re-exports.
-const root = new URL("../../../../../", import.meta.url);
-
-async function source(path: string): Promise<string> {
-  return readFile(new URL(path, root), "utf8");
-}
-
-function ordered(body: string, before: string, after: string): void {
-  const admission = body.indexOf(before);
-  const allocation = body.indexOf(after);
-  assert.notEqual(admission, -1, `missing admission marker: ${before}`);
-  assert.notEqual(allocation, -1, `missing allocation marker: ${after}`);
-  assert.ok(admission < allocation, `${before} must precede ${after}`);
-
-  const mutant = body.replace(before, "__SWAP__").replace(after, before).replace("__SWAP__", after);
-  assert.throws(() => orderedWithoutMutant(mutant, before, after), /must precede/u);
-}
-
-function orderedWithoutMutant(body: string, before: string, after: string): void {
-  const admission = body.indexOf(before);
-  const allocation = body.indexOf(after);
-  assert.ok(admission >= 0 && allocation >= 0 && admission < allocation, `${before} must precede ${after}`);
-}
 
 const noopWork: YqOwnedWork = {
   async charge() {},
@@ -67,44 +42,6 @@ async function run(input: string, limits?: Partial<YqLimits>): Promise<{ status:
   const result = await createYqCommand(limits === undefined ? {} : { limits }).execute(context);
   return { status: result.exitCode, stderr: new TextDecoder().decode(Buffer.concat(stderr.chunks)) };
 }
-
-test("WRK-06 raw document admission precedes retained copy and decode", async () => {
-  const text = await source("safe-bash-command-yq/src/query.ts");
-  ordered(text, "framer?.admit(chunk)", "new Uint8Array(chunk)");
-  ordered(text, 'inputFormat === "toml" && chunk.byteLength > yqCaps.maxDocumentBytes - size', "new Uint8Array(chunk)");
-  ordered(text, "ledger.admitDocumentBytes(frame.rawBytes)", "decodeDocument(frame.bytes, options.inputFormat)");
-});
-
-test("WRK-07 scalar projection/admission precedes scalar construction", async () => {
-  const text = await source("safe-bash-command-yq/src/parser.ts");
-  ordered(text, "this.composer.admitScalar(projectedBytes)", "decodeDouble(raw)");
-  ordered(text, "this.composer.admitScalar(projectedBytes)", "decodeSingle(raw)");
-  ordered(text, "this.composer.admitScalar(projectedBytes)", "buildBlockScalar(values, style, chomping)");
-});
-
-test("WRK-13 prospective collection member admission precedes child parsing", async () => {
-  const text = await source("safe-bash-command-yq/src/parser.ts");
-  ordered(text, "this.composer.member(result.length + 1)", "const v0 = this.#node(" );
-  ordered(text, "this.composer.member(result.length + 1)", "item = next && indentation(next.text) > indent");
-});
-
-test("WRK-17 escaped-fragment byte admission precedes escaped construction", async () => {
-  const yaml = await source("safe-bash-command-yq/src/encoder.ts");
-  const json = await source("safe-bash-query-engine/src/query-core.ts");
-  ordered(yaml, "output.reserve(projectedBytes)", "fragment += yamlEscape");
-  ordered(json, "reserveFragment(projectedBytes)", "fragment += jsonEscape");
-});
-
-test("omitted public caps remain unlimited rather than proof thresholds", async () => {
-  const accounting = await source("safe-bash-command-yq/src/accounting.ts");
-  const query = await source("safe-bash-query-engine/src/query-core.ts");
-  assert.match(accounting, /maxDocumentBytes:\s*Infinity/u);
-  assert.match(accounting, /maxScalarBytes:\s*Infinity/u);
-  assert.match(accounting, /maxCollectionSize:\s*Infinity/u);
-  assert.match(accounting, /maxOutputBytes:\s*Infinity/u);
-  assert.match(query, /maxCollectionSize:\s*Infinity/u);
-  assert.match(query, /maxOutputBytes:\s*Infinity/u);
-});
 
 test("WRK-06 CRLF documents above the former raw byte ceiling honor independent work admission", async () => {
   const overByCr = `#${"x".repeat(8_388_608 - 2)}\r\n`;

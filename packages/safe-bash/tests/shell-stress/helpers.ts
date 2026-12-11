@@ -47,18 +47,12 @@ function checkChild(result: { error?: Error | undefined; signal: NodeJS.Signals 
 }
 
 export async function compileShellProbe(entry: string): Promise<string> {
-  const privateWorkspaces = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).poeCode.integration.privateWorkspaces;
   const bundled = await build({
     entryPoints: [entry],
     banner: { js: `process.argv[1] = ${JSON.stringify(entry)};` },
     bundle: true, packages: "external", platform: "node", format: "esm", target: "es2022", write: false,
     minify: true, keepNames: true,
     resolveExtensions: [".tsx", ".ts", ".jsx", ".js", ".mjs", ".css", ".json"],
-    alias: {
-      ...Object.fromEntries(Object.keys(privateWorkspaces).map(name => [name,
-        fileURLToPath(new URL(`../../../${name}/dist`, import.meta.url))])),
-      "@poe-code/safe-fs": fileURLToPath(new URL("../../../safe-fs/src", import.meta.url)),
-    },
     plugins: [{
       name: "preserve-source-module-urls",
       setup(builder) {

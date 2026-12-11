@@ -3,7 +3,7 @@ import { linkFusePath, mkdirFusePath, readFuseFile, statFusePath, symlinkFusePat
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createPptxCommandEngine, createPresentation, mutateSlides, readPresentationText, readSelectionIndex, readShapes } from "safe-bash-pptx-engine";
-import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { storedArchive } from "../../fixtures/presentation/fixtures/archive.js";
 import { FsError, toByteSource, type PluginHost } from "../../../src/contracts/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";

@@ -9,7 +9,7 @@ import { Shell } from "../../src/shell/index.js";
 import { streamCommands } from "../../src/commands/streams.js";
 import { createPrintfCommand } from "../../src/commands/printf/index.js";
 
-test("actual Shell printf redirection writes a MiB once and cat reads bounded MiB chunks", async () => {
+test("actual Shell printf redirection writes a MiB once and cat reads bounded 64 KiB chunks", async () => {
   const fs = createMemoryFuseFileSystem();
   const bytes = new Uint8Array(1024 * 1024).fill(98);
   await writeFuseFile(fs, "/read1m", bytes);
@@ -29,13 +29,13 @@ test("actual Shell printf redirection writes a MiB once and cat reads bounded Mi
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(writes, [bytes.length]);
     assert.deepEqual(effects, ["truncate", "write"]);
-    assert.deepEqual(reads, [4 * 1024 * 1024, 4 * 1024 * 1024]);
+    assert.deepEqual(reads, Array.from({ length: 17 }, () => 64 * 1024));
     const actual = await readFuseFile(fs, "/write1m");
     assert.equal(createHash("sha256").update(actual).digest("hex"), createHash("sha256").update(bytes).digest("hex"));
     reads.length = 0;
     const discarded = await shell.exec("cat ~/read1m > /dev/null");
     assert.equal(discarded.exitCode, 0, discarded.stderr);
-    assert.deepEqual(reads, [4 * 1024 * 1024, 4 * 1024 * 1024]);
+    assert.deepEqual(reads, Array.from({ length: 17 }, () => 64 * 1024));
   } finally { await shell.dispose(); await fs.destroy(); }
 });
 
@@ -65,7 +65,7 @@ test("actual Shell truncates before a command starts and preserves short write p
   } finally { await shell.dispose(); await fs.destroy(); }
 });
 
-test("large descriptor writes yield to timer cancellation after an acknowledged chunk", async () => {
+test("large descriptor writes yield to scheduled cancellation after an acknowledged chunk", async () => {
   const fs = createMemoryFuseFileSystem();
   const bytes = new Uint8Array(4 * 1024 * 1024 + 1).fill(71);
   const controller = new AbortController(), reason = new Error("cancelled after write");
@@ -77,13 +77,13 @@ test("large descriptor writes yield to timer cancellation after an acknowledged 
     return count;
   };
   const target = await openFileOutput({ fs, signal: controller.signal }, "/out", { flag: "w" });
-  const timer = setTimeout(() => controller.abort(reason), 0);
+  const timer = setImmediate(() => controller.abort(reason));
   try {
     await assert.rejects(target.sink.write(bytes), error => error === reason);
     await assert.rejects(target.finish(), error => error === reason);
     assert.deepEqual(lengths, [4 * 1024 * 1024]);
     assert.deepEqual(await readFuseFile(fs, "/out"), bytes.subarray(0, 4 * 1024 * 1024));
-  } finally { clearTimeout(timer); await fs.destroy(); }
+  } finally { clearImmediate(timer); await fs.destroy(); }
 });
 
 function deferred() {

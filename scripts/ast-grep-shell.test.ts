@@ -1,8 +1,8 @@
 import { it, expect, onTestFinished } from "vitest";
-import { Shell } from "../packages/safe-bash/src/shell-entry.js";
+import { Shell } from "@poe-platform/safe-bash/shell";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
-import { astGrepCommands } from "../packages/safe-bash/src/ast-grep.js";
-import { parseCode, findMatches } from "../packages/safe-bash/src/ts-ast.js";
+import { astGrepCommands } from "@poe-platform/safe-bash/ast-grep";
+import { parseCode, findMatches } from "@poe-platform/safe-bash/ts-ast";
 it("runs sg and ast-grep through the shell with literal patterns and VFS writes", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/sample.ts", new TextEncoder().encode("console.log(value);"));

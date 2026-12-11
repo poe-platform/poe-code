@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, globSync, readFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { globSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import test from "node:test";
 import ts from "typescript";
 import { baseline, compile, createCopy, diagnostics, native, owned, root, run } from "./helpers.js";
@@ -108,41 +108,22 @@ interface CompilerConfiguration {
 const integration = JSON.parse(readFileSync(join(root, "integration-boundaries.json"), "utf8")) as { heldSourceFiles: string[]; heldEvidenceDirectories: string[]; fixtureDirectories: { path: string }[] };
 const integrationTypes = JSON.parse(readFileSync(join(root, "integration-type-inputs.json"), "utf8")) as { cohorts: { entries: { path: string }[] }[] };
 const integrationTypePaths = [...integration.heldSourceFiles, ...integration.heldEvidenceDirectories, ...integration.fixtureDirectories.map(fixture => fixture.path), ...integrationTypes.cohorts.flatMap(cohort => cohort.entries.map(entry => entry.path)).filter(path => path.endsWith(".ts"))];
-const repositoryRoot = join(root, "../..");
-const workspaces = (JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8")) as { workspaces: string[] }).workspaces;
-const workspaceSourcePaths: Record<string, string[]> = {};
-const workspaceExports: { specifier: string; source: string }[] = [];
-for (const path of globSync(workspaces.map(pattern => `${pattern}/package.json`), { cwd: repositoryRoot })) {
-  const manifest = JSON.parse(readFileSync(join(repositoryRoot, path), "utf8")) as { name: string; exports?: Record<string, { types?: string | { default?: string } }> };
-  if (!manifest.name.startsWith("safe-bash-")) continue;
-  const directory = relative(root, join(repositoryRoot, dirname(path))).split(sep).join("/");
-  workspaceSourcePaths[manifest.name] = [`${directory}/src/index.ts`];
-  workspaceSourcePaths[`${manifest.name}/*`] = [`${directory}/src/*.ts`, `${directory}/src/*`];
-  for (const [subpath, target] of Object.entries(manifest.exports ?? {})) {
-    const types = typeof target.types === "string" ? target.types : target.types?.default;
-    if (!types?.startsWith("./dist/") || !types.endsWith(".d.ts")) continue;
-    const specifier = manifest.name + (subpath === "." ? "" : subpath.slice(1));
-    const stem = `${directory}/src/${types.slice("./dist/".length, -".d.ts".length)}`;
-    const sourcePath = existsSync(join(root, `${stem}.ts`)) ? `${stem}.ts` : `${stem}.d.ts`;
-    assert.ok(existsSync(join(root, sourcePath)), `missing source for ${specifier}: ${sourcePath}`);
-    if (subpath !== "." && stem !== `${directory}/src/${subpath.slice(2)}`) {
-      workspaceSourcePaths[specifier] = [sourcePath];
-    }
-    workspaceExports.push({ specifier, source: join(root, sourcePath) });
-  }
-}
-
-test("workspace exports resolve to current source in NodeNext ESM mode", () => {
+test("published dependencies resolve through installed declarations in NodeNext ESM mode", () => {
+  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { devDependencies: Record<string, string> };
   const configuration = JSON.parse(readFileSync(join(root, "tsconfig.json"), "utf8")) as CompilerConfiguration;
   const { options, errors } = ts.convertCompilerOptionsFromJson(configuration.compilerOptions, root);
   assert.deepEqual(errors, []);
+  assert.deepEqual(configuration.compilerOptions.paths, {});
   const cache = ts.createModuleResolutionCache(root, path => path, options);
-  const failures: string[] = [];
-  for (const { specifier, source } of workspaceExports) {
+  const dependencies = Object.entries(manifest.devDependencies).filter(([name]) => name.startsWith("safe-bash-"));
+  assert.ok(dependencies.length > 0, "published dependency census must not be empty");
+  for (const [specifier, pin] of dependencies) {
+    assert.ok(pin.startsWith("npm:@poe-platform/"), `unpublished dependency: ${specifier}`);
     const resolved = ts.resolveModuleName(specifier, join(root, "src/index.ts"), options, ts.sys, cache, undefined, ts.ModuleKind.ESNext).resolvedModule;
-    if (resolved?.resolvedFileName !== source) failures.push(`${specifier}: ${resolved?.resolvedFileName ?? "unresolved"} !== ${source}`);
+    assert.ok(resolved, `unresolved dependency: ${specifier}`);
+    assert.ok(resolved.resolvedFileName.includes("/node_modules/"), `dependency escaped its installation: ${specifier}`);
+    assert.ok(resolved.resolvedFileName.endsWith(".d.ts"), `dependency selected source: ${specifier}`);
   }
-  assert.deepEqual(failures, []);
 });
 
 function approvedCompilerConfiguration(): CompilerConfiguration {
@@ -154,86 +135,7 @@ function approvedCompilerConfiguration(): CompilerConfiguration {
     compilerOptions: {
       ...before.before.config.compilerOptions,
       baseUrl: ".",
-      paths: {
-        ...workspaceSourcePaths,
-        "safe-bash-compression-engine/native/generated/bz2": ["../safe-bash-compression-engine/src/native/bz2.ts"],
-        "safe-bash-compression-engine/native/generated/xz": ["../safe-bash-compression-engine/src/native/xz.ts"],
-        "safe-bash-compression-engine/native/generated/zstd": ["../safe-bash-compression-engine/src/native/zstd.ts"],
-        "poe-code/safe-bash/contracts": ["../safe-bash-contracts/src/index.ts"],
-        "poe-code/safe-bash/contracts/*": ["../safe-bash-contracts/src/*.ts"],
-        "poe-code/safe-bash": [
-          "./dist/index.d.ts"
-        ],
-        "virtual-bash": [
-          "./dist/index.d.ts"
-        ],
-        "virtual-bash/*": [
-          "./dist/*"
-        ],
-        "virtual-bash/commands/table-text": [
-          "./dist/commands/table-text/index.d.ts"
-        ],
-        "poe-code/safe-fs": [
-          "../safe-fs/src/index.ts"
-        ],
-        "poe-code/safe-fs/core": [
-          "../safe-fs/src/core.ts"
-        ],
-        "poe-code/safe-fs/node": [
-          "../safe-fs/src/node-host.ts"
-        ],
-        "poe-code/safe-fs/node/filesystem": [
-          "../safe-fs/src/node/filesystem.ts"
-        ],
-        "poe-code/safe-playwright": [
-          "../safe-playwright/src/index.ts"
-        ],
-        "poe-code/safe-playwright/adapter": [
-          "../safe-playwright/src/adapter.ts"
-        ],
-        "poe-code/safe-js": [
-          "../safe-js/src/index.ts"
-        ],
-        "poe-code/safejs": [
-          "../safe-js/src/index.ts"
-        ],
-        "poe-code/safe-js/core": [
-          "../safe-js/src/core.ts"
-        ],
-        "@poe-code/safe-fs": [
-          "../safe-fs/src/index.ts"
-        ],
-        "@poe-code/safe-fs/core": [
-          "../safe-fs/src/core.ts"
-        ],
-        "@poe-code/safe-fs/runtime-core": [
-          "../safe-fs/src/runtime-core.ts"
-        ],
-        "@poe-code/safe-fs/fs/memory": [
-          "../safe-fs/src/fs/memory/index.ts"
-        ],
-        "@poe-code/safe-fs/fs/s3": [
-          "../safe-fs/src/fs/s3/index.ts"
-        ],
-        "@poe-code/safe-fs/fs/webdav": [
-          "../safe-fs/src/fs/webdav/index.ts"
-        ],
-        "@poe-code/safe-fs/storage": [
-          "../safe-fs/src/storage.ts"
-        ],
-        "@poe-code/safe-fs/node": [
-          "../safe-fs/src/node-host.ts"
-        ],
-        "poe-code/safejs/core": [
-          "../safe-js/src/core.ts"
-        ],
-        "@poe-code/safe-js": [
-          "../safe-js/src/index.ts"
-        ],
-        "@poe-code/safe-fs/node/filesystem": [
-          "../safe-fs/src/node/filesystem.ts"
-        ]
-      }
+      paths: {}
     },
     exclude: [...before.before.config.exclude, native, ...capturedTypePaths, ...stagedDuPaths, ...integrationTypePaths]
   };
@@ -455,8 +357,8 @@ test("compiler-policy mutations cannot add exclusions or weaken current-source c
     ["command alias points to stale build", configuration => {
       (configuration.compilerOptions.paths as Record<string, string[]>)["safe-bash-command-ssconvert"] = ["../safe-bash-command-ssconvert/dist/index.d.ts"];
     }],
-    ["missing source subpath", configuration => {
-      delete (configuration.compilerOptions.paths as Record<string, string[]>)["safe-bash-contracts/*"];
+    ["dependency source subpath bypasses its published version", configuration => {
+      (configuration.compilerOptions.paths as Record<string, string[]>)["safe-bash-contracts/*"] = ["../safe-bash-contracts/src/*.ts"];
     }],
     ["exact optional types disabled", configuration => { configuration.compilerOptions.exactOptionalPropertyTypes = false; }],
     ["indexed access checks disabled", configuration => { configuration.compilerOptions.noUncheckedIndexedAccess = false; }],

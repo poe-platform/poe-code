@@ -8,20 +8,20 @@ import { portableRuntime } from "../helpers/portable-runtime.js";
 
 test("standalone command families execute all twenty text and archive commands without Buffer", async () => {
   const { api } = await portableRuntime(`
-    import { createStandardCommands } from "./packages/safe-bash/src/commands/index.ts";
-    import { createSearchCommands } from "./packages/safe-bash/src/commands/search/index.ts";
-    import { createStructuredCommands } from "./packages/safe-bash/src/commands/structured/index.ts";
-    import { createDiffPatchCommands } from "./packages/safe-bash/src/commands/diff-patch/index.ts";
-    import { createArchiveCommands } from "./packages/safe-bash/src/commands/archive/index.ts";
-    import { createTableTextCommands } from "./packages/safe-bash/src/commands/table-text/index.ts";
-    import { createStreamInspectionCommands } from "./packages/safe-bash/src/commands/stream-inspection/index.ts";
-    import { createStreamFormatCommands } from "./packages/safe-bash/src/commands/stream-format/index.ts";
-    import { createTimeEnvCommands } from "./packages/safe-bash/src/commands/time-env/index.ts";
-    import { createTreeCommands } from "./packages/safe-bash/src/commands/tree/index.ts";
-    import { createFileCommands } from "./packages/safe-bash/src/commands/file/index.ts";
-    import { createColumnCommands } from "./packages/safe-bash/src/commands/column/index.ts";
-    import { createMetadataCommands } from "./packages/safe-bash/src/commands/metadata/index.ts";
-    export { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
+    import { createStandardCommands } from "./src/commands/index.ts";
+    import { createSearchCommands } from "./src/commands/search/index.ts";
+    import { createStructuredCommands } from "./src/commands/structured/index.ts";
+    import { createDiffPatchCommands } from "./src/commands/diff-patch/index.ts";
+    import { createArchiveCommands } from "./src/commands/archive/index.ts";
+    import { createTableTextCommands } from "./src/commands/table-text/index.ts";
+    import { createStreamInspectionCommands } from "./src/commands/stream-inspection/index.ts";
+    import { createStreamFormatCommands } from "./src/commands/stream-format/index.ts";
+    import { createTimeEnvCommands } from "./src/commands/time-env/index.ts";
+    import { createTreeCommands } from "./src/commands/tree/index.ts";
+    import { createFileCommands } from "./src/commands/file/index.ts";
+    import { createColumnCommands } from "./src/commands/column/index.ts";
+    import { createMetadataCommands } from "./src/commands/metadata/index.ts";
+    export { createMemoryFuseFileSystem } from "./src/fs/memory/index.ts";
     export function createCommands() {
       Reflect.deleteProperty(globalThis, "Buffer");
       return [createStandardCommands, createSearchCommands, createStructuredCommands,

@@ -85,9 +85,9 @@ test("source-map reads preserve caller cancellation and map byte limits", async 
   const core = fs;
   const mapInode = (await core.lookup(core.root, new TextEncoder().encode("compiled.map"))).ino;
   const shell = new Shell({ fs: { ...core,
-    async open(inode, options) {
-      if (inode === mapInode) controller.abort(reason);
-      return core.open(inode, options);
+    async openSnapshot(...args) {
+      if (args[0] === mapInode) controller.abort(reason);
+      return core.openSnapshot!(...args);
     },
   } }).use(nodeCommands({ runtime }));
   try {

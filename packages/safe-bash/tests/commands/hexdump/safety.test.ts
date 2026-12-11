@@ -165,10 +165,11 @@ test("oversized native input is rejected within bounded reads", async () => {
   assert.equal(result.exitCode, 1);
 });
 
-for (const property of ["getattr", "lookup", "open", "read"] as const) test(`cancellation in filesystem ${property} getter blocks invocation`, async () => {
+for (const property of ["getattr", "lookup", "open", "openSnapshot", "read"] as const) test(`cancellation in filesystem ${property} getter blocks invocation`, async () => {
   const memory = createMemoryFuseFileSystem();
   const fs = memory;
   await writeFuseFile(memory, "/input", Buffer.from("A"));
+  if (property === "open") delete fs.openSnapshot;
   const caller = new AbortController();
   let called = 0;
   Object.defineProperty(fs, property, { get() { caller.abort(0); return () => { called++; assert.fail("unadmitted method"); }; } });
@@ -202,9 +203,9 @@ for (const reason of [false, 0, "", null]) {
     await writeFuseFile(memory, "/input", Buffer.from("A"));
     const caller = new AbortController();
     let returned = 0, pulled = 0;
-    const open = fs.open.bind(fs);
+    const open = fs.openSnapshot!.bind(fs);
     const release = fs.release.bind(fs);
-    fs.open = async (...args) => {
+    fs.openSnapshot = async (...args) => {
       const handle = await open(...args);
       caller.abort(reason);
       return handle;

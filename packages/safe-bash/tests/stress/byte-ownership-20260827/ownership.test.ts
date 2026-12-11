@@ -60,10 +60,15 @@ async function named(context: TestContext, kind: "Buffer" | "Uint8Array", events
   const native = fs;
   const input = await resolveFusePath(fs, "/input");
   context.after(() => input.forget());
-  const open = native.open.bind(native), read = native.read.bind(native), release = native.release.bind(native);
+  const open = native.open.bind(native), openSnapshot = native.openSnapshot!.bind(native), read = native.read.bind(native), release = native.release.bind(native);
   const readers = new Map<FuseFileHandle, { iterator: AsyncIterator<Uint8Array>; pending: Uint8Array | undefined }>();
   native.open = async (ino, options) => {
     const handle = await open(ino, options);
+    if (ino === input.ino) readers.set(handle, { iterator: borrowed(kind, events)[Symbol.asyncIterator](), pending: undefined });
+    return handle;
+  };
+  native.openSnapshot = async (ino, options) => {
+    const handle = await openSnapshot(ino, options);
     if (ino === input.ino) readers.set(handle, { iterator: borrowed(kind, events)[Symbol.asyncIterator](), pending: undefined });
     return handle;
   };

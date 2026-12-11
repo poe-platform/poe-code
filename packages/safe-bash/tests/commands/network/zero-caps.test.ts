@@ -47,9 +47,9 @@ async function fixture(mode: Mode, limits: Partial<NetworkLimits>, replies: read
       if (new TextDecoder().decode(args[1]) === "upload") upload = entry.ino;
       return entry;
     },
-    async open(...args: Parameters<typeof core.open>) {
+    async openSnapshot(...args: Parameters<NonNullable<typeof core.openSnapshot>>) {
       if (args[0] === upload) state.fileOpens++;
-      return core.open(...args);
+      return core.openSnapshot!(...args);
     },
     async read(...args: Parameters<typeof core.read>) {
       const chunk = await core.read(...args);

@@ -291,8 +291,8 @@ for (const reason of [false, 0, "", null]) {
     await writeFuseFile(fs, "/input", Buffer.from("a b"));
     const caller = new AbortController();
     let returned = 0, pulled = 0;
-    const native = fs, open = native.open, release = native.release;
-    native.open = async (...args) => { const handle = await open(...args); caller.abort(reason); return handle; };
+    const native = fs, openSnapshot = native.openSnapshot!, release = native.release;
+    native.openSnapshot = async (...args) => { const handle = await openSnapshot(...args); caller.abort(reason); return handle; };
     native.read = async () => { pulled++; return new Uint8Array(); };
     native.release = async (...args) => { returned++; await release(...args); };
     await assert.rejects(run(["input"], "", {}, { fs: fs, signal: caller.signal }), error => Object.is(error, reason));

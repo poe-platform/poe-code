@@ -2,7 +2,7 @@ import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-c
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem, createMountFuseFileSystem, createDeviceFuseFileSystem } from "../../../safe-fs/src/core.js";
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, createDeviceFuseFileSystem } from "@poe-code/safe-fs/core";
 import { Shell } from "../../src/shell/index.js";
 import { baseAgentCommands } from "../../src/registry-entry.js";
 

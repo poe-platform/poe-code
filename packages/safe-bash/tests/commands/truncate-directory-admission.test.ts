@@ -280,14 +280,15 @@ for (const reason of [false, null, 0, ""])
       );
       await Promise.race([entered.promise, execution.then(() => assert.fail(`${phase} was not entered`))]);
       controller.abort(reason);
-      const retirement = Promise.all(setup.callbacks.map(cleanup => cleanup())).then(() => { drained = true; });
+      const retirement = Promise.allSettled(setup.callbacks.map(cleanup => cleanup())).then(results => { drained = true; return results; });
       await turn();
       assert.equal(settled, false);
       assert.equal(drained, false);
       gate.reject(new Error("late native metadata failure"));
       assert.deepEqual(await execution, { error: reason });
-      await retirement;
-      assert.ok(!setup.events.includes("reference-open"));
+      for (const result of await retirement) if (result.status === "rejected") assert.ok(Object.is(result.reason, reason));
+      assert.equal(setup.events.includes("reference-open"), phase === "getattr");
+      assert.equal(setup.events.filter(event => event === "reference-close").length, phase === "getattr" ? 1 : 0);
       assert.ok(!setup.events.includes("target-open"));
     });
 

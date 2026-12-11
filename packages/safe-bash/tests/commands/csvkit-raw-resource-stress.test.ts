@@ -1,7 +1,7 @@
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { utf8Codec } from "poe-code/csvkit";
+import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
@@ -18,7 +18,7 @@ for (const [limits, argumentsText, diagnostic] of [
   [{ maxArgumentBytes: 1 }, " /owned.csv", "argv byte limit exceeded"]
 ] as const) test(`csvkit host ${diagnostic} remains a named divergence without acquiring input`, async () => {
   const fs = createMemoryFuseFileSystem();
-  const native = { ...fs, open() { assert.fail("argv denial must precede named input acquisition"); } };
+  const native = { ...fs, openSnapshot() { assert.fail("argv denial must precede named input acquisition"); } };
   const shell = new Shell({ fs: native }).use(csvkitCommands({ ...bindings, limits }));
   try {
     const result = await shell.exec(`csvcut${argumentsText}`, {
@@ -41,7 +41,7 @@ for (const command of ["csvcut", "csvgrep -c a -m x", "csvformat", "csvclean --l
     const core = fs;
     const native = {
       ...core,
-      async open(...args: Parameters<typeof core.open>) { acquired++; return core.open(...args); },
+      async openSnapshot(...args: Parameters<NonNullable<typeof core.openSnapshot>>) { acquired++; return core.openSnapshot!(...args); },
       async read(...args: Parameters<typeof core.read>) {
         if (acquired > 1) return args[2] === 0n ? new TextEncoder().encode("a\nx\n") : new Uint8Array();
         return new TextEncoder().encode("a\nx\nOVER\n");

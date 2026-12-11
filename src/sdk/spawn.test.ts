@@ -4,8 +4,8 @@ import { createFs } from "../../tests/helpers/config-filesystem.js";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";
 import { cloudflareProvider } from "@poe-code/providers";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { sessionCapture as captureSession } from "../../packages/agent-spawn/src/acp/middlewares/session-capture.js";
-import { usageCapture as captureUsage } from "../../packages/agent-spawn/src/acp/middlewares/usage-capture.js";
+const { sessionCapture: captureSession, sessionMetadataCapture: captureMetadata, usageCapture: captureUsage } =
+  await vi.importActual<typeof import("@poe-code/agent-spawn")>("@poe-code/agent-spawn");
 
 const applyMiddlewaresMock = vi.hoisted(() => vi.fn());
 const sessionCaptureMock = vi.hoisted(() => vi.fn());
@@ -680,7 +680,6 @@ describe("SDK spawn()", () => {
 
   it.each(["cli", "acp"].flatMap(transport => [undefined, false].map(captureSession => ({ transport, captureSession }))))("keeps streamed $transport metadata with captureSession=$captureSession", async ({ transport, captureSession: retainSession }) => {
     const { sessionMetadataCapture } = await import("@poe-code/agent-spawn");
-    const { sessionMetadataCapture: captureMetadata } = await import("../../packages/agent-spawn/src/acp/middlewares/session-capture.js");
     if (transport === "acp") vi.mocked(getAcpSpawnConfig).mockReturnValue({ kind: "acp", agentId: "codex", acpArgs: ["acp"] });
     else vi.mocked(getSpawnConfig).mockReturnValue({ kind: "cli", agentId: "codex", adapter: "codex" } as any);
     const nativeSpawn = transport === "acp" ? spawnAcp : spawnStreaming;
@@ -711,7 +710,6 @@ describe("SDK spawn()", () => {
     "preserves known $transport abort usage with captureSession=$captureSession streamThrows=$streamThrows",
     async ({ transport, captureSession: retainSession, streamThrows }) => {
       const { sessionMetadataCapture } = await import("@poe-code/agent-spawn");
-      const { sessionMetadataCapture: captureMetadata } = await import("../../packages/agent-spawn/src/acp/middlewares/session-capture.js");
       if (transport === "acp") vi.mocked(getAcpSpawnConfig).mockReturnValue({ kind: "acp", agentId: "codex", acpArgs: ["acp"] });
       else vi.mocked(getSpawnConfig).mockReturnValue({ kind: "cli", agentId: "codex", adapter: "codex" } as any);
       const resultError = Object.assign(new Error("cancelled"), { name: "AbortError" });

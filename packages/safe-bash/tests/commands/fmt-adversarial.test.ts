@@ -164,7 +164,7 @@ for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt Shell cance
   }
 });
 
-for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt drains reentrant native handle acquisition after cancellation ${String(reason)}`, async () => {
+for (const acquisition of ["open", "openSnapshot"] as const) for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt drains reentrant native ${acquisition} acquisition after cancellation ${String(reason)}`, async () => {
   const memory = createMemoryFuseFileSystem();
   await writeFuseFile(memory, "/file", Buffer.from("input"));
   const fs = memory;
@@ -177,16 +177,21 @@ for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt drains reen
   let settled = false;
   let cleanupSettled = false;
   let observedClosing: Promise<void> | undefined;
-  const open = fs.open.bind(fs);
+  if (acquisition === "open") delete fs.openSnapshot;
   const releaseHandle = fs.release.bind(fs);
-  fs.open = async (...args) => {
-    const handle = await open(...args);
+  const acquired = () => {
     controller.abort(reason);
     closing = cleanup();
     assert.equal(cleanup(), closing);
     observedClosing = Promise.resolve(closing).then(() => { cleanupSettled = true; });
-    return handle;
   };
+  if (acquisition === "open") {
+    const open = fs.open.bind(fs);
+    fs.open = async (...args) => { const handle = await open(...args); acquired(); return handle; };
+  } else {
+    const openSnapshot = fs.openSnapshot!.bind(fs);
+    fs.openSnapshot = async (...args) => { const handle = await openSnapshot(...args); acquired(); return handle; };
+  }
   fs.read = async () => assert.fail("read after closed admission");
   fs.release = async (...args) => { returns++; retirement.resolve(); await release.promise; await releaseHandle(...args); };
   const pending = format(toByteSource(""), { fs, args: ["file"], signal: controller.signal, registerCleanup(callback) { cleanup = callback; } }).then(

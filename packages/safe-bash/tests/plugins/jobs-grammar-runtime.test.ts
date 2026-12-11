@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { grammarJobReference } from "../shell/extensions/jobs/grammar53-reference.js";
 
-type Extension = NonNullable<import("poe-code/safe-bash").ShellOptions["extensions"]>[number];
+type Extension = NonNullable<import("@poe-platform/safe-bash").ShellOptions["extensions"]>[number];
 type Optional = { jobsExtension(): Extension };
 
 const selected = process.env.SAFE_BASH_TEST_OPTIONAL_BUILD;
@@ -40,8 +40,8 @@ describe("compiled optional wait grammar", { skip: selected === undefined ? "Req
   for (const route of ["inline", "bash", "sh"]) {
     for (const id of route === "inline" ? [1, 2, 3, 4, 5, 6, 7, 8] : [2, 3, 8]) {
       test(`${route}: ${route === "inline" ? "authenticated Bash 5.3 grammar" : "VFS counterpart of grammar"} case ${id}`, async context => {
-        const published = await import("poe-code/safe-bash");
-        const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+        const published = await import("@poe-platform/safe-bash");
+        const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
         const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
         const definition = optional.jobsExtension();
         const observed: string[] = [];

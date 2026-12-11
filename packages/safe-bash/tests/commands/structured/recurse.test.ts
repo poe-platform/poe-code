@@ -21,7 +21,6 @@ const cases: [string, unknown][] = [
   ['recurse(error("child"))', null],
   ['try recurse(error("child")) catch .', null],
   ['def visit(f): recurse(f); [visit(.a? // empty)]', { a: 2 }],
-  ['recurse(.; .; .)', null],
 ];
 
 for (const [filter, value] of cases) test(`public jq recurse matches native: ${filter}`, async () => {
@@ -33,6 +32,20 @@ for (const [filter, value] of cases) test(`public jq recurse matches native: ${f
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec(`jq -c '${filter}'`, { stdin });
+    assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { exitCode: native.status, stdout: native.stdout, stderr: native.stderr });
+  } finally { await shell.dispose(); }
+});
+
+test("public jq rejects unsupported recurse arity like native", async () => {
+  const filter = "recurse(.; .; .)";
+  // Compilation fails before jq reads stdin; supplying input can race its exit.
+  const native = spawnSync("/usr/bin/jq", ["-cn", filter], { encoding: "utf8", timeout: 2000, env: { ...process.env, LC_ALL: "C" } });
+  assert.ifError(native.error);
+  assert.equal(native.signal, null);
+  assert.equal(native.status, 3);
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
+  try {
+    const result = await shell.exec(`jq -cn '${filter}'`);
     assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { exitCode: native.status, stdout: native.stdout, stderr: native.stderr });
   } finally { await shell.dispose(); }
 });

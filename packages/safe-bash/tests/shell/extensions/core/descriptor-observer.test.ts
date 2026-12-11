@@ -4,7 +4,7 @@ import { mkdirFusePath, readFuseFile, renameFusePath, statFusePath, writeFuseFil
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem, type FuseFileSystem } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";

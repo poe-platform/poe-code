@@ -281,8 +281,7 @@ for (const failOuterCleanup of [false, true]) test(`Shell retires descriptor-own
     return { exitCode: 0 };
   } });
   try {
-    if (failOuterCleanup) await assert.rejects(shell.exec("inspect"), error => error === outerFailure);
-    else assert.equal((await shell.exec("inspect")).exitCode, 0);
+    await assert.rejects(shell.exec("inspect"), error => error === (failOuterCleanup ? outerFailure : failure));
     assert.equal(failed, true);
     assert.equal(acquired, failOuterCleanup ? 3 : 2);
     assert.equal(forgotten, acquired);
@@ -343,6 +342,10 @@ for (const [command, stop] of [
       async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); lookedUp++; return entry; },
       async forget(...args: Parameters<typeof core.forget>) { await core.forget(...args); forgotten += args[1]; },
       async open(...args: Parameters<typeof core.open>) { const handle = await core.open(...args); opened++; return handle; },
+      async openSnapshot(...args: Parameters<NonNullable<typeof core.openSnapshot>>) {
+        if (typeof args[0] === "string") { legacyReads++; throw new Error("openSnapshot received a path instead of an inode"); }
+        const handle = await core.openSnapshot!(...args); opened++; return handle;
+      },
       async read(...args: Parameters<typeof core.read>) {
         reads++;
         if (stop === "unsupported") throw new FsError("ENOTSUP", { syscall: "read" });

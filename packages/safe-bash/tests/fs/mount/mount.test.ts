@@ -343,18 +343,16 @@ for (const path of ["/", "//", "/.", "/..", "/disk/..", "/disk", "/disk/", "/par
       { path: "/parent/deep/store", core: createMemoryFuseFileSystem(), readOnly: false },
     ]);
     await writeFuseFile(fs, "/ordinary", bytes);
-    const entryCode = ["/.", "/..", "/disk/.."].includes(path) ? "EINVAL" : path === "/parent/deep" ? "EROFS" : "EBUSY";
+    const terminalDot = ["/.", "/..", "/disk/.."].includes(path);
+    const entryCode = terminalDot ? "EINVAL" : path === "/parent/deep" ? "EROFS" : "EBUSY";
     const renameCode = path === "/parent/deep" ? "EROFS" : "EBUSY";
     await assert.rejects(renameFusePath(fs, path, "/changed"), errno(renameCode));
     await assert.rejects(renameFusePath(fs, "/ordinary", path), errno(renameCode));
-    for (const operation of [
-      () => removeFusePath(fs, path, { recursive: true, force: true }),
-      () => mkdirFusePath(fs, path),
-    ]) await assert.rejects(operation(), errno(entryCode));
-    for (const operation of [
-      () => symlinkFusePath(fs, "ordinary", path),
-      () => linkFusePath(fs, "/ordinary", path),
-    ]) await assert.rejects(operation(), errno(path === "/disk/" ? "ENOTDIR" : entryCode));
+    await assert.rejects(removeFusePath(fs, path, { recursive: true, force: true }), errno(entryCode));
+    await assert.rejects(mkdirFusePath(fs, path), errno(terminalDot ? "EEXIST" : entryCode));
+    const linkCode = terminalDot || path === "/disk/" ? "EEXIST" : entryCode;
+    await assert.rejects(symlinkFusePath(fs, "ordinary", path), errno(linkCode));
+    await assert.rejects(linkFusePath(fs, "/ordinary", path), errno(linkCode));
     for (const operation of [
       () => writeFuseFile(fs, path, readFuseFileStream(fs, "/ordinary")),
       () => writeFuseFile(fs, path, bytes),
@@ -453,6 +451,7 @@ test("heterogeneous capability intersections do not disable a capable selected m
   await writeFuseFile(limited, "/file", bytes);
   const unsupported = backend({
     symlink: undefined, link: undefined, setattr: undefined, write: undefined,
+    openSnapshot: undefined,
     open: async () => { throw new FsError("ENOTSUP"); },
   }, limited);
   const fs = createMountFuseFileSystem([
@@ -589,6 +588,7 @@ test("read streams remain lazy and close their backend iterator on consumer retu
   let closed = 0;
   const fs = createMountFuseFileSystem([{ path: "/", core: createMemoryFuseFileSystem(), readOnly: false }, { path: "/disk", core: backend({
     async open(...args) { started++; return disk.open(...args); },
+    async openSnapshot(...args) { started++; return disk.openSnapshot!(...args); },
     async release(...args) { closed++; return disk.release(...args); },
   }, disk), readOnly: false }]);
   const stream = readFuseFileStream(fs, "/disk/file");
@@ -684,16 +684,21 @@ test("cancellation during metadata resolution prevents the next backend operatio
   const disk = createMemoryFuseFileSystem();
   await writeFuseFile(disk, "/file", bytes);
   const controller = new AbortController();
+  let lookups = 0;
   let writes = 0;
   const fs = createMountFuseFileSystem([{ path: "/", core: createMemoryFuseFileSystem(), readOnly: false }, { path: "/disk", core: backend({
-    async access(path, mode, options) {
-      await disk.access(path, mode, options);
+    async lookup(...args) {
+      const entry = await disk.lookup(...args);
+      lookups++;
       controller.abort(new Error("cancel during resolution"));
+      return entry;
     },
     async write() { writes++; assert.fail("aborted writer"); },
   }, disk), readOnly: false }]);
   await assert.rejects(writeFuseFile(fs, "/disk/file", bytes, { signal: controller.signal }), (error: unknown) => error === controller.signal.reason);
+  assert.equal(lookups, 1);
   assert.equal(writes, 0);
+  assert.deepEqual(await readFuseFile(disk, "/file"), bytes);
 });
 
 test("backend metadata cannot complete successfully after aborting its supplied signal", async () => {
@@ -835,14 +840,16 @@ test("cross-device mutations preserve read-only and device-boundary errors", asy
   assert.deepEqual(await readFuseFile(root, "/new"), bytes);
 });
 
-test("same-device backend rename failure preserves source and the original error", async () => {
+test("same-device backend rename failure preserves source and the original error cause", async () => {
   const disk = createMemoryFuseFileSystem();
   await writeFuseFile(disk, "/source", bytes);
   const failure = new FsError("EACCES", { path: "/source", dest: "/destination", syscall: "native-rename" });
   const fs = createMountFuseFileSystem([{ path: "/", core: createMemoryFuseFileSystem(), readOnly: false }, { path: "/disk", core: backend({
     rename: async () => { throw failure; },
   }, disk), readOnly: false }]);
-  await assert.rejects(renameFusePath(fs, "/disk/source", "disk/destination"), error => error === failure);
+  await assert.rejects(renameFusePath(fs, "/disk/source", "disk/destination"), {
+    code: "EACCES", syscall: "native-rename", path: "/disk/source", dest: "/disk/destination", cause: failure,
+  });
   assert.deepEqual(await readFuseFile(disk, "/source"), bytes);
   await assert.rejects(statFusePath(disk, "/destination"), errno("ENOENT"));
 });

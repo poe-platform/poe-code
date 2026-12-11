@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { build, type Plugin } from "esbuild";
@@ -89,16 +88,14 @@ test("node command entry and root omit the host-only Worker provider", async () 
   assert.equal(typeof nodeCommands.createNodeCommands, "function");
 });
 
-test("node command module graph excludes worker_threads without replacing supported native modules", async () => {
+test("portable node command module graph excludes host-native modules", async () => {
   const result = await build({
-    entryPoints: [fileURLToPath(new URL("../../../safe-bash-command-node/src/commands/node/index.ts", import.meta.url))],
+    entryPoints: ["safe-bash-command-node/commands/node/browser"],
     bundle: true, write: false, tsconfigRaw: {}, mainFields: ["browser", "module", "main"], plugins: [nativeWasmModules], metafile: true, platform: "neutral", format: "esm", target: "es2022",
     conditions: ["workerd", "worker", "browser"], external: ["node:*"], logLevel: "silent",
   });
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports.map(entry => entry.path));
-  assert.equal(imports.includes("node:worker_threads"), false);
-  assert.ok(imports.includes("node:util"));
-  assert.equal(imports.includes("node:path"), false);
+  assert.deepEqual(imports.filter(name => name.startsWith("node:")), []);
 });
 
 test("host provider remains available exclusively through the explicit workspace host subpath", async () => {
@@ -152,15 +149,9 @@ function platformDiagnostics(source: string, condition: string): number[] {
     moduleResolution: ts.ModuleResolutionKind.NodeNext, customConditions: [condition], types: [] };
   const host = ts.createCompilerHost(options);
   const overlays = new Map<string, string>([[filename, source]]);
-  for (const name of ["safe-bash", "safe-js"]) {
-    const packageRoot = new URL(`../../../${name}/`, import.meta.url);
-    const unavailable = ts.sys.readFile(fileURLToPath(new URL("src/node-unavailable.ts", packageRoot)));
-    if (unavailable !== undefined) overlays.set(fileURLToPath(new URL("dist/node-unavailable.d.ts", packageRoot)), unavailable);
-  }
   const exists = host.fileExists.bind(host);
   const getSource = host.getSourceFile.bind(host);
-  const overlay = (path: string): string | undefined => overlays.get(path)
-    ?? (path.endsWith("/node-unavailable.d.ts") ? overlays.get(join(ts.sys.realpath!(dirname(path)), basename(path))) : undefined);
+  const overlay = (path: string): string | undefined => overlays.get(path);
   host.fileExists = path => overlay(path) !== undefined || exists(path);
   host.getSourceFile = (path, version, onError, fresh) => {
     const contents = overlay(path);

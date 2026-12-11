@@ -38,7 +38,7 @@ for (const named of [false, true]) test(`csvcut cancellation preserves ${named ?
   const core = fs;
   const native = named ? {
     ...core,
-    async open(...args: Parameters<typeof core.open>) { effects.push("iterator"); return core.open(...args); },
+    async openSnapshot(...args: Parameters<NonNullable<typeof core.openSnapshot>>) { effects.push("iterator"); return core.openSnapshot!(...args); },
     async read(...args: Parameters<typeof core.read>) {
       const signal = args[4]?.signal;
       signal?.addEventListener("abort", releaseRead, { once: true });
@@ -133,7 +133,7 @@ test("csvcut synchronous named native open failure does not acquire borrowed std
   let acquired = 0;
   await mkdirFusePath(fs, "/file");
   await writeFuseFile(fs, "/file/child.csv", new Uint8Array());
-  const native = { ...fs, open() {
+  const native = { ...fs, openSnapshot() {
     acquired++;
     throw new FsError("ENOTDIR", { path: "/file/child.csv" });
   } };

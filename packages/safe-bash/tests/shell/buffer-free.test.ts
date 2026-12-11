@@ -35,7 +35,7 @@ const cases: [string, number, string?][] = [
   ["echo hi > f1; tar -cf a.tar f1", 0], ["echo hi > f1; zip -q a.zip f1", 0],
 ];
 for (const bootstrapBuffer of [false, true]) test(`reported commands execute without Node globals (legacy bootstrap import: ${bootstrapBuffer})`, async context => {
-  const { api: core } = await portableRuntime('export * from "./packages/safe-bash/src/core.ts";', { bootstrapBuffer });
+  const { api: core } = await portableRuntime('export * from "./src/core.ts";', { bootstrapBuffer });
   for (const [source, exitCode, stdout] of cases) {
     await context.test(source, async () => {
       const commands = new core.CommandRegistry();

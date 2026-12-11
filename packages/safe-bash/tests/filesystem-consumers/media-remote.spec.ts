@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createRemoteMediaCommands } from '@poe-platform/safe-bash/commands/media';
-import { createTransport, fixtureDigest, fixtureLimits } from "../../../safe-bash-media-engine/fixtures/transport.js";
+import { createTransport, fixtureDigest, fixtureLimits } from "../fixtures/media/transport.js";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { Shell } from '@poe-platform/safe-bash';
 import { createMemoryFuseFileSystem, writeFuseFile } from '@poe-code/safe-fs/core';
@@ -40,7 +40,7 @@ it('allows the host to answer a canonical file request through invocation-scoped
 });
 
 it.each([false, true])('owns provider cleanup before command settlement (shell registrar=%s)', async shellRegistrar => {
-  const fixture = await import("../../../safe-bash-media-engine/fixtures/native-provider.js");
+  const fixture = await import("../fixtures/media/native-provider.js");
   const events: string[] = [];
   let registrar: MediaEngineRequest['registerCleanup'];
   const cleanup = vi.fn(async () => { await Promise.resolve(); events.push('cleanup'); });
@@ -56,7 +56,7 @@ it.each([false, true])('owns provider cleanup before command settlement (shell r
   const shell = new PublicShell({ fs: createMemoryFuseFileSystem(), env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
-    provider: { module: new URL("../../../safe-bash-media-engine/fixtures/native-provider.ts", import.meta.url).href },
+    provider: { module: new URL("../fixtures/media/native-provider.ts", import.meta.url).href },
   }));
   shell.commands.register({ name: 'invoke-media', async execute(context) {
     const result = await shell.commands.get('ffmpeg')!.execute({ ...context,
@@ -76,7 +76,7 @@ it.each([false, true])('owns provider cleanup before command settlement (shell r
 });
 
 it('registered retirement releases a blocked provider dependency before waiting for execution', async () => {
-  const fixture = await import("../../../safe-bash-media-engine/fixtures/native-provider.js");
+  const fixture = await import("../fixtures/media/native-provider.js");
   let ready!: () => void; const started = new Promise<void>(resolve => { ready = resolve; });
   let release!: () => void; const dependency = new Promise<void>(resolve => { release = resolve; });
   let cleanup!: () => void | Promise<void>;
@@ -92,7 +92,7 @@ it('registered retirement releases a blocked provider dependency before waiting 
   const shell = new PublicShell({ fs: createMemoryFuseFileSystem(), env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
-    provider: { module: new URL("../../../safe-bash-media-engine/fixtures/native-provider.ts", import.meta.url).href },
+    provider: { module: new URL("../fixtures/media/native-provider.ts", import.meta.url).href },
   }));
   shell.commands.register({ name: 'invoke-media', execute(context) {
     return shell.commands.get('ffmpeg')!.execute({ ...context,
@@ -110,7 +110,7 @@ it('registered retirement releases a blocked provider dependency before waiting 
 });
 
 it('attempts every provider cleanup and rejects incomplete retirement before allowing reuse', async () => {
-  const fixture = await import("../../../safe-bash-media-engine/fixtures/native-provider.js");
+  const fixture = await import("../fixtures/media/native-provider.js");
   const cause = new Error('Provider lease retirement unconfirmed');
   const errors: unknown[] = [];
   let fail = true;
@@ -126,7 +126,7 @@ it('attempts every provider cleanup and rejects incomplete retirement before all
   const shell = new PublicShell({ fs: createMemoryFuseFileSystem(), env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
-    provider: { module: new URL("../../../safe-bash-media-engine/fixtures/native-provider.ts", import.meta.url).href },
+    provider: { module: new URL("../fixtures/media/native-provider.ts", import.meta.url).href },
   }));
   try {
     await expect(shell.exec('ffmpeg -version')).rejects.toBe(cause);
@@ -243,19 +243,19 @@ it('retains an accepted descriptor prefix without admitting another partial writ
 });
 
 it.each(['ffmpeg', 'ffprobe'] as const)('retains %s advisory discovery in the authenticated provider execution', async tool => {
-  const fixture = await import("../../../safe-bash-media-engine/fixtures/native-provider.js");
+  const fixture = await import("../fixtures/media/native-provider.js");
   const execute = vi.fn(async (_request: MediaEngineRequest) => ({ exitCode: 17 }));
   const factory = vi.spyOn(fixture, 'createMediaProvider').mockReturnValue({ fetch: createTransport(), execute });
   const shell = new PublicShell({ fs: createMemoryFuseFileSystem(), env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
-    provider: { module: new URL("../../../safe-bash-media-engine/fixtures/native-provider.ts", import.meta.url).href },
+    provider: { module: new URL("../fixtures/media/native-provider.ts", import.meta.url).href },
   }));
   try {
     expect((await shell.exec(`${tool} -i late.wav`)).exitCode).toBe(17);
     expect(execute).toHaveBeenCalledOnce();
     const request = execute.mock.calls[0]![0];
-    const discovery = (request as MediaEngineRequest & { discovery: import("../../../safe-bash-media-engine/src/types.js").Discovery }).discovery;
+    const discovery = (request as MediaEngineRequest & { discovery: import("safe-bash-media-engine").Discovery }).discovery;
     expect(discovery.dependencies.map(item => [item.role, item.value])).toEqual([
       ['input', new TextEncoder().encode('late.wav')],
     ]);
@@ -391,7 +391,7 @@ it('uploads the borrowed stdinInput cursor, including no-data fragments, without
 
 it('supplies the provider the same owned resource binding as remote admission', async () => {
   const { Shell } = await import('@poe-platform/safe-bash');
-  const fixture = await import("../../../safe-bash-media-engine/fixtures/native-provider.js");
+  const fixture = await import("../fixtures/media/native-provider.js");
   const received: unknown[] = [];
   const factory = vi.spyOn(fixture, 'createMediaProvider').mockImplementation((...args) => {
     received.push(structuredClone((args as unknown as [{ resource: unknown }])[0].resource));
@@ -400,7 +400,7 @@ it('supplies the provider the same owned resource binding as remote admission', 
   const resource = { namespaceId: 'work', logicalRoot: '/', rights: ['read'] as ('read' | 'write')[], grantId: 'g', profile: 'live' as const };
   const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest, resource,
-    provider: { module: new URL("../../../safe-bash-media-engine/fixtures/native-provider.ts", import.meta.url).href },
+    provider: { module: new URL("../fixtures/media/native-provider.ts", import.meta.url).href },
   }));
   resource.namespaceId = 'changed';
   resource.rights.push('write');
@@ -718,7 +718,7 @@ it('allows an explicitly configured provider to retain seekable backend descript
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, '/input', Uint8Array.of(0, 255, 10));
   const errors: unknown[] = [];
-  const shell = new Shell({ fs: fs, env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({ service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest, resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'host-issued', profile: 'live' }, provider: { module: new URL("../../../safe-bash-media-engine/fixtures/native-provider.ts", import.meta.url).href } }));
+  const shell = new Shell({ fs: fs, env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({ service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest, resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'host-issued', profile: 'live' }, provider: { module: new URL("../fixtures/media/native-provider.ts", import.meta.url).href } }));
   const result = await shell.exec('ffmpeg -i pipe:0 < /input');
   expect(errors).toEqual([]);
   expect(result.stdoutBytes).toEqual(Uint8Array.of(0, 255, 10));

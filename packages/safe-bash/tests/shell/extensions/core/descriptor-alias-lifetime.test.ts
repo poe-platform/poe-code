@@ -4,7 +4,7 @@ import { setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { createMemoryFuseFileSystem } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { agentCommands } from "../../../../src/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ownPipeDescriptor, pipeObservation, PipeDescriptorFrame, type PipeDescriptorReference } from "../../../../src/shell/descriptors.js";

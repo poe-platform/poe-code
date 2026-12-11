@@ -11,7 +11,7 @@ import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { createZipCommand } from "../../src/commands/archive/zip.js";
 import { settings, type ArchiveCommandsOptions } from "../../src/commands/archive/internal.js";
 import { decodeZipEntry, makeZipEntry, readZipArchive, writeZipArchive } from "../../src/commands/archive/zip-format.js";
-import { createQuotaFuseFileSystem } from "poe-code/safe-fs/core";
+import { createQuotaFuseFileSystem } from "@poe-code/safe-fs/core";
 
 const signal = new AbortController().signal;
 const limits = settings({});

@@ -60,8 +60,8 @@ function rpcAdapter(backend: FuseFileSystem, before?: (method: string, args: unk
     const target = method.startsWith("lease.") ? copied.shift() as object : backend;
     const operation = method.startsWith("lease.") ? method.slice(6) : method;
     const result: unknown = await Reflect.apply(Reflect.get(target, operation), target, copied);
-    if (method === "open" || method === "opendir") token(result as object);
-    if (method === "open") readers.add(result as FuseFileHandle);
+    if (method === "open" || method === "openSnapshot" || method === "opendir") token(result as object);
+    if (method === "open" || method === "openSnapshot") readers.add(result as FuseFileHandle);
     if (method === "create" || method === "createAnonymous") readers.add((result as { fh: FuseFileHandle }).fh);
     if (method === "release") readers.delete(copied[1] as FuseFileHandle);
     return result === undefined ? undefined : decode(encode(result, true), false);
@@ -97,7 +97,7 @@ test("RPC retained native handles preserve opaque identity and bytes across path
     assert.deepEqual(await fs.read(reader.ino, reader.fh, 0n, input.length), input);
     assert.deepEqual(await readFuseFile(fs, "/input"), Uint8Array.of(42));
   } finally { await Promise.all([reader.release(), reader.release()]); await observed.forget(); }
-  assert.equal(calls.filter(method => method === "open").length, calls.filter(method => method === "release").length);
+  assert.equal(calls.filter(method => method === "open" || method === "openSnapshot").length, calls.filter(method => method === "release").length);
   assert.equal(readers.size, 0);
   await assert.rejects(fs.read(reader.ino, reader.fh, 0n, 1), { code: "EBADF" });
 });

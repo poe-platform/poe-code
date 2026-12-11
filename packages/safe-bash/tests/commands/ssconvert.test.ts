@@ -951,7 +951,7 @@ test("ssconvert ordered text updates share SDK calculation and first-error effec
   } finally { await sdk.dispose(); await shell.dispose(); }
 });
 
-test("ssconvert virtual spans normalize on endpoint sheets before active-view updates", async () => {
+test("ssconvert virtual spans normalize on endpoint sheets before named-sheet updates", async () => {
   const volume = await createFixture({ "/in": "original", "/keep": "keep" });
   const updates: unknown[] = [];
   const shell = new Shell({ fs: volume }).use(ssconvertCommands({ ...options,
@@ -973,7 +973,7 @@ test("ssconvert virtual spans normalize on endpoint sheets before active-view up
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "large:0,0:128,128\n");
     assert.equal(result.stderr, "");
-    assert.deepEqual(updates, [{ range: { sheet: "small", startRow: 0, startColumn: 0,
+    assert.deepEqual(updates, [{ range: { sheet: "large", startRow: 0, startColumn: 0,
       endRow: 128, endColumn: 128 }, text: "span" }]);
     const invalid = await shell.exec("ssconvert -T fixture --export-range='Large:Small!DY129 trailing' /in /keep");
     assert.equal(invalid.exitCode, 1);

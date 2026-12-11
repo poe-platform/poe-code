@@ -77,6 +77,8 @@ for (const kind of ["input", "output"] as const) {
       let calls = 0;
       const open = context.fs.open.bind(context.fs);
       context.fs.open = async (...args) => { calls++; return open(...args); };
+      const openSnapshot = context.fs.openSnapshot!.bind(context.fs);
+      context.fs.openSnapshot = async (...args) => { calls++; return openSnapshot(...args); };
       const runtime = new AwkRuntime(new AwkParser(program).parse(), context, new Budget(context, { maxBufferBytes: 64 }), retention, [], []);
       if (extra < 0) await assert.rejects(runtime.run(), /retained.*limit/u);
       else assert.equal(await runtime.run(), 0);
@@ -264,6 +266,8 @@ test("awk EOF input names remain charged until close and output names release on
     let opens = 0, appends = 0;
     const open = context.fs.open.bind(context.fs), append = context.fs.append!.bind(context.fs);
     context.fs.open = async (...args) => { opens++; return open(...args); };
+    const openSnapshot = context.fs.openSnapshot!.bind(context.fs);
+    context.fs.openSnapshot = async (...args) => { opens++; return openSnapshot(...args); };
     context.fs.append = async (...args) => { appends++; return append(...args); };
     const retention = new AwkRetention(36);
     const observed: number[] = [];

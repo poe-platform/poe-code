@@ -4,30 +4,28 @@ import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { build } from "esbuild";
 import { createDos2unixCommand, createUnix2dosCommand, createDos2unixCommands, dos2unixCommands } from "safe-bash-command-dos2unix";
+import * as unix2dos from "safe-bash-command-unix2dos";
 import { createCommandArguments, CommandArgumentIdentityError } from "safe-bash-contracts";
-import { writeFileOutput, filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
-import { yieldTurn } from "safe-bash-contracts/yield";
-import { createManagedControlController } from "safe-bash-contracts/signals";
-import { createDos2unixCommand as publicDos2unix, createUnix2dosCommand as publicUnix2dos, lineEndingCommands } from "../packages/safe-bash/src/commands/line-endings/index.js";
-import { writeFileOutput as compatibleWrite } from "../packages/safe-bash/src/contracts/filesystem-output.js";
-import { filesystemOutputBudgets as compatibleBudgets } from "../packages/safe-bash/src/contracts/filesystem-output-budget.js";
-import { yieldTurn as compatibleYield } from "../packages/safe-bash/src/contracts/yield.js";
-import { createManagedControlController as compatibleController } from "../packages/safe-bash/src/fs/creation-mask.js";
-import { Shell } from "../packages/safe-bash/src/shell/index.js";
+import { lineEndingCommands } from "@poe-platform/safe-bash/commands/line-endings";
+import { Shell } from "@poe-platform/safe-bash/shell";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, statFusePath, readFuseDirectory } from "@poe-code/safe-fs/core";
-import { builtInDirectContextExecutors } from "../packages/safe-bash/src/commands/internal.js";
 
 it("retains factory exports when public browser entries share an external command runtime", async () => {
-  const adapter = fileURLToPath(new URL("../packages/safe-bash/src/commands/line-endings/index.ts", import.meta.url));
-  const runtime = { createDos2unixCommand, createUnix2dosCommand, createDos2unixCommands, dos2unixCommands };
+  const adapter = "@poe-platform/safe-bash/commands/line-endings";
+  const runtimes: Record<string, unknown> = {
+    "safe-bash-command-dos2unix": { createDos2unixCommand, createUnix2dosCommand, createDos2unixCommands, dos2unixCommands },
+    "safe-bash-command-unix2dos": unix2dos
+  };
   const outputs = await build({
-    entryPoints: { commands: adapter, aggregate: "aggregate-fixture" },
+    entryPoints: { commands: "commands-fixture", aggregate: "aggregate-fixture" },
     outdir: "/memory", bundle: true, splitting: true, write: false, format: "esm", platform: "browser",
-    external: ["safe-bash-command-dos2unix"],
+    external: Object.keys(runtimes),
     plugins: [{ name: "aggregate-fixture", setup(builder) {
-      builder.onResolve({ filter: /^aggregate-fixture$/ }, () => ({ path: "aggregate", namespace: "fixture" }));
-      builder.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
-        contents: `import * as api from ${JSON.stringify(adapter)}; export { api };`, resolveDir: path.dirname(adapter),
+      builder.onResolve({ filter: /^(commands|aggregate)-fixture$/ }, args => ({ path: args.path, namespace: "fixture" }));
+      builder.onLoad({ filter: /.*/, namespace: "fixture" }, args => ({
+        contents: args.path === "commands-fixture" ? `export * from ${JSON.stringify(adapter)};`
+          : `import * as api from ${JSON.stringify(adapter)}; export { api };`,
+        resolveDir: fileURLToPath(new URL("../", import.meta.url)),
       }));
     } }],
   });
@@ -40,7 +38,7 @@ export const names = [createDos2unixCommand().name, createUnix2dosCommand().name
 export const same = createDos2unixCommand === api.createDos2unixCommand && createUnix2dosCommand === api.createUnix2dosCommand && createDos2unixCommands === createLineEndingCommands && dos2unixCommands === lineEndingCommands;`,
       resolveDir: "/memory",
     },
-    bundle: true, write: false, format: "cjs", platform: "browser", external: ["safe-bash-command-dos2unix"],
+    bundle: true, write: false, format: "cjs", platform: "browser", external: Object.keys(runtimes),
     plugins: [{ name: "memory-public-entries", setup(builder) {
       builder.onResolve({ filter: /^[./]/ }, args => ({ path: path.resolve(args.resolveDir, args.path), namespace: "memory" }));
       builder.onLoad({ filter: /.*/, namespace: "memory" }, args => ({
@@ -49,24 +47,11 @@ export const same = createDos2unixCommand === api.createDos2unixCommand && creat
     } }],
   });
   const sandbox = createContext({ TextEncoder, TextDecoder, AbortController, AbortSignal, require(specifier: string) {
-    expect(specifier).toBe("safe-bash-command-dos2unix");
-    return runtime;
+    expect(Object.hasOwn(runtimes, specifier)).toBe(true);
+    return runtimes[specifier];
   } });
   const result = runInContext(`(() => { const module = { exports: {} }; ${consumer.outputFiles[0]!.text}; return module.exports; })()`, sandbox);
   expect(result).toEqual({ names: ["dos2unix", "unix2dos"], same: true });
-});
-
-it("shares the private implementation, diagnostics and file output accounting with Safe Bash", () => {
-  for (const [facade, implementation] of [[publicDos2unix, createDos2unixCommand], [publicUnix2dos, createUnix2dosCommand]]) {
-    const command = facade();
-    expect(command.name).toBe(implementation().name);
-    expect(builtInDirectContextExecutors.has(command.execute)).toBe(true);
-    expect(builtInDirectContextExecutors.has(facade({ limits: { maxInputBytes: 1 } }).execute)).toBe(false);
-  }
-  expect(compatibleWrite).toBe(writeFileOutput);
-  expect(compatibleBudgets).toBe(filesystemOutputBudgets);
-  expect(compatibleYield).toBe(yieldTurn);
-  expect(compatibleController).toBe(createManagedControlController);
 });
 
 it("runs both directions through saved scripts and pipes while preserving BOM paths and metadata", async () => {

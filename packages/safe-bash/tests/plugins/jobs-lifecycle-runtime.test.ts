@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { primaryJobReference } from "../shell/extensions/jobs/primary53-reference.js";
 
-type Extension = NonNullable<import("poe-code/safe-bash").ShellOptions["extensions"]>[number];
-type CommandContext = import("poe-code/safe-bash").CommandContext;
+type Extension = NonNullable<import("@poe-platform/safe-bash").ShellOptions["extensions"]>[number];
+type CommandContext = import("@poe-platform/safe-bash").CommandContext;
 type Optional = { jobsExtension(): Extension; trapExtension(): Extension };
 
 const selected = process.env.SAFE_BASH_TEST_OPTIONAL_BUILD;
@@ -88,8 +88,8 @@ function gates(keys: readonly string[], marker: string | undefined) {
 }
 
 async function setup(context: TestContext, keys: readonly string[] = [], marker?: string, withTrap = false) {
-  const published = await import("poe-code/safe-bash");
-  const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+  const published = await import("@poe-platform/safe-bash");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
   const extensions = [optional.jobsExtension(), ...(withTrap ? [optional.trapExtension()] : [])];
   const fs = createMemoryFuseFileSystem();

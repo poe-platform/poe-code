@@ -14,8 +14,8 @@ import { MockDav } from '../fs/webdav/mock.js';
 import { arraysExtension } from '../../src/shell/extensions/arrays/index.js';
 import { csvkitCommands } from '../../src/commands/csvkit/index.js';
 import { printfCommand } from '../../src/commands/basic.js';
-import workbook from '../../../../docs/csvkit/in2csv-workbook-package-reference.json' with { type: 'json' };
-import statistics from '../../../../docs/csvkit/csvstat-reference.json' with { type: 'json' };
+import workbook from "../fixtures/csvkit/in2csv-workbook-package-reference.json" with { type: 'json' };
+import statistics from "../fixtures/csvkit/csvstat-reference.json" with { type: 'json' };
 
 const encoder = new TextEncoder();
 const bindings = {

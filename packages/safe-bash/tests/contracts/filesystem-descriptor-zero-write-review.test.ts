@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem, FsError } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError } from "@poe-code/safe-fs";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
 import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget, openFileOutput } from "../../src/contracts/filesystem-output.js";

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as canonical from "poe-code/safe-fs";
-import * as portable from "poe-code/safe-fs/core";
-import * as node from "poe-code/safe-fs/node";
-import { Budget, declareHostOperation, makeFsModule, run } from "poe-code/safe-js";
+import * as canonical from "@poe-code/safe-fs";
+import * as portable from "@poe-code/safe-fs/core";
+import * as node from "@poe-code/safe-fs/node";
+import { Budget, declareHostOperation, makeFsModule, run } from "@poe-code/safe-js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { safeJsCommands, type SafeJsRuntime } from "../../../src/commands/safejs/index.js";
 import { Shell } from "../../../src/shell/index.js";

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { evalSyncIn2csv } from "../packages/safe-bash/src/commands/csvkit/index.js";
+import { evalSyncIn2csv } from "@poe-platform/safe-bash/commands/csvkit";
 
 it.each([0, 1])("reads fixed-width CSV schema records using base %i", base => {
   const schema = new TextEncoder().encode(`column,start,length\nid,${base},3\nlabel,${base + 3},5\n`);

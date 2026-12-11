@@ -13,7 +13,7 @@ it.each(['media', 'remote-execution'])('exposes the %s server declarations only 
   const volume = Volume.fromJSON({
     [manifestPath]: readFileSync(manifestPath, 'utf8'),
     [nodeDeclaration]: readFileSync(new URL(`../${owner}-server.ts`, import.meta.url), 'utf8'),
-    [unavailableDeclaration]: readFileSync(new URL('../../packages/safe-fs/src/node-unavailable.ts', import.meta.url), 'utf8'),
+    [unavailableDeclaration]: 'export {};',
   });
   const host: ts.ModuleResolutionHost = {
     fileExists: name => volume.existsSync(name),

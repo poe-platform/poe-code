@@ -6,8 +6,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-await import(new URL("./archive-controls.test.mjs", import.meta.url).href);
-await import(new URL("./archive-parser.test.mjs", import.meta.url).href);
 const { cleanEnvironment } = await import(new URL("./committed-archive.mjs", import.meta.url).href);
 
 test("explicit committed shell qualification uses matching canonical peer outputs", { timeout: 300_000 }, (context) => {

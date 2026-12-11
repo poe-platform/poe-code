@@ -7,7 +7,7 @@ import type { ErrnoCode } from "../../../src/contracts/errors.js";
 import { collectBytes, toByteSource } from "../../../src/contracts/io.js";
 import type { ByteSource } from "../../../src/contracts/io.js";
 import { MockS3Client, createS3FuseFileSystem, S3ServiceError, createS3Transport } from "../../../src/fs/s3/index.js";
-import type { S3StreamGetOutput } from "poe-code/safe-fs";
+import type { S3StreamGetOutput } from "@poe-code/safe-fs";
 import type { S3Transport } from "../../../src/fs/s3/index.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);

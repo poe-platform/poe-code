@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { TestContext } from "node:test";
 import { FsError } from "../../../src/contracts/errors.js";
@@ -142,23 +142,21 @@ export const sourcePaths = [
   "src/contracts/filesystem.ts", "src/contracts/errors.ts", "src/contracts/io.ts", "src/contracts/path.ts",
   "src/fs/memory/index.ts", "src/fs/real/index.ts", "src/fs/s3/index.ts", "src/fs/s3/http/index.ts",
   "src/fs/webdav/index.ts", "tests/fs/webdav/mock.ts",
-  "../safe-bash-contracts/src/filesystem.ts", "../safe-bash-contracts/src/errors.ts",
-  "../safe-bash-contracts/src/io.ts", "../safe-bash-contracts/src/path.ts",
-  "../safe-js/src/filesystem.ts", "../safe-js/src/modules/fs.ts", "../safe-js/src/modules/fs-codec.ts",
-  "../safe-js/src/modules/fs-config.ts", "../safe-js/src/modules/paths.ts",
-  "../safe-js/src/platform/node.ts", "../safe-js/src/platform/workerd.ts", "../safe-js/package.json",
-  "../safe-fs/native/assets.json", "../safe-fs/native/loader.mjs", "../safe-fs/native/seek.c",
 ] as const;
 
 export async function sourceState(): Promise<Record<string, string>> {
-  const peerSources = await readdir(new URL("../../../../safe-fs/src/", import.meta.url), { recursive: true });
-  const paths = [...sourcePaths, ...peerSources
-    .filter(path => /\.(?:ts|mjs|json)$/u.test(path) && !path.endsWith(".test.ts"))
-    .map(path => `../safe-fs/src/${path}`)];
-  const source = Object.fromEntries(await Promise.all(paths.map(async (path) => [
+  const source = Object.fromEntries(await Promise.all(sourcePaths.map(async (path) => [
     path, createHash("sha256").update(await readFile(new URL(`../../../${path}`, import.meta.url))).digest("hex"),
   ])));
-  return { ...source, ...await canonicalPeerState(fileURLToPath(new URL("../../../", import.meta.url)), new URL("../../../../safe-fs/src/index.ts", import.meta.url).href) };
+  for (const name of ["@poe-code/safe-fs", "safe-bash-contracts"]) {
+    const entry = import.meta.resolve(name);
+    const directory = new URL("./", entry);
+    const paths = await readdir(directory, { recursive: true });
+    for (const path of paths.filter(path => [".js", ".mjs", ".ts", ".json"].some(extension => path.endsWith(extension)))) {
+      source[`dependency:${name}/${path}`] = createHash("sha256").update(await readFile(new URL(path, directory))).digest("hex");
+    }
+  }
+  return { ...source, ...await canonicalPeerState(fileURLToPath(new URL("../../../", import.meta.url)), import.meta.resolve("@poe-code/safe-fs")) };
 }
 
 export async function canonicalPeerState(
@@ -175,6 +173,38 @@ export async function canonicalPeerState(
       metadata = JSON.parse(new TextDecoder().decode(metadataBytes)) as typeof metadata;
     } catch (error) {
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    }
+    if (metadata?.name === "@poe-platform/safe-fs") {
+      assert.equal(fileURLToPath(moduleUrl), resolve(directory, metadata.exports?.["."]?.import ?? ""), "published peer must use its declared public export");
+      const workspaceBytes = await read(join(packageRoot, "package.json"));
+      const workspace = JSON.parse(new TextDecoder().decode(workspaceBytes));
+      assert.equal(workspace.devDependencies?.["@poe-code/safe-fs"], `npm:@poe-platform/safe-fs@${metadata.version}`, "published peer must match the consumer pin");
+      let lockRoot = packageRoot, locked: { version?: string; integrity?: string } | undefined;
+      for (;;) {
+        try {
+          const lockBytes = await read(join(lockRoot, "package-lock.json"));
+          const lock = JSON.parse(new TextDecoder().decode(lockBytes));
+          locked = lock.packages[relative(lockRoot, directory).split("\\").join("/")];
+          if (locked) break;
+        }
+        catch (error) {
+          if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+        }
+        const parent = dirname(lockRoot);
+        assert.notEqual(parent, lockRoot, "published peer requires an installation lockfile");
+        lockRoot = parent;
+      }
+      assert.equal(locked?.version, metadata.version, "published peer differs from the installation lockfile");
+      assert.ok(typeof locked?.integrity === "string" && locked.integrity.startsWith("sha512-"), "published peer requires registry integrity");
+      return {
+        "canonical:profile": "published-package",
+        "canonical:version": metadata.version!,
+        "canonical:module-url": moduleUrl,
+        "canonical:module-sha256": createHash("sha256").update(await read(new URL(moduleUrl))).digest("hex"),
+        "canonical:metadata-sha256": createHash("sha256").update(metadataBytes!).digest("hex"),
+        "canonical:workspace-metadata-sha256": createHash("sha256").update(workspaceBytes).digest("hex"),
+        "canonical:lock-integrity": locked!.integrity!,
+      };
     }
     if (metadata?.name === "@poe-code/safe-fs") {
       assert.equal(resolve(packageRoot), resolve(directory, "../safe-bash"), "private peer must be the sibling workspace");

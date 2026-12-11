@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { unrtfCommands as ownerPlugin } from "safe-bash-command-unrtf";
-import { unrtfCommands } from "../packages/safe-bash/src/commands/unrtf/index.js";
+import { unrtfCommands } from "@poe-platform/safe-bash/commands/unrtf";
 
 it("preserves the canonical unrtf plugin identity at the public adapter", () => {
   expect(ownerPlugin().name).toBe("unrtf");

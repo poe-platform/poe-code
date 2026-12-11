@@ -308,7 +308,8 @@ test("rm -d retains ordinary file, symlink, force and explicit recursive semanti
   assert.deepEqual(observed.ordinary.map(entry => entry.path), [
     "/work/file", "/work/link", "/work/tree/file",
   ]);
-  assert.deepEqual(observed.removals.map(entry => entry.path), ["/work/tree"]);
+  // Recursive removal probes the empty-directory fast path, then removes it after its child.
+  assert.deepEqual(observed.removals.map(entry => entry.path), ["/work/tree", "/work/tree"]);
 });
 
 for (const code of ["ENOENT", "ENOTDIR", "ENOTEMPTY", "ENOTSUP", "EACCES"] as const) {

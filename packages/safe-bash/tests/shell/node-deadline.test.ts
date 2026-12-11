@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { test } from 'node:test';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
@@ -68,19 +69,21 @@ test('concurrent Node commands keep separate shell budgets', async t => {
 });
 
 test('independently bundled Shell and Node preserve the owning budget failure', async t => {
-  const directory = await mkdtemp(fileURLToPath(new URL('../../../safe-bash-command-node/.deadline-bundle-', import.meta.url)));
+  const directory = await mkdtemp(fileURLToPath(new URL('../../.deadline-bundle-', import.meta.url)));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const contracts = fileURLToPath(new URL('../../../safe-bash-contracts/src', import.meta.url));
+  const contracts = fileURLToPath(new URL('.', import.meta.resolve('safe-bash-contracts')));
   const shellEntry = fileURLToPath(new URL('../../src/shell/shell.ts', import.meta.url));
   const errorsEntry = fileURLToPath(new URL('../../src/shell/types.ts', import.meta.url));
-  const nodeEntry = fileURLToPath(new URL('../../../safe-bash-command-node/src/commands/node/index.ts', import.meta.url));
+  const nodeEntry = fileURLToPath(import.meta.resolve('safe-bash-command-node/commands/node/index'));
+  const resolveNode = createRequire(nodeEntry).resolve;
+  const engine = resolveNode('#node-engine'), wasm = resolveNode('#node-wasm');
   for (const [name, contents] of [
     ['shell', `export { Shell } from ${JSON.stringify(shellEntry)}; export { ShellLimitError } from ${JSON.stringify(errorsEntry)}; export { registerYieldCheckpoint } from "safe-bash-contracts/yield";`],
     ['node', `export { createNodeCommand } from ${JSON.stringify(nodeEntry)}; export { runYieldCheckpoint } from "safe-bash-contracts/yield";`],
   ] as const) {
-    await build({ stdin: { contents, resolveDir: fileURLToPath(new URL('../../../safe-bash-command-node/', import.meta.url)) },
+    await build({ stdin: { contents, resolveDir: fileURLToPath(new URL('../../', import.meta.url)) },
       outfile: `${directory}/${name}.mjs`, bundle: true, platform: 'node', format: 'esm',
-      packages: 'external', alias: { 'safe-bash-contracts': contracts }, external: ['#node-engine', '#node-wasm'],
+      packages: 'external', alias: { 'safe-bash-contracts': contracts, '#node-engine': engine, '#node-wasm': wasm }, external: [engine, wasm],
     });
   }
   const owner = await import(pathToFileURL(`${directory}/shell.mjs`).href);
@@ -93,7 +96,8 @@ test('independently bundled Shell and Node preserve the owning budget failure', 
   const fs = createMemoryFuseFileSystem();
   const shell = new owner.Shell({ fs }).register(command.createNodeCommand());
   t.after(async () => { await shell.dispose(); await fs.destroy(); });
-  assert.equal((await shell.exec('node -e ""')).exitCode, 0);
+  const warmup = await shell.exec('node -e ""');
+  assert.equal(warmup.exitCode, 0, warmup.stderr);
   let signal: AbortSignal | undefined;
   shell.use((context: { signal: AbortSignal }, next: () => unknown) => { signal = context.signal; return next(); });
   const start = performance.now();

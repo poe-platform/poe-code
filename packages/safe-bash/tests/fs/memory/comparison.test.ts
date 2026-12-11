@@ -407,7 +407,7 @@ test("S3 ordinary cp preserves competing creation and source bytes on a conditio
   assert.equal(Reflect.get(attempts[0]!.input, "IfNoneMatch"), "*");
   assert.deepEqual(await readFuseFile(memory, "/source"), payload);
   assert.deepEqual(await readFuseFile(remote, "/target"), previous);
-  assert.equal(result.stderr, "cp: EAGAIN: resource temporarily unavailable '/remote/target'\n");
+  assert.equal(result.stderr, "cp: EEXIST: file already exists '/remote/target'\n");
 });
 
 test("Memory authority preserves exact cancellation during peer observation", async () => {

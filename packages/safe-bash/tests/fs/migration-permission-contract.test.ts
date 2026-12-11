@@ -44,12 +44,18 @@ test("shell facades and the installed canonical adapter share error and construc
   assert.equal(createWebDavFuseFileSystem, canonical.createWebDavFuseFileSystem);
 });
 
-test("opaque unknown permission backend actually rejects X_OK before any copy effects", async () => {
+test("opaque unknown permission backend rejects lookup authority before any copy effects", async () => {
   const { service, remote } = fixture();
   const before = structuredClone(service.files);
   const calls: number[] = [];
   const local = createMemoryFuseFileSystem();
-  const filesystem = createMountFuseFileSystem([{path:'/',core:local,readOnly:false},{path:"/unknown",core:rejectingOpaque(remote, calls),readOnly:false},{path:"/known",core:remote,readOnly:false}]);
+  const opaque = rejectingOpaque(remote, calls);
+  let lookups = 0;
+  opaque.lookup = async () => {
+    lookups++;
+    throw new FsError("ENOTSUP", { syscall: "lookup" });
+  };
+  const filesystem = createMountFuseFileSystem([{path:'/',core:local,readOnly:false},{path:"/unknown",core:opaque,readOnly:false},{path:"/known",core:remote,readOnly:false}]);
   const unknown = await filesystem.lookup(filesystem.root, new TextEncoder().encode("unknown"));
   try { assert.equal(unknown.attr.permissions, undefined); } finally { await filesystem.forget(unknown.ino, 1); }
   assert.equal((await statFusePath(filesystem, "/known/dir/source")).type, "file");
@@ -61,8 +67,8 @@ test("opaque unknown permission backend actually rejects X_OK before any copy ef
     assert.match(result.stderr, /ENOTSUP/);
     assert.match(result.stderr, /\/unknown\/dir\/source/);
   } finally { await shell.dispose(); }
-  assert.ok(calls.length > 0);
-  assert.ok(calls.every(mode => mode === 1));
+  assert.ok(lookups > 0);
+  assert.deepEqual(calls, []);
   assert.ok(service.requests.every(request => request.init.method === "PROPFIND"));
   assert.deepEqual(service.files, before);
   assert.deepEqual(await readFuseDirectory(local, "/"), []);

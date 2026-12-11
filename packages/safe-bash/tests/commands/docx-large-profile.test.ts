@@ -2,7 +2,7 @@ import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { snapshotFiles } from "./docx/filesystem.js";
-import { createDocumentArchive, writeDocumentArchive, createDocxInspectionCommandEngine } from "../../../safe-bash-command-docx/src/sdk.js";
+import { createDocumentArchive, writeDocumentArchive, createDocxInspectionCommandEngine } from "safe-bash-command-docx/sdk";
 import { docxCommands } from "../../src/commands/docx/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";

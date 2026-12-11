@@ -3,11 +3,11 @@ import { resolveFusePath, type FuseFileHandle, writeFuseFile } from "@poe-code/s
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import type { FuseFileSystem } from "poe-code/safe-fs";
-import type { Shell, ShellResult } from "poe-code/safe-bash";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
+import type { Shell, ShellResult } from "@poe-platform/safe-bash";
 import type { JobState } from "../../src/shell/extensions/jobs/state.js";
 
-type Extension = NonNullable<import("poe-code/safe-bash").ShellOptions["extensions"]>[number];
+type Extension = NonNullable<import("@poe-platform/safe-bash").ShellOptions["extensions"]>[number];
 type Optional = {
   jobsExtension(): Extension;
   trapExtension(options: {
@@ -48,8 +48,8 @@ async function runWait(context: TestContext, route: "inline" | "bash" | "sh", si
     await owner.shell?.dispose();
     await owner.probe?.close();
   });
-  const published = await import("poe-code/safe-bash");
-  const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+  const published = await import("@poe-platform/safe-bash");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
   const { createJobState } = await import(new URL("../../dist/shell/extensions/jobs/state.js", import.meta.url).href) as typeof import("../../src/shell/extensions/jobs/state.js");
   const subscriptions: { deliver(signal: string | number): boolean; closed: number }[] = [];
@@ -198,8 +198,8 @@ describe("compiled trapped ordinary-wait opt-in", { skip: enabled !== "1" }, () 
   test("default public host does not install trap or wait", async context => {
     const owner: { shell?: Shell } = {};
     context.after(async () => { await owner.shell?.dispose(); });
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     owner.shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
     for (const source of ["trap '' USR1", "wait"]) {
       const result = await owner.shell.exec(source);

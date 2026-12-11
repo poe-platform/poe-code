@@ -2,8 +2,8 @@ import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuse
 import { snapshotFiles } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDocumentArchive, readDocumentArchive, writeArchive } from "../../../../safe-bash-docx-engine/src/index.js";
-import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
+import { createDocumentArchive, readDocumentArchive, writeArchive } from "safe-bash-docx-engine";
+import { createDocxInspectionCommandEngine } from "safe-bash-command-docx/sdk";
 import { docxCommands } from "../../../src/commands/docx/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";

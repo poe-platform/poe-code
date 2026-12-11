@@ -5,7 +5,7 @@ import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createCsvkitCommands, csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
-import bboxReference from "../../../../docs/csvkit/geojson-user-edge-reference.json" with { type: "json" };
+import bboxReference from "../fixtures/csvkit/geojson-user-edge-reference.json" with { type: "json" };
 
 const options: CsvkitCommandsOptions = {
   codecs: [utf8Codec],

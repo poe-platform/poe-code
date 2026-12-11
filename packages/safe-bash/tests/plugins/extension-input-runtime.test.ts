@@ -9,8 +9,8 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 describe("compiled extension replacement and raw input", { skip: selected === undefined ? "Requires a current public build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   for (const name of ["read", "type", "command", "builtin"]) {
     test(`public explicit replacement dispatches ${name}`, async () => {
-      const published = await import("poe-code/safe-bash");
-      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
       const calls: string[][] = [];
       const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
         name: "replacement", runtimeIdentity: published.commandRuntimeIdentity,
@@ -32,8 +32,8 @@ describe("compiled extension replacement and raw input", { skip: selected === un
   }
 
   test("public raw records preserve bytes and share aliased descriptor position", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input", Buffer.from("ff00610a62007461696c0a", "hex"));
     const shell = new published.Shell({ fs: fs, extensions: [{
@@ -69,8 +69,8 @@ describe("compiled extension replacement and raw input", { skip: selected === un
   });
 
   test("public opaque input stays unknown and invalid deadlines do not consume", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     let pulls = 0;
     const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
       name: "readiness", runtimeIdentity: published.commandRuntimeIdentity,

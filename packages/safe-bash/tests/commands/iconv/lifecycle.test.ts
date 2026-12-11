@@ -81,9 +81,10 @@ for (const reason of [false, 0, "", null]) {
       returnGate.resolve(); await assert.rejects(execution, error => error === reason); assert.equal(returns, 1);
     } finally { gate.resolve(); returnGate.resolve(); await execution.catch(() => {}); }
   });
-  for (const method of ["getattr", "lookup", "open", "read"] as const) test(`abort from ${method} method getter prevents invocation: ${JSON.stringify(reason)}`, async () => {
+  for (const method of ["getattr", "lookup", "open", "openSnapshot", "read"] as const) test(`abort from ${method} method getter prevents invocation: ${JSON.stringify(reason)}`, async () => {
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input", Uint8Array.of(65));
+    if (method === "open") delete fs.openSnapshot;
     const caller = new AbortController();
     let calls = 0;
     Object.defineProperty(fs, method, { get() { caller.abort(reason); return () => { calls++; throw new Error("unadmitted call"); }; } });

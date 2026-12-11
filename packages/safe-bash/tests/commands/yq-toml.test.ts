@@ -2,7 +2,7 @@ import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MockS3Client, createS3FuseFileSystem } from "poe-code/safe-fs";
+import { MockS3Client, createS3FuseFileSystem } from "@poe-code/safe-fs";
 import { Shell, createMemoryFuseFileSystem } from "../../src/index.js";
 import { createCommandArguments, toByteSource, type CommandContext } from "../../src/contracts/index.js";
 import { registerYieldCheckpoint } from "../../src/contracts/yield.js";

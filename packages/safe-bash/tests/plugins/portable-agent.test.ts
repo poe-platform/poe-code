@@ -138,8 +138,12 @@ test("portable preset graph never loads fs, native workers, or host command adap
 });
 
 test("original browser graph remains buildable without Node builtin polyfills", async () => {
-  const { resolveBrowserShellBuild } = await import(new URL("../../../../scripts/bundle-safe-bash.mjs", import.meta.url).href);
-  const result = await build(resolveBrowserShellBuild(fileURLToPath(new URL("../../../../", import.meta.url))));
+  const result = await build({
+    entryPoints: [fileURLToPath(new URL("../../src/core.browser.ts", import.meta.url))],
+    bundle: true, platform: "browser", conditions: ["worker", "browser"],
+    loader: { ".wasm": "binary" }, format: "esm", write: false, metafile: true,
+    outfile: fileURLToPath(new URL("../../dist/core.browser.js", import.meta.url)),
+  });
   const outputs = result.metafile!.outputs;
   const pending = Object.keys(outputs).filter(filename => filename.endsWith("/core.browser.js"));
   assert.equal(pending.length, 1);

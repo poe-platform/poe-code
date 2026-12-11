@@ -2,32 +2,23 @@ import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { DefaultOAuthClientProviderOptions, StoredOAuthSession } from "mcp-oauth";
-import { accessRemoteMcpResources, createRemoteMcpCommands, fetchRemoteMcpSchema } from "safe-bash-command-mcp";
+import { createRemoteMcpCommands } from "safe-bash-command-mcp";
 
-const selected = vi.hoisted(() => ({ options: undefined as Record<string, unknown> | undefined }));
-vi.mock("mcp-oauth", async importOriginal => {
-  const actual = await importOriginal<typeof import("mcp-oauth")>();
-  return { ...actual, createOAuthClientProvider(options: DefaultOAuthClientProviderOptions) {
-    selected.options = options.browser as Record<string, unknown>;
-    return actual.createDefaultOAuthClientProvider({ ...options, browser: { ...options.browser,
-      redirectUri: "https://callback.example/callback",
-      waitForCallback: async ({ authorizationUrl, redirectUri }) => {
-        const callback = new URL(redirectUri);
-        callback.searchParams.set("state", new URL(authorizationUrl).searchParams.get("state")!);
-        callback.searchParams.set("code", "005930");
-        return callback.href;
-      }
-    } });
-  } };
-});
-
-const fields = ["signal", "timeoutMs", "redirectUri", "createServer", "openBrowser", "readLine"] as const;
-it.each((["schema", "command", "resource"] as const).flatMap(route => fields.map(field => ({ route, field }))))(
-  "preserves nonenumerable browser $field through $route", async ({ route, field }) => {
+it.each(["signal", "timeoutMs", "redirectUri", "waitForCallback"] as const)(
+  "Shell retains hidden browser %s through the published MCP command", async field => {
     const controller = new AbortController(), canceled = new Error("original browser signal canceled");
-    const original = field === "signal" ? controller.signal : field === "timeoutMs" ? 17
-      : field === "redirectUri" ? "http://127.0.0.1:39119/original?app=one" : vi.fn(function(this: unknown) { return this; });
-    const browser = Object.defineProperty({}, field, { value: original, configurable: true }) as DefaultOAuthClientProviderOptions["browser"];
+    const redirectUri = "https://callback.example/callback?app=original";
+    const callback = vi.fn(async function(this: unknown, request: { authorizationUrl: string; redirectUri: string }) {
+      expect(this).toBe(browser);
+      expect(request.redirectUri).toBe(redirectUri);
+      const response = new URL(request.redirectUri);
+      response.searchParams.set("state", new URL(request.authorizationUrl).searchParams.get("state")!);
+      response.searchParams.set("code", "005930");
+      return response.href;
+    });
+    const browser: DefaultOAuthClientProviderOptions["browser"] = { redirectUri, waitForCallback: callback };
+    const original = field === "signal" ? controller.signal : field === "timeoutMs" ? 0 : field === "redirectUri" ? redirectUri : callback;
+    Object.defineProperty(browser, field, { value: original, configurable: true, enumerable: false });
     const resource = "https://resource.example/mcp", issuer = "https://auth.example";
     const tool = { name: "echo", inputSchema: { type: "object" } };
     let session: StoredOAuthSession | null = null;
@@ -43,28 +34,26 @@ it.each((["schema", "command", "resource"] as const).flatMap(route => fields.map
       if (init?.method === "GET") return new Response(null, { status: 405 });
       const rpc = JSON.parse(String(init?.body));
       if (rpc.method === "notifications/initialized") return new Response(null, { status: 202 });
-      return Response.json({ jsonrpc: "2.0", id: rpc.id, result: rpc.method === "initialize" ? { protocolVersion: "2025-03-26", capabilities: { tools: {}, resources: {} }, serverInfo: { name: "synthetic", version: "1" } }
-        : rpc.method === "tools/list" ? { tools: [tool] } : rpc.method === "tools/call" ? { content: [{ type: "text", text: "005930" }] } : { contents: [{ uri: "memo://005930", text: "complete" }] } });
+      return Response.json({ jsonrpc: "2.0", id: rpc.id, result: rpc.method === "initialize" ? { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "synthetic", version: "1" } }
+        : rpc.method === "tools/list" ? { tools: [tool] } : { content: [{ type: "text", text: "005930" }] } });
     });
-    const server = { name: "catalog", url: resource, protocolVersion: "2025-03-26" as const, oauth };
-    selected.options = undefined;
-    if (route === "command") {
-      const commands = await createRemoteMcpCommands([{ ...server, tools: [tool] }], { fetch });
-      expect(fetch).not.toHaveBeenCalled();
-      Object.defineProperty(browser, field, { value: undefined });
-      if (field === "signal") controller.abort(canceled);
-      const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(commands) });
-      try { expect((await shell.exec("catalog echo")).exitCode).toBe(field === "signal" ? 1 : 0); }
-      finally { await shell.dispose(); }
-    } else {
-      if (field === "signal") controller.abort(canceled);
-      const operation = route === "schema" ? fetchRemoteMcpSchema(server, { fetch }) : accessRemoteMcpResources(server, { operation: "read", uri: "memo://005930" }, { fetch });
-      if (field === "signal") await expect(operation).rejects.toBe(canceled); else await operation;
-    }
-    if (field === "signal") { expect((selected.options?.signal as AbortSignal).reason).toBe(canceled); expect(save).not.toHaveBeenCalled(); }
-    else if (typeof original === "function") {
-      const callback = selected.options?.[field] as () => unknown;
-      expect(callback()).toBe(browser); expect(original).toHaveBeenCalledOnce();
-    } else expect(selected.options?.[field]).toBe(original);
+    const commands = await createRemoteMcpCommands([{ name: "catalog", url: resource, protocolVersion: "2025-03-26", oauth, tools: [tool] }], { fetch });
+    expect(fetch).not.toHaveBeenCalled();
+    Object.defineProperty(browser, field, { value: undefined });
+    if (field === "signal") controller.abort(canceled);
+    const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(commands) });
+    try {
+      const result = await shell.exec("catalog echo");
+      if (field === "signal" || field === "timeoutMs") {
+        expect(result.exitCode).toBe(1);
+        expect(save).not.toHaveBeenCalled();
+        expect(callback).not.toHaveBeenCalled();
+      } else {
+        expect(result.exitCode, result.stderr).toBe(0);
+        expect(result.stdout).toContain("005930");
+        expect(callback).toHaveBeenCalledOnce();
+        expect(save).toHaveBeenCalled();
+      }
+    } finally { await shell.dispose(); }
   }
 );

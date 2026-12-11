@@ -3,7 +3,7 @@ import { createMountFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { createMemoryFuseFileSystem } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { streamCommands } from "../../../src/commands/streams.js";
 import { createDeviceFuseFileSystem } from "../../../src/fs/devices/index.js";
 import { Shell } from "../../../src/shell/index.js";

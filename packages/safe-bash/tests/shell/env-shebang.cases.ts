@@ -67,8 +67,8 @@ test("absolute original source survives C and is charged and read only once", as
   await writeFuseFile(fs, "/program", encode(body), { mode: 0o755 });
   let reads = 0;
   const core = fs;
-  const open = core.open.bind(core);
-  core.open = async (...args) => { reads++; return open(...args); };
+  const openSnapshot = core.openSnapshot!.bind(core);
+  core.openSnapshot = async (...args) => { reads++; return openSnapshot(...args); };
   const result = await shell.exec("/program", { limits: { maxSourceBytes: Buffer.byteLength(body) + 8, maxSubstitutionDepth: 1 } });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, '["/other"]');

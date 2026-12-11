@@ -326,12 +326,15 @@ test("which retains its own component limit and shares the shell filesystem ledg
   const { fs, commands, shell } = fixture(context);
   commands.register(createWhichCommand({ limits: { maxPathComponents: 4096 } }));
   const stat = context.mock.method(fs, "lookup");
-  await assert.rejects(shell.exec("which missing", { limits: { maxFileSystemOperations: 1 } }), limitIs("maxFileSystemOperations"));
+  await assert.rejects(shell.exec("which missing", { limits: { maxFileSystemOperations: 0 } }), limitIs("maxFileSystemOperations"));
   assert.equal(stat.mock.callCount(), 0);
+  await assert.rejects(shell.exec("which missing", { limits: { maxFileSystemOperations: 1 } }), limitIs("maxFileSystemOperations"));
+  assert.equal(stat.mock.callCount(), 1);
+  assert.equal(new TextDecoder().decode(stat.mock.calls[0]!.arguments[1]), "first");
   const result = await shell.exec("which missing", { env: { PATH: Array.from({ length: 9000 }, () => "/x").join(":") } });
   assert.notEqual(result.exitCode, 0);
   assert.match(result.stderr, /maxPathComponents/u);
-  assert.equal(stat.mock.callCount(), 0);
+  assert.equal(stat.mock.callCount(), 1);
 });
 
 test("PATH cache is suspended across concurrent opaque pipeline invocations", async context => {

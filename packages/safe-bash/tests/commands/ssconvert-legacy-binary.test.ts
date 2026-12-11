@@ -6,7 +6,7 @@ import { createFixture, snapshotFiles } from "./ssconvert/filesystem.js";
 import { Shell } from "../../src/shell/index.js";
 import { ssconvertCommands } from "../../src/commands/ssconvert/index.js";
 import { createEngine } from "safe-bash-command-ssconvert";
-import { psionFixture } from "../../../safe-bash-command-ssconvert/src/codecs/psion-fixture.test-support.js";
+import { psionFixture } from "../fixtures/ssconvert/psion-fixture.test-support.js";
 
 test("legacy binary import shares virtual command, SDK, namespace and replay", async () => {
   const record = (id: number, data: readonly number[] = []) => [id & 255, id >> 8, data.length & 255, data.length >> 8, ...data];

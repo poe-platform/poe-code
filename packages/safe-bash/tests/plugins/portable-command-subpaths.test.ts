@@ -13,8 +13,8 @@ for (const entry of [
 ]) {
   test(`standalone commands/${entry} loads without installing Buffer`, async () => {
     const { api, buffer } = await portableRuntime(`
-      export * from "./packages/safe-bash/src/commands/${entry}.ts";
-      export { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
+      export * from "./src/commands/${entry}.ts";
+      export { createMemoryFuseFileSystem } from "./src/fs/memory/index.ts";
     `);
     assert.equal(buffer, undefined);
     if (entry === "du/index") {

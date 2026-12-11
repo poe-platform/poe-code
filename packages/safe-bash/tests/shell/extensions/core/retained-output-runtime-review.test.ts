@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { lstatSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FuseFileHandle } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FuseFileHandle } from "@poe-code/safe-fs";
 import { agentCommands } from "../../../../src/index.js";
 import { openCommandFile } from "../../../../src/contracts/filesystem-descriptor.js";
 import { Shell } from "../../../../src/shell/shell.js";

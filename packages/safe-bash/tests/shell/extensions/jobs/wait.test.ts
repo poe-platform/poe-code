@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { Shell } from "../../../../src/shell/shell.js";
 import { agentCommands } from "../../../../src/index.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";

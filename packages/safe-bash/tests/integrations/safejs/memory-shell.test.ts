@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/core";
-import { makeFsModule } from "poe-code/safe-js";
+import { makeFsModule } from "@poe-code/safe-js";
 import { Shell } from "../../../src/shell/index.js";
 import { makeSafeJsShellModule } from "../../../src/integrations/safejs/index.js";
 

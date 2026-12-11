@@ -23,7 +23,7 @@ function fixture(response: Response, options: Partial<WebDavFuseOptions> = {}) {
     return mock.fetch(url, init);
   } });
   const unchanged = (): void => {
-    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK"]);
+    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK"]);
     assert.deepEqual(mock.files, before);
     assert.equal(mock.locks.size, 0);
     assert.equal(response.body?.locked, false);

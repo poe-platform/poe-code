@@ -64,7 +64,7 @@ for (const [index, [argv, status]] of preflight.entries()) test(`preflight ${ind
   let opened = 0;
   const stdin: ByteSource = { [Symbol.asyncIterator]() { acquired++; throw new Error('unexpected stdin acquisition'); } };
   const fs = new Proxy(createMemoryFuseFileSystem(), { get(target, property) {
-    if (property === 'lookup' || property === 'open') return () => { opened++; throw new Error('unexpected data file read'); };
+    if (property === 'lookup' || property === 'open' || property === 'openSnapshot') return () => { opened++; throw new Error('unexpected data file read'); };
     const member: unknown = Reflect.get(target, property);
     return typeof member === 'function' ? member.bind(target) : member;
   } });
@@ -86,9 +86,9 @@ for (const [source, input, status, stdout] of [
   let opened = 0;
   const stdin: ByteSource = { [Symbol.asyncIterator]() { throw new Error('named input must not acquire stdin'); } };
   const fs = new Proxy(backing, { get(target, property) {
-    if (property === 'open') return (...args: Parameters<NonNullable<ReturnType<typeof createMemoryFuseFileSystem>>['open']>) => {
+    if (property === 'openSnapshot') return (...args: Parameters<NonNullable<typeof target.openSnapshot>>) => {
       opened++;
-      return target.open(...args);
+      return target.openSnapshot!(...args);
     };
     const member: unknown = Reflect.get(target, property);
     return typeof member === 'function' ? member.bind(target) : member;

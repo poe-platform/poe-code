@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { createMemoryFuseFileSystem, type FuseFileSystem, type FsOptions } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem, type FsOptions } from "@poe-code/safe-fs";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
 import { openCommandFile, type CommandFileDescriptor } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget, openFileOutput } from "../../src/contracts/filesystem-output.js";

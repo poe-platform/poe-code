@@ -5,8 +5,8 @@ import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import { defaultSniffStreamProfile, utf8Codec } from "safe-bash-command-csvkit";
-import parserReference from "../../../../docs/csvkit/oracle-3.14.2.json" with { type: "json" };
-import expectationReference from "../../../../docs/csvkit/integration-expectation-reference.json" with { type: "json" };
+import parserReference from "../fixtures/csvkit/oracle-3.14.2.json" with { type: "json" };
+import expectationReference from "../fixtures/csvkit/integration-expectation-reference.json" with { type: "json" };
 
 const options: CsvkitCommandsOptions = {
   codecs: [utf8Codec],

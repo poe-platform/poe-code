@@ -52,18 +52,15 @@ type CoreTypes = [
   Input.RawRecord, Input.ReadLine, Trap.TrapExtensionOptions, Trap.TrapSignalHost,
 ];
 
-for (const profile of [
-  { name: "workspace", url: new URL("../../package.json", import.meta.url), key: "./optional-host", prefix: "./dist" },
-  { name: "root", url: new URL("../../../../package.json", import.meta.url), key: "./safe-bash/optional-host", prefix: "./packages/safe-bash/dist" },
-]) test(`optional host follows the ${profile.name} package boundary`, async () => {
-  const manifest = JSON.parse(await readFile(profile.url, "utf8")) as { exports: Record<string, unknown> };
-  assert.deepEqual(manifest.exports[profile.key], profile.name === "root" ? undefined : {
-    types: `${profile.prefix}/optional-host.d.ts`,
-    workerd: `${profile.prefix}/optional-host.browser.js`,
-    browser: `${profile.prefix}/optional-host.browser.js`,
-    import: `${profile.prefix}/optional-host.js`,
+test("optional host follows the package boundary", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8")) as { exports: Record<string, unknown> };
+  assert.deepEqual(manifest.exports["./optional-host"], {
+    types: "./dist/optional-host.d.ts",
+    workerd: "./dist/optional-host.browser.js",
+    browser: "./dist/optional-host.browser.js",
+    import: "./dist/optional-host.js",
   });
-  assert.equal(Object.hasOwn(manifest.exports, profile.key.replace("optional-host", "optional")), false);
+  assert.equal(Object.hasOwn(manifest.exports, "./optional"), false);
 });
 
 test("optional host preserves canonical helper and type identities", async () => {

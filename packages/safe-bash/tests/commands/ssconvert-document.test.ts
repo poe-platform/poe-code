@@ -6,7 +6,7 @@ import { createFixture, snapshotFiles } from "./ssconvert/filesystem.js";
 import { Shell } from "../../src/shell/index.js";
 import { ssconvertCommands } from "../../src/commands/ssconvert/index.js";
 import { createEngine } from "safe-bash-command-ssconvert";
-import golden from "../../../safe-bash-command-ssconvert/src/codecs/latex-roff-golden.json" with { type: "json" };
+import golden from "../fixtures/ssconvert/latex-roff-golden.json" with { type: "json" };
 
 
 const binding = { codecs: [], limits: { inputBytes: 100000, outputBytes: 1000000, cells: 1000, sheets: 10, operations: 1000 }, environment: { env: {}, locale: "C", timezone: "UTC" } };

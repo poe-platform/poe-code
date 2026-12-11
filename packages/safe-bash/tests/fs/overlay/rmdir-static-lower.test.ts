@@ -81,7 +81,7 @@ test("a hidden physical upper child is not removed through a recursive fallback"
   }), lower });
   await assert.rejects(rmdirFusePath(overlay, "/empty"), { code: "ENOTEMPTY" });
   await upper.forget(empty.ino, 1);
-  assert.equal(calls, 1);
+  assert.equal(calls, 0, "atomic emptiness inspection rejects before delegation");
   assert.deepEqual(await readFuseFile(upper, "/empty/hidden"), encode("physical upper child"));
   assert.equal((await statFusePath(overlay, "/empty")).type, "directory");
   assert.deepEqual(await snapshot(lower), before);
@@ -115,18 +115,18 @@ for (const recreate of [false, true]) {
     const entered = deferred();
     const release = deferred();
     const empty = await lower.lookup(lower.root, encode("empty"));
-    let firstListing = true;
+    let firstInspection = true;
     const overlay = createOverlayFuseFileSystem({ upper, lower: wrapped(lower, {
-      async readdir(ino, dh, offset, size, options) {
-        if (ino === empty.ino && firstListing) {
-          firstListing = false;
+      async getattr(ino, handle, options) {
+        if (ino === empty.ino && firstInspection) {
+          firstInspection = false;
           entered.resolve();
           await release.promise;
         }
-        return lower.readdir(ino, dh, offset, size, options);
+        return lower.getattr(ino, handle, options);
       },
     }) });
-    const removing = rmdirFusePath(overlay, "/empty");
+    const removing = overlay.rmdir!(overlay.root, encode("empty"));
     await entered.promise;
     const creating = recreate ? overlay.mkdir!(overlay.root, encode("empty"), 0o755) : undefined;
     release.resolve();

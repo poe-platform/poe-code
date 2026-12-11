@@ -212,7 +212,7 @@ test("accepted MOVE effect is not rolled back when an ignored fetch resolves aft
     assert.equal(mock.files.has("/source"), false);
     assert.deepEqual(mock.files.get("/target"), new Uint8Array([7]));
   } finally { pending.resolve(response); await turn(); }
-  assert.deepEqual(mock.requests.map(request => request.init.method), ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "MOVE"]);
+  assert.deepEqual(mock.requests.map(request => request.init.method), ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "MOVE"]);
 });
 
 for (const cleanup of ["success", "ignores-signal"] as const) {
@@ -248,7 +248,7 @@ for (const cleanup of ["success", "ignores-signal"] as const) {
     controller.abort();
     await bounded(moving);
     assert.equal(mock.locks.size, 1);
-    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK"]);
+    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK"]);
     await response.body?.cancel();
     const body = new ReadableStream<Uint8Array>({ cancel() { disposed.resolve(); } }, { highWaterMark: 0 });
     pending.resolve(new Response(body, { status: response.status, headers: response.headers }));
@@ -268,7 +268,7 @@ for (const cleanup of ["success", "ignores-signal"] as const) {
       await turn();
     }
     assert.equal(body.locked, false);
-    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK", "UNLOCK"]);
+    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK", "UNLOCK"]);
     assert.deepEqual(mock.files.get("/source"), new Uint8Array([1]));
     assert.deepEqual(mock.files.get("/target"), new Uint8Array([2]));
   });

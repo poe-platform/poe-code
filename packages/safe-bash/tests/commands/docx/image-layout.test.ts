@@ -1,8 +1,8 @@
 import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { layoutContext, layoutFixture } from "../../../../safe-bash-docx-engine/tests/fixtures/image-layout.js";
-import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
+import { layoutContext, layoutFixture } from "../../docx/engine-fixtures/fixtures/image-layout.js";
+import { createDocxInspectionCommandEngine } from "safe-bash-command-docx/sdk";
 import { docxCommands } from "../../../src/commands/docx/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";

@@ -8,9 +8,9 @@ import { createCommandArguments } from "../../src/contracts/command.js";
 import { FsError } from "../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { utf8Codec } from "safe-bash-command-csvkit";
-import statGuards from "../../../../docs/csvkit/stat-guard-operation-reference.json" with { type: "json" };
-import parserContract from "../../../../docs/csvkit/parser-contract-audit-20260917.json" with { type: "json" };
-import expectationReference from "../../../../docs/csvkit/integration-expectation-reference.json" with { type: "json" };
+import statGuards from "../fixtures/csvkit/stat-guard-operation-reference.json" with { type: "json" };
+import parserContract from "../fixtures/csvkit/parser-contract-audit-20260917.json" with { type: "json" };
+import expectationReference from "../fixtures/csvkit/integration-expectation-reference.json" with { type: "json" };
 
 const options = {
   codecs: [utf8Codec], locale: { profile: "C.UTF-8", timezone: "UTC", formatNumber: () => { throw new Error("unqualified locale"); } },

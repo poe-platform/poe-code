@@ -27,17 +27,18 @@ test("portable byte operations match Node encodings and ownership", () => {
   assert.deepEqual(output, Uint8Array.of(195, 169, 0));
 });
 
-test("base64 decoding matches Node UTF-16 low-byte parsing", () => {
-  for (const text of ["YŁ==", "Y😀Q=="]) {
+test("base64 decoding preserves UTF-16 low-byte parsing", () => {
+  // Node 26 changed its Unicode handling; retain the public raw-byte contract.
+  for (const [text, expected] of [["YŁ==", [96]], ["Y😀Q==", []]] as const) {
     for (const encoding of ["base64", "base64url"] as const) {
-      assert.deepEqual(Array.from(encodeBytes(text, encoding)), Array.from(Buffer.from(text, encoding)));
+      assert.deepEqual(Array.from(encodeBytes(text, encoding)), expected);
     }
   }
 });
 
-test("hex decoding matches Node UTF-16 low-byte parsing", () => {
-  for (const text of ["İf", "Łf", "fİ", "fŁ", "\ud830f"]) {
-    assert.deepEqual(Array.from(encodeBytes(text, "hex")), Array.from(Buffer.from(text, "hex")), text);
+test("hex decoding preserves UTF-16 low-byte parsing", () => {
+  for (const [text, expected] of [["İf", [15]], ["Łf", [175]], ["fİ", [240]], ["fŁ", [250]], ["\ud830f", [15]]] as const) {
+    assert.deepEqual(Array.from(encodeBytes(text, "hex")), expected, text);
   }
 });
 

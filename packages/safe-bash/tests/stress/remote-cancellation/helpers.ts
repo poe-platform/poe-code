@@ -11,7 +11,7 @@ import { Shell } from "../../../src/shell/node.js";
 import { ShellLimitError } from "../../../src/shell/types.js";
 import { FsError } from "../../../src/contracts/errors.js";
 import type { ByteSource, ShellResult, S3Transport } from "../../../src/index.js";
-import type { FuseFileSystem, S3StreamPutInput } from "poe-code/safe-fs";
+import type { FuseFileSystem, S3StreamPutInput } from "@poe-code/safe-fs";
 import { MockDav } from "../../fs/webdav/mock.js";
 
 export const bytes = (value: string): Uint8Array => new TextEncoder().encode(value);

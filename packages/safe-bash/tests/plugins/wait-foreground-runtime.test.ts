@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { foregroundJobReference } from "../shell/extensions/jobs/foreground53-reference.js";
 
-type Extension = NonNullable<import("poe-code/safe-bash").ShellOptions["extensions"]>[number];
+type Extension = NonNullable<import("@poe-platform/safe-bash").ShellOptions["extensions"]>[number];
 type Optional = { jobsExtension(): Extension };
 
 const selected = process.env.SAFE_BASH_TEST_OPTIONAL_BUILD;
@@ -63,11 +63,11 @@ describe("compiled wait status retention after foreground constructs", { skip: s
         assert.equal(reference.status, record.status);
         assert.deepEqual(reference.stdout, Buffer.from(record.stdoutHex, "hex"));
         assert.deepEqual(reference.stderr, Buffer.from(record.stderrHex, "hex"));
-        const published = await import("poe-code/safe-bash");
-        const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+        const published = await import("@poe-platform/safe-bash");
+        const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
         const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
         const fs = createMemoryFuseFileSystem();
-        const resources: { shell?: import("poe-code/safe-bash").Shell } = {};
+        const resources: { shell?: import("@poe-platform/safe-bash").Shell } = {};
         context.after(() => resources.shell?.dispose());
         const shell = new published.Shell({
           fs: fs,

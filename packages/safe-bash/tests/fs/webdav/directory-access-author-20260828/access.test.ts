@@ -90,13 +90,16 @@ for (const mode of [0, 1, 4, 5]) {
 }
 
 test("each X_OK call obtains fresh metadata; later denial is not cached away", async () => {
-  const { filesystem, requests } = fixture((url, _init, count) => count <= 2
+  let denied = false;
+  const { filesystem, requests } = fixture(url => !denied
     ? xmlResponse(multistatus(resource(new URL(url).pathname, true))) : new Response(null, { status: 403 }));
   const entry = await filesystem.lookup(filesystem.root, new TextEncoder().encode("folder"));
+  requests.length = 0;
   try {
     await filesystem.access(entry.ino, 1);
+    denied = true;
     await assert.rejects(filesystem.access(entry.ino, 1), errno("EACCES"));
-    assert.deepEqual(requests.map(request => request.depth), ["0", "0", "0"]);
+    assert.deepEqual(requests.map(request => request.depth), ["0", "0"]);
   } finally { await filesystem.forget(entry.ino, 1); }
 });
 
@@ -109,7 +112,7 @@ test("X_OK does not imply listing or child access", async () => {
     await filesystem.access(entry.ino, 1);
     await assert.rejects(filesystem.access(entry.ino, 5), errno("EACCES"));
     await assert.rejects(filesystem.lookup(entry.ino, new TextEncoder().encode("child")), errno("EACCES"));
-    assert.deepEqual(requests.map(request => request.depth), ["0", "0", "1", "0"]);
+    assert.deepEqual(requests.map(request => request.depth), ["0", "0", "1", "0", "0"]);
   } finally { await filesystem.forget(entry.ino, 1); }
 });
 
@@ -203,7 +206,7 @@ test("plain and readonly cd retain existing metadata-only behavior", async () =>
 
 for (const status of [200, 403]) test(`regular-file R_OK verifies GET authorization: HTTP ${status}`, async () => {
   const { filesystem, requests } = fixture((url, init) => init.method === "GET"
-    ? new Response(null, { status }) : xmlResponse(multistatus(resource(new URL(url).pathname, false, 1))));
+    ? new Response(null, { status }) : xmlResponse(multistatus(resource(new URL(url).pathname, new URL(url).pathname === "/dav/", 1))));
   const entry = await filesystem.lookup(filesystem.root, new TextEncoder().encode("file"));
   requests.length = 0;
   try {

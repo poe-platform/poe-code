@@ -69,13 +69,13 @@ test("missing permission capability preserves traversal support and actual denia
   const before = structuredClone(service.files);
   const backend = remote(service);
   let deny = false;
-  const cause = new FsError("EACCES", { path: "/", syscall: "access" });
+  const cause = new FsError("EACCES", { path: "/", syscall: "lookup" });
   const unknown = wrapped(backend, { async getattr(...args) {
     const { permissions: ignored, ...stat } = await backend.getattr(...args);
     return stat;
-  }, async access(path, mode, options) {
+  }, async lookup(...args) {
     if (deny) throw cause;
-    await backend.access(path, mode, options);
+    return backend.lookup(...args);
   } });
   const local = createMemoryFuseFileSystem();
   const filesystem = createMountFuseFileSystem([

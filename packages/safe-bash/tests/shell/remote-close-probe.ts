@@ -20,6 +20,7 @@ process.on("unhandledRejection", onUnhandled);
 const turn = () => new Promise<void>(resolve => setImmediate(resolve));
 let active = 0;
 let returned = 0;
+let opened = 0;
 let finished = 0;
 let pending = 0;
 let observed: AbortSignal | undefined;
@@ -72,6 +73,10 @@ fs.read = async (_ino, _fh, offset, maximum, options) => {
   return await pendingRead(signal);
 };
 const release = fs.release;
+const open = fs.open;
+fs.open = async (...args) => { const handle = await open(...args); opened++; return handle; };
+const openSnapshot = fs.openSnapshot!;
+fs.openSnapshot = async (...args) => { const handle = await openSnapshot(...args); opened++; return handle; };
 fs.release = async (...args) => {
   await release(...args);
   returned++;
@@ -173,7 +178,11 @@ try {
     else if (scenario === "budget-abort") assert.ok(observed?.reason instanceof ShellLimitError);
     else assert.equal((observed?.reason as { code: string }).code, scenario === "redirect" ? "EBADF" : "EPIPE");
   }
-  if (!["transport", "caller-abort", "budget-abort", "delayed-no-write", "zero-byte-no-write"].includes(scenario)) assert.equal(returned, 1);
+  if (scenario === "closed-before-write") {
+    assert.equal(opened, 0);
+    assert.equal(returned, 0);
+    assert.equal(pending, 0);
+  } else if (!["transport", "caller-abort", "budget-abort", "delayed-no-write", "zero-byte-no-write"].includes(scenario)) assert.equal(returned, 1);
   if (scenario !== "redirect") assert.equal(finished, 1);
   if (["pipefail", "middle", "middle-status", "nested-invoke", "redirect", "iterator-return", "late-read-rejection", "transport", "group", "consumer-rejection", "consumer-status"].includes(scenario)) assert.equal(pending, 1);
   if (scenario === "nested-invoke") {

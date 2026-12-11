@@ -7,8 +7,9 @@ export default defineConfig({
   root: fileURLToPath(new URL("../..", import.meta.url)),
   test: {
     ...unitConfig.test,
+    setupFiles: [],
     include: ["packages/safe-bash/tests/filesystem-consumers/**/*.spec.ts"],
     exclude: ["**/node_modules/**", "**/dist/**"],
-    server: { deps: { inline: ["@poe-code/safe-fs"] } }
+    server: { deps: { inline: ["@poe-code/safe-fs", "safe-bash-command-media"] } }
   }
 });

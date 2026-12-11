@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { negationJobReference } from "../shell/extensions/jobs/negation53-reference.js";
 
-type Extension = NonNullable<import("poe-code/safe-bash").ShellOptions["extensions"]>[number];
+type Extension = NonNullable<import("@poe-platform/safe-bash").ShellOptions["extensions"]>[number];
 type Optional = { jobsExtension(): Extension };
 
 const selected = process.env.SAFE_BASH_TEST_OPTIONAL_BUILD;
@@ -15,8 +15,8 @@ describe("compiled optional negated job completion", { skip: selected === undefi
     for (const command of ["true", "false"]) {
       for (const restoring of [false, true]) {
         test(`${route}: ! ${command}, ${restoring ? "AND-list restoration" : "direct completion"}`, async context => {
-          const published = await import("poe-code/safe-bash");
-          const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+          const published = await import("@poe-platform/safe-bash");
+          const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
           const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
           const fs = createMemoryFuseFileSystem();
           const shell = new published.Shell({ fs: fs, extensions: [optional.jobsExtension()], limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 } }).use(published.agentCommands());

@@ -3,7 +3,7 @@ import { mkdirFusePath, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { Shell } from "../../../../src/shell/shell.js";
 import { agentCommands } from "../../../../src/index.js";
 import type { ShellExtension, ShellExtensionContext, PreparedShellChild, ShellListTerminatorContext } from "../../../../src/shell/extensions.js";

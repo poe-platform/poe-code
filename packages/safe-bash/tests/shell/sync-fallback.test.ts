@@ -98,7 +98,7 @@ for (const kind of ["while", "until"] as const) {
 }
 
 test("portable loops honor timer cancellation without Node globals", async context => {
-  const { api } = await portableRuntime('export * from "./packages/safe-bash/src/core.ts";');
+  const { api } = await portableRuntime('export * from "./src/core.ts";');
   for (const kind of ["while", "until"] as const) {
     await context.test(kind, async context => {
       const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()) }).use(api.agentCommands());

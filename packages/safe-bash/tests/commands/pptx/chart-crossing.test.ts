@@ -3,10 +3,10 @@ import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/ru
 import assert from "node:assert/strict";
 import test, { after, before, mock } from "node:test";
 import { Chart, createPptxCommandEngine, XL_AXIS_CROSSES } from "safe-bash-pptx-engine";
-import { createDeckFixture } from "../../../../safe-bash-presentation-engine/tests/fixtures/decks.js";
-import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
-import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
-import { parseXmlPart } from "../../../../safe-bash-presentation-engine/src/xml.js";
+import { createDeckFixture } from "../../fixtures/presentation/fixtures/decks.js";
+import { storedArchive } from "../../fixtures/presentation/fixtures/archive.js";
+import { inspectZip } from "../../fixtures/presentation/zip-reader.js";
+import { parseXmlPart } from "safe-bash-presentation-engine/xml";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";

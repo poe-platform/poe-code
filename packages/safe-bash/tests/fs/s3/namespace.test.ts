@@ -1,9 +1,9 @@
-import { mkdirFusePath, renameFusePath, removeFusePath } from '../../../../safe-fs/src/fs/fuse-path-mutations.js';
-import { readFuseFile, writeFuseFile, statFusePath, readFuseDirectory, openFuseFile } from '../../../../safe-fs/src/fs/fuse-runtime.js';
+import { mkdirFusePath, renameFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile, statFusePath, readFuseDirectory, openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MockS3Client } from '../../../../safe-fs/src/fs/s3/mock.js';
-import { createS3NamespaceFileSystem } from '../../../../safe-fs/src/fs/s3/namespace.js';
+import { MockS3Client } from "@poe-code/safe-fs/fs/s3";
+import { createS3NamespaceFileSystem } from "@poe-code/safe-fs/fs/s3";
 
 const options = { bucket: 'owned', key: 'namespace.json' };
 const bytes = (value: string) => new TextEncoder().encode(value);

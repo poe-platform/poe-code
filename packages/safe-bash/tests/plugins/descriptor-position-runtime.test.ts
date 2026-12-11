@@ -9,7 +9,7 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 
 describe("public retained descriptor positions", { skip: selected === undefined ? "Requires a current public build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   test("public append cursor survives unrelated growth, truncation and unlink", async () => {
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/file", Buffer.from("abc"));
     const descriptor = await openCommandFile({ fs, signal: new AbortController().signal, outputBudget: "independent" }, "/file", { access: "readwrite", flag: "a" });
@@ -31,7 +31,7 @@ describe("public retained descriptor positions", { skip: selected === undefined 
   });
 
   test("public mounted readonly descriptors preserve query support without mutation authority", async () => {
-    const { createMemoryFuseFileSystem, createMountFuseFileSystem, createReadOnlyFuseFileSystem } = await import("poe-code/safe-fs");
+    const { createMemoryFuseFileSystem, createMountFuseFileSystem, createReadOnlyFuseFileSystem } = await import("@poe-code/safe-fs");
     const backing = createMemoryFuseFileSystem();
     await writeFuseFile(backing, "/input", Buffer.from("abc"));
     const fs = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/readonly",core:createReadOnlyFuseFileSystem(backing),readOnly:false}]);

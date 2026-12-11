@@ -12,10 +12,11 @@ Use `col -b` to remove backspace overstrikes, `col -bx` to also expand tabs, and
 
 ## Quickstart
 
-Install in a Node.js 22+ ESM application:
+Install in a Node.js 22+ ESM application with authenticated GitHub Packages access:
 
 ```sh
-npm install @poe-platform/safe-bash
+npm config set @poe-platform:registry https://npm.pkg.github.com --location=project
+npm install @poe-platform/safe-bash @poe-platform/safe-fs
 ```
 
 ```ts

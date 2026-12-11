@@ -3,11 +3,11 @@ import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/run
 import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { FuseFileSystem } from "poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
 
 type Optional = {
   createDeviceFuseFileSystem(): FuseFileSystem;
-  ddCommands(options?: { replace?: boolean }): import("poe-code/safe-bash").VirtualShellPlugin;
+  ddCommands(options?: { replace?: boolean }): import("@poe-platform/safe-bash").VirtualShellPlugin;
 };
 
 const selected = process.env.SAFE_BASH_TEST_OPTIONAL_BUILD;
@@ -17,7 +17,7 @@ describe("compiled opt-in canonical devices", { skip: selected === undefined ? "
   for (const name of ["null", "zero", "random", "urandom"] as const) {
     for (const access of ["read", "write", "readwrite"] as const) {
       test(`${name}: mounted ${access} descriptor preserves the Darwin device contract`, async context => {
-        const published = await import("poe-code/safe-fs");
+        const published = await import("@poe-code/safe-fs");
         const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
         const devices = optional.createDeviceFuseFileSystem();
         assert.equal(typeof devices.open, "function");
@@ -78,7 +78,7 @@ describe("compiled opt-in canonical devices", { skip: selected === undefined ? "
   for (const name of ["null", "zero", "random", "urandom"] as const) {
     for (const size of [65537, 262144]) {
       test(`${name}: public descriptor fills a ${size}-byte native-qualified read demand`, async context => {
-        const published = await import("poe-code/safe-fs");
+        const published = await import("@poe-code/safe-fs");
         const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
         const mounted = published.createMountFuseFileSystem([{path:'/',core:published.createMemoryFuseFileSystem(),readOnly:false},{path:"/dev",core:optional.createDeviceFuseFileSystem(),readOnly:false}]);
         const descriptor = await openCommandFile({ fs: mounted, signal: new AbortController().signal }, `/dev/${name}`, { access: "read", flag: "r" });
@@ -108,8 +108,8 @@ describe("compiled opt-in canonical devices", { skip: selected === undefined ? "
       });
 
       test(`${name}: compiled dd copies one ${size}-byte device input block without a crypto-sized short read`, async context => {
-        const published = await import("poe-code/safe-bash");
-        const filesystem = await import("poe-code/safe-fs");
+        const published = await import("@poe-platform/safe-bash");
+        const filesystem = await import("@poe-code/safe-fs");
         const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
         const root = filesystem.createMemoryFuseFileSystem();
         const mounted = filesystem.createMountFuseFileSystem([{path:'/',core:root,readOnly:false},{path:"/dev",core:optional.createDeviceFuseFileSystem(),readOnly:false}]);
@@ -128,8 +128,8 @@ describe("compiled opt-in canonical devices", { skip: selected === undefined ? "
 
   for (const entry of ["inline", "bash", "sh"] as const) {
     test(`${entry}: explicit mounted devices work in a real virtual script`, async context => {
-      const published = await import("poe-code/safe-bash");
-      const filesystem = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const filesystem = await import("@poe-code/safe-fs");
       const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
       const root = filesystem.createMemoryFuseFileSystem();
       const mounted = filesystem.createMountFuseFileSystem([{path:'/',core:root,readOnly:false},{path:"/dev",core:optional.createDeviceFuseFileSystem(),readOnly:false}]);
@@ -145,8 +145,8 @@ describe("compiled opt-in canonical devices", { skip: selected === undefined ? "
   }
 
   test("default public filesystem and shell still do not install devices", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     assert.equal(Object.hasOwn(published, "createDeviceFuseFileSystem"), false);
     const filesystem = createMemoryFuseFileSystem();
     for (const name of ["null", "zero", "random", "urandom"]) {

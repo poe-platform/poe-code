@@ -196,7 +196,7 @@ test("pr input failure waits for iterator cleanup before returning diagnostics",
   } finally { gate.resolve(); await execution.catch(() => {}); await shell.dispose(); }
 });
 
-for (const phase of ["open", "getattr"] as const) {
+for (const phase of ["open", "openSnapshot", "getattr"] as const) {
   for (const reason of [false, 0, "", null]) {
     test(`pr owns ${phase} acquisition that synchronously aborts with ${JSON.stringify(reason)}`, async () => {
       const fs = createMemoryFuseFileSystem();
@@ -206,6 +206,12 @@ for (const phase of ["open", "getattr"] as const) {
       let reads = 0, returns = 0, settled = false;
       const native = fs, open = native.open, getattr = native.getattr, release = native.release;
       native.open = async (...args) => { const handle = await open(...args); if (phase === "open") caller.abort(reason); return handle; };
+      if (phase === "open") delete native.openSnapshot;
+      if (phase === "openSnapshot") {
+        const openSnapshot = native.openSnapshot;
+        assert.ok(openSnapshot);
+        native.openSnapshot = async (...args) => { const handle = await openSnapshot(...args); caller.abort(reason); return handle; };
+      }
       native.getattr = async (ino, handle, options) => {
         const attr = await getattr(ino, handle, options);
         if (phase === "getattr" && handle) caller.abort(reason);

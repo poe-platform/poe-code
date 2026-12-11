@@ -521,7 +521,7 @@ for (const [source, exitCode, diagnostic] of [
         try { return await run(...args); }
         catch (error) { rejections.push(error); throw error; }
       } },
-      limits: { maxSteps: 100 },
+      limits: exitCode === 124 ? { maxSteps: 100 } : {},
     }));
     try {
       const result = await shell.exec(`node -e ${quote(source)}`);

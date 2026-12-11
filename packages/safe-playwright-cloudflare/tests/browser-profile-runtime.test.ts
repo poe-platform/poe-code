@@ -1,6 +1,6 @@
 import type { Browser, BrowserContext } from '@cloudflare/playwright';
 import { expect, test, vi } from 'vitest';
-import { encodeBrowserProfile, parseBrowserProfile } from '../../safe-bash/src/playwright/profile.js';
+import { encodeBrowserProfile, parseBrowserProfile } from '@poe-platform/safe-bash/playwright';
 import { browserProfileRuntime } from '../src/browser-profile-runtime.js';
 import { parseRunCodeState, serializeRunCodeState } from '../src/browser-run-code-state.js';
 import { captureRunCodeState, replaceRunCodeContextInitScripts } from '../src/browser-run-code-native.js';

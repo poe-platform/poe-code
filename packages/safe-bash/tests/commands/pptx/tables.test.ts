@@ -9,9 +9,9 @@ import { createPresentation, createPptxCommandEngine } from "safe-bash-pptx-engi
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
-import { parseXmlPart, type XmlElement } from "../../../../safe-bash-presentation-engine/src/xml.js";
-import { readPackage } from "../../../../safe-bash-presentation-engine/src/package-reader.js";
-import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { parseXmlPart, type XmlElement } from "safe-bash-presentation-engine/xml";
+import { readPackage } from "safe-bash-presentation-engine/package-reader";
+import { storedArchive } from "../../fixtures/presentation/fixtures/archive.js";
 
 const context = {
   limits: { maxBytes: 262144, maxReads: 1000, chunkBytes: 4096 },

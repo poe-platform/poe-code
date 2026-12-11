@@ -49,7 +49,7 @@ for (const args of [["bundle", "sub/a"], ["-0", "bundle", "sub/a"], ["-", "sub/a
     };
     const result = await execute("zip", view, args);
     assert.notEqual(result.exitCode, 0);
-    assert.match(result.stderr, /source changed while opening/);
+    assert.equal(result.stderr, "zip: source changed while reading: /work/sub/a\n");
     assert.equal(reads, 0);
     assert.equal(closed, 1);
     await source.forget();

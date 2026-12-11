@@ -6,7 +6,7 @@ import { utf8Codec, type DatabaseProvider, type DatabaseCell } from "safe-bash-c
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
-import parserReference from "../../../../docs/csvkit/oracle-3.14.2.json" with { type: "json" };
+import parserReference from "../fixtures/csvkit/oracle-3.14.2.json" with { type: "json" };
 
 const bindings = {
   codecs: [utf8Codec],

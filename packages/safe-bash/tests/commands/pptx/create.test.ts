@@ -73,8 +73,8 @@ test("pptx shapes uses quoted names and explicit units with SDK-equivalent publi
   assert.equal(invalid.exitCode, 2);
   assert.deepEqual(await readFuseFile(f.volume, "/work/changed.pptx"), output);
 });
-import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
-import { readPackage } from "../../../../safe-bash-presentation-engine/src/package-reader.js";
+import { storedArchive } from "../../fixtures/presentation/fixtures/archive.js";
+import { readPackage } from "safe-bash-presentation-engine/package-reader";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { FsError } from "../../../src/contracts/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";

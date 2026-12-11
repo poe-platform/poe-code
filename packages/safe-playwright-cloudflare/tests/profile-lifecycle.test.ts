@@ -1,6 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { checkpointBrowserProfile, encodeBrowserProfile, parseBrowserProfile, restoreBrowserProfile } from '../../safe-bash/src/playwright/profile.js';
-import type { PlaywrightAdapter, PlaywrightLease, PlaywrightPage } from '../../safe-bash/src/playwright/adapter.js';
+import { checkpointBrowserProfile, encodeBrowserProfile, parseBrowserProfile, restoreBrowserProfile, type PlaywrightAdapter, type PlaywrightLease, type PlaywrightPage } from '@poe-platform/safe-bash/playwright';
 
 const limits = { maxBytes: 4096, maxTabs: 2 };
 const profile = { state: { cookies: [], origins: [] }, tabs: ['https://example.com', 'about:blank'], selected: 1 };

@@ -10,7 +10,7 @@ import {
   createPresentation,
   createPptxCommandEngine
 } from "safe-bash-pptx-engine";
-import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { inspectZip } from "../../fixtures/presentation/zip-reader.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";

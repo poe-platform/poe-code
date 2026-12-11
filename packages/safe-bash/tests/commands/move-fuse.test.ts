@@ -190,7 +190,7 @@ test("cross-device move preserves a concurrently changed source alias", async ()
     return result;
   } };
   const command = context(fs);
-  await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), { code: "EBUSY" });
+  await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), { code: "EAGAIN" });
   const remaining = await readFuseDirectory(backing, "/source");
   assert.equal(remaining.length, 1);
   assert.deepEqual(await readFuseFile(backing, `/source/${Buffer.from(remaining[0]!.name).toString()}`), Uint8Array.of(7));

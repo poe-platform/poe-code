@@ -4,10 +4,10 @@ import { portableRuntime } from "../helpers/portable-runtime.js";
 
 test("standalone shell runs without installing a global Buffer", async () => {
   const { api: { Shell, createMemoryFuseFileSystem, CommandRegistry, createStandardCommands }, buffer } = await portableRuntime(`
-    export { Shell } from "./packages/safe-bash/src/shell/index.ts";
-    export { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
-    export { CommandRegistry } from "./packages/safe-bash/src/contracts/command.ts";
-    export { createStandardCommands } from "./packages/safe-bash/src/commands/index.ts";
+    export { Shell } from "./src/shell/index.ts";
+    export { createMemoryFuseFileSystem } from "./src/fs/memory/index.ts";
+    export { CommandRegistry } from "./src/contracts/command.ts";
+    export { createStandardCommands } from "./src/commands/index.ts";
   `);
   assert.equal(buffer, undefined);
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
@@ -56,10 +56,10 @@ test("portable bootstrap preserves an existing native Buffer", async () => {
 
 test("discarded synchronous loop output needs no ambient Buffer", async () => {
   const { api: { Shell, createMemoryFuseFileSystem, CommandRegistry, createStandardCommands } } = await portableRuntime(`
-    export { Shell } from "./packages/safe-bash/src/shell/index.ts";
-    export { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
-    export { CommandRegistry } from "./packages/safe-bash/src/contracts/command.ts";
-    export { createStandardCommands } from "./packages/safe-bash/src/commands/index.ts";
+    export { Shell } from "./src/shell/index.ts";
+    export { createMemoryFuseFileSystem } from "./src/fs/memory/index.ts";
+    export { CommandRegistry } from "./src/contracts/command.ts";
+    export { createStandardCommands } from "./src/commands/index.ts";
   `);
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
   try {

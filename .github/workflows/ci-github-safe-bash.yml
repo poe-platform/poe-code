@@ -1,0 +1,32 @@
+name: CI safe-bash
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/safe-bash/**
+      - .github/workflows/ci-github-safe-bash.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/safe-bash/**
+      - .github/workflows/ci-github-safe-bash.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-safe-bash-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: safe-bash
+    if: "${{ github.event_name != 'push' || !contains(github.event.head_commit.message, 'Release: release-github-safe-bash.yml') }}"

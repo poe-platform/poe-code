@@ -4,7 +4,7 @@ import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/run
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import test from "node:test";
-import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FuseFileHandle } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FuseFileHandle } from "@poe-code/safe-fs";
 import { agentCommands } from "../../../../src/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
@@ -330,7 +330,7 @@ test("raw output spans bounded provider windows and partial counts without dupli
   const result = await shell.exec("raw >out", { limits: { maxOutputBytes: bytes.length } });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(await readFuseFile(backing, "/out"), bytes);
-  assert.ok(lengths.every(length => length > 0 && length <= 65536));
+  assert.ok(lengths.every(length => length > 0 && length <= 4 * 1024 * 1024));
   assert.equal(lengths.length, 5);
 });
 

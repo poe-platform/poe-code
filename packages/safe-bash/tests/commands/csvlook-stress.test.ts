@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, createCsvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
-import { utf8Codec } from "poe-code/csvkit";
-import reference from "../../../../docs/csvkit/csvlook-reference.json" with { type: "json" };
-import rowLimitReference from "../../../../docs/csvkit/csvlook-rowlimit-reference.json" with { type: "json" };
+import { utf8Codec } from "safe-bash-command-csvkit";
+import reference from "../fixtures/csvkit/csvlook-reference.json" with { type: "json" };
+import rowLimitReference from "../fixtures/csvkit/csvlook-rowlimit-reference.json" with { type: "json" };
 
 const options: CsvkitCommandsOptions = {
   codecs: [utf8Codec],

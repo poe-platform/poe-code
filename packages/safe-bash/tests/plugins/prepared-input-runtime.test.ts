@@ -8,8 +8,8 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 
 describe("compiled owning-source readiness", { skip: selected === undefined ? "Requires a current public build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   test("public finite input admits its intrinsic byte extent", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
     const bytes = Uint8Array.of(65, 66, 67);
     Object.defineProperty(bytes, "byteLength", { value: 1 });
@@ -19,8 +19,8 @@ describe("compiled owning-source readiness", { skip: selected === undefined ? "R
   });
 
   test("public finite input does not mistake a shadowed byte extent for EOF", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
     const bytes = Uint8Array.of(65, 66, 67);
     Object.defineProperty(bytes, "byteLength", { value: 0 });
@@ -34,8 +34,8 @@ describe("compiled owning-source readiness", { skip: selected === undefined ? "R
 
   for (const script of ["cat <<EOF\néé\nEOF\n", "cat <<<éé"]) {
     test(`transport preserves the five-byte expansion boundary: ${JSON.stringify(script)}`, async () => {
-      const published = await import("poe-code/safe-bash");
-      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
       const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
       try {
         await assert.rejects(shell.exec(script, { limits: { maxExpansionBytes: 4 } }),
@@ -50,8 +50,8 @@ describe("compiled owning-source readiness", { skip: selected === undefined ? "R
 
   for (const script of ["probe", "eval probe", "bash -c probe", "probe <<EOF\npayload\nEOF\n"]) {
     test(`finite input capabilities survive public execution: ${JSON.stringify(script)}`, async () => {
-      const published = await import("poe-code/safe-bash");
-      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
       let calls = 0;
       const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
         name: "prepared-input", runtimeIdentity: published.commandRuntimeIdentity,
@@ -81,8 +81,8 @@ describe("compiled owning-source readiness", { skip: selected === undefined ? "R
   }
 
   test("public regular-file aliases share position and report established EOF", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input", Buffer.from("one\ntwo\n"));
     const shell = new published.Shell({ fs: fs, extensions: [{
@@ -112,8 +112,8 @@ describe("compiled owning-source readiness", { skip: selected === undefined ? "R
   });
 
   test("public retained regular input reads an append after an earlier EOF", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input", Buffer.from("one\n"));
     const shell = new published.Shell({ fs: fs, extensions: [{

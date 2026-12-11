@@ -8,9 +8,9 @@ test("network public entry runs curl and wget with Fetch and no Node globals", a
       if (request.credentials !== "omit" || request.redirect !== "manual") throw new Error("unsafe fetch defaults");
       return new Response("portable response");
     };
-    export { Shell } from "./packages/safe-bash/src/shell/index.ts";
-    export { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
-    export * from "./packages/safe-bash/src/commands/network/index.ts";
+    export { Shell } from "./src/shell/index.ts";
+    export { createMemoryFuseFileSystem } from "./src/fs/memory/index.ts";
+    export * from "./src/commands/network/index.ts";
   `);
   const fs = api.createMemoryFuseFileSystem();
   const shell = new api.Shell({ fs: fs }).use(api.networkCommands({ authorize: () => true }));
@@ -23,7 +23,7 @@ test("network public entry runs curl and wget with Fetch and no Node globals", a
 });
 
 test("default root loads without Node globals and executes shell variables", async context => {
-  const { api } = await portableRuntime('export * from "./packages/safe-bash/src/index.ts";');
+  const { api } = await portableRuntime('export * from "./src/index.ts";');
   const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()) }).use(api.standardCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("x=10; echo $x");

@@ -33,7 +33,7 @@ test("verbose Node timeout reports signal delivery only when the deadline expire
   const shell = new NodeShell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createAgentCommands()) });
   try {
     const result = await shell.exec("timeout --verbose 0.001 sleep 1");
-    assert.equal(result.exitCode, 124);
+    assert.equal(result.exitCode, 124, result.stderr);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "timeout: sending signal TERM to command ‘sleep’\n");
     assert.equal((await shell.exec("timeout --verbose=yes 2 echo rejected")).exitCode, 125);
@@ -74,7 +74,7 @@ test("timeout admits positive infinity and native numeric overflow without deadl
       const result = await shell.exec(`timeout --verbose -- '${token}' cat /infinite.bin`, {
         stdout: { async write(chunk) { chunks.push(Uint8Array.from(chunk)); } },
       });
-      assert.equal(result.exitCode, 0, token);
+      assert.equal(result.exitCode, 0, `${token}: ${result.stderr}`);
       assert.equal(result.stderr, "", token);
       assert.deepEqual(Buffer.concat(chunks), Buffer.from(bytes), token);
       assert.equal((await shell.exec(`timeout -- '${token}' sh -c 'exit 11'`)).exitCode, 11, token);
@@ -98,7 +98,7 @@ test("timeout large finite durations preserve child bytes and status with the de
       const result = await shell.exec(`timeout -- '${token}' cat /Range.bin`, {
         stdout: { async write(chunk) { chunks.push(Uint8Array.from(chunk)); } },
       });
-      assert.equal(result.exitCode, 0, token);
+      assert.equal(result.exitCode, 0, `${token}: ${result.stderr}`);
       assert.equal(result.stderr, "", token);
       assert.deepEqual(Buffer.concat(chunks), Buffer.from(bytes), token);
       const status = await shell.exec(`timeout --kill-after='${token}' -- '${token}' sh -c 'exit 11'`);
@@ -132,7 +132,7 @@ test("timeout GNU duration spellings preserve file and raw stdin bytes through S
 
 test("timeout scheduler browser graph has no Node clock or timer dependency", async () => {
   const result = await build({
-    entryPoints: [fileURLToPath(new URL("../../../safe-bash-command-timeout/src/scheduler.ts", import.meta.url))],
+    entryPoints: [fileURLToPath(import.meta.resolve("safe-bash-command-timeout/scheduler"))],
     bundle: true, write: false, metafile: true, platform: "browser", format: "cjs", target: "es2022",
     conditions: ["workerd", "worker", "browser"], logLevel: "silent",
   });

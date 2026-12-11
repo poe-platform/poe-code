@@ -211,7 +211,11 @@ test("broken links remain entries, while denied stat/readlink/readdir remain fai
   assert.match(contents.find((entry: { name: string }) => entry.name === "dir").error, /permission denied/u);
   assert.equal(contents.find((entry: { name: string }) => entry.name === "broken").error, undefined);
   assert.ok(contents.some((entry: { name: string }) => entry.name === "雪"));
-  const statDenied = wrapped(backing, { async getattr() { throw new FsError("EPERM"); } });
+  const statDenied = wrapped(backing, {
+    async lookup() { throw new FsError("EPERM"); },
+    async statChild() { throw new FsError("EPERM"); },
+    async getattr() { throw new FsError("EPERM"); },
+  });
   assert.equal((await run(["link"], {}, { fs: statDenied })).exitCode, 1);
   const noReadlink = wrapped(backing, { async readlink() { throw new FsError("ENOTSUP"); } });
   assert.match((await run(["link"], {}, { fs: noReadlink })).stderr, /operation not supported/u);

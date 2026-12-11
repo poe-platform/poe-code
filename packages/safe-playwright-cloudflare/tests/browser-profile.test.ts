@@ -1,6 +1,6 @@
 const limits = {maxBytes: 2 * 1024 * 1024, maxTabs: 8};
 import { expect, test } from "vitest";
-import { parseBrowserProfile } from "../../safe-bash/src/playwright/profile.js";
+import { parseBrowserProfile } from "@poe-platform/safe-bash/playwright";
 
 const encode = (value: unknown) =>
 	new TextEncoder().encode(JSON.stringify(value));

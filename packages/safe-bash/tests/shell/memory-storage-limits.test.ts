@@ -5,7 +5,7 @@ import { test } from "node:test";
 import {
   createFileSystem, createMemoryFuseFileSystem, createNodeFileSystemAdapterRegistry,
   FsError, type MemoryFileSystemOptions,
-} from "poe-code/safe-fs";
+} from "@poe-code/safe-fs";
 
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { Shell } from "../../src/shell/index.js";

@@ -2,7 +2,7 @@ import { linkFusePath, mkdirFusePath, removeFusePath, statFusePath } from "@poe-
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as canonical from "poe-code/safe-fs";
+import * as canonical from "@poe-code/safe-fs";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../../src/fs/mount/index.js";
 import { createReadOnlyFuseFileSystem } from "../../src/fs/readonly/index.js";

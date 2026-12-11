@@ -176,40 +176,43 @@ test("WebDAV directory execute access permits traversal without claiming write p
 });
 
 for (const code of ["EACCES", "ENOTSUP"] as const) {
-  test(`explicit non-permission traversal propagates ${code}, not an error-based fallback`, async () => {
+  test(`required lookup propagates ${code}, not an error-based fallback`, async () => {
     const mock = seeded();
     const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
-    const failure = new FsError(code, { path: "/", syscall: "access" });
-    const modes: number[] = [];
-    const fs = mounted(wrapped(remote, { async access(_path, mode = 0) { modes.push(mode); throw failure; } }));
+    const failure = new FsError(code, { path: "/", syscall: "lookup" });
+    const names: string[] = [];
+    const fs = mounted(wrapped(remote, { async lookup(_parent, name) { names.push(new TextDecoder().decode(name)); throw failure; } }));
     await assert.rejects(readFuseFile(fs, "/dav/dir/source"), error => {
       rejected(code)(error);
       assert.ok(error instanceof FsError);
-      assert.equal(error, failure);
+      assert.equal(error.path, "/dav");
+      assert.equal(error.cause, failure);
       return true;
     });
-    assert.deepEqual(modes, [1]);
+    assert.deepEqual(names, ["dir"]);
     assert.ok(mock.requests.every(request => request.init.method === "PROPFIND"));
   });
 }
 
 for (const permissions of [true, undefined]) {
-  test(`mixed mount retains execute probe for permissions=${permissions}`, async () => {
+  test(`mixed mount retains read authority for permissions=${permissions}`, async () => {
     const local = createMemoryFuseFileSystem();
     await writeFuseFile(local, "/file", bytes);
-    const modes: number[] = [];
+    const calls: string[] = [];
     const backend = wrapped(local, {
       async getattr(...args) {
         const { permissions: ignored, ...stat } = await local.getattr(...args);
         return permissions === undefined ? stat : { ...stat, permissions };
       },
-      async access(_path, mode = 0) { modes.push(mode); throw new FsError("EACCES"); },
+      async lookup() { calls.push("lookup"); throw new FsError("EACCES"); },
+      async readChild() { calls.push("readChild"); throw new FsError("EACCES"); },
     });
     const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: seeded().fetch });
     const fs = createMountFuseFileSystem([{path:'/',core:backend,readOnly:false},{path:"/dav",core:remote,readOnly:false}]);
     assert.equal((await fs.getattr(fs.root)).permissions, permissions);
     await assert.rejects(readFuseFile(fs, "/file"), rejected("EACCES"));
-    assert.deepEqual(modes, [1]);
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0] === "lookup" || calls[0] === "readChild");
     assert.deepEqual(await readFuseFile(local, "/file"), bytes);
   });
 }

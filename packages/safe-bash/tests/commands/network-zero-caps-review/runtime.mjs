@@ -69,6 +69,11 @@ async function runCase(root, network, spec, mode) {
       opens++; events.push('upload-open');
       return core.open(...args);
     },
+    async openSnapshot(...args) {
+      assert.ok(args[1].signal instanceof AbortSignal);
+      opens++; events.push('upload-open');
+      return core.openSnapshot(...args);
+    },
     async read(...args) {
       const chunk = await core.read(...args);
       if (chunk.length) { reads++; uploadBytes += chunk.length; }

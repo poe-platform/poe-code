@@ -3,7 +3,7 @@ import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FuseFileHandle, type FsOptions } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FuseFileHandle, type FsOptions } from "@poe-code/safe-fs";
 import { prepareFileInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
 import { Shell } from "../../../../src/shell/shell.js";

@@ -1,16 +1,16 @@
-import { mkdirFusePath, renameFusePath, removeFusePath, rmdirFusePath } from '../../../../safe-fs/src/fs/fuse-path-mutations.js';
-import { readFuseFile, writeFuseFile, statFusePath, openFuseFile, readFuseDirectory, readFuseFileStream, resolveFusePath } from '../../../../safe-fs/src/fs/fuse-runtime.js';
+import { mkdirFusePath, renameFusePath, removeFusePath, rmdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile, statFusePath, openFuseFile, readFuseDirectory, readFuseFileStream, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMountFuseFileSystem } from '../../../../safe-fs/src/fs/mount/fuse.js';
-import { compareFuseInodes } from '../../../../safe-fs/src/fs/fuse-identity.js';
-import { createNodeFsBridge } from '../../../../safe-fs/src/node/filesystem.js';
-import { toByteSource } from '../../../../safe-fs/src/contracts/io.js';
-import type { FuseRevision } from '../../../../safe-fs/src/contracts/fuse.js';
+import { createMountFuseFileSystem } from "@poe-code/safe-fs/fs/mount";
+import { compareFuseInodes } from "@poe-code/safe-fs/runtime-core";
+import { createNodeFsBridge } from "@poe-code/safe-fs/node/filesystem";
+import { toByteSource } from "@poe-code/safe-fs/runtime-core";
+import type { FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import {
   createS3NamespaceFileSystem, MockS3Client, S3ServiceError,
   type S3NamespaceOptions, type S3ObjectInput, type S3PutInput, type S3RequestOptions,
-} from '../../../../safe-fs/src/fs/s3/index.js';
+} from "@poe-code/safe-fs/fs/s3";
 
 const location = { Bucket: 'review', Key: 'namespace.json' };
 const bytes = (text: string) => new TextEncoder().encode(text);

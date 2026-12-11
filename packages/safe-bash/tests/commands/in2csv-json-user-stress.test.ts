@@ -2,9 +2,9 @@ import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-f
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pythonCodecs, utf8Codec } from 'safe-bash-command-csvkit';
-import reference from '../../../../docs/csvkit/in2csv-json-native-reference.json' with { type: 'json' };
-import edgeReference from '../../../../docs/csvkit/in2csv-json-user-edge-reference.json' with { type: 'json' };
-import codecReference from '../../../../docs/csvkit/in2csv-json-user-codec-reference.json' with { type: 'json' };
+import reference from "../fixtures/csvkit/in2csv-json-native-reference.json" with { type: 'json' };
+import edgeReference from "../fixtures/csvkit/in2csv-json-user-edge-reference.json" with { type: 'json' };
+import codecReference from "../fixtures/csvkit/in2csv-json-user-codec-reference.json" with { type: 'json' };
 import { Shell } from '../../src/shell/index.js';
 import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { csvkitCommands, createCsvkitCommands } from '../../src/commands/csvkit/index.js';

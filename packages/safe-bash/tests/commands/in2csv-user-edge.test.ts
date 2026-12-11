@@ -2,8 +2,8 @@ import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utf8Codec, pythonCodecs } from 'safe-bash-command-csvkit';
-import reference from '../../../../docs/csvkit/in2csv-reference.json' with { type: 'json' };
-import userReference from '../../../../docs/csvkit/in2csv-user-edge-reference.json' with { type: 'json' };
+import reference from "../fixtures/csvkit/in2csv-reference.json" with { type: 'json' };
+import userReference from "../fixtures/csvkit/in2csv-user-edge-reference.json" with { type: 'json' };
 import { Shell } from '../../src/shell/index.js';
 import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { csvkitCommands } from '../../src/commands/csvkit/index.js';
@@ -86,6 +86,9 @@ test('in2csv user named workbook reopens after stdout and preserves files when r
   const native = { ...core, async open(...args: Parameters<typeof core.open>) {
     if (args[1]?.access === 'read' && ++opens === 2) throw new FsError('EACCES', { syscall: 'open', path: '/book.xlsx' });
     return core.open(...args);
+  }, async openSnapshot(...args: Parameters<NonNullable<typeof core.openSnapshot>>) {
+    if (++opens === 2) throw new FsError('EACCES', { syscall: 'open', path: '/book.xlsx' });
+    return core.openSnapshot!(...args);
   } };
   const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   try {

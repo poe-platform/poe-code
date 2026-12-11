@@ -7,7 +7,7 @@ import ts from "typescript";
 import { createMemoryFuseFileSystem, FsError } from "@poe-code/safe-fs";
 
 import { createYesCommand as sourceYesCommand } from "../../src/commands/yes/index.js";
-import { CommandRegistry as SourceRegistry, commandRuntimeIdentity as sourceRuntimeIdentity } from "../../../safe-bash-contracts/src/command.js";
+import { CommandRegistry as SourceRegistry, commandRuntimeIdentity as sourceRuntimeIdentity } from "safe-bash-contracts/command";
 import { trapExtension as sourceTrapExtension } from "../../src/shell/extensions/trap/index.js";
 
 type PublishedDefinition = import("@poe-platform/safe-bash").CommandDefinition;

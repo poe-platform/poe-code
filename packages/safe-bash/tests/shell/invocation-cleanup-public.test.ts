@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { bindPeerArtifact } from "../plugins/qualified-current-release/peer.mjs";
 
-test("private checkout cannot qualify cleanup without an explicit canonical peer artifact", () => {
+test("standalone package cannot qualify the legacy canonical peer profile", () => {
   const repository = fileURLToPath(new URL("../../", import.meta.url));
-  assert.throws(() => bindPeerArtifact({ root: repository }), /An explicit canonical peer artifact is required/);
+  assert.throws(() => bindPeerArtifact({ root: repository }), /Canonical published peer range must remain explicit/);
 });

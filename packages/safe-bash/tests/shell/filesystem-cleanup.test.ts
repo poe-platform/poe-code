@@ -6,7 +6,7 @@ import test from "node:test";
 import { Budget, resolveLimits } from "../../src/shell/runtime.js";
 import { ShellLimitError } from "../../src/shell/types.js";
 import { Shell } from "../../src/shell/shell.js";
-import * as filesystem from "poe-code/safe-fs/core";
+import * as filesystem from "@poe-code/safe-fs/core";
 
 for (const reason of [false, 0, null, ""]) {
   test(`retained filesystem cleanup shares the operation counter after cancellation with ${String(reason)}`, () => {

@@ -1,11 +1,11 @@
 import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { utf8Codec } from "poe-code/csvkit";
+import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createCsvkitCommands, csvkitCommands } from "../../src/commands/csvkit/index.js";
-import reference from "../../../../docs/csvkit/csvformat-reference.json" with { type: "json" };
+import reference from "../fixtures/csvkit/csvformat-reference.json" with { type: "json" };
 
 const bindings = {
   codecs: [utf8Codec],

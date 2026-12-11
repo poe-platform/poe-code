@@ -6,7 +6,7 @@ import test, { type TestContext } from "node:test";
 import { cloudflareWorkerLimits, ShellLimitError, type ShellLimits } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
-import { createMountFuseFileSystem } from "poe-code/safe-fs/core";
+import { createMountFuseFileSystem } from "@poe-code/safe-fs/core";
 import { streamCommands } from "../../src/commands/streams.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { textProgramCommands } from "../../src/commands/text-programs/index.js";

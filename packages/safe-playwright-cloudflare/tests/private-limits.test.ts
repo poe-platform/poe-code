@@ -1,8 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createBrowserPrivateTransport } from "../src/browser-private-transport.js";
-import { admitPlaywrightProtocolFrame, createPlaywrightPrivateTargetTransport } from "../../safe-bash/src/playwright/private-target-transport.js";
-
-vi.mock("@poe-platform/safe-bash/playwright", async () => await import("../../safe-bash/src/playwright/private-target-transport.js"));
+import { admitPlaywrightProtocolFrame, createPlaywrightPrivateTargetTransport } from "@poe-platform/safe-bash/playwright";
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 const names = ["maxGraphNodes", "maxGraphDepth", "maxQueuedCommands", "maxBufferedMessages", "maxPrivateTargets", "maxPrivateSessions", "creationTimeoutMs", "commandTimeoutMs", "maxMessageBytes", "maxPendingBytes", "maxBufferedBytes", "maxPendingCommands"];

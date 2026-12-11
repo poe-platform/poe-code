@@ -6,7 +6,7 @@ import { createCompressionCodec } from "@poe-code/office-package/compression";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
-import parserContract from "../../../../docs/csvkit/parser-contract-audit-20260917.json" with { type: "json" };
+import parserContract from "../fixtures/csvkit/parser-contract-audit-20260917.json" with { type: "json" };
 
 const options: CsvkitCommandsOptions = {
   codecs: [utf8Codec], locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw new Error("unqualified locale"); } },

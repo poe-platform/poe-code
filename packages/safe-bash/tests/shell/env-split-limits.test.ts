@@ -8,11 +8,6 @@ let source: string;
 before(async () => {
   const result = await build({
     entryPoints: [fileURLToPath(new URL("../shell-stress/env-split-author/core-host.mjs", import.meta.url))],
-    alias: {
-      "safe-bash-contracts": fileURLToPath(new URL("../../../safe-bash-contracts/src", import.meta.url)),
-      "@poe-code/safe-fs": fileURLToPath(new URL("../../../safe-fs/src", import.meta.url)),
-      "poe-code/safe-fs": fileURLToPath(new URL("../../../safe-fs/src", import.meta.url)),
-    },
     bundle: true, platform: "node", format: "esm", target: "node22", write: false,
   });
   source = result.outputFiles[0]!.text;

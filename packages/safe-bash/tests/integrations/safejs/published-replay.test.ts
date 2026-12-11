@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as sdk from "poe-code/safe-js";
-import * as core from "poe-code/safe-js/core";
+import * as sdk from "@poe-code/safe-js";
+import * as core from "@poe-code/safe-js/core";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { readFuseFile } from "@poe-code/safe-fs/core";
 

@@ -3,9 +3,9 @@ import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { createPresentation, createPptxCommandEngine, readAnimations } from "safe-bash-pptx-engine";
-import { readPackage } from "../../../../safe-bash-presentation-engine/src/package-reader.js";
-import { writePackageArchive } from "../../../../safe-bash-presentation-engine/src/package-writer.js";
-import { parseXmlPart } from "../../../../safe-bash-presentation-engine/src/xml.js";
+import { readPackage } from "safe-bash-presentation-engine/package-reader";
+import { writePackageArchive } from "safe-bash-presentation-engine/package-writer";
+import { parseXmlPart } from "safe-bash-presentation-engine/xml";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";

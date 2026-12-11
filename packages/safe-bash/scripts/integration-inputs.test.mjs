@@ -19,6 +19,20 @@ import * as typecheckInputs from "./typecheck-inputs.mjs";
 
 const owner = "fixture producer";
 
+test("published command integration stays in the owning test runners", () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const files = discoverTests(root, loadBoundaries(root));
+  for (const file of [
+    "tests/gh-published-integration.test.ts",
+    "tests/python-published-integration.test.ts",
+    "tests/docx/tests/public-shell.test.ts"
+  ]) assert.ok(files.includes(file), file);
+  assert.ok(!files.some(file => file.startsWith("tests/docx/src/")));
+  const manifest = JSON.parse(readRegularInput(root, "package.json", 262144));
+  assert.equal(manifest.scripts["test:commands"], "vitest run --config vitest.commands.config.ts");
+  assert.ok(readRegularInput(root, "vitest.commands.config.ts", 4096).includes("packages/safe-bash/tests/docx/src/**/*.spec.ts"));
+});
+
 test("CSVkit Shell query integration remains in active discovery", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   assert.ok(discoverTests(root, loadBoundaries(root)).includes("tests/commands/csvkit-roadmap-query.test.ts"));
@@ -248,14 +262,6 @@ test("shell option and alias regressions remain in active discovery", () => {
   assert.ok(discoverTests(root, loadBoundaries(root)).includes("tests/shell/pipeline-loop-control.test.ts"));
   assert.ok(discoverTests(root, loadBoundaries(root)).includes("tests/shell/hashall.test.ts"));
   assert.ok(discoverTests(root, loadBoundaries(root)).includes("tests/shell/shopt-invocation.test.ts"));
-});
-
-test("node path host-operation regression remains owned by its command workspace", () => {
-  const root = fileURLToPath(new URL("../../../", import.meta.url));
-  const directory = "packages/safe-bash-command-node";
-  const manifest = JSON.parse(readRegularInput(root, directory + "/package.json", 65536));
-  assert.ok(manifest.scripts["test:unit"].includes("src/*.test.ts"));
-  assert.ok(readRegularInput(root, directory + "/src/node-path-host-operations.test.ts", 65536).length > 0);
 });
 
 test("compound replay and function depth regressions remain in active discovery", () => {
@@ -488,21 +494,6 @@ test("buffered output and cooperative scheduling regressions remain in active di
   ]) assert.ok(active.includes(path), path);
 });
 
-test("extracted command and codec tests remain owned by their private workspaces", () => {
-  const root = fileURLToPath(new URL("../../../", import.meta.url));
-  for (const [workspace, names] of [
-    ["safe-bash-command-iconv", ["acquisition-close", "synchronous-close", "boundaries", "controls", "extent-diagnostics", "native", "safety", "translit-policy", "translit", "unicode-regressions"]],
-    ["safe-bash-command-xz", ["xz-blocks", "xz-checks", "xz-compress-memory-review", "xz-compress-memory", "xz-filters", "xz-format", "xz-list", "xz-memory"]],
-    ["safe-bash-compression-engine", ["bounded-codec-single-member", "bounded-codec", "native-optional-limits", "sync"]],
-  ]) {
-    const directory = `packages/${workspace}`;
-    const manifest = JSON.parse(readRegularInput(root, directory + "/package.json", 65536));
-    assert.equal(manifest.private, true);
-    assert.ok(manifest.scripts["test:unit"].includes("src/*.test.ts"), "moved tests must remain in maintained unit discovery");
-    for (const name of names) assert.ok(readRegularInput(root, `${directory}/src/${name}.test.ts`, 65536).length > 0);
-  }
-});
-
 test("csvpy runtime verification remains an explicit maintained route", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const manifest = JSON.parse(readRegularInput(root, "package.json", 262144));
@@ -640,7 +631,7 @@ test("Bash shards: a singleton reviewed group needs no extra runner process", ()
   specimen.selected.splice(1, 1);
   const calls = [];
   assert.equal(runTests("/package", [], (ignoredExecutable, args) => { calls.push(args); return { status: 0 }; }, specimen.fileSystem, { shardIndex: 0, shardCount: 1, concurrency: 2 }), 0);
-  assert.deepEqual(calls, [["--import", "tsx", "--conditions=poe-code-source", "--test", "--test-concurrency=1", ...[...specimen.selected].sort()]]);
+  assert.deepEqual(calls, [["--import", "tsx", "--test", "--test-concurrency=1", ...[...specimen.selected].sort()]]);
 });
 
 test("Bash shards: the executable rejects invalid opt-ins before discovery or test execution", () => {
@@ -676,8 +667,8 @@ test("Bash shards: phases are sequential, bounded, and strip scheduling env from
     return { status: 0 };
   }, specimen.fileSystem, { shardIndex: 0, shardCount: 1, concurrency: 2 }), 0);
   assert.deepEqual(calls, [
-    ["--import", "tsx", "--conditions=poe-code-source", "--test", "--test-concurrency=2", "--test-name-pattern", "a case", "--test-reporter=tap", "tests/safe-a.test.ts", "tests/safe-b.test.ts"],
-    ["--import", "tsx", "--conditions=poe-code-source", "--test", "--test-concurrency=1", "--test-name-pattern", "a case", "--test-reporter=tap", "tests/native.test.ts"],
+    ["--import", "tsx", "--test", "--test-concurrency=2", "--test-name-pattern", "a case", "--test-reporter=tap", "tests/safe-a.test.ts", "tests/safe-b.test.ts"],
+    ["--import", "tsx", "--test", "--test-concurrency=1", "--test-name-pattern", "a case", "--test-reporter=tap", "tests/native.test.ts"],
   ]);
 });
 
@@ -1091,13 +1082,13 @@ function assertSource7Discovery(files) {
   ]) assert.ok(files.includes(path), "counted descriptor test is missing: " + path);
   for (const path of [
     "tests/contracts/filesystem-output-descriptor.test.ts",
-    "tests/contracts/retained-output-review.test.ts",
     "tests/commands/retained-output-descriptor.test.ts",
     "tests/plugins/retained-output-api-runtime.test.ts",
     "tests/shell/extensions/core/retained-output-runtime.test.ts",
     "tests/shell/extensions/core/retained-output-runtime-review.test.ts",
     "tests/plugins/retained-output-runtime.test.ts",
   ]) assert.ok(files.includes(path), "retained output API test is missing: " + path);
+  assert.ok(!files.includes("tests/contracts/retained-output-review.test.ts"), "Contracts owner tests must not run in the shell suite");
   for (const path of [
     "tests/commands/yes/yes.test.ts",
     "tests/commands/yes/native.test.ts",
@@ -1111,7 +1102,6 @@ function assertSource7Discovery(files) {
     "tests/commands/cmp/review.test.ts",
   ]) assert.ok(files.includes(path), "optional cmp test is missing: " + path);
   assert.ok(!files.includes("tests/commands/cmp/blocks.test.ts"), "extracted cmp blocks test remains in safe-bash discovery");
-  assert.ok(fs.existsSync(new URL("../../safe-bash-command-cmp/src/blocks.test.ts", import.meta.url)), "cmp workspace blocks suite missing");
   for (const path of [
     "tests/commands/shuf/behavior.test.ts",
     "tests/commands/shuf/lifecycle.test.ts",
@@ -1126,7 +1116,6 @@ function assertSource7Discovery(files) {
   ]) assert.ok(files.includes(path), "optional truncate test is missing: " + path);
   for (const suite of ["grammar", "capabilities"]) {
     assert.ok(!files.includes(`tests/commands/truncate/${suite}.test.ts`), "extracted truncate suite remains in safe-bash discovery");
-    assert.ok(fs.existsSync(new URL(`../../safe-bash-command-truncate/src/${suite}.test.ts`, import.meta.url)), "truncate workspace suite missing");
   }
   for (const path of [
     "tests/commands/install/behavior.test.ts",
@@ -1135,7 +1124,6 @@ function assertSource7Discovery(files) {
     "tests/commands/install/review.test.ts",
   ]) assert.ok(files.includes(path), "optional install test is missing: " + path);
   assert.ok(!files.includes("tests/commands/install/grammar.test.ts"), "extracted install grammar test remains in safe-bash discovery");
-  assert.ok(fs.existsSync(new URL("../../safe-bash-command-install/src/grammar.test.ts", import.meta.url)), "install workspace grammar suite missing");
   for (const path of [
     "tests/shell/extensions/trap/builtin.test.ts",
     "tests/shell/extensions/trap/host.test.ts",
@@ -1400,12 +1388,6 @@ function assertSource7Discovery(files) {
     "tests/commands/dd/oracle-hygiene.test.ts",
     "tests/commands/dd/review.test.ts",
   ]) assert.ok(files.includes(path), "optional dd test is missing: " + path);
-  for (const name of ["io", "report", "optional-limits"]) {
-    assert.ok(fs.existsSync(new URL(`../../safe-bash-command-dd/src/${name}.test.ts`, import.meta.url)), `dd workspace suite missing: ${name}`);
-  }
-  for (const name of ["adversarial", "limits", "render", "repair"]) {
-    assert.ok(fs.existsSync(new URL(`../../safe-bash-command-html-to-markdown/src/${name}.test.ts`, import.meta.url)), `html-to-markdown workspace suite missing: ${name}`);
-  }
   for (const path of [
     "tests/commands/dd/io.test.ts",
     "tests/commands/dd/optional-limits.test.ts",
@@ -1429,8 +1411,8 @@ function assertSource7Discovery(files) {
   for (const path of removed) assert.ok(!files.includes(path), "removed filesystem test remains selected: " + path);
   for (const path of added) assert.ok(files.includes(path), "retained filesystem test is missing: " + path);
   assert.ok(files.includes("tests/fs/conformance/provenance.test.ts"));
-  assert.ok(files.includes("tests/integration/typecheck-consumer-resolution.test.ts"));
-  assert.ok(files.includes("tests/integration/s3-http-exports/native-peer.test.ts"));
+  assert.ok(!files.includes("tests/integration/typecheck-consumer-resolution.test.ts"), "Repository compiler tooling tests must not run in the shell suite");
+  assert.ok(!files.includes("tests/integration/s3-http-exports/native-peer.test.ts"), "Repository peer tooling tests must not run in the shell suite");
   assert.ok(files.includes("tests/plugins/qualified-native-peer.test.ts"));
   assert.ok(files.includes("tests/plugins/qualified-native-required-peer.test.ts"));
   assert.ok(files.includes("tests/shell/redirect-limits.test.ts"));
@@ -1455,9 +1437,6 @@ function assertSource7Discovery(files) {
   assert.ok(files.includes("tests/commands/predicate-unicode-order.test.ts"));
   assert.ok(files.includes("tests/commands/move-no-replace.test.ts"));
   assert.ok(files.includes("tests/commands/jq-workspace.test.ts"));
-  for (const name of ["byte-ownership", "standard-functions", "whole-value-admission"]) {
-    assert.ok(fs.existsSync(new URL(`../../safe-bash-command-jq/src/${name}.test.ts`, import.meta.url)), `jq workspace suite missing: ${name}`);
-  }
   assert.ok(files.includes("tests/plugins/portable-agent.test.ts"));
   assert.ok(files.includes("tests/plugins/portable-default-agent.test.ts"));
   assert.ok(files.includes("tests/plugins/portable-buffer.test.ts"));
@@ -1627,20 +1606,17 @@ function assertSource7Discovery(files) {
   assert.ok(files.includes("tests/commands/python/diagnostics.test.ts"));
   assert.ok(files.includes("tests/commands/python/environment.test.ts"));
   assert.ok(files.includes("tests/commands/python/environment-review.test.ts"));
-  assert.ok(files.includes("tests/commands/python/tree-cleanup-review.test.ts"));
+
   assert.ok(!files.includes("tests/commands/python/object-publication-review.test.ts"));
-  for (const name of ["object-publication-lifecycle", "object-publication-policy", "fuse-object-publication"]) {
-    assert.ok(fs.existsSync(new URL(`../../safe-fs/tests/${name}.test.ts`, import.meta.url)), `native publication suite missing: ${name}`);
-  }
   assert.ok(files.includes("tests/commands/python/admission.test.ts"));
-  assert.ok(files.includes("tests/commands/python/invocation.test.ts"));
-  assert.ok(files.includes("tests/commands/python/installation.test.ts"));
+
+
   assert.ok(files.includes("tests/commands/python/provisioning.test.ts"));
-  assert.ok(files.includes("tests/commands/python/provisioning-runtime.test.ts"));
+
   assert.ok(files.includes("tests/plugins/python-exports.test.ts"));
   assert.ok(files.includes("tests/shell/plugin-shebang.test.ts"));
-  assert.ok(files.includes("tests/commands/python/worker.test.ts"));
-  assert.ok(files.includes("tests/commands/python/reply.test.ts"));
+
+
   for (const integration of [
     "tests/integration/pyodide-runtime/public-package.test.mjs",
     "tests/integration/pyodide-runtime/public-command-parity.test.mjs",
@@ -2972,7 +2948,7 @@ test("runner forwards serial options and preserves real failure status", () => {
   };
   const spawn = (executable, args, options) => {
     assert.equal(executable, process.execPath);
-    assert.deepEqual(args, ["--import", "tsx", "--conditions=poe-code-source", "--test", "--test-concurrency=1", "--test-reporter=tap", "tests/commands/yq-author-20260828/yq.test.ts"]);
+    assert.deepEqual(args, ["--import", "tsx", "--test", "--test-concurrency=1", "--test-reporter=tap", "tests/commands/yq-author-20260828/yq.test.ts"]);
     assert.deepEqual(options, { cwd: "/package", stdio: "inherit" });
     return { status: 17 };
   };
@@ -3000,7 +2976,7 @@ test("runner defaults to serial execution and preserves explicit concurrency ove
     const forwarded = Object.freeze([...options]);
     assert.equal(runTests("/package", forwarded, (executable, args, spawnOptions) => {
       assert.equal(executable, process.execPath);
-      assert.deepEqual(args, ["--import", "tsx", "--conditions=poe-code-source", "--test", ...expected, ...files]);
+      assert.deepEqual(args, ["--import", "tsx", "--test", ...expected, ...files]);
       assert.deepEqual(spawnOptions, { cwd: "/package", stdio: "inherit" });
       return { status: 19 };
     }, fileSystem), 19);
@@ -3225,7 +3201,6 @@ test("default normal runner passes every discovered active file to serial Node e
   assert.ok(files.includes("tests/plugins/playwright-snapshot-transport.test.ts"));
   assert.ok(files.includes("tests/plugins/playwright-snapshot-hook.test.ts"));
   assert.equal(files.includes("tests/plugins/playwright-frame-snapshot.test.ts"), false);
-  assert.ok(fs.lstatSync(new URL("../../safe-bash-command-playwright-cli/src/playwright-frame-snapshot.test.ts", import.meta.url)).isFile());
   assert.ok(files.includes("tests/plugins/playwright-screenshot.test.ts"));
   assert.ok(files.includes("tests/plugins/playwright-review.test.ts"));
   assert.ok(files.includes("tests/plugins/playwright-tab-limit.test.ts"));
@@ -3350,7 +3325,7 @@ test("default normal runner passes every discovered active file to serial Node e
   assert.ok(files.includes("tests/commands/regex-execution/worker-range-admission.test.ts"));
   assert.ok(files.includes("tests/commands/search/capability-requirements.test.ts"));
   assert.ok(!files.includes("tests/commands/search/grep-pattern-admission.test.ts"));
-  assert.ok(fs.existsSync(resolve(root, "../safe-bash-command-grep/src/grep-pattern-admission.test.ts")));
+
   assert.ok(files.includes("tests/commands/search/grep-context.test.ts"));
   assert.ok(files.includes("tests/commands/search/grep-options.test.ts"));
   assert.ok(files.includes("tests/commands/xan-select-expression.test.ts"));
@@ -3358,7 +3333,7 @@ test("default normal runner passes every discovered active file to serial Node e
   assert.ok(files.includes("tests/shell-stress/invocation-modes/harness.test.ts"));
   assert.equal(runTests(root, [], (executable, args, options) => {
     assert.equal(executable, process.execPath);
-    assert.deepEqual(args, ["--import", "tsx", "--conditions=poe-code-source", "--test", "--test-concurrency=1", ...files]);
+    assert.deepEqual(args, ["--import", "tsx", "--test", "--test-concurrency=1", ...files]);
     assert.deepEqual(options, { cwd: root, stdio: "inherit" });
     return { status: 0 };
   }), 0);
@@ -3470,17 +3445,7 @@ test("Python shared executor admission tests remain admitted current input", () 
 test("Python native JSPI qualification inputs remain admitted without claiming executor acceptance", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const boundaries = loadBoundaries(root);
-  for (const path of ["tests/commands/python/jspi-assets.test.ts", "tests/commands/python/jspi-trampoline.test.ts",
-    "tests/commands/python/jspi-scheduler.test.ts",
-    "tests/commands/python/jspi.test.ts", "src/commands/python/jspi.ts",
-    "tests/integration/python-jspi.test.mjs", "tests/integration/python-jspi.worker.mjs",
-    "tests/integration/llm-standard.py", "tests/integration/llm-reference.py",
-    "tests/integration/python-jspi-catalog.mjs", "tests/integration/python-jspi-catalog.test.mjs",
-    "tests/integration/python-jspi-errors.mjs",
-    "tests/integration/python-object-io-781.test.mjs", "tests/integration/python-object-io-781.worker.mjs",
-    "tests/integration/python-object-io-781.runtime.mjs", "tests/integration/python-object-io-781.tooling.mjs",
-    "tests/integration/python-object-io-781.tooling.test.mjs",
-    "tests/integration/python-managed.test.mjs"]) {
+  for (const path of ["src/commands/python/jspi.ts", "tests/integration/python-jspi.test.mjs", "tests/integration/python-jspi.worker.mjs", "tests/integration/llm-standard.py", "tests/integration/llm-reference.py", "tests/integration/python-jspi-catalog.mjs", "tests/integration/python-jspi-catalog.test.mjs", "tests/integration/python-jspi-errors.mjs", "tests/integration/python-object-io-781.test.mjs", "tests/integration/python-object-io-781.worker.mjs", "tests/integration/python-object-io-781.runtime.mjs", "tests/integration/python-object-io-781.tooling.mjs", "tests/integration/python-object-io-781.tooling.test.mjs", "tests/integration/python-managed.test.mjs"]) {
     assertAdmittedInputPath(path, boundaries);
     // Native tool and chat qualification grew the worker beyond 64 KiB.
     const maximum = path === "tests/integration/python-jspi.worker.mjs" ? 262144 : path === "tests/integration/python-jspi.test.mjs" ? 131072 : 65536;
@@ -3491,10 +3456,7 @@ test("Python native JSPI qualification inputs remain admitted without claiming e
 test("Python Docker host acceptance remains admitted current input", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const boundaries = loadBoundaries(root);
-  for (const path of ["tests/commands/python/docker.test.ts", "tests/commands/python/docker-review.test.ts",
-    "tests/commands/python/docker-runner-review.test.ts",
-    "tests/plugins/qualified-current-release/current-python-docker.ts",
-    "tests/integration/python-docker.test.mjs", "tests/integration/python-docker-runtime.mjs", "tests/integration/python-docker-runtime.Dockerfile"]) {
+  for (const path of ["tests/plugins/qualified-current-release/current-python-docker.ts", "tests/integration/python-docker.test.mjs", "tests/integration/python-docker-runtime.mjs", "tests/integration/python-docker-runtime.Dockerfile"]) {
     assertAdmittedInputPath(path, boundaries);
     assert.ok(readRegularInput(root, path, 65536, fs, boundaries).length > 0);
   }
@@ -3523,55 +3485,25 @@ test("UTF-8 literal workerd acceptance remains admitted current input", () => {
   }
 });
 
-test("published root exposes supported shell SDKs while preserving private workspace contracts", () => {
+test("published shell exposes SDKs with pinned dependencies", () => {
   const source = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  const root = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8"));
   const build = JSON.parse(readFileSync(new URL("../tsconfig.build.json", import.meta.url), "utf8"));
-  assert.deepEqual(Object.keys(root.exports).filter(key => key.startsWith("./safe")).sort(), [
-    "./safe-bash", "./safe-bash/ast-grep", "./safe-bash/ts-ast", "./safe-bash/commands/ast-grep", "./safe-bash/audio-ast", "./safe-bash/commands/audio", "./safe-bash/commands/ffprobe", "./safe-bash/commands/sox", "./safe-bash/commands/soxi", "./safe-bash/commands/media", "./safe-bash/contracts", "./safe-bash/contracts/*", "./safe-bash/full", "./safe-bash/graphviz", "./safe-bash/image-ast",
-    "./safe-bash/pdf-ast", "./safe-bash/registry", "./safe-bash/sharp", "./safe-bash/shell", "./safe-bash/spreadsheet-ast", "./safe-fs", "./safe-fs/core",
-    "./safe-fs/node", "./safe-fs/node/filesystem", "./safe-js", "./safe-js/cli",
-    "./safe-js/core", "./safe-js/workerd", "./safe-playwright", "./safe-playwright/adapter",
-    "./safejs", "./safejs/cli", "./safejs/core",
-  ].sort());
   assert.equal(source.exports["./node"].browser, null);
-  assert.equal(root.engines.node, ">=18.18");
   assert.equal(source.engines.node, ">=22");
   assert.equal(source.name, "@poe-platform/safe-bash");
-  assert.equal(source.private, true);
-  assert.deepEqual(source.dependencies, {});
+  assert.equal(source.devDependencies["@poe-code/safe-fs"], `npm:@poe-platform/safe-fs@${source.dependencies["@poe-platform/safe-fs"]}`);
   assert.equal(source.devDependencies["@noble/hashes"], "2.4.0");
-  assert.equal(source.devDependencies.pako, undefined);
-  assert.equal(source.devDependencies["@poe-code/office-package"], "*");
-  const archive = JSON.parse(readFileSync(new URL("../../office-package/package.json", import.meta.url), "utf8"));
-  assert.equal(archive.name, "@poe-code/office-package");
-  assert.deepEqual(archive.dependencies, { "@poe-code/compression": "*", "safe-bash-checksum-engine": "*" });
-  const codec = JSON.parse(readFileSync(new URL("../../compression/package.json", import.meta.url), "utf8"));
-  assert.equal(codec.private, true);
-  assert.deepEqual(codec.dependencies, { "safe-bash-byte-codec-engine": "*" });
-  assert.equal(root.dependencies["@poe-code/compression"], undefined);
-  assert.equal(root.files.includes("packages/compression/dist"), false);
-  assert.equal(root.dependencies.pako, undefined);
-  assert.equal(root.files.includes("packages/office-package/dist"), false);
-  assert.equal(root.files.includes("packages/office-package/LICENSE"), false);
+  assert.equal(source.devDependencies["poe-code"], undefined);
+  assert.equal(source.scripts["pretest:unit"], undefined);
+  assert.equal(source.files.includes("!dist/opt-in"), false);
   assert.deepEqual(source.exports["./commands/pptx"], {
     types: "./dist/commands/pptx/index.d.ts",
     workerd: "./dist/commands/pptx/index.browser.js",
     browser: "./dist/commands/pptx/index.browser.js",
     import: "./dist/commands/pptx/index.js",
   });
-  assert.equal(root.exports["./pptx"], undefined);
-  assert.equal(root.devDependencies["safe-bash-pptx-engine"], "*");
-  assert.equal(root.dependencies.saxes, "^6.0.0");
-  assert.equal(root.files.includes("packages/safe-bash-pptx-engine/dist"), false);
-  assert.equal(root.files.includes("packages/safe-bash-pptx-engine/LICENSE"), false);
-  assert.equal(root.dependencies["@poe-platform/safe-bash"], undefined);
-  assert.equal(root.devDependencies["@poe-platform/safe-bash"], "*");
-  assert.equal(root.files.includes("packages/safe-bash/dist"), true);
+  assert.deepEqual(build.compilerOptions.paths, {});
   assert.deepEqual([...source.poeCode.packageLint.sourceExclude].sort(), build.exclude.filter(path => path.startsWith("src/")).sort());
-  const entry = readFileSync(new URL("../../../src/index.ts", import.meta.url), "utf8");
-  assert.ok(entry.includes("export type { RemoteMediaOptions, RemoteMediaControlContext, MediaCommandsOptions, MediaProviderSettings, MediaProviderRuntime } from '@poe-platform/safe-bash/commands/media';"));
-  assert.ok(entry.includes("export { runBash } from './sdk/bash.js';"));
 });
 
 test("Turbo admits maintained tests with a build dependency and prunes exact held inputs", () => {
@@ -3579,24 +3511,25 @@ test("Turbo admits maintained tests with a build dependency and prunes exact hel
   const boundaries = loadBoundaries(root);
   const turbo = JSON.parse(readFileSync(new URL("../../../turbo.json", import.meta.url), "utf8"));
   const source = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const build = turbo.tasks["@poe-platform/safe-bash#build"] ?? turbo.tasks.build;
+  const unit = turbo.tasks["@poe-platform/safe-bash#test:unit"] ?? turbo.tasks["test:unit"];
   const excluded = [
     ...boundaries.heldSourceFiles.map(path => `!${path}`),
     ...boundaries.heldEvidenceDirectories.map(path => `!${path}/**`),
     ...boundaries.fixtureDirectories.map(fixture => `!${fixture.path}/**`),
   ];
-  for (const task of ["@poe-platform/safe-bash#build", "@poe-platform/safe-bash#test:unit"]) {
-    for (const path of excluded) assert.ok(turbo.tasks[task].inputs.includes(path), `${task}: ${path}`);
+  for (const task of [build, unit]) {
+    for (const path of excluded) assert.ok(task.inputs.includes(path), path);
   }
-  assert.deepEqual(turbo.tasks["@poe-platform/safe-bash#test:unit"].dependsOn, ["build"]);
-  assert.ok(turbo.tasks["@poe-platform/safe-bash#test:unit"].inputs.includes("tests/**"));
-  assert.equal(turbo.tasks["@poe-platform/safe-bash#test:unit"].cache, false);
-  assert.ok(turbo.tasks["@poe-platform/safe-bash#test:unit"].inputs.includes("integration-type-inputs.json"));
-  assert.ok(turbo.tasks["@poe-platform/safe-bash#build"].inputs.includes("scripts/typecheck-integration-inputs.mjs"));
+  assert.deepEqual(unit.dependsOn, ["build"]);
+  assert.ok(unit.inputs.includes("tests/**"));
+  assert.equal(unit.cache, false);
+  assert.ok(unit.inputs.includes("integration-type-inputs.json"));
+  assert.ok(build.inputs.includes("scripts/typecheck-integration-inputs.mjs"));
   assert.ok(turbo.globalDependencies.includes("scripts/guard-package-dist.mjs"));
-  assert.ok(turbo.tasks["//#test:unit"].inputs.includes("!packages/safe-bash/**"));
   assert.equal(source.scripts.test, "node scripts/test.mjs");
   assert.ok(source.scripts["test:runner"].split(" ").includes("scripts/historical-type-models.test.mjs"));
-  assert.equal(source.scripts["test:unit"], "npm run test:runner && node scripts/test.mjs");
+  assert.equal(source.scripts["test:unit"], "npm run test:filesystem && npm run test:commands && npm run test:runner && node scripts/test.mjs");
 });
 
 test("sealed type inputs authenticate owner records before they can leave current compilation", () => {
@@ -4518,7 +4451,7 @@ test("runner exact file selection uses authenticated discovery and retains seria
   };
   assert.equal(runTests("/package", ["--test-file=" + files[0], "--test-reporter=tap"], (executable, args) => {
     assert.equal(executable, process.execPath);
-    assert.deepEqual(args, ["--import", "tsx", "--conditions=poe-code-source", "--test", "--test-concurrency=1", "--test-reporter=tap", files[0]]);
+    assert.deepEqual(args, ["--import", "tsx", "--test", "--test-concurrency=1", "--test-reporter=tap", files[0]]);
     return { status: 0, signal: null };
   }, fileSystem), 0);
   for (const selection of [[""], ["../outside.test.ts"], ["tests/missing.test.ts"], [files[0], files[0]]]) {

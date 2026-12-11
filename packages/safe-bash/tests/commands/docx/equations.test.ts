@@ -1,16 +1,16 @@
 import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { paragraph, textFixture, textContext } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
+import { paragraph, textFixture, textContext } from "../../docx/engine-fixtures/fixtures/text.js";
+import { createDocxInspectionCommandEngine } from "safe-bash-command-docx/sdk";
 import { docxCommands } from "../../../src/commands/docx/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 import { Shell } from "../../../src/shell/index.js";
-import { equationFixture, equationContext, inlineEquation } from "../../../../safe-bash-docx-engine/tests/fixtures/equations.js";
-import { openDocumentLocations } from "../../../../safe-bash-docx-engine/src/locations.js";
-import { inspectDocumentEquations } from "../../../../safe-bash-docx-engine/src/index.js";
-import { readDocumentArchive } from "../../../../safe-bash-docx-engine/src/admission.js";
+import { equationFixture, equationContext, inlineEquation } from "../../docx/engine-fixtures/fixtures/equations.js";
+import { openDocumentLocations } from "safe-bash-docx-engine/locations";
+import { inspectDocumentEquations } from "safe-bash-docx-engine";
+import { readDocumentArchive } from "safe-bash-docx-engine/admission";
 
 test("explicit equation plugin reads physical inventory and rejects scope", async () => {
   const input = await textFixture(paragraph("Original passage")), fs = createMemoryFuseFileSystem();

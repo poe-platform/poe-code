@@ -36,7 +36,7 @@ for (const kind of ["file", "directory"] as const) {
       await Promise.all([disposal, unlocking]);
       assert.equal(cancelled, true);
       assert.equal(mock.locks.size, 0);
-      assert.deepEqual(mock.requests.map(({ init }) => init.method), ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK", "UNLOCK"]);
+      assert.deepEqual(mock.requests.map(({ init }) => init.method), ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK", "UNLOCK"]);
       const cleanup = mock.requests.at(-1)!;
       assert.notEqual(cleanup.init.signal, lockSignal);
       assert.equal(cleanup.init.signal!.aborted, false);
@@ -105,7 +105,7 @@ for (const invalid of ["missing-token", "invalid-token", "foreign-url", "wrong-p
     } });
     await assert.rejects(renameFusePath(fs, "/source", "/target", { signal: controller.signal }), { code: "ECANCELED" });
     assert.equal(cancelled, true);
-    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK"]);
+    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK"]);
     assert.equal(mock.locks.size, 0);
   });
 }

@@ -27,7 +27,6 @@ for (const mode of [0, 0o600, 0o755]) test(`approved advisory mode ${mode.toStri
     operation, "Key" in input ? input.Key : "Prefix" in input ? input.Prefix : undefined,
   ]), [
     ["headObject", "profile/"],
-    ["headObject", "profile/"],
     ["headObject", "profile/file"],
     ["headObject", "profile/file/"],
     ["listObjectsV2", "profile/file/"],

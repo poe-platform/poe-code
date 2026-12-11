@@ -10,7 +10,7 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 describe("compiled public descriptor provider API", { skip: selected === undefined ? "Requires a current public build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   for (const name of ["poe-code/safe-fs", "poe-code/safe-fs/core"] as const) {
     test(`${name} exposes managed observation without granting read access`, async () => {
-      const published = name === "poe-code/safe-fs" ? await import("poe-code/safe-fs") : await import("poe-code/safe-fs/core");
+      const published = name === "poe-code/safe-fs" ? await import("@poe-code/safe-fs") : await import("@poe-code/safe-fs/core");
       assert.equal(typeof published.createMemoryFuseFileSystem, "function");
       const resource = { closes: 0, writes: 0 };
       const fs = published.createMemoryFuseFileSystem();
@@ -39,7 +39,7 @@ describe("compiled public descriptor provider API", { skip: selected === undefin
     });
 
     test(`${name} does not install devices in a fresh filesystem`, async () => {
-      const published = name === "poe-code/safe-fs" ? await import("poe-code/safe-fs") : await import("poe-code/safe-fs/core");
+      const published = name === "poe-code/safe-fs" ? await import("@poe-code/safe-fs") : await import("@poe-code/safe-fs/core");
       const filesystem = published.createMemoryFuseFileSystem();
       for (const device of ["null", "zero", "random", "urandom"]) {
         await assert.rejects(statFusePath(filesystem, `/dev/${device}`), error => error instanceof published.FsError && error.code === "ENOENT");

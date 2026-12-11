@@ -87,17 +87,22 @@ test("lower links read upper replacements and writes copy up overlay targets", a
 });
 
 test("upper links cannot bypass lower target whiteouts", async (context) => {
-  const { overlay } = await fixture(context, async (lower, upper) => {
+  const { overlay, upper, backing } = await fixture(context, async (lower, upper) => {
     await writeFuseFile(lower, "/target", encode("secret"));
     await symlinkFusePath(upper, "/target", "/alias");
   });
   await removeFusePath(overlay, "/target");
   await assert.rejects(readFuseFile(overlay, "/alias"), errno("ENOENT"));
   await assert.rejects(writeFuseFile(overlay, "/alias", encode("bad"), { flag: "wx" }), errno("EEXIST"));
-  await assert.rejects(writeFuseFile(overlay, "/alias", encode("unprovable")), errno("ENOENT"));
-  await writeFuseFile(overlay, "/target", encode("created directly"));
+  await assert.rejects(statFusePath(upper, "/target"), errno("ENOENT"));
+  await writeFuseFile(overlay, "/alias", encode("created through link"));
+  assert.equal(decode(await readFuseFile(upper, "/target")), "created through link");
   await writeFuseFile(overlay, "/alias", encode("new"));
   assert.equal(decode(await readFuseFile(overlay, "/target")), "new");
+  await removeFusePath(overlay, "/target");
+  await assert.rejects(readFuseFile(overlay, "/alias"), errno("ENOENT"));
+  assert.equal(decode(await readFuseFile(backing, "/target")), "secret");
+  assert.equal(await readlinkFusePath(upper, "/alias"), "/target");
 });
 
 test("shadowed lower symlink directories never contribute children", async (context) => {

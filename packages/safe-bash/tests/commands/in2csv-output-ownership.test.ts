@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { createCsvkitCommands } from '../../src/commands/csvkit/index.js';
 import { utf8Codec } from 'safe-bash-command-csvkit';
-import reference from '../../../../docs/csvkit/in2csv-reference.json' with { type: 'json' };
+import reference from "../fixtures/csvkit/in2csv-reference.json" with { type: 'json' };
 
 test('closing stdout during a side-file write drains sibling files through invocation cleanup', async () => {
   const fs = createMemoryFuseFileSystem();

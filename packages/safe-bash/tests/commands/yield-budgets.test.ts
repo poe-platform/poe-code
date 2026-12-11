@@ -23,7 +23,7 @@ import { settings as htmlSettings } from "safe-bash-command-html-to-markdown/opt
 import { Budget as DiffBudget } from "../../src/commands/diff-patch/shared.js";
 import { ArrayLedger } from "../../src/shell/arrays/ledger.js";
 import { stringCheckpoint } from "../../src/shell/string-operations.js";
-import { NativeWork, limitsFor } from "../../../safe-bash-command-yq/src/native-work.js";
+import { NativeWork, limitsFor } from "safe-bash-command-yq/native-work";
 import { Budget as DuBudget } from "safe-bash-command-du/budget";
 import { settings as duSettings } from "safe-bash-command-du/options";
 import { WalkBudget } from "safe-bash-command-tree/io";
@@ -32,11 +32,11 @@ import { Budget as SplitBudget } from "safe-bash-command-split/io";
 import { settings as splitSettings } from "safe-bash-command-split/options";
 import { createCommandArguments } from "../../src/contracts/index.js";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { createDdCommand } from "../../../safe-bash-command-dd/src/index.js";
-import { fmtCommand } from "../../../safe-bash-command-fmt/src/command.js";
-import { createNumfmtCommand } from "../../../safe-bash-command-numfmt/src/index.js";
-import { createShufCommand } from "../../../safe-bash-command-shuf/src/shuf.js";
-import { records, readAllRecords } from "../../../safe-bash-command-shuf/src/input.js";
+import { createDdCommand } from "safe-bash-command-dd/index";
+import { fmtCommand } from "safe-bash-command-fmt";
+import { createNumfmtCommand } from "safe-bash-command-numfmt";
+import { createShufCommand } from "safe-bash-command-shuf/shuf";
+import { records, readAllRecords } from "safe-bash-command-shuf/input";
 import { textCommands } from "../../src/commands/text.js";
 
 const factories: readonly [string, (context: CommandContext) => () => void | Promise<void>][] = [

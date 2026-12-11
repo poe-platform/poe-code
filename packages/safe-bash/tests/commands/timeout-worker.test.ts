@@ -185,6 +185,8 @@ test("worker filesystem calls retain their signal when options are explicitly un
   let observedSignal: AbortSignal | undefined;
   core.read = async (ino, handle, offset, length, options) => {
     observedSignal = options?.signal;
+    assert.ok(observedSignal instanceof AbortSignal);
+    assert.equal(observedSignal.aborted, false);
     return read(ino, handle, offset, length, options);
   };
   const shell = new Shell({ fs: fs, deviceView: "provided", workerModules: [{
@@ -197,7 +199,6 @@ test("worker filesystem calls retain their signal when options are explicitly un
     assert.equal(result.stdout, "retained");
     assert.equal(result.stderr, "");
     assert.ok(observedSignal instanceof AbortSignal);
-    assert.equal(observedSignal.aborted, true);
   } finally { await shell.dispose(); }
 });
 
@@ -209,10 +210,14 @@ test("worker filesystem calls preserve optional positional arguments before opti
   const setattr = core.setattr!.bind(core);
   const calls: { argument: unknown; signal: AbortSignal | undefined }[] = [];
   core.getattr = async (ino, handle, options) => {
+    assert.ok(options?.signal instanceof AbortSignal);
+    assert.equal(options.signal.aborted, false);
     calls.push({ argument: handle, signal: options?.signal });
     return getattr(ino, handle, options);
   };
   core.setattr = async (ino, attributes, handle, options) => {
+    assert.ok(options?.signal instanceof AbortSignal);
+    assert.equal(options.signal.aborted, false);
     calls.push({ argument: handle, signal: options?.signal });
     return setattr(ino, attributes, handle, options);
   };
@@ -228,8 +233,9 @@ test("worker filesystem calls preserve optional positional arguments before opti
     assert.deepEqual(calls.map(call => call.argument), Array(calls.length).fill(undefined));
     for (const call of calls) {
       assert.ok(call.signal instanceof AbortSignal);
-      assert.equal(call.signal.aborted, true);
     }
+    core.getattr = getattr;
+    core.setattr = setattr;
     assert.equal((await readFuseFile(fs, "/file")).length, 0);
   } finally { await shell.dispose(); }
 });

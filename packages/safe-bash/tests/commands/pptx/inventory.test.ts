@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { createPptxCommandEngine } from "safe-bash-pptx-engine";
-import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { storedArchive } from "../../fixtures/presentation/fixtures/archive.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";

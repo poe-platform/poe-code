@@ -1,7 +1,7 @@
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem, FsError, type FuseAppendResult } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, type FuseAppendResult } from "@poe-code/safe-fs";
 import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget } from "../../src/contracts/filesystem-output.js";
 import type { InvocationCleanup } from "../../src/contracts/command.js";

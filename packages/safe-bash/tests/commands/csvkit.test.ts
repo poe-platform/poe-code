@@ -5,10 +5,10 @@ import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, createCsvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import { utf8Codec } from "safe-bash-command-csvkit";
-import parserReference from "../../../../docs/csvkit/oracle-3.14.2.json" with { type: "json" };
-import ioReference from "../../../../docs/csvkit/io-reference.json" with { type: "json" };
-import scalarReference from "../../../../docs/csvkit/sql-scalar-options-reference.json" with { type: "json" };
-import scalarStressReference from "../../../../docs/csvkit/sql-scalar-stress-reference.json" with { type: "json" };
+import parserReference from "../fixtures/csvkit/oracle-3.14.2.json" with { type: "json" };
+import ioReference from "../fixtures/csvkit/io-reference.json" with { type: "json" };
+import scalarReference from "../fixtures/csvkit/sql-scalar-options-reference.json" with { type: "json" };
+import scalarStressReference from "../fixtures/csvkit/sql-scalar-stress-reference.json" with { type: "json" };
 
 const options: CsvkitCommandsOptions = {
   codecs: [utf8Codec], locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw new Error("unqualified locale"); } },

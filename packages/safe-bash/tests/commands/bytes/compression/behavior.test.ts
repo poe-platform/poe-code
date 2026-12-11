@@ -182,11 +182,11 @@ test("compression and archive browser graphs need no Node codecs or streams", as
     outdir: "/virtual-codec-graph", bundle: true, platform: "browser", format: "esm", target: "es2022",
     conditions: ["workerd", "worker", "browser"], write: false, metafile: true, logLevel: "silent",
     loader: { ".wasm": "copy" },
-    external: ["poe-code/safe-fs/core"], inject: [platform],
-    alias: { "@poe-code/safe-fs": "poe-code/safe-fs", "@poe-code/safe-fs/runtime-core": "poe-code/safe-fs/core", "node:stream/web": platform, "node:path": platform },
+    external: ["@poe-code/safe-fs"], inject: [platform],
+    alias: { "node:stream/web": platform, "node:path": platform },
   });
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
-  assert.deepEqual([...new Set(imports.filter(entry => entry.external).map(entry => entry.path))], ["poe-code/safe-fs/core"]);
+  assert.deepEqual([...new Set(imports.filter(entry => entry.external).map(entry => entry.path))].sort(), ["@poe-code/safe-fs/contracts", "@poe-code/safe-fs/core", "@poe-code/safe-fs/runtime-core"]);
 });
 
 test("raw codec restores exact footer and next-member remainder across bounded slabs", async () => {

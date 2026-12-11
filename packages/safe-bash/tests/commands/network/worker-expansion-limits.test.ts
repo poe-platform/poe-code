@@ -1,26 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { build, type BuildOptions } from "esbuild";
+import { build } from "esbuild";
 import { expandUrls } from "../../../src/commands/network/glob.js";
 import { limitsFor } from "../../../src/commands/network/shared.js";
 import { fixture, run } from "./helpers.js";
 import { toByteSource } from "safe-bash-contracts";
-import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 
-const { resolveBrowserShellBuild }: {
-  resolveBrowserShellBuild(rootDir: string): BuildOptions & { entryPoints: { "commands/network/index.browser": string } };
-} = await import(new URL("../../../../../scripts/bundle-safe-bash.mjs", import.meta.url).href);
-
 test("portable network registration permits disabled and explicit expansion quotas", async context => {
-  const recipe = resolveBrowserShellBuild(process.cwd().endsWith("safe-bash") ? process.cwd() + "/../.." : process.cwd());
-  const root = path.resolve(recipe.absWorkingDir!);
-  const core = path.join(root, "packages/safe-fs/src/core.ts");
-  const result = await build({ ...recipe, entryPoints: [recipe.entryPoints["commands/network/index.browser"]], external: [], alias: {
-    ...recipe.alias, "@poe-code/safe-fs/runtime-core": core, "@poe-code/safe-fs/fs/memory": core, "@poe-code/safe-fs/core": core, "@poe-code/safe-fs": core,
-    "poe-code/safe-fs/core": core, "poe-code/safe-fs": core,
-    "@poe-code/xml-ast": path.join(root, "packages/xml-ast/src/index.ts"),
-  }, plugins: [...recipe.plugins!, {
+  const result = await build({
+    entryPoints: [fileURLToPath(new URL("../../../src/commands/network/public.ts", import.meta.url))],
+    bundle: true, platform: "browser", conditions: ["worker", "browser"], format: "esm",
+    plugins: [{
     name: "native-wasm-test-modules",
     setup(builder) {
       builder.onLoad({ filter: /\.wasm$/ }, async args => ({
@@ -28,7 +20,7 @@ test("portable network registration permits disabled and explicit expansion quot
       }));
     }
   }], write: false, sourcemap: false });
-  const bundle = result.outputFiles!.find(file => file.path.endsWith(".js"));
+  const bundle = result.outputFiles![0];
   assert.ok(bundle);
   const api = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
   for (const create of [api.networkCommands, api.createCurlCommand, api.createWgetCommand]) {

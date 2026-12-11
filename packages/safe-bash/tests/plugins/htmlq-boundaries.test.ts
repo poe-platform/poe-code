@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Shell, agentCommands, createMemoryFuseFileSystem } from '../../src/index.js';
 import { htmlq, htmlqCommands } from '../../src/commands/htmlq/index.js';
-import { independentFixtures } from '../../../safe-bash-command-htmlq/src/independent-fixtures.js';
+import { independentFixtures } from "../fixtures/htmlq.js";
 
 const encoder = new TextEncoder();
 

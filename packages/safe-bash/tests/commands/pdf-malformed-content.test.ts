@@ -6,8 +6,8 @@ import { PdfDocument, PdfError, PdfRetainedDocument, cosStream, dictSet } from "
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { Shell } from "../../src/shell/index.js";
-import { createPdftotextCommand, createPdftohtmlCommand, pdftotextCommands, extractPdfToTextBytes, runPdftotextCli, runPdftohtmlCli, runPdftohtmlCliSync } from "../../../safe-bash-command-pdftotext/src/index.js";
-import { createPdfimagesCommand, pdfimagesCommands, runPdfimagesCli, runPdfimagesCliSync } from "../../../safe-bash-command-pdfimages/src/index.js";
+import { createPdftotextCommand, createPdftohtmlCommand, pdftotextCommands, extractPdfToTextBytes, runPdftotextCli, runPdftohtmlCli, runPdftohtmlCliSync } from "safe-bash-command-pdftotext";
+import { createPdfimagesCommand, pdfimagesCommands, runPdfimagesCli, runPdfimagesCliSync } from "safe-bash-command-pdfimages";
 
 function pdf(malformed = true) {
   const doc = PdfDocument.create();

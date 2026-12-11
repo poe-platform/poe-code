@@ -257,6 +257,9 @@ test("native file reads obey cancellation and byte/chunk bounds", async () => {
     if (key === "open") return (...args: Parameters<typeof target.open>) => {
       calls++; assert.ok(args[1]?.signal); return target.open(...args);
     };
+    if (key === "openSnapshot") return (...args: Parameters<NonNullable<typeof target.openSnapshot>>) => {
+      calls++; assert.ok(args[1]?.signal); return target.openSnapshot!(...args);
+    };
     if (key === "read") return (...args: Parameters<typeof target.read>) => {
       assert.ok(args[4]?.signal); assert.equal(args[3], 7); return target.read(...args);
     };

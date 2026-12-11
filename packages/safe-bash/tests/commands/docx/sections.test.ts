@@ -2,8 +2,8 @@ import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@
 import { snapshotFiles } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDocumentArchive, parseDocumentXml, writeArchive, type XmlElement } from "../../../../safe-bash-docx-engine/src/index.js";
-import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
+import { createDocumentArchive, parseDocumentXml, writeArchive, type XmlElement } from "safe-bash-docx-engine";
+import { createDocxInspectionCommandEngine } from "safe-bash-command-docx/sdk";
 import { docxCommands } from "../../../src/commands/docx/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
@@ -208,7 +208,7 @@ test("docx list creation and restarts publish through the optional Shell with in
     assert.equal(append.exitCode, 0, append.stderr);
     const restart = await shell.exec('docx lists set source.docx --paragraph 4 --restart true --start 4 --output restarted.docx --json');
     assert.equal(restart.exitCode, 0, restart.stderr);
-    const { readDocumentArchive } = await import("../../../../safe-bash-docx-engine/src/index.js");
+    const { readDocumentArchive } = await import("safe-bash-docx-engine");
     const archive = await readDocumentArchive(await readFuseFile(volume, "/work/restarted.docx"), context);
     const edge = archive.package.relationships("/" + archive.mainPart).find(e => e.reltype.endsWith("/numbering"))!;
     const numbering = parseDocumentXml(edge.target_part.bytes).root;

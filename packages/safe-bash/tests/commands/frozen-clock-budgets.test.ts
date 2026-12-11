@@ -5,8 +5,8 @@ import { Budget as FactorBudget, settings as factorSettings } from "safe-bash-co
 import { Budget as CsplitBudget, settings as csplitSettings } from "safe-bash-command-csplit/internal";
 import { Limits as SearchBudget } from "../../src/commands/search/shared.js";
 import { ArrayLedger } from "../../src/shell/arrays/ledger.js";
-import { EreLedger } from "../../../safe-bash-regex-engine/src/ere/limits.js";
-import { NativeWork, limitsFor } from "../../../safe-bash-command-yq/src/native-work.js";
+import { EreLedger } from "safe-bash-regex-engine/ere/limits";
+import { NativeWork, limitsFor } from "safe-bash-command-yq/native-work";
 
 const factories: readonly [string, (context: CommandContext) => () => void | Promise<void>][] = [
   ["factor", context => { const budget = new FactorBudget(context, factorSettings({}), context.signal); return () => { budget.charge(1024); return budget.checkpointWork(); }; }],

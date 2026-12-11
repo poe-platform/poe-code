@@ -1,9 +1,9 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { writeArchive } from "../../../../safe-bash-docx-engine/src/index.js";
-import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
-import { textContext, w, r } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { writeArchive } from "safe-bash-docx-engine";
+import { createDocxInspectionCommandEngine } from "safe-bash-command-docx/sdk";
+import { textContext, w, r } from "../../docx/engine-fixtures/fixtures/text.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { FsError } from "../../../src/contracts/errors.js";

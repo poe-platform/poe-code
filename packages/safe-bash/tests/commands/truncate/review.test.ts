@@ -9,8 +9,8 @@ import { createCommandArguments, FsError, type CommandContext, type InvocationCl
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { shellValueBytes, shellValueFromBytes, type ShellValue } from "../../../src/contracts/value.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
-import { createMemoryFuseFileSystem as canonicalMemoryFileSystem } from "../../../../safe-fs/src/fs/memory/index.js";
-import { createQuotaFuseFileSystem } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem as canonicalMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createQuotaFuseFileSystem } from "@poe-code/safe-fs";
 import { Shell } from "../../../src/shell/shell.js";
 import { createTruncateCommand, truncateCommands } from "../../../src/commands/truncate/index.js";
 import { run, withoutBlockMetadata, wrapped } from "./helpers.js";
@@ -112,7 +112,7 @@ test("review: cancelled capability admission cannot start file creation", async 
   assert.equal(writes, 0);
 });
 
-test("review: creation abort prevents a second stat and retains completed bytes", async () => {
+test("review: creation abort prevents later stat calls and retains completed bytes", async () => {
   const fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), reason = new Error("created then cancelled");
   let stats = 0;
@@ -121,7 +121,7 @@ test("review: creation abort prevents a second stat and retains completed bytes"
     async create(...args) { const receipt = await fs.create!(...args); controller.abort(reason); return receipt; },
   });
   await assert.rejects(invoke(["-s2", "new", "later"], host, { signal: controller.signal }), error => error === reason);
-  assert.equal(stats, 1);
+  assert.equal(stats, 0);
   assert.equal((await statFusePath(fs, "/new")).size, 0n);
   await assert.rejects(statFusePath(fs, "/later"), { code: "ENOENT" });
 });

@@ -8,8 +8,8 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 
 describe("compiled descriptor observation", { skip: selected === undefined ? "Requires a current build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   for (const entry of ["inline", "bash", "sh"]) test(`public write-only observation preserves output admission: ${entry}`, async context => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const fs = createMemoryFuseFileSystem();
     const shell = new published.Shell({ fs: fs, extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,
@@ -37,8 +37,8 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
   });
 
   test("public observer retains an aliased resource across rename and replacement", async context => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const fs = createMemoryFuseFileSystem();
     const shell = new published.Shell({ fs: fs, extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,
@@ -61,8 +61,8 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
   });
 
   test("public readable observation leaves the raw aliased cursor untouched", async context => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input", Uint8Array.of(255, 0, 97, 10));
     const shell = new published.Shell({ fs: fs, extensions: [{
@@ -89,8 +89,8 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
   });
 
   test("public opaque streams stay unknown without starting a producer", async context => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     let pulls = 0;
     const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,
@@ -114,8 +114,8 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
   });
 
   for (const reason of [false, 0, "", null]) test(`public local observation cancellation preserves its exact reason: ${String(reason)}`, async context => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const fs = createMemoryFuseFileSystem();
     const shell = new published.Shell({ fs: fs, extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,

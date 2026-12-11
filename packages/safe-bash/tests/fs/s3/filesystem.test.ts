@@ -297,7 +297,7 @@ test("concurrent exclusive create reports a conflict without overwriting the win
     },
   };
   const fs = createS3FuseFileSystem({ transport, bucket: "bucket" });
-  await assert.rejects(writeFuseFile(fs, "/file", bytes("loser"), { flag: "wx" }), errno("EAGAIN"));
+  await assert.rejects(writeFuseFile(fs, "/file", bytes("loser"), { flag: "wx" }), errno("EEXIST"));
   assert.equal(text(await readFuseFile(fs, "/file")), "winner");
 });
 
@@ -581,7 +581,7 @@ test("unsupported POSIX capabilities never report successful emulation", async (
   await accessFusePath(fs, "/file", 4);
   await accessFusePath(fs, "/file", 2);
   assert.equal((await statFusePath(fs, "/file")).permissions, false);
-  await accessFusePath(fs, "/file", 1);
+  await assert.rejects(accessFusePath(fs, "/file", 1), errno("EACCES"));
   await assert.rejects(accessFusePath(fs, "/file", 8), errno("EINVAL"));
 });
 

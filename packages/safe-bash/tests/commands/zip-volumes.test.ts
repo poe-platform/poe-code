@@ -265,27 +265,30 @@ test("split destination cannot replace the target of a source symlink", async ()
   assert.deepEqual(await readFuseFile(fs, "/archive.z01"), payload);
 });
 
-test("publication is per-volume, with every stage acquired before publishing", async () => {
+test("volume publication is atomic, with every stage acquired before publishing", async () => {
   const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", new Uint8Array(150000));
   assert.equal((await run(fs, "zip", ["-q", "-0", "input.zip", "file"])).exitCode, 0);
   for (const suffix of ["z01", "z02", "zip"]) await writeFuseFile(fs, `/archive.${suffix}`, Uint8Array.of(9));
-  const core = fs, publish = core.publish!.bind(core), create = core.createAnonymous!.bind(core), release = core.release.bind(core);
+  const core = fs, publishBatch = core.publishBatch!.bind(core), create = core.createAnonymous!.bind(core), release = core.release.bind(core);
   const active = new Map<Parameters<typeof core.release>[1], Parameters<typeof core.release>[0]>();
   core.createAnonymous = async (...args) => { const entry = await create(...args); active.set(entry.fh, entry.ino); return entry; };
   core.release = async (...args) => { active.delete(args[1]); return release(...args); };
   let calls = 0;
-  core.publish = async (...args) => {
-    if (++calls === 1) {
-      const sizes = await Promise.all([...active].map(async ([fh, ino]) => (await core.getattr(ino, fh)).size));
-      assert.equal(sizes.filter(size => size === 65536n).length, 2);
-      assert.ok(sizes.some(size => size > 0n && size < 65536n));
-    }
-    if (calls === 2) throw new Error("publish fault");
-    return publish(...args);
+  core.publishBatch = async (files, options) => {
+    calls++;
+    const sizes = await Promise.all([...active].map(async ([fh, ino]) => (await core.getattr(ino, fh)).size));
+    assert.equal(sizes.filter(size => size === 65536n).length, 2);
+    assert.ok(sizes.some(size => size > 0n && size < 65536n));
+    assert.equal(files.length, 3);
+    return publishBatch(files.map((file, index) => index === 1 ? {
+      ...file, source: (async function* () { yield* file.source; throw new Error("publish fault"); })(),
+    } : file), options);
   };
   const result = await run(fs, "zip", ["-q", "-s64k", "input.zip", "-O", "archive.zip"]);
   assert.notEqual(result.exitCode, 0);
-  assert.equal((await readFuseFile(fs, "/archive.z01")).length, 65536);
+  assert.equal(calls, 1);
+  assert.equal(active.size, 0);
+  assert.deepEqual(await readFuseFile(fs, "/archive.z01"), Uint8Array.of(9));
   assert.deepEqual(await readFuseFile(fs, "/archive.z02"), Uint8Array.of(9));
   assert.deepEqual(await readFuseFile(fs, "/archive.zip"), Uint8Array.of(9));
   assert.deepEqual((await readFuseDirectory(fs, "/")).filter(entry => Buffer.from(entry.name).toString("utf8").startsWith(".zip-volume-")), []);

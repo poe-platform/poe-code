@@ -70,7 +70,7 @@ for (const variant of ["absolute", "relative", "nested", "absolute-parent"] as c
       () => writeFuseFile(filesystem, "escape/secret", toByteSource("bad")),
     ];
     for (const operation of operations) await assert.rejects(operation(), errno("ENOENT"));
-    await assert.rejects(mkdirFusePath(filesystem, "escape/new/deep", { recursive: true }), errno("EEXIST"));
+    await assert.rejects(mkdirFusePath(filesystem, "escape/new/deep", { recursive: true }), errno("ENOENT"));
     await removeFusePath(filesystem, "escape/new", { force: true });
     await symlinkFusePath(filesystem, "escape/secret", "new-link");
     assert.equal(await readlinkFusePath(filesystem, "new-link"), "escape/secret");
@@ -109,7 +109,7 @@ test("dangling external symlinks cannot create files or recursive directories ou
   const { filesystem, root, outside } = await fixture(context);
   await native.symlink(join(outside, "missing"), join(root, "dangling"));
   await assert.rejects(writeFuseFile(filesystem, "dangling", bytes("bad")), errno("ENOENT"));
-  await assert.rejects(mkdirFusePath(filesystem, "dangling/child", { recursive: true }), errno("EEXIST"));
+  await assert.rejects(mkdirFusePath(filesystem, "dangling/child", { recursive: true }), errno("ENOENT"));
   await writeFuseFile(filesystem, "safe", bytes("safe"));
   await assert.rejects(createNodeFsBridge(filesystem).copyFile("safe", "dangling"), errno("ENOENT"));
   assert.deepEqual(await native.readdir(outside), ["secret"]);

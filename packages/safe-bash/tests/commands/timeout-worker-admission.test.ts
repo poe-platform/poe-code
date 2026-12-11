@@ -44,7 +44,7 @@ test("worker filesystem charges retain their invocation owner across concurrent 
     let output = "";
     try {
       await assert.rejects(shell.exec("cat /file; timeout -k0.02 2 sh -c 'printf ready; cat /file'", {
-        limits: { maxFileSystemOperations: 20 },
+        limits: { maxFileSystemOperations: 18 },
         stdout: { async write(chunk) {
           const text = new TextDecoder().decode(chunk);
           output += text;

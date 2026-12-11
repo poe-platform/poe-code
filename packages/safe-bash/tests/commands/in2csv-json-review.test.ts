@@ -2,8 +2,8 @@ import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-f
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utf8Codec, pythonCodecs } from 'safe-bash-command-csvkit';
-import reference from '../../../../docs/csvkit/json-input-operation-reference.json' with { type: 'json' };
-import nativeReference from '../../../../docs/csvkit/in2csv-json-native-reference.json' with { type: 'json' };
+import reference from "../fixtures/csvkit/json-input-operation-reference.json" with { type: 'json' };
+import nativeReference from "../fixtures/csvkit/in2csv-json-native-reference.json" with { type: 'json' };
 import { Shell } from '../../src/shell/index.js';
 import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { csvkitCommands } from '../../src/commands/csvkit/index.js';

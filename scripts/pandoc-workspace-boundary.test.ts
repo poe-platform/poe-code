@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import * as core from "../packages/safe-bash/src/core.js";
-import * as node from "../packages/safe-bash/src/index.js";
-import * as command from "../packages/safe-bash/src/commands/pandoc/index.js";
+import * as core from "@poe-platform/safe-bash/core";
+import * as node from "@poe-platform/safe-bash";
+import * as command from "@poe-platform/safe-bash/commands/pandoc";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import * as engine from "safe-bash-command-pandoc";
 

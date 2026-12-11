@@ -9,8 +9,8 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 describe("compiled extension diagnostics and descriptor validation", { skip: selected === undefined ? "Requires a current public build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   for (const invocation of ["probe", "command probe", "builtin probe"]) {
     test(`diagnostics retain raw argument bytes through ${invocation}`, async () => {
-      const published = await import("poe-code/safe-bash");
-      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
       const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
         name: "diagnostic-bytes", runtimeIdentity: published.commandRuntimeIdentity,
         create: () => ({ builtins: [{ name: "probe", async execute(context) {
@@ -29,8 +29,8 @@ describe("compiled extension diagnostics and descriptor validation", { skip: sel
 
   for (const invocation of ["probe", "command probe", "builtin probe"]) {
     test(`write-only aliases validate without consuming stdin through ${invocation}`, async () => {
-      const published = await import("poe-code/safe-bash");
-      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
       const fs = createMemoryFuseFileSystem();
       const shell = new published.Shell({ fs: fs, extensions: [{
         name: "descriptor-validation", runtimeIdentity: published.commandRuntimeIdentity,
@@ -60,8 +60,8 @@ describe("compiled extension diagnostics and descriptor validation", { skip: sel
 
   for (const script of ["probe", "probe 9>&-"]) {
     test(`missing and closed descriptors reject without consuming input: ${script}`, async () => {
-      const published = await import("poe-code/safe-bash");
-      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
       const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
         name: "closed-descriptor", runtimeIdentity: published.commandRuntimeIdentity,
         create: () => ({ builtins: [{ name: "probe", async execute(context) {
@@ -88,8 +88,8 @@ describe("compiled extension diagnostics and descriptor validation", { skip: sel
   }
 
   test("descriptor validation expires with its extension invocation", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     let retained: { validateOpen(descriptor: number): void } | undefined;
     const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
       name: "expired-descriptor", runtimeIdentity: published.commandRuntimeIdentity,
@@ -109,8 +109,8 @@ describe("compiled extension diagnostics and descriptor validation", { skip: sel
   });
 
   test("descriptor validation observes the exact root cancellation reason", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const controller = new AbortController();
     const untouched = Symbol("not observed");
     let observed: unknown = untouched;

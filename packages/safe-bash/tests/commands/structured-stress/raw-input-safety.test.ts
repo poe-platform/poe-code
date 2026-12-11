@@ -71,7 +71,7 @@ test("raw record output precedes EOF and honors sink backpressure", { timeout: 3
   assert.equal(cleanups, 1);
 });
 
-for (const operation of ["read", "write", "file-read", "file-open", "cleanup"] as const) {
+for (const operation of ["read", "write", "file-read", "file-open", "file-openSnapshot", "cleanup"] as const) {
   test(`raw cancellation observes late ${operation} rejection`, { timeout: 3000 }, async () => {
     const controller = new AbortController();
     const reason = new Error(`${operation} cancelled`);
@@ -91,7 +91,8 @@ for (const operation of ["read", "write", "file-read", "file-open", "cleanup"] a
       await writeFuseFile(memory, "/input", Buffer.from("record\n"));
       const native = memory;
       const fs = new Proxy(native, { get(target, property) {
-        if (property === (operation === "file-read" ? "read" : "open")) return (...args: unknown[]) => {
+        if (operation === "file-open" && property === "openSnapshot") return undefined;
+        if (property === operation.slice("file-".length)) return (...args: unknown[]) => {
           operationSignal = (args.at(-1) as { signal?: AbortSignal })?.signal;
           assert.equal(operationSignal?.aborted, false);
           return pending();

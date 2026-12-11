@@ -3,7 +3,7 @@ import { linkFusePath, mkdirFusePath, readFuseFile, renameFusePath, setattrFuseP
 import assert from "node:assert/strict";
 import test from "node:test";
 import { archiveBytes, execute, binary, compressed, modified } from "./zip-standard-flags.helpers.js";
-import { createMemoryFuseFileSystem } from "../../../safe-fs/src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 
 import { toByteSource } from "../../src/contracts/index.js";
 

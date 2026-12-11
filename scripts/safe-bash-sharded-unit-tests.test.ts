@@ -183,6 +183,7 @@ describe("safe-bash sharded unit runner", () => {
       spawn: (_command: string, args: string[]) => { calls.push(args); return { status: 0 }; }
     })).toBe(0);
     expect(calls).toHaveLength(1);
+    expect(calls[0]).not.toContain("--conditions=poe-code-source");
   });
 
   it("partitions shared and isolated test files into bounded serial shards", () => {

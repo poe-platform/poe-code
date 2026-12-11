@@ -3,16 +3,16 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { canonicalPeerState, sourceState } from "./fixtures.js";
 
-test("canonical conformance identifies the private workspace without claiming a release", async () => {
+test("canonical conformance identifies the installed published dependencies", async () => {
   const source = await sourceState();
-  assert.equal(source["canonical:profile"], "private-workspace");
+  assert.equal(source["canonical:profile"], "published-package");
   assert.ok(source["canonical:version"]);
-  for (const path of ["../safe-js/src/filesystem.ts", "../safe-js/src/modules/fs.ts",
-    "../safe-fs/src/fs/fuse-runtime.ts", "../safe-fs/src/fs/memory/index.ts",
-    "../safe-fs/src/fs/real/fuse.ts", "../safe-fs/src/fs/s3/fuse.ts", "../safe-fs/src/fs/webdav/webdav.ts"]) {
+  for (const path of ["dependency:safe-bash-contracts/filesystem.js", "dependency:safe-bash-contracts/io.js",
+    "dependency:@poe-code/safe-fs/fs/fuse-runtime.js", "dependency:@poe-code/safe-fs/fs/memory/index.js",
+    "dependency:@poe-code/safe-fs/fs/real/fuse.js", "dependency:@poe-code/safe-fs/fs/s3/fuse.js", "dependency:@poe-code/safe-fs/fs/webdav/webdav.js"]) {
     assert.match(source[path] ?? "", /^[0-9a-f]{64}$/u, path);
   }
-  assert.equal(Object.hasOwn(source, "canonical:lock-integrity"), false);
+  assert.ok(source["canonical:lock-integrity"]?.startsWith("sha512-"));
 });
 
 function peerFixture(checkout: boolean) {
@@ -39,6 +39,32 @@ function peerFixture(checkout: boolean) {
     return Buffer.from(value);
   };
   return { packageRoot, peerRoot, moduleUrl, metadata, files, reads, read };
+}
+
+for (const fault of ["none", "pin", "route", "version", "integrity", "missing lock"] as const) {
+  test(`published SafeFS provenance binds its consumer and lock: ${fault}`, async () => {
+    const packageRoot = "/fixture/packages/safe-bash";
+    const peerRoot = "/fixture/node_modules/@poe-code/safe-fs";
+    const moduleUrl = pathToFileURL(peerRoot + "/dist/index.js").href;
+    const files = new Map([
+      [peerRoot + "/package.json", JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.0", exports: { ".": { import: fault === "route" ? "./dist/other.js" : "./dist/index.js" } } })],
+      [packageRoot + "/package.json", JSON.stringify({ name: "@poe-platform/safe-bash", devDependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@" + (fault === "pin" ? "0.0.1" : "1.0.0") } })],
+      ["/fixture/package-lock.json", JSON.stringify({ packages: { "node_modules/@poe-code/safe-fs": { version: fault === "version" ? "0.0.1" : "1.0.0", ...(fault === "integrity" ? {} : { integrity: "sha512-published-fixture" }) } } })],
+      [peerRoot + "/dist/index.js", "published fixture"],
+    ]);
+    if (fault === "missing lock") files.delete("/fixture/package-lock.json");
+    const read = async (location: string | URL) => {
+      const value = files.get(location instanceof URL ? fileURLToPath(location) : location);
+      if (value === undefined) throw Object.assign(new Error("Missing fixture"), { code: "ENOENT" });
+      return Buffer.from(value);
+    };
+    if (fault !== "none") await assert.rejects(canonicalPeerState(packageRoot, moduleUrl, read));
+    else {
+      const state = await canonicalPeerState(packageRoot, moduleUrl, read);
+      assert.equal(state["canonical:profile"], "published-package");
+      assert.equal(state["canonical:lock-integrity"], "sha512-published-fixture");
+    }
+  });
 }
 
 for (const checkout of [true, false]) {

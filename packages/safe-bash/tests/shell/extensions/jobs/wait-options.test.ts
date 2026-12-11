@@ -3,7 +3,7 @@ import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem, type FuseFileHandle, type FuseInode } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileHandle, type FuseInode } from "@poe-code/safe-fs";
 import { agentCommands } from "../../../../src/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";

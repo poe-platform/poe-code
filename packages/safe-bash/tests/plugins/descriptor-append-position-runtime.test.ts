@@ -12,7 +12,7 @@ describe("compiled public positioned append capability", { skip: selected === un
     for (const advertised of [true, false, undefined]) {
       for (const access of ["write", "readwrite"] as const) {
         test(`${entry}: ${access} append requires affirmative positioned support ${String(advertised)}`, async context => {
-          const published = entry === "poe-code/safe-fs" ? await import("poe-code/safe-fs") : await import("poe-code/safe-fs/core");
+          const published = entry === "poe-code/safe-fs" ? await import("@poe-code/safe-fs") : await import("@poe-code/safe-fs/core");
           const resource = { writes: [] as { position: bigint | null; bytes: number[] }[], closes: 0 };
           const filesystem = published.createMemoryFuseFileSystem();
           await writeFuseFile(filesystem, "/device", new Uint8Array(7));
@@ -49,7 +49,7 @@ describe("compiled public positioned append capability", { skip: selected === un
     }
 
     test(`${entry}: new capability does not silently change memory append semantics`, async context => {
-      const published = entry === "poe-code/safe-fs" ? await import("poe-code/safe-fs") : await import("poe-code/safe-fs/core");
+      const published = entry === "poe-code/safe-fs" ? await import("@poe-code/safe-fs") : await import("@poe-code/safe-fs/core");
       const filesystem = published.createMemoryFuseFileSystem();
       await writeFuseFile(filesystem, "/file", Uint8Array.of(1, 2));
       const descriptor = await openCommandFile({ fs: filesystem, signal: new AbortController().signal, outputBudget: "independent" }, "/file", { access: "write", flag: "a" });
@@ -66,7 +66,7 @@ describe("compiled public positioned append capability", { skip: selected === un
     });
 
     test(`${entry}: capability cannot grant positioned writes to read-only access`, async context => {
-      const published = entry === "poe-code/safe-fs" ? await import("poe-code/safe-fs") : await import("poe-code/safe-fs/core");
+      const published = entry === "poe-code/safe-fs" ? await import("@poe-code/safe-fs") : await import("@poe-code/safe-fs/core");
       const filesystem = published.createMemoryFuseFileSystem();
       await writeFuseFile(filesystem, "/device", new Uint8Array());
       let writes = 0;

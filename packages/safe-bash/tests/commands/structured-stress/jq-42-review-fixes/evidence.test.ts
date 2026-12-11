@@ -235,6 +235,42 @@ const nativeCoreMigrations = [
 ];
 function historicalFixture(path: string): Buffer {
   let bytes = readFileSync(new URL(`../../../../${path}`, import.meta.url));
+  if (path === "tests/commands/structured-stress/split-increment/interop.test.ts") {
+    // 8f1fa2929d moved the two reads to the native filesystem API.
+    assert.equal(digest(bytes), "066ced2c440e636801f8491eedc00bd448f6a858809cfe7771d41005e516a7c4");
+    bytes = Buffer.from(bytes.toString("utf8")
+      .replace('import { readFuseFile } from "@poe-code/safe-fs/runtime-core";\n', "")
+      .replaceAll('readFuseFile(fs, ', 'fs.readFile('));
+  }
+  if (path === "tests/commands/structured-stress/final-increment/fresh-interop.test.ts") {
+    // f39d7a0ee9 migrated these three filesystem calls without updating this seal.
+    assert.equal(digest(bytes), "4130a9e5640fe64692eb035ed77d8c6920b39b647582879d2d9f2bbc26885281");
+    bytes = Buffer.from(bytes.toString("utf8")
+      .replace('import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";\n', "")
+      .replace('writeFuseFile(fs, "/work/final-input.txt",', 'fs.writeFile("/work/final-input.txt",')
+      .replace('readFuseFile(fs, "/work/final-output.json")', 'fs.readFile("/work/final-output.json")'));
+  }
+  if (path === "tests/commands/structured-stress/independent-increment/harness.ts") {
+    // Authenticate and reverse the remaining f39d7a0ee9 native fixture migration.
+    assert.equal(digest(bytes), "2116633fcba0fa13a91ac8afd10149d4e1db79b724392f0c1c308040c8d2889f");
+    bytes = Buffer.from(bytes.toString("utf8")
+      .replace('import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";\n', "")
+      .replace('import { createMemoryFuseFileSystem }', 'import { MemoryFileSystem }')
+      .replace('fs: createMemoryFuseFileSystem(),', 'fs: new MemoryFileSystem().fuse!,')
+      .replace('const fs = createMemoryFuseFileSystem();', 'const fs = new MemoryFileSystem();')
+      .replace('writeFuseFile(fs, `/${name}`,', 'fs.writeFile(`/${name}`,')
+      .replace('{ fs: fs });', '{ fs: fs.fuse! });')
+      .replace('new Shell({ fs, limits:', 'new Shell({ fs: fs.fuse!, limits:'));
+  }
+  if (path === "tests/commands/structured-stress/safety.test.ts") {
+    // Snapshot-open instrumentation preserves the preceding fixture and every
+    // historical seal once these exact three reviewed substitutions are undone.
+    assert.equal(digest(bytes), "dfc1cea8ae8c9168a827af9d125d9fd7e734e1b17fb45122e75e861053f01cdb");
+    bytes = Buffer.from(bytes.toString("utf8")
+      .replace("property === 'lookup' || property === 'open' || property === 'openSnapshot'", "property === 'lookup' || property === 'open'")
+      .replace("property === 'openSnapshot') return (...args: Parameters<NonNullable<typeof target.openSnapshot>>)", "property === 'open') return (...args: Parameters<NonNullable<ReturnType<typeof createMemoryFuseFileSystem>>['open']>)")
+      .replace("return target.openSnapshot!(...args);", "return target.open(...args);"));
+  }
   const migration = nativeCoreMigrations.find(entry => entry.path === path);
   if (migration) {
     assert.equal(bytes.length, migration.bytes, `native core fixture size: ${path}`);

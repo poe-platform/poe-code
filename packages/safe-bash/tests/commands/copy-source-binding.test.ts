@@ -106,23 +106,30 @@ for (const command of ["cp", "mv"]) test(`${command} replaces a looping destinat
   } finally { await fs.destroy(); }
 });
 
-test("backup copy creates its replacement exclusively", async () => {
+test("backup copy guards its replacement and backup in one publication", async () => {
   const backing = await fixture({ source: "new", target: "old" }), native = backing;
-  let creates = 0;
-  const fs = view(native, { async create(...args) { assert.equal(args[2].flag, "wx"); creates++; return native.create!(...args); } });
+  let publications = 0;
+  const fs = view(native, { async publish(...args) {
+    assert.ok(args[3].expected);
+    assert.equal(args[3].backup?.expected, null);
+    assert.equal(args[3].backup?.rename, true);
+    publications++;
+    return native.publish!(...args);
+  } });
   const result = await run("cp", ["-b", "source", "target"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(Buffer.from(await readFuseFile(backing, "/work/target")).toString(), "new");
   assert.equal(Buffer.from(await readFuseFile(backing, "/work/target~")).toString(), "old");
   assert.equal(Buffer.from(await readFuseFile(backing, "/work/source")).toString(), "new");
-  assert.equal(creates, 1);
+  assert.equal(publications, 1);
 });
 
-test("backup copy does not overwrite a replacement raced after backup rename", async () => {
+test("backup copy does not overwrite a replacement raced before guarded publication", async () => {
   const backing = await fixture({ source: "new", target: "old" }), native = backing;
-  const fs = view(native, { async rename(...args) {
-    await native.rename!(...args);
+  const fs = view(native, { async publish(...args) {
+    await renameFusePath(backing, "/work/target", "/work/target~");
     await writeFuseFile(backing, "/work/target", new TextEncoder().encode("competitor"));
+    return native.publish!(...args);
   } });
   const result = await run("cp", ["-b", "source", "target"], { fs });
   assert.equal(result.exitCode, 1);

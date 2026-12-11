@@ -7,8 +7,8 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 describe("compiled extension evaluation exit ownership", { skip: selected === undefined ? "Requires a current public build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   for (const invocation of ["probe", "command probe", "builtin probe"]) {
     test(`callback exit unwinds before owned cleanup through ${invocation}`, async () => {
-      const published = await import("poe-code/safe-bash");
-      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+      const published = await import("@poe-platform/safe-bash");
+      const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
       const events: string[] = [];
       const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
         name: "evaluation-exit", runtimeIdentity: published.commandRuntimeIdentity,
@@ -32,9 +32,9 @@ describe("compiled extension evaluation exit ownership", { skip: selected === un
   }
 
   test("optional EXIT trap retains raw callback locals before deferred cleanup", async () => {
-    const published = await import("poe-code/safe-bash");
-    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
-    type Extension = NonNullable<import("poe-code/safe-bash").ShellOptions["extensions"]>[number];
+    const published = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
+    type Extension = NonNullable<import("@poe-platform/safe-bash").ShellOptions["extensions"]>[number];
     const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as { trapExtension(): Extension };
     const events: string[] = [];
     const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [optional.trapExtension(), {

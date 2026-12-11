@@ -1,19 +1,19 @@
 import { expect, it } from "vitest";
-import * as csvkit from "../packages/safe-bash-command-csvkit/src/index.js";
-import * as op from "../packages/safe-bash-command-op/src/index.js";
-import * as pandoc from "../packages/safe-bash-command-pandoc/src/index.js";
-import * as ssconvert from "../packages/safe-bash-command-ssconvert/src/index.js";
-import * as xmllint from "../packages/safe-bash-command-xmllint/src/index.js";
-import * as xz from "../packages/safe-bash-command-xz/src/index.js";
-import * as csvcut from "../packages/safe-bash-command-csvcut/src/index.js";
-import * as csvgrep from "../packages/safe-bash-command-csvgrep/src/index.js";
-import * as diff3 from "../packages/safe-bash-command-diff3/src/index.js";
-import * as exiftool from "../packages/safe-bash-command-exiftool/src/index.js";
-import * as fold from "../packages/safe-bash-command-fold/src/index.js";
-import * as htmlq from "../packages/safe-bash-command-htmlq/src/index.js";
-import * as mmdc from "../packages/safe-bash-command-mmdc/src/index.js";
-import * as fmt from "../packages/safe-bash-command-fmt/src/index.js";
-import * as imagemagick from "../packages/safe-bash-command-imagemagick/src/index.js";
+import * as csvkit from "safe-bash-command-csvkit";
+import * as op from "safe-bash-command-op";
+import * as pandoc from "safe-bash-command-pandoc";
+import * as ssconvert from "safe-bash-command-ssconvert";
+import * as xmllint from "safe-bash-command-xmllint";
+import * as xz from "safe-bash-command-xz";
+import * as csvcut from "safe-bash-command-csvcut";
+import * as csvgrep from "safe-bash-command-csvgrep";
+import * as diff3 from "safe-bash-command-diff3";
+import * as exiftool from "safe-bash-command-exiftool";
+import * as fold from "safe-bash-command-fold";
+import * as htmlq from "safe-bash-command-htmlq";
+import * as mmdc from "safe-bash-command-mmdc";
+import * as fmt from "safe-bash-command-fmt";
+import * as imagemagick from "safe-bash-command-imagemagick";
 
 const families = { csvkit, op, pandoc, ssconvert, xmllint, xz, csvcut, csvgrep, diff3, exiftool, fold, htmlq, mmdc, fmt, imagemagick };
 it.each(Object.entries(families))("%s exposes usable standard command factories", (name, api) => {

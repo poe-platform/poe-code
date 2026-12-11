@@ -8,7 +8,7 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
-import reference from "../../../../docs/csvkit/io-reference.json" with { type: "json" };
+import reference from "../fixtures/csvkit/io-reference.json" with { type: "json" };
 
 const options: CsvkitCommandsOptions = {
   codecs: [utf8Codec],

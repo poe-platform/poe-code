@@ -5,7 +5,7 @@ import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { createMountFuseFileSystem, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createMcpFileSystem, mcpfsCommands } from "../../src/commands/mcpfs/index.js";
-import { fixture } from "../../../safe-bash-command-mcpfs/src/fixture.js";
+import { fixture } from "../fixtures/mcpfs.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { streamCommands } from "../../src/commands/streams.js";
 

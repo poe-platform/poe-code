@@ -41,7 +41,12 @@ for (const name of ["cp", "mv"] as const) for (const sourceReadonly of [false, t
   const result = await command(name, ["/left/source", "/right/target"], fs);
   const allowed = name === "cp" && sourceReadonly;
   assert.equal(result.exitCode, allowed ? 0 : 1, result.stderr);
-  if (!allowed) assert.match(result.stderr, /EROFS/u);
+  if (name === "mv") {
+    // Readonly views withdraw the receipts needed to admit a cross-mount move.
+    assert.equal(result.stderr, sourceReadonly
+      ? "mv: ENOTSUP: conditional source removal unavailable '/left/source'\n"
+      : "mv: ENOTSUP: cross-device move requires conditional publication '/right/target'\n");
+  } else if (!allowed) assert.match(result.stderr, /EROFS/u);
   assert.deepEqual(await bytes(left, "/source"), payload);
   assert.deepEqual(await bytes(right, "/target"), allowed ? payload : previous);
 });

@@ -24,7 +24,7 @@ for (const descriptor of [false, true]) for (const field of ["size", "compressed
   const signal = new AbortController().signal;
   const initial = await readZipArchive(await archiveBytes([{ name: "a", body: Buffer.from("old") }]), limits, signal);
   const original = Buffer.from(await writeZipArchive(initial, limits, signal, descriptor));
-  const central = original.indexOf(Buffer.from([80, 75, 1, 2]));
+  let central = original.indexOf(Buffer.from([80, 75, 1, 2]));
   const end = original.lastIndexOf(Buffer.from([80, 75, 5, 6]));
   original.writeUInt16LE(45, 4);
   original.writeUInt16LE(45, central + 6);
@@ -34,9 +34,22 @@ for (const descriptor of [false, true]) for (const field of ["size", "compressed
   extra.writeUInt16LE(8, 2);
   extra.writeBigUInt64LE(field === "offset" ? 0n : 3n, 4);
   const insertion = central + 46 + original.readUInt16LE(central + 28) + original.readUInt16LE(central + 30);
-  const bytes = Buffer.concat([original.subarray(0, insertion), extra, original.subarray(insertion)]);
+  let bytes = Buffer.concat([original.subarray(0, insertion), extra, original.subarray(insertion)]);
   bytes.writeUInt16LE(original.readUInt16LE(central + 30) + extra.length, central + 30);
   bytes.writeUInt32LE(original.readUInt32LE(end + 12) + extra.length, end + extra.length + 12);
+  if (descriptor) {
+    // Central ZIP64 metadata also selects 64-bit descriptor sizes.
+    await assert.rejects(readZipArchive(bytes, limits, signal), /data descriptor/);
+    const start = central - 16;
+    assert.equal(bytes.readUInt32LE(start), 0x08074b50);
+    const wide = Buffer.alloc(24);
+    bytes.copy(wide, 0, start, start + 8);
+    wide.writeBigUInt64LE(BigInt(bytes.readUInt32LE(start + 8)), 8);
+    wide.writeBigUInt64LE(BigInt(bytes.readUInt32LE(start + 12)), 16);
+    bytes = Buffer.concat([bytes.subarray(0, start), wide, bytes.subarray(central)]);
+    central += 8;
+    bytes.writeUInt32LE(central, end + extra.length + 8 + 16);
+  }
   const retained = await readZipArchive(bytes, limits, signal, { grow: true });
   const output = await writeZipArchive(retained, limits, signal);
   const exact = await writeZipArchive(retained, { ...limits, maxArchiveBytes: output.length }, signal);

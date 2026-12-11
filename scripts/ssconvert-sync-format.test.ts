@@ -1,13 +1,12 @@
 import { expect, it } from "vitest";
 import { createStoredZipArchive } from "safe-bash-command-soffice";
-import { createSsconvertCommand, evalSyncSsconvert, ssconvertCommands } from "../packages/safe-bash/src/commands/ssconvert/index.js";
+import { createSsconvertCommand, evalSyncSsconvert, ssconvertCommands } from "@poe-platform/safe-bash/commands/ssconvert";
 import { createEngine } from "@poe-code/spreadsheet-engine";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { build } from "esbuild";
-import { Shell } from "../packages/safe-bash/src/shell/index.js";
+import { Shell, standardCommands } from "@poe-platform/safe-bash/core";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { standardCommands } from "../packages/safe-bash/src/commands/index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";

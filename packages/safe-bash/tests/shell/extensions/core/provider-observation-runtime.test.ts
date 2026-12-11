@@ -3,7 +3,7 @@ import { mkdirFusePath, readFuseFile, renameFusePath, writeFuseFile } from "@poe
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FuseFileHandle, type FsOptions } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FuseFileHandle, type FsOptions } from "@poe-code/safe-fs";
 import { openCommandFile } from "../../../../src/contracts/filesystem-descriptor.js";
 import { openFileOutput } from "../../../../src/contracts/filesystem-output.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";

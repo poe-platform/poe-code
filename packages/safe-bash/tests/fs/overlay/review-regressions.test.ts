@@ -90,7 +90,8 @@ for (const [name, shape] of Object.entries(shapes)) {
       }
       assert.deepEqual(listing.map(e => ({ name: decode(e.name), type: e.type })), [{ name: "file", type: "file" }]);
       const changed = await statFusePath(overlay, "/file", { followFinal: false });
-      for (const field of Object.keys(metadata) as (keyof typeof metadata)[]) assert.equal(changed[field], values[field]);
+      // Overlay directories report an unknown merged link count as one.
+      for (const field of Object.keys(metadata) as (keyof typeof metadata)[]) assert.equal(changed[field], field === "nlink" ? 1n : values[field], field);
       Reflect.set(stat, "size", 222);
       Reflect.set(lstat, "uid", 333);
       for (const field of ["ioBlockSize", "rdevMajor", "rdevMinor"] as const) {

@@ -6,7 +6,7 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 
 describe("compiled byte-pipe readiness", { skip: selected === undefined ? "Requires a current public build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   test("detached readiness observes bytes and drained EOF without consuming", async () => {
-    const { createBytePipe } = await import("poe-code/safe-bash");
+    const { createBytePipe } = await import("@poe-platform/safe-bash");
     const pipe = createBytePipe({ highWaterMark: 8 });
     const poll = pipe.readiness;
     const input = pipe.readable[Symbol.asyncIterator]();
@@ -26,7 +26,7 @@ describe("compiled byte-pipe readiness", { skip: selected === undefined ? "Requi
   });
 
   test("empty writes do not fabricate readiness", async () => {
-    const { createBytePipe } = await import("poe-code/safe-bash");
+    const { createBytePipe } = await import("@poe-platform/safe-bash");
     const pipe = createBytePipe();
     const input = pipe.readable[Symbol.asyncIterator]();
     try {
@@ -40,7 +40,7 @@ describe("compiled byte-pipe readiness", { skip: selected === undefined ? "Requi
 
   for (const reason of [false, 0, ""]) {
     test(`readiness preserves falsey abort reason ${JSON.stringify(reason)}`, async () => {
-      const { createBytePipe } = await import("poe-code/safe-bash");
+      const { createBytePipe } = await import("@poe-platform/safe-bash");
       const pipe = createBytePipe();
       const input = pipe.readable[Symbol.asyncIterator]();
       try {

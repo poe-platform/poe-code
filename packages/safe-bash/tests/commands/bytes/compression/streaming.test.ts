@@ -247,13 +247,15 @@ for (const failure of ["cancellation", "producer error"]) {
     const reported: unknown[] = [];
     let active = false;
     let settled = false;
-    let sourceSignal: AbortSignal | undefined;
+    let activeReads = 0;
     const fs = wrap(memory, {
       async read(...args) {
-        sourceSignal = args[4]?.signal;
-        const chunk = await memory.read(...args);
-        if (!chunk.length && failure === "producer error") { await entered.promise; throw reason; }
-        return chunk;
+        activeReads++;
+        try {
+          const chunk = await memory.read(...args);
+          if (!chunk.length && failure === "producer error") { await entered.promise; throw reason; }
+          return chunk;
+        } finally { activeReads--; }
       },
       async publish(parent, name, source, options) {
         const signal = options.signal;
@@ -286,7 +288,7 @@ for (const failure of ["cancellation", "producer error"]) {
     if (failure === "cancellation") controller.abort(reason);
     await aborted.promise;
     await delay(20);
-    assert.equal(sourceSignal?.aborted, true);
+    assert.equal(activeReads, 0);
     assert.equal(active, true);
     assert.equal(settled, false);
     assert.equal((await readFuseDirectory(memory, "/")).length, 1);

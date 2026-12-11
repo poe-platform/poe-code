@@ -3,9 +3,9 @@ import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/ru
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { SaxesParser } from "saxes";
-import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
-import { parseXmlPart, type XmlElement } from "../../../../safe-bash-presentation-engine/src/xml.js";
-import { writePackageArchive } from "../../../../safe-bash-presentation-engine/src/package-writer.js";
+import { inspectZip } from "../../fixtures/presentation/zip-reader.js";
+import { parseXmlPart, type XmlElement } from "safe-bash-presentation-engine/xml";
+import { writePackageArchive } from "safe-bash-presentation-engine/package-writer";
 import * as pptx from "safe-bash-pptx-engine";
 import { createPptxCommandEngine, createPresentation } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";

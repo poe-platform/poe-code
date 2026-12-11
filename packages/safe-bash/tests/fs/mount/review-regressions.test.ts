@@ -37,9 +37,9 @@ async function snapshot(filesystems: readonly FuseFileSystem[], phase: "before" 
 
 for (const [target, path, code] of [
   ["../b", "/a/new/../escape/created", "EACCES"],
-  ["new/../../b", "/a/escape/created", "EEXIST"],
+  ["new/../../b", "/a/escape/created", "ENOENT"],
   ["../b", "//a/new/../escape/created/", "EACCES"],
-  ["new/../../b", "//a/escape/created/", "EEXIST"],
+  ["new/../../b", "//a/escape/created/", "ENOENT"],
 ] as const) {
   test(`review: recursive mkdir preflights ${path} -> ${target} without any backend changes`, async () => {
     const root = createMemoryFuseFileSystem();
@@ -291,7 +291,7 @@ test("review: ordinary writes through a dangling link create the mounted referen
   const copied = await runCopy(fs, "/store/source", "/store/link");
   assert.equal(copied.exitCode, 1, copied.stderr);
   await assert.rejects(statFusePath(base, "/missing"), errno("ENOENT"));
-  await assert.rejects(mkdirFusePath(fs, "/store/link/deep", { recursive: true }), errno("EEXIST"));
+  await assert.rejects(mkdirFusePath(fs, "/store/link/deep", { recursive: true }), errno("ENOENT"));
   assert.equal(await readlinkFusePath(base, "/link"), "missing");
   assert.deepEqual(await readFuseDirectory(root, "/"), []);
 });

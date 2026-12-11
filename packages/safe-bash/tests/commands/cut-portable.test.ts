@@ -2,56 +2,34 @@ import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { createContext, runInContext } from "node:vm";
 import { build } from "esbuild";
+import { wasmVmFixture } from "../helpers/wasm-vm.js";
 
 type BrowserShell = typeof import("../../src/index.js");
 let browser: BrowserShell;
 
 before(async () => {
-  const root = fileURLToPath(new URL("../../../../", import.meta.url));
-  const { resolveBrowserShellBuild } = await import(new URL("../../../../scripts/bundle-safe-bash.mjs", import.meta.url).href);
-  const { selectConditionalTarget } = await import(new URL("../../../../scripts/package-export-target.mjs", import.meta.url).href);
-  const packageDir = path.join(root, "packages/safe-bash");
-  const { imports } = JSON.parse(readFileSync(path.join(packageDir, "package.json"), "utf8"));
+  const wasm = wasmVmFixture();
   const filesystem = await build({
-    absWorkingDir: root,
-    entryPoints: ["packages/safe-fs/src/core.ts"],
+    entryPoints: ["@poe-code/safe-fs/core"],
     bundle: true, write: false, platform: "browser", conditions: ["workerd", "worker", "browser"],
-    format: "cjs", target: "es2022",
+    format: "cjs", target: "es2022", plugins: [wasm.plugin],
   });
-  const bundle = await build(resolveBrowserShellBuild(root));
-  const emitted = new Map(bundle.outputFiles!.map(output => [output.path, output.contents]));
-  const entry = bundle.outputFiles!.find(output => output.path.endsWith("core.browser.js"))!;
   const compiled = await build({
-    entryPoints: [entry.path], bundle: true, platform: "browser", format: "cjs", write: false,
-    plugins: [{
-      name: "emitted-browser-runtime",
-      setup(builder) {
-        builder.onResolve({ filter: /.*/ }, args => {
-          if (args.path === "poe-code/safe-fs/core") return { path: args.path, external: true };
-          const target = selectConditionalTarget(imports[args.path], new Set(["workerd", "worker", "browser", "import", "default"]));
-          const filename = target ? path.resolve(packageDir, target) : path.resolve(args.resolveDir, args.path);
-          return emitted.has(filename) ? { path: filename, namespace: "emitted-browser" }
-            : { errors: [{ text: `Missing emitted browser module: ${filename}` }] };
-        });
-        builder.onLoad({ filter: /.*/, namespace: "emitted-browser" }, args => ({
-          contents: args.path.endsWith(".wasm")
-            ? `export default new WebAssembly.Module(Uint8Array.from(${JSON.stringify([...emitted.get(args.path)!])}));`
-            : new TextDecoder().decode(emitted.get(args.path)!), loader: "js", resolveDir: path.dirname(args.path),
-        }));
-      },
-    }],
+    entryPoints: [fileURLToPath(new URL("../../src/core.browser.ts", import.meta.url))],
+    bundle: true, platform: "browser", conditions: ["workerd", "worker", "browser"],
+    format: "cjs", write: false, plugins: [wasm.plugin],
+    external: ["@poe-code/safe-fs", "@poe-code/safe-fs/*", "@poe-platform/safe-fs", "@poe-platform/safe-fs/*"],
   });
   const sandbox = createContext({
+    wasmModules: wasm.wasmModules,
     TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream,
     AbortController, AbortSignal, URL, URLSearchParams, setTimeout, clearTimeout, queueMicrotask, performance, crypto: globalThis.crypto, structuredClone,
   });
   assert.equal(runInContext("typeof Buffer", sandbox), "undefined");
   sandbox.canonical = runInContext(`(function(){ const module = { exports: {} }; ${filesystem.outputFiles![0]!.text}; return module.exports; })()`, sandbox);
-  browser = runInContext(`(function(module, require){ ${compiled.outputFiles![0]!.text}; return module.exports; })({ exports: {} }, name => { if (name !== "poe-code/safe-fs/core") throw new Error(name); return canonical; })`, sandbox) as BrowserShell;
+  browser = runInContext(`(function(module, require){ ${compiled.outputFiles![0]!.text}; return module.exports; })({ exports: {} }, name => { if (!name.startsWith("@poe-code/safe-fs") && !name.startsWith("@poe-platform/safe-fs")) throw new Error(name); return canonical; })`, sandbox) as BrowserShell;
   assert.equal(runInContext("typeof Buffer + ':' + typeof process + ':' + typeof require", sandbox), "undefined:undefined:undefined");
   assert.equal(browser.FsError, sandbox.canonical.FsError);
   assert.equal(browser.createMemoryFuseFileSystem, sandbox.canonical.createMemoryFuseFileSystem);

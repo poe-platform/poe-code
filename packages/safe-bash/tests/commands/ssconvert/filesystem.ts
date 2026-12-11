@@ -16,6 +16,11 @@ export function trackReads(fs: FuseFileSystem, reads: string[]): void {
     reads.push(paths.get(args[0])!);
     return open(...args);
   };
+  const openSnapshot = fs.openSnapshot?.bind(fs);
+  if (openSnapshot) fs.openSnapshot = async (...args) => {
+    reads.push(paths.get(args[0])!);
+    return openSnapshot(...args);
+  };
 }
 
 export async function createFixture(files: Record<string, string | Uint8Array | null>): Promise<ReturnType<typeof createMemoryFuseFileSystem>> {

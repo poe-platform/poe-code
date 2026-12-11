@@ -90,9 +90,17 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
     }
     return undefined;
   };
-  const listProperty = async (index: OfficeXml, style: OfficeElement, level: number, kind: 'color' | 'font') => {
+  const alignment = async (index: OfficeXml, properties: OfficeElement) => {
+    const value = await attribute(index, properties, 'algn');
+    return value === undefined ? undefined : value === 'ctr' ? 0.5 : value === 'r' ? 1 : 0;
+  };
+  const listProperty = async (index: OfficeXml, style: OfficeElement, level: number, kind: 'color' | 'font' | 'alignment') => {
     for (const name of [`lvl${level + 1}pPr`, 'defPPr']) {
-      for await (const paragraph of index.elements(style.open + 1, style.end, [name])) {
+      for await (const paragraph of index.elements(style.open + 1, style.end, [name], true)) {
+        if (kind === 'alignment') {
+          const value = await alignment(index, paragraph); if (value !== undefined) return value;
+          continue;
+        }
         for await (const defaults of index.elements(paragraph.open + 1, paragraph.end, ['defRPr'])) {
           const paint = await (kind === 'font' ? font : color)(index, defaults); if (paint !== undefined) return paint;
         }
@@ -105,10 +113,11 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
       return {type: await attribute(index, ph, 'type') ?? 'obj', idx: await attribute(index, ph, 'idx') ?? '0'};
     return undefined;
   };
-  const shapeProperty = async (index: OfficeXml, shape: OfficeElement, level: number, kind: 'color' | 'font') => {
+  const shapeProperty = async (index: OfficeXml, shape: OfficeElement, level: number, kind: 'color' | 'font' | 'alignment') => {
     for await (const style of index.elements(shape.open + 1, shape.end, ['lstStyle'])) {
       const paint = await listProperty(index, style, level, kind); if (paint !== undefined) return paint;
     }
+    if (kind === 'alignment') return undefined;
     for await (const style of index.elements(shape.open + 1, shape.end, ['style'])) {
       for await (const font of index.elements(style.open + 1, style.end, ['fontRef'], true)) {
         if (kind === 'font') {
@@ -123,11 +132,15 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
     }
     return undefined;
   };
-  const defaultProperty = async (kind: 'color' | 'font', index: OfficeXml, paragraph: OfficeElement, shape?: OfficeElement) => {
+  const defaultProperty = async (kind: 'color' | 'font' | 'alignment', index: OfficeXml, paragraph: OfficeElement, shape?: OfficeElement) => {
     let level = 0;
     for await (const properties of index.elements(paragraph.open + 1, paragraph.end, ['pPr'], true)) {
       level = Number(await attribute(index, properties, 'lvl') ?? 0);
       if (!Number.isInteger(level) || level < 0 || level > 8) throw new Error('Invalid PPTX list level');
+      if (kind === 'alignment') {
+        const value = await alignment(index, properties); if (value !== undefined) return value;
+        break;
+      }
       for await (const defaults of index.elements(properties.open + 1, properties.end, ['defRPr'])) {
         const paint = await (kind === 'font' ? font : color)(index, defaults); if (paint !== undefined) return paint;
       }
@@ -142,8 +155,12 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
           const inherited = await placeholder(parent, candidate);
           if (!inherited || (parent === layout ? inherited.idx !== ph.idx : inherited.type !== ph.type)) continue;
           ph = inherited;
-          for await (const properties of parent.elements(candidate.open + 1, candidate.end, ['pPr'])) {
+          for await (const properties of parent.elements(candidate.open + 1, candidate.end, ['pPr'], true)) {
             if (Number(await attribute(parent, properties, 'lvl') ?? 0) !== level) continue;
+            if (kind === 'alignment') {
+              const value = await alignment(parent, properties); if (value !== undefined) return value;
+              break;
+            }
             for await (const defaults of parent.elements(properties.open + 1, properties.end, ['defRPr'])) {
               const paint = await (kind === 'font' ? font : color)(parent, defaults); if (paint !== undefined) return paint;
             }

@@ -422,8 +422,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         }
         return {position:joined.position+Math.max(0,first),size:first<0?0:last-first};
       };
-      const paragraph=async(value:SofficeSnapshot, firstRun=0, runCount=0)=>{
-        if(presentation)await presentation.paragraphs.add([value.position,value.size,firstRun,runCount,0]);
+      const paragraph=async(value:SofficeSnapshot, firstRun=0, runCount=0, alignment=0)=>{
+        if(presentation)await presentation.paragraphs.add([value.position,value.size,firstRun,runCount,alignment]);
         if(paragraphs&&!markup&&!pdf)await result.add(newline);await add(value,paragraphs===0);paragraphs++;
       };
       if (presentation && await showMasterShapes(index)) {
@@ -509,7 +509,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               await marked.add(prefix);await marked.add(value);value=await marked.finish();
             }
           }
-          if(value.size)await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun);
+          if(value.size)await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun,await textStyles?.defaultProperty('alignment',index,para,shape)??0);
         }
         if(presentation){
           let fill = -1, opacity = 1;

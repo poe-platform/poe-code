@@ -29,7 +29,7 @@ fn zip_preserves_access_time_only_in_local_timestamp_metadata() {
         b"/file",
         &FuseAttributes {
             atime_ns: Some(((1_700_000_002_000.) * 1_000_000.) as i128),
-            mtime_ns: Some(((1_700_000_000_000.) * 1_000_000.) as i128),
+            mtime_ns: Some(1_700_000_000_000_i128 * 1_000_000),
             ..Default::default()
         },
         &Default::default(),
@@ -71,7 +71,7 @@ fn unzip_listing_uses_month_day_year() {
         b"/file",
         &FuseAttributes {
             atime_ns: None,
-            mtime_ns: Some(((1_700_000_000_000.) * 1_000_000.) as i128),
+            mtime_ns: Some(1_700_000_000_000_i128 * 1_000_000),
             ..Default::default()
         },
         &Default::default(),
@@ -108,7 +108,7 @@ fn unzip_updates_use_extended_timestamp_precision_when_available() {
             b"/file",
             &FuseAttributes {
                 atime_ns: None,
-                mtime_ns: Some(((1_700_000_000_000.) * 1_000_000.) as i128),
+                mtime_ns: Some(1_700_000_000_000_i128 * 1_000_000),
                 ..Default::default()
             },
             &Default::default(),
@@ -129,7 +129,7 @@ fn unzip_updates_use_extended_timestamp_precision_when_available() {
             b"/file",
             &FuseAttributes {
                 atime_ns: None,
-                mtime_ns: Some(((1_699_999_999_999.) * 1_000_000.) as i128),
+                mtime_ns: Some(1_699_999_999_999_i128 * 1_000_000),
                 ..Default::default()
             },
             &Default::default(),

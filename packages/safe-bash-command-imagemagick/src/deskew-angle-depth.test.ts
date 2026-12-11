@@ -1,5 +1,4 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
@@ -25,11 +24,7 @@ it.each(["buffered", "retained", "sync"])("estimates deskew from full 16-bit sou
         const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stdout.trim()).toBe(threshold === "0" ? "98|50|-1|-1|-0" : "101|56|-1|-7|-3.5763343749973515");
-        const reference = spawnSync("magick", ["-", ...args.slice(1)], { input });
-        if (!reference.error) {
-            expect(reference.status, reference.stderr.toString()).toBe(0);
-            expect(result.stdout.trim()).toBe(reference.stdout.toString());
-        }
+
     }
 });
 

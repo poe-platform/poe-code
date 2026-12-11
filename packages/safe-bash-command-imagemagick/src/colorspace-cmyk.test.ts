@@ -1,7 +1,7 @@
+import { readFileSync } from "node:fs";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { encodeImage, decodeImage } from "@poe-code/image-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
@@ -21,24 +21,17 @@ for (const retained of [false, true]) {
     });
 }
 
-const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
-it.skipIf(!nativeAvailable)("writes the native CMYK TIFF workflow with separated samples", async () => {
-    const input = spawnSync("magick", ["-size", "2x1", "xc:red", "-fill", "blue", "-draw", "point 1,0", "PNG24:-"]);
-    expect(input.status).toBe(0);
-    const native = spawnSync("magick", ["png:-", "-colorspace", "CMYK", "tiff:-"], { input: input.stdout });
-    expect(native.status).toBe(0);
-    const metadata = spawnSync("magick", ["identify", "-format", "%[colorspace] %[channels]", "tiff:-"], { input: native.stdout, encoding: "utf8" });
-    expect(metadata.status).toBe(0);
-    expect(metadata.stdout.trim()).toBe("CMYK cmyk  4.0");
+it("writes the native CMYK TIFF workflow with separated samples", async () => {
+    const input = readFileSync(new URL("./fixtures/colorspace-red-blue.png", import.meta.url));
     for (const retained of [false, true]) {
         const fs = createMemoryFuseFileSystem();
         onTestFinished(() => fs.destroy());
         const files = new Map<string, Uint8Array>();
-        const result = await runConvertCli(["png:-", "-colorspace", "CMYK", "tiff:-"], retained ? { filesystem: fs, cwd: "/" } : files, input.stdout);
+        const result = await runConvertCli(["png:-", "-colorspace", "CMYK", "tiff:-"], retained ? { filesystem: fs, cwd: "/" } : files, input);
         expect(result.exitCode, result.stderr).toBe(0);
-        const decoded = spawnSync("magick", ["tiff:-", "-depth", "8", "cmyk:-"], { input: result.stdoutBytes! });
-        expect(decoded.status, decoded.stderr.toString()).toBe(0);
-        expect(Array.from(decoded.stdout)).toEqual([0, 255, 255, 0, 255, 255, 0, 0]);
+        const decoded = decodeImage(result.stdoutBytes!);
+        expect(decoded).toMatchObject({ width: 2, height: 1, space: "cmyk", channels: 4 });
+        expect(Array.from(decoded.hueSamples!, value => Math.round(value * 255))).toEqual([0, 255, 255, 0, 255, 255, 0, 0]);
     }
 });
 

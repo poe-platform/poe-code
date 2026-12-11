@@ -1,5 +1,5 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
@@ -32,11 +32,7 @@ it.each(["buffered", "retained", "sync", "mogrify"])(`preserves 16-bit deskew re
         expect(Array.from(actual.data16!.subarray((25 * 98 + 50) * 4, (25 * 98 + 50) * 4 + 4))).toEqual([0x4020, 0x4020, 0x4020, 65535]);
         expect(actual.data16).toContain(0x4000);
     }
-    const reference = spawnSync("magick", ["-", "-deskew", threshold, "-depth", "16", "png:-"], { input });
-    if (!reference.error) {
-        expect(reference.status, reference.stderr.toString()).toBe(0);
-        const expected = decodeImage(reference.stdout);
-        expect([actual.width, actual.height, actual.virtualCanvas]).toEqual([expected.width, expected.height, expected.virtualCanvas]);
-        expect(Math.max(...actual.data16!.map((value, i) => Math.abs(value - expected.data16![i]!)))).toBeLessThanOrEqual(1);
-    }
+    const expected = decodeImage(readFileSync(new URL(`./fixtures/deskew-depth-${threshold}.png`, import.meta.url)));
+    expect([actual.width, actual.height, actual.virtualCanvas]).toEqual([expected.width, expected.height, expected.virtualCanvas]);
+    expect(Math.max(...actual.data16!.map((value, i) => Math.abs(value - expected.data16![i]!)))).toBeLessThanOrEqual(1);
 });

@@ -1,5 +1,4 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
@@ -8,10 +7,8 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { deskewAngleSteps } from "./deskew.js";
 import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
 
-const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
-it.skipIf(!nativeAvailable).each(["buffered", "retained", "sync"])("deskews the sticker with native geometry and pixels (%s)", async mode => {
-    const fixture = readFileSync(new URL("./fixtures/sticker.png", import.meta.url));
-    const input = spawnSync("magick", ["-", "-resize", "64x64", "png:-"], { input: fixture }).stdout;
+it.each(["buffered", "retained", "sync"])("deskews the sticker with native geometry and pixels (%s)", async mode => {
+    const input = readFileSync(new URL("./fixtures/deskew-sticker.png", import.meta.url));
     const args = ["input.png", "-deskew", "40%", "png:-"];
     const files = new Map([["input.png", new Uint8Array(input)]]);
     const filesystem = createMemoryFuseFileSystem();
@@ -19,12 +16,13 @@ it.skipIf(!nativeAvailable).each(["buffered", "retained", "sync"])("deskews the 
     await writeFuseFile(filesystem, "/input.png", input);
     const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const reference = spawnSync("magick", ["-", "-deskew", "40%", "-depth", "8", "png:-"], { input });
-    expect(reference.status, reference.stderr.toString()).toBe(0);
-    const actual = decodeImage(result.stdoutBytes!), expected = decodeImage(reference.stdout);
+    const actual = decodeImage(result.stdoutBytes!), expected = decodeImage(readFileSync(new URL("./fixtures/deskew-sticker-expected.png", import.meta.url)));
     expect([actual.width, actual.height]).toEqual([expected.width, expected.height]);
     expect(Math.max(...actual.data.map((value, i) => Math.abs(value - expected.data[i]!)))).toBeLessThanOrEqual(2);
 });
+
+// ImageMagick 7.1.2-35 Q16-HDRI recorded references.
+const references = JSON.parse(readFileSync(new URL("./fixtures/deskew-native.json", import.meta.url), "utf8"));
 
 for (const width of [123, 128])
 for (const slope of [-0.0625, 0, 0.0625]) {
@@ -39,7 +37,7 @@ for (const slope of [-0.0625, 0, 0.0625]) {
         while (!next.done) next = steps.next();
         expect(next.value).toBeCloseTo(-Math.atan(slope), 2);
     });
-    it.skipIf(!nativeAvailable).each(["40%", "26214"])(`public command matches native for slope ${slope}, width ${width}, threshold %s`, async threshold => {
+    it.each(["40%", "26214"])(`public command matches native for slope ${slope}, width ${width}, threshold %s`, async threshold => {
         const input = await sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
         const fs = createMemoryFuseFileSystem();
         onTestFinished(() => fs.destroy());
@@ -51,9 +49,7 @@ for (const slope of [-0.0625, 0, 0.0625]) {
             stdout: { async write() {} }, stderr: { async write() {} },
         });
         expect(result.exitCode).toBe(0);
-        const reference = spawnSync("magick", ["-", ...args.slice(1, -1), "-depth", "8", "png:-"], { input });
-        expect(reference.status, reference.stderr.toString()).toBe(0);
-        const actual = decodeImage(await readFuseFile(fs, "/output.png")), expected = decodeImage(reference.stdout);
+        const actual = decodeImage(await readFuseFile(fs, "/output.png")), expected = decodeImage(Buffer.from(references[`${width} ${slope}`], "base64"));
         expect([actual.width, actual.height]).toEqual([expected.width, expected.height]);
         expect(Math.max(...actual.data.map((value, i) => Math.abs(value - expected.data[i]!)))).toBeLessThanOrEqual(2);
     });
@@ -92,8 +88,8 @@ for (const slope of [-0.0625, 0, 0.0625]) {
     });
 }
 
-it.skipIf(!nativeAvailable).each(["buffered", "retained", "sync"])("honors deskew auto-crop values and reset (%s)", async mode => {
-    const input = spawnSync("magick", ["-size", "96x48", "xc:white", "+antialias", "-fill", "black", "-stroke", "none", "-draw", "polygon 8,8 80,12 80,15 8,11", "-draw", "polygon 8,18 80,22 80,25 8,21", "-draw", "polygon 8,28 80,32 80,35 8,31", "PNG24:-"]).stdout;
+it.each(["buffered", "retained", "sync"])("honors deskew auto-crop values and reset (%s)", async mode => {
+    const input = readFileSync(new URL("./fixtures/deskew-crop.png", import.meta.url));
     for (const value of [undefined, "0", "1", "2", "3", "4", "true", "false", "reset"]) {
         const define = value === undefined ? [] : value === "reset" ? ["-define", "deskew:auto-crop=1", "+define", "deskew:auto-crop"] : ["-define", `deskew:auto-crop=${value}`];
         const args = ["/input.png", ...define, "-deskew", "40%", "png:-"];
@@ -103,9 +99,7 @@ it.skipIf(!nativeAvailable).each(["buffered", "retained", "sync"])("honors deske
         await writeFuseFile(filesystem, "/input.png", input);
         const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const reference = spawnSync("magick", ["-", ...args.slice(1, -1), "-depth", "8", "png:-"], { input });
-        expect(reference.status, reference.stderr.toString()).toBe(0);
-        const actual = decodeImage(result.stdoutBytes!), expected = decodeImage(reference.stdout);
+        const actual = decodeImage(result.stdoutBytes!), expected = decodeImage(Buffer.from(references[`crop ${value ?? "default"}`], "base64"));
         expect([actual.width, actual.height, actual.virtualCanvas], String(value)).toEqual([expected.width, expected.height, expected.virtualCanvas]);
         expect(Math.max(...actual.data.map((v, i) => Math.abs(v - expected.data[i]!))), String(value)).toBeLessThanOrEqual(2);
     }

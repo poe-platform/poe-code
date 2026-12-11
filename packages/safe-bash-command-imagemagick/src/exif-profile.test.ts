@@ -1,12 +1,10 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { crc32 } from "node:zlib";
+import { readExifTextProperties } from "./exif-text.js";
 import { runConvertCli } from "./index.js";
-
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 
 // TIFF IFD0 with out-of-line ASCII values, independent of the EXIF encoder.
 function profile(little: boolean): Uint8Array {
@@ -50,14 +48,13 @@ for (const little of [false, true]) for (const input of ["jpeg", "png"] as const
       expect(decodeImage(bytes).data).toEqual(new Uint8Array(24).fill(255));
       expect(await readFuseFile(fs, "/input")).toEqual(fixture);
       expect(files.get("/input")).toEqual(fixture);
-      const native = spawnSync(magick, ["identify", "-quiet", "-format", "%[EXIF:Make]|%[EXIF:Model]|%[EXIF:Artist]|%[EXIF:DateTime]|%[orientation]|%wx%h", "-"], { input: bytes, encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
-      expect(native.status, native.stderr).toBe(0);
+      const decoded = decodeImage(bytes);
       if (operation === "strip" || operation.startsWith("remove")) {
-        expect(native.stdout.split("|").slice(0, 4)).toEqual(["", "", "", ""]);
+        expect(decoded.exif).toBeUndefined();
       } else {
         expect(Buffer.from(bytes).includes(Buffer.from("QA Português"))).toBe(true);
-        // In the pinned C locale, native EXIF display sanitizes UTF-8 bytes in an ASCII-tagged field.
-        expect(native.stdout).toBe(`AuditMake|AuditCam|QA Portugu..s|2024:03:07 01:02:03|${operation === "orient" ? "TopLeft|2x3" : "RightTop|3x2"}`);
+        expect(readExifTextProperties(decoded.exif!)).toMatchObject({ "exif:Make": "AuditMake", "exif:Model": "AuditCam", "exif:Artist": "QA Português", "exif:DateTime": "2024:03:07 01:02:03" });
+        expect([decoded.width, decoded.height, decoded.orientation]).toEqual(operation === "orient" ? [2, 3, 1] : [3, 2, 6]);
       }
     });
   }

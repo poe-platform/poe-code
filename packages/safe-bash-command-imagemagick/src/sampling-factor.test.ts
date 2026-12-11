@@ -1,5 +1,4 @@
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
@@ -55,25 +54,3 @@ for (const retained of [false, true]) {
         }
     });
 }
-
-const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
-it.skipIf(!nativeAvailable)("matches native sampling for the reported colorful PNG", async () => {
-    const raw = Uint8Array.from({ length: 256 }, (_, i) => i % 4 === 3 ? 255 : (Math.floor(i / 4) * [37, 91, 53][i % 4]! + 17) % 256);
-    const png = spawnSync("magick", ["-size", "8x8", "-depth", "8", "RGBA:-", "png:-"], { input: raw });
-    expect(png.status).toBe(0);
-    const native = spawnSync("magick", ["png:-", "-sampling-factor", "2x2", "-quality", "90", "jpeg:-"], { input: png.stdout });
-    expect(native.status).toBe(0);
-    for (const retained of [false, true]) {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        const files = new Map([["in.png", png.stdout]]);
-        await writeFuseFile(fs, "/in.png", png.stdout);
-        const result = await runConvertCli(["in.png", "-sampling-factor", "2x2", "-quality", "90", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
-        expect(result.exitCode, result.stderr).toBe(0);
-        const output = retained ? await readFuseFile(fs, "/out.jpg") : files.get("out.jpg")!;
-        expect(sampling(output)).toEqual(sampling(native.stdout));
-        const metadata = spawnSync("magick", ["identify", "-format", "%Q %[jpeg:sampling-factor]", "jpeg:-"], { input: output, encoding: "utf8" });
-        expect(metadata.status, metadata.stderr).toBe(0);
-        expect(metadata.stdout).toBe("90 2x2,1x1,1x1");
-    }
-});

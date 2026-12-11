@@ -1,8 +1,12 @@
-import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
 import { runMagickCliSync } from "./index.js";
+
+// ImageMagick 7.1.2-35 Q16-HDRI recorded references.
+const references = JSON.parse(readFileSync(new URL("./fixtures/raise-alpha-native.json", import.meta.url), "utf8"));
 
 for (const depth of [8, 16] as const)
 for (const alpha of [128, 255])
@@ -24,11 +28,5 @@ it(`shades source alpha with ${option}, ${depth}-bit, alpha ${alpha}, sync`, asy
         : option === "-raise" ? [154, 171, 188, alpha === 128 ? 188 : 255] : [34, 51, 68, alpha === 128 ? 68 : 135]);
     expect(Array.from(pixels.slice(260, 264))).toEqual(depth === 16 ? [16448, 24672, 32896, alpha * 257] : [64, 96, 128, alpha]);
     if (alpha === 128) expect(Array.from({ length: 120 }, (_, i) => pixels[i * 4 + 3]).filter(alpha => alpha !== (depth === 16 ? 32896 : 128))).toHaveLength(72);
-    if (spawnSync("magick", ["-version"]).status === 0) {
-        const reference = spawnSync("magick", ["png:-", option, "2", "-depth", String(depth), "rgba:-"], { input });
-        const actual = spawnSync("magick", ["png:-", "-depth", String(depth), "rgba:-"], { input: bytes });
-        expect(reference.status).toBe(0);
-        expect(actual.status).toBe(0);
-        expect(actual.stdout.equals(reference.stdout)).toBe(true);
-    }
+    expect(createHash("sha256").update(JSON.stringify(Array.from(pixels))).digest("hex")).toBe(references[`${option} 2 ${depth} ${alpha}`]);
 });

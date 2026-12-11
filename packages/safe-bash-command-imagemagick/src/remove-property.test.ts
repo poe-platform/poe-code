@@ -1,21 +1,19 @@
+import { readImageMetadata } from "@poe-code/image-ast";
+import { readFileSync } from "node:fs";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runMogrifyCli } from "./index.js";
 
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
-
 for (const mode of ["buffered", "retained", "command", "mogrify"]) {
   for (const property of ["comment", "label", "asset", "missing"]) {
     it(`removes only ${property} through ${mode}`, async () => {
-      const fixture = spawnSync(magick, ["-size", "2x1", "xc:red", "-set", "comment", "old-note", "-set", "label", "old-label", "-set", "asset", "old-code", "png:-"]);
-      expect(fixture.status).toBe(0);
+      const fixture = readFileSync(new URL("./fixtures/property-source.png", import.meta.url));
       const fs = createMemoryFuseFileSystem();
       onTestFinished(() => fs.destroy());
-      await writeFuseFile(fs, "/input.png", fixture.stdout);
-      const files = new Map([["/input.png", new Uint8Array(fixture.stdout)]]);
+      await writeFuseFile(fs, "/input.png", fixture);
+      const files = new Map([["/input.png", new Uint8Array(fixture)]]);
       const outputPath = mode === "mogrify" ? "/input.png" : "/output.png";
       const args = ["/input.png", "+set", property, outputPath];
       if (mode === "command") {
@@ -31,9 +29,8 @@ for (const mode of ["buffered", "retained", "command", "mogrify"]) {
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       }
       const output = mode === "buffered" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
-      const native = spawnSync(magick, ["identify", "-quiet", "-format", "%wx%h|%[comment]|%[label]|%[asset]", "-"], { input: output, encoding: "utf8" });
-      expect(native.status, native.stderr).toBe(0);
-      expect(native.stdout).toBe(`2x1|${property === "comment" ? "" : "old-note"}|${property === "label" ? "" : "old-label"}|${property === "asset" ? "" : "old-code"}`);
+      const metadata = readImageMetadata(output);
+      expect(`${metadata.width}x${metadata.height}|${["comment", "label", "asset"].map(key => metadata.properties?.[key] ?? "").join("|")}`).toBe(`2x1|${property === "comment" ? "" : "old-note"}|${property === "label" ? "" : "old-label"}|${property === "asset" ? "" : "old-code"}`);
     });
   }
 }

@@ -1,11 +1,10 @@
+import { readFileSync } from "node:fs";
+import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
-
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 
 for (const mode of ["buffered", "retained", "command"]) {
   for (const override of [false, true]) {
@@ -13,11 +12,10 @@ for (const mode of ["buffered", "retained", "command"]) {
       const files = new Map<string, Uint8Array>();
       const fs = createMemoryFuseFileSystem();
       onTestFinished(() => fs.destroy());
-      for (const [name, color, comment] of [["a.png", "red", "Alice"], ["b.png", "blue", "Bob"]]) {
-        const fixture = spawnSync(magick, ["-size", "3x2", `xc:${color}`, "-set", "comment", comment!, "png:-"]);
-        expect(fixture.status, fixture.stderr.toString()).toBe(0);
-        files.set(name!, new Uint8Array(fixture.stdout));
-        await writeFuseFile(fs, `/${name}`, fixture.stdout);
+      for (const [name, color] of [["a.png", "red"], ["b.png", "blue"]]) {
+        const fixture = readFileSync(new URL(`./fixtures/gif-comment-${color}.png`, import.meta.url));
+        files.set(name!, new Uint8Array(fixture));
+        await writeFuseFile(fs, `/${name}`, fixture);
       }
       const args = ["a.png", "b.png", ...(override ? ["-set", "comment", "marker"] : []), "out.gif"];
       const result = mode === "command" ? await createMagickCommand().execute({
@@ -27,9 +25,12 @@ for (const mode of ["buffered", "retained", "command"]) {
       }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
       const output = mode === "buffered" ? files.get("out.gif")! : await readFuseFile(fs, "/out.gif");
-      const actual = spawnSync(magick, ["identify", "-format", "%c;%wx%h;%[pixel:p{0,0}]\\n", "-"], { input: output, encoding: "utf8" });
-      expect(actual.status, actual.stderr).toBe(0);
-      expect(actual.stdout).toBe(`${override ? "marker" : "Alice"};3x2;srgb(255,0,0)\n${override ? "marker" : "Bob"};3x2;srgb(0,0,255)\n`);
+      expect(readImageMetadata(output).pages).toBe(2);
+      for (const page of [0, 1]) {
+        const frame = decodeImage(output, { page });
+        expect(frame).toMatchObject({ width: 3, height: 2, properties: { comment: override ? "marker" : page === 0 ? "Alice" : "Bob" } });
+        expect(Array.from(frame.data.slice(0, 4))).toEqual(page === 0 ? [255, 0, 0, 255] : [0, 0, 255, 255]);
+      }
     });
   }
 }

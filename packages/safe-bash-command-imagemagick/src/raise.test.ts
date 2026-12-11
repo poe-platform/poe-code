@@ -1,10 +1,12 @@
-import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
 import { runConvertCliSync } from "./index.js";
 
-const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
+// ImageMagick 7.1.2-35 Q16-HDRI recorded references.
+const references = JSON.parse(readFileSync(new URL("./fixtures/raise-native.json", import.meta.url), "utf8"));
 
     for (const option of ["-raise", "+raise"]) {
         it.each(["2x1", "1x3"])(`preserves the interior for ${option} %s, sync`, async geometry => {
@@ -24,20 +26,16 @@ const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
             expect(result.stderr).toContain("size must exceed bevel width");
         });
         for (const depth of [8, 16]) {
-            it.skipIf(!nativeAvailable).each(["2x1", "1x3", "2", "2x2", "20x20%", "20x10%", "20%", "5%"])(`matches native ${option} %s at depth ${depth}, sync`, async geometry => {
-                const input = spawnSync("magick", ["-size", "12x10", depth === 16 ? "xc:#401260348056" : "xc:#406180", "-depth", String(depth), depth === 16 ? "PNG48:-" : "PNG24:-"]);
-                expect(input.status).toBe(0);
+            it.each(["2x1", "1x3", "2", "2x2", "20x20%", "20x10%", "20%", "5%"])(`matches native ${option} %s at depth ${depth}, sync`, async geometry => {
+    const input = readFileSync(new URL(`./fixtures/raise-input${depth}.png`, import.meta.url));
                 const args = ["input.png", option, geometry, "out.png"];
-                const files = new Map([["input.png", new Uint8Array(input.stdout)]]);
+                const files = new Map([["input.png", new Uint8Array(input)]]);
 
                 const result = runConvertCliSync(args, files);
                 expect(result.exitCode, result.stderr).toBe(0);
                 const output = files.get("out.png")!;
-                const reference = spawnSync("magick", ["png:-", option, geometry, "-depth", String(depth), "rgba:-"], { input: input.stdout });
-                const actual = spawnSync("magick", ["png:-", "-depth", String(depth), "rgba:-"], { input: output });
-                expect(reference.status).toBe(0);
-                expect(actual.status).toBe(0);
-                expect(actual.stdout.equals(reference.stdout)).toBe(true);
+    const pixels = depth === 16 ? decodeImage(output).data16! : decodeImage(output).data;
+    expect(createHash("sha256").update(JSON.stringify(Array.from(pixels))).digest("hex")).toBe(references[`${option} ${geometry} ${depth}`]);
             });
         }
     }

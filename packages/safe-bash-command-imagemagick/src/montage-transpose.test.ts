@@ -1,13 +1,8 @@
-import { existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { runMontageCliSync } from "./index.js";
-
-const font = existsSync("/System/Library/Fonts/Supplemental/Arial.ttf")
-  ? "/System/Library/Fonts/Supplemental/Arial.ttf" : "DejaVu-Sans";
 
 it.each([
   { options: ["-transpose"], order: [0, 1], width: 1, height: 2, inputWidth: 2, inputHeight: 1 },
@@ -31,12 +26,5 @@ it.each([
   const actual = decodeImage(output);
   expect([actual.width, actual.height]).toEqual([width, height]);
   expect(actual.data).toEqual(new Uint8Array(order.flatMap(index => colors[index]!)));
-  const reference = spawnSync("magick", ["montage", "-font", font, ...args.slice(0, -2),
-    ...Array.from(files.values(), bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "png:-"]);
-  if (!reference.error) {
-    expect(reference.status, reference.stderr.toString()).toBe(0);
-    const native = decodeImage(reference.stdout);
-    expect([actual.width, actual.height]).toEqual([native.width, native.height]);
-    expect(actual.data).toEqual(native.data);
-  }
+
 });

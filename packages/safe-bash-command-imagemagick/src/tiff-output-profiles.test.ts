@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 
@@ -22,11 +21,8 @@ function profiles(bytes: Uint8Array) {
   return result;
 }
 const variants = [[], ["-filter", "point", "-resize", "50%"], ["-strip"], ["+profile", "xmp"], ["+profile", "iptc"], ["+profile", "8bim"], ["+profile", "*"]];
-const nativeOutputs = variants.map(options => {
-  const result = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["-", ...options, "tiff:-"], { input });
-  if (result.status !== 0) throw new Error(result.stderr.toString());
-  return new Uint8Array(result.stdout);
-});
+// ImageMagick 7.1.2-35 Q16-HDRI recorded references.
+const references = JSON.parse(readFileSync(new URL("./fixtures/tiff-output-native.json", import.meta.url), "utf8"));
 
   it(`preserves TIFF profiles through conversion, PNG and removal (sync)`, async () => {
     expect(createHash("sha256").update(input).digest("hex")).toBe("b7960b314cfcd89549e9e7546c1d1c47305d8f041e9d49764d32c145bcfd7a5a");
@@ -40,17 +36,15 @@ const nativeOutputs = variants.map(options => {
     expect(await run(["/input.jpg", "/input.png"])).toMatchObject({ exitCode: 0, stderr: "" });
     for (const source of ["/input.jpg", "/input.png"]) for (const [index, options] of variants.entries()) {
       expect(await run([source, ...options, "/output.tif"])).toMatchObject({ exitCode: 0, stderr: "" });
-      const output = await read("/output.tif"), actual = profiles(output), expected = profiles(nativeOutputs[index]!);
-      for (const tag of [700, 34377]) expect(actual.get(tag)).toEqual(expected.get(tag));
-      // Native libtiff pads IPTC to a four-byte boundary; IIM content is unchanged.
-      expect(actual.get(33723)).toEqual(expected.get(33723)?.subarray(0, metadata.iptc!.length));
-      expect(Buffer.from(decodeImage(output).data).equals(Buffer.from(decodeImage(nativeOutputs[index]!).data)), `${source} ${options.join(" ")} pixels`).toBe(true);
+      const output = await read("/output.tif"), actual = profiles(output), expected = references[index];
+      for (const [tag, name] of [[700, "xmp"], [34377, "photoshop"], [33723, "iptc"]] as const) {
+        const bytes = actual.get(tag);
+        expect(bytes ? createHash("sha256").update(bytes).digest("hex") : null).toBe(expected[name]);
+      }
+      expect(createHash("sha256").update(decodeImage(output).data).digest("hex"), `${source} ${options.join(" ")} pixels`).toBe(expected.rgbaHash);
       if (!options.length) {
         expect(actual.get(700)).toEqual(metadata.xmp);
         expect(actual.get(34377)).toEqual(metadata.photoshop);
-        const reopened = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["-", "xmp:-"], { input: output });
-        expect(reopened.status, reopened.stderr.toString()).toBe(0);
-        expect(new Uint8Array(reopened.stdout)).toEqual(metadata.xmp);
       }
     }
     expect(await read("/input.jpg")).toEqual(input);

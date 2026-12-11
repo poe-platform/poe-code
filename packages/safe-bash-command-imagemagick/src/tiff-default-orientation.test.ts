@@ -1,10 +1,7 @@
-import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { runConvertCliSync, runIdentifyCli } from "./index.js";
-
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 
   it.each([undefined, 8])(`preserves native TIFF orientation %s through PNG conversion (sync)`, async orientation => {
     const pixels = Uint8Array.from([10, 40, 70, 100, 130, 160].flatMap(value => [value, value, value, 255]));
@@ -21,9 +18,6 @@ const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
       expect(Array.from({ length: count - 1 }, (_, i) => view.getUint16(ifd + 2 + i * 12, true))).not.toContain(274);
     }
     const expected = orientation === undefined ? "TopLeft" : "LeftBottom";
-    const native = spawnSync(magick, ["identify", "-format", "%[orientation]", "-"], { input: data, encoding: "utf8" });
-    expect(native.status, native.stderr).toBe(0);
-    expect(native.stdout).toBe(expected);
     const files = new Map([["/input.tif", data]]);
 
     const input = files;
@@ -32,7 +26,4 @@ const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
     expect(runConvertCliSync(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = files.get("/output.png")!;
     expect(decodeImage(output)).toMatchObject({ width: 3, height: 2, data: pixels, orientation: orientation ?? 1 });
-    const converted = spawnSync(magick, ["identify", "-format", "%[orientation]", "-"], { input: output, encoding: "utf8" });
-    expect(converted.status, converted.stderr).toBe(0);
-    expect(converted.stdout).toBe(expected);
   });

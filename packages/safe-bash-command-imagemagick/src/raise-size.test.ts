@@ -1,9 +1,13 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
-import sharp from "@poe-code/image-ast";
+import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { runConvertCliSync } from "./index.js";
+
+// ImageMagick 7.1.2-35 Q16-HDRI recorded references.
+const references = JSON.parse(readFileSync(new URL("./fixtures/raise-size-native.json", import.meta.url), "utf8"));
 
 for (const option of ["-raise", "+raise"])
 it.each(["6x1", "7x2", "1x5", "1x6", "5"])(`rejects oversized ${option} %s without output, sync`, async geometry => {
@@ -20,18 +24,14 @@ it.each(["6x1", "7x2", "1x5", "1x6", "5"])(`rejects oversized ${option} %s witho
 });
 
 for (const option of ["-raise", "+raise"])
-it.skipIf(spawnSync("magick", ["-version"]).status !== 0).each([8, 16])(`matches native largest valid bevel for ${option}, sync, depth %s`, async depth => {
-    const input = spawnSync("magick", ["-size", "12x10", "xc:#406080", "-depth", String(depth), depth === 16 ? "PNG48:-" : "PNG24:-"]);
-    expect(input.status).toBe(0);
-    const files = new Map([["input.png", new Uint8Array(input.stdout)]]);
+it.each([8, 16])(`matches native largest valid bevel for ${option}, sync, depth %s`, async depth => {
+    const input = readFileSync(new URL(`./fixtures/raise-size-input${depth}.png`, import.meta.url));
+    const files = new Map([["input.png", new Uint8Array(input)]]);
 
     const args = ["input.png", option, "5x4", "out.png"];
     const result = runConvertCliSync(args, files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = files.get("out.png")!;
-    const reference = spawnSync("magick", ["png:-", option, "5x4", "-depth", String(depth), "rgba:-"], { input: input.stdout });
-    const actual = spawnSync("magick", ["png:-", "-depth", String(depth), "rgba:-"], { input: output });
-    expect(reference.status).toBe(0);
-    expect(actual.status).toBe(0);
-    expect(actual.stdout.equals(reference.stdout)).toBe(true);
+    const pixels = depth === 16 ? decodeImage(output).data16! : decodeImage(output).data;
+    expect(createHash("sha256").update(JSON.stringify(Array.from(pixels))).digest("hex")).toBe(references[`${option} ${"5x4"} ${depth}`]);
 });

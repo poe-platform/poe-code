@@ -1,5 +1,5 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { inflateSync } from "node:zlib";
 import { expect, it } from "vitest";
 
@@ -9,6 +9,9 @@ import { runMagickCliSync } from "./index.js";
 // ExifTool t/images/ExifTool.jpg; shared with the EXIF SensingMethod regression.
 const input = readFileSync(new URL("./fixtures/exif-sensing.jpg", import.meta.url));
 const metadata = readImageMetadata(new Uint8Array(input));
+// ImageMagick 7.1.2-35 Q16-HDRI recorded references.
+const references = JSON.parse(readFileSync(new URL("./fixtures/png-photoshop-native.json", import.meta.url), "utf8"));
+
 function rawProfiles(bytes: Uint8Array) {
   const profiles: Record<string, Uint8Array> = {};
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -41,10 +44,9 @@ function rawProfiles(bytes: Uint8Array) {
     for (const format of ["PNG24:", ""]) for (const options of [[], ["-strip"], ["+profile", "8bim"], ["+profile", "iptc"], ["+profile", "*"]]) {
       expect(await run(["/input.jpg", "-set", "comment", "profile preservation", ...options, `${format}/out.png`])).toMatchObject({ exitCode: 0, stderr: "" });
       const output = files.get("/out.png")!;
-      const native = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["-", ...options, `${format || "PNG:"}-`], { input });
-      expect(native.status, native.stderr.toString()).toBe(0);
-      const actual = rawProfiles(output), expected = rawProfiles(native.stdout);
-      for (const name of ["8bim", "iptc"]) expect(actual[name], `${format} ${options.join(" ")} ${name}`).toEqual(expected[name]);
+      const actual = rawProfiles(output), expected = references["original " + [...options, `${format || "PNG:"}-`].join(" ")];
+      expect(actual["8bim"] ? createHash("sha256").update(actual["8bim"]).digest("hex") : null).toBe(expected.photoshop);
+      expect(actual.iptc ? createHash("sha256").update(actual.iptc).digest("hex") : null).toBe(expected.iptc);
       const decoded = readImageMetadata(output);
       expect(decoded.photoshop).toEqual(actual["8bim"]);
       expect(decoded.iptc).toEqual(actual.iptc);
@@ -65,11 +67,6 @@ function rawProfiles(bytes: Uint8Array) {
         expect(rawProfiles(removed)["8bim"]).toHaveLength(1586);
         expect(actual["8bim"]).toEqual(metadata.photoshop);
         expect(actual.iptc).toEqual(metadata.iptc);
-        for (const name of ["8bim", "iptc"]) {
-          const extracted = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["-", `${name}:-`], { input: output });
-          expect(extracted.status, extracted.stderr.toString()).toBe(0);
-          expect(new Uint8Array(extracted.stdout)).toEqual(actual[name]);
-        }
       }
     }
   });
@@ -87,18 +84,11 @@ function rawProfiles(bytes: Uint8Array) {
         const result = runMagickCliSync(args, files);
         expect(result.exitCode).toBe(0);
         const output = files.get("/out")!;
-        const native = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["-", ...options, "-resample", target, `${format}:-`], { input: source });
-        expect(native.status, native.stderr.toString()).toBe(0);
-        const actual = readImageMetadata(output), expected = readImageMetadata(new Uint8Array(native.stdout));
-        expect(actual.photoshop).toEqual(expected.photoshop);
-        expect(actual.iptc).toEqual(expected.iptc);
+        const actual = readImageMetadata(output), expected = references[(source === input ? "original " : "no-exif ") + [...options, "-resample", target, `${format}:-`].join(" ")];
+        expect(actual.photoshop ? createHash("sha256").update(actual.photoshop).digest("hex") : null).toBe(expected.photoshop);
+        expect(actual.iptc ? createHash("sha256").update(actual.iptc).digest("hex") : null).toBe(expected.iptc);
         expect([actual.width, actual.height]).toEqual([expected.width, expected.height]);
-        const reopen = (bytes: Uint8Array) => {
-          const result = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["-", "-units", "PixelsPerInch", "-resample", target, "-format", "%wx%h|%x|%y", "info:"], { input: bytes });
-          expect(result.status, result.stderr.toString()).toBe(0);
-          return result.stdout.toString();
-        };
-        expect(reopen(output)).toBe(reopen(native.stdout));
+        expect(actual.resolution ?? null).toEqual(expected.resolution);
       }
     }
   });

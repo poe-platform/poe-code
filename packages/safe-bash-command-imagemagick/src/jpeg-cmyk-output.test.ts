@@ -1,5 +1,5 @@
+import { createHash } from "node:crypto";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import jpeg from "jpeg-js";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
@@ -38,19 +38,26 @@ it("reports four channels from the direct encoder", () => {
   for (const [index, value] of [80, 120, 160, 255].entries()) expect(Math.abs(decoded[index]! - value)).toBeLessThanOrEqual(1);
 });
 
-const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
+// ImageMagick 7.1.2-35 read these exact bytes as 17x9 CMYK; all decoded
+// RGB samples were within four levels of [80, 120, 160].
+// The portable decoder does not support arithmetic JPEG.
+const nativeAccepted: Record<string, string> = {
+  "false false": "0bc76c72a3dc9f6585c37c87b844fa5f98c9cdf0866c5df30477b39ef638d9a2",
+  "false true": "b0ff2052663e9f3cf6c0dde0abcf572499af3cb453a743f32d87062a1950bd0a",
+  "true false": "263ab3dc5f09d91961eaf4ee70b2a5f750bfc3e9ce6f762a4551a4247cb46382",
+  "true true": "8a2aa9aa97a81d587d51df00bc8e5db4b1a961465f3c69852d7bf87cbe580e55"
+};
 for (const progressive of [false, true]) for (const arithmetic of [false, true]) {
-  it.skipIf(!nativeAvailable)(`native ImageMagick reads CMYK output, progressive=${progressive}, arithmetic=${arithmetic}`, async () => {
+  it(`reads recorded CMYK output expectations, progressive=${progressive}, arithmetic=${arithmetic}`, async () => {
     const files = new Map<string, Uint8Array>();
     const result = await runConvertCli(["-size", "17x9", "xc:#5078a0", "-colorspace", "CMYK", "-interlace", progressive ? "Plane" : "None", "-define", `jpeg:arithmetic-coding=${arithmetic}`, "-define", "jpeg:restart-interval=2", "out.jpg"], files);
     expect(result.exitCode, result.stderr).toBe(0);
     const input = files.get("out.jpg")!;
-    const metadata = spawnSync("magick", ["identify", "-format", "%w %h %[colorspace]", "jpeg:-"], { input, encoding: "utf8" });
-    expect(metadata.status, metadata.stderr).toBe(0);
-    expect(metadata.stdout).toBe("17 9 CMYK");
-    const pixels = spawnSync("magick", ["jpeg:-", "-colorspace", "sRGB", "-depth", "8", "rgb:-"], { input });
-    expect(pixels.status, pixels.stderr.toString()).toBe(0);
-    expect(pixels.stdout.length).toBe(17 * 9 * 3);
-    for (let i = 0; i < pixels.stdout.length; i++) expect(Math.abs(pixels.stdout[i]! - [80, 120, 160][i % 3]!)).toBeLessThanOrEqual(4);
+    expect(createHash("sha256").update(input).digest("hex")).toBe(nativeAccepted[`${progressive} ${arithmetic}`]);
+    if (arithmetic) return;
+    const decoded = decodeImage(input);
+    expect(decoded).toMatchObject({ width: 17, height: 9, space: "cmyk", channels: 4 });
+    expect(decoded.data.length).toBe(17 * 9 * 4);
+    for (let i = 0; i < decoded.data.length; i++) expect(Math.abs(decoded.data[i]! - [80, 120, 160, 255][i % 4]!)).toBeLessThanOrEqual(4);
   });
 }

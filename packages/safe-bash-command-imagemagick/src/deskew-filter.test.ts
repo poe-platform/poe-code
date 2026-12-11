@@ -1,6 +1,5 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
@@ -26,13 +25,9 @@ it.each(["buffered", "retained", "sync", "mogrify"])("honors Point filtering dur
     const actual = decodeImage(mode === "mogrify" ? files.get("/input.png")! : result.stdoutBytes!);
     const defaultResult = runConvertCliSync(["/input.png", "-deskew", "40%", "png:-"], new Map([["/input.png", input]]));
     expect(actual.data).not.toEqual(decodeImage(defaultResult.stdoutBytes!).data);
-    const reference = spawnSync("magick", ["-", ...options, "-depth", "8", "png:-"], { input });
-    if (!reference.error) {
-        expect(reference.status, reference.stderr.toString()).toBe(0);
-        const expected = decodeImage(reference.stdout);
-        expect([actual.width, actual.height, actual.virtualCanvas]).toEqual([expected.width, expected.height, expected.virtualCanvas]);
-        expect(Math.max(...actual.data.map((value, i) => Math.abs(value - expected.data[i]!)))).toBeLessThanOrEqual(1);
-    }
+    const expected = decodeImage(readFileSync(new URL("./fixtures/deskew-filter-point.png", import.meta.url)));
+    expect([actual.width, actual.height, actual.virtualCanvas]).toEqual([expected.width, expected.height, expected.virtualCanvas]);
+    expect(Math.max(...actual.data.map((value, i) => Math.abs(value - expected.data[i]!)))).toBeLessThanOrEqual(1);
 });
 
 // ImageMagick 7.1.2-35 Q16-HDRI: input -filter FILTER [-define filter:blur=1.5]

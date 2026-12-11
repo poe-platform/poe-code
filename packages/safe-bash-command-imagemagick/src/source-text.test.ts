@@ -1,12 +1,10 @@
-import { spawnSync } from "node:child_process";
+import { readImageMetadata } from "@poe-code/image-ast";
 import { expect, it } from "vitest";
 
 import { runConvertCliSync } from "./index.js";
 import fixtures from "./source-text-fixtures.json" with { type: "json" };
 
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
-
-// Fixtures and the independent output oracle use ImageMagick, never our codecs.
+// Inputs and expected property values recorded with ImageMagick 7.1.2.
 for (const [extension, fixture] of Object.entries(fixtures)) {
 
 for (const write of [false, true]) {
@@ -21,10 +19,8 @@ for (const write of [false, true]) {
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         }
         const output = files.get(outputPath)!;
-        const format = extension === "png" ? "%[comment]|%[label]|%[asset]" : "%[comment]";
-        const native = spawnSync(magick, ["identify", "-quiet", "-format", format, "-"], { input: output, encoding: "utf8" });
-        expect(native.status, native.stderr).toBe(0);
-        expect(native.stdout).toBe(operation.includes("-strip") ? extension === "png" ? "||" : "" : extension === "png" ? "old-note|old-label|old-code" : "old-note");
+        const properties = readImageMetadata(output).properties;
+        expect((extension === "png" ? ["comment", "label", "asset"] : ["comment"]).map(key => properties?.[key] ?? "").join("|")).toBe(operation.includes("-strip") ? extension === "png" ? "||" : "" : extension === "png" ? "old-note|old-label|old-code" : "old-note");
       });
     }
   }

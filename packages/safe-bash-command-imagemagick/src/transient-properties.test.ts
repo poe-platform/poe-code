@@ -1,11 +1,10 @@
+import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
+import { readFileSync } from "node:fs";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
-
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 
 const cases = [
   { edits: ["-set", "option:thing", "CAT", "-set", "label", "%[option:thing]"], label: "CAT" },
@@ -21,15 +20,12 @@ const cases = [
 for (const mode of ["buffered", "retained", "command"]) {
   for (const { edits, label } of cases) {
     it(`expands ${edits.join(" ")} through ${mode}`, async () => {
-      const fixture = spawnSync(magick, ["-size", "3x2", "xc:#c8591e", "-set", "note", "original", "-set", "comment", "hello", "png:-"]);
-      expect(fixture.status).toBe(0);
-      const native = spawnSync(magick, ["-", ...edits, "png:-"], { input: fixture.stdout });
-      expect(native.status).toBe(0);
+      const fixture = readFileSync(new URL("./fixtures/property-note.png", import.meta.url));
       const fs = createMemoryFuseFileSystem();
       onTestFinished(() => fs.destroy());
-      await writeFuseFile(fs, "/in.png", fixture.stdout);
+      await writeFuseFile(fs, "/in.png", fixture);
       await writeFuseFile(fs, "/out.png", new TextEncoder().encode("keep"));
-      const files = new Map([["/in.png", new Uint8Array(fixture.stdout)], ["/out.png", new TextEncoder().encode("keep")]]);
+      const files = new Map([["/in.png", new Uint8Array(fixture)], ["/out.png", new TextEncoder().encode("keep")]]);
       const args = ["/in.png", ...edits, "/out.png"];
       if (mode === "command") {
         expect(await createMagickCommand().execute({
@@ -42,13 +38,9 @@ for (const mode of ["buffered", "retained", "command"]) {
           .toEqual({ exitCode: 0, stdout: "", stderr: "" });
       }
       const output = mode === "buffered" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
-      for (const input of [native.stdout, output]) {
-        const saved = spawnSync(magick, ["identify", "-quiet", "-format", "%[label]", "-"], { input, encoding: "utf8" });
-        expect(saved.status, saved.stderr).toBe(0);
-        expect(saved.stdout).toBe(label);
-        const pixels = spawnSync(magick, ["-", "-depth", "8", "rgb:-"], { input });
-        expect(pixels.status).toBe(0);
-        expect([...pixels.stdout]).toEqual(Array.from({ length: 6 }, () => [200, 89, 30]).flat());
+      {
+        expect(readImageMetadata(output).properties?.label).toBe(label);
+        expect(Array.from(decodeImage(output).data)).toEqual(Array.from({ length: 6 }, () => [200, 89, 30, 255]).flat());
       }
     });
   }

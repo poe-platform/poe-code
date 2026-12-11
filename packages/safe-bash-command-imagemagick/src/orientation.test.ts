@@ -1,12 +1,9 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts";
 import { createIdentifyCommand, runIdentifyCli } from "./index.js";
-
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 
 it.each([
   [1, "TopLeft"], [2, "TopRight"], [3, "BottomRight"], [4, "BottomLeft"],
@@ -17,9 +14,6 @@ it.each([
   const bytes = await (orientation === undefined ? image.png() : image.withMetadata({ orientation }).jpeg()).toBuffer();
   const format = "%[orientation]|%[exif:Orientation]";
   const expected = `${name}|${orientation ?? ""}`;
-  const native = spawnSync(magick, ["identify", "-format", format, "-"], { input: bytes, encoding: "utf8" });
-  expect(native.status, native.stderr).toBe(0);
-  expect(native.stdout).toBe(expected);
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
   await writeFuseFile(fs, "/input", bytes);

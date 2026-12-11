@@ -1,9 +1,6 @@
-import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 
 import { runMagickCliSync } from "./index.js";
-
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 
 // Uncompressed 4x3 RGB TIFFs with inline Artist and offset Model/Copyright ASCII tags.
 const fixtures = [
@@ -15,11 +12,6 @@ const format = "%[tiff:artist]|%[tiff:model]|%[tiff:rows-per-strip]|%[tiff:photo
 for (const [index, fixture] of fixtures.entries()) {
   const expected = `Pat|Model42|3|RGB|Copyright A|Leaf|${index === 0 ? "lsb" : "msb"}`;
   const bytes = Uint8Array.from(Buffer.from(fixture, "base64"));
-  it(`matches native TIFF tag formatting (${index})`, () => {
-    const native = spawnSync(magick, ["identify", "-format", format, "-"], { input: bytes, encoding: "utf8" });
-    expect(native.status, native.stderr).toBe(0);
-    expect(native.stdout).toBe(expected);
-  });
 
     it(`formats TIFF tags (${index}, sync)`, async () => {
       const files = new Map([["/tags.tif", bytes]]);

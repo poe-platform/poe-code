@@ -1,13 +1,12 @@
-import { existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { runMontageCliSync } from "./index.js";
 
-const font = existsSync("/System/Library/Fonts/Supplemental/Arial.ttf")
-  ? "/System/Library/Fonts/Supplemental/Arial.ttf" : "DejaVu-Sans";
+// ImageMagick 7.1.2-35 Q16-HDRI recorded references.
+const references = JSON.parse(readFileSync(new URL("./fixtures/montage-explicit-frame-native.json", import.meta.url), "utf8"));
 
 it.each([
   { options: ["-frame", "2x2+1+1"], border: 2 },
@@ -46,16 +45,11 @@ it.each([
   const left = options.includes("2x3+1+1") ? 2 : border;
   const offset = (border * actual.width + left) * 4;
   expect(actual.data.slice(offset, offset + 8)).toEqual(pixels);
-  const reference = spawnSync("magick", ["montage", "-font", font, ...args.slice(0, -2),
-    ...Array.from(files.values(), bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "png:-"]);
-  if (!reference.error) {
-    expect(reference.status, reference.stderr.toString()).toBe(0);
-    const native = decodeImage(reference.stdout);
+  const native = decodeImage(Buffer.from(references[options.join(" ")], "base64"));
     expect([actual.width, actual.height]).toEqual([native.width, native.height]);
     let maximumError = 0;
     for (let i = 0; i < actual.data.length; i++) maximumError = Math.max(maximumError, Math.abs(actual.data[i]! - native.data[i]!));
     expect(maximumError).toBeLessThanOrEqual(2);
-  }
 });
 
 it("reports a missing montage frame argument", () => {

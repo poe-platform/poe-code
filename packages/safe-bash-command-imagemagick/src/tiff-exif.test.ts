@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
@@ -35,7 +34,4 @@ for (const type of [13, 4])
     expect(inputImage.resolution).toEqual(controlImage.resolution);
     expect(inputImage.properties).toEqual(controlImage.properties);
     expect(outputImage.resolution).toEqual(decodeImage(encodeImage(controlImage, { format: "png" }).data).resolution);
-    const native = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["identify", "-format", format, "-"], { input: output, encoding: "utf8" });
-    expect(native.status, native.stderr).toBe(0);
-    expect(native.stdout).toBe(expected);
   });

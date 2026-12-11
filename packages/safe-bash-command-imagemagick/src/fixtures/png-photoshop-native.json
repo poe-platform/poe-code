@@ -1,0 +1,324 @@
+{
+  "original PNG24:-": {
+    "photoshop": "3fcdd65a82f30344454ba50575c04726d9edb2803d4cdd5df33f53a235d2d2b0",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 2834,
+      "y": 2834,
+      "unit": "meter"
+    }
+  },
+  "original -strip PNG24:-": {
+    "photoshop": null,
+    "iptc": null,
+    "width": 8,
+    "height": 8,
+    "resolution": null
+  },
+  "original +profile 8bim PNG24:-": {
+    "photoshop": null,
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 2834,
+      "y": 2834,
+      "unit": "meter"
+    }
+  },
+  "original +profile iptc PNG24:-": {
+    "photoshop": "188b0ba45c45e0d36d18a32a22bf2429bb31fa19619eb8640004fc5bc726098a",
+    "iptc": null,
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 2834,
+      "y": 2834,
+      "unit": "meter"
+    }
+  },
+  "original +profile * PNG24:-": {
+    "photoshop": null,
+    "iptc": null,
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 2834,
+      "y": 2834,
+      "unit": "meter"
+    }
+  },
+  "original PNG:-": {
+    "photoshop": "3fcdd65a82f30344454ba50575c04726d9edb2803d4cdd5df33f53a235d2d2b0",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 2834,
+      "y": 2834,
+      "unit": "meter"
+    }
+  },
+  "original -strip PNG:-": {
+    "photoshop": null,
+    "iptc": null,
+    "width": 8,
+    "height": 8,
+    "resolution": null
+  },
+  "original +profile 8bim PNG:-": {
+    "photoshop": null,
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 2834,
+      "y": 2834,
+      "unit": "meter"
+    }
+  },
+  "original +profile iptc PNG:-": {
+    "photoshop": "188b0ba45c45e0d36d18a32a22bf2429bb31fa19619eb8640004fc5bc726098a",
+    "iptc": null,
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 2834,
+      "y": 2834,
+      "unit": "meter"
+    }
+  },
+  "original +profile * PNG:-": {
+    "photoshop": null,
+    "iptc": null,
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 2834,
+      "y": 2834,
+      "unit": "meter"
+    }
+  },
+  "original -resample 144 PNG24:-": {
+    "photoshop": "a187e938447b8d52826d94511e8ab538995a2a0ee4265025dd46bf9c09e11998",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 16,
+    "height": 16,
+    "resolution": {
+      "x": 5669,
+      "y": 5669,
+      "unit": "meter"
+    }
+  },
+  "original -resample 144 JPEG:-": {
+    "photoshop": "a187e938447b8d52826d94511e8ab538995a2a0ee4265025dd46bf9c09e11998",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 16,
+    "height": 16,
+    "resolution": {
+      "x": 144,
+      "y": 144,
+      "unit": "inch"
+    }
+  },
+  "original -density 100 -resample 200 PNG24:-": {
+    "photoshop": "256a974d22b22943944e6779d94305132abf5dbca941c4592cf50d31e5d5ba6b",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 16,
+    "height": 16,
+    "resolution": {
+      "x": 3937,
+      "y": 3937,
+      "unit": "meter"
+    }
+  },
+  "original -density 100 -resample 200 JPEG:-": {
+    "photoshop": "256a974d22b22943944e6779d94305132abf5dbca941c4592cf50d31e5d5ba6b",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 16,
+    "height": 16,
+    "resolution": {
+      "x": 100,
+      "y": 100,
+      "unit": "inch"
+    }
+  },
+  "original -units PixelsPerCentimeter -density 40x20 -resample 144 PNG24:-": {
+    "photoshop": "aad5cbcb12a9dbe1443b78bed626414a2a07679c5934de3ee400c17492c8f653",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 29,
+    "height": 58,
+    "resolution": {
+      "x": 4000,
+      "y": 2000,
+      "unit": "meter"
+    }
+  },
+  "original -units PixelsPerCentimeter -density 40x20 -resample 144 JPEG:-": {
+    "photoshop": "aad5cbcb12a9dbe1443b78bed626414a2a07679c5934de3ee400c17492c8f653",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 29,
+    "height": 58,
+    "resolution": {
+      "x": 40,
+      "y": 20,
+      "unit": "cm"
+    }
+  },
+  "original +profile iptc -resample 144 PNG24:-": {
+    "photoshop": "d137d425eb6643d318d3b2c6c0228697f340f9f43a2d7c251c8bf412aef284e2",
+    "iptc": null,
+    "width": 16,
+    "height": 16,
+    "resolution": {
+      "x": 5669,
+      "y": 5669,
+      "unit": "meter"
+    }
+  },
+  "original +profile iptc -resample 144 JPEG:-": {
+    "photoshop": "d137d425eb6643d318d3b2c6c0228697f340f9f43a2d7c251c8bf412aef284e2",
+    "iptc": null,
+    "width": 16,
+    "height": 16,
+    "resolution": {
+      "x": 144,
+      "y": 144,
+      "unit": "inch"
+    }
+  },
+  "original +profile 8bim -resample 144 PNG24:-": {
+    "photoshop": null,
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 16,
+    "height": 16,
+    "resolution": {
+      "x": 5669,
+      "y": 5669,
+      "unit": "meter"
+    }
+  },
+  "original +profile 8bim -resample 144 JPEG:-": {
+    "photoshop": "be7b27f34d625ffdb93e339180105ea98a5620e995b36c37055e7a13ad2c77a1",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 16,
+    "height": 16,
+    "resolution": {
+      "x": 144,
+      "y": 144,
+      "unit": "inch"
+    }
+  },
+  "no-exif -resample 144 PNG24:-": {
+    "photoshop": "a187e938447b8d52826d94511e8ab538995a2a0ee4265025dd46bf9c09e11998",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 5669,
+      "y": 5669,
+      "unit": "meter"
+    }
+  },
+  "no-exif -resample 144 JPEG:-": {
+    "photoshop": "a187e938447b8d52826d94511e8ab538995a2a0ee4265025dd46bf9c09e11998",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 144,
+      "y": 144,
+      "unit": "inch"
+    }
+  },
+  "no-exif -density 100 -resample 200 PNG24:-": {
+    "photoshop": "256a974d22b22943944e6779d94305132abf5dbca941c4592cf50d31e5d5ba6b",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 16,
+    "height": 16,
+    "resolution": {
+      "x": 3937,
+      "y": 3937,
+      "unit": "meter"
+    }
+  },
+  "no-exif -density 100 -resample 200 JPEG:-": {
+    "photoshop": "256a974d22b22943944e6779d94305132abf5dbca941c4592cf50d31e5d5ba6b",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 16,
+    "height": 16,
+    "resolution": {
+      "x": 100,
+      "y": 100,
+      "unit": "inch"
+    }
+  },
+  "no-exif -units PixelsPerCentimeter -density 40x20 -resample 144 PNG24:-": {
+    "photoshop": "aad5cbcb12a9dbe1443b78bed626414a2a07679c5934de3ee400c17492c8f653",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 29,
+    "height": 58,
+    "resolution": {
+      "x": 4000,
+      "y": 2000,
+      "unit": "meter"
+    }
+  },
+  "no-exif -units PixelsPerCentimeter -density 40x20 -resample 144 JPEG:-": {
+    "photoshop": "aad5cbcb12a9dbe1443b78bed626414a2a07679c5934de3ee400c17492c8f653",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 29,
+    "height": 58,
+    "resolution": {
+      "x": 40,
+      "y": 20,
+      "unit": "cm"
+    }
+  },
+  "no-exif +profile iptc -resample 144 PNG24:-": {
+    "photoshop": "d137d425eb6643d318d3b2c6c0228697f340f9f43a2d7c251c8bf412aef284e2",
+    "iptc": null,
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 5669,
+      "y": 5669,
+      "unit": "meter"
+    }
+  },
+  "no-exif +profile iptc -resample 144 JPEG:-": {
+    "photoshop": "d137d425eb6643d318d3b2c6c0228697f340f9f43a2d7c251c8bf412aef284e2",
+    "iptc": null,
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 144,
+      "y": 144,
+      "unit": "inch"
+    }
+  },
+  "no-exif +profile 8bim -resample 144 PNG24:-": {
+    "photoshop": null,
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 5669,
+      "y": 5669,
+      "unit": "meter"
+    }
+  },
+  "no-exif +profile 8bim -resample 144 JPEG:-": {
+    "photoshop": "be7b27f34d625ffdb93e339180105ea98a5620e995b36c37055e7a13ad2c77a1",
+    "iptc": "51237a690598653e36a446175a1baf3a21669e401c3e8980b72666bb007c96cc",
+    "width": 8,
+    "height": 8,
+    "resolution": {
+      "x": 144,
+      "y": 144,
+      "unit": "inch"
+    }
+  }
+}

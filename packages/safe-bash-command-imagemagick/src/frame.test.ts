@@ -1,12 +1,14 @@
+import { readFileSync } from "node:fs";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync, runMogrifyCli } from "./index.js";
 
-const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
+// ImageMagick 7.1.2-35 Q16-HDRI recorded references.
+const references = JSON.parse(readFileSync(new URL("./fixtures/frame-native.json", import.meta.url), "utf8"));
+
 it("rejects malformed frame geometry through the public command without replacing the destination", async () => {
     const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
     onTestFinished(() => filesystem.destroy());
@@ -97,7 +99,7 @@ it("rejects malformed frame geometry through the public command without replacin
         const result = runConvertCliSync(args, files);
         expect(result.exitCode).not.toBe(0);
     });
-    it.skipIf(!nativeAvailable).each([
+    it.each([
         ["-frame", "1:2"],
         ["-frame", "3:3+1+1"],
         ["-frame", "2x"],
@@ -116,9 +118,7 @@ it("rejects malformed frame geometry through the public command without replacin
 
         const result = runConvertCliSync(args, new Map());
         expect(result.exitCode, result.stderr).toBe(0);
-        const reference = spawnSync("magick", [...args.slice(0, -1), "-depth", "8", "png:-"]);
-        expect(reference.status, reference.stderr.toString()).toBe(0);
-        const actual = decodeImage(result.stdoutBytes!), expected = decodeImage(reference.stdout);
+        const actual = decodeImage(result.stdoutBytes!), expected = decodeImage(Buffer.from(references[options.join(" ")], "base64"));
         expect([actual.width, actual.height]).toEqual([expected.width, expected.height]);
         expect(Math.max(...actual.data.map((value, i) => Math.abs(value - expected.data[i]!)))).toBeLessThanOrEqual(1);
     });

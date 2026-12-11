@@ -1,37 +1,28 @@
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { readImageMetadata } from "@poe-code/image-ast";
+import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
 
 import { runConvertCliSync } from "./index.js";
 
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 const tagged = readFileSync(new URL("./fixtures/append-icc-tagged.png", import.meta.url));
-const profile = execFileSync(magick, ["png:-", "icc:-"], { input: tagged });
-// The input must come from an independent writer.
-const native = execFileSync(magick, ["png:-", "-type", "TrueColor", "-compress", "none", "bmp:-"], { input: tagged });
-const input = new Uint8Array(native);
+const profile = readImageMetadata(tagged).icc!;
+// ImageMagick 7.1.2-35: tagged PNG, -type TrueColor -compress none bmp:-.
+const input = new Uint8Array(readFileSync(new URL("./fixtures/bmp-icc-native.bmp", import.meta.url)));
+const expected = Uint8Array.from(Array.from({ length: 6 }, () => [240, 64, 16, 255]).flat());
 
-it("reads the embedded V5 profile as BMP metadata", () => {
+it("reads the independently encoded V5 profile as BMP metadata", () => {
   expect(profile.length).toBeGreaterThan(128);
-  expect(readImageMetadata(input).icc).toEqual(new Uint8Array(profile));
+  expect(readImageMetadata(input).icc).toEqual(profile);
+  expect(decodeImage(input).data).toEqual(expected);
 });
 
 for (const strip of [false, true]) {
-  it(`preserves BMP V5 profile bytes and pixels (sync, strip=${strip})`, async () => {
+  it("preserves BMP V5 profile bytes and pixels (sync, strip=" + strip + ")", () => {
     const files = new Map([["/in.bmp", input]]);
-
-    const args = ["/in.bmp", ...(strip ? ["-strip"] : []), "/out.png"];
-    const result = runConvertCliSync(args, files);
+    const result = runConvertCliSync(["/in.bmp", ...(strip ? ["-strip"] : []), "/out.png"], files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const output = files.get("/out.png")!;
-    expect(readImageMetadata(output).icc).toEqual(strip ? undefined : new Uint8Array(profile));
-    if (!strip) {
-      const recovered = execFileSync(magick, ["png:-", "icc:-"], { input: output });
-      expect(recovered).toEqual(profile);
-    }
-    const pixels = execFileSync(magick, ["png:-", "-depth", "8", "rgba:-"], { input: output });
-    const expected = execFileSync(magick, ["bmp:-", "-depth", "8", "rgba:-"], { input });
-    expect(pixels).toEqual(expected);
+    expect(readImageMetadata(output).icc).toEqual(strip ? undefined : profile);
+    expect(decodeImage(output).data).toEqual(expected);
   });
 }

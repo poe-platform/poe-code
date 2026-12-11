@@ -1,22 +1,18 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { spawnSync } from "node:child_process";
 import { decodeImage } from "@poe-code/image-ast";
 
 import { runConvertCliSync } from "./index.js";
 
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
-
-const fixture = spawnSync(magick, ["-size", "2x1", "-delay", "4", "xc:red", "-delay", "8", "xc:lime", "-delay", "12", "xc:blue", "gif:-"]);
-if (fixture.status !== 0) throw new Error(fixture.stderr.toString());
-const seed = spawnSync(magick, ["-size", "1x1", "xc:magenta", "png:-"]);
-if (seed.status !== 0) throw new Error(seed.stderr.toString());
+const fixture = readFileSync(new URL("./fixtures/input-scene-output.gif", import.meta.url));
+const seed = readFileSync(new URL("./fixtures/input-scene-seed.png", import.meta.url));
 
 for (const write of [false, true])
 for (const spec of ["", "2", "2,0"])
 for (const scene of [undefined, 0, 7])
 for (const pattern of ["frame%02d.png", "frame.png"])
 it(`numbers selected input scenes: sync, write=${write}, [${spec}], scene=${scene}, ${pattern}`, async () => {
-    const files = new Map<string, Uint8Array>([["in.gif", new Uint8Array(fixture.stdout)], ["frame00.png", new Uint8Array(seed.stdout)]]);
+    const files = new Map<string, Uint8Array>([["in.gif", new Uint8Array(fixture)], ["frame00.png", new Uint8Array(seed)]]);
 
     const args = [spec ? `in.gif[${spec}]` : "in.gif", ...(scene === undefined ? [] : ["-scene", String(scene)]), ...(write ? ["-write", pattern, "null:"] : [pattern])];
     let stderr = "";
@@ -33,5 +29,5 @@ it(`numbers selected input scenes: sync, write=${write}, [${spec}], scene=${scen
         expect([image.width, image.height]).toEqual([2, 1]);
         expect([...image.data.slice(0, 4)]).toEqual([[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]][frames[index]!]);
     }
-    if (!names.includes("frame00.png")) expect(files.get("frame00.png")).toEqual(new Uint8Array(seed.stdout));
+    if (!names.includes("frame00.png")) expect(files.get("frame00.png")).toEqual(new Uint8Array(seed));
 });

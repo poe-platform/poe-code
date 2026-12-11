@@ -1,11 +1,9 @@
+import { decodeImage } from "@poe-code/image-ast";
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
-
-const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
 
     it.each([false, true])(`writes separated ink samples alongside an RGB page (sync, alpha=%s)`, async alpha => {
         const files = new Map<string, Uint8Array>();
@@ -48,7 +46,7 @@ it("writes existing ink through the public command on a fresh filesystem", async
     expect(Array.from(Buffer.concat(chunks).subarray(8, 12))).toEqual([26, 51, 77, 102]);
 });
 
-it.skipIf(!nativeAvailable).each(["None", "LZW", "Zip", "RLE"])("preserves ink across tiled planar strips (%s)", async compression => {
+it.each(["None", "LZW", "Zip", "RLE"])("preserves ink across tiled planar strips (%s)", async compression => {
     const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
     onTestFinished(() => filesystem.destroy());
     const args = ["-size", "17x2", "xc:cmyka(10%,20%,30%,40%,0.5)", "-depth", "8", "-interlace", "Plane", "-define", "tiff:tile-geometry=16x16", "-compress", compression, "/out.tif"];
@@ -56,7 +54,8 @@ it.skipIf(!nativeAvailable).each(["None", "LZW", "Zip", "RLE"])("preserves ink a
     expect(await runConvertCli(args, { filesystem:filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
     const bytes = await readFuseFile(filesystem, "/out.tif");
     expect(bytes).toEqual(files.get("/out.tif"));
-    const native = spawnSync("magick", ["tiff:-", "-depth", "8", "cmyka:-"], { input: bytes });
-    expect(native.status, native.stderr.toString()).toBe(0);
-    expect(Array.from(native.stdout)).toEqual(Array.from({ length: 34 }, () => [26, 51, 77, 102, 128]).flat());
+    const image = decodeImage(bytes);
+    expect(image).toMatchObject({ width: 17, height: 2, space: "cmyk", hasAlpha: true });
+    expect(Array.from(image.hueSamples!, value => Math.round(value * 255))).toEqual(Array.from({ length: 34 }, () => [26, 51, 77, 102]).flat());
+    expect(Array.from({ length: 34 }, (_, i) => image.data[i * 4 + 3])).toEqual(Array(34).fill(128));
 });

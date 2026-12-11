@@ -1,11 +1,23 @@
+import { readImageMetadata } from "@poe-code/image-ast";
+import { readFileSync } from "node:fs";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runMogrifyCli } from "./index.js";
 
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
+const references: Record<string, string> = {
+  "-comment prefix input.png": "2x1|prefix|old-label|old-code",
+  "input.png -comment post": "2x1|old-note|old-label|old-code",
+  "-comment prefix input.png -set comment changed": "2x1|changed|old-label|old-code",
+  "-comment %wx%h input.png": "2x1|2x1|old-label|old-code",
+  "-comment first input.png -comment second input.png -delete 0": "2x1|second|old-label|old-code",
+  "-label prefix input.png": "2x1|old-note|prefix|old-code",
+  "input.png -label post": "2x1|old-note|old-label|old-code",
+  "-label prefix input.png -set label changed": "2x1|old-note|changed|old-code",
+  "-label %wx%h input.png": "2x1|old-note|2x1|old-code",
+  "-label first input.png -label second input.png -delete 0": "2x1|old-note|second|old-code"
+};
 
 for (const mode of ["buffered", "retained", "command"]) {
   for (const property of ["comment", "label"]) {
@@ -17,16 +29,11 @@ for (const mode of ["buffered", "retained", "command"]) {
       [`-${property}`, "first", "input.png", `-${property}`, "second", "input.png", "-delete", "0"],
     ]) {
       it(`${mode}: ${options.join(" ")}`, async () => {
-        const fixture = spawnSync(magick, ["-size", "2x1", "xc:red", "-set", "comment", "old-note", "-set", "label", "old-label", "-set", "asset", "old-code", "png:-"]);
-        expect(fixture.status).toBe(0);
-        const native = spawnSync(magick, ["png:-", "-write", "mpr:fixture", "+delete", ...options.map(value => value === "input.png" ? "mpr:fixture" : value), "png:-"], { input: fixture.stdout });
-        expect(native.status, native.stderr.toString()).toBe(0);
-        const expected = spawnSync(magick, ["identify", "-quiet", "-format", "%wx%h|%[comment]|%[label]|%[asset]", "-"], { input: native.stdout, encoding: "utf8" });
-        expect(expected.status, expected.stderr).toBe(0);
+        const fixture = readFileSync(new URL("./fixtures/property-source.png", import.meta.url));
         const fs = createMemoryFuseFileSystem();
         onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/input.png", fixture.stdout);
-        const files = new Map([["input.png", new Uint8Array(fixture.stdout)]]);
+        await writeFuseFile(fs, "/input.png", fixture);
+        const files = new Map([["input.png", new Uint8Array(fixture)]]);
         const args = [...options, "output.png"];
         const result = mode === "command" ? await createMagickCommand().execute({
           command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
@@ -35,9 +42,8 @@ for (const mode of ["buffered", "retained", "command"]) {
         }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "buffered" ? files.get("output.png")! : await readFuseFile(fs, "/output.png");
-        const actual = spawnSync(magick, ["identify", "-quiet", "-format", "%wx%h|%[comment]|%[label]|%[asset]", "-"], { input: output, encoding: "utf8" });
-        expect(actual.status, actual.stderr).toBe(0);
-        expect(actual.stdout).toBe(expected.stdout);
+        const metadata = readImageMetadata(output);
+        expect(`${metadata.width}x${metadata.height}|${["comment", "label", "asset"].map(key => metadata.properties?.[key] ?? "").join("|")}`).toBe(references[options.join(" ")]);
       });
     }
   }
@@ -45,15 +51,13 @@ for (const mode of ["buffered", "retained", "command"]) {
 
 for (const retained of [false, true]) {
   it(`applies input text settings through mogrify (retained=${retained})`, async () => {
-    const fixture = spawnSync(magick, ["-size", "2x1", "xc:red", "png:-"]);
-    expect(fixture.status).toBe(0);
-    const files = new Map([["input.png", new Uint8Array(fixture.stdout)]]);
+    const fixture = readFileSync(new URL("./fixtures/property-red.png", import.meta.url));
+    const files = new Map([["input.png", new Uint8Array(fixture)]]);
     const fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/input.png", fixture.stdout);
+    await writeFuseFile(fs, "/input.png", fixture);
     expect(await runMogrifyCli(["-comment", "note", "-label", "title", "input.png"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const output = retained ? await readFuseFile(fs, "/input.png") : files.get("input.png")!;
-    const actual = spawnSync(magick, ["identify", "-format", "%[comment]|%[label]", "-"], { input: output, encoding: "utf8" });
-    expect(actual.stdout).toBe("note|title");
+    expect(readImageMetadata(output).properties).toMatchObject({ comment: "note", label: "title" });
   });
 }

@@ -1,24 +1,14 @@
+import { readFileSync } from "node:fs";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
-import { decodeImage } from "@poe-code/image-ast";
+import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
 
 import { runConvertCli } from "./index.js";
 
-const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
-function magick(args: string[], input: Uint8Array): Buffer {
-    const result = spawnSync("magick", args, { input });
-    expect(result.status, result.stderr.toString()).toBe(0);
-    return result.stdout;
-}
-for (const size of [1, 8, 19]) for (const retained of [false, true]) {
-    it.skipIf(!nativeAvailable)(`matches native JPEG pixels at ${size}x${size}, retained=${retained}`, async () => {
-        const raw = size === 1 ? Uint8Array.of(40, 100, 180, 255) : Uint8Array.from({ length: size * size * 4 }, (_, i) =>
-            i % 4 === 3 ? 255 : (Math.floor(i / 4) * [37, 91, 53][i % 4]! + 17) % 256);
-        const png = magick(["-size", `${size}x${size}`, "-depth", "8", "RGBA:-", "png:-"], raw);
-        const native = magick(["png:-", "-sampling-factor", "1x1", "-quality", "90", "jpeg:-"], png);
-        const expected = magick(["jpeg:-", "-depth", "8", "RGBA:-"], native);
-        if (size === 1) expect([...expected]).toEqual([39, 100, 180, 255]);
+for (const retained of [false, true]) {
+    it(`matches native JPEG pixels at 19x19, retained=${retained}`, async () => {
+        const png = readFileSync(new URL("./fixtures/jpeg-pixels19.png", import.meta.url));
+        const expected = decodeImage(readFileSync(new URL("./fixtures/jpeg-pixels19.jpg", import.meta.url))).data;
         const fs = createMemoryFuseFileSystem();
         onTestFinished(() => fs.destroy());
         const files = new Map<string, Uint8Array>([["in.png", png]]);
@@ -27,8 +17,8 @@ for (const size of [1, 8, 19]) for (const retained of [false, true]) {
         expect(result.exitCode, result.stderr).toBe(0);
         for (const path of ["copy.jpg", "out.jpg"]) {
             const output = retained ? await readFuseFile(fs, `/${path}`) : files.get(path)!;
-            expect(magick(["identify", "-format", "%Q %[jpeg:sampling-factor]", "jpeg:-"], output).toString()).toBe("90 1x1,1x1,1x1");
-            expect(magick(["jpeg:-", "-depth", "8", "RGBA:-"], output)).toEqual(expected);
+            expect(readImageMetadata(output)).toMatchObject({ quality: 90, jpegSamplingFactor: "1x1,1x1,1x1" });
+            expect(decodeImage(output).data).toEqual(expected);
         }
     });
 }

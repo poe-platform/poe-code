@@ -1,10 +1,7 @@
-import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { runCompositeCli, runCompositeCliSync } from "./index.js";
-
-const native = spawnSync("magick", ["-version"]);
 
   // ImageMagick 7.1.2-32 references; 7.1.2-31 omitted alpha normalization.
   it.each([
@@ -30,7 +27,7 @@ const native = spawnSync("magick", ["-version"]);
     expect([...decodeImage(files.get("/out.png")!).data]).toEqual(expected);
   });
 
-it.skipIf(native.error !== undefined)("DivideDst matches native opaque pixels and zero divisors", async () => {
+it("DivideDst matches native opaque pixels and zero divisors", async () => {
   const source: number[] = [], destination: number[] = [];
   for (const value of [0, 1, 128, 255]) {
     const sa = 255, da = 255;
@@ -39,9 +36,7 @@ it.skipIf(native.error !== undefined)("DivideDst matches native opaque pixels an
   }
   const overlay = await sharp(new Uint8Array(source), { raw: { width: 8, height: 1, channels: 4 } }).png().toBuffer();
   const base = await sharp(new Uint8Array(destination), { raw: { width: 8, height: 1, channels: 4 } }).png().toBuffer();
-  const expected = spawnSync("magick", ["composite", "-compose", "DivideDst", ...[overlay, base].map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "png:-"]);
-  expect(expected.status).toBe(0);
   const files = new Map([["overlay.png", overlay], ["base.png", base]]);
   expect((await runCompositeCli(["-compose", "DivideDst", "overlay.png", "base.png", "out.png"], files)).exitCode).toBe(0);
-  expect(decodeImage(files.get("out.png")!).data).toEqual(decodeImage(expected.stdout).data);
+  expect(decodeImage(files.get("out.png")!).data).toEqual(new Uint8Array([255,0,58,255,0,20,255,255,255,3,58,255,0,20,255,255,255,255,58,255,0,20,255,255,255,255,58,255,0,20,255,255]));
 });

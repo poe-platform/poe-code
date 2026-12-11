@@ -1,0 +1,70 @@
+{
+  "": {
+    "resolution": {
+      "x": 4724,
+      "y": 3543,
+      "unit": "meter"
+    },
+    "comment": "ordinary note",
+    "rgbaHash": "d67508e9134a948de5a9c020c7f5d9725244a5aa5cd2db3a47dfad531f051c43"
+  },
+  "-sample 16x12": {
+    "resolution": {
+      "x": 4724,
+      "y": 3543,
+      "unit": "meter"
+    },
+    "comment": "ordinary note",
+    "rgbaHash": "ec8fb215b426f6a228f9e40c646e7a9bd1ba4ed37113d6cd8f6966144da97003"
+  },
+  "-thumbnail 16x12": {
+    "resolution": {
+      "x": 4724,
+      "y": 3543,
+      "unit": "meter"
+    },
+    "comment": null,
+    "rgbaHash": "1a30321a82d3f3665f1a337cadecb0591d461375d9aead3e1f6370ec271f26be"
+  },
+  "-thumbnail 64x48": {
+    "resolution": {
+      "x": 4724,
+      "y": 3543,
+      "unit": "meter"
+    },
+    "comment": null,
+    "rgbaHash": "d67508e9134a948de5a9c020c7f5d9725244a5aa5cd2db3a47dfad531f051c43"
+  },
+  "-strip": {
+    "resolution": null,
+    "comment": null,
+    "rgbaHash": "d67508e9134a948de5a9c020c7f5d9725244a5aa5cd2db3a47dfad531f051c43"
+  },
+  "+profile xmp": {
+    "resolution": {
+      "x": 4724,
+      "y": 3543,
+      "unit": "meter"
+    },
+    "comment": "ordinary note",
+    "rgbaHash": "d67508e9134a948de5a9c020c7f5d9725244a5aa5cd2db3a47dfad531f051c43"
+  },
+  "+profile *": {
+    "resolution": {
+      "x": 4724,
+      "y": 3543,
+      "unit": "meter"
+    },
+    "comment": "ordinary note",
+    "rgbaHash": "d67508e9134a948de5a9c020c7f5d9725244a5aa5cd2db3a47dfad531f051c43"
+  },
+  "+profile exif": {
+    "resolution": {
+      "x": 4724,
+      "y": 3543,
+      "unit": "meter"
+    },
+    "comment": "ordinary note",
+    "rgbaHash": "d67508e9134a948de5a9c020c7f5d9725244a5aa5cd2db3a47dfad531f051c43"
+  }
+}

@@ -1,10 +1,7 @@
-import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
 import { runConvertCliSync } from "./index.js";
-
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 
 // Native Q16: raw RGBA 12344567789a8001abcdef015678c003, -channel R/G/B/A -separate -strip.
 const planes = [
@@ -33,8 +30,4 @@ it(`preserves external 16-bit channel planes (sync, planes=${count})`, async () 
     const decoded = decodeImage(output);
     expect([decoded.width, decoded.height]).toEqual([2, 1]);
     expect(Array.from(decoded.data16 ?? [])).toEqual(expected);
-    const native = spawnSync(magick, ["png:-", "-depth", "16", "-endian", "MSB", "rgba:-"], { input: output });
-    if (native.error && "code" in native.error && native.error.code === "ENOENT") return;
-    expect(native.status).toBe(0);
-    expect(native.stdout.toString("hex")).toBe(expected.map(value => value.toString(16).padStart(4, "0")).join(""));
 });

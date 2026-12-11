@@ -1,6 +1,5 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
@@ -20,11 +19,8 @@ it.each(["buffered", "retained", "sync"])("inherits PNG deskew background and ho
         const output = decodeImage(result.stdoutBytes!);
         expect([output.width, output.height]).toEqual([101, 56]);
         expect([...output.data.slice(0, 4)]).toEqual(options.length ? [255, 255, 255, 255] : [0, 255, 0, 255]);
-        const reference = spawnSync("magick", ["-", ...options, "-deskew", "40%", "-depth", "8", "rgba:-"], { input });
-        if (!reference.error) {
-            expect(reference.status, reference.stderr.toString()).toBe(0);
-            expect(reference.stdout.length).toBe(output.data.length);
-            expect(Math.max(...output.data.map((value, index) => Math.abs(value - reference.stdout[index]!)))).toBeLessThanOrEqual(2);
-        }
+        const expected = decodeImage(readFileSync(new URL(`./fixtures/deskew-background-${options.length ? "white" : "lime"}.png`, import.meta.url)));
+        expect(output.data.length).toBe(expected.data.length);
+        expect(Math.max(...output.data.map((value, index) => Math.abs(value - expected.data[index]!)))).toBeLessThanOrEqual(2);
     }
 });

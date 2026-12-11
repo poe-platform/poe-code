@@ -1,11 +1,8 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
 import { runCompareCli } from "./index.js";
-
-const native = spawnSync("magick", ["-version"]).error === undefined;
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference values for a localized RGB edit.
 for (const retained of [false, true]) {
@@ -14,12 +11,12 @@ for (const retained of [false, true]) {
         [["compare:ssim-radius=1"], "6651.95 (0.101502)"],
         [["compare:ssim-sigma=0.5"], "6640.76 (0.101331)"],
         [["compare:ssim-radius=1", "compare:ssim-sigma=0.5"], "6631.13 (0.101185)"],
-        [["compare:ssim-radius=0"], "native"],
-        [["compare:ssim-radius=0.5"], "native"],
-        [["compare:ssim-radius=2.8", "compare:ssim-sigma=-0.5"], "native"],
-        [["compare:ssim-sigma=0"], "native"]
+        [["compare:ssim-radius=0"], "6670.22 (0.101781)"],
+        [["compare:ssim-radius=0.5"], "6651.95 (0.101502)"],
+        [["compare:ssim-radius=2.8", "compare:ssim-sigma=-0.5"], "6640.76 (0.101331)"],
+        [["compare:ssim-sigma=0"], "2162.03 (0.0329904)"]
     ] as const) {
-        for (const metric of ["SSIM", "DSSIM"]) it.skipIf(expected === "native" && !native)(`${metric} window ${defines.join(",")}, retained=${retained}`, async () => {
+        for (const metric of ["SSIM", "DSSIM"]) it(`${metric} window ${defines.join(",")}, retained=${retained}`, async () => {
             const pixels = Uint8Array.from(Array.from({ length: 120 }, (_, i) => {
                 const x = i % 12, y = Math.floor(i / 12);
                 return [(x * 37 + y * 13) % 256, (y * 29 + x * 3) % 256, (x * 19 + y * 41) % 256];
@@ -32,13 +29,8 @@ for (const retained of [false, true]) {
             onTestFinished(() => filesystem.destroy());
             for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
             const args = ["-metric", metric, ...defines.flatMap(value => ["-define", value]), "a.png", "b.png", "null:"];
-            const reference = native ? spawnSync("magick", ["compare", ...args.slice(0, -3),
-                ...[a, b].map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" }) : undefined;
-            if (reference) expect(reference.status).toBe(1);
-            const stderr = expected === "native" ? reference!.stderr.trim() : expected;
-            if (reference) expect(reference.stderr.trim()).toBe(stderr);
             expect(await runCompareCli(args, retained ? { filesystem:filesystem, cwd: "/" } : files))
-                .toEqual({ exitCode: 1, stdout: "", stderr });
+                .toEqual({ exitCode: 1, stdout: "", stderr: expected });
         });
     }
 }

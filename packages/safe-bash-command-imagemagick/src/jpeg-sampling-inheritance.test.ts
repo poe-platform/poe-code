@@ -1,5 +1,5 @@
+import { readFileSync } from "node:fs";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import { readImageMetadata, encodeImage } from "@poe-code/image-ast";
 
@@ -14,8 +14,6 @@ function jpeg(samplingFactor: string): Uint8Array {
       i % 4 === 3 ? 255 : i % 4 === 1 ? 0 : (Math.floor(i / 64) * 23 + (i % 4 === 0 ? 0 : 128)) % 256)
   }, { format: "jpeg", quality: 67, samplingFactor }).data;
 }
-
-const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
 
 for (const route of ["map", "filesystem", "command"] as const) {
   async function run(args: string[], inputs: Map<string, Uint8Array>) {
@@ -41,14 +39,11 @@ for (const route of ["map", "filesystem", "command"] as const) {
     return async (path: string) => readImageMetadata(route === "map" ? inputs.get(path)! : await readFuseFile(fs, path)).jpegSamplingFactor;
   }
 
-  it.skipIf(!nativeAvailable).each(["4:2:2", "4:4:4", "4:2:0"])(
-    `matches native re-encoding of identical %s JPEG bytes (${route})`, async factor => {
-      const source = spawnSync("magick", ["-size", "16x12", "gradient:red-blue", "-sampling-factor", factor, "-quality", "67", "jpeg:-"]);
-      expect(source.status, source.stderr.toString()).toBe(0);
-      const native = spawnSync("magick", ["jpeg:-", "-quality", "67", "jpeg:-"], { input: source.stdout });
-      expect(native.status, native.stderr.toString()).toBe(0);
-      const sampling = await run(["/in.jpg", "-quality", "67", "/out.jpg"], new Map([["/in.jpg", source.stdout]]));
-      expect(await sampling("/out.jpg")).toBe(readImageMetadata(native.stdout).jpegSamplingFactor);
+  it.each([["422", "2x1,1x1,1x1"], ["444", "1x1,1x1,1x1"], ["420", "2x2,1x1,1x1"]])(
+    `matches native re-encoding of identical %s JPEG bytes (${route})`, async (factor, expected) => {
+      const source = readFileSync(new URL(`./fixtures/jpeg-sampling-${factor}.jpg`, import.meta.url));
+      const sampling = await run(["/in.jpg", "-quality", "67", "/out.jpg"], new Map([["/in.jpg", source]]));
+      expect(await sampling("/out.jpg")).toBe(expected);
     }
   );
 

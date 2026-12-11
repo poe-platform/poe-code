@@ -1,11 +1,9 @@
+import { readFileSync } from "node:fs";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts";
 import { createIdentifyCommand } from "./index.js";
-
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 
 it.each([
   ["ppm", "Undefined"],
@@ -17,13 +15,7 @@ it.each([
     Buffer.from("P6\n3 2\n255\n"),
     Buffer.from([255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255])
   ]);
-  const converted = spawnSync(magick, ["ppm:-", "-compress", "None", `${format}:-`], { input: ppm });
-  expect(converted.status).toBe(0);
-  const bytes = format === "ppm" ? ppm : converted.stdout;
-  const native = spawnSync(magick, ["identify", "-format", "%C|%[compression]", "-"], { input: bytes });
-  expect(native.status).toBe(0);
-  expect(native.stderr.toString()).toBe("");
-  expect(native.stdout.toString()).toBe(`${compression}|${compression}`);
+  const bytes = format === "ppm" ? ppm : readFileSync(new URL(`./fixtures/compression.${format}`, import.meta.url));
 
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
@@ -39,5 +31,5 @@ it.each([
   });
   expect(result).toEqual({ exitCode: 0 });
   expect(stderr).toBe("");
-  expect(stdout).toBe(native.stdout.toString());
+  expect(stdout).toBe(`${compression}|${compression}`);
 });

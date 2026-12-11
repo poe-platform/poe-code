@@ -1,6 +1,6 @@
 {
   "name": "safe-bash-command-ast-grep",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Virtual structural code search and lossless rewrites",
   "license": "MIT",

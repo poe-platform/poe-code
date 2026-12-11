@@ -1,5 +1,6 @@
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { docxIndent } from "./docx-indent.js";
+import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
@@ -224,13 +225,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const spaceAfter = docxParagraphSpacing(spacing && attribute(spacing, "after"));
       const indentation = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "ind");
       let indent = pdf && indentation ? docxIndent(attribute(indentation, "left"), attribute(indentation, "firstLine"), attribute(indentation, "hanging")) : undefined;
+      const lineSpacing = spacing ? docxLineSpacing(attribute(spacing, "line"), attribute(spacing, "lineRule")) : undefined;
       const firstBlock = blocks.length;
       let text = "", footnotes: string[] = [];
       let styles: NonNullable<DocBlock["styles"]> = [];
       const flush = () => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
         if (value) {
-          blocks.push({... (pdf && styles.length ? {kind, text, styles} : {kind, text: value}), alignment, indent, ...(footnotes.length ? {footnotes} : {})});
+          blocks.push({... (pdf && styles.length ? {kind, text, styles} : {kind, text: value}), alignment, indent, ...(footnotes.length ? {footnotes} : {}), lineSpacing});
           if (indent) indent = {...indent, firstLine: 0};
         }
         text = ""; styles = []; footnotes = [];
@@ -312,7 +314,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, strike, underline, color, highlight, verticalAlign, size, uri})));
       }
       flush();
-      if (pdf && blocks.length === firstBlock) blocks.push({kind, text: "", indent});
+      if (pdf && blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing});
       if (blocks.length > firstBlock) {
         if (spaceBefore !== undefined) blocks[firstBlock]!.spaceBefore = spaceBefore;
         if (spaceAfter !== undefined) blocks.at(-1)!.spaceAfter = spaceAfter;
@@ -639,6 +641,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (block.kind === "pageBreak" || y !== layout.top || column) { finishNotes(); page = addPage(); y = layout.top; column = 0; }
     } else if (block.kind === "heading" || block.kind === "paragraph") {
       const heading = block.kind === "heading", size = heading ? 18 : 11;
+      const lineSpacing = (block.lineSpacing ?? 240) / 240;
       const text = block.text ?? "", styles = block.styles ?? [];
       const alignment = block.alignment, unitScale = alignment ? 1_000_000 : 1000;
       const columns = stories?.columnGap !== undefined, sized = alignment !== undefined || styles.some(style => style.size !== undefined);
@@ -683,7 +686,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       } else lines = text.split("\n").flatMap(line => block.preformatted ? [line] : columns ? wrapDocxColumnText(line, layout.contentWidth, heading) : wrapTextLines(line, maximum));
       if (block.footnotes?.length) {
         const mathHeight = styles.reduce((height, style) => height + Math.max(0, (style.math?.ascent ?? 1) * (style.size ?? size) - size) + Math.max(0, (style.math?.descent ?? 0.25) * (style.size ?? size) - size * 0.25), 0);
-        const needed = lines.length * (heading ? 24 : 15) + mathHeight + 11 + block.footnotes.length * 15 + 10;
+        const needed = (lines.length * (heading ? 24 : 15) + mathHeight) * lineSpacing + 11 + block.footnotes.length * 15 + 10;
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
         ensureSpace(needed);
         pageNotes.push(...block.footnotes);
@@ -707,7 +710,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         const extraAbove = ascent - size, extraBelow = descent - size * 0.25;
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
-        ensureSpace((heading ? 26 : 16) + extraAbove + extraBelow);
+        const advance = ((heading ? 24 : 15) + extraAbove + extraBelow) * lineSpacing;
+        if (lineSpacing !== 1 && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
+        ensureSpace(advance + (heading ? 2 : 1));
         y -= extraAbove;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         const lineLeft = left() + lineIndent(lineIndex === 0) + (alignment ? (layout.contentWidth - lineIndent(lineIndex === 0) - lineWidths[lineIndex]!) / (alignment === "center" ? 2 : 1) : 0);
@@ -766,7 +771,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           finishLink();
         }
-        y -= (heading ? 24 : 15) + extraBelow;
+        y -= advance - extraAbove;
       }
       previousAfter = block.spaceAfter ?? (heading ? 4 : 5);
       y -= previousAfter;

@@ -1,3 +1,4 @@
+import { yieldTurn } from "safe-bash-contracts/yield";
 import type { DocxIndent } from "./docx-indent.js";
 import type { DocxStories } from "./docx-stories.js";
 import type { DocxMathBox } from "./docx-math.js";
@@ -11,6 +12,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   pageSize = { width: 612, height: 792 };
   private readonly blocks: IntegerTable;
   private readonly notes: IntegerTable;
+  private readonly lineSpacings: IntegerTable;
   private readonly spacing: IntegerTable;
   private readonly rows: IntegerTable;
   private readonly cells: IntegerTable;
@@ -22,6 +24,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private columns = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.notes = new IntegerTable(storage);
+    this.lineSpacings = new IntegerTable(storage);
     this.spacing = new IntegerTable(storage);
     this.blocks = new IntegerTable(storage); this.rows = new IntegerTable(storage); this.cells = new IntegerTable(storage);
   }
@@ -70,6 +73,17 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (!pointer) return undefined;
     const bytes = await this.storage.read(pointer + 32, 16), view = new DataView(bytes.buffer, bytes.byteOffset, 16);
     return {left: view.getFloat64(0), firstLine: view.getFloat64(8)};
+  }
+  async setLineSpacing(first: number, end: number, value: number | undefined): Promise<void> {
+    if (value === undefined) return;
+    for (let index = first; index < end; index++) {
+      this.signal.throwIfAborted();
+      await this.lineSpacings.set(BigInt(index), BigInt(value));
+      if ((index - first + 1) % 256 === 0) await yieldTurn(this.signal);
+    }
+  }
+  async lineSpacing(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined> {
+    return Number(await this.lineSpacings.get(BigInt(snapshot.firstBlock + index))) || undefined;
   }
   async *styles(snapshot: RetainedTextSnapshot, index: number) {
     const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));

@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommands, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+const routes = ["sync", "bytes", "file", "soffice", "libreoffice"] as const;
+type Route = typeof routes[number];
+async function convert(input: Uint8Array, route: Route) {
+  const fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/input.docx"];
+    let stderr = "";
+    const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}};
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "bytes" ? await runSofficeCli(args, files)
+      : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+      : await createSofficeCommands().find(command => command.name === route)!.execute({command: route, cwd: "/", env: {}, fs,
+        ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    assert.equal(stderr, "");
+    assert.deepEqual(files.get("/input.docx"), input);
+    assert.equal(Buffer.compare(await readFuseFile(fs, "/input.docx"), input), 0);
+    const buffered = route === "sync" || route === "bytes";
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), buffered ? ["input.docx"] : ["input.docx", "input.pdf"]);
+    const bytes = buffered ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
+    const pdf = PdfDocument.load(bytes);
+    return Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList().glyphs);
+  } finally { await fs.destroy(); }
+}
+const document = (body: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
+const paragraph = (text: string, properties = "", runProperties = "") => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr>${runProperties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+
+for (const route of routes) {
+  for (const name of ["baseline", "double", "page-break"]) it(`preserves supplied DOCX line spacing and page-break control (${route}, ${name})`, async () => {
+    const input = readFileSync(new URL(`./fixtures/line-spacing/${name}.docx`, import.meta.url));
+    const pages = await convert(input, route);
+    assert.equal(pages.length, name === "page-break" ? 2 : 1);
+    const glyphs = pages.flat();
+    assert.equal(glyphs.map(g => g.unicode).join(""), "Anchor beforeTarget paragraphContinuation lineAnchor after");
+    const baselines = [0, 13, 29, 46].map(index => glyphs[index]!.baselineY);
+    if (name === "page-break") {
+      assert.equal(pages[0]!.map(g => g.unicode).join(""), "Anchor before");
+      assert.deepEqual(baselines.map(y => baselines[0]! - y), [0, 0, 15, 35]);
+    } else assert.deepEqual(baselines.map(y => baselines[0]! - y), [0, 20, name === "double" ? 50 : 35, name === "double" ? 85 : 55]);
+    assert.ok(glyphs.every(g => g.fontSize === 11));
+  });
+  for (const [properties, advance] of [
+    ["", 15], ["<w:spacing/>", 15], ['<w:spacing w:lineRule="auto"/>', 15],
+    ['<w:spacing w:line="240" w:lineRule="auto"/>', 15],
+    ['<w:spacing w:line="480" w:lineRule="auto"/>', 30],
+    ['<w:spacing w:line="480"/>', 30], ['<w:spacing w:line="360" w:lineRule="auto"/>', 22.5]
+  ] as const) it(`keeps neighboring paragraphs single-spaced (${route}, ${properties})`, async () => {
+    const pages = await convert(document(paragraph("A</w:t><w:br/><w:t>B") + paragraph("T</w:t><w:br/><w:t>U", properties) + paragraph("C</w:t><w:br/><w:t>D")), route);
+    assert.equal(pages.length, 1);
+    const glyphs = pages[0]!;
+    assert.equal(glyphs.map(g => g.unicode).join(""), "ABTUCD");
+    assert.deepEqual(glyphs.map(g => g.baselineY), [720, 705, 685, 685 - advance, 680 - 2 * advance, 665 - 2 * advance]);
+    assert.ok(glyphs.every(g => g.matrix[4] === 54));
+  });
+}
+
+for (const route of ["sync", "soffice"] as const) {
+  it(`double-spaces wrapped, blank, empty and sized lines (${route})`, async () => {
+    const spacing = '<w:spacing w:line="480" w:lineRule="auto"/>';
+    for (const [body, expected] of [
+      [paragraph("word ".repeat(50), spacing), [30, 30]],
+      [paragraph("A</w:t><w:br/><w:br/><w:t>B", spacing), [60]],
+      [paragraph("A") + paragraph("", spacing) + paragraph("B"), [55]],
+      [paragraph("A</w:t><w:br/><w:t>B", spacing, '<w:sz w:val="48"/>'), [62.5]]
+    ] as const) {
+      const pages = await convert(document(body), route);
+      assert.equal(pages.length, 1);
+      const baselines = [...new Set(pages[0]!.map(g => g.baselineY))];
+      assert.deepEqual(baselines.slice(1).map((y, index) => baselines[index]! - y), expected);
+    }
+  });
+  it(`paginates double-spaced lines without losing text (${route})`, async () => {
+    const body = paragraph("Filler").repeat(30) + paragraph("A</w:t><w:br/><w:t>B</w:t><w:br/><w:t>C", '<w:spacing w:line="480"/>') + paragraph("D</w:t><w:br/><w:t>E");
+    const pages = await convert(document(body), route);
+    assert.equal(pages.length, 2);
+    assert.equal(pages.flat().map(g => g.unicode).join(""), "Filler".repeat(30) + "ABCDE");
+    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => g.baselineY), [120, 90]);
+    assert.deepEqual(pages[1]!.map(g => g.baselineY), [720, 685, 670]);
+  });
+}
+
+for (const attributes of ['w:line="0"', 'w:line="-1"', 'w:line="NaN"', 'w:line="1.5"', 'w:line="1e3"', 'w:line="2147483648"', 'w:line="480" w:lineRule="exact"', 'w:line="480" w:lineRule="atLeast"', `w:line="${"1".repeat(65)}"`, 'w:line="24000"']) {
+  for (const route of ["sync", "soffice"] as const) it(`rejects unsupported spacing atomically (${route}, ${attributes})`, async () => {
+    const input = document(paragraph("A</w:t><w:br/><w:t>B", `<w:spacing ${attributes}/>`)), previous = Uint8Array.of(1, 2, 3);
+    const files = new Map([["/input.docx", input], ["/input.pdf", previous]]), fs = createMemoryFuseFileSystem();
+    try {
+      await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
+      let stderr = "";
+      const args = ["--convert-to", "pdf", "/input.docx"];
+      const result = route === "sync" ? runSofficeCliSync(args, files) : await createSofficeCommands()[0]!.execute({command: "soffice", cwd: "/", env: {}, fs,
+        ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+      assert.notEqual(result.exitCode, 0);
+      assert.ok(("stderr" in result ? result.stderr : stderr).includes("DOCX line spacing"));
+      assert.deepEqual(files.get("/input.docx"), input); assert.deepEqual(files.get("/input.pdf"), previous);
+      assert.deepEqual(await readFuseFile(fs, "/input.docx"), input); assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    } finally { await fs.destroy(); }
+  });
+}
+
+for (const failure of ["output limit", "cancellation"] as const) it(`preserves double-spaced source and output on ${failure}`, async () => {
+  const input = document(paragraph("A</w:t><w:br/><w:t>B", '<w:spacing w:line="480"/>')), previous = Uint8Array.of(1, 2, 3);
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  try {
+    await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
+    if (failure === "cancellation") controller.abort();
+    const command = createSofficeCommands(failure === "output limit" ? {limits: {maxOutputBytes: 1}} : {})[0]!;
+    await assert.rejects(async () => command.execute({command: command.name, cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]), signal: controller.signal,
+      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
+    }), failure === "output limit" ? {message: "Output byte limit exceeded"} : {name: "AbortError"});
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+  } finally { await fs.destroy(); }
+});
+
+for (const route of ["sync", "soffice"] as const) it(`keeps double spacing after a page break within the paragraph (${route})`, async () => {
+  const pages = await convert(document(paragraph('A</w:t><w:br w:type="page"/><w:t>B</w:t><w:br/><w:t>C', '<w:spacing w:line="480"/>')), route);
+  assert.equal(pages.length, 2);
+  assert.equal(pages.flat().map(g => g.unicode).join(""), "ABC");
+  assert.deepEqual(pages[1]!.map(g => g.baselineY), [720, 690]);
+});

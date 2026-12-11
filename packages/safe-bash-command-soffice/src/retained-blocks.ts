@@ -9,6 +9,7 @@ export interface RetainedTextBlocks {
   readonly pageSize?: { readonly width: number; readonly height: number };
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   indent?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined>;
+  lineSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined>;
   footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<string[]>;
   alignment?(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | undefined>;
   pageBreak?(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | undefined>;

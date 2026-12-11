@@ -10,6 +10,7 @@ export interface DocBlock {
   spaceBefore?: number;
   spaceAfter?: number;
   footnotes?: string[];
+  lineSpacing?: number | undefined;
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore";
   text?: string;
   alignment?: "center" | "right" | undefined;

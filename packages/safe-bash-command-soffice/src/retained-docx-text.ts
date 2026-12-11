@@ -1,4 +1,5 @@
 import { docxIndent } from "./docx-indent.js";
+import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
@@ -609,6 +610,20 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
           }
         }
+        let lineSpacing: number | undefined;
+        if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
+          for await (const spacing of xml.elements(properties.open + 1, properties.end, ["spacing"], true)) {
+            const attribute = async (name: string) => {
+              const range = await xml.attribute(spacing, name);
+              if (!range) return undefined;
+              if (range.length > 64) throw new Error("Invalid DOCX line spacing");
+              let value = "";
+              for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+              return value;
+            };
+            lineSpacing = docxLineSpacing(await attribute("line"), await attribute("lineRule"));
+          }
+        }
         const paragraphHeading = await heading(block);
         const paragraphList = await lists?.next(xml, block);
         let indent: ReturnType<typeof docxIndent> | undefined;
@@ -754,6 +769,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent);
+        if (documentBlocks) await documentBlocks.setLineSpacing(firstBlock!, documentBlocks.snapshot().count, lineSpacing);
         if (documentBlocks) await documentBlocks.setParagraphSpacing(firstBlock!, documentBlocks.snapshot().count - 1, spaceBefore, spaceAfter);
       }
     }

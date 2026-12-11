@@ -1,3 +1,4 @@
+import { docxTableBorderLines } from "./docx-table-borders.js";
 import { docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
 import { docxStoryLayout } from "./docx-stories.js";
@@ -70,14 +71,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported table headers: do not fit on page with a data row");
         if (y - needed < bodyBottom()) await finishPage();
       }
-      const drawRow = async (row: number) => {
+      const drawRow = async (row: number, first: boolean, last: boolean) => {
         signal.throwIfAborted();
         const bottom = y - 22;
-        await pdf.append(row === 0 ? `q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n${left} ${bottom} ${tableWidth} 22 re\nB\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${left} ${bottom} ${tableWidth} 22 re\nS\nQ\n`);
+        if (table.borders) {
+          if (row === 0) await pdf.append(`q\n0.92 0.94 0.97 rg\n${left} ${bottom} ${tableWidth} 22 re\nf\nQ\n`);
+          for (const line of docxTableBorderLines(table.borders, left, y, tableWidth, 22, table.columns, first, last, table.columnWidths)) {
+            signal.throwIfAborted();
+            await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
+          }
+        } else await pdf.append(row === 0 ? `q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n${left} ${bottom} ${tableWidth} 22 re\nB\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${left} ${bottom} ${tableWidth} 22 re\nS\nQ\n`);
         const cells = await table.cells(row);
         let x = left;
         for (let cell = 0; cell < cells; cell++) {
-          if (cell) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);
+          if (cell && !table.borders) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);
           await pdf.append(`q\n0 0 0 rg\nBT\n/${row === 0 ? "Heading" : "Body"} 10 Tf\n1 0 0 1 ${x + 6} ${bottom + 6} Tm\n`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
           for await (const bytes of table.streamCell(row, cell)) {
@@ -92,11 +99,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         y = bottom; await yieldTurn(signal);
       };
       for (let row = 0; row < table.rows; row++) {
-        if (y - 28 < bodyBottom()) {
+        const newPage = y - 28 < bodyBottom();
+        if (newPage) {
           await finishPage();
-          for (let header = 0; header < headerRows; header++) await drawRow(header);
+          for (let header = 0; header < headerRows; header++) await drawRow(header, header === 0, false);
         }
-        await drawRow(row);
+        await drawRow(row, row === 0 || newPage && !headerRows, row === table.rows - 1 || y - 50 < bodyBottom());
       }
       y -= 14; continue;
     }

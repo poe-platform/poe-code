@@ -1,3 +1,4 @@
+import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
@@ -666,6 +667,27 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             for await (const width of xml.elements(grid.open + 1, grid.end, ["gridCol"], true)) geometry.add("gridCol", await tableAttribute(width, "w"));
         }
         documentBlocks?.beginTable();
+        let borders: DocxTableBorders | undefined;
+        if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["tblPr", "tr"], true)) {
+          if (await xml.name(properties.name) === "tr") break;
+          for await (const borderProperties of xml.elements(properties.open + 1, properties.end, ["tblBorders", "tblPrChange"], true)) {
+            if (await xml.name(borderProperties.name) !== "tblBorders") continue;
+            borders = {};
+            for await (const property of xml.elements(borderProperties.open + 1, borderProperties.end, docxTableEdges, true)) {
+              const values: (string | undefined)[] = [];
+              for (const name of ["val", "sz", "color"]) {
+                const range = await xml.attribute(property, name);
+                if (range && range.length > 64) throw new Error("Invalid DOCX table border attribute");
+                const span = range && await retainXmlText(storage, xml.xml.read(range), signal, false);
+                values.push(span ? new TextDecoder().decode(await storage.read(span.position, span.size)) : undefined);
+              }
+              const border = docxTableBorder(values[0], values[1], values[2]);
+              if (border) borders[await xml.name(property.name) as typeof docxTableEdges[number]] = border;
+            }
+            break;
+          }
+          break;
+        }
         for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
           let cells = 0;
           for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
@@ -702,7 +724,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           if (markup && cells) await table.add(await literal(html ? "</tr>\n" : "</w:tr>"));
         }
-        if (documentBlocks) await documentBlocks.endTable(false, undefined, columnWidths);
+        if (documentBlocks) await documentBlocks.endTable(false, undefined, columnWidths, borders);
         if (rows) {
           if (markup) { await table.add(await literal(html ? "</table>\n" : "</w:tbl>")); await output.add(await table.finish()); }
           else await addBlock(await table.finish());

@@ -1,3 +1,4 @@
+import type { DocxTableBorders } from "./docx-table-borders.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { DocxIndent } from "./docx-indent.js";
@@ -17,6 +18,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly spacing: IntegerTable;
   private readonly tableWidths: IntegerTable;
   private readonly rows: IntegerTable;
+  private readonly tableBorders: IntegerTable;
   private readonly cells: IntegerTable;
   private count = 0;
   private rowCount = 0;
@@ -26,6 +28,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private columns = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.tableWidths = new IntegerTable(storage);
+    this.tableBorders = new IntegerTable(storage);
     this.notes = new IntegerTable(storage);
     this.lineSpacings = new IntegerTable(storage);
     this.spacing = new IntegerTable(storage);
@@ -132,7 +135,14 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     await this.rows.set(BigInt(this.rowCount * 3 + 2), repeatHeader ? 1n : 0n); this.rowCount++;
     this.columns = Math.max(this.columns, count); this.rowFirst = this.cellCount;
   }
-  async endTable(preserveEmpty = false, rows = this.rowCount - this.tableFirst, columnWidths?: number[]): Promise<void> {
+  async endTable(preserveEmpty = false, rows = this.rowCount - this.tableFirst, columnWidths?: number[], borders?: DocxTableBorders): Promise<void> {
+    if (!preserveEmpty && rows === 0) return;
+    if (borders) {
+      const bytes = new TextEncoder().encode(JSON.stringify(borders)), position = this.storage.allocate(bytes.length);
+      await this.storage.write(position, bytes);
+      await this.tableBorders.set(BigInt(this.count * 2), BigInt(position));
+      await this.tableBorders.set(BigInt(this.count * 2 + 1), BigInt(bytes.length));
+    }
     if (columnWidths) {
       if (columnWidths.length !== this.columns) throw new Error("Unsupported DOCX fixed table grid");
       const bytes = new Uint8Array(columnWidths.length * 8), view = new DataView(bytes.buffer);
@@ -165,7 +175,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       const bytes = await this.storage.read(Number(pointer - 1n), columns * 8), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
       columnWidths = Array.from({length: columns}, (_, index) => view.getFloat64(index * 8));
     }
-    return { rows, columns, headerRows, columnWidths,
+    const borderIndex = (snapshot.firstBlock + index) * 2;
+    const borderSize = Number(await this.tableBorders.get(BigInt(borderIndex + 1)));
+    const borders: DocxTableBorders | undefined = borderSize ? JSON.parse(new TextDecoder().decode(await this.storage.read(Number(await this.tableBorders.get(BigInt(borderIndex))), borderSize))) : undefined;
+    return { rows, columns, headerRows, borders, columnWidths,
       async cells(row) { return Number(await rowTable.get(BigInt((first + row) * 3 + 1))); },
       async isText(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 3))) + column;

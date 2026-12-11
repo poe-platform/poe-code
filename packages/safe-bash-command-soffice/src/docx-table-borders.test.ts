@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+const edges = ["top", "left", "bottom", "right", "insideH", "insideV"];
+const green = edges.map(edge => `<w:${edge} w:val="single" w:sz="24" w:color="008000"/>`).join("");
+const paragraph = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+function document(borders: string | undefined, rows = 2, header = false) {
+  return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr>${borders === undefined ? "" : `<w:tblBorders>${borders}</w:tblBorders>`}</w:tblPr>${Array.from({length: rows}, (_, i) => `<w:tr>${header && i === 0 ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}<w:tc>${paragraph(`Left${i}`)}</w:tc><w:tc>${paragraph(`Right${i}`)}</w:tc></w:tr>`).join("")}</w:tbl>${paragraph("After")}</w:body></w:document>`)});
+}
+
+for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const) {
+  async function convert(input: Uint8Array) {
+    const previous = new TextEncoder().encode("existing PDF"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]), fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+    const args = ["--convert-to", "pdf", "/doc.docx"];
+    let stderr = "";
+    const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}};
+    const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "bytes" ? await runSofficeCli(args, files)
+      : mode === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+      : await (mode === "soffice" ? createSofficeCommand() : createLibreofficeCommand()).execute({command: mode, cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+    const output = mode === "sync" || mode === "bytes" ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf");
+    assert.deepEqual(files.get("/doc.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
+    if (result.exitCode) assert.deepEqual(output, previous);
+    await fs.destroy();
+    return {output, exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr};
+  }
+
+  it(`preserves direct table border paint and single shared boundaries (${mode})`, async () => {
+    let textGeometry: unknown;
+    for (const borders of [green, undefined, "", edges.map(edge => `<w:${edge} w:val="nil"/>`).join(""), edges.map(edge => `<w:${edge} w:val="none"/>`).join("")]) {
+      const result = await convert(document(borders));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+      assert.equal(page.glyphs.map(g => g.unicode).join(""), "Left0Right0Left1Right1After");
+      const geometry = page.glyphs.map(g => [g.unicode, g.matrix, g.fontSize]);
+      if (textGeometry) assert.deepEqual(geometry, textGeometry); else textGeometry = geometry;
+      const strokes = page.paths.filter(path => path.strokeColor);
+      if (borders === green) {
+        assert.equal(strokes.length, 9, "three horizontal lines and six vertical row segments; no duplicate shared edges");
+        assert.equal(new Set(strokes.map(path => JSON.stringify(path.segments))).size, strokes.length);
+        const lines = strokes.map(path => path.segments.slice(-2));
+        assert.deepEqual(lines, [
+          [{kind: "move", x: 54, y: 720}, {kind: "line", x: 558, y: 720}],
+          ...[54, 306, 558].map(x => [{kind: "move", x, y: 698}, {kind: "line", x, y: 720}]),
+          [{kind: "move", x: 54, y: 698}, {kind: "line", x: 558, y: 698}],
+          [{kind: "move", x: 54, y: 676}, {kind: "line", x: 558, y: 676}],
+          ...[54, 306, 558].map(x => [{kind: "move", x, y: 676}, {kind: "line", x, y: 698}])
+        ]);
+        for (const path of strokes) {
+          assert.equal(path.strokeWidth, 3);
+          assert.deepEqual([path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b].map(c => Math.round(c * 255)), [0, 128, 0]);
+        }
+      } else if (borders === undefined) assert.ok(strokes.every(path => path.strokeColor!.r !== 0), "default grid stays separate");
+      else assert.equal(strokes.length, 0, "explicit empty/none/nil borders suppress the default grid");
+    }
+  });
+
+  it(`keeps each outer and inside edge independent (${mode})`, async () => {
+    for (const [index, edge] of edges.entries()) {
+      const result = await convert(document(`<w:${edge} w:val="single" w:sz="${8 * (index + 1)}" w:color="FF0000"/>`));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const paths = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().paths.filter(path => path.strokeColor);
+      assert.equal(paths.length, ["left", "right", "insideV"].includes(edge!) ? 2 : 1, edge);
+      assert.ok(paths.every(path => path.strokeWidth === index + 1 && path.strokeColor?.r === 1 && path.strokeColor.g === 0));
+    }
+  });
+
+  it(`rejects malformed and unsupported border paint atomically (${mode})`, async () => {
+    for (const attributes of ['w:val="single" w:sz="0"', 'w:val="single" w:sz="97"', 'w:val="single" w:sz="3.5"', 'w:val="single" w:color="GG0000"', 'w:val="double"']) {
+      const result = await convert(document(`<w:top ${attributes}/>`));
+      assert.equal(result.exitCode, 1);
+      assert.ok(result.stderr.includes("DOCX table border"), result.stderr);
+    }
+  });
+
+  it(`preserves table border paint over page breaks and repeated headers (${mode})`, async () => {
+    const result = await convert(document(green, 35, true));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output);
+    assert.equal(pdf.pageCount, 2);
+    for (let index = 0; index < pdf.pageCount; index++) {
+      const display = pdf.getPage(index).evaluateDisplayList();
+      assert.ok(display.glyphs.map(g => g.unicode).join("").startsWith("Left0Right0"));
+      const strokes = display.paths.filter(path => path.strokeColor);
+      assert.ok(strokes.length > 0);
+      assert.ok(strokes.every(path => path.strokeWidth === 3 && Math.round((path.strokeColor?.g ?? 0) * 255) === 128));
+    }
+  });
+}
+
+for (const failure of ["cancel", "input limit", "output limit"] as const) it(`preserves bordered table input and output on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), input = document(green), previous = Uint8Array.of(1, 2, 3);
+  await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
+  const reason = new Error("cancel table border publication");
+  const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
+  await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {},
+    fs: {...fs, async publish(...args) { controller.abort(reason); return fs.publish!(...args); }},
+    ...createCommandArguments(["--convert-to", "pdf", "/doc.docx"]), signal: controller.signal,
+    stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),
+    error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
+  assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
+  assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
+  await fs.destroy();
+});

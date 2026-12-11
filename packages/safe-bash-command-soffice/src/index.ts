@@ -1,3 +1,4 @@
+import { docxTableBorder, docxTableEdges, docxTableBorderLines, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { isBinaryWordInput } from "./binary-word.js";
 import { DocxRunFonts, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
@@ -240,7 +241,18 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         columnWidths = geometry.finish(rows[0]?.length ?? 0);
         if (rows.some(row => row.length !== columnWidths!.length)) throw new Error("Unsupported DOCX fixed table grid");
       }
-      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths});
+      let borders: DocxTableBorders | undefined;
+      const borderProperties = properties?.children.find(child => child.localName === "tblBorders");
+      if (pdf && borderProperties) {
+        borders = {};
+        for (const edge of docxTableEdges) {
+          const property = borderProperties.children.find(child => child.localName === edge);
+          if (!property) continue;
+          const border = docxTableBorder(attribute(property, "val"), attribute(property, "sz"), attribute(property, "color"));
+          if (border) borders[edge] = border;
+        }
+      }
+      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, borders});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
@@ -814,11 +826,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported table headers: do not fit on page with a data row");
         ensureSpace(needed);
       }
-      const drawRow = (rIdx: number) => {
+      const drawRow = (rIdx: number, first: boolean, last: boolean) => {
         const row = block.rows![rIdx]!;
         const rowTop = y;
         const rowBottom = y - rowHeight;
-        if (rIdx === 0) {
+        if (block.borders) {
+          if (rIdx === 0) page.drawRect({x: layout.left, y: rowBottom, width: tableWidth, height: rowHeight, fill: rgb(0.92, 0.94, 0.97)});
+          for (const line of docxTableBorderLines(block.borders, layout.left, rowTop, tableWidth, rowHeight, colCount, first, last, block.columnWidths)) page.drawLine(line);
+        } else if (rIdx === 0) {
           page.drawRect({
             x: layout.left,
             y: rowBottom,
@@ -840,7 +855,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         let cellX = layout.left;
         row.forEach((cellText, cIdx) => {
-          if (cIdx > 0) {
+          if (cIdx > 0 && !block.borders) {
             page.drawLine({
               x1: cellX,
               y1: rowBottom,
@@ -864,8 +879,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (++work % 32 === 0) yield undefined;
         const previousPage = page;
         ensureSpace(rowHeight + 6);
-        if (page !== previousPage) for (let header = 0; header < headerRows; header++) drawRow(header);
-        drawRow(rIdx);
+        const newPage = page !== previousPage;
+        if (newPage) for (let header = 0; header < headerRows; header++) drawRow(header, header === 0, false);
+        drawRow(rIdx, rIdx === 0 || newPage && !headerRows, rIdx === block.rows.length - 1 || y - rowHeight - 28 < layout.bottom);
       }
       y -= 14;
     } else if (block.kind === "image" && block.imageBytes) {

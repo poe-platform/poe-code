@@ -1,3 +1,4 @@
+import type { DocxTableBorders } from "./docx-table-borders.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
 import type { DocxStories } from "./docx-stories.js";
@@ -25,6 +26,7 @@ export interface RetainedTable {
   readonly rows: number;
   readonly columns: number;
   readonly headerRows?: number;
+  readonly borders?: DocxTableBorders | undefined;
   readonly columnWidths?: number[] | undefined;
   cells(row: number): Promise<number>;
   isText?(row: number, column: number): Promise<boolean>;

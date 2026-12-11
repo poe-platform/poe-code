@@ -189,7 +189,7 @@ export class DocxStoryLines<Image = never> {
   }
 }
 
-export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1) {
+export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page) {
   if (!stories) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
   const {margins} = stories;
   const selected = page === 1 && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
@@ -197,11 +197,11 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   const contentWidth = stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap) / 2;
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
-  const header = renderDocxStory(selected.header, storyWidth, height, page, total);
-  const footer = renderDocxStory(selected.footer, storyWidth, height, page, total);
+  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total);
+  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total);
   // Reserve the widest page number before placing body content.
-  const headerHeight = renderDocxStory(selected.header, storyWidth, height, Math.max(page, total), total).reduce((sum, line) => sum + line.height, 0);
-  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, Math.max(page, total), total).reduce((sum, line) => sum + line.height, 0);
+  const headerHeight = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total).reduce((sum, line) => sum + line.height, 0);
+  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total).reduce((sum, line) => sum + line.height, 0);
   const headerY = height - margins.header;
   const footerY = margins.footer - 1 + footer.reduce((sum, line) => sum + line.height, 0);
   const top = Math.min(height - margins.top - 11, headerHeight ? headerY - headerHeight - 16 : height - 11);
@@ -219,7 +219,16 @@ function* elements(root: XmlElement): Generator<XmlElement> {
 
 export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Array>, width: number, height: number): DocxStories | undefined {
   const sections = [...elements(root)].filter(element => element.localName === "sectPr");
-  const references = sections.flatMap(section => section.children.filter(child => child.localName === "headerReference" || child.localName === "footerReference"));
+  const references = sections[0]?.children.filter(child => child.localName === "headerReference" || child.localName === "footerReference") ?? [];
+  for (const section of sections.slice(1)) {
+    const seen = new Set<string>();
+    for (const reference of section.children.filter(child => child.localName === "headerReference" || child.localName === "footerReference")) {
+      const key = `${reference.localName}-${attribute(reference, "type")}`;
+      if (seen.has(key) || !references.some(first => first.localName === reference.localName && attribute(first, "type") === attribute(reference, "type") && attribute(first, "id") === attribute(reference, "id")))
+        throw new Error("Unsupported DOCX differing header/footer in multiple sections");
+      seen.add(key);
+    }
+  }
   let columnGap: number | undefined;
   for (const section of sections) {
     const columns = section.children.filter(child => child.localName === "cols");
@@ -235,7 +244,8 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     for (const element of elements(root)) validateDocxColumnElement(element.localName, attribute(element, element.localName === "br" ? "type" : "val"));
   }
   if (!references.length && columnGap === undefined && !sections.some(section => section.children.some(child => child.localName === "pgMar"))) return undefined;
-  if (references.length && sections.length !== 1) throw new Error("Unsupported DOCX page margins/header/footer in multiple sections");
+  if (sections.length > 1 && sections.some(section => section.children.some(child => child.localName === "titlePg")))
+    throw new Error("Unsupported DOCX first-page header/footer in multiple sections");
   const section = sections[0]!;
   const settings = entries.get("word/settings.xml");
   const stories: DocxStories = {...(columnGap === undefined ? {} : {columnGap}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
@@ -249,7 +259,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     for (const name of Object.keys(margins) as (keyof DocxStories["margins"])[])
       margins[name] = docxStoryMargin(margin && attribute(margin, name), margins[name]);
     if (index && (Object.keys(margins) as (keyof DocxStories["margins"])[]).some(name => margins[name] !== stories.margins[name]))
-      throw new Error("Unsupported DOCX differing page margins in multiple sections");
+      throw new Error("Unsupported DOCX differing page margins in multiple sections for header/footer layout");
     stories.margins = margins;
     if (columnGap !== undefined && docxStoryMargin(margin && attribute(margin, "gutter"), 0)) throw new Error("Unsupported DOCX columns with a gutter");
   }

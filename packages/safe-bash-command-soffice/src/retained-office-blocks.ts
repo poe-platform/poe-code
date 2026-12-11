@@ -18,6 +18,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   pageBorders?: DocxPageBorders;
   pageBackground?: string | undefined;
   pageSize = { width: 612, height: 792 };
+  pageNumberStart: number | undefined;
+  private readonly pageNumberStarts: IntegerTable;
   private readonly pageSizes: IntegerTable;
   private readonly blocks: IntegerTable;
   private readonly outlines: IntegerTable;
@@ -41,6 +43,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private columns = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.pageSizes = new IntegerTable(storage);
+    this.pageNumberStarts = new IntegerTable(storage);
     this.tableWidths = new IntegerTable(storage);
     this.tableBorders = new IntegerTable(storage);
     this.outlines = new IntegerTable(storage);
@@ -270,7 +273,15 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const key = (snapshot.firstBlock + index) * 2;
     return {width: Number(await this.pageSizes.get(BigInt(key))) / 20, height: Number(await this.pageSizes.get(BigInt(key + 1))) / 20};
   }
+  async pageNumberStartAt(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined> {
+    const value = await this.pageNumberStarts.get(BigInt(snapshot.firstBlock + index));
+    return value ? Number(value - 1n) : undefined;
+  }
   private async record(kind: number, first: number, length: number, columns: number): Promise<void> {
+    if (this.pageNumberStart !== undefined) {
+      await this.pageNumberStarts.set(BigInt(this.count), BigInt(this.pageNumberStart) + 1n);
+      this.pageNumberStart = undefined;
+    }
     for (const [offset, value] of [kind, first, length, columns].entries()) await this.blocks.set(BigInt(this.count * 4 + offset), BigInt(value));
     await this.pageSizes.set(BigInt(this.count * 2), BigInt(Math.round(this.pageSize.width * 20)));
     await this.pageSizes.set(BigInt(this.count * 2 + 1), BigInt(Math.round(this.pageSize.height * 20)));

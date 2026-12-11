@@ -157,7 +157,7 @@ permissions:
 concurrency:
   group: ci-check-safe-bash-${{ github.ref }}
   queue: max
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml

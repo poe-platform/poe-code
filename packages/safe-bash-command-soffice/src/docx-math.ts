@@ -162,6 +162,37 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       place(bracket("("), 0, y);
       place(operand, box.width + size * 0.075, 0);
       place(bracket(")"), box.width + size * 0.075, y);
+    } else if (node.localName === "groupChr") {
+      const [properties, operand] = node.children;
+      if (node.children.length !== 2 || properties?.localName !== "groupChrPr" ||
+          operand?.localName !== "e") unsupported("groupChr properties or operand");
+      const settings = new Map<string, string>();
+      for (const property of properties.children) {
+        const value = property.attributes.find(attribute => attribute.localName === "val")?.value;
+        if (property.children.length || settings.has(property.localName) ||
+            !(property.localName === "chr" && value === "⏟" || property.localName === "pos" && value === "bot")) unsupported("groupChr properties");
+        settings.set(property.localName, value!);
+      }
+      if (settings.get("chr") !== "⏟" || settings.get("pos") !== "bot") unsupported("groupChr character or position");
+      place(visit(operand, size, normal), 0, 0);
+      // The bounded stroke profile keeps the WASM brace shallow while its
+      // shoulders stretch with the operand. Nested operands retain their descent.
+      const inset = size / 16, width = Math.max(size / 8, box.width - 2 * inset);
+      const top = -Math.max(box.descent + size * 0.08, size * 3.55 / 12);
+      const height = size * 3.54 / 12, thickness = size / 30;
+      const points = [[0, 0], [0.01, 0.25], [0.035, 0.45], [0.075, 0.57], [0.13, 0.6],
+        [0.4, 0.6], [0.44, 0.64], [0.475, 0.77], [0.5, 1],
+        [0.525, 0.77], [0.56, 0.64], [0.6, 0.6], [0.87, 0.6],
+        [0.925, 0.57], [0.965, 0.45], [0.99, 0.25], [1, 0]] as const;
+      for (let i = 1; i < points.length; i++) {
+        const [x, y] = points[i - 1]!, [nextX, nextY] = points[i]!;
+        box.bars.push({x: inset + x * width, y: top - y * height,
+          width: (nextX - x) * width, rise: (y - nextY) * height, thickness});
+      }
+      box.width = Math.max(box.width, width + 2 * inset);
+      box.descent = -top + height + thickness / 2 + size / 20;
+      const last = box.runs.at(-1);
+      if (last) last.actualText = (last.actualText ?? last.text) + "⏟";
     } else if (node.localName === "bar") {
       const [properties, operand] = node.children;
       const position = properties?.children[0];

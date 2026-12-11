@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { bytesResult, digest, directory, frozenFile } from './common.mjs';
+import { bytesResult, digest, directory, root } from './common.mjs';
 
 export const manifestSha256 = 'f4636b95d52c78b118c5eebc4a802ccf13d63a8a43c460f55da91e9f4e6ceacb';
 export function loadEvidence() {
   const manifestBytes = readFileSync(join(directory, 'manifest.json'));
   assert.equal(digest(manifestBytes), manifestSha256, 'frozen manifest');
   const manifest = JSON.parse(manifestBytes);
-  for (const item of [manifest.audit, manifest.handoff]) assert.equal(digest(frozenFile(item.path)), item.sha256);
+  // The sealed manifest authenticates the imported fixtures without requiring
+  // the original standalone repository's Git objects in release checkouts.
+  for (const item of [manifest.audit, manifest.handoff]) assert.equal(digest(readFileSync(join(root, item.path))), item.sha256, item.path);
   const historical = manifest.cohorts.flatMap(cohort => {
-    const bytes = frozenFile(cohort.path);
+    const bytes = readFileSync(join(root, cohort.path));
     assert.equal(digest(bytes), cohort.sha256, cohort.path);
     const data = JSON.parse(bytes);
     assert.equal(data.cases.length, cohort.count);

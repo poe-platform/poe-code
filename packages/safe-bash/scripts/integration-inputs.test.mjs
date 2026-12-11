@@ -34,6 +34,7 @@ test("published command integration stays in the owning test runners", () => {
   assert.ok(!manifest.scripts["test:unit"].includes("test:filesystem"));
   assert.ok(!files.some(file => file.startsWith("tests/fs/")));
   assert.ok(!files.includes("tests/commands/structured-stress/jq-42-independent-review/evidence.test.ts"));
+  assert.ok(files.includes("tests/commands/structured-evidence.test.ts"));
 });
 
 test("CSVkit Shell query integration remains in active discovery", () => {

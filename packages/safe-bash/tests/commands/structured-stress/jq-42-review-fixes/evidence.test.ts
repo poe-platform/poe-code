@@ -610,6 +610,7 @@ test("frozen historical evidence and retained non-native canonical seals remain 
   const optionalHazardLimitsMigrated = new Set<string>();
   const optionalRawInputLimitMigrated = new Set<string>();
   const numericAsyncMigrated = new Set<string>();
+  const evidenceLoaderMigrated = new Set<string>();
   function assertCurrent(path: string, expected: string, snapshot?: Buffer) {
     assert.ok(!compared.has(path), "duplicate current comparison");
     let current = path === resourceDepthMigration.path ? archivedHazardStartupSource()
@@ -617,6 +618,18 @@ test("frozen historical evidence and retained non-native canonical seals remain 
       : path === "tests/commands/structured-stress/split-increment/command.test.ts" ? archivedSplitSpellingSource()
       : path === "tests/commands/structured/streaming.test.ts" ? archivedStreamingSource()
       : path === "tests/commands/structured-stress/raw-input-safety.test.ts" ? archivedRawInputSource() : historicalFixture(path);
+    if (path === "tests/commands/structured-stress/jq-42-independent-review/evidence.mjs") {
+      // Authenticate the current manifest-based loader, then reconstruct its
+      // original Git-based source for the unchanged historical seal.
+      assert.equal(digest(current), "f14b9b50c5b7c52c8a91a0d59dbb09da86c7ecdf3c3add03ccfa67dddecbb995");
+      current = Buffer.from(current.toString("utf8")
+        .replace("bytesResult, digest, directory, root", "bytesResult, digest, directory, frozenFile")
+        .replace("  // The sealed manifest authenticates the imported fixtures without requiring\n  // the original standalone repository's Git objects in release checkouts.\n", "")
+        .replace("digest(readFileSync(join(root, item.path))), item.sha256, item.path", "digest(frozenFile(item.path)), item.sha256")
+        .replace("readFileSync(join(root, cohort.path))", "frozenFile(cohort.path)"));
+      assert.equal(digest(current), expected, "unchanged original evidence loader seal");
+      evidenceLoaderMigrated.add(path);
+    }
     if (path === "tests/commands/structured-stress/join-safety.test.ts") {
       // 408f126bbd corrected split arity; reconstruct the unchanged historical seal.
       assert.equal(digest(current), "60658b8a6ce5c2f8d45e56e0d05b3f4e3c4dab586111ec5585f0e520da63bdbb");
@@ -711,8 +724,9 @@ test("frozen historical evidence and retained non-native canonical seals remain 
   assert.deepEqual([...optionalHazardLimitsMigrated], ["tests/commands/structured/hazard-worker.ts"], "only the explicit hazard-limit migration");
   assert.deepEqual([...optionalRawInputLimitMigrated], ["tests/commands/structured-stress/raw-input-safety.test.ts"], "only the omitted raw-input limit migration");
   assert.deepEqual([...numericAsyncMigrated], [numericAsyncMigration.path], "only the reviewed numeric async migration");
-  const unchangedComparisons = compared.size - migrated.size - bindingMigrated.size - depthMigrated.size - numericAsyncMigrated.size - optionalHazardLimitsMigrated.size - optionalRawInputLimitMigrated.size;
-  assert.equal(unchangedComparisons, 131, "130 byte-unchanged current comparisons and one archived streaming image");
+  assert.deepEqual([...evidenceLoaderMigrated], ["tests/commands/structured-stress/jq-42-independent-review/evidence.mjs"], "only the manifest-based evidence loader migration");
+  const unchangedComparisons = compared.size - migrated.size - bindingMigrated.size - depthMigrated.size - numericAsyncMigrated.size - optionalHazardLimitsMigrated.size - optionalRawInputLimitMigrated.size - evidenceLoaderMigrated.size;
+  assert.equal(unchangedComparisons, 130, "129 byte-unchanged current comparisons and one archived streaming image");
   context.diagnostic(JSON.stringify({ liveComparisons: compared.size - 5, archivedSplitImages: 1, archivedCliImages: 1, archivedResourceImages: 1, archivedStreamingImages: 1, archivedRawInputImages: 1, unchangedLiveComparisons: unchangedComparisons - 1, unchangedComparisons, spellingMigrations: migrated.size, historicalSnapshots: snapshots.size, unusedBindingMigrations: bindingMigrated.size, resourceDepthMigrations: depthMigrated.size, hazardStartupMigrations: hazardStartupMigrated.size, numericAsyncMigrations: numericAsyncMigrated.size, optionalHazardLimitsMigrations: optionalHazardLimitsMigrated.size, optionalRawInputLimitMigrations: optionalRawInputLimitMigrated.size, byteUnchangedComparisons: unchangedComparisons }));
 });
 

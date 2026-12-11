@@ -29,3 +29,87 @@ jobs:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-pdfseparate
+  verify-published:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    env:
+      NODE_AUTH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://npm.pkg.github.com
+          scope: "@poe-platform"
+      - name: Download and verify the recorded publication
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+          import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+          const directory = 'packages/safe-bash-command-pdfseparate';
+          const source = JSON.parse(readFileSync(directory + '/package.json', 'utf8'));
+          const name = '@poe-platform/' + source.name;
+          const consumer = 'out/pdfseparate-consumer';
+          mkdirSync(consumer, { recursive: true });
+          const npm = (...args) => JSON.parse(execFileSync('npm', [...args, '--json', '--registry=https://npm.pkg.github.com', '--cache=' + process.cwd() + '/' + consumer + '/cache'], { encoding: 'utf8' }));
+          const metadata = npm('view', name + '@' + source.version);
+          assert.equal(metadata.version, source.version);
+          assert.deepEqual(metadata.dependencies, source.devDependencies);
+          assert.match(metadata.gitHead, /^[a-f0-9]{40}$/);
+          execFileSync('git', ['merge-base', '--is-ancestor', metadata.gitHead, 'HEAD']);
+          execFileSync('git', ['diff', '--exit-code', metadata.gitHead, 'HEAD', '--', directory + '/src']);
+          const [packed] = npm('pack', name + '@' + source.version, '--ignore-scripts', '--pack-destination=' + consumer);
+          const tarball = consumer + '/' + packed.filename;
+          const integrity = 'sha512-' + createHash('sha512').update(readFileSync(tarball)).digest('base64');
+          assert.equal(integrity, metadata.dist.integrity);
+          const manifest = JSON.parse(execFileSync('tar', ['-xOf', tarball, 'package/package.json'], { encoding: 'utf8' }));
+          assert.equal(manifest.name, name);
+          assert.equal(manifest.version, source.version);
+          assert.deepEqual(manifest.dependencies, source.devDependencies);
+          writeFileSync(consumer + '/package.json', JSON.stringify({
+            private: true, type: 'module',
+            dependencies: { [name]: 'file:./' + packed.filename, ...manifest.dependencies }
+          }, null, 2) + '\n');
+          console.log(JSON.stringify({ name, version: metadata.version, gitHead: metadata.gitHead, integrity, dependencies: manifest.dependencies }, null, 2));
+          NODE
+      - name: Install only the published consumer dependencies
+        working-directory: out/pdfseparate-consumer
+        run: npm install --ignore-scripts --no-audit --no-fund --cache=./cache
+      - name: Verify installed identities and run all command probes
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+          const consumer = 'out/pdfseparate-consumer';
+          const source = JSON.parse(readFileSync('packages/safe-bash-command-pdfseparate/package.json', 'utf8'));
+          const lock = JSON.parse(readFileSync(consumer + '/package-lock.json', 'utf8'));
+          for (const [alias, pin] of Object.entries(source.devDependencies)) {
+            const specifier = pin.slice('npm:'.length);
+            const metadata = JSON.parse(execFileSync('npm', ['view', specifier, '--json', '--registry=https://npm.pkg.github.com', '--cache=' + consumer + '/cache'], { encoding: 'utf8' }));
+            const entry = lock.packages['node_modules/' + alias];
+            const location = consumer + '/node_modules/' + alias;
+            assert.equal(lstatSync(location).isSymbolicLink(), false);
+            const installed = JSON.parse(readFileSync(location + '/package.json', 'utf8'));
+            assert.equal(installed.name, metadata.name);
+            assert.equal(installed.version, metadata.version);
+              assert.equal(entry.integrity, metadata.dist.integrity);
+            console.log(JSON.stringify({ alias, name: metadata.name, version: metadata.version, gitHead: metadata.gitHead, integrity: entry.integrity }));
+          }
+          const directory = 'packages/safe-bash-command-pdfseparate/src';
+          for (const filename of readdirSync(directory).filter(name => name.endsWith('.test.ts'))) {
+            const test = readFileSync(directory + '/' + filename, 'utf8');
+            assert.ok(test.includes('"./index.js"'));
+            writeFileSync(consumer + '/' + filename, test.replaceAll('"./index.js"', '"@poe-platform/safe-bash-command-pdfseparate"'));
+          }
+          NODE
+          cd out/pdfseparate-consumer
+          node --test *.test.ts

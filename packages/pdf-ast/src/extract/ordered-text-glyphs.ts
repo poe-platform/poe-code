@@ -22,9 +22,11 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
     // Store collision chains with the glyph records, using the same storage
     // budget and fixed page cache as extraction. Hash matches are checked exactly.
     const seen = new IntegerTable(backing, 64);
-    // Negative lookups dominate dense pages. Two bits rule out absent hashes
-    // without walking the sparse on-disk radix index; matches still check exactly.
-    const seenBits = new Uint8Array(65536);
+    // Spend the same 64 KiB on 4096 packed heads and a 16 KiB negative filter.
+    // Four slots per bucket absorb ordinary page text without sparse radix writes.
+    // Evicted heads spill to the bounded table; record chains still compare exactly.
+    const seenHashes = new Uint32Array(4096), seenHeads = new Float64Array(4096);
+    const seenBits = new Uint8Array(16384);
     const accents = new PdfTextAccentNormalizer();
     async function* stage(glyph:PdfTextGlyph){
       let prefix='';for await(const text of glyphText(glyph,signal)){prefix+=text.slice(0,2-prefix.length);if(prefix.length===2)break;}
@@ -39,9 +41,15 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       for (const geometry of textGlyphKeys(glyph)) {
         let hash = textHash;
         for (let i = 0; i < geometry.length; i++) hash = Math.imul(hash ^ geometry.charCodeAt(i), 16777619) >>> 0;
-        const low = hash & 524287, high = hash >>> 13;
-        const head = (seenBits[low >>> 3]! & (1 << (low & 7))) && (seenBits[high >>> 3]! & (1 << (high & 7)))
-          ? Number(await seen.get(BigInt(hash)) ?? 0n) : 0;
+        let head = 0;
+        const bucket = (hash & 1023) * 4;
+        for (let slot = bucket; slot < bucket + 4; slot++) {
+          if (seenHashes[slot] === hash && seenHeads[slot]) { head = seenHeads[slot]!; break; }
+        }
+        const low = hash & 131071, high = hash >>> 15;
+        if (!head && (seenBits[low >>> 3]! & (1 << (low & 7))) && (seenBits[high >>> 3]! & (1 << (high & 7)))) {
+          head = Number(await seen.get(BigInt(hash)) ?? 0n);
+        }
         if (ownHash === undefined) { ownHash = hash; duplicateNext = head; }
         for (let position = head; position;) {
           signal.throwIfAborted();
@@ -57,8 +65,16 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       type3 ||= value.type3FontSize!==undefined;
       horizontal &&= !value.vertical&&value.matrix[0]>0&&value.matrix[1]===0;
       lastRecord=await appendStoredRecord(backing,value,lastRecord,signal);if(firstRecord===-1)firstRecord=lastRecord;
-      await seen.set(BigInt(ownHash!), BigInt(lastRecord));
-      for (const bit of [ownHash! & 524287, ownHash! >>> 13]) seenBits[bit >>> 3]! |= 1 << (bit & 7);
+      const hash = ownHash!, bucket = (hash & 1023) * 4;
+      let slot = bucket + ((hash >>> 10) & 3);
+      for (let candidate = bucket; candidate < bucket + 4; candidate++) {
+        if (!seenHeads[candidate] || seenHashes[candidate] === hash) { slot = candidate; break; }
+      }
+      if (seenHeads[slot] && seenHashes[slot] !== hash) {
+        await seen.set(BigInt(seenHashes[slot]!), BigInt(seenHeads[slot]!));
+      }
+      seenHashes[slot] = hash; seenHeads[slot] = lastRecord;
+      for (const bit of [hash & 131071, hash >>> 15]) seenBits[bit >>> 3]! |= 1 << (bit & 7);
       yield lastRecord;
     }
     for await(const original of input){signal.throwIfAborted();if(++work%64===0)await new Promise<void>(resolve=>setTimeout(resolve,0));

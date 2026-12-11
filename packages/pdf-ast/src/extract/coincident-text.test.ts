@@ -11,6 +11,22 @@ function glyph(unicode: string, x = 10, y = 100): PdfPlacedGlyph {
     advanceWidth: 5, matrix: [1, 0, 0, 1, x, y], fontSize: 10, fontName: "Helvetica", color: { r: 0, g: 0, b: 0 } };
 }
 
+it("preserves exact collision chains after packed duplicate heads spill and reload", async () => {
+  // The first two strings have the same full 32-bit hash. Every string below
+  // shares its cache bucket at this geometry, forcing dirty-head eviction.
+  const strings = ["]P4,<$\\-", "i6XS<(e'", "bucket1461", "bucket1663", "bucket3153", "bucket3311",
+    "bucket4493", "bucket7272", "bucket10009", "bucket10100", "bucket11288", "bucket13390"];
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const index = await PdfRawTextIndex.create([...strings, ...strings, ...[...strings].reverse()].map(text => glyph(text)),
+    { fs, directory: "/scratch" }, { mode: "layout", maxWorkingBytes: 524288 });
+  try {
+    let text = "";
+    for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const part of word.text()) text += part;
+    expect(text.length).toBe(strings.join("").length);
+    for (const value of strings) expect(text.split(value)).toHaveLength(2);
+  } finally { await index.close(); await fs.destroy?.(); }
+});
+
 for (const mode of ["logical", "layout", "raw"] as const) it(`keeps distinct geometry and text after the bounded duplicate cache fills (${mode})`, async () => {
   const unique = Array.from({ length: 70 }, (_, i) => glyph("A", 10 + i * 10));
   unique.push(glyph("B"), { ...glyph("A"), fontSize: 20 }, { ...glyph("A"), matrix: [0, 1, -1, 0, 10, 100] }, glyph("A", 10.02));

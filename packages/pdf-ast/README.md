@@ -329,7 +329,9 @@ chunked `word.text()` without collecting arrays; close the index after all
 borrowed iterators finish. The index uses four 16 KiB cache pages and admits
 80 KiB of fixed byte buffers with `maxWorkingBytes` (128 KiB for stored
 replacement decoding). Geometric ordering admits 512 KiB and logical ordering
-592 KiB, including a fixed duplicate filter and bounded decoded-glyph cache.
+592 KiB, including a fixed 64 KiB duplicate cache/filter and bounded decoded-glyph cache.
+Duplicate heads spill to indexed storage when the packed cache fills; hash
+matches still compare complete text and geometry.
 Layout assigns equal left edges once and scans compact column records in
 storage order. Caller glyph strings and evaluator resources are separate.
 `maxStorageBytes` bounds page-rounded backing

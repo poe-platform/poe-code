@@ -25,7 +25,7 @@ export interface PdfRawTextIndexOptions extends Pick<ExtractTextOptions, "discar
   readonly retainFontNames?:boolean;
   /** Fixed scratch: 81920 bytes for string inputs, 131072 when decoding stored
    * replacements, 524288 for geometric order, 606208 for logical column order
-   * (page caches, normalization, a 64 KiB duplicate filter and 64 decoded glyphs).
+   * (page caches, normalization, a 64 KiB duplicate cache/filter and 64 decoded glyphs).
    * Caller-owned glyph strings are not included. */
   readonly maxWorkingBytes?: number;
   readonly maxWords?: number;

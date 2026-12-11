@@ -98,11 +98,12 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     }
     const story = new DocxStoryContent<SofficeSnapshot>(blocks.pageSize.width - margins.left - margins.right, blocks.pageSize.height);
     for await (const paragraph of styles.elements(element.open + 1, element.end, ["p", "h"], true)) {
-      let size = (await font(paragraph, "paragraph", undefined, styles)).size ?? 11;
+      const resolved = await font(paragraph, "paragraph", undefined, styles);
+      let size = resolved.size ?? 11, bold = Boolean(resolved.bold);
       let scope = -1;
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
         const token = await styles.token(index);
-        const style = {size, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1]};
+        const style = {size, bold, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1]};
         if (token.kind === "text" || token.kind === "cdata") {
           const decoder = new TextDecoder();
           for await (const bytes of styles.xml.value(token.range, token.kind === "text")) story.add(decoder.decode(bytes, {stream: true}), style);
@@ -119,20 +120,21 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           }
           while (++index < paragraph.end && (await styles.token(index)).kind !== "start-end") { /* Opening attributes. */ }
           if (!(await styles.token(index)).empty) {
-            const saved = new DataView(new ArrayBuffer(16));
-            saved.setFloat64(0, scope); saved.setFloat64(8, size);
+            const saved = new DataView(new ArrayBuffer(17));
+            saved.setFloat64(0, scope); saved.setFloat64(8, size); saved.setUint8(16, Number(bold));
             scope = storage.allocate(0);
             await storage.append(new Uint8Array(saved.buffer));
             if (name === "span") {
               const span = {name: token.range, first, open: index, end: index, body: {start: 0, length: 0}};
-              size = (await font(span, "text", {size, bold: undefined, italic: undefined}, styles)).size ?? size;
+              const resolved = await font(span, "text", {size, bold, italic: undefined}, styles);
+              size = resolved.size ?? size; bold = Boolean(resolved.bold);
             }
           }
           if (name === "line-break") story.endLine();
           if (name === "tab" || name === "s") story.add(" ", style);
         } else if (token.kind === "end-name" && scope >= 0) {
-          const bytes = await storage.read(scope, 16), saved = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-          scope = saved.getFloat64(0); size = saved.getFloat64(8);
+          const bytes = await storage.read(scope, 17), saved = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          scope = saved.getFloat64(0); size = saved.getFloat64(8); bold = Boolean(saved.getUint8(16));
         }
       }
       story.endLine();

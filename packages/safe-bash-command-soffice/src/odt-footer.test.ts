@@ -59,6 +59,48 @@ for (const route of ["command", "file"] as const) {
     else assert.deepEqual(pages[0], pages[1]);
   });
 
+  for (const bold of [false, true]) it(`preserves the supplied footer weight (${bold ? "bold" : "normal"}, ${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-${bold ? "bold" : "arial"}11.odt`, import.meta.url)));
+    const {result, diagnostic, output} = await convert(input, route);
+    assert.equal(result.exitCode, 0, diagnostic);
+    const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
+    const footer = glyphs.filter(glyph => glyph.baselineY < 72), body = glyphs.filter(glyph => glyph.baselineY >= 72);
+    assert.equal(footer.map(glyph => glyph.unicode).join(""), "FOOTER marker");
+    assert.ok(footer.every(glyph => glyph.fontName === (bold ? "Helvetica-Bold" : "Helvetica")));
+    assert.equal(body.map(glyph => glyph.unicode).join(""), "BODY marker");
+    assert.ok(body.every(glyph => glyph.fontName === "Helvetica"));
+  });
+
+  for (const defaultBold of [false, true]) it(`resolves footer paragraph inheritance and nested bold/plain spans (default ${defaultBold}, ${route})`, async () => {
+    const encode = (text: string) => new TextEncoder().encode(text);
+    const ns = `${namespaces} xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"`;
+    const input = createStoredZipArchive({
+      "content.xml": encode(`<office:document-content ${ns}><office:body><office:text><text:p>BODY</text:p></office:text></office:body></office:document-content>`),
+      "styles.xml": encode(`<office:document-styles ${ns}><office:styles>
+        <style:default-style style:family="paragraph"><style:text-properties fo:font-weight="${defaultBold ? "bold" : "normal"}"/></style:default-style>
+        <style:style style:name="Parent" style:family="paragraph"><style:text-properties fo:font-weight="bold"/></style:style>
+        <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Parent"/>
+        <style:style style:name="Plain" style:family="paragraph" style:parent-style-name="Parent"><style:text-properties fo:font-weight="normal"/></style:style>
+        <style:style style:name="Normal" style:family="text"><style:text-properties fo:font-weight="normal"/></style:style>
+        <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+        <style:style style:name="Inherited" style:family="text" style:parent-style-name="Strong"/>
+      </office:styles><office:master-styles><style:master-page style:name="Standard"><style:footer>
+        <text:p text:style-name="Child">A<text:span>B</text:span><text:span text:style-name="Normal">C<text:span text:style-name="Inherited">D</text:span>E</text:span>F<text:span text:style-name="Normal"/>G</text:p>
+        <text:p text:style-name="Plain">H<text:span text:style-name="Strong">I<text:tab/>J<text:s/>K<text:line-break/>L</text:span>M</text:p>
+        <text:p>N<text:span text:style-name="Normal">O</text:span>P</text:p>
+      </style:footer></style:master-page></office:master-styles></office:document-styles>`)
+    });
+    const {result, diagnostic, output} = await convert(input, route);
+    assert.equal(result.exitCode, 0, diagnostic);
+    const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
+    const body = glyphs.filter(glyph => glyph.baselineY >= 150), footer = glyphs.filter(glyph => glyph.baselineY < 150);
+    assert.equal(body.map(glyph => glyph.unicode).join(""), "BODY");
+    assert.ok(body.every(glyph => glyph.fontName === (defaultBold ? "Helvetica-Bold" : "Helvetica")));
+    assert.equal(footer.map(glyph => glyph.unicode).join(""), "ABCDEFGHI J KLMNOP");
+    assert.deepEqual(footer.map(glyph => glyph.fontName), [true, true, false, true, false, true, true, false, true, true, true, true, true, true, false, defaultBold, false, defaultBold].map(bold => bold ? "Helvetica-Bold" : "Helvetica"));
+    assert.ok(footer.find(glyph => glyph.unicode === "L")!.baselineY < footer.find(glyph => glyph.unicode === "K")!.baselineY);
+  });
+
   it(`retains the attached ODT page footer separately from the body (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-footer.odt", import.meta.url)));
     const {result, diagnostic, output} = await convert(input, route);

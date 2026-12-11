@@ -1,3 +1,4 @@
+import type { DocxPageBorders } from "./docx-page-borders.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -11,6 +12,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 /** Body structure uses scalar storage handles; repeating stories are page-bounded. */
 export class RetainedOfficeBlocks implements RetainedTextBlocks {
   stories?: DocxStories<{position: number; size: number}> | undefined;
+  pageBorders?: DocxPageBorders;
   pageSize = { width: 612, height: 792 };
   private readonly blocks: IntegerTable;
   private readonly notes: IntegerTable;

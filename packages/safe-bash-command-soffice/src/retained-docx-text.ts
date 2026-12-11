@@ -1,3 +1,4 @@
+import { docxPageEdges, docxPageBorder, validateDocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
@@ -353,6 +354,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           hasMargins = true;
         }
         for await (const ignoredReference of xml.elements(section.open + 1, section.end, ["headerReference", "footerReference"], true)) { hasStories = true; break; }
+      }
+      for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
+        for await (const border of xml.elements(section.open + 1, section.end, ["pgBorders"], true)) {
+          if (documentBlocks.pageBorders || sectionCount !== 1) throw new Error("Unsupported DOCX page borders in multiple sections");
+          validateDocxPageBorders(await value(xml, border, "offsetFrom"), await value(xml, border, "display"));
+          documentBlocks.pageBorders = {};
+          for (const edge of docxPageEdges) {
+            let seen = false;
+            for await (const side of xml.elements(border.open + 1, border.end, [edge], true)) {
+              if (seen) throw new Error("Invalid duplicate DOCX page border");
+              seen = true;
+              const paint = docxPageBorder(await value(xml, side, "val"), await value(xml, side, "sz"), await value(xml, side, "color"), await value(xml, side, "space"));
+              if (paint) documentBlocks.pageBorders[edge] = paint;
+            }
+          }
+        }
       }
       let columnGap: number | undefined;
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {

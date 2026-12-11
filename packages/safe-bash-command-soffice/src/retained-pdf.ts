@@ -1,3 +1,4 @@
+import { docxPageBorderLines } from "./docx-page-borders.js";
 import { docxTableBorderLines } from "./docx-table-borders.js";
 import { nextDocxTab } from "./docx-tab-stops.js";
 import { docxRunWidth } from "./docx-run-size.js";
@@ -29,6 +30,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await pdf.text(line, false, 11); await pdf.append("ET\nQ\n");
     }
     pageNotes = [];
+    for (const line of docxPageBorderLines(text.pageBorders, width, height)) {
+      signal.throwIfAborted();
+      await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
+    }
     await pdf.finishPage();
     layout = docxStoryLayout(width, height, text.stories, ++page, storyPageCount);
     y = layout.top; column = 0; previousAfter = 0;

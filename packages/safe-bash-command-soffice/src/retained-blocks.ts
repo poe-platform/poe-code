@@ -1,3 +1,4 @@
+import type { DocxPageBorders } from "./docx-page-borders.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
@@ -8,6 +9,7 @@ export interface RetainedTextSnapshot { readonly firstPage: number; readonly fir
 
 export interface RetainedTextBlocks {
   readonly stories?: DocxStories<{position: number; size: number}> | undefined;
+  pageBorders?: DocxPageBorders;
   readonly pageSize?: { readonly width: number; readonly height: number };
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   tabStops?(snapshot: RetainedTextSnapshot, index: number): Promise<number[]>;

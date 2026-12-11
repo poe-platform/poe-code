@@ -396,7 +396,7 @@
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
     "saxes": "6.0.0",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
     "@poe-code/office-xml": "npm:@poe-platform/office-xml@0.0.2",
     "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.1",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"

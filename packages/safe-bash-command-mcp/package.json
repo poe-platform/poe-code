@@ -43,7 +43,7 @@
     "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.1",
     "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
     "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.29"
   },
   "repository": {

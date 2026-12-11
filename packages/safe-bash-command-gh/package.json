@@ -29,7 +29,7 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
     "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.2",
     "safe-bash-command-git": "npm:@poe-platform/safe-bash-command-git@0.0.2",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",

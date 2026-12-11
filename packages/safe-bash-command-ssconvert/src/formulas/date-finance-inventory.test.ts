@@ -85,7 +85,7 @@ const released = [
   ],
   [
     "TIMEVALUE",
-    "f",
+    "s", // Excel-compatible TIMEVALUE accepts time text, not numeric serials.
     "fn-date"
   ],
   [

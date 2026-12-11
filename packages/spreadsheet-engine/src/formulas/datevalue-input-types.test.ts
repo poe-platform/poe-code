@@ -50,7 +50,7 @@ it.each([
   ['DATEVALUE("10-Jan-2025")', 45667],
   ['DATEVALUE("")', "#VALUE!"],
   ["DATEVALUE(1/0)", "#DIV/0!"],
-  ["TIMEVALUE(0.5)", 0.5],
+  ['TIMEVALUE("12:00:00")', 0.5],
   ["YEAR(45667)", 2025],
   ["SUM(TRUE,72)", 73]
 ] as const)("evaluates %s without changing other numeric coercion", (formula, value) => {

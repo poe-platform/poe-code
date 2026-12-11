@@ -130,7 +130,15 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const n = Number(matched);
     return numericResult(n >= 2147483647 || n < -2147483648 ? 2147483647 : Math.floor(n + 0.5 / 86400));
   },
-  TIMEVALUE: (a, h) => { const n = numberArg(a, 0, h); return numericResult(n - Math.trunc(n)); },
+  TIMEVALUE: (a, h) => {
+    const value = scalarArg(a, 0, h);
+    if (value.kind === "error") return value;
+    if (value.kind !== "string") return error("#VALUE!");
+    // Reject plain numbers and booleans before allowing date/time text parsing.
+    if (matchNumber(value.value, h, undefined, undefined, false) !== undefined) return error("#VALUE!");
+    const n = matchNumber(value.value, h);
+    return typeof n === "number" ? numericResult(n - Math.trunc(n)) : error("#VALUE!");
+  },
   TIME: (a, h) => {
     const seconds = Math.trunc(numberArg(a, 0, h)) * 3600 + Math.trunc(numberArg(a, 1, h)) * 60 + Math.trunc(numberArg(a, 2, h));
     return seconds < 0 ? error("#NUM!") : numericResult((seconds % 86400) / 86400);

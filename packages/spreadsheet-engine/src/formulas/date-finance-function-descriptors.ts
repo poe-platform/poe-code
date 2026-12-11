@@ -81,7 +81,7 @@ export const dateFinanceFunctionDescriptors = {
     "group": "fn-date"
   },
   "TIMEVALUE": {
-    "signature": "f",
+    "signature": "s",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_UNITLESS",
     "group": "fn-date"
   },

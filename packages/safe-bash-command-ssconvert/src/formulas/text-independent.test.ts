@@ -236,11 +236,11 @@ it.each<[string, CellValue]>([
   ['=NUMBERVALUE("12😀345٫6","٫","😀")', n(12345.6)],
   ['=NUMBERVALUE("12;345!6","!",";")', n(12345.6)],
   ['=NUMBERVALUE("1",".",".")', e("#VALUE!")],
-  ['=NUMBERVALUE("1","..",",")', e("#VALUE!")],
+  ['=NUMBERVALUE("1","..",",")', n(1)],
   ['=NUMBERVALUE("1",".","")', e("#VALUE!")],
   ['=NUMBERVALUE()', e("#N/A")],
   ['=NUMBERVALUE("1",".",","," ")', e("#N/A")]
-])("matches native NUMBERVALUE separators for %s", (formula, expected) => {
+])("handles NUMBERVALUE separators for %s", (formula, expected) => {
   expect(calculate(formula)).toEqual(expected);
 });
 

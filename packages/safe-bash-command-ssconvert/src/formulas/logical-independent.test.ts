@@ -22,7 +22,7 @@ function calculate(formula: string): CellValue {
   return recalculateWorkbook(book, context).sheets[0]!.cells[0]!.value;
 }
 
-// Expectations audited against released fn-logical/functions.c and SCALAR_NON_EMPTY.
+// Gnumeric source expectations plus the engine's Excel logical-text coercion.
 it.each<[string, CellValue]>([
   ["=SWITCH(9,1,8,A1)", n(0)], ["=SWITCH(A1,0,7,8)", n(7)],
   ["=SWITCH(0,A1,7,8)", n(7)], ["=SWITCH(1,TRUE,7,8)", n(8)],
@@ -32,7 +32,7 @@ it.each<[string, CellValue]>([
   ["=IFS(FALSE,7)", e("#N/A")], ["=IFS(1,7)", e("#VALUE!")],
   ["=IFS(1/0,7)", e("#DIV/0!")],
   ["=IFS(FALSE,7,1/0)", e("#DIV/0!")], ["=IFS(FALSE,7,1)", e("#VALUE!")],
-  ['=AND("TRUE",A1)', e("#VALUE!")], ["=AND({1,0;2,3})", b(false)],
+  ['=AND("TRUE",A1)', b(true)], ["=AND({1,0;2,3})", b(false)],
   ["=AND(FALSE,1/0)", e("#DIV/0!")], ["=AND()", e("#VALUE!")],
   ["=OR({0,2;0,0})", b(true)], ["=OR(TRUE,1/0)", e("#DIV/0!")],
   ["=OR()", e("#VALUE!")], ["=XOR(1,1,1)", b(true)],

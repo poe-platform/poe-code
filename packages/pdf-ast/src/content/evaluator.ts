@@ -1067,6 +1067,8 @@ export interface PdfContentEvaluationOptions {
   readonly resourcesDict?: PdfCosDict | undefined;
   readonly annotations?: readonly PdfLinkAnnotation[] | undefined;
   readonly skipImages?: boolean | undefined;
+  /** Text extraction still evaluates outlines used by clips, patterns and Type3 painting. */
+  readonly skipGlyphOutlines?: boolean | undefined;
   /** Original encoded glyph span and its equivalent TJ displacement for content editing. */
   readonly onTextGlyph?: ((token: PdfCosString, offset: number, byteLength: number, bbox: PdfRect, displacement: number) => void) | undefined;
   /** Intrinsic mesh geometry and shading surfaces, admitted before allocation.
@@ -2204,6 +2206,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                   } else if (firstOp) yield { kind: "close-content", source };
                 }
               } else if ((font?.embeddedTrueType || font?.storedTrueType || font?.embeddedCff || font?.standardOutlines) && st.textRenderMode !== 3) {
+                const needsOutline = !params.skipGlyphOutlines || st.textRenderMode >= 4
+                  || !!st.fillPatternName || type3Depth > 0 || insideSoftMask;
                 let outlineUnicode = item.unicode;
                 if (font.standardOutlines && font.subtype !== "Type0") {
                   // ToUnicode labels extracted text; simple-font Encoding selects the painted glyph.
@@ -2216,7 +2220,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 }
                 const cp = outlineUnicode.codePointAt(0);
                 const cidFont = font.subtype === "Type0" && (font.embeddedTrueType ?? font.storedTrueType);
-                if (font.embeddedTrueType || font.storedTrueType || font.embeddedCff || font.standardOutlines) evaluatedType3 = true; // An empty mapped glyph must not fall back to standard text.
+                if (needsOutline) evaluatedType3 = true; // An empty mapped glyph must not fall back to standard text.
                 const glyphCode = item.cid ?? item.charCode;
                 let glyphId = font.cidToGid ? font.cidToGid[glyphCode] ?? 0 : glyphCode;
                 if(font.storedCidToGid){
@@ -2235,31 +2239,32 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                     return reply.node.value;
                   };
                   const selected=cidFont?glyphId:font.simpleToGid?simpleGid:cp!==undefined?yield* number("id",cp):item.charCode;
-                  if(!params.geometryStorage)throw new PdfError("E_CAPABILITY","Stored TrueType glyph requires caller geometry storage");
-                  const read=function*(gid:number):EvaluationWork<PdfStoredPath>{
-                    const reply=yield {kind:"truetype-path",font:retained,glyphId:gid,storage:params.geometryStorage!};
+                  if (needsOutline) {
+                    if(!params.geometryStorage)throw new PdfError("E_CAPABILITY","Stored TrueType glyph requires caller geometry storage");
+                    const reply=yield {kind:"truetype-path",font:retained,glyphId:selected,storage:params.geometryStorage};
                     if(!reply||!("kind" in reply)||reply.kind!=="stored-path")throw new TypeError("Expected stored TrueType glyph");
-                    return reply;
-                  };
-                  storedGlyph=yield* read(selected);
+                    storedGlyph=reply;
+                  }
                   if((yield* fontWidth(font,item.charCode)) === undefined&&!cidFont){
                     if(font.simpleToGid)advance1000=(yield* number("width",simpleGid))*1000/retained.unitsPerEm;
                     else if(cp!==undefined)advance1000=Math.round((yield* number("width",selected))*1000/retained.unitsPerEm);
                   }
-                } else if (cidFont && font.embeddedTrueType) {
-                  glyphOutline = font.embeddedTrueType.getGlyphOutlineByGid(glyphId);
-                } else if (font.simpleToGid && font.embeddedTrueType) {
-                  glyphOutline = font.embeddedTrueType.getGlyphOutlineByGid(simpleGid);
-                } else if (font.embeddedCff) {
-                  if (params.geometryStorage) {
-                    const reply = yield { kind: "truetype-path", font: font.embeddedCff, glyphId: glyphCode, storage: params.geometryStorage };
-                    if (!reply || !("kind" in reply) || reply.kind !== "stored-path") throw new TypeError("Expected stored CFF glyph");
-                    storedGlyph = reply;
-                  } else if ("getGlyphOutline" in font.embeddedCff) glyphOutline = font.embeddedCff.getGlyphOutline(glyphCode);
-                  else throw new PdfError("E_CAPABILITY", "Source-backed CFF outlines require geometry storage");
-                } else if (cp !== undefined) {
-                  glyphOutline = font.embeddedTrueType ? font.embeddedTrueType.getGlyphOutline(cp)
-                    : font.standardOutlines!.getGlyphOutline(cp, !!font.verticalMetrics);
+                } else if (needsOutline) {
+                  if (cidFont && font.embeddedTrueType) {
+                    glyphOutline = font.embeddedTrueType.getGlyphOutlineByGid(glyphId);
+                  } else if (font.simpleToGid && font.embeddedTrueType) {
+                    glyphOutline = font.embeddedTrueType.getGlyphOutlineByGid(simpleGid);
+                  } else if (font.embeddedCff) {
+                    if (params.geometryStorage) {
+                      const reply = yield { kind: "truetype-path", font: font.embeddedCff, glyphId: glyphCode, storage: params.geometryStorage };
+                      if (!reply || !("kind" in reply) || reply.kind !== "stored-path") throw new TypeError("Expected stored CFF glyph");
+                      storedGlyph = reply;
+                    } else if ("getGlyphOutline" in font.embeddedCff) glyphOutline = font.embeddedCff.getGlyphOutline(glyphCode);
+                    else throw new PdfError("E_CAPABILITY", "Source-backed CFF outlines require geometry storage");
+                  } else if (cp !== undefined) {
+                    glyphOutline = font.embeddedTrueType ? font.embeddedTrueType.getGlyphOutline(cp)
+                      : font.standardOutlines!.getGlyphOutline(cp, !!font.verticalMetrics);
+                  }
                 }
                 if ((yield* fontWidth(font,item.charCode)) === undefined && font.embeddedTrueType && !cidFont) {
                   const ttAdv = font.simpleToGid

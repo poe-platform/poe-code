@@ -747,3 +747,24 @@ Native OpenJPEG's RGBA SHA-256 is
 The original buffered PDF.js decoder's RGBA SHA-256 is
 `fea5dafb84e1d03b6f9e373d81aece4905f85eea03f44595fd8047fcc8eb1a32`;
 the stored wavelet regression preserves those pixels exactly.
+
+# Text extraction outline storage regressions
+
+The `text-outlines-*` files are generated single-page PDFs with an embedded
+DejaVu Sans subset, containing 1,000 or 7,000 repeated A glyphs. The invisible
+control uses text rendering mode 3 instead of mode 0. DejaVu changes are public
+domain; the original Bitstream font license is in
+`../../licenses/DEJAVU-BITSTREAM.txt`.
+
+`irs-p17-2025-page72.pdf` is physical page 72, reduced with qpdf from the
+[IRS 2025 Publication 17](https://www.irs.gov/pub/irs-pdf/p17.pdf)
+(3,088,632 bytes, 142 pages). This U.S. government publication is public domain.
+The raw/layout output hashes in `../extract/text-outline-io.test.ts` preserve
+the complete pre-optimization extraction output.
+
+| File | SHA-256 |
+| --- | --- |
+| text-outlines-1000.pdf | f1f84e8479f45f3794ce9771cac27b4ca3bf7fd4dff26bfbbad15828ddeb0b93 |
+| text-outlines-7000.pdf | 262e5f99c45db7b2222e1896f4d016ce35d5adebc15b95be6847ba8fd62278d1 |
+| text-outlines-7000-invisible.pdf | 1d247ead8c645a4f3bc14ad7d1924b57ffd0e61414482fa4b28325f9fc0118f4 |
+| irs-p17-2025-page72.pdf | a0df679ea528702e880de113e0fd8332549214968ff454aa6570fadc2643c6dd |

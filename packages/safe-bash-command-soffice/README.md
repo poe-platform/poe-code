@@ -29,6 +29,8 @@ and emits nested HTML lists with their starting numbers. DOCX HTML exports prese
 inline bold and italic text in paragraphs, headings, lists, and tables.
 DOCX-to-DOCX saves validate the input and preserve its original package, including
 headers, images, tables, styles, relationships, and content types.
+Asynchronous ODT-to-DOCX conversion preserves the selected page header separately
+from body text, including Unicode text and inherited master-page selection.
 Asynchronous DOCX-to-ODT conversion accepts `--convert-to odt` and `odt:writer8`.
 It preserves body text, page headers and footers, embedded PNG/JPEG bytes and sizes,
 basic tables, paragraph alignment and spacing, and inline text formatting in a

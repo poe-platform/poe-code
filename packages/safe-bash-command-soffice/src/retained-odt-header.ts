@@ -9,7 +9,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
 /** Resolve the initial Writer master page, its dimensions, margins and page-bounded header. */
-export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks): Promise<void> {
+export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "stories">): Promise<void> {
   const content = new OfficeXml(contentXml, storage, signal), styles = new OfficeXml(stylesXml, storage, signal);
   await content.retain();
   for await (const ignoredPresentation of content.elements(0, content.count, ["presentation"], true)) return;

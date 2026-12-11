@@ -1,5 +1,5 @@
-import { OdtDocxImages } from "./retained-odt-docx-images.js";
-import { docxMetadata, isWordPackage } from "./docx-parts.js";
+import { OdtDocxParts } from "./retained-odt-docx-parts.js";
+import { isWordPackage } from "./docx-parts.js";
 import { isBinaryWordInput } from "./binary-word.js";
 import {scopeFuseFileSystem,resolveFusePublicationTarget,resolveFusePath,mkdirFusePath} from "@poe-code/safe-fs/runtime-core";
 import { applyPdfFilter } from "./pdf-filter.js";
@@ -124,9 +124,9 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         }
       } else if (pptxConversion(input) || isWordPackage(input) || openDocumentConversion(input) || spreadsheetTextConversion(input)) {
         const document = (format === "pdf" || format === "odt") && !pptxConversion(input) ? new RetainedOfficeBlocks(storage, signal) : undefined;
-        const images = format === "docx" && openDocumentConversion(input) ? new OdtDocxImages(storage, signal) : undefined;
+        const docx = format === "docx" && openDocumentConversion(input) ? new OdtDocxParts(storage, signal) : undefined;
         let text: SofficeSnapshot;
-        try { text = pptxConversion(input) ? await retainPptxText(storage, source, context, { format, title: stem, filterOptions: nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1) }) : isWordPackage(input) ? await retainDocxText(storage, source, context, format === "txt" ? "\n" : "\n\n", format === "html" || format === "docx" ? { format, title: stem } : undefined, document) : spreadsheetTextConversion(input) ? await retainXlsxText(storage, source, context) : await retainOdtText(storage, source, context, document ? { blocks: document } : images ? { docx: images } : format === "html" ? { htmlTitle: stem } : { paragraphSeparator: "\n\n" }); }
+        try { text = pptxConversion(input) ? await retainPptxText(storage, source, context, { format, title: stem, filterOptions: nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1) }) : isWordPackage(input) ? await retainDocxText(storage, source, context, format === "txt" ? "\n" : "\n\n", format === "html" || format === "docx" ? { format, title: stem } : undefined, document) : spreadsheetTextConversion(input) ? await retainXlsxText(storage, source, context) : await retainOdtText(storage, source, context, document ? { blocks: document } : docx ? { docx } : format === "html" ? { htmlTitle: stem } : { paragraphSeparator: "\n\n" }); }
         catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
@@ -142,7 +142,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
               signal.throwIfAborted();
               yield new Uint8Array(await storage.read(text.position + offset, Math.min(16384, text.size - offset)));
             }
-          })(), signal, images ? { documentPath: "word/document.xml", metadata: docxMetadata, resources: images.parts() } : undefined); }
+          })(), signal, docx ? { documentPath: "word/document.xml", metadata: docx.metadata, resources: docx.parts() } : undefined); }
           catch (error) {
             signal.throwIfAborted();
             stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;

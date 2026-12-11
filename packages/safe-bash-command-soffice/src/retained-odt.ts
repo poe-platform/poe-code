@@ -1,4 +1,4 @@
-import type { OdtDocxImages } from "./retained-odt-docx-images.js";
+import type { OdtDocxParts } from "./retained-odt-docx-parts.js";
 import { SpanMap } from "./retained-office-xml.js";
 import { retainOdtBlocks } from "./retained-odt-blocks.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
@@ -11,7 +11,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import { retainOdtHeader } from "./retained-odt-header.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
-interface OdtOutput { readonly paragraphSeparator?: string; readonly htmlTitle?: string; readonly docx?: OdtDocxImages; readonly blocks?: RetainedOfficeBlocks }
+interface OdtOutput { readonly paragraphSeparator?: string; readonly htmlTitle?: string; readonly docx?: OdtDocxParts; readonly blocks?: RetainedOfficeBlocks }
 
 /** ODT/ODS/ODP text, HTML and WordprocessingML: values and output spans stay in caller storage. */
 export async function retainOdtText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, options: OdtOutput = {}): Promise<SofficeSnapshot> {
@@ -28,7 +28,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         if (entry.name === "content.xml" || options.blocks || options.docx) { await storage.append(bytes); size += bytes.length; }
       }
       if (entry.name === "content.xml") content = { position, size };
-      if (options.blocks && entry.name === "styles.xml") styles = { position, size };
+      if ((options.blocks || options.docx) && entry.name === "styles.xml") styles = { position, size };
       if (options.blocks || options.docx) {
         const name = new TextEncoder().encode(entry.name);
         await resources.set({position: await storage.append(name), size: name.length}, {position, size});
@@ -53,13 +53,27 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       failed = false;
       return {position: storage.allocate(0), size: 0};
     }
-    const result = await extract(xml, storage, signal, options, resources);
+    let section = "";
+    if (options.docx && styles) {
+      const styleXml = await open(styles);
+      const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories"> = {pageSize: {width: 612, height: 792}};
+      try { await retainOdtHeader(xml, styleXml, storage, signal, page); }
+      finally { await styleXml.close(); }
+      if (page.stories?.header.length) {
+        const text = page.stories.header.flatMap(part => "text" in part ? [part.text] : []).join("");
+        const paragraphs = (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
+        options.docx.metadata["word/header1.xml"] = `<?xml version="1.0" encoding="UTF-8"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${paragraphs.map(text => `<w:p><w:r><w:t xml:space="preserve">${escapeHtmlText(text)}</w:t></w:r></w:p>`).join("")}</w:hdr>`;
+        options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>');
+        section = '<w:sectPr><w:headerReference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="header"/></w:sectPr>';
+      }
+    }
+    const result = await extract(xml, storage, signal, options, resources, section);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   let count = 0, size = 0, blocks = 0;
@@ -205,7 +219,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     await markup(html ? "<p>" : "<w:p><w:r><w:t>"); await add(await escaped(fallback)); await markup(html ? "</p>\n" : "</w:t></w:r></w:p>");
   }
   if (html) await markup("</body></html>\n");
-  if (docx) await markup(docxDocumentSuffix);
+  if (docx) await markup(section + docxDocumentSuffix);
   // Span metadata shares this store. Reserve the complete output before reading it.
   const position = storage.allocate(size);
   let written = 0;

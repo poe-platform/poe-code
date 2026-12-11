@@ -1,11 +1,13 @@
+import { docxMetadata } from "./docx-parts.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml, XmlLexicalToken } from "@poe-code/office-xml";
 import { odtImagePath, odtImagePlacement } from "./odt-image.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import type { SpanMap } from "./retained-office-xml.js";
 
-/** Image bytes and the media directory remain in the conversion's bounded store. */
-export class OdtDocxImages {
+/** Package relationships share one directory; media remain in the bounded store. */
+export class OdtDocxParts {
+  readonly metadata: Record<string, string> = {...docxMetadata};
   private readonly records: IntegerTable;
   private count = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.records = new IntegerTable(storage); }
@@ -47,7 +49,8 @@ export class OdtDocxImages {
   }
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {
-    if (!this.count) return;
+    const header = this.metadata["word/header1.xml"] !== undefined;
+    if (!this.count && !header) return;
     const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
     const records = this.records, count = this.count;
     for (let id = 1; id <= count; id++) {
@@ -67,6 +70,7 @@ export class OdtDocxImages {
         const extension = await records.get(BigInt(id * 3 + 2)) ? "png" : "jpeg";
         yield encoder.encode(`<Relationship Id="image${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.${extension}"/>`);
       }
+      if (header) yield encoder.encode('<Relationship Id="header" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>');
       yield encoder.encode("</Relationships>");
     })() };
   }

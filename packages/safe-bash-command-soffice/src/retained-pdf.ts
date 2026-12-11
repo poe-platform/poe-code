@@ -776,7 +776,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const color = run.color ?? "000000";
             const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
             await pdf.append(`q\n${rgb} rg\nBT\n1 0 0 1 ${finalLayout.left + run.x} ${baseline} Tm\n`);
-            await pdf.text(run.text, !!run.bold, run.size ?? 11, false, run.fontFamily); await pdf.append("ET\nQ\n");
+            const advance = await pdf.text(run.text, !!run.bold, run.size ?? 11, false, run.fontFamily);
+            await pdf.append("ET\n");
+            if (run.underline) {
+              const size = run.size ?? 11, left = finalLayout.left + run.x;
+              // Writer's single underline: 0.6pt thick and 1.3pt below a 12pt baseline.
+              const bottom = baseline - size * 13 / 120;
+              await pdf.append(`${rgb} RG\n${size * 0.05} w\n${left} ${bottom} m ${left + advance} ${bottom} l S\n`);
+            }
+            await pdf.append("Q\n");
           } else {
             let image = storyImages.get(run.image.position);
             if (!image) {

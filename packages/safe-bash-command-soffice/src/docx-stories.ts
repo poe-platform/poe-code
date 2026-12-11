@@ -10,7 +10,7 @@ import { DocxStoryTable } from "./docx-story-table.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 
-export interface DocxStoryStyle { size?: number; bold?: boolean; color?: string | undefined; fontFamily?: DocxFontFamily | undefined }
+export interface DocxStoryStyle { size?: number; bold?: boolean; underline?: boolean; color?: string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export interface DocxStoryLine<Image> {
   height: number;
@@ -66,7 +66,7 @@ export class DocxStoryContent<Image = never> {
     if (!text) return;
     this.bounds.add(text, style);
     const last = this.parts.at(-1);
-    if (last && "text" in last && last.size === style.size && last.bold === style.bold && last.color === style.color && last.fontFamily === style.fontFamily) last.text += text;
+    if (last && "text" in last && last.size === style.size && last.bold === style.bold && last.underline === style.underline && last.color === style.color && last.fontFamily === style.fontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
   simple(instruction: string): void {
@@ -173,7 +173,7 @@ export class DocxStoryLines<Image = never> {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
   }
   add(text: string, style: DocxStoryStyle = {}): void {
-    if (this.style.size !== style.size || this.style.bold !== style.bold || this.style.color !== style.color || this.style.fontFamily !== style.fontFamily) {
+    if (this.style.size !== style.size || this.style.bold !== style.bold || this.style.underline !== style.underline || this.style.color !== style.color || this.style.fontFamily !== style.fontFamily) {
       this.flushText(); this.textX = this.width; this.style = style;
     }
     const font = style.fontFamily === "Caladea" || style.fontFamily === "Carlito" || style.fontFamily === "NotoSerif"
@@ -199,7 +199,7 @@ export class DocxStoryLines<Image = never> {
     }
   }
   private flushText(): void {
-    if (this.line) this.runs.push({text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, color: this.style.color, fontFamily: this.style.fontFamily});
+    if (this.line) this.runs.push({text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, underline: !!this.style.underline, color: this.style.color, fontFamily: this.style.fontFamily});
     this.line = "";
   }
   addImage(image: Image, width: number, height: number): void {

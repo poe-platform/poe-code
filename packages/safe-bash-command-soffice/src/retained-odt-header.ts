@@ -122,13 +122,13 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     for await (const paragraph of styles.elements(element.open + 1, element.end, ["p", "h"], true)) {
       story.align((await paragraphProperties(paragraph, styles)).alignment ?? "left");
       const resolved = await font(paragraph, "paragraph", undefined, styles);
-      let size = resolved.size ?? 12, bold = Boolean(resolved.bold);
+      let size = resolved.size ?? 12, bold = Boolean(resolved.bold), underline = Boolean(resolved.underline);
       let scope = -1;
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
         const token = await styles.token(index);
         const color = await colors.get(BigInt(index));
         // Writer uses a Latin serif default when no family is authored or inherited.
-        const style = {size, bold, color: color ? (Number(color) - 1).toString(16).padStart(6, "0") : undefined, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1] ?? "Times-Roman" as const};
+        const style = {size, bold, underline, color: color ? (Number(color) - 1).toString(16).padStart(6, "0") : undefined, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1] ?? "Times-Roman" as const};
         if (token.kind === "text" || token.kind === "cdata") {
           const decoder = new TextDecoder();
           for await (const bytes of styles.xml.value(token.range, token.kind === "text")) story.add(decoder.decode(bytes, {stream: true}), style);
@@ -145,21 +145,21 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           }
           while (++index < paragraph.end && (await styles.token(index)).kind !== "start-end") { /* Opening attributes. */ }
           if (!(await styles.token(index)).empty) {
-            const saved = new DataView(new ArrayBuffer(17));
-            saved.setFloat64(0, scope); saved.setFloat64(8, size); saved.setUint8(16, Number(bold));
+            const saved = new DataView(new ArrayBuffer(18));
+            saved.setFloat64(0, scope); saved.setFloat64(8, size); saved.setUint8(16, Number(bold)); saved.setUint8(17, Number(underline));
             scope = storage.allocate(0);
             await storage.append(new Uint8Array(saved.buffer));
             if (name === "span") {
               const span = {name: token.range, first, open: index, end: index, body: {start: 0, length: 0}};
-              const resolved = await font(span, "text", {size, bold, italic: undefined}, styles);
-              size = resolved.size ?? size; bold = Boolean(resolved.bold);
+              const resolved = await font(span, "text", {size, bold, underline, italic: undefined}, styles);
+              size = resolved.size ?? size; bold = Boolean(resolved.bold); underline = Boolean(resolved.underline);
             }
           }
           if (name === "line-break") story.endLine();
           if (name === "tab" || name === "s") story.add(" ", style);
         } else if (token.kind === "end-name" && scope >= 0) {
-          const bytes = await storage.read(scope, 17), saved = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-          scope = saved.getFloat64(0); size = saved.getFloat64(8); bold = Boolean(saved.getUint8(16));
+          const bytes = await storage.read(scope, 18), saved = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          scope = saved.getFloat64(0); size = saved.getFloat64(8); bold = Boolean(saved.getUint8(16)); underline = Boolean(saved.getUint8(17));
         }
       }
       story.endLine();

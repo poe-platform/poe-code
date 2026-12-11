@@ -295,7 +295,8 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     if (name === "INTRATE") return x === 0 ? error("#NUM!") : numericResult((y - x) / x * year / days);
     if (name === "RECEIVED") return 1 - y * days / year === 0 ? error("#NUM!") : numericResult(x / (1 - y * days / year));
     if (name === "PRICEDISC") return numericResult(y * (1 - x * days / year));
-    return (name === "DISC" ? y : x) === 0 ? error("#NUM!") : numericResult((y - x) / (name === "DISC" ? y : x) * year / days);
+    // DISC actual/actual annualizes over the interval, including leap boundaries.
+    return y === 0 ? error("#NUM!") : numericResult(basis === 1 ? (y - x) / y / yearFraction(from, to, basis) : (y - x) / y * year / days);
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["TBILLEQ", "TBILLPRICE", "TBILLYIELD"].map(name => [name, ((a, h) => {
     const settlement = Math.floor(numberArg(a, 0, h)), maturity = Math.floor(numberArg(a, 1, h)), x = numberArg(a, 2, h), days = maturity - settlement;

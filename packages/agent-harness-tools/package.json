@@ -25,7 +25,7 @@
     "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.2",
     "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.2",
     "@poe-code/task-list": "npm:@poe-platform/task-list@0.0.3",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
     "@noble/hashes": "2.4.0"
   },
   "imports": {

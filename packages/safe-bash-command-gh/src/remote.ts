@@ -1,9 +1,13 @@
 import { loadGraphqlFields, needsGraphqlField } from "./graphql.js";
+import { handleRemoteAdmin } from "./remote-admin.js";
+import { handleRemoteProjectCommand } from "./remote-project.js";
 import { handleRemoteCryptoCommand } from "./remote-crypto.js";
+import { handleRemoteMiscCommand } from "./remote-misc.js";
 import { nextHttpPage } from "./http.js";
+import { handleRemoteArtifactCommand } from "./remote-assets.js";
 import { readFuseFile } from "safe-bash-contracts/filesystem";
 import { resolvePath } from "@poe-code/safe-fs/core";
-import { getBoolFlag, getIntFlag, getStringArrayFlag, getStringFlag, parseCommandArgs, type FlagSchema } from "./args.js";
+import { getBoolFlag, getIntFlag, getRawStringArrayFlag, getStringArrayFlag, getStringFlag, parseCommandArgs, type FlagSchema } from "./args.js";
 import { decodeUtf8, encodeUtf8 } from "./crypto-ssh.js";
 import { findGitRoot, parseRepoSpec, readCurrentBranch, resolveRepoFromContext } from "./git-vfs.js";
 import { formatCommandOutput } from "./template.js";
@@ -75,9 +79,17 @@ export async function handleRemoteCommand(
 ): Promise<number> {
   const cryptoResult = await handleRemoteCryptoCommand(env, command, rawArgs);
   if (cryptoResult !== undefined) return cryptoResult;
+  const miscResult = await handleRemoteMiscCommand(env, command, rawArgs);
+  if (miscResult !== undefined) return miscResult;
+  if (command === "project") return handleRemoteProjectCommand(env, rawArgs);
+  const adminResult = await handleRemoteAdmin(env, command, rawArgs);
+  if (adminResult !== undefined) return adminResult;
+  const artifactResult = await handleRemoteArtifactCommand(env, command, rawArgs);
+  if (artifactResult !== undefined) return artifactResult;
   const { context, backend, limits, http, writeOut } = env;
   let sub = rawArgs[0] ?? "";
   if (sub === "ls") sub = "list";
+  if (sub === "new" && (command === "pr" || command === "issue")) sub = "create";
   const unsupported = (detail = `${command} ${sub}`): never => { throw new Error(`${detail} is not supported with injected HTTP; use gh api for this operation`); };
   const schemas: FlagSchema[] = [
     { short: "L", long: "limit", type: "string" }, { short: "s", long: "state", type: "string" },
@@ -88,10 +100,16 @@ export async function handleRemoteCommand(
     ...["merged", "name-only", "patch", "required", "watch", "log", "log-failed", "exit-status", "verbose", "all", "exclude-drafts", "exclude-pre-releases", "yaml", "edit-last", "delete-last", "create-if-none", "force", "public", "private", "approve", "request-changes", "comment", "squash", "rebase", "merge", "auto", "delete-branch", "clobber"].map(long => ({ long, type: "boolean" as const })),
     { short: "b", long: command === "run" ? "branch" : "body", type: "string" },
     { short: "F", long: "body-file", type: "string" },
+    ...(command === "pr" && sub === "checks" ? [{ short: "i", long: "interval", type: "string" as const }, { long: "fail-fast", type: "boolean" as const }] : []),
     ...(command === "run" ? [{ short: "w", long: "workflow", type: "string" as const }, { short: "s", long: "status", type: "string" as const }, { short: "u", long: "user", type: "string" as const }, { short: "e", long: "event", type: "string" as const }, { short: "j", long: "job", type: "string" as const }] : []),
     ...(["create", "edit"].includes(sub) ? [{ short: "t", long: "title", type: "string" as const }] : []),
-    ...(command === "workflow" ? [{ short: "r", long: "ref", type: "string" as const }, { short: "f", long: "raw-field", type: "string[]" as const }, { short: "F", long: "field", type: "string[]" as const }, { short: "y", long: "yaml", type: "boolean" as const }] : []),
+    ...(command === "workflow" ? [...(sub === "run" ? [{ long: "json", type: "boolean" as const }] : []), { short: "r", long: "ref", type: "string" as const }, { short: "f", long: "raw-field", type: "string[]" as const }, { short: "F", long: "field", type: "string[]" as const }, { short: "y", long: "yaml", type: "boolean" as const }] : []),
     ...(command === "release" ? [{ short: "n", long: "notes", type: "string" as const }, { short: "p", long: "prerelease", type: "boolean" as const }, { long: "latest", type: "boolean" as const }] : []),
+    ...(command === "repo" ? [
+      ...["internal", "fork", "source", "archived", "no-archived", "enable-issues", "enable-wiki", "enable-projects", "enable-discussions", "enable-auto-merge", "enable-merge-commit", "enable-squash-merge", "enable-rebase-merge", "delete-branch-on-merge", "allow-squash-merge", "allow-rebase-merge", "allow-merge-commit"].map(long => ({ long, type: "boolean" as const })),
+      { short: "l", long: "language", type: "string" as const }, { long: "topic", type: "string[]" as const },
+      ...(sub === "edit" ? [{ short: "d", long: "description", type: "string" as const }, { short: "h", long: "homepage", type: "string" as const }, { long: "template", type: "boolean" as const }, { long: "add-topic", type: "string[]" as const }, { long: "remove-topic", type: "string[]" as const }] : []),
+    ] : []),
     ...(command === "label" ? [{ short: "c", long: "color", type: "string" as const }, { short: "d", long: "description", type: "string" as const }, { short: "n", long: "name", type: "string" as const }] : []),
     ...(["secret", "variable"].includes(command) ? [{ short: "o", long: "org", type: "string" as const }, { short: "e", long: "env", type: "string" as const }, { short: "a", long: "app", type: "string" as const }] : []),
   ];
@@ -99,17 +117,17 @@ export async function handleRemoteCommand(
   const flag = (name: string) => getStringFlag(parsed, name);
   const bool = (name: string) => getBoolFlag(parsed, name);
   const operations: Record<string, Record<string, string>> = {
-    repo: { view: "", list: "limit visibility", edit: "description homepage default-branch enable-issues enable-wiki enable-projects enable-discussions delete-branch-on-merge allow-squash-merge allow-rebase-merge allow-merge-commit visibility", delete: "", archive: "", unarchive: "", rename: "" },
-    pr: { create: "title body body-file head base draft", view: "comments", list: "limit state base head label author assignee search draft app", diff: "name-only patch color", checks: "required", comment: "body body-file", close: "", reopen: "", lock: "reason", unlock: "", review: "approve request-changes comment body body-file", merge: "squash rebase merge match-head-commit subject body body-file", edit: "title body body-file base" },
+    repo: { view: "", list: "limit visibility public private internal fork source archived no-archived language topic", edit: "description homepage default-branch enable-issues enable-wiki enable-projects enable-discussions delete-branch-on-merge allow-squash-merge allow-rebase-merge allow-merge-commit visibility enable-auto-merge enable-merge-commit enable-squash-merge enable-rebase-merge template add-topic remove-topic", delete: "", archive: "", unarchive: "", rename: "" },
+    pr: { create: "title body body-file head base draft", view: "comments", list: "limit state base head label author assignee search draft app", diff: "name-only patch color", checks: "required watch fail-fast interval", comment: "body body-file", close: "", reopen: "", lock: "reason", unlock: "", review: "approve request-changes comment body body-file", merge: "squash rebase merge match-head-commit subject body body-file", edit: "title body body-file base" },
     issue: { view: "comments", list: "limit state label author assignee search", comment: "body body-file", create: "title body body-file label assignee", edit: "title body body-file", close: "reason", reopen: "", lock: "reason", unlock: "" },
     search: { code: "limit owner language filename extension match", issues: "limit state author assignee label owner match visibility updated created sort order", prs: "limit state author assignee label owner match visibility updated created sort order draft merged base head", repos: "limit owner language visibility updated created sort order", commits: "limit author owner sort order" },
     release: { view: "", list: "limit exclude-drafts exclude-pre-releases", create: "title notes body body-file draft prerelease target", edit: "title notes target tag draft prerelease latest", delete: "" },
     run: { view: "log log-failed job verbose exit-status", list: "limit branch status user event workflow commit created", cancel: "", rerun: "failed", delete: "" },
-    workflow: { view: "yaml ref", list: "limit all", enable: "", disable: "", run: "ref raw-field field" },
+    workflow: { view: "yaml ref", list: "limit all", enable: "", disable: "", run: "ref raw-field field json" },
     gist: { view: "", list: "limit", delete: "" }, label: { list: "limit", create: "color description", edit: "name color description", delete: "" },
     secret: { list: "limit org env app", delete: "org env app", remove: "org env app" },
     variable: { list: "limit org env", get: "org env", set: "body body-file org env visibility", delete: "org env" },
-    cache: { list: "limit key ref sort order", delete: "ref" }, "ssh-key": { list: "limit type", delete: "type" }, "gpg-key": { list: "limit", delete: "" },
+    cache: { list: "limit key ref sort order", delete: "ref all" }, "ssh-key": { list: "limit type", delete: "type" }, "gpg-key": { list: "limit", delete: "" },
     org: { list: "limit" }, ruleset: { list: "limit", view: "" }, codespace: { list: "limit", view: "", delete: "", stop: "" }, cs: { list: "limit", view: "", delete: "", stop: "" },
   };
   if (!(command in operations)) unsupported();
@@ -123,7 +141,7 @@ export async function handleRemoteCommand(
   const allowed = new Set(["repo", "help", "yes", ...outputFlags, ...(sub === "view" ? ["web"] : []), ...operation!.split(" ")]);
   for (const name of parsed.flags.keys()) if (!allowed.has(name)) unsupported(`${command} ${sub} --${name}`);
   const jsonFields = command === "search" ? SEARCH_JSON_FIELDS[sub] : command === "pr" ? sub === "checks" ? CHECK_JSON_FIELDS : PR_JSON_FIELDS : command === "issue" ? ISSUE_JSON_FIELDS : command === "repo" ? REPO_JSON_FIELDS : command === "release" ? RELEASE_JSON_FIELDS : command === "run" ? RUN_JSON_FIELDS : command === "workflow" ? WORKFLOW_JSON_FIELDS : undefined;
-  if (jsonFields) for (const field of flag("json")?.split(",").map(value => value.trim()).filter(Boolean) ?? []) {
+  if (jsonFields && !(command === "workflow" && sub === "run")) for (const field of flag("json")?.split(",").map(value => value.trim()).filter(Boolean) ?? []) {
     if (!jsonFields.includes(field)) throw new Error(`Unknown JSON field: ${field}`);
   }
   if (command !== "search" && parsed.positionals.length > 1) throw new Error("too many positional arguments");
@@ -142,7 +160,7 @@ export async function handleRemoteCommand(
   let repoPath = "";
   let repoName = "";
   if (!global) {
-    const explicit = (command === "repo" && sub === "view" ? selector ?? repoFlag : repoFlag) ?? context.env.GH_REPO;
+    const explicit = (command === "repo" && sub !== "rename" ? selector ?? repoFlag : repoFlag) ?? context.env.GH_REPO;
     if (explicit && !explicit.includes("/")) throw new Error("repository must include OWNER/REPO");
     const coords = await resolveRepoFromContext(context, explicit, host, backend.getActiveUser());
     host = coords.host;
@@ -152,8 +170,10 @@ export async function handleRemoteCommand(
     host = parseRepoSpec(repoFlag, host, backend.getActiveUser()).host;
   }
   const baseUrl = host === "github.com" ? "https://api.github.com/" : `https://${host}/api/v3/`;
+  let requests = 0;
   const request = async (path: string, method = "GET", body?: unknown, accept = command === "search" && sub === "code" ? "application/vnd.github.text-match+json" : "application/vnd.github+json") => {
     context.signal.throwIfAborted();
+    requests++;
     const response = await backend.dispatchHttp({ url: new URL(path, baseUrl).href, method,
       headers: { accept, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
       body: body === undefined ? new Uint8Array() : encodeUtf8(JSON.stringify(body)), signal: context.signal,
@@ -190,7 +210,8 @@ export async function handleRemoteCommand(
     if (bool("web")) {
       const url = String(object(data).html_url ?? object(data).url);
       if (!url.startsWith("https://")) throw new Error("GitHub response has no browser URL");
-      await env.openBrowser?.(url);
+      if (!env.openBrowser) throw new Error("browser opening requires an explicit openBrowser callback");
+      await env.openBrowser(url);
       await writeOut(`Opening ${url} in your browser.\n`);
       return;
     }
@@ -258,7 +279,19 @@ export async function handleRemoteCommand(
     }
     if (sub === "list") {
       const path = selector ? `users/${encodeURIComponent(selector)}/repos` : "user/repos";
-      const data = (await list(query(path, { sort: "updated" }), undefined, undefined, item => !flag("visibility") || item.visibility === flag("visibility"))).map(repository);
+      const data = (await list(query(path, { sort: "updated" }), undefined, undefined, item => {
+        const visibility = flag("visibility") ?? ["public", "private", "internal"].find(bool);
+        if (visibility && (item.visibility ?? (item.private ? "private" : "public")) !== visibility) return false;
+        if (bool("fork") && !item.fork || bool("source") && item.fork) return false;
+        if (bool("archived") && !item.archived || bool("no-archived") && item.archived) return false;
+        if (flag("language") && String(item.language).toLowerCase() !== flag("language")!.toLowerCase()) return false;
+        const topics = Array.isArray(item.topics) ? item.topics : [];
+        return getStringArrayFlag(parsed, "topic").every(topic => topics.includes(topic.toLowerCase()));
+      })).map(repository);
+      for (const item of data) {
+        const wanted = (flag("json")?.split(",").map(field => field.trim()) ?? []).filter(field => REPO_JSON_FIELDS.includes(field) && needsGraphqlField(field, item));
+        Object.assign(item, await loadGraphqlFields(request, host === "github.com" ? "https://api.github.com/graphql" : `https://${host}/api/graphql`, String(item.nameWithOwner), "repo", undefined, wanted, limits.maxItems));
+      }
       await emit(data, REPO_JSON_FIELDS, () => lines(data, item => `${item.nameWithOwner}\t${item.description ?? ""}\t${item.visibility ?? ""}`));
       return 0;
     }
@@ -267,10 +300,21 @@ export async function handleRemoteCommand(
     if (sub === "archive" || sub === "unarchive") patch.archived = sub === "archive";
     else if (sub === "rename") { if (!selector) throw new Error("new repository name required"); patch.name = selector; }
     else {
-      for (const [name, key] of Object.entries({ description: "description", homepage: "homepage", "default-branch": "default_branch", "enable-issues": "has_issues", "enable-wiki": "has_wiki", "enable-projects": "has_projects", "enable-discussions": "has_discussions", "delete-branch-on-merge": "delete_branch_on_merge", "allow-squash-merge": "allow_squash_merge", "allow-rebase-merge": "allow_rebase_merge", "allow-merge-commit": "allow_merge_commit" })) if (parsed.flags.has(name)) patch[key] = name === "description" || name === "homepage" || name === "default-branch" ? flag(name) : bool(name);
-      if (flag("visibility")) patch.private = flag("visibility") === "private";
+      for (const [name, key] of Object.entries({ description: "description", homepage: "homepage", "default-branch": "default_branch", "enable-issues": "has_issues", "enable-wiki": "has_wiki", "enable-projects": "has_projects", "enable-discussions": "has_discussions", "delete-branch-on-merge": "delete_branch_on_merge", "allow-squash-merge": "allow_squash_merge", "allow-rebase-merge": "allow_rebase_merge", "allow-merge-commit": "allow_merge_commit", "enable-auto-merge": "allow_auto_merge", "enable-merge-commit": "allow_merge_commit", "enable-squash-merge": "allow_squash_merge", "enable-rebase-merge": "allow_rebase_merge", template: "is_template" })) if (parsed.flags.has(name)) patch[key] = name === "description" || name === "homepage" || name === "default-branch" ? flag(name) : bool(name);
+      if (flag("visibility")) {
+        if (!["public", "private", "internal"].includes(flag("visibility")!)) throw new Error("invalid repository visibility");
+        patch.visibility = flag("visibility");
+      }
     }
-    return mutate(repoPath, "PATCH", patch);
+    if (Object.keys(patch).length) await mutate(repoPath, "PATCH", patch);
+    if (parsed.flags.has("add-topic") || parsed.flags.has("remove-topic")) {
+      const data = await get(`${repoPath}/topics`);
+      if (!Array.isArray(data.names) || data.names.some(name => typeof name !== "string")) throw new Error("invalid repository topics response");
+      const remove = getStringArrayFlag(parsed, "remove-topic").map(topic => topic.toLowerCase());
+      const names = [...new Set([...data.names as string[], ...getStringArrayFlag(parsed, "add-topic")].map(topic => topic.toLowerCase()))].filter(topic => !remove.includes(topic));
+      await mutate(`${repoPath}/topics`, "PUT", { names });
+    }
+    return 0;
   }
   if (command === "pr" || command === "issue") {
     const isPr = command === "pr";
@@ -335,17 +379,30 @@ export async function handleRemoteCommand(
     }
     if (sub === "checks") {
       raw ??= await get(itemPath);
-      const result = await loadGraphqlFields(request, host === "github.com" ? "https://api.github.com/graphql" : `https://${host}/api/graphql`, repoName, "pr", Number(raw.number), ["checks"], limits.maxItems, String(raw.node_id));
-      const checks = records(result.checks).filter(check => !bool("required") || check.isRequired);
-      const rows = checks.map(check => {
-        const state = String(check.conclusion || check.status || check.state);
-        const workflowRun = optionalObject(optionalObject(check.checkSuite).workflowRun);
-        return { name: check.name ?? check.context, state,
-          bucket: state === "SUCCESS" ? "pass" : ["NEUTRAL", "SKIPPED"].includes(state) ? "skipping" : state === "CANCELLED" ? "cancel" : ["FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED"].includes(state) ? "fail" : "pending",
-          link: check.detailsUrl ?? check.targetUrl ?? "", startedAt: check.startedAt ?? check.createdAt ?? "", completedAt: check.completedAt ?? "", description: check.description ?? "", event: workflowRun.event ?? "", workflow: optionalObject(workflowRun.workflow).name ?? "" };
-      });
-      await emit(rows, CHECK_JSON_FIELDS, () => lines(rows, item => `${item.name}\t${item.bucket}\t${item.link}`));
-      return rows.some(row => row.bucket === "fail" || row.bucket === "cancel") ? 1 : rows.some(row => row.bucket === "pending") ? 8 : 0;
+      const interval = getIntFlag(parsed, "interval", 10);
+      if (bool("watch") && (interval < 1 || interval > 2147483)) throw new Error("interval must be between 1 and 2147483 seconds");
+      for (;;) {
+        const result = await loadGraphqlFields(request, host === "github.com" ? "https://api.github.com/graphql" : `https://${host}/api/graphql`, repoName, "pr", Number(raw.number), ["checks"], limits.maxItems, String(raw.node_id));
+        const checks = records(result.checks).filter(check => !bool("required") || check.isRequired);
+        const rows = checks.map(check => {
+          const state = String(check.conclusion || check.status || check.state);
+          const workflowRun = optionalObject(optionalObject(check.checkSuite).workflowRun);
+          return { name: check.name ?? check.context, state,
+            bucket: state === "SUCCESS" ? "pass" : ["NEUTRAL", "SKIPPED"].includes(state) ? "skipping" : state === "CANCELLED" ? "cancel" : ["FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED"].includes(state) ? "fail" : "pending",
+            link: check.detailsUrl ?? check.targetUrl ?? "", startedAt: check.startedAt ?? check.createdAt ?? "", completedAt: check.completedAt ?? "", description: check.description ?? "", event: workflowRun.event ?? "", workflow: optionalObject(workflowRun.workflow).name ?? "" };
+        });
+        await emit(rows, CHECK_JSON_FIELDS, () => lines(rows, item => `${item.name}\t${item.bucket}\t${item.link}`));
+        const failed = rows.some(row => row.bucket === "fail" || row.bucket === "cancel");
+        const pending = rows.some(row => row.bucket === "pending");
+        if (!bool("watch") || !pending || bool("fail-fast") && failed) return failed ? 1 : pending ? 8 : 0;
+        if (requests >= limits.maxHttpRequests) throw new Error("gh HTTP request limit exceeded");
+        await new Promise<void>((resolve, reject) => {
+          context.signal.throwIfAborted();
+          const abort = () => { clearTimeout(timer); reject(context.signal.reason); };
+          const timer = setTimeout(() => { context.signal.removeEventListener("abort", abort); resolve(); }, interval * 1000);
+          context.signal.addEventListener("abort", abort, { once: true });
+        });
+      }
     }
     if (sub === "comment") { const body = await bodyText(); if (body === undefined) throw new Error("comment body required"); return mutate(`${issuePath}/comments`, "POST", { body }); }
     if (sub === "close" || sub === "reopen") {
@@ -422,14 +479,14 @@ export async function handleRemoteCommand(
     if (sub === "enable" || sub === "disable") return mutate(`${itemPath}/${sub}`, "PUT");
     if (sub === "run") {
       const inputs: Data = {};
-      const inputArgs = parseCommandArgs(rawArgs.slice(1), [{ short: "f", long: "raw-field", type: "string[]" }, { short: "F", long: "field", type: "string[]" }, { short: "r", long: "ref", type: "string" }]);
-      for (const name of ["field", "raw-field"]) for (const entry of getStringArrayFlag(inputArgs, name)) {
+      const inputArgs = parsed;
+      for (const name of ["field", "raw-field"]) for (const entry of getRawStringArrayFlag(inputArgs, name)) {
         const index = entry.indexOf("=");
         if (index < 1) throw new Error("workflow inputs must be key=value");
         const value = entry.slice(index + 1);
         inputs[entry.slice(0, index)] = name === "field" && value.startsWith("@") ? decodeUtf8(await readFuseFile(context.fs, resolvePath(context.cwd, value.slice(1)), { signal: context.signal })) : value;
       }
-      if (getBoolFlag(inputArgs, "json")) Object.assign(inputs, object(JSON.parse(await env.readStdinText())));
+      if (bool("json")) Object.assign(inputs, object(JSON.parse(await env.readStdinText())));
       const ref = getStringFlag(inputArgs, "ref") ?? (await get(repoPath)).default_branch;
       return mutate(`${itemPath}/dispatches`, "POST", { ref, inputs });
     }
@@ -497,7 +554,13 @@ export async function handleRemoteCommand(
   if (command === "cache") {
     const path = `${repoPath}/actions/caches`;
     if (sub === "delete") {
-      if (bool("all")) unsupported("cache delete --all");
+      if (bool("all")) {
+        if (selector) throw new Error("cache ID or key cannot be combined with --all");
+        const caches = await list(query(path, { ref: flag("ref") }), "actions_caches", limits.maxItems + 1);
+        if (caches.length > limits.maxItems) throw new Error("cache deletion exceeds maxItems; increase the limit before deleting all caches");
+        for (const cache of caches) await mutate(`${path}/${encodeURIComponent(String(cache.id))}`, "DELETE");
+        return 0;
+      }
       if (!selector) throw new Error("cache ID or key required");
       return mutate(Number.isSafeInteger(Number(selector)) ? `${path}/${selector}` : query(path, { key: selector, ref: flag("ref") }), "DELETE");
     }

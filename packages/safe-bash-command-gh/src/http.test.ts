@@ -12,11 +12,11 @@ function harness(reply: (request: GhHttpRequest) => GhHttpResponse | Promise<GhH
   const backend = createGitHubBackend();
   const command = createGhCommand({ backend, ...options, http: async request => { requests.push(request); return reply(request); } });
   const fs = createMemoryFuseFileSystem();
-  return { requests, backend, command, async run(args: string[], signal = new AbortController().signal) {
+  return { requests, backend, command, async run(args: string[], signal = new AbortController().signal, stdin = "") {
     let stdout = "";
     let stderr = "";
     const result = await command.execute({ command: "gh", args, cwd: "/", env: {}, fs, signal,
-      stdin: (async function* () {})(),
+      stdin: (async function* () { if (stdin) yield encoder.encode(stdin); })(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
@@ -72,7 +72,7 @@ test("HTTP sync evaluation always defers, including mutations and aliases", () =
 
 test("unsupported HTTP capabilities fail explicitly without mutating offline state", async () => {
   const h = harness(() => { throw new Error("unexpected request"); });
-  for (const args of [["repo", "clone", "owner/repo"], ["pr", "checkout", "123", "-R", "owner/repo"], ["release", "verify", "v1", "-R", "owner/repo"], ["extension", "install", "owner/ext"], ["project", "item-add", "1", "--owner", "owner"]]) {
+  for (const args of [["repo", "clone", "owner/repo"], ["pr", "checkout", "123", "-R", "owner/repo"], ["release", "verify", "v1", "-R", "owner/repo"], ["extension", "install", "owner/ext"]]) {
     const result = await h.run(args);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /not supported with injected HTTP/u);
@@ -300,4 +300,112 @@ test("HTTP empty search results accept the fixed field schema and reject invalid
   const invalid = await h.run(["search", "code", "missing", "--json", "invented"]);
   assert.equal(invalid.exitCode, 1);
   assert.match(invalid.stderr, /Unknown JSON field/u);
+});
+
+test("HTTP repository lists enrich nested native JSON fields", async () => {
+  const h = harness(request => request.url.endsWith('/graphql')
+    ? json({ data: { repository: { owner: { id: 'U_live', login: 'owner' }, languages: { edges: [{ size: 20, node: { name: 'TypeScript' } }], pageInfo: { hasNextPage: false } } } } })
+    : json([repo]));
+  const result = await h.run(['repo', 'list', 'owner', '--json', 'name,owner,languages']);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), [{ name: 'repo', owner: { id: 'U_live', login: 'owner' }, languages: [{ size: 20, node: { name: 'TypeScript' } }] }]);
+  assert.equal(h.requests.length, 2);
+});
+
+test("HTTP web output requires an actual browser capability", async () => {
+  const h = harness(() => json(repo));
+  const result = await h.run(['repo', 'view', 'owner/repo', '--web']);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /browser/u);
+  assert.equal(result.stdout, '');
+});
+
+test("HTTP workflow inputs preserve commas and JSON input is accepted", async () => {
+  const h = harness(request => {
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(request.body)), { ref: 'main', inputs: { greeting: 'hello,world', next: 'yes' } });
+    return { status: 204, headers: {}, body: new Uint8Array() };
+  });
+  const result = await h.run(['workflow', 'run', 'ci.yml', '-R', 'owner/repo', '--ref', 'main', '-f', 'greeting=hello,world', '-F', 'next=yes']);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const empty = harness(request => {
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(request.body)), { ref: 'main', inputs: {} });
+    return { status: 204, headers: {}, body: new Uint8Array() };
+  });
+  const resultJson = await empty.run(['workflow', 'run', 'ci.yml', '-R', 'owner/repo', '--ref', 'main', '--json'], undefined, '{}');
+  assert.equal(resultJson.exitCode, 0, resultJson.stderr);
+});
+
+test("HTTP cache delete all fetches every page before deleting", async () => {
+  const h = harness(request => {
+    const url = new URL(request.url);
+    if (request.method === 'DELETE') return { status: 204, headers: {}, body: new Uint8Array() };
+    return url.searchParams.has('page') ? json({ actions_caches: [{ id: 2 }] })
+      : json({ actions_caches: [{ id: 1 }] }, { link: '<https://api.github.com/repos/owner/repo/actions/caches?page=2>; rel="next"' });
+  });
+  const result = await h.run(['cache', 'delete', '--all', '-R', 'owner/repo']);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(h.requests.filter(request => request.method === 'DELETE').map(request => new URL(request.url).pathname), ['/repos/owner/repo/actions/caches/1', '/repos/owner/repo/actions/caches/2']);
+});
+
+test("HTTP cache bulk deletion rejects item exhaustion before any mutation", async () => {
+  const h = harness(() => json({ actions_caches: [{ id: 1 }, { id: 2 }] }), { limits: { maxItems: 1 } });
+  const result = await h.run(['cache', 'delete', '--all', '-R', 'owner/repo']);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /maxItems/u);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0]?.method, 'GET');
+});
+
+test("HTTP repository filters run before limits and retain native flags", async () => {
+  const h = harness(request => {
+    const url = new URL(request.url);
+    return url.searchParams.has('page') ? json([{ ...repo, language: 'TypeScript', topics: ['portable'], fork: false, archived: false }]) : json([{ ...repo, fork: true }], { link: '<https://api.github.com/users/owner/repos?page=2>; rel="next"' });
+  });
+  const result = await h.run(['repo', 'list', 'owner', '--source', '--private', '--no-archived', '-l', 'TypeScript', '--topic', 'portable', '--limit', '1', '--json', 'name']);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), [{ name: 'repo' }]);
+  assert.equal(h.requests.length, 2);
+});
+
+test("HTTP repository edits address positional repos and preserve topics and false flags", async () => {
+  const h = harness(request => {
+    assert.ok(request.url.startsWith('https://api.github.com/repos/owner/repo'));
+    if (request.method === 'GET') return json({ names: ['keep', 'remove'] });
+    const body = JSON.parse(new TextDecoder().decode(request.body));
+    if (request.method === 'PUT') assert.deepEqual(body, { names: ['keep', 'new'] });
+    else assert.deepEqual(body, { description: 'Updated', allow_auto_merge: true, allow_squash_merge: false, is_template: true, visibility: 'internal' });
+    return json(repo);
+  });
+  const result = await h.run(['repo', 'edit', 'owner/repo', '-d', 'Updated', '--enable-auto-merge', '--enable-squash-merge=false', '--template', '--visibility', 'internal', '--add-topic', 'new', '--remove-topic', 'remove']);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(h.requests.map(request => request.method), ['PATCH', 'GET', 'PUT']);
+});
+
+test("HTTP PR checks watch observes real transitions and exits on failures", async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let polls = 0;
+  const h = harness(request => request.url.endsWith('/graphql') ? json({ data: { repository: { pullRequest: { checks: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ __typename: 'CheckRun', name: 'CI', status: ++polls === 1 ? 'IN_PROGRESS' : 'COMPLETED', conclusion: polls === 1 ? null : 'FAILURE' }], pageInfo: { hasNextPage: false } } } } }] } } } } }) : json(pull));
+  const pending = h.run(['pr', 'checks', '123', '-R', 'owner/repo', '--watch', '--interval', '1']);
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(1000);
+  const result = await pending;
+  assert.equal(result.exitCode, 1, result.stderr);
+  assert.equal(polls, 2);
+  assert.match(result.stdout, /pending/u);
+  assert.match(result.stdout, /fail/u);
+});
+
+test("HTTP check watches stop at request budgets and abort pending waits", async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const reply = (request: GhHttpRequest) => request.url.endsWith('/graphql') ? json({ data: { repository: { pullRequest: { checks: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ __typename: 'StatusContext', context: 'CI', state: 'PENDING' }], pageInfo: { hasNextPage: false } } } } }] } } } } }) : json(pull);
+  const bounded = harness(reply, { limits: { maxHttpRequests: 2 } });
+  const limited = await bounded.run(['pr', 'checks', '123', '-R', 'owner/repo', '--watch']);
+  assert.equal(limited.exitCode, 1);
+  assert.match(limited.stderr, /request limit/u);
+  const controller = new AbortController();
+  const h = harness(reply);
+  const pending = h.run(['pr', 'checks', '123', '-R', 'owner/repo', '--watch'], controller.signal);
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
 });

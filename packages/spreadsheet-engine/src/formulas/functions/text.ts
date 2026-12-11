@@ -442,12 +442,17 @@ export const textSpecialForms: Readonly<Record<string, SpecialForm>> = {
       const b = asBoolean(value); if (b === undefined) return error("#VALUE!"); ignore = b; from = 2;
     }
     const parts: Uint8Array[] = []; let size = 0;
-    for (const arg of args.slice(from)) for (const cell of collect(host.evaluate(arg, true, false, true), host)) {
-      if (cell.kind === "error") return cell;
-      const bytes = byteTextArg([cell], 0, host); if (ignore && !bytes.length) continue;
-      size += bytes.length + (parts.length ? separator.length : 0);
-      if (size > host.context.limits.outputBytes) throw new SsconvertError("resource-limit", "ssconvert calculation text limit exceeded");
-      parts.push(bytes);
+    for (const arg of args.slice(from)) {
+      const value = host.evaluate(arg, true, false, true);
+      const cells = name === "CONCATENATE" && !host.array && value.kind === "range"
+        ? [host.scalar(value)] : collect(value, host);
+      for (const cell of cells) {
+        if (cell.kind === "error") return cell;
+        const bytes = byteTextArg([cell], 0, host); if (ignore && !bytes.length) continue;
+        size += bytes.length + (parts.length ? separator.length : 0);
+        if (size > host.context.limits.outputBytes) throw new SsconvertError("resource-limit", "ssconvert calculation text limit exceeded");
+        parts.push(bytes);
+      }
     }
     return joinByteText(parts, separator, host.context.limits.outputBytes, host.tick);
   }) satisfies SpecialForm]))

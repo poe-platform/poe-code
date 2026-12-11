@@ -61,7 +61,9 @@ export function statisticalAggregate(name: string, values: readonly Value[], hos
   const moment = sum(xs.map(x => ((x - mean) / sd) ** (kurtosis ? 4 : 3)), host.tick);
   return numericResult(kurtosis ? population ? moment / n - 3 : n * (n + 1) * moment / ((n - 1) * (n - 2) * (n - 3)) - 3 * (n - 1) ** 2 / ((n - 2) * (n - 3)) : population ? moment / n : n * moment / ((n - 1) * (n - 2)));
 }
-export const statisticsSpecialForms: Readonly<Record<string, SpecialForm>> = Object.fromEntries(aggregates.map(name => [name, (nodes, host) => statisticalAggregate(name, nodes.map(node => host.evaluate(node, true, false, true)), host)]));
+export const statisticsSpecialForms: Readonly<Record<string, SpecialForm>> = Object.fromEntries(aggregates.map(name => [name, (nodes, host) => statisticalAggregate(name, nodes.map(node =>
+  node.kind === 'omitted' && (name === 'MIN' || name === 'MAX') ? numericResult(0) : host.evaluate(node, true, false, true)
+), host)]));
 
 function orderStatistic(name: string, args: readonly (Value | undefined)[], host: FunctionHost): Value {
   const excel = name.startsWith('EXCEL.');

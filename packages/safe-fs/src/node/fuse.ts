@@ -49,8 +49,9 @@ function attributes(ino: bigint, attr: ExactFileStat) {
   const type = types[attr.type as keyof typeof types];
   if (type === undefined || !["file", "directory", "symlink"].includes(attr.type)) throw new FsError("ENOTSUP");
   const nlink = attr.nlink ?? 1n;
-  const blocks = (attr.allocatedBytes ?? attr.size) / 512n;
-  if (attr.size < 0n || attr.size > I64_MAX || nlink < 0n || nlink > 0xffffffffn || blocks < 0n || blocks > I64_MAX)
+  const allocatedBytes = attr.allocatedBytes ?? attr.size;
+  const blocks = (allocatedBytes + 511n) / 512n;
+  if (attr.size < 0n || attr.size > I64_MAX || nlink < 0n || nlink > 0xffffffffn || allocatedBytes < 0n || blocks > I64_MAX)
     throw Object.assign(new Error("Kernel metadata overflow"), { code: "EOVERFLOW" });
   const time = (value = 0n) => {
     let sec = value / 1_000_000_000n, nsec = value % 1_000_000_000n;

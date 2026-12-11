@@ -15,6 +15,28 @@ const testRoot = process.env.SAFE_FS_KERNEL_TEST_ROOT;
 if (!testRoot) throw new Error("Run the explicit test:kernel-fuse command");
 await promisify(execFile)("cc", ["-O2", "-Wall", "-Wextra", "-Werror", fileURLToPath(new URL("./fixtures/kernel-dir-client.c", import.meta.url)), "-o", resolve(testRoot, "dir-client")]);
 
+for (const kind of ["memory", "overlay-upper", "overlay-lower"] as const) test(`kernel ${kind} retains partial allocation blocks`, { timeout: 10000 }, async () => {
+  const directory = await mkdtemp(resolve(testRoot, "mount-"));
+  const memory = createMemoryFuseFileSystem(), empty = createMemoryFuseFileSystem();
+  const core = kind === "overlay-upper" ? createOverlayFuseFileSystem({ upper: memory, lower: empty })
+    : kind === "overlay-lower" ? createOverlayFuseFileSystem({ upper: empty, lower: memory }) : memory;
+  const sizes = [0, 1, 511, 512, 513, 4095, 4096, 4097];
+  for (const size of sizes) await writeFuseFile(memory, "/file-" + size, new Uint8Array(size).fill(42));
+  const mount = await mountFuseFileSystem(core, directory);
+  try {
+    for (const size of sizes) {
+      const path = directory + "/file-" + size;
+      const info = await stat(path, { bigint: true });
+      assert.equal(info.size, BigInt(size));
+      assert.equal(info.blocks, BigInt(Math.ceil(size / 512)));
+      assert.deepEqual(await readFile(path), Buffer.alloc(size, 42));
+    }
+  } finally {
+    await mount.destroy(); await memory.destroy(); await empty.destroy();
+    await rm(directory, { recursive: true });
+  }
+});
+
 for (const layer of ["upper", "lower"] as const) test(`kernel overlay ${layer} hardlinks share an inode and retain open aliases`, { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
   const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();

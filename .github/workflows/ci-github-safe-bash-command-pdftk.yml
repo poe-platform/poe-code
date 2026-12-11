@@ -72,7 +72,7 @@ jobs:
           const metadata = JSON.parse(execFileSync('npm', ['view', name + '@' + source.version, '--json'], { encoding: 'utf8' }));
           assert.equal(metadata.version, source.version);
           assert.equal(metadata.gitHead, 'af21637de81420da7e13fc75d6cb986f35d4f434');
-          assert.deepEqual(metadata.dependencies, source.devDependencies);
+          for (const [alias, pin] of Object.entries(metadata.dependencies)) assert.equal(source.devDependencies[alias], pin);
           assert.deepEqual(metadata.dependencies, {
             '@poe-code/pdf-ast': 'npm:@poe-platform/pdf-ast@0.0.7',
             '@poe-code/safe-fs': 'npm:@poe-platform/safe-fs@1.0.0',

@@ -9,7 +9,7 @@ import { docxCaladeaFontData } from "./docx-caladea-font-data.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 
 // Only the bundled faces enter this cache; document text cannot grow it.
-const heights = new Map<string | ParsedTrueTypeFont, {height: number; ascent: number; doubleStrike: number}>();
+const heights = new Map<string | ParsedTrueTypeFont, {height: number; ascent: number; leading: number; doubleStrike: number}>();
 function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolved?: ParsedTrueTypeFont) {
   const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
   const key = resolved ?? `${family}:${style}`;
@@ -19,7 +19,7 @@ function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolve
     const bytes = resolved?.bytes ?? readZipArchiveEntries(Uint8Array.from(atob(data[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
     const font = fontkit.create(bytes);
     const strikeSize = (font["OS/2"] as typeof font["OS/2"] & {yStrikeoutSize: number}).yStrikeoutSize;
-    height = {doubleStrike: strikeSize / font.unitsPerEm * 2 / 3, height: (font.ascent - font.descent + font.lineGap) / font.unitsPerEm, ascent: font.ascent / font.unitsPerEm};
+    height = {doubleStrike: strikeSize / font.unitsPerEm * 2 / 3, height: (font.ascent - font.descent + font.lineGap) / font.unitsPerEm, ascent: font.ascent / font.unitsPerEm, leading: font.lineGap / font.unitsPerEm};
     heights.set(key, height);
   }
   return height;
@@ -35,4 +35,12 @@ export function docxFontAscent(size: number, bold = false, italic = false, famil
 /** LibreOffice uses two-thirds of OS/2 strikeout size, rounded up to a twip. */
 export function docxDoubleStrikeWidth(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont): number {
   return Math.ceil(size * metrics(bold, italic, family, resolved).doubleStrike * 20) / 20;
+}
+
+/** Writer uses 58% size in twips and aligns the original and reduced ascents, including leading. */
+export function rtfSuperscript(size: number, bold: boolean, italic: boolean, family: DocxFontFamily) {
+  const font = metrics(bold, italic, family);
+  const reduced = Math.floor(size * 20 * 0.58) / 20;
+  const ascent = font.ascent + font.leading;
+  return {size: reduced, baselineRise: (Math.round(size * ascent * 20) - Math.round(reduced * ascent * 20)) / 20};
 }

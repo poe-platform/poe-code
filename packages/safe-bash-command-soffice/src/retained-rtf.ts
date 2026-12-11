@@ -1,6 +1,7 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { docxFontFamilies } from "./docx-run-font.js";
+import { rtfSuperscript } from "./docx-font-height.js";
 import { rtfTextSteps } from "./rtf-text.js";
 
 import type { RetainedTextSnapshot } from "./retained-blocks.js";
@@ -33,13 +34,13 @@ export class RetainedRtfText {
       if (runStart === length) return;
       const row = BigInt(this.runCount++ * 10);
       await runs.set(row, BigInt(runStart)); await runs.set(row + 1n, BigInt(length));
-      await runs.set(row + 2n, BigInt(runSize * 2)); await runs.set(row + 3n, runBold ? 1n : 0n);
+      await runs.set(row + 2n, BigInt(Math.round(runSize * 20))); await runs.set(row + 3n, runBold ? 1n : 0n);
       await runs.set(row + 4n, BigInt(runFont));
       await runs.set(row + 5n, runItalic ? 1n : 0n);
       await runs.set(row + 6n, BigInt(runColor));
       await runs.set(row + 7n, runStrike ? 1n : 0n);
       await runs.set(row + 8n, runUnderline ? 1n : 0n);
-      await runs.set(row + 9n, BigInt(-runRise * 2));
+      await runs.set(row + 9n, BigInt(Math.round(Math.abs(runRise) * 20) * 2 + (runRise < 0 ? 1 : 0)));
       runStart = length;
     };
     const flush = async () => {
@@ -92,8 +93,9 @@ export class RetainedRtfText {
           if (start !== undefined || !whitespace) {
             start ??= length;
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
-            if (runFont !== font || runSize !== step.size || runRise !== step.baselineRise || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== step.color) {
-              await finishRun(); runSize = step.size; runRise = step.baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = step.color;
+            const {size, baselineRise} = step.superscript ? rtfSuperscript(step.size, step.bold, step.italic, docxFontFamilies[font]!) : {size: step.size, baselineRise: step.baselineRise};
+            if (runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== step.color) {
+              await finishRun(); runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = step.color;
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
@@ -131,11 +133,13 @@ export class RetainedRtfText {
       if ((run - first) % 256 === 255) await yieldTurn(this.signal);
       const at = BigInt(run * 10), from = Number(await this.runs.get(at));
       const to = Math.min(end, Number(await this.runs.get(at + 1n)));
-      if (to > from) yield {baselineRise: -Number(await this.runs.get(at + 9n)) / 2, start: from - start, length: to - from,
+      const rise = Number(await this.runs.get(at + 9n));
+      if (to > from) yield {start: from - start, length: to - from,
+        baselineRise: Math.floor(rise / 2) / 20 * (rise % 2 ? -1 : 1),
         strike: !!(await this.runs.get(at + 7n)),
         underline: Number(await this.runs.get(at + 8n)),
         color: Number(await this.runs.get(at + 6n)).toString(16).padStart(6, "0"),
-        size: Number(await this.runs.get(at + 2n)) / 2, bold: !!(await this.runs.get(at + 3n)), italic: !!(await this.runs.get(at + 5n)), fontFamily: docxFontFamilies[Number(await this.runs.get(at + 4n))]};
+        size: Number(await this.runs.get(at + 2n)) / 20, bold: !!(await this.runs.get(at + 3n)), italic: !!(await this.runs.get(at + 5n)), fontFamily: docxFontFamilies[Number(await this.runs.get(at + 4n))]};
     }
   }
   async *stream(snapshot: RetainedTextSnapshot, separator = "\n"): AsyncGenerator<Uint8Array> {

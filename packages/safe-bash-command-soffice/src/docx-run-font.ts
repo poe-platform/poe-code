@@ -1,9 +1,9 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
-export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman"] as const;
+export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea"] as const;
 export type DocxFontFamily = typeof docxFontFamilies[number];
 
-/** Standard PDF faces provide portable substitutes without host font access. */
+/** Portable standard faces and bundled Caladea need no host font access. */
 export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string, hAnsiTheme?: string, theme?: {major?: string | undefined; minor?: string | undefined}): DocxFontFamily | undefined {
   const themed = (name: string | undefined, fallback: string | undefined) => {
     if (name === undefined) return fallback;
@@ -16,7 +16,8 @@ export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string,
     switch (name.trim().toLowerCase()) {
       case "arial": case "aptos": case "aptos display": case "calibri": case "calibri light": case "helvetica": case "liberation sans": return "Helvetica";
       case "courier new": case "courier": case "liberation mono": return "Courier";
-      case "cambria": case "times new roman": case "times": case "times-roman": case "liberation serif": return "Times-Roman";
+      case "cambria": case "caladea": return "Caladea";
+      case "times new roman": case "times": case "times-roman": case "liberation serif": return "Times-Roman";
       default: throw new Error("Unsupported DOCX run font family");
     }
   };

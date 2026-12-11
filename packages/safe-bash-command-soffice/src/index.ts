@@ -1,3 +1,4 @@
+import { docxEmbeddedFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
 import {DocxCellLines, docxCellMargin} from "./docx-cell-lines.js";
 import { odtPdfBlocks } from "./odt-blocks.js";
@@ -836,6 +837,14 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
 
 function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false}: {width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: DocxPageBorders | undefined; tagged?: boolean} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
+  const caladeaFonts = new Map<string, ReturnType<typeof doc.embedFont>>();
+  const runFont = (family?: DocxFontFamily, bold = false, italic = false) => {
+    if (family !== "Caladea") return doc.embedStandardFont(docxFontName(family, bold, italic));
+    const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
+    let font = caladeaFonts.get(style);
+    if (!font) { font = doc.embedFont(docxEmbeddedFont(style, family).bytes); caladeaFonts.set(style, font); }
+    return font;
+  };
   const hasPageFields = blocks.some(block => block.styles?.some(style => style.pageField) || block.cellStyles?.some(row => row.some(styles => styles.some(style => style.pageField))));
   const outline = new PdfOutline(doc.cos);
   const tags = tagged ? new PdfParagraphTags() : undefined;
@@ -1101,7 +1110,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset - 1 ? styles[styleIndex] : undefined;
               const runSize = active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
               const rise = active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0;
-              font = doc.embedStandardFont(docxFontName(active?.fontFamily, heading || active?.bold, active?.italic));
+              font = runFont(active?.fontFamily, heading || active?.bold, active?.italic);
               const leader = docxTabLeader(tabStops, x - left(), next - left(), font.widthOfTextAtSize(".", paintSize));
               const paint = active?.color;
               if (leader) page.drawText(leader, {x, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
@@ -1112,7 +1121,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
               const spaceSize = sized ? (active?.size ?? size) * (active?.verticalAlign ? 0.65 : 1) : size;
-              if (sized) font = doc.embedStandardFont(docxFontName(active?.fontFamily, heading || active?.bold, active?.italic));
+              if (sized) font = runFont(active?.fontFamily, heading || active?.bold, active?.italic);
               if (active?.highlight) page.drawRect({x, y: y - spaceSize * 0.25, width: font.widthOfTextAtSize(" ", spaceSize), height: spaceSize * 1.25, fill: rgb(1, 1, 0)});
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
@@ -1130,7 +1139,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const active = style && style.start <= offset ? style : undefined;
               const end = Math.min(limit, active ? active.end : style?.start ?? limit);
               const bold = heading || active?.bold, italic = active?.italic, runSize = active?.size ?? size;
-              font = doc.embedStandardFont(docxFontName(active?.fontFamily, bold, italic));
+              font = runFont(active?.fontFamily, bold, italic);
               if (link?.uri !== active?.uri) finishLink();
               if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
               const part = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);

@@ -56,7 +56,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
     while (styles[styleIndex] && styles[styleIndex]!.start + styles[styleIndex]!.length <= byte) styleIndex++;
     const style = styles[styleIndex] && styles[styleIndex]!.start <= byte ? styles[styleIndex] : undefined;
     const bold = heading || !!style?.bold, italic = !!style?.italic;
-    const simple = arabic(cp) || control(cp) ? docxEmbeddedFont("Unicode") : docxPdfFont(char, bold, italic);
+    const simple = arabic(cp) || control(cp) ? docxEmbeddedFont("Unicode") : docxPdfFont(char, bold, italic, style?.fontFamily);
     const font = typeof simple !== "string" ? simple : simple === "standard"
       ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular") : docxEmbeddedFont("Unicode");
     if (!control(cp) && !font.getGlyphId(cp) && char.trim()) throw new PdfError("E_CAPABILITY", `Word PDF has no supported font for U+${cp.toString(16).toUpperCase()}`);

@@ -12,7 +12,7 @@ export function docxRunSize(value: string): number {
 
 /** Match the PDF writer's selected standard/Unicode font selection and advances. */
 export function docxRunWidth(character: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily): number {
-  const font = docxPdfFont(character, bold, italic);
+  const font = docxPdfFont(character, bold, italic, family);
   return font === "cjk" ? size : font === "standard" ? measureStandard14TextWidth(character, docxFontName(family, bold, italic), size)
     : font.measureTextWidth(character, size);
 }

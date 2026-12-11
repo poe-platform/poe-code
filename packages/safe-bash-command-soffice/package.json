@@ -18,7 +18,8 @@
     "dist",
     "LICENSE",
     "LICENSE.Liberation",
-    "LICENSE.DejaVu"
+    "LICENSE.DejaVu",
+    "LICENSE.Caladea"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
@@ -58,7 +59,8 @@
     "safeLibraryNotices": {
       "safe-bash": [
         "./LICENSE.Liberation",
-        "./LICENSE.DejaVu"
+        "./LICENSE.DejaVu",
+        "./LICENSE.Caladea"
       ]
     },
     "scriptTests": [

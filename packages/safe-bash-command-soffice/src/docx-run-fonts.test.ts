@@ -37,26 +37,41 @@ for (const mode of ["command", "async", "sync"] as const) {
     const pdf = PdfDocument.load(result.output), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(pdf.pageCount, 1);
     assert.equal(glyphs.map(g => g.unicode).join(""), "Cambria marker");
-    assert.ok(glyphs.every(g => g.fontName === "Times-Roman"));
+    assert.ok(glyphs.every(g => g.fontName?.endsWith("Caladea-Regular")));
     assert.equal(glyphs[0]!.matrix[4], 90);
     assert.equal(new Set(glyphs.map(g => g.baselineY)).size, 1);
   });
 
-  for (const [properties, font] of [["", "Times-Roman"], ["<w:b/>", "Times-Bold"], ["<w:i/>", "Times-Italic"], ["<w:b/><w:i/>", "Times-BoldItalic"]] as const)
-    it(`uses stable serif metrics for Cambria ${font} wrapping (${mode})`, async () => {
-      const text = "Cambria marker café ".repeat(20);
-      const cambria = await convert(document(`<w:p>${run(text, face("Cambria") + properties)}</w:p>`));
-      const times = await convert(document(`<w:p>${run(text, face("Times New Roman") + properties)}</w:p>`));
-      assert.equal(cambria.exitCode, 0, cambria.stderr);
-      assert.equal(times.exitCode, 0, times.stderr);
-      const pdf = PdfDocument.load(cambria.output), control = PdfDocument.load(times.output);
-      assert.equal(pdf.pageCount, control.pageCount);
-      const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-      assert.ok(new Set(glyphs.map(g => g.baselineY)).size > 1);
-      assert.ok(glyphs.every(g => g.fontName === font));
-      for (let page = 0; page < pdf.pageCount; page++)
-        assert.deepEqual(pdf.getPage(page).evaluateDisplayList(), control.getPage(page).evaluateDisplayList());
-    });
+  it(`matches the WASM Cambria wrap in a 72pt paragraph (${mode})`, async () => {
+    const result = await convert(new Uint8Array(readFileSync(new URL("./fixtures/run-fonts/cambria-wrap.docx", import.meta.url))));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs;
+    const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y).map(g => g.unicode).join("").trim());
+    assert.deepEqual(lines, ["Cambria", "marker"]);
+  });
+
+  it(`preserves Caladea glyph advances across mixed Cambria styles (${mode})`, async () => {
+    // Independent Caladea TTF hmtx advances, in its 1000 units/em.
+    const cases = [
+      ["", "Regular", [519,470,813,520,396,277,470,220,813,470,396,525,441,396]],
+      ["<w:b/>", "Bold", [551,525,891,568,454,308,525,220,891,525,454,589,513,454]],
+      ["<w:i/>", "Italic", [495,515,800,496,376,263,515,220,800,515,376,489,436,376]],
+      ["<w:b/><w:i/>", "BoldItalic", [542,564,870,563,452,295,564,220,870,564,452,542,488,452]]
+    ] as const;
+    const result = await convert(document(`<w:p>${cases.map(([properties]) => run("Cambria marker", face("Cambria") + properties)).join("")}${run("End", face("Arial"))}</w:p>`));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs;
+    let x = 54, offset = 0;
+    for (const [, style, advances] of cases) for (const [index, char] of [..."Cambria marker"].entries()) {
+      const glyph = glyphs[offset++]!;
+      assert.equal(glyph.unicode, char);
+      assert.ok(glyph.fontName?.endsWith(`Caladea-${style}`), glyph.fontName);
+      assert.ok(Math.abs(glyph.matrix[4] - x) < 0.002, `${style} ${char}: expected ${x}, got ${glyph.matrix[4]}`);
+      x += advances[index]! * 11 / 1000;
+    }
+    assert.ok(Math.abs(glyphs[offset]!.matrix[4] - x) < 0.002);
+    assert.equal(glyphs[offset]!.fontName, "Helvetica");
+  });
 
   for (const [name, font] of [["font-mono", "Courier"], ["font-serif", "Times-Roman"], ["baseline", "Helvetica"], ["control-bold", "Helvetica-Bold"], ["control-italic", "Helvetica-Oblique"]])
     it(`preserves actual glyph fonts in supplied ${name} fixture (${mode})`, async () => {

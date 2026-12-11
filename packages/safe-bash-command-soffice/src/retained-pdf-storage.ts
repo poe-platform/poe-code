@@ -142,7 +142,7 @@ export class RetainedPdf {
     };
     for (const character of value) {
       this.signal.throwIfAborted();
-      const next = docxPdfFont(character, heading, italic);
+      const next = docxPdfFont(character, heading, italic, family);
       if (next !== selected) await flush();
       if (next === "cjk") {
         const code = BigInt(character.codePointAt(0)!);

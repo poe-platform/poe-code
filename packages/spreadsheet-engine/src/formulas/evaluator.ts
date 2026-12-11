@@ -67,6 +67,8 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   const results = new Map<Cell, CellValue>(), visiting = new Set<Cell>();
   const iterationResults: { cell: Cell; change: number }[] = [];
   const functionEmptyValues = new WeakSet<Value>();
+  // Identity preserves omission through local bindings without changing blank arithmetic.
+  const omittedArgument: CellValue = { kind: "blank" };
   const cleared = new Set<Cell>(), tablePending = new Set<Cell>();
   const arrayKeys = new Map<Cell, string>();
   const expressions = new Map<Cell, FormulaNode>(), matrices = new Map<string, Value>();
@@ -350,9 +352,14 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         let index = 0;
         for (const parameter of parameters) {
           // Arguments see the caller's scope, never previously bound parameters.
-          scope.set(parameter, evaluate(node.args[index++]!, position, array, names, true, false, locals));
+          const argument = node.args[index++]!;
+          scope.set(parameter, argument.kind === "omitted" ? omittedArgument : evaluate(argument, position, array, names, true, false, locals));
         }
         return evaluate(callee.args[callee.args.length - 1]!, position, array, names, wantReference, aggregate, scope);
+      }
+      if (node.name === "ISOMITTED") {
+        if (node.args.length !== 1) return error("#VALUE!");
+        return { kind: "boolean", value: evaluate(node.args[0]!, position, array, names, true, false, locals) === omittedArgument };
       }
       if (node.name === "LET") {
         if (node.args.length < 3 || node.args.length % 2 !== 1) return error("#VALUE!");

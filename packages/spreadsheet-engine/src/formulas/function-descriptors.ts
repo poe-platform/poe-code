@@ -177,6 +177,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-info"
   },
+  "ISOMITTED": {
+    "signature": "?",
+    "flags": "GNM_FUNC_SIMPLE",
+    "group": "fn-info"
+  },
   "ISBLANK": {
     "signature": "E",
     "flags": "GNM_FUNC_SIMPLE",

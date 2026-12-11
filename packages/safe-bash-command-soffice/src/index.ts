@@ -10,6 +10,7 @@ import { applyPdfFilter } from "./pdf-filter.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import type { CellValue } from "@poe-code/spreadsheet-engine";
 import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
+import { docxImageFlip } from "./docx-image-flip.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
 import { footnoteLines, validateFootnoteElement } from "./docx-footnotes.js";
@@ -279,7 +280,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           const transforms = [...pptxElements(run, "xfrm")];
           if (pdf && transforms.length > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
           const rotation = pdf ? docxImageRotation(transforms[0] && attribute(transforms[0], "rot")) : 0;
-          blocks.push({kind: "image", imageBytes, width, height, rotation});
+          const flipHorizontal = pdf && docxImageFlip(transforms[0] && attribute(transforms[0], "flipH"));
+          const flipVertical = pdf && docxImageFlip(transforms[0] && attribute(transforms[0], "flipV"));
+          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical});
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, strike, underline, color, highlight, verticalAlign, size, uri})));
       }
       flush();
@@ -806,10 +809,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const h = block.height ?? 210;
       ensureSpace(h + 12);
       page.drawImage(embedded, {
-        x: layout.left,
-        y: y - h,
-        width: w,
-        height: h
+        x: layout.left + (block.flipHorizontal ? w : 0),
+        y: block.flipVertical ? y : y - h,
+        width: block.flipHorizontal ? -w : w,
+        height: block.flipVertical ? -h : h
       });
       if (block.rotation) {
         const content = page.getContentAst(), drawing = content.pop()!;

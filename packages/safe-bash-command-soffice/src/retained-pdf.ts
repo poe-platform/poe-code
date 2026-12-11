@@ -47,7 +47,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (!retained) throw new Error("Invalid referenced DOCX image");
       if (retained.jpeg) await decodeJpegToStorage({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, storage, signal);
       if (y - (image.height + 12) < bodyBottom()) await finishPage();
-      await pdf.image(retained, {x: left, y: y - image.height, width: image.width, height: image.height, rotation: image.rotation ?? 0});
+      await pdf.image(retained, {
+        x: left + (image.flipHorizontal ? image.width : 0),
+        y: image.flipVertical ? y : y - image.height,
+        width: image.flipHorizontal ? -image.width : image.width,
+        height: image.flipVertical ? -image.height : image.height,
+        rotation: image.rotation ?? 0
+      });
       y -= image.height + 12;
       continue;
     }

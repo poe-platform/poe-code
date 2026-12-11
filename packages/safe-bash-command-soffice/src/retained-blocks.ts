@@ -28,6 +28,8 @@ export interface RetainedTable {
 
 export interface RetainedImage {
   readonly rotation?: number;
+  readonly flipHorizontal?: boolean;
+  readonly flipVertical?: boolean;
   readonly position: number;
   readonly size: number;
   readonly width: number;

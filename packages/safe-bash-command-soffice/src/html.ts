@@ -14,6 +14,8 @@ export interface DocBlock {
   headerRows?: number;
   imageBytes?: Uint8Array;
   rotation?: number;
+  flipHorizontal?: boolean;
+  flipVertical?: boolean;
   width?: number;
   height?: number;
 }

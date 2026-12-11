@@ -26,7 +26,7 @@ try {
   for (const entry of ["index", "index.browser"]) {
     const declarationBundle = await rollup({
       input: path.join(distDir, entry + ".d.ts"),
-      external: (source) => source.startsWith("node:"),
+      external: (source) => source.startsWith("node:") || source === "mcp-oauth" || source.startsWith("mcp-oauth/"),
       plugins: [dts()]
     });
     await declarationBundle.write({ file: path.join(temporaryDir, entry + ".d.ts"), format: "es" });
@@ -39,7 +39,7 @@ try {
     entryPoints: [path.join(packageDir, "src", "index.ts")],
     outfile: path.join(distDir, "index.js"),
     bundle: true,
-    external: ["@poe-code/safe-fs", "@poe-code/safe-fs/*"],
+    external: ["@poe-code/safe-fs", "@poe-code/safe-fs/*", "mcp-oauth", "mcp-oauth/*"],
     format: "esm",
     platform: "node",
     target: "node18"
@@ -48,7 +48,7 @@ try {
     entryPoints: [path.join(packageDir, "src", "index.browser.ts")],
     outfile: path.join(distDir, "index.browser.js"),
     bundle: true, format: "esm", platform: "neutral", target: "es2022",
-    mainFields: ["module", "main"], conditions: ["workerd", "browser"], external: ["@poe-code/safe-fs", "@poe-code/safe-fs/*"]
+    mainFields: ["module", "main"], conditions: ["workerd", "browser"], external: ["@poe-code/safe-fs", "@poe-code/safe-fs/*", "mcp-oauth", "mcp-oauth/*"]
   });
   for (const entry of ["index", "index.browser"])
     await cp(path.join(temporaryDir, entry + ".d.ts"), path.join(distDir, entry + ".d.ts"));

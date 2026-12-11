@@ -1285,6 +1285,11 @@
       "dependsOn": [
         "@poe-code/safe-fs#build"
       ]
+    },
+    "@poe-code/agent-eval#test:unit": {
+      "dependsOn": [
+        "@poe-code/superintendent#build"
+      ]
     }
   }
 }

@@ -6,7 +6,7 @@ import { SsconvertError, type WorkingStorage } from '../contracts.js';
  * caller owns backing lifetime; without backing this is an explicit RAM path.
  * Inputs must already be owned and validated workbook metadata. */
 export function createAxisStorage(storage: WorkingStorage | undefined, signal: AbortSignal) {
-  let table = storage ? new IntegerTable(storage, 128) : undefined;
+  let table = storage ? new IntegerTable(storage) : undefined;
   const memory = storage ? undefined : new Map<bigint, string>();
   const scratch = new Uint8Array(16384), view = new DataView(scratch.buffer);
   let sequence = 0, closed = false, pending: Promise<unknown> = Promise.resolve();

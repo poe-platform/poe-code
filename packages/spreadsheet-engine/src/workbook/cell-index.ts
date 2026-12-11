@@ -2,13 +2,13 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { Cell } from "@poe-code/spreadsheet-ast";
 import { SsconvertError, type CellIndex, type Cleanup } from "../contracts.js";
 
-/** Cache only 128 pointers; all other coordinates live in the shared page store.
+/** Use the shared IntegerTable pointer cache; other coordinates live in the page store.
  * Close drops the pointer cache between sheets, even before the session ends. */
 export async function createCellIndex(supplied: readonly Cell[], storage: PagedStorage,
   check: () => void, own: (cleanup: Cleanup) => void): Promise<CellIndex> {
   check();
   let cells: readonly Cell[] | undefined = supplied;
-  let table: IntegerTable | undefined = new IntegerTable(storage, 128);
+  let table: IntegerTable | undefined = new IntegerTable(storage);
   let pending: Promise<unknown> = Promise.resolve();
   let closed = false, closing: Promise<void> | undefined;
   const close = () => {

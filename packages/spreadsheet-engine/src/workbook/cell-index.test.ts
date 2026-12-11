@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { IntegerTable } from "@poe-code/safe-fs/storage";
 import { createEngine } from "../engine.js";
 import type { CellIndex } from "../contracts.js";
 
@@ -39,6 +40,12 @@ it("indexes unordered and duplicate cells through bounded caller-owned storage",
 it.each(["write", "cancel"] as const)("retires index storage after %s failure", async failure => {
   const fs = createMemoryFuseFileSystem(), core = fs, controller = new AbortController();
   const reason = new Error("index spill failed");
+  // Discover the shared table's eviction boundary without copying its default.
+  let cellsUntilSpill = 0;
+  const table = new IntegerTable({ allocate() { throw reason; }, read: vi.fn(), write: vi.fn() });
+  await expect(async () => {
+    for (;;) await table.set(BigInt(cellsUntilSpill++), 0n);
+  }).rejects.toBe(reason);
   let closed = 0;
   const release=core.release.bind(core);
   vi.spyOn(core,'write').mockImplementation(async()=>{if(failure==='cancel')controller.abort(reason);throw reason;});
@@ -49,7 +56,7 @@ it.each(["write", "cancel"] as const)("retires index storage after %s failure", 
       yield Uint8Array.of(42);
     }
   }] });
-  const book = await engine.adoptWorkbook({ sheets: [{ id: "s", name: "Data", cells: Array.from({ length: 3000 }, (_, row) =>
+  const book = await engine.adoptWorkbook({ sheets: [{ id: "s", name: "Data", cells: Array.from({ length: cellsUntilSpill }, (_, row) =>
     ({ row, column: 0, value: { kind: "number" as const, value: row } })) }] }, { signal: controller.signal });
   await expect(engine.writeWorkbook(book, { kind: "stream", sink: { async write() { throw new Error("unexpected output"); } } },
     { exportType: "index" }, { signal: controller.signal })).rejects.toBe(reason);

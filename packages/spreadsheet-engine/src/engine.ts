@@ -78,11 +78,10 @@ function bounded(value: number, maximum: number, name: string) {
 
 /** No host work occurs until an operation supplies cancellation and explicit I/O. */
 export function createEngine(supplied: EngineOptions = {}): Engine {
-  const workingCacheBytes = supplied.workingFiles?.cacheBytes ?? 1024 * 1024;
+  const workingCacheBytes = supplied.workingFiles?.cacheBytes;
   const config = {
     ...supplied,
-    ...(supplied.workingFiles === undefined ? {} : { workingFiles: Object.freeze({ ...supplied.workingFiles,
-      cacheBytes: workingCacheBytes }) }),
+    ...(supplied.workingFiles === undefined ? {} : { workingFiles: Object.freeze({ ...supplied.workingFiles }) }),
     ...(supplied.entropy === undefined ? {} : { entropy: Object.freeze({ read: supplied.entropy.read.bind(supplied.entropy) }) }),
     ...(supplied.datasource === undefined ? {} : { datasource: Object.freeze({ open: supplied.datasource.open.bind(supplied.datasource) }) }),
     ...(supplied.fonts === undefined ? {} : { fonts: Object.freeze({ resolve: supplied.fonts.resolve.bind(supplied.fonts) }) }),
@@ -99,7 +98,7 @@ export function createEngine(supplied: EngineOptions = {}): Engine {
     })
   };
   if (config.workingFiles && (typeof config.workingFiles.directory !== "string" || !config.workingFiles.directory.startsWith("/") || config.workingFiles.directory.includes("\0") ||
-      !Number.isSafeInteger(workingCacheBytes) || workingCacheBytes < 16384 || workingCacheBytes % 16384 !== 0))
+      workingCacheBytes !== undefined && (!Number.isSafeInteger(workingCacheBytes) || workingCacheBytes < 16384 || workingCacheBytes % 16384 !== 0)))
     throw new TypeError("Invalid ssconvert working storage configuration");
   if (config.datasource && Object.hasOwn(config.runtimeFunctions ?? {}, "ATL_LAST"))
     throw new TypeError("Conflicting ssconvert datasource runtime function: ATL_LAST");
@@ -139,7 +138,7 @@ export function createEngine(supplied: EngineOptions = {}): Engine {
     operation.signal.throwIfAborted();
     const cleanups: Cleanup[] = [];
     const working = config.workingFiles;
-    const storage = working && new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal: operation.signal }, workingCacheBytes / 16384);
+    const storage = working && new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal: operation.signal }, workingCacheBytes === undefined ? undefined : workingCacheBytes / 16384);
     if (storage) cleanups.push(() => storage.close());
     let diagnosticBytes = 0;
     let closed = false;

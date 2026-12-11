@@ -14,7 +14,7 @@ export interface RangeSource {
 export interface WorkingFiles {
   readonly fs: import("@poe-code/safe-fs/core").FuseFileSystem;
   readonly directory: string;
-  /** Resident page cache; positive multiple of 16 KiB, defaults to 1 MiB. */
+  /** Shared resident page cache; positive multiple of 16 KiB, defaults to safe-fs defaultStorageCacheBytes. */
   readonly cacheBytes?: number;
 }
 export type ByteSource = Iterable<Uint8Array> | AsyncIterable<Uint8Array>;

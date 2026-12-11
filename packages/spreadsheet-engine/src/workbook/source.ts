@@ -34,7 +34,7 @@ export async function ownWorkbookSource(source: WorkbookSource, limits: RuntimeL
   }
   async function* axes(sheet: (typeof metadata.sheets)[number], kind: "rows" | "columns", copy: RecordSnapshot): AsyncGenerator<AxisMetadata> {
     const storage = createStorage?.();
-    const seen = storage ? new IntegerTable(storage, 128) : new Map<bigint, bigint>();
+    const seen = storage ? new IntegerTable(storage) : new Map<bigint, bigint>();
     let ordinal = 0, failed = false, failure: unknown;
     async function close() {
       try { await storage?.close(); }

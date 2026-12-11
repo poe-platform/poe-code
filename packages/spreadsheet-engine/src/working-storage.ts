@@ -6,7 +6,7 @@ import { SsconvertError, type Cleanup, type WorkingStorage } from "./contracts.j
 export function createWorkingStorage(storage: PagedStorage, check: () => void,
   own: (cleanup: Cleanup) => void): WorkingStorage {
   check();
-  let pages: IntegerTable | undefined = new IntegerTable(storage, 128);
+  let pages: IntegerTable | undefined = new IntegerTable(storage);
   let end = 8, closed = false, closing: Promise<void> | undefined;
   let pending: Promise<unknown> = Promise.resolve();
   const admit = () => {

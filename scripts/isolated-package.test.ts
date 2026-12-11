@@ -269,6 +269,22 @@ describe("isolated Safe Bash shared runtime", () => {
     expect(memoryFs.existsSync("node_modules/command/node_modules/third-party/package.json")).toBe(true);
   });
 
+  it("promotes main's exact selected version when npm hoists an older internal dependency", () => {
+    const ordinary = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
+    ordinary.set("safe-bash-contracts", { directory: "safe-bash-contracts", manifest: { name: "safe-bash-contracts" } });
+    memoryFs.writeFileSync(canonical + "/package.json", JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.2" }));
+    const local = "packages/safe-bash/node_modules/safe-bash-contracts";
+    vol.fromJSON({
+      [local + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.3" }),
+      [local + "/dist/command.js"]: "selected local runtime"
+    }, process.cwd());
+    normalizeSharedRuntimes("safe-bash", ordinary);
+    expect(memoryFs.readFileSync(canonical + "/dist/command.js", "utf8")).toBe("selected local runtime");
+    expect(memoryFs.existsSync(local)).toBe(false);
+    expect(memoryFs.existsSync(nested)).toBe(false);
+    expect(memoryFs.existsSync(workspaceNested)).toBe(false);
+  });
+
   it("preserves an internal package that main does not explicitly pin", () => {
     const unselected = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
     unselected.set("@poe-platform/safe-bash", { directory: "safe-bash", manifest: { name: "@poe-platform/safe-bash" } });

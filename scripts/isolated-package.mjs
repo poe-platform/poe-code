@@ -135,7 +135,7 @@ export function normalizeSharedRuntimes(directory, packages) {
     for (const name of new Set(names)) {
       const hoisted = path.resolve("node_modules", name);
       const local = path.resolve("packages/safe-bash/node_modules", name);
-      const canonical = filesystem && fs.existsSync(local) ? local : hoisted;
+      const canonical = fs.existsSync(local) ? local : hoisted;
       const publicDirectory = path.resolve("node_modules", published);
       assert.ok(!fs.lstatSync(canonical).isSymbolicLink()
         || filesystem && name !== published && fs.realpathSync(canonical) === fs.realpathSync(publicDirectory),
@@ -151,7 +151,7 @@ export function normalizeSharedRuntimes(directory, packages) {
         aliases.push({ canonical: hoisted, publicDirectory });
         if (canonical !== hoisted) removals.push(canonical);
       }
-      if (filesystem && name === published && canonical !== hoisted) promotions.push({ source: canonical, target: hoisted });
+      if ((!filesystem || name === published) && canonical !== hoisted) promotions.push({ source: canonical, target: hoisted });
       for (const filename of installedManifests) {
         const parent = path.dirname(filename);
         if (parent === canonical || !parent.endsWith(path.sep + path.join("node_modules", name))) continue;

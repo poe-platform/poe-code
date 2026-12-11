@@ -21,7 +21,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
 }
 
 /** Package a bounded document XML stream with the format-owned metadata. */
-export async function retainOfficeXml(storage: PagedStorage, source: AsyncIterable<Uint8Array>, signal: AbortSignal, parts: { readonly metadata: Readonly<Record<string, string>>; readonly documentPath: string } = { metadata: docxMetadata, documentPath: "word/document.xml" }): Promise<ZipSealedArchive> {
+export async function retainOfficeXml(storage: PagedStorage, source: AsyncIterable<Uint8Array>, signal: AbortSignal, parts: { readonly metadata: Readonly<Record<string, string>>; readonly documentPath: string; readonly resources?: AsyncIterable<{ name: string; source: AsyncIterable<Uint8Array> }> } = { metadata: docxMetadata, documentPath: "word/document.xml" }): Promise<ZipSealedArchive> {
   const writer = createZipCodec(undefined, { utcDates: true }).createStagedWriter(storage, {
     maxArchiveBytes: Infinity, maxEntryBytes: Infinity, maxTotalBytes: Infinity, maxMembers: Infinity,
     maxPathBytes: Infinity, maxDepth: Infinity, maxPaxBytes: Infinity, maxTextBytes: Infinity, chunkSize: 16384
@@ -31,5 +31,6 @@ export async function retainOfficeXml(storage: PagedStorage, source: AsyncIterab
   for (const [name, content] of Object.entries(parts.metadata))
     await writer.addSource(name, (async function* () { yield encoder.encode(content); })(), attributes);
   await writer.addSource(parts.documentPath, source, attributes);
+  if (parts.resources) for await (const part of parts.resources) await writer.addSource(part.name, part.source, attributes);
   return writer.seal();
 }

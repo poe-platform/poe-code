@@ -1,0 +1,73 @@
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
+import type { RetainedXml, XmlLexicalToken } from "@poe-code/office-xml";
+import { odtImagePath, odtImagePlacement } from "./odt-image.js";
+import { retainXmlText } from "./retained-xml-text.js";
+import type { SpanMap } from "./retained-office-xml.js";
+
+/** Image bytes and the media directory remain in the conversion's bounded store. */
+export class OdtDocxImages {
+  private readonly records: IntegerTable;
+  private count = 0;
+  constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.records = new IntegerTable(storage); }
+
+  async frame(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>, resources: SpanMap): Promise<string> {
+    const attributes = new Map<string, string>();
+    let attribute = "", image = false, drawing = "";
+    for (;;) {
+      this.signal.throwIfAborted();
+      const next = await tokens.next();
+      if (next.done) break;
+      const token = next.value;
+      if (token.kind === "text") continue;
+      if (token.kind === "start-end") {
+        if (!image && token.empty) break;
+        if (image && !drawing) {
+          const path = new TextEncoder().encode(odtImagePath(attributes.get("xlink:href")));
+          const resource = await resources.get({ position: await this.storage.append(path), size: path.length });
+          if (!resource?.size) throw new Error("Missing referenced ODT image");
+          const header = await this.storage.read(resource.position, Math.min(8, resource.size));
+          const png = header.length === 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => header[index] === value);
+          if (!png && !(header[0] === 255 && header[1] === 216 && header[2] === 255)) throw new Error("Unsupported ODT image format");
+          const placement = odtImagePlacement(attributes.get("svg:width"), attributes.get("svg:height"), attributes.get("text:anchor-type"), attributes.get("svg:x"), attributes.get("svg:y"));
+          const id = ++this.count, cx = Math.round(placement.width * 12700), cy = Math.round(placement.height * 12700);
+          for (const [field, value] of [resource.position, resource.size, Number(png)].entries()) await this.records.set(BigInt(id * 3 + field), BigInt(value));
+          drawing = `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Image ${id}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+        }
+        continue;
+      }
+      if (token.range.length > 4096) throw new Error("Invalid ODT image attribute");
+      const span = await retainXmlText(this.storage, xml.read(token.range), this.signal, false);
+      const value = new TextDecoder().decode(await this.storage.read(span.position, span.size));
+      if (token.kind === "end-name" && value === "draw:frame") break;
+      if (token.kind === "start-name") image = value === "draw:image";
+      if (token.kind === "attribute-name") attribute = value;
+      if (token.kind === "attribute-value" && ["xlink:href", "svg:width", "svg:height", "text:anchor-type", "svg:x", "svg:y"].includes(attribute)) attributes.set(attribute, value);
+    }
+    return drawing;
+  }
+
+  async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {
+    if (!this.count) return;
+    const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
+    const records = this.records, count = this.count;
+    for (let id = 1; id <= count; id++) {
+      const position = Number(await records.get(BigInt(id * 3))), size = Number(await records.get(BigInt(id * 3 + 1)));
+      const extension = await records.get(BigInt(id * 3 + 2)) ? "png" : "jpeg";
+      yield { name: `word/media/image${id}.${extension}`, source: (async function* () {
+        for (let offset = 0; offset < size; offset += 16384) {
+          signal.throwIfAborted();
+          yield new Uint8Array(await storage.read(position + offset, Math.min(16384, size - offset)));
+        }
+      })() };
+    }
+    yield { name: "word/_rels/document.xml.rels", source: (async function* () {
+      yield encoder.encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">');
+      for (let id = 1; id <= count; id++) {
+        signal.throwIfAborted();
+        const extension = await records.get(BigInt(id * 3 + 2)) ? "png" : "jpeg";
+        yield encoder.encode(`<Relationship Id="image${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.${extension}"/>`);
+      }
+      yield encoder.encode("</Relationships>");
+    })() };
+  }
+}

@@ -1,3 +1,4 @@
+import type { OdtDocxImages } from "./retained-odt-docx-images.js";
 import { SpanMap } from "./retained-office-xml.js";
 import { retainOdtBlocks } from "./retained-odt-blocks.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
@@ -10,7 +11,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import { retainOdtHeader } from "./retained-odt-header.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
-interface OdtOutput { readonly paragraphSeparator?: string; readonly htmlTitle?: string; readonly docx?: boolean; readonly blocks?: RetainedOfficeBlocks }
+interface OdtOutput { readonly paragraphSeparator?: string; readonly htmlTitle?: string; readonly docx?: OdtDocxImages; readonly blocks?: RetainedOfficeBlocks }
 
 /** ODT/ODS/ODP text, HTML and WordprocessingML: values and output spans stay in caller storage. */
 export async function retainOdtText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, options: OdtOutput = {}): Promise<SofficeSnapshot> {
@@ -24,11 +25,11 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) {
         signal.throwIfAborted();
-        if (entry.name === "content.xml" || options.blocks) { await storage.append(bytes); size += bytes.length; }
+        if (entry.name === "content.xml" || options.blocks || options.docx) { await storage.append(bytes); size += bytes.length; }
       }
       if (entry.name === "content.xml") content = { position, size };
       if (options.blocks && entry.name === "styles.xml") styles = { position, size };
-      if (options.blocks) {
+      if (options.blocks || options.docx) {
         const name = new TextEncoder().encode(entry.name);
         await resources.set({position: await storage.append(name), size: name.length}, {position, size});
       }
@@ -52,15 +53,15 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       failed = false;
       return {position: storage.allocate(0), size: 0};
     }
-    const result = await extract(xml, storage, signal, options);
+    const result = await extract(xml, storage, signal, options, resources);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
-  const html = options.htmlTitle !== undefined, docx = options.docx === true, structured = html || docx, encoder = new TextEncoder();
+  const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   let count = 0, size = 0, blocks = 0;
   const newline = { position: await storage.append(Uint8Array.of(10)), size: 1 };
   const separatorBytes = encoder.encode(options.paragraphSeparator ?? "\n");
@@ -116,6 +117,27 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (token.kind === "text") yield* xml.read(token.range);
     }
   }
+  let hasImages = false;
+  if (docx) for await (const token of xml.tokens()) {
+    if (token.kind === "start-name" && await name(token) === "draw:frame") { hasImages = true; break; }
+  }
+  const docxRuns = async (end: string) => {
+    for (;;) {
+      signal.throwIfAborted();
+      const next = await tokens.next();
+      if (next.done) return;
+      const token = next.value;
+      if (token.kind === "end-name" && await name(token) === end) return;
+      if (token.kind === "start-name" && await name(token) === "draw:frame") {
+        await markup(await options.docx!.frame(xml, tokens, resources));
+      } else if (token.kind === "text") {
+        const span = await retainXmlText(storage, xml.read(token.range), signal, false);
+        await markup('<w:r><w:t xml:space="preserve">');
+        await add(await escaped(span));
+        await markup("</w:t></w:r>");
+      }
+    }
+  };
   const table = async () => {
     let rows = 0;
     for (;;) {
@@ -131,7 +153,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         const token = next.value, tag = token.kind === "start-name" || token.kind === "end-name" ? await name(token) : "";
         if (token.kind === "end-name" && tag === "table:table-row") break;
         if (token.kind !== "start-name" || tag !== "table:table-cell" || !await opening()) continue;
-        const cell = await retainXmlText(storage, textUntil(tag), signal);
+        const cell = hasImages ? undefined : await retainXmlText(storage, textUntil(tag), signal);
         if (!cells) {
           if (!rows) {
             if (structured) await markup(html ? "<table>\n" : "<w:tbl>"); else if (blocks) await add(separator);
@@ -140,8 +162,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           if (structured) await markup(html ? "  <tr>" : "<w:tr>");
           rows++;
         } else if (!structured) await add(tab);
-        if (structured) { await markup(html ? "<td>" : "<w:tc><w:p><w:r><w:t>"); await add(await escaped(cell)); await markup(html ? "</td>" : "</w:t></w:r></w:p></w:tc>"); }
-        else await add(cell);
+        if (hasImages) { await markup("<w:tc><w:p>"); await docxRuns(tag); await markup("</w:p></w:tc>"); }
+        else if (structured) { await markup(html ? "<td>" : "<w:tc><w:p><w:r><w:t>"); await add(await escaped(cell!)); await markup(html ? "</td>" : "</w:t></w:r></w:p></w:tc>"); }
+        else await add(cell!);
         cells++;
       }
       if (structured && cells) await markup(html ? "</tr>\n" : "</w:tr>");
@@ -157,6 +180,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       const tag = await name(next.value);
       if (!["text:h", "text:p", "table:table"].includes(tag) || !await opening()) continue;
       if (tag === "table:table") { await table(); continue; }
+      if (hasImages) {
+        await markup(tag === "text:h" ? '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : "<w:p>");
+        await docxRuns(tag); await markup("</w:p>"); blocks++; continue;
+      }
       const block = await retainXmlText(storage, textUntil(tag), signal);
       if (block.size) {
         if (html) {

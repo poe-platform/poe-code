@@ -1,4 +1,5 @@
-// Gnumeric1.12.61 SEARCH/SEARCHB: bounded byte cursors and caseless UTF-8 wildcards.
+// SEARCH/SEARCHB: Gnumeric1.12.61 byte cursors and caseless UTF-8 wildcards.
+// Tilde escapes follow Excel, including ordinary characters and a trailing tilde.
 // GPL-2.0-or-later; see the package LICENSE.
 import { readByteTextCharacter } from "../../encoding/byte-text.js";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
@@ -23,7 +24,8 @@ function match(pattern: string, input: readonly string[], tick: () => void): num
   const chars = Array.from(pattern), tokens: { value: string; literal: boolean }[] = [];
   for (let index = 0; index < chars.length; index++) {
     tick();
-    const escaped = chars[index] === "~" && ["*", "?", "~"].includes(chars[index + 1] ?? "");
+    const escaped = chars[index] === "~";
+    if (escaped && index + 1 === chars.length) break;
     tokens.push({ value: fold(chars[escaped ? ++index : index]!), literal: escaped });
   }
   const folded = input.map(character => { tick(); return fold(character); });

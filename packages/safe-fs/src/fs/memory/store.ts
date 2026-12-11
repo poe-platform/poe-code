@@ -200,21 +200,39 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
   }
 
   delete(k: string): boolean {
-    if (this.cache) this.cache.census = undefined;
     const idx = this._index.get(k);
     if (idx === undefined) return false;
-    if (this.size === 1) {
-      this.clear();
-      return true;
-    }
-    if (this._vals[idx]!.type === "directory") this.directoryCount--;
+    const node = this._vals[idx]!;
+    // Removing a leaf changes only its name charges and this directory's pages.
+    // Retained unlinked nodes remain accounted by quota on each admission.
+    if (this.cache && node.type === "directory") this.cache.census = undefined;
+    const census = this.cache?.census;
+    const copies = census?.directoryEntries.get(this) ?? 0;
+    const oldPages = copies ? Math.max(1, Math.ceil(this.size / 256))
+      + (this.size % 256 === 0 && this._vals[this._next - 1] === DUMMY_POOL_FILE_NODE ? 1 : 0) : 0;
+    if (node.type === "directory") this.directoryCount--;
     this._index.delete(k);
     this._keys[idx] = "";
     this._vals[idx] = DUMMY_POOL_FILE_NODE;
     this.size--;
     this._generation++;
     // Bound enumeration by live entries; each rebuild is paid for by deletions.
-    if (this.size * 2 <= this._next) this._rebuild(this._keys.length);
+    if (this.size === 0) this._next = 0;
+    else if (this.size * 2 <= this._next) this._rebuild(this._keys.length);
+    if (census && copies && node.type !== "directory") {
+      const count = census.counts.get(node)! - BigInt(copies);
+      if (count) census.counts.set(node, count);
+      else { census.counts.delete(node); census.files--; }
+      census.total -= BigInt(node.type === "file" ? node.byteLength : new TextEncoder().encode(node.target).length) * BigInt(copies);
+      census.aliases -= copies - (count ? 0 : 1);
+      census.names -= copies;
+      const pages = (Math.max(1, Math.ceil(this.size / 256))
+        + (this.size > 0 && this.size % 256 === 0 && this._vals[this._next - 1] === DUMMY_POOL_FILE_NODE ? 1 : 0) - oldPages) * copies;
+      census.pages += pages;
+      census.overlayPages += (Math.floor(this.size / 256) - Math.floor((this.size + 1) / 256)) * copies;
+      census.operations += pages - copies;
+      if (!Number.isSafeInteger(this._generation)) this.cache!.census = undefined;
+    }
     return true;
   }
 
@@ -1519,6 +1537,8 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
           const node = inode(ino, "getattr").node;
           if (node.type !== "directory" && !census.counts.has(node)) extraFiles.add(node);
         }
+        // The ordinary scan compares each retained orphan with every other file.
+        operations += extraFiles.size * (census.files + extraFiles.size - 1);
         if (admission) {
           const target = inode(admission.target, "getattr").node;
           const targetFile = target.type !== "directory" && (census.counts.has(target) || extraFiles.has(target));

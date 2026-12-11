@@ -41,7 +41,7 @@ export class RetainedSlide {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 6);
-    this.paragraphs = new SlideRecords(storage, 4); this.boxes = new SlideRecords(storage, 15);
+    this.paragraphs = new SlideRecords(storage, 5); this.boxes = new SlideRecords(storage, 15);
     this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 4);
     this.cells = new RetainedOfficeBlocks(storage, signal);
   }
@@ -112,7 +112,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   // Keep words and their differently sized pieces in the caller's paged storage.
   const layout = async (paragraph: number, fallback: number, maximum: number, heading = false) => {
     const pieces = new SlideRecords(storage, 7), words = new SlideRecords(storage, 5), lines = new SlideRecords(storage, 4);
-    const [position, length, first, count] = await slide.paragraphs.get(paragraph);
+    const [position, length, first, count, alignment] = await slide.paragraphs.get(paragraph);
     let wordFirst = 0, wordWidth = 0, wordSize = 0, wordKind = -1;
     const finishWord = async () => {
       if (pieces.count > wordFirst) await words.add([wordFirst, pieces.count - wordFirst, wordWidth, wordSize, wordKind]);
@@ -171,13 +171,13 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       await yieldTurn(signal);
     }
     await finishLine();
-    return {pieces, lines};
+    return {pieces, lines, alignment: alignment!};
   };
-  const paint = async (content: Awaited<ReturnType<typeof layout>>, x: number, y: number) => {
+  const paint = async (content: Awaited<ReturnType<typeof layout>>, x: number, y: number, width = 0) => {
     const {pieces, lines} = content;
     for (let line = 0; line < lines.count; line++) {
-      const [first, end, , size] = await lines.get(line);
-      let left = x;
+      const [first, end, lineWidth, size] = await lines.get(line);
+      let left = x + (width - lineWidth!) * content.alignment;
       for (let piece = first!; piece < end!; piece++) {
         const [position, length, fontSize, width, family, bold, italic] = await pieces.get(piece);
         await text(painted(position!, length!), left, y, fontSize!, !!bold, "0 0 0", !!italic, docxFontFamilies[family!]);
@@ -227,7 +227,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         const content=await layout(paragraph,fontSize!,wrapping?Math.max(0,width!-leftInset!-rightInset!):Infinity);
         const firstSize=(await content.lines.get(0))[3]!;
         y-=paragraph===first?firstSize:Math.max(0,firstSize-previousSize);
-        y=await paint(content,left,y);y-=4;
+        y=await paint(content,left,y,Math.max(0,width!-leftInset!-rightInset!));y-=4;
         previousSize=(await content.lines.get(content.lines.count-1))[3]!;
       }
       await pdf.append('Q\n');

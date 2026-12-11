@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
@@ -14,8 +14,8 @@ const namespaces = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/20
 const rels = (body: string) => encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${body}</Relationships>`);
 const rel = (id: string, type: string, target: string) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`;
 const placement = (x: number, y: number, width: number, height: number) => `<p:spPr><a:xfrm><a:off x="${x * 12700}" y="${y * 12700}"/><a:ext cx="${width * 12700}" cy="${height * 12700}"/></a:xfrm></p:spPr>`;
-const shape = (type: string, text: string, geometry = "") => `<p:sp><p:nvSpPr><p:cNvPr id="1" name=""/><p:nvPr><p:ph type="${type}"/></p:nvPr></p:nvSpPr>${geometry}<p:txBody><a:bodyPr/><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
-function deck(hidden = false, localPlacement = false, declared = true) {
+const shape = (type: string, text: string, geometry = "", paragraphs = `<a:p><a:r><a:t>${text}</a:t></a:r></a:p>`) => `<p:sp><p:nvSpPr><p:cNvPr id="1" name=""/><p:nvPr><p:ph type="${type}"/></p:nvPr></p:nvSpPr>${geometry}<p:txBody><a:bodyPr/>${paragraphs}</p:txBody></p:sp>`;
+function deck(hidden = false, localPlacement = false, declared = true, notesParagraphs?: string) {
   const files: Record<string, Uint8Array> = {
     "ppt/presentation.xml": encode(`<p:presentation ${namespaces}>${declared ? '<p:sldIdLst><p:sldId id="258" r:id="second"/><p:sldId id="257" r:id="first"/></p:sldIdLst>' : ''}<p:sldSz cx="9144000" cy="6858000"/><p:notesSz cx="7620000" cy="10160000"/></p:presentation>`),
     "ppt/_rels/presentation.xml.rels": rels(rel("first", "slide", "slides/slide1.xml") + rel("second", "slide", "slides/slide2.xml")),
@@ -25,7 +25,7 @@ function deck(hidden = false, localPlacement = false, declared = true) {
     files[`ppt/slides/slide${id}.xml`] = encode(`<p:sld ${namespaces} ${hidden && id === 1 ? 'show="0"' : ''}><p:cSld><p:spTree>${shape("title", `SLIDE ${id}`, placement(40, 40, 500, 100))}</p:spTree></p:cSld></p:sld>`);
     // Deliberately use relationship targets unrelated to the slide's filename.
     files[`ppt/slides/_rels/slide${id}.xml.rels`] = rels(rel("notes", "notesSlide", `../notesSlides/speaker${3 - id}.xml`));
-    files[`ppt/notesSlides/speaker${3 - id}.xml`] = encode(`<p:notes ${namespaces}><p:cSld><p:spTree>${shape("sldImg", "", localPlacement ? placement(100, 120, 288, 216) : "")}${shape("body", `SPEAKER ${id}`, localPlacement ? placement(110, 460, 400, 200) : "")}</p:spTree></p:cSld></p:notes>`);
+    files[`ppt/notesSlides/speaker${3 - id}.xml`] = encode(`<p:notes ${namespaces}><p:cSld><p:spTree>${shape("sldImg", "", localPlacement ? placement(100, 120, 288, 216) : "")}${shape("body", `SPEAKER ${id}`, localPlacement ? placement(110, 460, 400, 200) : "", notesParagraphs)}</p:spTree></p:cSld></p:notes>`);
     files[`ppt/notesSlides/_rels/speaker${3 - id}.xml.rels`] = rels(rel("master", "notesMaster", "../notesMasters/master.xml"));
   }
   return createStoredZipArchive(files);
@@ -103,6 +103,45 @@ for (const notesOnly of [false, true]) it(`applies page range to matching slides
   assert.equal(second.pageCount, notesOnly ? 1 : 2);
   assert.ok(!second.extractText().includes("SLIDE 2"));
   assert.ok(second.extractText().includes("SPEAKER 1"));
+});
+
+for (const notesOnly of [false, true]) for (const local of [false, true])
+  it(`aligns each notes paragraph within its ${local ? "local" : "inherited"} frame (only=${notesOnly})`, async () => {
+    const paragraphs = [["l", "Left"], ["ctr", "Center"], ["r", "Right"], ["", "Default"], ["l", "Reset"]] as const;
+    const body = paragraphs.map(([alignment, label]) => `<a:p><a:pPr${alignment ? ` algn="${alignment}"` : ""}/><a:r><a:rPr sz="1800"/><a:t>${label}</a:t></a:r><a:r><a:rPr sz="2400"/><a:t>W</a:t></a:r><a:br/><a:r><a:rPr sz="1200"/><a:t>ii</a:t></a:r></a:p>`).join("");
+    const pdf = await convert(deck(false, local, true, body), {...notesOnly ? only : enabled, PageRange: "2"});
+    assert.equal(pdf.pageCount, notesOnly ? 1 : 2);
+    const page = pdf.getPage(notesOnly ? 0 : 1), glyphs = page.evaluateDisplayList().glyphs;
+    assert.ok(page.extractText().includes("SLIDE 1"), "notes retain the selected slide thumbnail");
+    if (!notesOnly) assert.equal(pdf.getPage(0).extractText().trim(), "SLIDE 1");
+    const left = (local ? 110 : 70) + 7.2, width = (local ? 400 : 450) - 14.4;
+    const text = glyphs.map(glyph => glyph.unicode).join("");
+    for (const [alignment, label] of paragraphs) {
+      const start = text.indexOf(label + "Wii");
+      assert.ok(start >= 0, `missing paragraph ${label}`);
+      const lines = [glyphs.slice(start, start + label.length + 1), glyphs.slice(start + label.length + 1, start + label.length + 3)];
+      const widths = [measureStandard14TextWidth(label, "Helvetica", 18) + measureStandard14TextWidth("W", "Helvetica", 24), measureStandard14TextWidth("ii", "Helvetica", 12)];
+      for (const [index, line] of lines.entries()) {
+        const measured = widths[index]!, expected = left + (width - measured) * (alignment === "r" ? 1 : alignment === "ctr" ? 0.5 : 0);
+        assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.001, `${label} line ${index}: expected x=${expected}, got ${line[0]!.matrix[4]}`);
+        assert.ok(Math.abs(line.at(-1)!.matrix[4] + line.at(-1)!.advanceWidth - expected - measured) < 0.001, `${label} right edge follows glyph advances`);
+      }
+      assert.ok(lines[1]![0]!.baselineY < lines[0]![0]!.baselineY);
+    }
+  });
+
+for (const alignment of ["l", "ctr", "r"]) it(`aligns each wrapped notes line (${alignment})`, async () => {
+  const words = "Wide words ".repeat(8).trim();
+  const pdf = await convert(deck(false, true, true, `<a:p><a:pPr algn="${alignment}"/><a:r><a:rPr sz="1800"/><a:t>${words}</a:t></a:r></a:p>`), only);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.fontSize === 18);
+  const baselines = [...new Set(glyphs.map(glyph => glyph.baselineY))];
+  assert.ok(baselines.length > 1, "notes must wrap into several lines");
+  for (const baseline of baselines) {
+    const line = glyphs.filter(glyph => glyph.baselineY === baseline);
+    const measured = measureStandard14TextWidth(line.map(glyph => glyph.unicode).join(""), "Helvetica", 18);
+    const expected = 117.2 + (400 - 14.4 - measured) * (alignment === "r" ? 1 : alignment === "ctr" ? 0.5 : 0);
+    assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.001, `expected x=${expected}, got ${line[0]!.matrix[4]}`);
+  }
 });
 
 it("uses the same hidden-slide selection for ordinary and notes pages", async () => {

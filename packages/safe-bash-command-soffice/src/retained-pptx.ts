@@ -399,7 +399,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         return {position:joined.position+Math.max(0,first),size:first<0?0:last-first};
       };
       const paragraph=async(value:SofficeSnapshot, firstRun=0, runCount=0)=>{
-        if(presentation)await presentation.paragraphs.add([value.position,value.size,firstRun,runCount]);
+        if(presentation)await presentation.paragraphs.add([value.position,value.size,firstRun,runCount,0]);
         if(paragraphs&&!markup&&!pdf)await result.add(newline);await add(value,paragraphs===0);paragraphs++;
       };
       if (presentation && await showMasterShapes(index)) {
@@ -666,11 +666,20 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             const first = notesPresentation.paragraphs.count;
             for await (const para of notesIndex.elements(shape.open+1,shape.end,['p'])) {
               const firstRun = notesPresentation.runs.count, value = await text(notesIndex,para,shape,notesPresentation);
-              if (value.size) await notesPresentation.paragraphs.add([value.position,value.size,firstRun,notesPresentation.runs.count-firstRun]);
+              if (!value.size) continue;
+              let alignment = 0;
+              for await (const properties of notesIndex.elements(para.open+1,para.end,['pPr'],true)) {
+                const range = await notesIndex.attribute(properties,'algn');
+                if (range && range.length > 64) throw new Error('Invalid PPTX paragraph alignment');
+                const value = await attributeText(notesIndex,properties,'algn');
+                alignment = value === 'r' ? 1 : value === 'ctr' ? 0.5 : 0;
+                break;
+              }
+              await notesPresentation.paragraphs.add([value.position,value.size,firstRun,notesPresentation.runs.count-firstRun,alignment]);
             }
             if (type === 'sldNum' && notesPresentation.paragraphs.count === first) {
               const value = await literal(String(slide+1));
-              await notesPresentation.paragraphs.add([value.position,value.size,0,0]);
+              await notesPresentation.paragraphs.add([value.position,value.size,0,0,0]);
             }
             const count = notesPresentation.paragraphs.count-first;
             if (!count) continue;

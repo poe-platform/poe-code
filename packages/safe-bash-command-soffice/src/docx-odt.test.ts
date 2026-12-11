@@ -213,3 +213,30 @@ for (const mode of modes) it(`preserves DOCX minimum line height in ODT (${mode}
   const {content} = inspect(result.output);
   assert.ok(content.some(node => attr(node, "line-height-at-least") === "30pt" && attr(node, "line-height") === undefined));
 });
+
+for (const mode of modes) it(`preserves source font names through defaults, styles, themes and mixed runs (${mode})`, async () => {
+  const input = createStoredZipArchive({
+    "word/document.xml": encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Default</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="Derived"/></w:pPr><w:r><w:t>Paragraph</w:t></w:r><w:r><w:rPr><w:rStyle w:val="Character"/></w:rPr><w:t>Character</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Arial"/></w:rPr><w:t>Direct</w:t></w:r><w:r><w:rPr><w:rFonts w:asciiTheme="minorHAnsi"/></w:rPr><w:t>Theme</w:t></w:r></w:p></w:body></w:document>'),
+    "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:styleId="Base" w:type="paragraph"><w:rPr><w:rFonts w:ascii="Cambria"/></w:rPr></w:style><w:style w:styleId="Derived" w:type="paragraph"><w:basedOn w:val="Base"/></w:style><w:style w:styleId="Character" w:type="character"><w:rPr><w:rFonts w:ascii="Calibri"/></w:rPr></w:style></w:styles>'),
+    "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="theme" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/></Relationships>'),
+    "word/theme/theme1.xml": encode('<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme><a:minorFont><a:latin typeface="Cambria"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>')
+  });
+  const result = await convert(mode, input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output);
+  const families = content.filter(node => node.localName === "span").map(node => {
+    const style = content.find(style => style.localName === "style" && attr(style, "name") === attr(node, "style-name"))!;
+    return attr(style.children.find(child => child.localName === "text-properties")!, "font-family");
+  });
+  assert.deepEqual(families, ["Calibri", "Cambria", "Calibri", "Arial", "Cambria"]);
+});
+
+for (const [name, family] of [["docx-font-calibri", "Calibri"], ["cambria-font", "Cambria"], ["docx-font-arial", "Arial"]]) it(`preserves the supplied ${family} document family`, async () => {
+  const source = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-fonts/${name}.docx`, import.meta.url)));
+  const result = await convert("command", source);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output);
+  const families = content.filter(node => node.localName === "text-properties").map(node => attr(node, "font-family")).filter(Boolean);
+  assert.ok(families.length);
+  assert.deepEqual([...new Set(families)], [family]);
+});

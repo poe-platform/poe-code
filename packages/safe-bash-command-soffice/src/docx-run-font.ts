@@ -3,15 +3,16 @@ import type { XmlElement } from "@poe-code/safe-fs/xml";
 export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito", "NotoSerif"] as const;
 export type DocxFontFamily = typeof docxFontFamilies[number];
 
+export function docxThemeFont(name: string | undefined, fallback: string | undefined, theme?: {major?: string | undefined; minor?: string | undefined}): string | undefined {
+  if (name === undefined) return fallback;
+  const selected = name === "majorHAnsi" || name === "majorAscii" ? theme?.major : name === "minorHAnsi" || name === "minorAscii" ? theme?.minor : undefined;
+  if (!selected) throw new Error("Unsupported DOCX run font: unresolved Latin theme selection");
+  return selected;
+}
+
 /** Portable standard faces and bundled compatible fonts need no host font access. */
 export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string, hAnsiTheme?: string, theme?: {major?: string | undefined; minor?: string | undefined}): DocxFontFamily | undefined {
-  const themed = (name: string | undefined, fallback: string | undefined) => {
-    if (name === undefined) return fallback;
-    const selected = name === "majorHAnsi" || name === "majorAscii" ? theme?.major : name === "minorHAnsi" || name === "minorAscii" ? theme?.minor : undefined;
-    if (!selected) throw new Error("Unsupported DOCX run font: unresolved Latin theme selection");
-    return selected;
-  };
-  ascii = themed(asciiTheme, ascii); hAnsi = themed(hAnsiTheme, hAnsi);
+  ascii = docxThemeFont(asciiTheme, ascii, theme); hAnsi = docxThemeFont(hAnsiTheme, hAnsi, theme);
   const family = (name: string): DocxFontFamily => {
     switch (name.trim().toLowerCase()) {
       case "aptos": case "aptos display": return "NotoSerif";

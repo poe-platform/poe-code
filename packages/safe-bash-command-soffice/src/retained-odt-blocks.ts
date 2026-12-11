@@ -201,7 +201,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const color = await colors.get(BigInt(at));
         const family = await families.get(BigInt(at));
         if (pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || color || family || uri) {
-          const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
+          const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : 11) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
           bytes[90] = counted ? 2 : 0;
@@ -210,8 +210,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           if (pageField) bytes[91] = 1 | (pageFieldFormat << 2);
           if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);
           bytes[89] = Number(family ?? 0n);
-          const position = storage.allocate(96); await storage.write(position, bytes);
-          await formats.add({position, size: 96});
+          const position = storage.allocate(112); await storage.write(position, bytes);
+          await formats.add({position, size: 112});
         }
         await runs.add(run); length += run.size;
         if (pageCount) {

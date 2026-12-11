@@ -284,6 +284,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
     const owners = xml.elements(linkScope.open + 1, linkScope.end, ["r"])[Symbol.asyncIterator]();
     let fontFamily: DocxFontFamily | undefined;
+    let sourceFontPosition = 0, sourceFontSize = 0;
     let owner = preserveStyles ? await owners.next() : undefined, bold = false, italic = false, strike: boolean | "double" = false, underline = 0, styledOwner = -1, length = 0;
     let size: number | undefined;
     let color: string | undefined, underlineColor: string | undefined;
@@ -353,7 +354,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (name === "fldSimple") for await (const cached of xml.elements(run.open + 1, run.end, ["r"], true)) { current = cached; break; }
         if ((current?.first ?? -1) !== styledOwner) {
           bold = false; italic = false; strike = false; underline = 0; underlineColor = undefined; color = undefined; highlight = false; verticalAlign = undefined; size = undefined; styledOwner = current?.first ?? -1;
-          fontFamily = current && fonts ? docxFontFamilies[Number(await fonts.get(BigInt(current.first))) - 1] : undefined;
+          fontFamily = current && fonts ? docxFontFamilies[Number(await fonts.get(BigInt(current.first * 3))) - 1] : undefined;
+          sourceFontPosition = current && fonts ? Number(await fonts.get(BigInt(current.first * 3 + 1)) ?? 0n) : 0;
+          sourceFontSize = current && fonts ? Number(await fonts.get(BigInt(current.first * 3 + 2)) ?? 0n) : 0;
           if (current) ({bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size} = await runStyle(current));
         }
         if (inherited & 8n) {
@@ -370,8 +373,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (inherited & 16n || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math || pageField) {
           const equation = math ? await literal(JSON.stringify(math)) : undefined;
-          const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
+          const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, (math ? docxMathSize : size) ?? 0].entries()) view.setFloat64(index * 8, value);
+          view.setFloat64(96, sourceFontPosition); view.setFloat64(104, sourceFontSize);
           bytes[91] = pageField === "NUMPAGES" ? 2 : Number(!!pageField);
           bytes[86] = strike === "double" ? 2 : Number(strike);
           bytes[87] = underline;
@@ -381,7 +385,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (color) bytes.set(encoder.encode(color), 80);
           // Zero means text-color fallback; RGB+1 also preserves explicit black.
           if (underlineColor) view.setUint32(92, parseInt(underlineColor, 16) + 1);
-          const position = storage.allocate(96); await storage.write(position, bytes); await styles.add({position, size: 96});
+          const position = storage.allocate(112); await storage.write(position, bytes); await styles.add({position, size: 112});
         }
       }
       await runs.add(span); length += span.size;
@@ -936,7 +940,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     for await (const block of blocks()) {
       if (await xml.name(block.name) === "tbl") {
         if (documentBlocks) for await (const run of xml.elements(block.open + 1, block.end, ["r"])) {
-          if (fonts && Number(await fonts.get(BigInt(run.first))) > 1) throw new Error("Unsupported DOCX run font in table");
+          if (fonts && Number(await fonts.get(BigInt(run.first * 3))) > 1) throw new Error("Unsupported DOCX run font in table");
           if ((await runStyle(run)).highlight) throw new Error("Unsupported DOCX run highlight in table");
         }
         await closeLists();

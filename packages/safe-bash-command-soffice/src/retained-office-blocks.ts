@@ -272,14 +272,15 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     yield* this.readStyles(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16));
   }
   private async *readStyles(position: number, size: number, shift: number) {
-    for (let offset = 0; offset < size; offset += 96) {
+    for (let offset = 0; offset < size; offset += 112) {
       this.signal.throwIfAborted();
-      const bytes = await this.storage.read(position + offset, 96), view = new DataView(bytes.buffer, bytes.byteOffset, 96);
+      const bytes = await this.storage.read(position + offset, 112), view = new DataView(bytes.buffer, bytes.byteOffset, 112);
       const math: DocxMathBox | undefined = view.getFloat64(56) ? JSON.parse(new TextDecoder().decode(await this.storage.read(view.getFloat64(48), view.getFloat64(56)))) : undefined;
       const color = bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined;
       const underlineColor = view.getUint32(92) ? (view.getUint32(92) - 1).toString(16).padStart(6, "0") : undefined;
       const verticalAlign = view.getFloat64(64) === 1 ? "superscript" as const : view.getFloat64(64) === -1 ? "subscript" as const : undefined;
-      yield {preserveSpace: !!(bytes[90]! & 2), pageField: (bytes[91]! & 3) === 2 ? "NUMPAGES" as const : (bytes[91]! & 3) === 1 ? "PAGE" as const : false as const, pageFieldFormat: docxPageNumberFormats[(bytes[91]! >> 2) - 1], start: view.getFloat64(0) + shift, length: view.getFloat64(8), bold: !!view.getFloat64(16), italic: !!view.getFloat64(24), strike: bytes[86] === 2 ? "double" as const : !!bytes[86], underline: bytes[87]!, underlineColor, uri: view.getFloat64(40) ? {position: view.getFloat64(32), size: view.getFloat64(40)} : undefined, math, color, highlight: !!bytes[88], smallCaps: !!(bytes[90]! & 1), fontFamily: docxFontFamilies[bytes[89]! - 1], verticalAlign, size: view.getFloat64(72) || undefined};
+      const sourceFontFamily = view.getFloat64(104) ? new TextDecoder().decode(await this.storage.read(view.getFloat64(96), view.getFloat64(104))) : undefined;
+      yield {sourceFontFamily, preserveSpace: !!(bytes[90]! & 2), pageField: (bytes[91]! & 3) === 2 ? "NUMPAGES" as const : (bytes[91]! & 3) === 1 ? "PAGE" as const : false as const, pageFieldFormat: docxPageNumberFormats[(bytes[91]! >> 2) - 1], start: view.getFloat64(0) + shift, length: view.getFloat64(8), bold: !!view.getFloat64(16), italic: !!view.getFloat64(24), strike: bytes[86] === 2 ? "double" as const : !!bytes[86], underline: bytes[87]!, underlineColor, uri: view.getFloat64(40) ? {position: view.getFloat64(32), size: view.getFloat64(40)} : undefined, math, color, highlight: !!bytes[88], smallCaps: !!(bytes[90]! & 1), fontFamily: docxFontFamilies[bytes[89]! - 1], verticalAlign, size: view.getFloat64(72) || undefined};
     }
   }
   async addPageBreak(before = false, column = false): Promise<void> { await this.record(column ? 6 : before ? 5 : 4, 0, 0, 0); }

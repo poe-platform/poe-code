@@ -64,5 +64,5 @@ test("HTML link ranges survive whitespace normalization, nested styles and list 
   const [block] = parseHtmlBlocks(`<ol><li> Before <a href="${target}">  R&amp;D <span style="color:#f00">Red</span><br> Again </a> After <a name="bookmark">Plain</a></li></ol>`);
   assert.equal(block!.text, "1. Before R&D Red\nAgain After Plain");
   assert.deepEqual(block!.styles!.map(style => [block!.text!.slice(style.start, style.end), style.uri, style.color]),
-    [["R&D ", target, undefined], ["Red", target, "ff0000"], ["\nAgain ", target, undefined]]);
+    [["Before ", undefined, undefined], ["R&D ", target, undefined], ["Red", target, "ff0000"], ["\nAgain ", target, undefined], ["After Plain", undefined, undefined]]);
 });

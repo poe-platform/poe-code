@@ -47,7 +47,7 @@ test("HTML color ranges follow normalized whitespace, breaks, entities and list 
   const blocks = parseHtmlBlocks('<ol><li>  Plain  <span style="color:#f00">  R&amp;D <br> Red  </span> End </li></ol><pre style="color:#00f">  Blue\n </pre>');
   assert.deepEqual(blocks.map(block => block.text), ["1. Plain R&D\nRed End", "  Blue\n "]);
   assert.deepEqual(blocks.map(block => block.styles?.map(style => [block.text!.slice(style.start, style.end), style.color])),
-    [[["R&D\nRed ", "ff0000"]], [["  Blue\n ", "0000ff"]]]);
+    [[["Plain ", undefined], ["R&D\nRed ", "ff0000"], ["End", undefined]], [["  Blue\n ", "0000ff"]]]);
 });
 
 test("inline color declarations honor CSS parsing, validity and importance", () => {

@@ -23,8 +23,8 @@ for (const route of ["command", "async", "sync"] as const) {
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const pdf = PdfDocument.load(route === "command" ? await readFuseFile(fs, "/output/html-size.pdf") : files.get("/output/html-size.pdf")!);
     const glyphs = Array.from({ length: pdf.pageCount }, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs).flat().filter(g => g.unicode.trim());
-    const expected = [["Size marker", 36], ["Default", 11], ["Large", 36], ["Small", 18.5], ["LargeAgain Inherited", 36],
-      ["Invalid", 11], ["Heading", 18], ["Override", 36], ["Reset", 18]] as const;
+    const expected = [["Size marker", 36], ["Default", 12], ["Large", 36], ["Small", 18.5], ["LargeAgain Inherited", 36],
+      ["Invalid", 12], ["Heading", 18], ["Override", 36], ["Reset", 18]] as const;
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontSize]), expected.flatMap(([text, size]) => Array.from(text).filter(char => char.trim()).map(char => [char, size])));
     assert.deepEqual(await readFuseFile(fs, "/html-size.html"), input);
     assert.deepEqual(files.get("/html-size.html"), input);
@@ -39,7 +39,7 @@ test("HTML point sizes survive whitespace normalization and CSS declaration prec
   for (const invalid of ["broken", "-1pt", "1e999pt", "12", "12pt 14pt", "12pt!important junk"]) {
     const [inherited, ordinary] = parseHtmlBlocks(`<div style="font-size:36pt"><p style="font-size:${invalid}">Inherited</p></div><p style="font-size:${invalid}">Default</p>`);
     assert.equal(inherited!.styles?.[0]?.size, 36, invalid);
-    assert.equal(ordinary!.styles, undefined, invalid);
+    assert.equal(ordinary!.styles?.[0]?.size, 12, invalid);
   }
   for (const style of ["FONT-SIZE:/* comment */36PT", "font-size:12pt;font-size:36pt", "font-size:36pt;font-size:broken", "font-size:18pt!important;font-size:36pt!important"]) {
     assert.equal(parseHtmlBlocks(`<p style="${style}">Size</p>`)[0]!.styles?.[0]?.size, 36, style);

@@ -4,7 +4,7 @@ import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
-import type { DocxFontFamily } from "./docx-run-font.js";
+import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { htmlPngImage } from "./html-image.js";
@@ -64,7 +64,7 @@ const hidden = new Set(["head", "script", "style", "template"]);
 const boundaries = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
 const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
-type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size" | "verticalAlign" | "uri"> & Pick<DocBlock, "alignment">;
+type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size" | "fontFamily" | "verticalAlign" | "uri"> & Pick<DocBlock, "alignment">;
 
 function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
   const declarations = parseCss(style, { context: "declarationList" });
@@ -75,6 +75,29 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
     const property = ident.decode(declaration.property).toLowerCase();
     if (important.has(property) && !declaration.important) return;
     const values = declaration.value.children.toArray(), value = values[0];
+    if (property === "font-family") {
+      const families: string[] = [];
+      let name: string[] = [];
+      for (const part of values) {
+        if (part.type === "Identifier") name.push(ident.decode(part.name));
+        else if (part.type === "String" && !name.length) name.push(part.value);
+        else if (part.type === "Operator" && part.value === "," && name.length) {
+          families.push(name.join(" ")); name = [];
+        } else return;
+      }
+      if (!name.length) return;
+      families.push(name.join(" "));
+      for (const family of families) {
+        const generic = family.toLowerCase();
+        try {
+          result.fontFamily = generic === "serif" ? "Times-Roman" : generic === "sans-serif" ? "Helvetica" :
+            generic === "monospace" ? "Courier" : docxRunFont(family);
+          break;
+        } catch { /* Try the next author fallback without accessing host fonts. */ }
+      }
+      if (declaration.important) important.add(property);
+      return;
+    }
     if (values.length !== 1) return;
     if (property === "color") {
       if (value?.type !== "Hash" || ![3, 6].includes(value.value.length) ||
@@ -120,7 +143,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           const active = styles[styleIndex];
           const previous = normalized.at(-1);
           if (active && active.start <= offset) {
-            if (previous?.color === active.color && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.end === outputOffset) previous.end++;
+            if (previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.end === outputOffset) previous.end++;
             else normalized.push({ ...active, start: outputOffset, end: outputOffset + 1 });
           }
           outputOffset++;
@@ -148,7 +171,8 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     if (table) {
       if (table.cell !== undefined) table.cell += value;
     } else {
-      if ((style.color || style.size !== undefined || style.verticalAlign || style.uri) && value) {
+      if (kind === "paragraph" && !preformatted) style = { size: 12, fontFamily: "Times-Roman", ...style };
+      if ((style.fontFamily || style.color || style.size !== undefined || style.verticalAlign || style.uri) && value) {
         const { verticalAlign, ...run } = style;
         const size = style.size ?? (kind === "heading" ? 18 : 11);
         // Writer HTML uses HTML_ESC_PROP=80, HTML_ESC_SUPER=33 and HTML_ESC_SUB=-8, in twips.

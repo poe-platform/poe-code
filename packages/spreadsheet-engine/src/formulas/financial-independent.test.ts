@@ -29,7 +29,10 @@ it.each([
 });
 it.each([
   ["=IRR({-100;200100})", "#NUM!"],
-  ["=RRI(0,100,110)", "#DIV/0!"], ["=RRI(1,0,110)", "#DIV/0!"],
+  ["=RRI(0,100,110)", "#NUM!"], ["=RRI(1,0,110)", "#NUM!"],
+  ["=RRI(0,3,4)", "#NUM!"], ["=RRI(2,0,1)", "#NUM!"],
+  ["=RRI(-1,100,121)", "#NUM!"], ["=RRI(0,0,1)", "#NUM!"],
+  ["=RRI(2,1/0,1)", "#DIV/0!"],
   ["=PRICE(DATE(2024,1,1),DATE(2025,1,1),.1,-.1,100,2,0)", "#NUM!"]
 ] as const)("matches independent source error %s", (formula, value) => {
   expect(calculate(formula)).toEqual({ kind: "error", value });
@@ -80,7 +83,9 @@ it.each([
   ["=COUPPCD(DATE(2024,4,1),DATE(2025,1,1),2,0)", 45292],
   ["=COUPNCD(DATE(2024,4,1),DATE(2025,1,1),2,0)", 45474],
   ["=VDB(100,0,4,0,4)", 100], ["=SLN(100,0,4)", 25],
-  ["=RRI(1,100,110)", .1], ["=EUROCONVERT(1,\"DEM\",\"EUR\",FALSE)", .51]
+  ["=RRI(1,100,110)", .1], ["=RRI(2,100,121)", .1],
+  ["=ERROR.TYPE(RRI(0,3,4))", 6], ["=ERROR.TYPE(RRI(2,0,1))", 6],
+  ["=EUROCONVERT(1,\"DEM\",\"EUR\",FALSE)", .51]
 ] as const)("covers financial source branch %s", (formula, value) => expect(calculate(formula)).toEqual({ kind: "number", value: expect.closeTo(value, 10) }));
 it.each([
   ["=ISPMT(1,2,0,3)", "#DIV/0!"],

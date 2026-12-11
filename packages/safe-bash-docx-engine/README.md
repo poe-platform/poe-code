@@ -31,6 +31,9 @@ operation arguments. Classic comments anchored by a single reference support rea
 text updates, and removal, including removal with `--all`; incomplete ranges are rejected.
 Appending a paragraph to a supported modern comment synchronizes its last-paragraph
 metadata and reply links while preserving its durable identity and earlier content.
+Bookmark inspection and renaming support paragraph and document-body boundaries
+without moving their markers. Reference policies also apply to these ranges;
+unsafe, overlapping, or cross-story boundaries remain rejected.
 The [test index](../../docs/docx/acceptance-matrix.md) links
 to maintained regressions; the [specification](../../docs/specs/docx.md) describes
 the proposed contract.

@@ -84,7 +84,7 @@ export function bookmarkInventory(editors: ReadonlyMap<string, DocumentXmlEditor
         const marker: Marker = { part, path: [...path], node, parent, container, order: order++, id: valid ? String(Number(value)) : raw, name: attr(node, "name") ?? "", issues: [] };
         (node.localName === "bookmarkStart" ? starts : ends).push(marker);
         if (!valid) report(marker, "invalid-id");
-        if (frame.unsafe || (fieldDepth.get(container) ?? 0) > 0 || parent.namespace !== node.namespace || parent.localName !== "p" || node.children.length || node.content.some(c => c.kind !== "text" || c.text.trim()) || attr(node, "colFirst") !== undefined || attr(node, "colLast") !== undefined) report(marker, "illegal-boundary");
+        if (frame.unsafe || (fieldDepth.get(container) ?? 0) > 0 || parent.namespace !== node.namespace || !["p", "body"].includes(parent.localName) || node.children.length || node.content.some(c => c.kind !== "text" || c.text.trim()) || attr(node, "colFirst") !== undefined || attr(node, "colLast") !== undefined) report(marker, "illegal-boundary");
         if (node.localName === "bookmarkStart" && !validName(marker.name)) report(marker, "invalid-name");
       }
     }

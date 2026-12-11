@@ -20,7 +20,7 @@ import type { ExternalFormulaRequest, FormulaRecalculationOptions } from "../for
 import type { Reference, Matrix, Value, FunctionHost } from "./functions/types.js";
 import { callFunction } from "./functions/registry.js";
 import { matchNumber } from "./functions/text.js";
-import { gnumericGrammar, sylkGrammar } from "./conventions.js";
+import { excelGrammar, gnumericGrammar, sylkGrammar } from "./conventions.js";
 
 /** A calculation run owns its indexes, traversal state and caches. No host I/O. */
 export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityContext, options: boolean | FormulaRecalculationOptions = false, onDiagnostic?: (diagnostic: Diagnostic) => void,
@@ -436,9 +436,13 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           return cell;
         },
         indirect: (text, a1) => {
-          const parsed = parseExpression(text, { grammar: a1 ? gnumericGrammar : sylkGrammar, position, workbook: book,
-            signal: context.signal, maximumDepth: context.limits.formulaDepth, maximumLength: context.limits.inputBytes, maximumNodes: maximumWork - work });
-          return parsed.ok ? indirectRange(parsed.document.root, position, new Set()) : error("#REF!");
+          // Imported Excel strings retain doubled apostrophes; native references keep backslash escaping.
+          for (const grammar of a1 ? [gnumericGrammar, excelGrammar] : [sylkGrammar]) {
+            const parsed = parseExpression(text, { grammar, position, workbook: book,
+              signal: context.signal, maximumDepth: context.limits.formulaDepth, maximumLength: context.limits.inputBytes, maximumNodes: maximumWork - work, onWork: tick });
+            if (parsed.ok) return indirectRange(parsed.document.root, position, new Set());
+          }
+          return error("#REF!");
         }
       };
       if (activeCell && ["INDIRECT", "OFFSET", "INDEX", "CHOOSE"].includes(node.name)) dynamicCells.add(activeCell);

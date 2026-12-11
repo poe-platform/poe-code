@@ -1,3 +1,4 @@
+import { odtDocxHeading } from "./retained-odt-docx-headings.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml } from "@poe-code/office-xml";
 import { retainOdtTabs } from "./retained-odt-tabs.js";
@@ -15,6 +16,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   const tabs = await retainOdtTabs(content, definitions, storage, signal);
   const tabPositions = new IntegerTable(storage), tabSizes = new IntegerTable(storage);
   const alignment = new IntegerTable(storage), breaks = new IntegerTable(storage);
+  const keepNext = new IntegerTable(storage);
   const before = new IntegerTable(storage), after = new IntegerTable(storage);
   for await (const paragraph of content.elements(0, content.count, ["p", "h"], true)) {
     const {alignment: value, breakBefore} = await properties(paragraph);
@@ -26,9 +28,11 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
       await tabPositions.set(BigInt(paragraph.name.start), BigInt(await storage.append(bytes)));
       await tabSizes.set(BigInt(paragraph.name.start), BigInt(bytes.length));
     }
-    const margins = await spacing(paragraph);
+    const heading = await odtDocxHeading(content, paragraph);
+    if (heading) await keepNext.set(BigInt(paragraph.name.start), 1n);
+    const margins = heading ?? await spacing(paragraph);
     if (margins.before !== undefined) await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));
     if (margins.after !== undefined) await after.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.after * 20)));
   }
-  return {alignment, breaks, before, after, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
+  return {alignment, breaks, before, after, keepNext, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
 }

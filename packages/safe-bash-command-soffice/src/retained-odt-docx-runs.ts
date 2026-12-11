@@ -1,3 +1,4 @@
+import { odtDocxHeading } from "./retained-odt-docx-headings.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { SofficeSnapshot } from "./retained-input.js";
 import type { RetainedXml } from "@poe-code/office-xml";
@@ -15,7 +16,7 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   const font = await retainOdtFonts(content, definitions, storage, signal);
   const paint = await retainOdtColors(content, definitions, storage, signal);
   const colors = new IntegerTable(storage), families = new IntegerTable(storage);
-  let face: SofficeSnapshot | undefined;
+  let face: SofficeSnapshot | undefined, headingFace: SofficeSnapshot | undefined;
   const formats = new IntegerTable(storage), scopes = new IntegerTable(storage);
   let format = 0n, depth = 0, hasRuns = false;
   // Low bits: bold, italic, explicit upright. Remaining bits: size in DOCX half-points.
@@ -45,7 +46,12 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       const previousFormat = format, previousFace = face;
       if (name === "p" || name === "h" || name === "span") {
         const element = {name: token.range, first, open: at, end: at, body: {start: 0, length: 0}};
-        const resolved = await font(element, name === "span" ? "text" : "paragraph", name === "span" ? {face, bold: Boolean(format & 1n), size: format >> 3n ? Number(format >> 3n) / 2 : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : undefined);
+        const heading = name === "h" ? await odtDocxHeading(content, element) : undefined;
+        if (heading && !headingFace) {
+          const bytes = new TextEncoder().encode("Liberation Sans");
+          headingFace = {position: await storage.append(bytes), size: bytes.length};
+        }
+        const resolved = await font(element, name === "span" ? "text" : "paragraph", name === "span" ? {face, bold: Boolean(format & 1n), size: format >> 3n ? Number(format >> 3n) / 2 : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : heading ? {...heading, face: headingFace} : undefined);
         face = resolved.face;
         const size = resolved.size === undefined ? 0n : BigInt(Math.max(1, Math.round(resolved.size * 2)));
         format = (size << 3n) | (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n);

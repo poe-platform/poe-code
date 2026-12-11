@@ -235,12 +235,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.text("", heading || !!active?.bold, runSize, active?.italic);
               }
             }
-            if (active?.underline && !active.math) {
+            if ((active?.underline || active?.strike) && !active.math) {
               const paintSize = active.verticalAlign ? runSize * 0.65 : runSize;
               const rise = range.space ? 0 : active.verticalAlign === "superscript" ? runSize * 0.35 : active.verticalAlign === "subscript" ? -runSize * 0.2 : 0;
               // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
-              const underlineY = y + rise - paintSize * 0.1;
-              await pdf.append(`ET\nq\n${paint} RG\n${paintSize * 0.05} w\n${runLeft} ${underlineY} m\n${x} ${underlineY} l\nS\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+              for (const offset of [...(active.underline ? [-0.1] : []), ...(active.strike ? [0.3] : [])]) {
+                const lineY = y + rise + paintSize * offset;
+                await pdf.append(`ET\nq\n${paint} RG\n${paintSize * 0.05} w\n${runLeft} ${lineY} m\n${x} ${lineY} l\nS\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+              }
             }
             if (link) link.right = x;
             offset = end;

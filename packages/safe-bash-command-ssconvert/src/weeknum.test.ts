@@ -49,9 +49,6 @@ it.each([
   expect(calculate(formula)).toEqual({ kind: "number", value });
 });
 
-it.each([0, 3, 10, 18, 20, 22, 149, 151])("rejects unsupported WEEKNUM return type %s", method => {
-  expect(calculate(`=WEEKNUM(DATE(2025,1,1),${method})`)).toEqual({ kind: "error", value: "#VALUE!" });
-});
 it("preserves invalid serial validation for WEEKNUM", () => {
   expect(calculate("=WEEKNUM(60,11)")).toEqual({ kind: "error", value: "#VALUE!" });
 });

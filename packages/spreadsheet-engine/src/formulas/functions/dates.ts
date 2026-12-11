@@ -194,7 +194,8 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const serial = numberArg(a, 0, h);
     if (serial < 0) return error("#NUM!");
     const date = serialDate(serial, h), method = Math.floor(numberArg(a, 1, h, 1));
-    if (!date || ![1, 2, 11, 12, 13, 14, 15, 16, 17, 21, 150].includes(method)) return error("#VALUE!");
+    if (!date || Number.isNaN(method)) return error("#VALUE!");
+    if (![1, 2, 11, 12, 13, 14, 15, 16, 17, 21, 150].includes(method)) return error("#NUM!");
     if (method === 21 || method === 150) return numericResult(isoWeek(date));
     const start = method === 1 || method === 17 ? 0 : method === 2 ? 1 : method - 10;
     const first = gregorian(date.getUTCFullYear(), 1, 1), offset = (first.getUTCDay() - start + 7) % 7;

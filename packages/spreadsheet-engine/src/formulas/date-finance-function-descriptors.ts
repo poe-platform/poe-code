@@ -311,22 +311,22 @@ export const dateFinanceFunctionDescriptors = {
     "group": "fn-financial"
   },
   "ODDFPRICE": {
-    "signature": "fffffffff",
+    "signature": "ffffffff|f",
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-financial"
   },
   "ODDFYIELD": {
-    "signature": "fffffffff",
+    "signature": "ffffffff|f",
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-financial"
   },
   "ODDLPRICE": {
-    "signature": "ffffffff",
+    "signature": "fffffff|f",
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-financial"
   },
   "ODDLYIELD": {
-    "signature": "ffffffff",
+    "signature": "fffffff|f",
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-financial"
   },

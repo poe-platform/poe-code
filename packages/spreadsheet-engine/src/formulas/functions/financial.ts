@@ -360,7 +360,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     const early = name.startsWith("ODDF"), settle = serialDate(numberArg(a, 0, h), h), mature = serialDate(numberArg(a, 1, h), h), anchor = serialDate(numberArg(a, 2, h), h), first = early ? serialDate(numberArg(a, 3, h), h) : undefined;
     const rate = numberArg(a, early ? 4 : 3, h), value = numberArg(a, early ? 5 : 4, h), redemption = numberArg(a, early ? 6 : 5, h), freq = Math.trunc(numberArg(a, early ? 7 : 6, h)), basis = basisArg(a, early ? 8 : 7, h);
     if (!settle || !mature || !anchor || early && !first) return error("#VALUE!");
-    if (basis < 0 || basis > 5 || ![1, 2, 4].includes(freq) || anchor > settle || settle > mature || early && (settle > first! || first! > mature) || rate < 0 || value < 0 || redemption <= 0 || name.endsWith("YIELD") && value === 0) return error("#NUM!");
+    if (basis < 0 || basis > 4 || ![1, 2, 4].includes(freq) || anchor > settle || settle > mature || early && (settle > first! || first! > mature) || rate < 0 || value < 0 || redemption <= 0 || name.endsWith("YIELD") && value === 0) return error("#NUM!");
     if (early) {
       const price = (r: number) => oddFirstPrice(settle, mature, anchor, first!, rate, r, redemption, freq, basis, h);
       return numericResult(name === "ODDFPRICE" ? price(value) : financialRoot(r => price(r) - value, .1, h));

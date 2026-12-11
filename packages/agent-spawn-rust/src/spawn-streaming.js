@@ -239,7 +239,7 @@ export function spawnStreaming(input) {
             const processEnv = Object.keys(envOverrides).length
               ? mergeSpawnEnvironment(process.env, envOverrides)
               : undefined;
-            const execution = resolveSpawnExecution({
+            const execution = await resolveSpawnExecution({
               cwd,
               runtimeConfigCwd: options.runtimeConfigCwd,
               env: processEnv ?? process.env,

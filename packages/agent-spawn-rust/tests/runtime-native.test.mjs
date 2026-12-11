@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { test, beforeEach, afterEach } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { hostExecutionEnvFactory } from "@poe-code/process-runner";
+import { registerExecutionEnvFactory } from "@poe-code/agent-harness-tools";
 
 const own = await import("../dist/index.js");
-await import("../../agent-spawn/dist/index.js");
+registerExecutionEnvFactory(hostExecutionEnvFactory);
 const original = await import("../../agent-spawn/dist/runtime.js");
 let memory;
 beforeEach(async () => {

@@ -36,7 +36,7 @@ export async function spawnInteractive(agentId, options) {
   const env = Object.keys(overrides).length
     ? mergeSpawnEnvironment(process.env, overrides)
     : undefined;
-  const execution = resolveSpawnExecution({
+  const execution = await resolveSpawnExecution({
     cwd,
     runtimeConfigCwd: options.runtimeConfigCwd,
     env: env ?? process.env,

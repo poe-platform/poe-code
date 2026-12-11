@@ -85,15 +85,11 @@ fn interactive_transport_uses_interactive_catalog_arguments_without_print_mode()
         .unwrap();
     assert_eq!(
         built.get("args"),
-        Some(&v(
-            r#"["secret","-a","never","-s","read-only"]"#
-        ))
+        Some(&v(r#"["secret","-a","never","-s","read-only"]"#))
     );
     assert_eq!(
         built.get("displayArgs"),
-        Some(&v(
-            r#"["[prompt redacted]","-a","never","-s","read-only"]"#
-        ))
+        Some(&v(r#"["[prompt redacted]","-a","never","-s","read-only"]"#))
     );
     let empty = p
         .build(

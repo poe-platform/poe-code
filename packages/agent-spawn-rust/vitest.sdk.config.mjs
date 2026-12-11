@@ -267,7 +267,7 @@ export default defineConfig({
               if (ts.isExpressionStatement(current) && ts.isCallExpression(current.expression)) {
                 const call = current.expression;
                 // The production host factory observes cancellation before starting a child.
-                // Wait for its async open/upload boundary before exercising active-child kill.
+                // Wait for the child, including async runtime resolution, before testing kill.
                 if (
                   ts.isPropertyAccessExpression(call.expression) &&
                   call.expression.name.text === "abort" &&
@@ -275,29 +275,43 @@ export default defineConfig({
                   (() => {
                     let parent = current.parent;
                     while (parent && !ts.isArrowFunction(parent)) parent = parent.parent;
-                    return parent?.modifiers?.some(
-                      (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword
+                    return (
+                      parent?.modifiers?.some(
+                        (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword
+                      ) &&
+                      ts.isCallExpression(parent.parent) &&
+                      ts.isStringLiteral(parent.parent.arguments[0]) &&
+                      parent.parent.arguments[0].text ===
+                        "kills the child and rejects with AbortError when the signal aborts"
                     );
                   })()
                 ) {
                   const wait = ts.factory.createExpressionStatement(
                     ts.factory.createAwaitExpression(
-                      ts.factory.createNewExpression(
-                        ts.factory.createIdentifier("Promise"),
+                      ts.factory.createCallExpression(
+                        ts.factory.createPropertyAccessExpression(
+                          ts.factory.createIdentifier("vi"),
+                          "waitFor"
+                        ),
                         undefined,
                         [
                           ts.factory.createArrowFunction(
                             undefined,
                             undefined,
-                            [
-                              ts.factory.createParameterDeclaration(undefined, undefined, "resolve")
-                            ],
+                            [],
                             undefined,
                             ts.factory.createToken(ts.SyntaxKind.EqualsGreaterThanToken),
                             ts.factory.createCallExpression(
-                              ts.factory.createIdentifier("setImmediate"),
+                              ts.factory.createPropertyAccessExpression(
+                                ts.factory.createCallExpression(
+                                  ts.factory.createIdentifier("expect"),
+                                  undefined,
+                                  [ts.factory.createIdentifier("spawnChildProcess")]
+                                ),
+                                "toHaveBeenCalled"
+                              ),
                               undefined,
-                              [ts.factory.createIdentifier("resolve")]
+                              []
                             )
                           )
                         ]
@@ -320,6 +334,7 @@ export default defineConfig({
   ],
   test: {
     include: [
+      path("tests/runtime-execution.test.ts"),
       path("../agent-spawn/src/autonomous.test.ts"),
       path("../agent-spawn/src/acp/replay.test.ts"),
       path("../agent-spawn/src/acp/tool-summary.test.ts"),

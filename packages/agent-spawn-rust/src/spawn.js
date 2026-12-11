@@ -73,7 +73,7 @@ export async function spawn(agentId, options, context) {
               /* best effort */
             }
         };
-        const execution = resolveSpawnExecution({
+        const execution = await resolveSpawnExecution({
           cwd,
           runtimeConfigCwd: options.runtimeConfigCwd,
           env: processEnv ?? process.env,

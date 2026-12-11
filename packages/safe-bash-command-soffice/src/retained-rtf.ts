@@ -7,6 +7,7 @@ import type { RetainedTextSnapshot } from "./retained-blocks.js";
 
 /** One shared bounded metadata cache covers every input in an invocation. */
 export class RetainedRtfText {
+  readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 0, footer: 0}};
   private readonly groups: IntegerTable;
   private readonly pages: IntegerTable;
   private readonly blocks: IntegerTable;
@@ -21,7 +22,7 @@ export class RetainedRtfText {
   }
   async retain(position: number, size: number): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
-    const margins = {left: 54, right: 54, top: 72, bottom: 54};
+    const margins = {...this.stories.margins};
     const fonts = new IntegerTable(storage), colors = new IntegerTable(storage);
     const firstPage = this.page, firstBlock = this.count;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
@@ -95,7 +96,7 @@ export class RetainedRtfText {
       }
     }
     await paragraph(); await flush();
-    for (const [index, value] of Object.values(margins).entries()) await this.margins.set(BigInt(firstBlock * 4 + index), BigInt(Math.round(value * 20)));
+    for (const [index, side] of (["left", "right", "top", "bottom"] as const).entries()) await this.margins.set(BigInt(firstBlock * 4 + index), BigInt(Math.round(margins[side] * 20)));
     return { firstPage, firstBlock, count: this.count - firstBlock };
   }
   async pageSizeAt(snapshot: RetainedTextSnapshot) {

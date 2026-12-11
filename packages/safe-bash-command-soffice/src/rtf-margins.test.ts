@@ -3,15 +3,16 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeCliSync } from "./index.js";
+import { createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.js";
 
-for (const mode of ["sync", "command"] as const) {
+for (const mode of ["sync", "async", "command"] as const) {
   async function convert(controls: string, text = "{\\b Bold} plain") {
     const source = new TextEncoder().encode(`{\\rtf1${controls} ${text}}`);
     let output: Uint8Array;
-    if (mode === "sync") {
+    if (mode !== "command") {
       const files = new Map([["/input.rtf", source]]);
-      const result = runSofficeCliSync(["--convert-to", "pdf", "/input.rtf"], files);
+      const args = ["--convert-to", "pdf", "/input.rtf"];
+      const result = mode === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(files.get("/input.rtf"), source);
       output = files.get("/input.pdf")!;
@@ -31,9 +32,11 @@ for (const mode of ["sync", "command"] as const) {
   }
   it(`honors RTF margin positions and preserves default formatting (${mode})`, async () => {
     const ordinary = (await convert("")).getPage(0).evaluateDisplayList().glyphs;
-    const inch = (await convert(String.raw`\margl1440\margt1440`)).getPage(0).evaluateDisplayList().glyphs;
+    const inch = (await convert(String.raw`\margl1440\margr1440\margt1440\margb1440`)).getPage(0).evaluateDisplayList().glyphs;
     const two = (await convert(String.raw`\margl2880\margt2880`)).getPage(0).evaluateDisplayList().glyphs;
-    assert.equal(ordinary[0]!.matrix[4], 54);
+    assert.equal(ordinary[0]!.matrix[4], 72);
+    assert.ok(Math.abs(ordinary[0]!.matrix[5] - (792 - 83.25)) < 1, "default baseline follows the one-inch top margin");
+    assert.deepEqual(ordinary.map(g => g.matrix), inch.map(g => g.matrix));
     assert.equal(inch[0]!.matrix[4], 72);
     assert.equal(two[0]!.matrix[4] - inch[0]!.matrix[4], 72);
     assert.equal(inch[0]!.matrix[5] - two[0]!.matrix[5], 72);
@@ -67,7 +70,7 @@ it("keeps retained margins separate across inputs and repeated sources", async (
     stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
   });
   assert.equal(result.exitCode, 0);
-  for (const [name, left] of [["one", 72.05], ["two", 144], ["default", 54]] as const) {
+  for (const [name, left] of [["one", 72.05], ["two", 144], ["default", 72]] as const) {
     const glyph = PdfDocument.load(await readFuseFile(fs, `/${name}.pdf`)).getPage(0).evaluateDisplayList().glyphs[0]!;
     assert.equal(glyph.matrix[4], left);
   }

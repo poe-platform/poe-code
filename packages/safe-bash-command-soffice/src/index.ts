@@ -1677,7 +1677,7 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false): DocBlock[] {
 function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
   const fonts = new Map<number, number>();
   const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length), blocks: DocBlock[] = [];
-  const pageSize = {width: 612, height: 792, margins: {left: 54, right: 54, top: 72, bottom: 54, header: 0, footer: 0}};
+  const pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 0, footer: 0}};
   let text = "", styles: NonNullable<DocBlock["styles"]> = [];
   const paragraph = () => {
     const value = text.trimEnd();
@@ -2079,7 +2079,9 @@ function* runSofficeSteps(
             ? parseOdtBlocks(inputBytes, targetExt === "pdf" && lowerIn.endsWith(".odt"))
             : parseRtfBlocks(inputBytes);
         if (targetExt === "pdf") {
-          outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx, tagged: useTaggedPdf(filterOpts)});
+          outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx,
+            ...(lowerIn.endsWith(".rtf") && blocks[0]?.pageSize?.margins ? {stories: [{header: [], footer: [], margins: blocks[0].pageSize.margins}]} : {}),
+            tagged: useTaggedPdf(filterOpts)});
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem);
         } else if (targetExt === "docx") {

@@ -5,6 +5,7 @@ const root = new URL("../poe-code-config/src/", import.meta.url),
   own = new URL("dist/", import.meta.url),
   path = (url) => fileURLToPath(url);
 export default defineConfig({
+  resolve: { alias: { "@poe-code/safe-fs": "@poe-platform/safe-fs" } },
   plugins: [
     {
       name: "own-config-reference",

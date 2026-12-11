@@ -2,12 +2,40 @@ import { resolvePath } from "@poe-code/safe-fs/core";
 import { readFuseFile } from "safe-bash-contracts/filesystem";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
+import { hsalsa, secretbox } from "@noble/ciphers/salsa.js";
+import { u32 } from "@noble/ciphers/utils.js";
+import { blake2b } from "@noble/hashes/blake2.js";
 import { getBoolFlag, getStringFlag, parseCommandArgs, type FlagSchema } from "./args.js";
-import { base64ToBytes, bytesToHex, decodeUtf8, encodeUtf8 } from "./crypto-ssh.js";
+import { base64ToBytes, bytesToBase64, bytesToHex, decodeUtf8, encodeUtf8 } from "./crypto-ssh.js";
 import { parseRepoSpec, resolveRepoFromContext } from "./git-vfs.js";
 import { nextHttpPage } from "./http.js";
 import type { ApiHandlerEnv } from "./commands/api.js";
 import type { GhHttpTransport, GhOpenSslProvider } from "./types.js";
+
+export async function sealGitHubSecret(value: Uint8Array, publicKey: Uint8Array): Promise<Uint8Array> {
+  if (publicKey.length !== 32) throw new Error("invalid GitHub secret public key");
+  let ephemeral: CryptoKeyPair;
+  try {
+    const pair = await globalThis.crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]);
+    if (!("privateKey" in pair)) throw new Error();
+    ephemeral = pair;
+  } catch { throw new Error("secret encryption requires WebCrypto X25519 support"); }
+  let shared: Uint8Array | undefined;
+  const key = new Uint8Array(32);
+  try {
+    const recipient = await crypto.subtle.importKey("raw", new Uint8Array(publicKey), "X25519", false, []);
+    shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: recipient }, ephemeral.privateKey, 256));
+    // crypto_box_beforenm: HSalsa20(shared X25519 secret, zero nonce).
+    hsalsa(u32(encodeUtf8("expand 32-byte k")), u32(shared), new Uint32Array(4), u32(key));
+    const ephemeralPublic = new Uint8Array(await crypto.subtle.exportKey("raw", ephemeral.publicKey));
+    const nonce = blake2b.create({ dkLen: 24 }).update(ephemeralPublic).update(publicKey).digest();
+    const sealed = new Uint8Array(value.length + 48);
+    sealed.set(ephemeralPublic);
+    sealed.set(secretbox(key, nonce).seal(value), 32);
+    return sealed;
+  } catch { throw new Error("secret encryption failed"); }
+  finally { shared?.fill(0); key.fill(0); }
+}
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid crypto API response");
@@ -94,14 +122,14 @@ export async function handleRemoteCryptoCommand(
   ];
   const parsed = parseCommandArgs(rawArgs.slice(1), schemas);
   if (parsed.help) {
-    await writeOut(`Usage: gh ${command} ${sub} [flags]\nRequires an explicit trusted crypto provider in HTTP mode.\n`);
+    await writeOut(`Usage: gh ${command} ${sub} [flags]\n${secret ? "Encrypts secrets with GitHub-compatible sealed boxes." : "Requires an explicit trusted crypto provider in HTTP mode."}\n`);
     return 0;
   }
   const allowed = new Set(["repo", ...schemas.map(schema => schema.long)]);
   for (const flag of parsed.flags.keys()) if (!allowed.has(flag)) throw new Error(`unsupported crypto flag: --${flag}`);
   if (parsed.passthrough.length || parsed.positionals.length > (sub === "verify-asset" ? 2 : 1)) throw new Error("unexpected crypto command arguments");
-  if (secret ? typeof openssl?.encryptSecretForGitHub !== "function" : typeof openssl?.verifyAttestationSignature !== "function") {
-    throw new Error(`not supported with injected HTTP: requires explicit openssl.${secret ? "encryptSecretForGitHub" : "verifyAttestationSignature"} provider`);
+  if (!secret && typeof openssl?.verifyAttestationSignature !== "function") {
+    throw new Error("not supported with injected HTTP: requires explicit openssl.verifyAttestationSignature provider");
   }
   const flag = (name: string) => getStringFlag(parsed, name);
   const org = flag("org");
@@ -173,11 +201,19 @@ export async function handleRemoteCryptoCommand(
     for (const [name, value] of values) {
       context.signal.throwIfAborted();
       let encrypted: { encrypted_value: string; key_id: string };
-      try {
-        const result = await openssl!.encryptSecretForGitHub!(value, publicKey, keyId);
-        if (typeof result?.encrypted_value !== "string" || !result.encrypted_value || result.key_id !== keyId) throw new Error();
-        encrypted = { encrypted_value: result.encrypted_value, key_id: keyId };
-      } catch { throw new Error("secret encryption provider failed"); }
+      if (typeof openssl?.encryptSecretForGitHub === "function") {
+        try {
+          const result = await openssl.encryptSecretForGitHub(value, publicKey, keyId);
+          if (typeof result?.encrypted_value !== "string" || !result.encrypted_value || result.key_id !== keyId) throw new Error();
+          encrypted = { encrypted_value: result.encrypted_value, key_id: keyId };
+        } catch { throw new Error("secret encryption provider failed"); }
+      } else {
+        const recipient = base64ToBytes(publicKey);
+        if (bytesToBase64(recipient) !== publicKey) throw new Error("invalid GitHub secret public key");
+        const plaintext = encodeUtf8(value);
+        try { encrypted = { encrypted_value: bytesToBase64(await sealGitHubSecret(plaintext, recipient)), key_id: keyId }; }
+        finally { plaintext.fill(0); }
+      }
       await request(`${path}/${encodeURIComponent(name)}`, "PUT", { ...encrypted, ...(org ? { visibility: visibility ?? "private" } : {}) });
     }
     await writeOut(envFile ? "✓ Imported secrets from file\n" : `✓ Set ${app === "actions" ? "Actions" : app} secret ${parsed.positionals[0]}\n`);

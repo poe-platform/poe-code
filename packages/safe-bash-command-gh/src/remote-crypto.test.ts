@@ -4,6 +4,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { writeFuseFile } from "safe-bash-contracts/filesystem";
 import { createGhCommand, type GhCommandOptions, type GhHttpRequest, type GhHttpResponse, type GhOpenSslProvider } from "./index.js";
 import { createHash } from "node:crypto";
+import { sealGitHubSecret } from "./remote-crypto.js";
 
 const encoder = new TextEncoder();
 const artifact = encoder.encode("sentinel artifact");
@@ -28,7 +29,7 @@ function harness(openssl?: Partial<GhOpenSslProvider>, reply: (request: GhHttpRe
   } };
 }
 
-for (const args of [["secret", "set", "KEY", "-b", "value"], ["attestation", "verify", "artifact"], ["release", "verify", "v1"], ["release", "verify-asset", "v1", "artifact"]]) {
+for (const args of [["attestation", "verify", "artifact"], ["release", "verify", "v1"], ["release", "verify-asset", "v1", "artifact"]]) {
   test(`${args.slice(0, 2).join(" ")} requires the explicit callback, including partial overrides`, async () => {
     for (const provider of [undefined, {}, { sha256: async () => new Uint8Array(32) }]) {
       const h = harness(provider);
@@ -40,6 +41,79 @@ for (const args of [["secret", "set", "KEY", "-b", "value"], ["attestation", "ve
     }
   });
 }
+
+const recipientPublicKey = Buffer.from("8f40c5adb68f25624ae5b214ea767a6ec94d829d3d7b5e1ad1ba6f3e2138285f", "hex");
+
+test("sealed boxes match independent libsodium known answers for empty, Unicode and binary messages", async t => {
+  // System libsodium crypto_box_easy with private keys 00..1f / 20..3f and
+  // hashlib.blake2b(ephemeral public || recipient public, digest_size=24).
+  // Each fixture was also decrypted with libsodium crypto_box_seal_open.
+  const privateKey = await crypto.subtle.importKey("pkcs8", Buffer.concat([
+    Buffer.from("302e020100300506032b656e04220420", "hex"),
+    Buffer.from(Array.from({ length: 32 }, (_, i) => i + 32)),
+  ]), "X25519", false, ["deriveBits"]);
+  const publicKey = await crypto.subtle.importKey("raw", Buffer.from("358072d6365880d1aeea329adf9121383851ed21a28e3b75e965d0d2cd166254", "hex"), "X25519", true, []);
+  t.mock.method(crypto.subtle, "generateKey", async () => ({ privateKey, publicKey }));
+  for (const [message, expected] of [
+    [new Uint8Array(), "34812ba338e4d6dbdefc0ba4f846dd5f25e8f510e1076a10a1797a709fe91733"],
+    [encoder.encode("sentinel secret 🔒"), "0665cc4b537c211624522da4519986485766c3b82c7c2f1c24d1360502fb0158"],
+    [Uint8Array.from({ length: 4096 }, (_, i) => i % 256), "70e1cc890bd8766974c5a6d412d3498f2eb05eadc657f367c0ffbb5f83b2bbb1"],
+  ] as const) {
+    const sealed = await sealGitHubSecret(message, recipientPublicKey);
+    assert.equal(sealed.length, message.length + 48);
+    assert.equal(createHash("sha256").update(sealed).digest("hex"), expected);
+  }
+});
+
+test("HTTP secret set defaults to randomized sealed boxes including partial provider overrides", async () => {
+  const ciphertexts: string[] = [];
+  for (const provider of [undefined, {}, { sha256: async () => new Uint8Array(32) }]) {
+    const h = harness(provider, request => request.method === "GET" ? json({ key: recipientPublicKey.toString("base64"), key_id: "id" }) : json({}, 201));
+    const result = await h.run(["secret", "set", "KEY", "-b", "sentinel secret 🔒"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(h.requests.length, 2);
+    const body = JSON.parse(new TextDecoder().decode(h.requests[1]!.body));
+    assert.equal(body.key_id, "id");
+    assert.equal(Buffer.from(body.encrypted_value, "base64").length, 68);
+    assert.ok(!new TextDecoder().decode(h.requests[1]!.body).includes("sentinel secret"));
+    ciphertexts.push(body.encrypted_value);
+  }
+  assert.equal(new Set(ciphertexts).size, 3);
+});
+
+test("unsupported X25519 fails explicitly without leaking the runtime error or writing", async t => {
+  t.mock.method(crypto.subtle, "generateKey", async () => { throw new Error("sentinel PRIVATE KEY and plaintext"); });
+  const h = harness(undefined, () => json({ key: recipientPublicKey.toString("base64"), key_id: "id" }));
+  const result = await h.run(["secret", "set", "KEY", "-b", "sentinel secret"]);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("X25519"), result.stderr);
+  assert.ok(!result.stderr.includes("sentinel"));
+  assert.equal(result.stdout, "");
+  assert.equal(h.requests.length, 1);
+  const overridden = harness({ encryptSecretForGitHub: async () => ({ encrypted_value: "sealed", key_id: "id" }) }, request => request.method === "GET" ? json({ key: "public", key_id: "id" }) : json({}, 201));
+  assert.equal((await overridden.run(["secret", "set", "KEY", "-b", "sentinel secret"])).exitCode, 0);
+});
+
+test("key agreement failures cannot echo plaintext or private key material", async t => {
+  t.mock.method(crypto.subtle, "deriveBits", async () => { throw new Error("sentinel PRIVATE KEY and plaintext"); });
+  const h = harness(undefined, () => json({ key: recipientPublicKey.toString("base64"), key_id: "id" }));
+  const result = await h.run(["secret", "set", "KEY", "-b", "sentinel secret"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stderr, "gh: secret encryption failed\n");
+  assert.equal(result.stdout, "");
+  assert.equal(h.requests.length, 1);
+});
+
+test("malformed and low-order recipient keys cannot produce a secret write", async () => {
+  for (const key of ["invalid", Buffer.alloc(31).toString("base64"), Buffer.alloc(32).toString("base64"), `!${recipientPublicKey.toString("base64")}`]) {
+    const h = harness(undefined, () => json({ key, key_id: "id" }));
+    const result = await h.run(["secret", "set", "KEY", "-b", "sentinel secret"]);
+    assert.equal(result.exitCode, 1);
+    assert.ok(!result.stderr.includes("sentinel"));
+    assert.equal(result.stdout, "");
+    assert.equal(h.requests.length, 1);
+  }
+});
 
 test("secret set reads the actual key and sends only the explicitly encrypted value", async () => {
   const calls: unknown[] = [];

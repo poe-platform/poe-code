@@ -619,7 +619,7 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       else if (op === ":" && rangeSeparator !== ":") { op = ""; width = 0; }
       if (grammar.hashLogicals && source.startsWith("#AND#", offset)) { op = "∧"; width = 5; }
       if (grammar.hashLogicals && source.startsWith("#OR#", offset)) { op = "∨"; width = 4; }
-      if (grammar.intersection === " " && spaced && referenceLike(left) && (letter(source[offset]) || source[offset] === "$" || source[offset] === "'" || source[offset] === "[" || source[offset] === "(" || source[offset] === "@")) { op = "intersection"; width = 0; }
+      if (grammar.intersection === " " && spaced && referenceLike(left) && (letter(source[offset]) || digit(source[offset]) || source[offset] === "$" || source[offset] === "'" || source[offset] === "[" || source[offset] === "(" || source[offset] === "@")) { op = "intersection"; width = 0; }
       else if (grammar.intersection && op === grammar.intersection && grammar.intersection !== " ") op = "intersection";
       else if (op === grammar.union) op = "union";
       const precedence = ["=", "==", "<", ">", "<=", ">=", "<>", "!="].includes(op) ? 1 : op === "&" ? 2 : op === "+" || op === "-" ? 3 :

@@ -4,6 +4,7 @@ import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
 import { pptxTextStyles } from "./pptx-text-styles.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
+import { pdfPageIndices } from "./pdf-filter.js";
 import { usePdfa } from "./pdfa.js";
 import { RetainedSlide, SlideRecords, renderRetainedSlide } from "./retained-slide.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
@@ -23,14 +24,18 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
   output?: {readonly format: string; readonly title: string; readonly filterOptions?: string | undefined}): Promise<SofficeSnapshot> {
   const {signal} = context, encoder = new TextEncoder(), records = new IntegerTable(storage), heap = new IntegerTable(storage), names = new SpanMap(storage,signal);
   const pdf = output?.format === "pdf" ? new RetainedPdf(storage, context, usePdfa(output.filterOptions)) : undefined, resources = new SpanMap(storage, signal);
-  let exportHiddenSlides = false;
+  let filter: Record<string, unknown> = {};
   if (pdf && output?.filterOptions?.trim().startsWith('{')) {
-    try {
-      const option = JSON.parse(output.filterOptions).ExportHiddenSlides;
-      const value = option && typeof option === 'object' ? option.value : option;
-      exportHiddenSlides = value === true || value === 'true';
-    } catch { /* Invalid JSON FilterData uses the default export settings. */ }
+    try { const parsed = JSON.parse(output.filterOptions); if (parsed && typeof parsed === 'object') filter = parsed; }
+    catch { /* Invalid JSON FilterData uses the default export settings. */ }
   }
+  const option = (key: string) => {
+    const value = filter[key];
+    return value && typeof value === 'object' && 'value' in value ? value.value : value;
+  };
+  const enabled = (key: string) => option(key) === true || option(key) === 'true';
+  const exportHiddenSlides = enabled('ExportHiddenSlides'), exportNotes = enabled('ExportNotesPages');
+  const onlyNotes = exportNotes && enabled('ExportOnlyNotesPages');
   let count = 0, declared = false;
   const literal = async (text: string) => {
     const position = storage.allocate(0); let size = 0;
@@ -74,7 +79,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     }
     return undefined;
   };
-  let slideCx=12192000,slideCy=6858000;
+  let slideCx=12192000,slideCy=6858000,notesCx=6858000,notesCy=9144000;
   const retainValue = async (bytes: AsyncIterable<Uint8Array>) => {
     const position=storage.allocate(0);let size=0;
     for await(const chunk of bytes){await storage.append(chunk);size+=chunk.length;}
@@ -97,7 +102,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     }
     return true;
   };
-  const inheritedPart = async (path: string, type: 'slideLayout' | 'slideMaster' | 'theme' | 'themeOverride') => {
+  const inheritedPart = async (path: string, type: 'slideLayout' | 'slideMaster' | 'theme' | 'themeOverride' | 'notesSlide' | 'notesMaster') => {
     const slash = path.lastIndexOf('/'), rels = await resource(path.slice(0,slash+1)+'_rels/'+path.slice(slash+1)+'.rels');
     if (!rels) return undefined;
     const owner = await open(rels);
@@ -188,6 +193,11 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       const size = await pair(index,0,index.count,'sldSz','cx','cy');
       if (size) { slideCx=size[0]; slideCy=size[1]; }
       if (!Number.isFinite(slideCx) || !Number.isFinite(slideCy) || slideCx <= 0 || slideCy <= 0) throw new Error('Invalid PPTX slide size');
+      if (exportNotes) {
+        const notesSize = await pair(index,0,index.count,'notesSz','cx','cy');
+        if (notesSize) [notesCx,notesCy] = notesSize;
+        if (![notesCx,notesCy].every(value => Number.isFinite(value) && value > 0)) throw new Error('Invalid PPTX notes size');
+      }
       for await (const list of index.elements(0,index.count,['sldIdLst'],true)) {
         declared = true; let nextRow = count; count = 0;
         const targets = new SpanMap(storage, signal), rels = await resource('ppt/_rels/presentation.xml.rels');
@@ -245,9 +255,16 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     await parts.add(await literal(escaped(decoder.decode())));await result.add(await parts.finish());
     await result.add(await literal(html?heading?'</h1>\n':'</p>\n':'</w:t></w:r></w:p>'));
   };
-  for(let slide=0;slide<count;slide++){
-    signal.throwIfAborted();const row=await at(declared?slide:0),remaining=count-slide-1;
+  // Retain the sorted order because notes export visits the same slides again.
+  const ordered = new IntegerTable(storage);
+  for (let slide=0;slide<count;slide++) {
+    signal.throwIfAborted();
+    const row=await at(declared?slide:0),remaining=count-slide-1;
+    await ordered.set(BigInt(slide),BigInt(row));
     if(!declared&&remaining){await heap.set(0n,BigInt(await at(remaining)));await sift(0,remaining);}
+  }
+  for (const notesPage of onlyNotes ? [true] : exportNotes ? [false,true] : [false]) for(let slide=0;slide<count;slide++){
+    signal.throwIfAborted();const row=Number(await ordered.get(BigInt(slide)));
     const index=await open(await span(row,2)),xml=index.xml;let failed=true;
     const styleParts: OfficeXml[] = [];
     try{
@@ -261,10 +278,45 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         if (hidden) { failed=false; continue; }
       }
       let paragraphs=0; const presentation=pdf?new RetainedSlide(storage,signal):undefined;
+      let notesIndex: OfficeXml | undefined, notesMaster: OfficeXml | undefined;
+      const placeholder = async (owner: OfficeXml, shape: OfficeElement) => {
+        for await (const ph of owner.elements(shape.open+1,shape.end,['ph'],true,true)) return await attributeText(owner,ph,'type') ?? 'obj';
+        return undefined;
+      };
+      const notesPlacement = async (owner: OfficeXml, shape: OfficeElement, type: string | undefined) => {
+        let off = await pair(owner,shape.open+1,shape.end,'off','x','y',true);
+        let extent = await pair(owner,shape.open+1,shape.end,'ext','cx','cy');
+        if ((!off || !extent) && notesMaster && type) {
+          for await (const inherited of shapes(notesMaster)) {
+            if (await placeholder(notesMaster,inherited) !== type) continue;
+            off ??= await pair(notesMaster,inherited.open+1,inherited.end,'off','x','y',true);
+            extent ??= await pair(notesMaster,inherited.open+1,inherited.end,'ext','cx','cy');
+            break;
+          }
+        }
+        off ??= type === 'sldImg' ? [notesCx/6,notesCy*0.075] : [notesCx/10,notesCy*0.475];
+        extent ??= type === 'sldImg' ? [notesCx*2/3,notesCx*2/3*slideCy/slideCx] : [notesCx*0.8,notesCy*0.45];
+        if (![...off,...extent].every(Number.isFinite) || extent[0] <= 0 || extent[1] <= 0) throw new Error('Invalid PPTX notes placement');
+        return {x:off[0]/12700,y:(notesCy-off[1]-extent[1])/12700,width:extent[0]/12700,height:extent[1]/12700};
+      };
+      let thumbnail = {x:notesCx/12700/6,y:(notesCy*0.925-notesCx*2/3*slideCy/slideCx)/12700,width:notesCx/12700*2/3,height:notesCx/12700*2/3*slideCy/slideCx};
+      if (pdf && notesPage) {
+        const notes = await inheritedPart(await key(row),'notesSlide');
+        if (notes) {
+          notesIndex = await open(notes.source); styleParts.push(notesIndex);
+          const master = await inheritedPart(notes.name,'notesMaster');
+          if (master) { notesMaster = await open(master.source); styleParts.push(notesMaster); }
+        }
+        if (notesIndex) for await (const shape of shapes(notesIndex)) {
+          if (await placeholder(notesIndex,shape) === 'sldImg') { thumbnail = await notesPlacement(notesIndex,shape,'sldImg'); break; }
+        }
+        const {x,y,width,height} = thumbnail;
+        await pdf.append(`q\n${[x,y,width,height].map(formatPdfNumber).join(' ')} re W n\n${[width/(slideCx/12700),0,0,height/(slideCy/12700),x,y].map(formatPdfNumber).join(' ')} cm\n`);
+      }
       if (pdf) {
         for await (const common of index.elements(0,index.count,['cSld'])) {
           const name = await index.attribute(common,'name');
-          if (name?.length) await pdf.outline(1,index.xml.value(name,true),slideCy/12700);
+          if (name?.length && (!notesPage || onlyNotes)) await pdf.outline(1,index.xml.value(name,true),(notesPage ? notesCy : slideCy)/12700);
           break;
         }
         let fill = await background(index), path = await key(row);
@@ -293,7 +345,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         }
         textStyles = await pptxTextStyles(index, indexes[0], indexes[1], indexes[2], indexes[3]);
       }
-      const text=async(index:OfficeXml,element:OfficeElement,shape?:OfficeElement)=>{
+      const text=async(index:OfficeXml,element:OfficeElement,shape?:OfficeElement,target=presentation)=>{
         const xml=index.xml;
         const runs=new RetainedSpans(storage,signal), colors=new SlideRecords(storage,3), styles=new SlideRecords(storage,6);
         const pointSize=async(properties:OfficeElement)=>{
@@ -309,40 +361,40 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         const defaultColor=await textStyles?.defaultProperty('color',index,element,shape);
         const defaultFont=await textStyles?.defaultProperty('font',index,element,shape)??0;
         let defaultSize=0, defaultBold=-1, defaultItalic=0, offset=0;
-        if(presentation)for await(const properties of index.elements(element.open+1,element.end,['pPr']))
+        if(target)for await(const properties of index.elements(element.open+1,element.end,['pPr']))
           for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true)){
             defaultSize=await pointSize(defaults)??0;
             defaultBold=await emphasis(defaults,'b')??-1;defaultItalic=await emphasis(defaults,'i')??0;
           }
         for await(const run of index.elements(element.open+1,element.end,['r','fld','br','t'],true)) {
           let paint=defaultColor,size=defaultSize,family=defaultFont,bold=defaultBold,italic=defaultItalic;
-          if(presentation)for await(const properties of index.elements(run.open+1,run.end,['rPr'],true)){
+          if(target)for await(const properties of index.elements(run.open+1,run.end,['rPr'],true)){
             paint=await textStyles?.color(index,properties)??defaultColor;size=await pointSize(properties)??defaultSize;
             family=await textStyles?.font(index,properties)??defaultFont;bold=await emphasis(properties,'b')??defaultBold;italic=await emphasis(properties,'i')??defaultItalic;
           }
           const append=async (value:SofficeSnapshot)=>{
             await runs.add(value);
-            if(presentation&&value.size){
+            if(target&&value.size){
               if(paint!==undefined)await colors.add([offset,value.size,paint]);
               await styles.add([offset,value.size,size,family,bold,italic]);
             }
             offset+=value.size;
           };
           const name=await index.name(run.name);
-          if(name==='br'){if(presentation)await append(newline);}
+          if(name==='br'){if(target)await append(newline);}
           else if(name==='t')await append(await retainXmlText(storage,xml.read(run.body),signal,false));
           else for await(const part of index.elements(run.open+1,run.end,['t']))await append(await retainXmlText(storage,xml.read(part.body),signal,false));
         }
         const joined=await runs.finish(),decoder=new TextDecoder('utf-8',{ignoreBOM:true});let first=-1,last=0;offset=0;
         const inspect=(text:string)=>{for(const char of text){const size=encoder.encode(char).length;if(char.trim()){if(first<0)first=offset;last=offset+size;}offset+=size;}};
         for await(const bytes of read(joined))inspect(decoder.decode(bytes,{stream:true}));inspect(decoder.decode());
-        if(presentation)for(let row=0;row<colors.count;row++){
+        if(target)for(let row=0;row<colors.count;row++){
           const [start,size,paint]=await colors.get(row);
-          await presentation.colors.add([joined.position+start!,size!,paint!]);
+          await target.colors.add([joined.position+start!,size!,paint!]);
         }
-        if(presentation)for(let row=0;row<styles.count;row++){
+        if(target)for(let row=0;row<styles.count;row++){
           const [start,length,size,family,bold,italic]=await styles.get(row);
-          await presentation.runs.add([joined.position+start!,length!,size!,family!,bold!,italic!]);
+          await target.runs.add([joined.position+start!,length!,size!,family!,bold!,italic!]);
         }
         return {position:joined.position+Math.max(0,first),size:first<0?0:last-first};
       };
@@ -601,7 +653,34 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           if(presentation){await presentation.cells.endTable();if(presentation.cells.snapshot().count>first){const off=await pair(index,frame.open+1,frame.end,'off','x','y',true),extent=await pair(index,frame.open+1,frame.end,'ext','cx','cy'),ox=off?.[0]??Math.round(slideCx*0.08),oy=off?.[1]??Math.round(slideCy*0.22),cx=extent?.[0]??Math.round(slideCx*0.84),x=Math.max(24,Math.min(640,ox/slideCx*720)),width=Math.max(180,Math.min(720-x-24,cx/slideCx*720)),top=Math.max(60,Math.min(325,405-oy/slideCy*405));await presentation.tables.add([first,x,top,width]);}}break;
         }
       }
-      if(pdf&&presentation)await renderRetainedSlide(pdf,storage,presentation,signal,slideCy/12700);
+      if(pdf&&presentation) {
+        await renderRetainedSlide(pdf,storage,presentation,signal,slideCy/12700);
+        if (notesPage) {
+          const {x,y,width,height} = thumbnail;
+          await pdf.append(`Q\nq\n0.75 0.75 0.75 RG\n0.1 w\n${[x,y,width,height].map(formatPdfNumber).join(' ')} re S\nQ\n`);
+          const notesPresentation = new RetainedSlide(storage,signal); textStyles = undefined;
+          if (notesIndex) for await (const shape of shapes(notesIndex)) {
+            if (!await visibleShape(notesIndex,shape,false)) continue;
+            const type = await placeholder(notesIndex,shape);
+            if (type === 'sldImg') continue;
+            const first = notesPresentation.paragraphs.count;
+            for await (const para of notesIndex.elements(shape.open+1,shape.end,['p'])) {
+              const firstRun = notesPresentation.runs.count, value = await text(notesIndex,para,shape,notesPresentation);
+              if (value.size) await notesPresentation.paragraphs.add([value.position,value.size,firstRun,notesPresentation.runs.count-firstRun]);
+            }
+            if (type === 'sldNum' && notesPresentation.paragraphs.count === first) {
+              const value = await literal(String(slide+1));
+              await notesPresentation.paragraphs.add([value.position,value.size,0,0]);
+            }
+            const count = notesPresentation.paragraphs.count-first;
+            if (!count) continue;
+            const {x,y,width,height} = await notesPlacement(notesIndex,shape,type);
+            await notesPresentation.boxes.add([first,count,x,y+height,width,height,18,0,7.2,3.6,7.2,1,0,-1,1]);
+          }
+          await renderRetainedSlide(pdf,storage,notesPresentation,signal,notesCy/12700);
+          await pdf.finishPage({width:notesCx/12700,height:notesCy/12700});
+        } else await pdf.finishPage();
+      }
       if(output&&!markup&&!pdf&&paragraphs===1)await result.add(newline);
       failed=false;
     }finally{
@@ -610,6 +689,12 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     }
   }
   if(markup)await result.add(await literal(html?'</body></html>\n':docxDocumentSuffix));
-  if(pdf){const archive=await pdf.save({creator:"LibreOffice Impress (@poe-code/pdf-ast)",width:slideCx/12700,height:slideCy/12700,filterOptions:output?.filterOptions}),position=storage.allocate(archive.size);let written=0;for await(const bytes of archive.read()){await storage.write(position+written,bytes);written+=bytes.length;}return {position,size:archive.size};}
+  let filterOptions = output?.filterOptions;
+  const range = option('PageRange');
+  if (pdf && exportNotes && !onlyNotes && typeof range === 'string' && range.trim()) {
+    const slides = pdf.pageCount/2, selected = pdfPageIndices(range,slides);
+    filterOptions = JSON.stringify({...filter,PageRange:[...selected.map(page=>page+1),...selected.map(page=>page+slides+1)].join(',')});
+  }
+  if(pdf){const archive=await pdf.save({creator:"LibreOffice Impress (@poe-code/pdf-ast)",width:slideCx/12700,height:slideCy/12700,filterOptions}),position=storage.allocate(archive.size);let written=0;for await(const bytes of archive.read()){await storage.write(position+written,bytes);written+=bytes.length;}return {position,size:archive.size};}
   return result.finish();
 }

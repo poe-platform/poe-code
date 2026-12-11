@@ -249,5 +249,4 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     }
     cursorY=rowTop-8;
   }
-  await pdf.finishPage();
 }

@@ -525,11 +525,11 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     const target = await this.#call([path], async (signal, resolved, fs) => {
       const entry = await resolveFusePath(fs, resolved[0]!, { ...signal, followFinal: false });
       let failed = false;
-      try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await this.#fs.readlink(entry.ino, signal)); }
+      try { return await this.#fs.readlink(entry.ino, signal); }
       catch (error) { failed = true; throw error; }
       finally { await entry.forget().catch(error => { if (!failed) throw error; }); }
     }, undefined, [0]);
-    return codec === "buffer" ? this.#textBytes(target) : this.#codec.decode(this.#textBytes(target), codec);
+    return codec === "buffer" ? this.#primitives.copyBytes(target) : this.#codec.decode(target, codec);
   }
 
   realpath(path: unknown, options?: ObjectEncodingOptions | FsBridgeEncoding | null): Promise<string>;

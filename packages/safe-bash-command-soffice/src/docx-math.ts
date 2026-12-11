@@ -1,4 +1,4 @@
-import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
+import { cosDict, cosName, PdfDocument, resolvePageFonts, measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
 import { docxFontAscent, docxFontHeight, docxFontInkAscent, docxParagraphAscent } from "./docx-font-height.js";
@@ -22,6 +22,37 @@ export interface DocxMathBox {
   display: boolean;
   runs: { text: string; italic: boolean; actualText?: string; x: number; y: number; size: number; scaleX?: number }[];
   bars: { x: number; y: number; width: number; rise?: number; thickness?: number }[];
+}
+
+let mathFonts: ReturnType<typeof resolvePageFonts> | undefined;
+
+/** Painted bounds, including nested ornaments, rather than font line boxes. */
+function mathInk(box: DocxMathBox) {
+  mathFonts ??= resolvePageFonts(PdfDocument.create().cos, cosDict({Font: cosDict(Object.fromEntries(
+    ["Times-Roman", "Times-Italic"].map(name => [name, cosDict({Subtype: cosName("Type1"), BaseFont: cosName(name)})])
+  ))}));
+  let left = Infinity, right = -Infinity, top = -Infinity;
+  for (const run of box.runs) {
+    let x = run.x;
+    for (const character of run.text) {
+      const font = docxPdfFont(character, false, run.italic, docxMathFont);
+      const outline = typeof font === "string"
+        ? mathFonts.get(run.italic ? "Times-Italic" : docxMathFont)!.standardOutlines!.getGlyphOutline(character.codePointAt(0)!)
+        : font.getGlyphOutline(character.codePointAt(0)!);
+      for (const point of outline) if ("x" in point) {
+        left = Math.min(left, x + point.x * run.size * (run.scaleX ?? 1));
+        right = Math.max(right, x + point.x * run.size * (run.scaleX ?? 1));
+        top = Math.max(top, run.y + point.y * run.size);
+      }
+      x += (typeof font === "string" ? measureStandard14TextWidth(character, run.italic ? "Times-Italic" : docxMathFont, run.size)
+        : font.measureTextWidth(character, run.size)) * (run.scaleX ?? 1);
+    }
+  }
+  for (const bar of box.bars) {
+    left = Math.min(left, bar.x); right = Math.max(right, bar.x + bar.width);
+    top = Math.max(top, bar.y + Math.max(0, bar.rise ?? 0) + (bar.thickness ?? 0.045) / 2);
+  }
+  return Number.isFinite(left) ? {left, right, top} : {left: 0, right: box.width, top: box.ascent};
 }
 
 /** AS_CHARACTER formulas are centered in the surrounding text's ascent/descent. */
@@ -132,12 +163,21 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           accent.attributes.find(attribute => attribute.localName === "val")?.value !== "\u0302" ||
           operand?.localName !== "e") unsupported("acc properties or operand");
       const base = visit(operand, size, normal);
-      const hat = visit({localName: "t", text: "^", children: [], attributes: []}, size * 0.8, true);
-      hat.runs[0]!.actualText = "\u0302";
-      const width = Math.max(base.width, hat.width);
-      place(base, (width - base.width) / 2, 0);
-      // The spacing circumflex has ink above its baseline; leave a small gap above the operand.
-      place(hat, (width - hat.width) / 2, base.ascent - size * 0.5);
+      const ink = mathInk(base), inset = size / 16;
+      place(base, inset, 0);
+      // A spacing circumflex has the shallow ornament shape; a caret is too tall.
+      // WASM keeps about 1.34pt ink clearance and a 2.26pt hat at the 12pt base
+      // size. Stretch only its width, leaving the accent distinct in ActualText.
+      // Times-Roman U+02C6 ink: x=0.011..0.322, y=0.507..0.674 em.
+      const hatSize = size * 1.125;
+      const width = Math.max(size * 0.34, base.width - size * 0.16);
+      const y = ink.top + size * 1.34 / 12 - hatSize * 0.507;
+      box.runs.push({text: "ˆ", actualText: "\u0302", italic: false, size: hatSize,
+        scaleX: width / (hatSize * 0.311), x: inset + (ink.left + ink.right - width) / 2 - width * 0.011 / 0.311, y});
+      box.width = base.width + 2 * inset;
+      // Ornament ink and its top clearance extend the occupied box; the font's
+      // full ascent would spuriously lower even a simple accented x's baseline.
+      box.ascent = Math.max(base.ascent, y + hatSize * 0.674 + size * 1.6 / 12);
     } else if (node.localName === "m") {
       const properties = node.children[0]?.localName === "mPr" ? node.children[0] : undefined;
       const rows = properties ? node.children.slice(1) : node.children;

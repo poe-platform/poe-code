@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
+import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -12,7 +13,10 @@ const document = (operand: string, accent = "&#770;") => createStoredZipArchive(
 for (const mode of ["sync", "async", "command"] as const)
 for (const operand of ["x", "xyz"])
 it(`centers a distinct circumflex above ${operand} (${mode})`, async () => {
-  const input = operand === "x" ? new Uint8Array(readFileSync(new URL("./fixtures/math-accent-hat.docx", import.meta.url))) : document(operand);
+  const supplied = new Uint8Array(readFileSync(new URL("./fixtures/math-accent-hat.docx", import.meta.url)));
+  const entries = Object.fromEntries(readZipArchiveEntries(supplied));
+  entries["word/document.xml"] = new TextEncoder().encode(new TextDecoder().decode(entries["word/document.xml"]).replace("<m:t>x</m:t>", `<m:t>${operand}</m:t>`));
+  const input = operand === "x" ? supplied : createStoredZipArchive(entries);
   const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
   const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
   let stderr = "";
@@ -25,16 +29,27 @@ it(`centers a distinct circumflex above ${operand} (${mode})`, async () => {
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-    const base = glyphs.filter(g => operand.includes(g.unicode)), hat = glyphs.find(g => g.unicode === "^")!;
+    const base = glyphs.filter(g => operand.includes(g.unicode)), hat = glyphs.find(g => !operand.includes(g.unicode))!;
     assert.equal(base.map(g => g.unicode).join(""), operand);
     assert.ok(hat, "accent is separately painted");
     assert.equal(glyphs.length, operand.length + 1);
-    const left = base[0]!.matrix[4], right = base.at(-1)!.matrix[4] + base.at(-1)!.advanceWidth;
-    assert.ok(Math.abs((hat.matrix[4] + hat.advanceWidth / 2) - (left + right) / 2) < 0.1, "hat is centered on operand advance");
-    const hatBottom = Math.min(...hat.outline!.segments.flatMap(segment => "y" in segment ? [segment.y] : []));
-    const operandTop = Math.max(...base.flatMap(g => g.outline!.segments.flatMap(segment => "y" in segment ? [segment.y] : [])));
-    assert.ok(hatBottom > operandTop, "hat ink clears the operand");
-    assert.ok(hatBottom - operandTop < 3, "hat stays close to operand");
+    const ink = (items: typeof glyphs) => {
+      const points = items.flatMap(g => g.outline!.segments.flatMap(segment => "x" in segment ? [segment] : []));
+      return {left: Math.min(...points.map(p => p.x)), right: Math.max(...points.map(p => p.x)),
+        top: Math.max(...points.map(p => p.y)), bottom: Math.min(...points.map(p => p.y))};
+    };
+    // Matbee 2.7.2 LibreOffice WASM: supplied x PDF and the same DOCX with xyz.
+    // Compare visible ink, not full font ascenders or the hat's text advance.
+    const reference = PdfDocument.load(readFileSync(new URL(`./fixtures/math-accent-${operand === "x" ? "hat" : "wide"}-wasm.pdf`, import.meta.url))).getPage(0).evaluateDisplayList().glyphs;
+    const expectedHat = ink(reference.filter(g => g.unicode === "^"));
+    const expectedBase = reference.filter(g => operand.includes(g.unicode));
+    const baseInk = ink(base), hatInk = ink([hat]);
+    assert.ok(Math.abs((hatInk.left + hatInk.right) - (baseInk.left + baseInk.right)) < 0.2, "hat is centered on operand ink");
+    assert.ok(Math.abs(base[0]!.matrix[4] - expectedBase[0]!.matrix[4]) < 0.15, "operand horizontal position matches WASM");
+    assert.ok(Math.abs(base[0]!.baselineY - expectedBase[0]!.baselineY) < 0.15, "ornament box preserves the WASM inline baseline");
+    assert.ok(Math.abs((hatInk.bottom - baseInk.top) - (expectedHat.bottom - ink(expectedBase).top)) < 0.2, "hat clearance matches WASM");
+    assert.ok(Math.abs((hatInk.top - hatInk.bottom) - (expectedHat.top - expectedHat.bottom)) < 0.2, "hat remains shallow at both operand widths");
+    assert.ok(Math.abs((hatInk.right - hatInk.left) - (expectedHat.right - expectedHat.left)) < 0.3, "hat stretches to the WASM operand width");
     assert.equal(pdf.extractText("raw").split(/\s+/).join(""), operand + "\u0302");
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);

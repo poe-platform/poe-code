@@ -31,7 +31,7 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
   const unsupported = (): never => { throw new PdfError("E_CAPABILITY", `E_CAPABILITY: Word PDF has no supported font/shaping path for U+${cp.toString(16).toUpperCase().padStart(4, "0")}; use a converter with a font and shaping support for this character, or export to DOCX/text`); };
   // Match the simple-script PDF writer's repertoire; combining and bidi controls
   // need shaping, even when a font happens to contain an isolated glyph.
-  const simple = cp >= 32 && cp <= 126 || cp >= 160 && cp <= 0x2af ||
+  const simple = cp >= 32 && cp <= 126 || cp >= 160 && cp <= 0x2af || cp === 0x2c6 ||
     cp >= 0x370 && cp <= 0x52f && !(cp >= 0x483 && cp <= 0x489) ||
     cp >= 0x1e00 && cp <= 0x1fff || cp >= 0x2010 && cp <= 0x2027 || cp >= 0x2030 && cp <= 0x2bff;
   if (simple) {

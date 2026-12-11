@@ -156,10 +156,12 @@ export class PdfTextRuns {
     const gap = prior ? current.along - prior.along - prior.advance : Infinity;
     // TJ kerning can overlap adjacent glyphs in one word. A backward jump
     // still starts a run: a single TJ can also position separate RTL words.
+    // Include trailing spaces in that boundary so cell padding cannot sort
+    // between the visible glyphs of the next cell.
     const sameShow = glyph.textShow !== undefined && glyph.textShow === this.previous?.textShow
       && prior !== undefined && current.along >= prior.along;
     if (!this.previous || !sameTextLine(this.previous, glyph, false, this.preserveMirroredOrder)
-      || (!sameShow && this.previous.unicode !== " " && this.previous.unicode !== "\t" && gap < -Math.min(Math.abs(this.previous.fontSize), Math.abs(glyph.fontSize)) * 0.2 && !/^\p{M}/u.test(glyph.unicode))
+      || (!sameShow && gap < -Math.min(Math.abs(this.previous.fontSize), Math.abs(glyph.fontSize)) * 0.2 && !/^\p{M}/u.test(glyph.unicode))
       || gap > Math.max(Math.abs(this.previous.fontSize), Math.abs(glyph.fontSize)) * 0.7
       || current.reversed || prior?.reversed) {
       this.run++;

@@ -1,0 +1,63 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 1
+/Kids [ 4 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F2 <<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+>>
+>>
+/MediaBox [ 0.0 0.0 792 612 ]
+/Parent 2 0 R
+/Contents 5 0 R
+>>
+endobj
+5 0 obj
+<<
+/Length 303
+>>
+stream
+q 95.88 480.82 67.344 13.2 re W* n BT /F2 10.44 Tf 1 0 0 1 97.8 483.82 Tm 0 g 0 G [(0)4(3)4(/2)6(5)4(/2)6(0)4(1)4(6)4(  )4(  )4(  )4(  )4(  )4(  )4(  )4(  )4(  )4(  )] TJ ET Q
+q 163.22 480.82 69.72 13.2 re W* n BT /F2 10.44 Tf 1 0 0 1 165.14 483.82 Tm 0 g 0 G [(0)4(7)4(/0)6(1)4(/2)6(0)4(1)4(5)] TJ ET Q
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000113 00000 n 
+0000000162 00000 n 
+0000000343 00000 n 
+trailer
+<<
+/Size 6
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+697
+%%EOF

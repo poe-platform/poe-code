@@ -1,3 +1,4 @@
+import { smallProbeStorage } from "../packages/safe-bash-command-ffprobe/scripts/storage-fixture.js";
 import { workerdBundle } from "./workerd-bundle.fixture.js";
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
@@ -21,7 +22,7 @@ const fixtures={classic:fixture(false),fragmented:fixture(true)};
 const packets=Array.from({length:count},(_,i)=>({codec_type:'video',stream_index:0,pts:i*2,pts_time:(i*2/1000).toFixed(6),dts:i*2,dts_time:(i*2/1000).toFixed(6),duration:2,duration_time:'0.002000',size:'3',pos:String(i*3),flags:i%2?'___':'K__'}));
 let runtime:Miniflare;
 beforeAll(async()=>{
-  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`export {createFfprobeCommand} from 'safe-bash-command-ffprobe';export {createCommandArguments} from 'safe-bash-contracts/command';export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile} from '@poe-code/safe-fs/core';export {createR2PagedFixture} from './scripts/pandoc-r2-storage.fixture.mjs';`},bundle:true,platform:'browser',conditions:['workerd'],format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture",write:false,metafile:true,logLevel:'silent'});
+  const bundle=await build({plugins: [smallProbeStorage], stdin:{resolveDir:process.cwd(),contents:`export {createFfprobeCommand} from 'safe-bash-command-ffprobe';export {createCommandArguments} from 'safe-bash-contracts/command';export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile} from '@poe-code/safe-fs/core';export {createR2PagedFixture} from './scripts/pandoc-r2-storage.fixture.mjs';`},bundle:true,platform:'browser',conditions:['workerd'],format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture",write:false,metafile:true,logLevel:'silent'});
   for(const output of Object.values(bundle.metafile!.outputs))expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith('node:'))).toBe(false);
   runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],...workerdBundle(bundle, `
     export default {async fetch(request,env){

@@ -5,7 +5,7 @@ import { createCommandArguments, type CommandContext } from "safe-bash-contracts
 import { createFfprobeCommand } from "./media.js";
 
 async function run(route: "stdin" | "file", options: { maxInput?: number; sourceFailure?: boolean; abort?: boolean; malformed?: boolean; failSink?: boolean } = {}) {
-  const payload = 8 * 1024 * 1024, head = new Uint8Array(44), view = new DataView(head.buffer), zero = new Uint8Array(16384);
+  const payload = 32 * 1024 * 1024, head = new Uint8Array(44), view = new DataView(head.buffer), zero = new Uint8Array(16384);
   for (const [offset, text] of [[0, "RIFF"], [8, "WAVE"], [12, "fmt "], [36, "data"]] as const)
     head.set(new TextEncoder().encode(text), offset);
   view.setUint32(4, payload + 36, true); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
@@ -66,7 +66,7 @@ async function run(route: "stdin" | "file", options: { maxInput?: number; source
   } });
   let error: unknown;
   try {
-    const result = await Promise.resolve(createFfprobeCommand({ limits: { maxInputBytes: options.maxInput ?? payload + 44 } }).execute(context)).catch(reason => { error = reason; });
+    const result = await Promise.resolve(createFfprobeCommand({ limits: options.maxInput === undefined ? {} : { maxInputBytes: options.maxInput } }).execute(context)).catch(reason => { error = reason; });
     return { result, error, closed, reads, output, diagnostic, admitted, size: payload + 44 };
   } finally { globalThis.Uint8Array = Original; }
 }
@@ -75,8 +75,8 @@ for (const route of ["stdin", "file"] as const) {
   it(`streams WAV metadata from ${route} without payload storage`, async () => {
     const result = await run(route);
     expect(result.result?.exitCode, result.diagnostic).toBe(0); expect(result.closed).toBe(true);
-    expect(result.admitted).toBe(result.size); expect(result.reads).toBe(513);
-    expect(JSON.parse(result.output)).toEqual({ programs: [], stream_groups: [], streams: [route === "file" ? { duration: "262.144000" } : {}] });
+    expect(result.admitted).toBe(result.size); expect(result.reads).toBe(2049);
+    expect(JSON.parse(result.output)).toEqual({ programs: [], stream_groups: [], streams: [route === "file" ? { duration: "1048.576000" } : {}] });
   });
   it(`enforces ${route} admission limits incrementally and closes upstream`, async () => {
     const result = await run(route, { maxInput: 1024 });

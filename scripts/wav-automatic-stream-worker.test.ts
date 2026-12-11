@@ -1,3 +1,4 @@
+import { smallProbeStorage } from "../packages/safe-bash-command-ffprobe/scripts/storage-fixture.js";
 import { workerdBundle } from "./workerd-bundle.fixture.js";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
@@ -7,7 +8,7 @@ const payload = 512 * 1024, size = payload + 44, duration = (payload / 16000).to
 const golden = (filename: string) => JSON.stringify({ streams: [{ index: 0, codec_name: "pcm_s16le", codec_long_name: "PCM signed 16-bit little-endian", codec_type: "audio", sample_fmt: "s16", sample_rate: "8000", channels: 1, bits_per_sample: 16, time_base: "1/8000", ...(filename === "-" ? {} : { duration_ts: payload / 2, duration }), bit_rate: "128000" }], format: { filename, nb_streams: 1, nb_programs: 0, nb_stream_groups: 0, format_name: "wav", format_long_name: "WAV / WAVE (Waveform Audio)", ...(filename === "-" ? {} : { duration, size: String(size) }), bit_rate: filename === "-" ? "128000" : String(Math.floor(size * 8 / Number(duration))), probe_score: 99 } }, null, 4) + "\n";
 let runtime: Miniflare;
 beforeAll(async () => {
-  const bundle = await build({ stdin: { resolveDir: process.cwd(), contents: `
+  const bundle = await build({plugins: [smallProbeStorage],  stdin: { resolveDir: process.cwd(), contents: `
     export {createFfprobeCommand} from 'safe-bash-command-ffprobe';
     export {createCommandArguments} from 'safe-bash-contracts/command';
     export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile} from '@poe-code/safe-fs/core';
@@ -68,7 +69,7 @@ for (const route of ["stdin", "file"]) for (const mode of ["success", "limit", "
   it(`probes automatic WAV from ${route} through external backing: ${mode}`, async () => {
     const response = await runtime.dispatchFetch(`http://worker/${route}/${mode}`); expect(response.status).toBe(200);
     const result = await response.json() as { code?: number; thrown?: { message: string; code?: string }; output: string; diagnostic: string; reads: number; sourceClosed: boolean; largestAllocation: number; events: { opened: number; closed: number; largestTransfer: number }; remaining: number; nodeFree: boolean };
-    expect(result.nodeFree).toBe(true); expect(result.sourceClosed).toBe(true); expect(result.events.opened).toBe(1); expect(result.events.closed).toBe(1); expect(result.remaining).toBe(0);
+    expect(result.nodeFree).toBe(true); expect(result.sourceClosed).toBe(true); expect(result.events.opened, result.diagnostic || result.thrown?.message).toBe(1); expect(result.events.closed).toBe(1); expect(result.remaining).toBe(0);
     expect(result.events.largestTransfer).toBeLessThanOrEqual(16384); expect(result.largestAllocation).toBeLessThanOrEqual(65536);
     if (mode === "success") { expect(result.code, result.diagnostic).toBe(0); expect(result.output).toBe(golden(route === "stdin" ? "-" : "/input.wav")); expect(result.reads).toBe(33); }
     else {

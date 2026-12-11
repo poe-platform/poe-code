@@ -1,7 +1,17 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
+
+// Keep spill and cleanup coverage independent of the production cache budget.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const actual = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...actual, PagedStorage: class extends actual.PagedStorage {
+    constructor(context: ConstructorParameters<typeof actual.PagedStorage>[0], pages = 4) {
+      super(context, pages);
+    }
+  } };
+});
 
 async function run(mode = "success") {
   const base = createMemoryFuseFileSystem(), head = new Uint8Array(44), size = 4 * 1024 * 1024 + 44, view = new DataView(head.buffer);

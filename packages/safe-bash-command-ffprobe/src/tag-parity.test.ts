@@ -1,9 +1,19 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { encodeWav, probeWavSource } from "@poe-code/audio-ast";
 import { SourceAudioTags } from "./source-tags.js";
 import { formatTaggedAudio } from "./tag-format.js";
 import { probe } from "./probe.js";
+
+// Keep spill and cleanup coverage independent of the production cache budget.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const actual = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...actual, PagedStorage: class extends actual.PagedStorage {
+    constructor(context: ConstructorParameters<typeof actual.PagedStorage>[0], pages = 4) {
+      super(context, pages);
+    }
+  } };
+});
 
 function input(entries: [string, string][]) {
   const pcm = encodeWav({ sampleRate: 8000, channels: [new Float64Array(3)] });

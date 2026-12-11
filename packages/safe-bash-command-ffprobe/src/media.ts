@@ -1168,12 +1168,12 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
   }
   if (!plugin) return undefined;
   if (records.mp4Records && (plugin.id === "mp4" || plugin.id === "mov")) {
-    const storage = new PagedStorage(context, 4);
+    const storage = new PagedStorage(context);
     retain(storage.close.bind(storage));
     const scanOptions = {
       budget, signal: context.signal, checkpoint: () => yieldTurn(context.signal),
       syncSamples() {
-        const keys = new IntegerTable(storage, 128);
+        const keys = new IntegerTable(storage);
         return { async add(sample: number) { await keys.set(BigInt(sample), 1n); }, async has(sample: number) { return await keys.get(BigInt(sample)) === 1n; } };
       }
     };

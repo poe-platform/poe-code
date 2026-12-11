@@ -22,7 +22,7 @@ async function* encodeParts(parts: Iterable<string> | AsyncIterable<string>, sig
 
 /** Preserve admission-before-publication with a bounded cache in caller backing. */
 export async function writeProbeOutput(context: CommandContext, parts: Iterable<string> | AsyncIterable<string>, check: (total: number) => void, beforePublish?: () => Promise<void>): Promise<void> {
-  const storage = new PagedStorage(context, 4), start = storage.allocate(0);
+  const storage = new PagedStorage(context), start = storage.allocate(0);
   let size = 0, failed = true;
   try {
     for await (const bytes of encodeParts(parts, context.signal)) {

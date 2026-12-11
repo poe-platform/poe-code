@@ -46,7 +46,7 @@ export async function readPacketIntervals(
   context: CommandContext, budget: MediaBudgetTracker, retain: (close: () => Promise<void>) => void,
   selectedIndices?: ReadonlySet<number>, pcm?: { sampleRate: number; blockAlign: number }
 ): Promise<{ packets: AsyncIterable<MediaProbePacket>; counts: Map<number, number> }> {
-  const storage = new PagedStorage(context, 4);
+  const storage = new PagedStorage(context);
   retain(storage.close.bind(storage));
   type Head = { position: number; next: number; packet: MediaProbePacket };
   const streams = new Map<number, { first: number; last: number; type: string; head: Head | undefined }>();

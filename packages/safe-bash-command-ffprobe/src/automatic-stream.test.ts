@@ -1,9 +1,20 @@
 import { FsError, type FuseFileHandle, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { encodeWav } from "@poe-code/audio-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
+
+// Exercise spill failures with a small explicit storage budget, independently
+// of the shared production default.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const actual = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...actual, PagedStorage: class extends actual.PagedStorage {
+    constructor(context: ConstructorParameters<typeof actual.PagedStorage>[0], pages = 4) {
+      super(context, pages);
+    }
+  } };
+});
 
 async function run(route: "file" | "stdin", mode = "success", extra: string[] = []) {
   const bytes = encodeWav({ sampleRate: 8000, channels: [new Float64Array(extra.includes("-show_frames") ? 24576 : 32768)] }, { tags: { title: "streamed title" } });

@@ -1,7 +1,17 @@
 import { parseAudio, probeOggStreamSource } from "@poe-code/audio-ast";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { OggIndex } from "./ogg-index.js";
+
+// Keep spill and cleanup coverage independent of the production cache budget.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const actual = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...actual, PagedStorage: class extends actual.PagedStorage {
+    constructor(context: ConstructorParameters<typeof actual.PagedStorage>[0], pages = 4) {
+      super(context, pages);
+    }
+  } };
+});
 
 function page(data: Uint8Array, lacing: number[], serial: number, sequence: number, flags: number, granule = 0n) {
   const bytes = new Uint8Array(27 + lacing.length + data.length), view = new DataView(bytes.buffer);

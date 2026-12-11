@@ -1,5 +1,6 @@
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { expect, it } from "vitest";
 import { sniffMediaStream } from "./stream-input.js";
 
@@ -48,10 +49,11 @@ it("holds upstream while caller-backed storage is applying backpressure", async 
     };
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   } });
-  async function* input() { for (let i = 0; i < 10; i++) { reads++; yield new Uint8Array(16384); } }
+  const chunks = Math.floor(defaultStorageCacheBytes / 16384) + 2;
+  async function* input() { for (let i = 0; i < chunks; i++) { reads++; yield new Uint8Array(16384); } }
   const pending = withStagedProbeSource({ fs, cwd: "/", env: {}, signal: new AbortController().signal }, input(), async source => source.size);
   await writing; const before = reads;
   for (let i = 0; i < 10; i++) await Promise.resolve();
-  expect(reads).toBe(before); expect(reads).toBeLessThan(10);
-  release(); expect(await pending).toBe(163840); expect(await readFuseDirectory(base, "/")).toEqual([]);
+  expect(reads).toBe(before); expect(reads).toBeLessThan(chunks);
+  release(); expect(await pending).toBe(chunks * 16384); expect(await readFuseDirectory(base, "/")).toEqual([]);
 });

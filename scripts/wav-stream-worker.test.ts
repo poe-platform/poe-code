@@ -50,7 +50,7 @@ beforeAll(async () => {
         return Reflect.construct(target,args);
       }});
       let result, thrown;
-      try{result=await api.createFfprobeCommand({limits:{maxInputBytes:mode==='limit'?1024:payload+44}}).execute({
+      try{result=await api.createFfprobeCommand({limits:mode==='limit'?{maxInputBytes:1024}:{}}).execute({
         command:'ffprobe',...api.createCommandArguments(['-f','wav','-of','json','-show_entries','stream=duration,nb_frames',route==='stdin'?'-':'/input.wav']),
         cwd:'/',env:{},fs,signal:controller.signal,inputBudget:{maxBytes:payload+44,check(value){admitted=value;}},
         stdin:route==='stdin'?source():{async *[Symbol.asyncIterator](){throw new Error('Unexpected stdin');}},

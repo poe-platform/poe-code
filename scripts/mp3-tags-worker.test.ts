@@ -1,3 +1,4 @@
+import { smallProbeStorage } from "../packages/safe-bash-command-ffprobe/scripts/storage-fixture.js";
 import { workerdBundle } from "./workerd-bundle.fixture.js";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
@@ -22,7 +23,7 @@ function fingerprint(text: string) { const bytes = new TextEncoder().encode(text
 const golden = Object.fromEntries(["retained", "stdin", "stream"].flatMap(route => writers.map(writer => [route + writer, fingerprint(probe(bytes, ["-of", writer, "-show_streams", "-show_format", "-show_entries", "stream:format:stream_tags:format_tags", route === "stdin" ? "-" : "/input.mp3"]))])));
 let runtime: Miniflare;
 beforeAll(async () => {
-  const bundle = await build({ stdin: { resolveDir: process.cwd(), contents: `
+  const bundle = await build({plugins: [smallProbeStorage],  stdin: { resolveDir: process.cwd(), contents: `
     export {createFfprobeCommand} from 'safe-bash-command-ffprobe';
     export {createCommandArguments} from 'safe-bash-contracts/command';
     export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile} from '@poe-code/safe-fs/core';

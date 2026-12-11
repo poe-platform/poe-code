@@ -26,8 +26,8 @@ export class OggIndex {
   private closed = false;
   readonly close: () => Promise<void>;
   constructor(private readonly source: AudioProbeSource, private readonly context: PagedStorageContext) {
-    this.storage = new PagedStorage(context, 4);
-    this.serials = new IntegerTable(this.storage, 128);
+    this.storage = new PagedStorage(context);
+    this.serials = new IntegerTable(this.storage);
     this.close = async () => { this.closed = true; await this.storage.close(); };
   }
 

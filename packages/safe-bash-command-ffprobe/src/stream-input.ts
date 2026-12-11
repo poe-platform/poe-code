@@ -62,7 +62,7 @@ export async function sniffMediaStream(source: AsyncIterable<Uint8Array>, signal
 
 /** Replay through the caller's backing, so strict and fallback probes see one admitted input. */
 export async function withStagedProbeSource<T>(context: PagedStorageContext, input: AsyncIterable<Uint8Array>, probe: (source: MediaProbeSource) => Promise<T>, retain?: (close: () => Promise<void>) => void): Promise<T> {
-  const storage = new PagedStorage(context, 4);
+  const storage = new PagedStorage(context);
   retain?.(storage.close.bind(storage));
   let start: number | undefined;
   let size = 0, steps = 0, failed = true;

@@ -31,7 +31,7 @@ it("automatically probes a large WAV with the strict audio schema in a Node-free
         if(key==='release')return async(...args)=>{await target.release(...args);closes++;};
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
-      const command=await api.createFfprobeCommand({limits:{maxInputBytes:size}}).execute({command:'ffprobe',...api.createCommandArguments(['-of','json','-show_streams','-show_format','/input.wav']),
+      const command=await api.createFfprobeCommand().execute({command:'ffprobe',...api.createCommandArguments(['-of','json','-show_streams','-show_format','/input.wav']),
         cwd:'/',env:{},fs,signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){}},
         stdout:{async write(chunk){output+=new TextDecoder().decode(chunk);}},stderr:{async write(chunk){diagnostic+=new TextDecoder().decode(chunk);}}});
       return Response.json({result,reads,largest,commandReads,closes,code:command.exitCode,output,diagnostic,nodeFree:typeof process==='undefined'&&typeof Buffer==='undefined'});

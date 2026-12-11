@@ -13,10 +13,10 @@ export class SourceAudioTags {
   count = 0;
   readonly close: () => Promise<void>;
   constructor(private readonly source: AudioProbeSource, private readonly context: PagedStorageContext) {
-    this.storage = new PagedStorage(context, 4);
+    this.storage = new PagedStorage(context);
     this.close = this.storage.close.bind(this.storage);
-    this.keys = new IntegerTable(this.storage, 128);
-    this.numeric = new IntegerTable(this.storage, 128);
+    this.keys = new IntegerTable(this.storage);
+    this.numeric = new IntegerTable(this.storage);
   }
 
   private async *decoded(offset: number, length: number, encoding = 255, unsynchronized = false, binary = false) {

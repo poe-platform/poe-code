@@ -1,3 +1,4 @@
+import { smallProbeStorage } from "../packages/safe-bash-command-ffprobe/scripts/storage-fixture.js";
 import { workerdBundle } from "./workerd-bundle.fixture.js";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
@@ -16,7 +17,7 @@ for(let packet=0;packet<2;packet++)for(let at=0;at<200000;){const length=Math.mi
 for(let i=1;i<=600;i++)page(1,[1],i,0,6);
 let runtime: Miniflare;
 beforeAll(async()=>{
-  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
+  const bundle=await build({plugins: [smallProbeStorage], stdin:{resolveDir:process.cwd(),contents:`
     export { OggIndex } from './packages/safe-bash-command-ffprobe/src/ogg-index.js';
     export {createMemoryFuseFileSystem, mkdirFusePath} from '@poe-code/safe-fs/core';
     export { createR2PagedFixture } from './scripts/pandoc-r2-storage.fixture.mjs';

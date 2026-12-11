@@ -59,6 +59,30 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
         if (id !== undefined && (!type || type === "normal")) notes.set(id, model.store.ref(part, node));
       }
     }
+    // Only referenced bookmarks become anchors; unused Word navigation markers stay invisible.
+    const bookmarks = new Set<string>();
+    const mainPart = model.part.partname.toString();
+    for (const ref of [model.store.ref(mainPart, model.store.xml(mainPart).root), ...notes.values()]) {
+      const children = activeModelChildren(model.store, ref.part);
+      const pending = [model.store.node(ref)];
+      while (pending.length) {
+        await ctx.cooperate();
+        const node = pending.pop()!;
+        if (node.localName === "hyperlink" && ["http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main"].includes(node.namespace)) {
+          const name = value(node, "anchor");
+          const external = node.attributes.some(a => a.localName === "id" && ["http://schemas.openxmlformats.org/officeDocument/2006/relationships", "http://purl.oclc.org/ooxml/officeDocument/relationships"].includes(a.namespace));
+          if (name && !external && !bookmarks.has(name)) {
+            ctx.charge("references", 1); ctx.charge("retainedBytes", name.length * 2);
+            bookmarks.add(name);
+            // Generated heading IDs must not shadow explicit bookmark destinations.
+            identifiers.set(name, 1);
+          }
+        }
+        const nested = children(node);
+        ctx.charge("retainedBytes", nested.length * 8);
+        for (let index = nested.length - 1; index >= 0; index--) pending.push(nested[index]!);
+      }
+    }
     const resources = new Map<string, Resource>();
     const paragraph = async (p: Paragraph): Promise<Block> => {
       const name = p.style?.name ?? "";
@@ -72,8 +96,16 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
       if (onlyChild(onlyChild(onlyChild(node, "pPr"), "pBdr"), "bottom") ||
           onlyChild(onlyChild(onlyChild(node, "r"), "pict"), "rect", "urn:schemas-microsoft-com:vml")) return {t: "HorizontalRule"};
       const inlines: Inline[] = [];
-      for (const item of p.iter_inner_content()) {
+      const items = p.iter_inner_content();
+      for (const child of activeModelChildren(p.store, p.ref.part)(node)) {
         ctx.checkpoint();
+        if (child.namespace !== node.namespace) continue;
+        if (child.localName === "bookmarkStart") {
+          const name = value(child, "name");
+          if (name && bookmarks.delete(name)) inlines.push({t: "Span", c: [[name, [], []], []]});
+        }
+        if (child.localName !== "r" && child.localName !== "hyperlink") continue;
+        const item = items.next().value!;
         const runs = item instanceof Run ? [item] : item.runs;
         const content: Inline[] = [];
         for (const run of runs) {
@@ -161,7 +193,7 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
           await flush();
         }
         if (item instanceof Run) inlines.push(...content);
-        else inlines.push({t: "Link", c: [attr, content, [item.url, ""]]});
+        else inlines.push({t: "Link", c: [attr, content, [item.url || (item.fragment ? `#${item.fragment}` : ""), ""]]});
       }
       const level = name.startsWith("Heading ") ? Number(name.slice(8)) : 0;
       if (!inlines.length) {

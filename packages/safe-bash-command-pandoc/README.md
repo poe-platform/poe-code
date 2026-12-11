@@ -43,7 +43,7 @@ Both formats accept these raster types as embedded base64 image URLs in Markdown
 HTML and JSON, including streamed conversions. PDF applies PNG, JPEG and TIFF
 orientation metadata to pixels and natural dimensions; authored display sizes remain intact.
 DOCX uses Times New Roman for body text and Courier New for code, with explicit heading styles, paragraph spacing,
-table padding, highlighting, and working internal bookmarks. It preserves headings, bold/italic text, inline code, hyperlinks, lists,
+table padding, highlighting, and working internal bookmarks. DOCX imports retain internal links and their bookmark destinations in JSON, HTML, and Markdown. It preserves headings, bold/italic text, inline code, hyperlinks, lists,
 tables, blockquotes, horizontal rules, strikeout, superscript, subscript, quotes,
 and embedded raster images (including inline images in table cells). PPTX renders blockquotes as indented
 content, preserves code, strikeout, superscript, subscript and quotes, and accepts

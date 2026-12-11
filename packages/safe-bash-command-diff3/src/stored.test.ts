@@ -59,8 +59,8 @@ test('alignment retains equivalences as long as the shared integer table', async
   } finally { await work.close(); }
 });
 
-test('retention covers all three inherited stores and rejects an insufficient explicit quota', async () => {
-  const reserve = 3 * defaultStorageCacheBytes + 1024 * 1024;
+test('retention covers all nine inherited stores and rejects an insufficient explicit quota', async () => {
+  const reserve = 9 * defaultStorageCacheBytes + 1024 * 1024;
   const retained: number[] = [];
   const work = new StoredWork(context(), { ...diff3DefaultLimits, retainedBytes: reserve }, undefined, bytes => retained.push(bytes));
   try {
@@ -103,3 +103,17 @@ for (const kind of ['alignment', 'output'] as const) for (const failure of ['wri
     assert.ok(forgotten.mock.calls.some(call => call.arguments[0] === descriptor.ino && call.arguments[1] === 1));
   });
 }
+
+test('input documents inherit the storage byte budget', async t => {
+  const ctx = context(), work = new StoredWork(ctx, diff3DefaultLimits);
+  const opened = t.mock.fn(ctx.fs.createAnonymous!);
+  ctx.fs.createAnonymous = opened;
+  try {
+    const document = await work.load({ async *[Symbol.asyncIterator]() {
+      yield new Uint8Array(defaultStorageCacheBytes - 8).fill(120);
+    } });
+    assert.equal(opened.mock.callCount(), 0);
+    assert.equal(document.size, defaultStorageCacheBytes - 8);
+    assert.deepEqual(await document.data.read(8, 1), new Uint8Array([120]));
+  } finally { await work.close(); }
+});

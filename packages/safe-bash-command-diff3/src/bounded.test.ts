@@ -8,7 +8,7 @@ import { compareDiff3 } from './behavior.js';
 import type { CommandContext } from 'safe-bash-contracts/command';
 
 // Admit the effective caches and a small metadata allowance, not input-sized RAM.
-const retainedBytes = 3 * defaultStorageCacheBytes + 1024 * 1024 + 4096;
+const retainedBytes = 9 * defaultStorageCacheBytes + 1024 * 1024 + 4096;
 
 test('streamed payloads and output pages share the invocation retention quota', async () => {
   const fs = createMemoryFuseFileSystem();
@@ -47,7 +47,7 @@ for (const merge of [false, true]) test(`diff3 uses caller storage and bounded o
   const fs = createMemoryFuseFileSystem();
   const block = new Uint8Array(16384).fill(120);
   for (const path of ['/ours', '/base', '/theirs']) await writeFuseFile(fs, path, { async *[Symbol.asyncIterator]() {
-    for (let i = 0; i < 24; i++) yield block;
+    for (let i = 0; i < Math.ceil(defaultStorageCacheBytes / block.length); i++) yield block;
     yield new TextEncoder().encode(path === '/theirs' ? '\nnew\n' : '\nold\n');
   } });
   let storage = 0, pending = 0, maximum = 0;
@@ -78,7 +78,7 @@ for (const failure of ['none', 'spill', 'read', 'write', 'cancel'] as const) tes
   const fs = createMemoryFuseFileSystem();
   const block = new Uint8Array(16384).fill(120);
   for (const path of ['/ours', '/base', '/theirs']) await writeFuseFile(fs, path, { async *[Symbol.asyncIterator]() {
-    for (let i = 0; i < 8; i++) yield block;
+    for (let i = 0; i < Math.ceil(defaultStorageCacheBytes / block.length); i++) yield block;
     yield new Uint8Array([10]);
   } });
   const controller = new AbortController(), reason = new Error('injected diff3 failure');

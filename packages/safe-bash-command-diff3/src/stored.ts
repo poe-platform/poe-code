@@ -34,16 +34,16 @@ export class StoredWork extends Budget {
   }
   reserve(): void {
     if (this.reserved) return;
-    // Numeric pages and two output stores each inherit the shared byte budget.
-    // The remaining allowance covers three two-page document/index pairs,
-    // comparison records, the integer table, and owned input/output blocks.
-    const bytes = 3 * defaultStorageCacheBytes + 1024 * 1024;
+    // Three document/index pairs, numeric pages and two output stores each
+    // inherit the shared byte budget. The remaining allowance covers comparison
+    // records, the integer table, and owned input/output blocks.
+    const bytes = 9 * defaultStorageCacheBytes + 1024 * 1024;
     this.retain?.(bytes);
     this.admit('retainedBytes', bytes);
     this.reserved = true;
   }
   async load(source: ByteSource): Promise<IndexedDocument> {
-    const document = new IndexedDocument(this, 2);
+    const document = new IndexedDocument(this);
     this.resources.push(document);
     const iterator = source[Symbol.asyncIterator]();
     try {

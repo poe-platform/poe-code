@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { toByteSource } from "safe-bash-contracts";
 import { createPatchCommand } from "./index.js";
-import { contents, filesystem, run } from "./helpers.test.js";
+import { contents, filesystem, storageBudget, run } from "./helpers.test.js";
 
 for (const atomic of [false, true]) for (const failure of ["none", "sink", "cancel"]) test(`verbose patch status uses bounded writes: atomic=${atomic}, ${failure}`, async () => {
   const lines = Array.from({ length: 650 }, (_, index) => `line${index}\n`);
@@ -31,8 +31,9 @@ for (const atomic of [false, true]) for (const failure of ["none", "sink", "canc
 });
 
 for (const failure of ["none", "storage", "cancel"]) test(`reject output spills with bounded writes and cleanup: ${failure}`, async t => {
+  storageBudget(t, 2);
   const fs = await filesystem({ target: "actual\n" });
-  const old = "a".repeat(300000), next = "b".repeat(300000);
+  const old = "a".repeat(40000), next = "b".repeat(40000);
   const patch = `--- target\n+++ target\n@@ -1 +1 @@\n-${old}\n+${next}\n`;
   const controller = new AbortController(), reason = new Error("reject spill failed");
   let opened = 0, closed = 0, writes = 0;

@@ -145,13 +145,12 @@ backends retain a buffered compatibility path; the pure byte APIs also buffer.
 
 Limits are nonnegative safe integers and conservative logical bounds, not
 heap/RSS guarantees. Before processing nonempty inputs or output, the VFS path
-reserves `3 * defaultStorageCacheBytes + 1 MiB`: the shared SafeFS default for each
-of the numeric store and two output stores, plus document/index caches, comparison
-records, the default integer table and working buffers. With SafeFS's current
-4 MiB default this is 13 MiB, plus invocation metadata. Cache pages allocate lazily;
-an explicit `retainedBytes` quota below the reserve rejects the invocation instead
-of silently shrinking the caches. The three document/index pairs retain their
-explicit two-page budgets. Fallback payloads share the invocation quota.
+reserves `9 * defaultStorageCacheBytes + 1 MiB`: the shared SafeFS default for each
+of three document/index pairs, the numeric store and two output stores, plus
+comparison records, the default integer table and working buffers. Invocation
+metadata is charged separately. Cache pages allocate lazily; an explicit
+`retainedBytes` quota below the reserve rejects the invocation instead of silently
+shrinking the caches. Fallback payloads share the invocation quota.
 Accounting reports cumulative work/bytes, peak live
 storage/graph slots and zero final live counters. Diagnostic quota exhaustion
 still returns 2 with an SDK `error`, possibly without stderr bytes.

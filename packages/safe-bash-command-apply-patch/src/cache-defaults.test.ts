@@ -15,7 +15,7 @@ for (const kind of ["documents", "metadata"] as const) test(`${kind} inherit the
   const work = new Work(context, settings({}));
   const document = new IndexedDocument(work);
   const metadata = new PatchMetadata(document, work);
-  const storage: PagedStorage = kind === "documents" ? new PagedStorage(context, undefined, work.documentCache)
+  const storage: PagedStorage = kind === "documents" ? document.data
     : Reflect.get(metadata, "storage");
   const open = t.mock.method(fs as Required<typeof fs>, "createAnonymous");
   const release = t.mock.method(fs, "release");

@@ -1,22 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { defaultStorageCacheBytes, IntegerTable, PagedStorage, PagedStorageCache } from "@poe-code/safe-fs/storage";
-import { IndexedDocument } from "safe-bash-diff-engine/document";
 import { run } from "./helpers.test-support.js";
 
 for (const args of [[], ["-l"], ["-i"], ["-I", "^\\(a*\\)x\\1$"], ["-rq", "-x", "unused*"]]) {
   test(`diff inherits storage and table defaults: ${args}`, async t => {
-    // The document engine owns its own defaults; this regression covers diff's stores.
-    const documents = new Set<PagedStorage>();
-    const load = IndexedDocument.prototype.load;
-    t.mock.method(IndexedDocument.prototype, "load", function (this: IndexedDocument, ...parameters: Parameters<typeof load>) {
-      documents.add(this.data); documents.add(Reflect.get(this, "index"));
-      return load.apply(this, parameters);
-    });
     const stores = new Set<PagedStorage>(), caches = new Set<PagedStorageCache>();
     const allocate = PagedStorage.prototype.allocate;
     t.mock.method(PagedStorage.prototype, "allocate", function (this: PagedStorage, length: number) {
-      if (!documents.has(this)) stores.add(this);
+      stores.add(this);
       const cache: PagedStorageCache | undefined = Reflect.get(this, "cache");
       if (cache) caches.add(cache);
       return allocate.call(this, length);

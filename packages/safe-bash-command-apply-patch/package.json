@@ -66,6 +66,6 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.5",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.7",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
-    "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.3"
+    "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.4"
   }
 }

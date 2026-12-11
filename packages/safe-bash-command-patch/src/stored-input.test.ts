@@ -2,7 +2,7 @@ import { resolveFusePath, type FuseInode, symlinkFusePath, readFuseDirectory, wr
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Budget } from "safe-bash-diff-engine/shared";
-import { contents, filesystem, replacement, run } from "./helpers.test.js";
+import { contents, filesystem, storageBudget, replacement, run } from "./helpers.test.js";
 
 for (const input of ["./changes", "nested/../changes", "/work/nested/../changes"]) {
   for (const dryRun of [false, true]) test(`patch retains identity for dot-segment input ${input} dry=${dryRun}`, async () => {
@@ -39,7 +39,8 @@ test("patch input dot segments do not hide a symlink ancestor", async () => {
 });
 
 for (const transport of ["plain", "mail", "crlf"]) test(`patch stages ${transport} input without a whole-file loader or line array`, async t => {
-  const count = 6000;
+  storageBudget(t, 2);
+  const count = 800;
   const fs = await filesystem({ target: "old\n".repeat(count) });
   t.mock.method(Budget.prototype, "read", () => { assert.fail("whole-file patch read"); });
   t.mock.method(Budget.prototype, "split", () => { assert.fail("whole-file patch split"); });
@@ -72,6 +73,7 @@ for (const transport of ["plain", "mail", "crlf"]) test(`patch stages ${transpor
 });
 
 for (const failure of ["write", "cancel"]) test(`staged patch input closes producer and storage after ${failure}`, async t => {
+  storageBudget(t, 2);
   const fs = await filesystem({ target: "old\n" });
   const controller = new AbortController();
   const reason = new Error("patch input storage stopped");

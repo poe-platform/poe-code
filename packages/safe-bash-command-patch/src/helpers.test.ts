@@ -1,3 +1,5 @@
+import type { TestContext } from "node:test";
+import { PagedStorage, PagedStorageCache } from "@poe-code/safe-fs/storage";
 import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { dirname } from "node:path";
@@ -49,3 +51,26 @@ export async function contents(fs: FuseFileSystem, path: string): Promise<string
 }
 
 export const replacement = "--- target\n+++ target\n@@ -1 +1 @@\n-old\n+new\n";
+
+/** Exercise real eviction with small explicit capacities, without adding command options. */
+export function storageBudget(t: TestContext, pages: number): void {
+  const stores = new Set<PagedStorage>(), caches = new Set<PagedStorageCache>();
+  const allocate = PagedStorage.prototype.allocate;
+  t.mock.method(PagedStorage.prototype, "allocate", function (this: PagedStorage, length: number) {
+    stores.add(this);
+    Reflect.set(this, "maxPages", pages);
+    const cache: PagedStorageCache | undefined = Reflect.get(this, "cache");
+    if (cache) { caches.add(cache); Reflect.set(cache, "maxPages", pages); }
+    return allocate.call(this, length);
+  });
+  const retain = PagedStorageCache.prototype.retain;
+  t.mock.method(PagedStorageCache.prototype, "retain", function (this: PagedStorageCache, ...args: Parameters<typeof retain>) {
+    retain.apply(this, args);
+    assert.ok(this.residentBytes <= pages * this.pageBytes, "shared cache exceeds the explicit budget");
+  });
+  t.after(() => {
+    assert.ok(stores.size > 0);
+    for (const storage of stores) assert.equal(Reflect.get(storage, "pages").size, 0, "store released all pages");
+    for (const cache of caches) assert.equal(cache.residentBytes, 0, "shared cache released all pages");
+  });
+}

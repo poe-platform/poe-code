@@ -1,3 +1,4 @@
+import { storageBudget } from "./storage.test-support.js";
 import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import type { FuseInode } from "@poe-code/safe-fs";
@@ -8,6 +9,7 @@ import { Budget } from "safe-bash-diff-engine/shared";
 import { filesystem, run } from "./helpers.test-support.js";
 
 for (const failure of ["none", "read", "cancel"] as const) test(`special inputs use bounded caller storage: ${failure}`, async t => {
+  storageBudget(t, 2);
   const fs = await filesystem({ left: "", right: "" });
   const controller = new AbortController(), reason = new Error("stream stopped");
   let opened = 0, closed = 0, retired = 0, supplied = 0;

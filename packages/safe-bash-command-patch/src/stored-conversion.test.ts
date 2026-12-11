@@ -2,10 +2,11 @@ import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Budget } from "safe-bash-diff-engine/shared";
-import { contents, filesystem, run } from "./helpers.test.js";
+import { contents, filesystem, storageBudget, run } from "./helpers.test.js";
 
 for (const format of ["normal", "context"]) test(`${format} patch conversion replays caller storage without a converted line array`, async t => {
-  const count = 3200;
+  storageBudget(t, 2);
+  const count = 800;
   const fs = await filesystem({ target: "old\n".repeat(count) });
   t.mock.method(Budget.prototype, "read", () => { assert.fail("whole-file read"); });
   t.mock.method(Budget.prototype, "split", () => { assert.fail("converted patch split"); });
@@ -37,6 +38,7 @@ for (const format of ["normal", "context"]) test(`${format} patch conversion rep
 });
 
 for (const failure of ["write", "cancel"]) test(`converted patch storage cleans up after ${failure}`, async t => {
+  storageBudget(t, 2);
   const fs = await filesystem({ target: "old\n" });
   const controller = new AbortController(), reason = new Error("conversion stopped");
   let inputComplete = false, opened = 0, closed = 0, failed = false;
@@ -66,9 +68,9 @@ for (const failure of ["write", "cancel"]) test(`converted patch storage cleans 
   try {
     const result = await run("patch", ["target"], { fs, signal: controller.signal, input: {
       async *[Symbol.asyncIterator]() {
-        yield new TextEncoder().encode("0a1,12000\n");
+        yield new TextEncoder().encode("0a1,800\n");
         const line = new TextEncoder().encode("> x\n");
-        for (let index = 0; index < 12000; index++) yield line;
+        for (let index = 0; index < 800; index++) yield line;
         inputComplete = true;
       },
     } });

@@ -1,3 +1,4 @@
+import { storageBudget } from "./storage.test-support.js";
 import { writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
@@ -22,6 +23,7 @@ for (const format of [[], ["-u"], ["-c"], ["-e"], ["-n"], ["-D", "FLAG"], ["-y"]
 }
 
 for (const failure of ["none", "cancel", "storage"] as const) test(`blank filtering scans generated long lines through caller storage: ${failure}`, async t => {
+  storageBudget(t, 2);
   const fs = await filesystem();
   const controller = new AbortController(), reason = new Error("blank scan stopped");
   const block = new Uint8Array(16384).fill(32);

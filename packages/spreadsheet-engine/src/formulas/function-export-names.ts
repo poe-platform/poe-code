@@ -26,7 +26,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "IMIGAMMA": "_xlfngnumeric.IMIGAMMA",
   "IMINV": "_xlfngnumeric.IMINV",
   "BASE": "_xlfn.BASE",
-  "DECIMAL": "_xlfngnumeric.DECIMAL",
+  "DECIMAL": "_xlfn.DECIMAL",
   "HEXREP": "_xlfngnumeric.HEXREP",
   "INVSUMINV": "_xlfngnumeric.INVSUMINV",
   "FLT.MAX": "_xlfngnumeric.FLT.MAX",

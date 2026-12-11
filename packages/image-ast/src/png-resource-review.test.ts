@@ -1,3 +1,4 @@
+import "../tests/spill-storage.js";
 import { readFuseFile, readFuseDirectory, createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import {createHash} from "node:crypto";
 import { onTestFinished, expect, it, vi } from "vitest";

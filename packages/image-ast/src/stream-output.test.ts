@@ -1,3 +1,4 @@
+import { spillStorage } from "../tests/spill-storage.js";
 import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import { onTestFinished, expect, it, vi } from "vitest";
 import sharp from "./index.js";
@@ -42,7 +43,7 @@ import {build} from "esbuild";
 import {Miniflare} from "miniflare";
 import {fileURLToPath} from "node:url";
 it("streams a raster larger than its cache in Workerd through external scratch",async()=>{
- const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../../../",import.meta.url)),sourcefile:"stream-output-worker.ts",contents:`
+ const bundle=await build({plugins: [spillStorage],stdin:{resolveDir:fileURLToPath(new URL("../../../",import.meta.url)),sourcefile:"stream-output-worker.ts",contents:`
  import sharp from './packages/image-ast/src/index.ts';
  export default {async fetch(request,env){
  const {observeInfo}=await request.json();let handles=0,closed=0,writes=0,maxAllocation=0;

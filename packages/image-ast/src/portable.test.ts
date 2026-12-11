@@ -27,7 +27,7 @@ describe("portable image engine", () => {
       input.bytesInOutput > 0 && file.includes("/safe-fs/") && file.includes("/fs/")
       // Shared traversal and authority helpers use caller-provided cores.
       // Concrete storage providers must remain outside the image bundle.
-      && !["fuse-runtime", "fuse-identity", "fuse-runtime-identity", "fuse-atomic", "fuse-scoped", "mount/fuse"]
+      && !["fuse-runtime", "fuse-identity", "fuse-runtime-identity", "fuse-atomic", "fuse-scoped", "fuse-stat", "mount/fuse"]
         .some(name => ["ts", "js"].some(extension => file.endsWith(`/fs/${name}.${extension}`)))
     )).toEqual([]);
   });

@@ -1,3 +1,4 @@
+import "../tests/spill-storage.js";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "./index.js";

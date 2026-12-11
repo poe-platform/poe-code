@@ -1,3 +1,4 @@
+import "../tests/spill-storage.js";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { legacyHeifFixture } from "./legacy-heif-fixture.js";
 import { decodeImage } from "./codecs/index.js";

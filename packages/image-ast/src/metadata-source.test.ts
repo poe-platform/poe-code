@@ -1,3 +1,4 @@
+import { spillStorage } from "../tests/spill-storage.js";
 import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import {readPngMetadataFromSource} from "./codecs/png-storage.js";
 import {readJpegMetadataFromSource} from "./codecs/jpeg-input-storage.js";
@@ -135,7 +136,7 @@ async function metadataWorkerFixture(){
   const metadata=await (sample.joined?sharp([sample.bytes,sample.bytes],{join:{across:2,shim:7}}):sample.transform?sharp(sample.bytes,sample.options).resize(401,257).withMetadata({density:144,orientation:6}):sharp(sample.bytes,sample.options)).metadata();
   if(!sample.inspect)return metadata;const {delay,...fields}=metadata;return {...fields,count:delay!.length,first:delay![0],last:delay!.at(-1)};
  }));
- const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../../../",import.meta.url)),sourcefile:"metadata-worker.ts",contents:`
+ const bundle=await build({plugins: [spillStorage],stdin:{resolveDir:fileURLToPath(new URL("../../../",import.meta.url)),sourcefile:"metadata-worker.ts",contents:`
  import sharp from './packages/image-ast/src/index.ts';
  export default {async fetch(request,env){
   const {id,size,options,transform,inspect,joined,stream}=await request.json();let reads=0,closed=0,scratchClosed=0,scratchWrites=0,largestAllocation=0;

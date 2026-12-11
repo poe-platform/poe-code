@@ -1,10 +1,11 @@
+import { spillStorage } from "../tests/spill-storage.js";
 import { workerdBundle } from "../../../scripts/workerd-bundle.fixture.js";
 import { expect, it } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { fileURLToPath } from "node:url";
 it("rejects HEIF output in Workerd and releases injected scratch", async () => {
-  const bundle = await build({
+  const bundle = await build({plugins: [spillStorage],
     stdin: {
       resolveDir: fileURLToPath(new URL("../../../", import.meta.url)),
       sourcefile: "stream-output-worker.ts",

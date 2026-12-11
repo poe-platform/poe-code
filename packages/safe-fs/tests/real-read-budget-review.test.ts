@@ -39,6 +39,44 @@ function allocationGuard(): number[] {
   return requests;
 }
 describe("native filesystem read allocation boundaries", () => {
+    it.each([65536, 3, 0])("reuses owned native storage for a %i-byte read as a plain Uint8Array", async length => {
+        const fs = await real(), file = await openFuseFile(fs, "/file", { flag: "r" });
+        const native = Buffer.alloc(length + 4, 97).subarray(2, length + 2);
+        binding.realRead.mockResolvedValueOnce({ errno: 0, bytes: native });
+        const result = await fs.read(file.ino, file.fh, 0n, 65536);
+        expect(Object.getPrototypeOf(result)).toBe(Uint8Array.prototype);
+        expect(result.buffer).toBe(native.buffer);
+        expect(result.byteOffset).toBe(native.byteOffset);
+        expect(result.byteLength).toBe(length);
+        expect(result).toEqual(new Uint8Array(length).fill(97));
+        await file.release();
+        await fs.destroy();
+        expect(result).toEqual(new Uint8Array(length).fill(97));
+        if (length) {
+            const copy = result.slice();
+            copy[0] = 23;
+            expect(result[0]).toBe(97);
+        }
+    });
+    it.each([undefined, [97], new Uint16Array(1), new Uint8Array(65537)])("rejects invalid native read bytes %#", async bytes => {
+        const fs = await real(), file = await openFuseFile(fs, "/file", { flag: "r" });
+        binding.realRead.mockResolvedValueOnce({ errno: 0, bytes: bytes as Uint8Array });
+        try {
+            await expect(fs.read(file.ino, file.fh, 0n, 65536)).rejects.toMatchObject({ code: "EIO" });
+        } finally { await file.release(); }
+    });
+    it("preserves cancellation when native read completion returns owned bytes", async () => {
+        const fs = await real(), file = await openFuseFile(fs, "/file", { flag: "r" });
+        const controller = new AbortController(), reason = new Error("cancelled read");
+        binding.realRead.mockImplementationOnce(async () => {
+            controller.abort(reason);
+            return { errno: 0, bytes: Buffer.from("inside\n") };
+        });
+        try {
+            await expect(fs.read(file.ino, file.fh, 0n, 65536, { signal: controller.signal })).rejects.toBe(reason);
+            expect(binding.realRead).toHaveBeenCalledExactlyOnceWith(30, 0n, 65536);
+        } finally { await file.release(); }
+    });
     it("caps a direct safe-integer read at the native 64KiB boundary", async () => {
         const fs = await real(), file = await openFuseFile(fs, "/file", { flag: "r" });
         const requests = allocationGuard();

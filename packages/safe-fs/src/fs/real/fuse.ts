@@ -564,7 +564,8 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
       return run(held.node, controls, async () => {
         const result = success(await binding.realRead(held.fd, offset, Math.min(size, 65536)));
         if (!(result.bytes instanceof Uint8Array) || result.bytes.length > Math.min(size, 65536)) throw new FsError("EIO");
-        return new Uint8Array(result.bytes);
+        // Native completion already copied into owned JS storage; preserve plain Uint8Array semantics without recopying.
+        return new Uint8Array(result.bytes.buffer, result.bytes.byteOffset, result.bytes.byteLength);
       }, undefined, held);
     },
     async write(ino, fh, offset, bytes, controls = {}) {

@@ -412,6 +412,42 @@ for (const operation of ["realRoot", "realLookup", "realOpen"]) {
   });
 }
 
+test("native reads reuse owned bytes and remain independent after descriptor cleanup", async context => {
+  const f = await fixture(context), content = Buffer.alloc(65536, 97);
+  await writeFile(join(f.root, "file"), content);
+  const core = await f.open(), entry = await core.lookup(core.root, bytes("file"));
+  const fh = await core.open(entry.ino);
+  const { loadBinding } = await import("../../dist/native/fs-seek/loader.mjs");
+  const binding = await loadBinding(), original = binding.realRead;
+  let native;
+  context.mock.method(binding, "realRead", async (...args) => {
+    const result = await original(...args);
+    native = result.bytes;
+    return result;
+  });
+  let first;
+  for (let index = 0; index < 64; index++) {
+    const result = await core.read(entry.ino, fh, 0n, content.length);
+    assert.equal(Object.getPrototypeOf(result), Uint8Array.prototype);
+    assert.ok(result.buffer === native.buffer, "read must reuse the native result's owned storage");
+    assert.equal(result.byteOffset, native.byteOffset);
+    assert.equal(result.byteLength, content.length);
+    assert.equal(result[0], 97);
+    assert.equal(result.at(-1), 97);
+    first ??= result;
+    result[0] = 23;
+  }
+  assert.deepEqual(await core.read(entry.ino, fh, 65533n, 65536), bytes("aaa"));
+  assert.deepEqual(await core.read(entry.ino, fh, 65536n, 65536), new Uint8Array());
+  assert.deepEqual(await core.read(entry.ino, fh, 0n, 0), new Uint8Array());
+  await core.release(entry.ino, fh);
+  await core.forget(entry.ino, 1);
+  assert.deepEqual(await readFuseFile(core, "/file"), new Uint8Array(content));
+  await core.destroy();
+  assert.equal(first[0], 23);
+  assert.equal(first.at(-1), 97);
+});
+
 test("native destroy drains an admitted read before retiring its descriptor", async context => {
   const f = await fixture(context);
   await writeFile(join(f.root, "file"), "native");

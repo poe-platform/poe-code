@@ -4,6 +4,7 @@ import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
 import { isBinaryWordInput } from "./binary-word.js";
 import { DocxRunFonts, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
+import { docxPageBreaks } from "./docx-page-breaks.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { addDocxTabStop, nextDocxTab } from "./docx-tab-stops.js";
 import { docxIndent } from "./docx-indent.js";
@@ -155,7 +156,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       }
     }
   }
-  const fonts = pdf ? new DocxRunFonts(stylesBytes ? parseXml(new TextDecoder().decode(stylesBytes)) : undefined, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined) : undefined;
+  const styleRoot = stylesBytes ? parseXml(new TextDecoder().decode(stylesBytes)) : undefined;
+  const pageBreakBefore = docxPageBreaks(styleRoot);
+  const fonts = pdf ? new DocxRunFonts(styleRoot, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined) : undefined;
   const source = new TextDecoder().decode(docXmlBytes);
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
   if (pdf && !pptxElements(root, "chart").next().done)
@@ -314,8 +317,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const justification = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "jc");
       const value = justification && attribute(justification, "val");
       const alignment = value === "center" || value === "right" ? value : undefined;
-      const before = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pageBreakBefore");
-      if (before && [undefined, "1", "true", "on"].includes(attribute(before, "val"))) blocks.push({kind: "pageBreakBefore"});
+      if (pageBreakBefore(element)) blocks.push({kind: "pageBreakBefore"});
       const spacing = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "spacing") : undefined;
       const spaceBefore = docxParagraphSpacing(spacing && attribute(spacing, "before"));
       const spaceAfter = docxParagraphSpacing(spacing && attribute(spacing, "after"));

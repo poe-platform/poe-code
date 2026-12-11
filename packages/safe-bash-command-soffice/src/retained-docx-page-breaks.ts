@@ -1,0 +1,59 @@
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
+import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
+import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
+
+/** Resolve paragraph page breaks while style definitions are open, retaining only paragraph positions. */
+export async function retainDocxPageBreaks(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext): Promise<IntegerTable> {
+  const breaks = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
+  const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
+    const range = await owner.attribute(element, name);
+    if (!range) return undefined;
+    const position = storage.allocate(0); let size = 0;
+    for await (const bytes of owner.xml.value(range, true)) { context.signal.throwIfAborted(); await storage.append(bytes); size += bytes.length; }
+    return {position, size};
+  };
+  const value = async (owner: OfficeXml, element: OfficeElement, name: string) => {
+    const range = await owner.attribute(element, name);
+    if (!range) return undefined;
+    if (range.length > 64) return "";
+    let text = "";
+    for await (const bytes of owner.xml.value(range, true)) text += new TextDecoder().decode(bytes);
+    return text;
+  };
+  const property = async (owner: OfficeXml, element: OfficeElement): Promise<boolean | undefined> => {
+    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
+      for await (const before of owner.elements(properties.open + 1, properties.end, ["pageBreakBefore"], true))
+        return [undefined, "1", "true", "on"].includes(await value(owner, before, "val"));
+    return undefined;
+  };
+  let defaults: boolean | undefined, defaultStyle: OfficeElement | undefined, count = 0;
+  if (styles) {
+    for await (const fallback of styles.elements(0, styles.count, ["pPrDefault"])) defaults = await property(styles, fallback);
+    for await (const style of styles.elements(0, styles.count, ["style"])) {
+      if (await value(styles, style, "type") !== "paragraph") continue;
+      const id = await key(styles, style, "styleId");
+      if (!id) continue;
+      await names.set(id, {position: style.first, size: style.end + 1 - style.first}); count++;
+      if (["1", "true", "on"].includes(await value(styles, style, "default") ?? "")) defaultStyle = style;
+    }
+  }
+  const lookup = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<OfficeElement | undefined> => {
+    for await (const selector of owner.elements(element.open + 1, element.end, [name], true)) {
+      const id = await key(owner, selector, "val"), span = id && await names.get(id);
+      if (span && styles) for await (const style of styles.elements(span.position, span.position + span.size, ["style"])) return style;
+    }
+    return undefined;
+  };
+  for await (const paragraph of xml.elements(0, xml.count, ["p"])) {
+    let enabled = await property(xml, paragraph);
+    let style = await lookup(xml, paragraph, "pStyle") ?? defaultStyle;
+    for (let visited = 0; style && styles; visited++) {
+      context.signal.throwIfAborted();
+      if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
+      enabled ??= await property(styles, style);
+      style = await lookup(styles, style, "basedOn");
+    }
+    if (enabled ?? defaults) await breaks.set(BigInt(paragraph.first), 1n);
+  }
+  return breaks;
+}

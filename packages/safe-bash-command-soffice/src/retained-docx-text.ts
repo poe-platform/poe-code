@@ -2,6 +2,7 @@ import { docxPageEdges, docxPageBorder, validateDocxPageBorders } from "./docx-p
 import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
+import { retainDocxPageBreaks } from "./retained-docx-page-breaks.js";
 import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
 import { addDocxTabStop } from "./docx-tab-stops.js";
@@ -211,6 +212,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return {bold, italic, strike, underline, color, highlight, verticalAlign, size};
   };
+  let pageBreaks: Awaited<ReturnType<typeof retainDocxPageBreaks>> | undefined;
   let fonts: Awaited<ReturnType<typeof retainDocxFonts>>;
   let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
   let segmentNotes: string[] = [], referenceCount = 0, resolvedNotes = 0;
@@ -623,6 +625,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const theme = documentBlocks && fontTheme ? await open(fontTheme) : undefined;
     try {
       if (documentBlocks && !styles) {
+        pageBreaks = await retainDocxPageBreaks(xml, undefined, storage, context);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context);
         fonts = await retainDocxFonts(xml, undefined, storage, context, theme);
       }
@@ -630,6 +633,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const owner = await open(styles); let styleFailed = true;
         try {
           if (documentBlocks) {
+            pageBreaks = await retainDocxPageBreaks(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme);
           }
@@ -865,14 +869,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (range && range.length <= 6) for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
               alignment = value === "center" || value === "right" ? value : undefined;
             }
-            for await (const before of xml.elements(properties.open + 1, properties.end, ["pageBreakBefore"], true)) {
-              const value = await xml.attribute(before, "val");
-              let setting = "";
-              if (value && value.length <= 5) for await (const bytes of xml.xml.read(value)) setting += new TextDecoder().decode(bytes);
-              if (!value || ["1", "true", "on"].includes(setting)) await documentBlocks.addPageBreak(true);
-            }
           }
         }
+        if (await pageBreaks?.get(BigInt(block.first))) await documentBlocks!.addPageBreak(true);
         const firstBlock = documentBlocks?.snapshot().count;
         async function* segments() {
           if (!documentBlocks) { yield {element: block, pageBreak: false}; return; }

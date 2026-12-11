@@ -89,7 +89,7 @@ for (const failure of ["style cycle", "output limit", "cancellation"]) it(`prese
     stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
   });
   if (failure === "style cycle") assert.notEqual((await execution).exitCode, 0);
-  else await assert.rejects(execution, failure === "output limit" ? {message: "Output byte limit exceeded"} : {name: "AbortError"});
+  else await assert.rejects(async () => execution, failure === "output limit" ? {message: "Output byte limit exceeded"} : {name: "AbortError"});
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
 });

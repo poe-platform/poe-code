@@ -5,6 +5,7 @@ import {PandocError} from "./errors.js";
 import {literalInlines} from "./literal-inlines.js";
 import {rustDocumentWriter} from "./rust-document-writer.js";
 import {headingText} from "./heading-attributes.js";
+import {mathNamespaces, readDocxMath} from "./docx-math.js";
 const attr = ["", [], []] as const;
 async function modelContext(ctx: AdapterContext): Promise<DocumentModelContext> {
   const {DocumentBudget} = await import("safe-bash-docx-engine/pandoc-adapter");
@@ -145,6 +146,10 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
       const inlines: Inline[] = [];
       for (const child of contentChildren(node, p.ref.part)) {
         ctx.checkpoint();
+        if (mathNamespaces.has(child.namespace)) {
+          inlines.push(...await readDocxMath(child, ctx, activeModelChildren(p.store, p.ref.part)));
+          continue;
+        }
         if (child.namespace !== node.namespace) continue;
         if (child.localName === "bookmarkStart") {
           const name = value(child, "name");
@@ -156,6 +161,10 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
         const content: Inline[] = [];
         for (const runNode of runs) {
           ctx.checkpoint();
+          if (mathNamespaces.has(runNode.namespace)) {
+            content.push(...await readDocxMath(runNode, ctx, activeModelChildren(p.store, p.ref.part)));
+            continue;
+          }
           if (runNode.namespace !== child.namespace || runNode.localName !== "r") continue;
           const run = p.store.run(p.store.ref(p.ref.part, runNode));
           const children = activeModelChildren(run.store, run.ref.part);

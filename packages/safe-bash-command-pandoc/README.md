@@ -81,6 +81,10 @@ sums, products, integrals, and the symbols listed by the shared
 text commands such as `\text`, malformed groups/scripts, and nesting beyond the
 writer's 64-level limit fail before replacing the destination. JSON and SDK
 Math nodes retain the original TeX source; DOCX stores editable Office Math.
+DOCX input preserves basic Office Math text, fractions, subscripts and superscripts
+(including combined and nested scripts) as inline or display Math nodes, including
+equations in table cells. Unsupported or malformed equations produce a loss warning;
+`--fail-if-warnings` stops conversion before replacing the destination.
 The shell command infers omitted input and output formats from file extensions.
 Stdin and extensionless inputs default to `markdown`; stdout and extensionless
 outputs default to `html5`. Explicit `-f`/`-t` override inference; `--yes` is

@@ -9,45 +9,47 @@ export type RtfTextStep =
   | { readonly kind: "font-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
-  | { readonly kind: "text"; readonly color: number; readonly font: number; readonly value: string; readonly bold: boolean; readonly italic: boolean; readonly size: number };
+  | { readonly kind: "text"; readonly color: number; readonly font: number; readonly value: string; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean; readonly size: number };
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
 const hex = (byte: number | undefined): number => byte === undefined ? -1 : "0123456789abcdef".indexOf(String.fromCharCode(byte).toLowerCase());
 
 export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number | undefined> {
-  let position = 0, depth = 0, hidden = false, bold = false, italic = false, fontSize = 24, font = 0, defaultFont = 0, fontTableDepth = 0, fontName = "", fontClass = 0;
+  let position = 0, depth = 0, hidden = false, bold = false, italic = false, strike = false, fontSize = 24, font = 0, defaultFont = 0, fontTableDepth = 0, fontName = "", fontClass = 0;
   let color = 0, colorTableDepth = 0, colorIndex = 0, red = 0, green = 0, blue = 0;
   while (position < size) {
     const byte = yield { kind: "read", position: position++ };
     if (byte === 123) {
-      yield { kind: "group-write", index: depth * 6, value: hidden ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 6 + 1, value: bold ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 6 + 2, value: fontSize };
-      yield { kind: "group-write", index: depth * 6 + 3, value: font };
-      yield { kind: "group-write", index: depth * 6 + 4, value: italic ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 6 + 5, value: color };
+      yield { kind: "group-write", index: depth * 7, value: hidden ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 7 + 1, value: bold ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 7 + 2, value: fontSize };
+      yield { kind: "group-write", index: depth * 7 + 3, value: font };
+      yield { kind: "group-write", index: depth * 7 + 4, value: italic ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 7 + 5, value: color };
+      yield { kind: "group-write", index: depth * 7 + 6, value: strike ? 1 : 0 };
       depth++;
     } else if (byte === 125) {
       if (depth === colorTableDepth) colorTableDepth = 0;
       if (depth === fontTableDepth) fontTableDepth = 0;
       if (depth) {
         depth--;
-        hidden = Boolean(yield { kind: "group-read", index: depth * 6 });
-        bold = Boolean(yield { kind: "group-read", index: depth * 6 + 1 });
-        fontSize = (yield { kind: "group-read", index: depth * 6 + 2 }) ?? 24;
-        font = (yield { kind: "group-read", index: depth * 6 + 3 }) ?? defaultFont;
-        italic = Boolean(yield { kind: "group-read", index: depth * 6 + 4 });
-        color = (yield { kind: "group-read", index: depth * 6 + 5 }) ?? 0;
-      } else { hidden = false; bold = false; italic = false; fontSize = 24; font = defaultFont; color = 0; }
+        hidden = Boolean(yield { kind: "group-read", index: depth * 7 });
+        bold = Boolean(yield { kind: "group-read", index: depth * 7 + 1 });
+        fontSize = (yield { kind: "group-read", index: depth * 7 + 2 }) ?? 24;
+        font = (yield { kind: "group-read", index: depth * 7 + 3 }) ?? defaultFont;
+        italic = Boolean(yield { kind: "group-read", index: depth * 7 + 4 });
+        color = (yield { kind: "group-read", index: depth * 7 + 5 }) ?? 0;
+        strike = Boolean(yield { kind: "group-read", index: depth * 7 + 6 });
+      } else { hidden = false; bold = false; italic = false; strike = false; fontSize = 24; font = defaultFont; color = 0; }
     } else if (byte === 92) {
       const symbol = yield { kind: "read", position: position++ };
       if (symbol === 42) hidden = true;
-      else if (symbol === 92 || symbol === 123 || symbol === 125) { if (!hidden) yield { kind: "text", color, font, bold, italic, size: fontSize / 2, value: latin1[symbol]! }; }
+      else if (symbol === 92 || symbol === 123 || symbol === 125) { if (!hidden) yield { kind: "text", color, font, bold, italic, strike, size: fontSize / 2, value: latin1[symbol]! }; }
       else if (symbol === 39) {
         const first = hex(yield { kind: "read", position: position++ });
         const second = hex(yield { kind: "read", position: position++ });
-        if (!hidden && first >= 0 && second >= 0) yield { kind: "text", color, font, bold, italic, size: fontSize / 2, value: latin1[first * 16 + second]! };
+        if (!hidden && first >= 0 && second >= 0) yield { kind: "text", color, font, bold, italic, strike, size: fontSize / 2, value: latin1[first * 16 + second]! };
       } else if (letter(symbol)) {
         let word = String.fromCharCode(symbol!), next = yield { kind: "read", position };
         while (letter(next)) {
@@ -92,13 +94,14 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
             color = selected;
           }
           else if (word === "b") bold = !hasParameter || parameter !== 0;
+          else if (word === "strike") strike = !hasParameter || parameter !== 0;
           else if (word === "i") italic = !hasParameter || parameter !== 0;
           else if (word === "fs" && Number.isSafeInteger(parameter) && parameter > 0) fontSize = parameter;
-          else if (word === "plain") { bold = false; italic = false; fontSize = 24; font = defaultFont; color = 0; }
-          else if (word === "par" || word === "line") yield { kind: "text", color, font, bold, italic, size: fontSize / 2, value: "\n" };
-          else if (word === "tab") yield { kind: "text", color, font, bold, italic, size: fontSize / 2, value: "\t" };
+          else if (word === "plain") { bold = false; italic = false; strike = false; fontSize = 24; font = defaultFont; color = 0; }
+          else if (word === "par" || word === "line") yield { kind: "text", color, font, bold, italic, strike, size: fontSize / 2, value: "\n" };
+          else if (word === "tab") yield { kind: "text", color, font, bold, italic, strike, size: fontSize / 2, value: "\t" };
         }
-      } else if (!hidden && symbol === 126) yield { kind: "text", color, font, bold, italic, size: fontSize / 2, value: "\u00a0" };
+      } else if (!hidden && symbol === 126) yield { kind: "text", color, font, bold, italic, strike, size: fontSize / 2, value: "\u00a0" };
     } else if (colorTableDepth && byte === 59) {
       yield { kind: "color-write", index: colorIndex++, value: red * 65536 + green * 256 + blue };
       red = green = blue = 0;
@@ -109,6 +112,6 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
         yield { kind: "font-write", index: font, value: family };
         fontName = "";
       } else if (byte !== 13 && byte !== 10 && fontName.length < 128) fontName += latin1[byte]!;
-    } else if (!hidden && byte !== undefined && byte !== 13 && byte !== 10) yield { kind: "text", color, font, bold, italic, size: fontSize / 2, value: latin1[byte]! };
+    } else if (!hidden && byte !== undefined && byte !== 13 && byte !== 10) yield { kind: "text", color, font, bold, italic, strike, size: fontSize / 2, value: latin1[byte]! };
   }
 }

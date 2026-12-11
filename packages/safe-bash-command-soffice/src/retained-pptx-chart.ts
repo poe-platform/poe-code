@@ -58,9 +58,11 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     scatter = plot && await child(plot, "scatterChart"), line = plot && await child(plot, "lineChart"), doughnut = plot && await child(plot, "doughnutChart"),
     pie = (plot && await child(plot, "pieChart")) ?? doughnut, data = bars ?? line ?? pie ?? scatter;
   const direction = bars && await property(bars, "barDir"), horizontal = direction === "bar";
-  if (!chart || !plot || !data || (bars ? !["col", "bar"].includes(direction ?? "") || await property(bars, "grouping") !== "clustered"
+  const grouping = bars && await property(bars, "grouping"), percent = grouping === "percentStacked";
+  const stacked = percent || grouping === "stacked";
+  if (!chart || !plot || !data || (bars ? !["col", "bar"].includes(direction ?? "") || !["clustered", "stacked", "percentStacked"].includes(grouping ?? "")
     : line && ![undefined, "standard"].includes(await property(data, "grouping"))))
-    throw new Error("Unsupported PPTX chart type: expected clustered columns or bars, ordinary lines, scatter markers, pies or doughnuts");
+    throw new Error("Unsupported PPTX chart type: expected clustered or stacked columns or bars, ordinary lines, scatter markers, pies or doughnuts");
   // Do not silently omit a second plot in a combination chart.
   for (let token = plot.open + 1; token < plot.end; token++) {
     const current = await index.token(token);
@@ -145,6 +147,37 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   }
   if (pie && series.count > 1) throw new Error("Unsupported PPTX pie chart with multiple series");
   if (!series.count) throw new Error("Missing PPTX chart series");
+  // Sparse category state stays in paged storage: scale, scaled total, positive
+  // stack, negative stack. Scaling before summation avoids finite-value overflow.
+  const stacks = new IntegerTable(storage);
+  if (stacked) {
+    minimum = 0; maximum = 0;
+    for (let point = 0; point < points.count; point++) {
+      const [id, value] = await points.get(point), key = BigInt(id!);
+      let position = await stacks.get(key);
+      if (position === undefined) {
+        position = BigInt(storage.allocate(32));
+        await storage.write(Number(position), new Uint8Array(32));
+        await stacks.set(key, position);
+      }
+      const bytes = await storage.read(Number(position), 32), state = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+      const scale = state.getFloat64(0), nextScale = Math.max(scale, Math.abs(value!));
+      state.setFloat64(8, nextScale ? state.getFloat64(8) * (scale / nextScale) + Math.abs(value!) / nextScale : 0);
+      state.setFloat64(0, nextScale);
+      if (percent) { minimum = Math.min(minimum, value! < 0 ? -1 : 0); maximum = 1; }
+      else {
+        const offset = value! < 0 ? 24 : 16, total = state.getFloat64(offset) + value!;
+        state.setFloat64(offset, total);
+        minimum = Math.min(minimum, total); maximum = Math.max(maximum, total);
+      }
+      await storage.write(Number(position), bytes);
+      await yieldTurn(signal);
+    }
+    for await (const [, position] of stacks.entries()) {
+      await storage.write(Number(position) + 16, new Uint8Array(16));
+      await yieldTurn(signal);
+    }
+  }
   const title = await child(chart, "title"), titleText = title ? await retainText(title, ["t", "v"]) : undefined;
   const automaticTitle = !title && series.count === 1 && !["1", "true"].includes(await property(chart, "autoTitleDeleted") ?? "0");
   const fontSize = Math.min(18, frame.width / 24, frame.height / 12);
@@ -252,7 +285,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     if (minimum === maximum && explicitMaximum !== undefined && explicitMinimum === undefined) minimum -= Math.abs(maximum) || 1;
     const range = maximum - minimum || 1, magnitude = 10 ** Math.floor(Math.log10(range / 5));
     const step = majorUnit ?? [1, 2, 5, 10].find(value => value * magnitude >= range / 5)! * magnitude;
-    const low = explicitMinimum ?? Math.floor(minimum / step) * step, high = explicitMaximum ?? Math.ceil(maximum / step + 0.1) * step;
+    const low = explicitMinimum ?? Math.floor(minimum / step) * step, high = explicitMaximum ?? (percent ? maximum : Math.ceil(maximum / step + 0.1) * step);
     const axis = createAxisMap({ scale: "linear", minimum: low, maximum: high, offset: across ? left : bottom, length: across ? width : height });
     const intervals = (high - low) / step;
     // Bound work for manual intervals, as LibreOffice does for manual increments.
@@ -263,11 +296,11 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       const value = Math.min(high, low + tick * step), y = axis.toView(value);
       if (across) {
         await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(y)} ${n(bottom)} m ${n(y)} ${n(bottom + height)} l S\n`);
-        await label(Number(value.toPrecision(12)).toString(), y, bottom - fontSize * 1.3, fontSize, true);
+        await label((percent ? `${Number((value * 100).toPrecision(12))}%` : Number(value.toPrecision(12)).toString()), y, bottom - fontSize * 1.3, fontSize, true);
         continue;
       }
       await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(left)} ${n(y)} m ${n(left + width)} ${n(y)} l S\n`);
-      await label(Number(value.toPrecision(12)).toString(), frame.x + padding, y - fontSize * 0.3);
+      await label((percent ? `${Number((value * 100).toPrecision(12))}%` : Number(value.toPrecision(12)).toString()), frame.x + padding, y - fontSize * 0.3);
     }
     return { axis, low, high };
   };
@@ -292,7 +325,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   const xMap = scatter ? (await renderAxis(xAxis, xMinimum, xMaximum, true)).axis : undefined;
   const gap = Number(await property(data, "gapWidth") ?? 150);
   if (!Number.isFinite(gap) || gap < 0 || gap > 500) throw new Error("Invalid PPTX chart gap width");
-  const slot = (horizontal ? height : width) / categories, barWidth = slot / (series.count + gap / 100);
+  const slot = (horizontal ? height : width) / categories, barWidth = slot / ((stacked ? 1 : series.count) + gap / 100);
   const color = (fill: number, row: number) => fill < 0 ? palette[row % palette.length]! : [16, 8, 0].map(shift => n((fill >> shift & 255) / 255)).join(" ");
   if (line) for (let row = 0; row < categoryLabels.count; row++) {
     const [id, position, size] = await categoryLabels.get(row);
@@ -303,8 +336,20 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     let previous: { id: number; x: number; y: number } | undefined;
     const [first, count, position, size, seriesFill] = await series.get(row), seriesColor = line ? palette[row % palette.length]! : color(seriesFill!, row);
     for (let point = first!; point < first! + count!; point++) {
-      const [id, value, labelPosition, labelSize, pointFill] = await points.get(point), y = axis.toView(line || scatter ? value! : Math.max(low, Math.min(high, value!))), base = axis.baseline();
-      const x = (horizontal ? bottom : left) + id! * slot + (slot - barWidth * series.count) / 2 + row * barWidth;
+      const [id, value, labelPosition, labelSize, pointFill] = await points.get(point);
+      let end = value!, start = 0;
+      if (stacked) {
+        const position = Number(await stacks.get(BigInt(id!))), bytes = await storage.read(position, 32);
+        const state = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), offset = value! < 0 ? 24 : 16;
+        const total = state.getFloat64(8), scale = state.getFloat64(0);
+        start = state.getFloat64(offset);
+        end = start + (percent ? (total ? value! / scale / total : 0) : value!);
+        state.setFloat64(offset, end);
+        await storage.write(position, bytes);
+      }
+      const y = axis.toView(line || scatter ? end : Math.max(low, Math.min(high, end)));
+      const base = stacked ? axis.toView(Math.max(low, Math.min(high, start))) : axis.baseline();
+      const x = (horizontal ? bottom : left) + id! * slot + (slot - barWidth * (stacked ? 1 : series.count)) / 2 + (stacked ? 0 : row * barWidth);
       if (xMap) {
         const center = xMap.toView(id!), diameter = 5;
         await pdf.append(`q\n${n(left)} ${n(bottom)} ${n(width)} ${n(height)} re W n\n${color(pointFill!, row)} rg\n${n(center - diameter / 2)} ${n(y - diameter / 2)} ${diameter} ${diameter} re f\nQ\n`);

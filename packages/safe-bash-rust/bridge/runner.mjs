@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { Shell, agentCommands, rsvgConvertCommands } from "../../safe-bash/dist/index.js";
+import { Shell, agentCommands, rsvgConvertCommands } from "@poe-platform/safe-bash";
 import { createFuseFileSystem } from "../src/fuse-bridge.js";
 import { BridgeClient } from "./client.mjs";
 import { writeFrame } from "./transport.mjs";
@@ -21,8 +21,8 @@ async function main() {
     // The host explicitly supplies the trusted Pyodide runtime; never use host Python.
     const runtimeModuleURL = process.env.SAFE_BASH_PYODIDE_MODULE_URL;
     if (runtimeModuleURL) {
-      const { pythonExecutorCommands } = await import("../../safe-bash/dist/commands/python/executor.js");
-      const { createNodePythonWorker } = await import("../../safe-bash/dist/commands/python/node.js");
+      const { pythonExecutorCommands } = await import("@poe-platform/safe-bash/commands/python/executor");
+      const { createNodePythonWorker } = await import("@poe-platform/safe-bash/commands/python/node");
       shell.use(pythonExecutorCommands({
         createWorker: () => createNodePythonWorker({ runtimeModuleURL, trustedPython: true }),
       }));

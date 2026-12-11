@@ -65,7 +65,11 @@ function coupon(settlement: Date, maturity: Date, frequency: number, basis: numb
   let previous = shiftMonths(maturity, -periods * 12 / frequency, end);
   while (previous > settlement) { host.tick(); previous = shiftMonths(maturity, -++periods * 12 / frequency, end); }
   const next = shiftMonths(maturity, -(periods - 1) * 12 / frequency, end);
-  return { previous, next, count: periods, elapsed: dayCount(previous, settlement, basis), remaining: dayCount(settlement, next, basis), days: basis === 1 ? dayCount(previous, next, 1) : (basis === 3 ? 365 : 360) / frequency };
+  const elapsed = dayCount(previous, settlement, basis);
+  const days = basis === 1 ? dayCount(previous, next, 1) : (basis === 3 ? 365 : 360) / frequency;
+  // US 30/360 coupons use the unelapsed nominal period, including February.
+  const remaining = basis === 0 ? days - elapsed : dayCount(settlement, next, basis);
+  return { previous, next, count: periods, elapsed, remaining, days };
 }
 function bondPrice(c: Coupon, rate: number, yieldRate: number, redemption: number, frequency: number, host: FunctionHost): number {
   const den = 100 * rate / frequency, base = yieldRate / frequency;

@@ -140,7 +140,9 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return typeof n === "number" ? numericResult(n - Math.trunc(n)) : error("#VALUE!");
   },
   TIME: (a, h) => {
-    const seconds = Math.trunc(numberArg(a, 0, h)) * 3600 + Math.trunc(numberArg(a, 1, h)) * 60 + Math.trunc(numberArg(a, 2, h));
+    const hour = Math.trunc(numberArg(a, 0, h)), minute = Math.trunc(numberArg(a, 1, h)), second = Math.trunc(numberArg(a, 2, h));
+    if (hour > 32767 || minute > 32767 || second > 32767) return error("#NUM!");
+    const seconds = hour * 3600 + minute * 60 + second;
     return seconds < 0 ? error("#NUM!") : numericResult((seconds % 86400) / 86400);
   },
   "ODF.TIME": (a, h) => numericResult((numberArg(a, 0, h) * 3600 + numberArg(a, 1, h) * 60 + numberArg(a, 2, h)) / 86400),

@@ -1,0 +1,192 @@
+[
+  {
+    "cell": "Sheet1!D2",
+    "formula": "TIME(3,2,1)",
+    "expected": 0.12640046296296295
+  },
+  {
+    "cell": "Sheet1!D3",
+    "formula": "TIME(24,2,3)",
+    "expected": 0.0014236111111110006
+  },
+  {
+    "cell": "Sheet1!D4",
+    "formula": "TIME(16,60,24)",
+    "expected": 0.7086111111111111
+  },
+  {
+    "cell": "Sheet1!D5",
+    "formula": "TIME(3.1,20.7,0.9)",
+    "expected": 0.1388888888888889
+  },
+  {
+    "cell": "Sheet1!D6",
+    "formula": "TIME(23,59,59.999999000000003)",
+    "expected": 0.999988425925926
+  },
+  {
+    "cell": "Sheet1!D7",
+    "formula": "TIME(0,0,0)",
+    "expected": 0.0
+  },
+  {
+    "cell": "Sheet1!D8",
+    "formula": "TIME(23,0,0)",
+    "expected": 0.9583333333333334
+  },
+  {
+    "cell": "Sheet1!D9",
+    "formula": "TIME(0,23,0)",
+    "expected": 0.01597222222222222
+  },
+  {
+    "cell": "Sheet1!D10",
+    "formula": "TIME(0,0,23)",
+    "expected": 0.0002662037037037037
+  },
+  {
+    "cell": "Sheet1!D11",
+    "formula": "TIME(-1,1,1)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "Sheet1!D12",
+    "formula": "TIME(12,-2,10)",
+    "expected": 0.49872685185185184
+  },
+  {
+    "cell": "Sheet1!D13",
+    "formula": "TIME(13,-20,-30)",
+    "expected": 0.5274305555555555
+  },
+  {
+    "cell": "Sheet1!D14",
+    "formula": "TIME(34,1,2)",
+    "expected": 0.41738425925925915
+  },
+  {
+    "cell": "Sheet1!D15",
+    "formula": "TIME(10,61,2)",
+    "expected": 0.45905092592592595
+  },
+  {
+    "cell": "Sheet1!D16",
+    "formula": "TIME(10,1,62)",
+    "expected": 0.4180787037037037
+  },
+  {
+    "cell": "Sheet1!D17",
+    "formula": "TIME(32767,32767,32767)",
+    "expected": 0.4257754629629744
+  },
+  {
+    "cell": "Sheet1!D26",
+    "formula": "TIME(0,0,0)",
+    "expected": 0.0
+  },
+  {
+    "cell": "Sheet1!D27",
+    "formula": "TIME(0,0,1)",
+    "expected": 1.1574074074074073e-05
+  },
+  {
+    "cell": "Sheet1!D28",
+    "formula": "TIME(23,59,59)",
+    "expected": 0.999988425925926
+  },
+  {
+    "cell": "Sheet1!D29",
+    "formula": "TIME(23,59,60)",
+    "expected": 0.0
+  },
+  {
+    "cell": "Sheet1!D30",
+    "formula": "TIME(0,1440,0)",
+    "expected": 0.0
+  },
+  {
+    "cell": "Sheet1!D31",
+    "formula": "TIME(24,0,0)",
+    "expected": 0.0
+  },
+  {
+    "cell": "Sheet1!D32",
+    "formula": "TIME(48,0,0)",
+    "expected": 0.0
+  },
+  {
+    "cell": "Sheet1!D33",
+    "formula": "TIME(-1,-1,-1)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "Sheet1!D34",
+    "formula": "TIME(0,0,-1)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "Sheet1!D35",
+    "formula": "TIME(0,-1,0)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "Sheet1!D36",
+    "formula": "TIME(1,1,0.49990000000000001)",
+    "expected": 0.04236111111111111
+  },
+  {
+    "cell": "Sheet1!D37",
+    "formula": "TIME(1,1,0.5)",
+    "expected": 0.04236111111111111
+  },
+  {
+    "cell": "Sheet1!D38",
+    "formula": "TIME(1.0000000000000001E-9,1.0000000000000001E-9,1.0000000000000001E-9)",
+    "expected": 0.0
+  },
+  {
+    "cell": "issue_1362!A2",
+    "formula": "TIME(2147483647, 0, 0)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "issue_1362!A3",
+    "formula": "TIME(0, 2147483647, 0)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "issue_1362!A4",
+    "formula": "TIME(0, 0, 2147483647)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "issue_1362!A13",
+    "formula": "TIME(1000000, 1000000, 1000000)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "issue_1362!A15",
+    "formula": "TIME(32767, 0, 0)",
+    "expected": 0.29166666666674246
+  },
+  {
+    "cell": "issue_1362!A16",
+    "formula": "TIME(32768, 0, 0)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "issue_1362!A19",
+    "formula": "TIME(999999.9, 999999.9, 999999.9)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "issue_1362!A20",
+    "formula": "TIME(1000000, 1000000, 1000000)",
+    "expected": "#NUM!"
+  },
+  {
+    "cell": "issue_1362!A21",
+    "formula": "TIME(0.000001, 0.000001, 0.000001)",
+    "expected": 0.0
+  }
+]

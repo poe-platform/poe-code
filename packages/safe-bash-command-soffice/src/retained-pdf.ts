@@ -1,3 +1,4 @@
+import { sameDocxPageSize } from "./docx-page-size.js";
 import { docxPageBorderLines } from "./docx-page-borders.js";
 import { docxTableBorderLines } from "./docx-table-borders.js";
 import { nextDocxTab, docxTabLeader } from "./docx-tab-stops.js";
@@ -21,15 +22,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   title: string, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
   const initialSize = snapshot.count && text.pageSizeAt ? await text.pageSizeAt(snapshot, 0) : text.pageSize ?? {width: 612, height: 792};
+  let currentSize = initialSize;
   let {width, height} = initialSize;
+  let pageBlock = 0;
+  const pageBlocks = new IntegerTable(storage);
   const initialPageNumber = snapshot.count ? await text.pageNumberStartAt?.(snapshot, 0) ?? 1 : 1;
-  const pageNumbers = new IntegerTable(storage);
+  const pageNumbers = new IntegerTable(storage), sectionPages = new IntegerTable(storage);
+  let sectionIndex = initialSize.sectionIndex ?? 0, sectionStart = 1;
+  let stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
   let pageNumber = initialPageNumber;
   let hasPageFields = false;
-  let page = 1, layout = docxStoryLayout(width, height, text.stories, 1, storyPageCount, pageNumber);
+  let page = 1, layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins);
   let {contentWidth, left} = layout;
   let y = layout.top, column = 0, previousAfter = 0, pageNotes: string[] = [];
-  const columnLeft = () => left + column * (contentWidth + (text.stories?.columnGap ?? 0));
+  const columnLeft = () => left + column * (contentWidth + (stories?.columnGap ?? 0));
   const storyImages = new Map<number, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
   const bodyBottom = () => layout.bottom + (pageNotes.length ? pageNotes.length * 15 + 10 : 0);
   const finishPage = async () => {
@@ -44,21 +50,27 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
     }
     await pageNumbers.set(BigInt(page), BigInt(pageNumber));
+    await pageBlocks.set(BigInt(page), BigInt(pageBlock));
+    await sectionPages.set(BigInt(page), BigInt(page + 1 - sectionStart));
     await pdf.finishPage({width, height});
-    layout = docxStoryLayout(width, height, text.stories, ++page, storyPageCount, ++pageNumber);
+    layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart);
     y = layout.top; column = 0; previousAfter = 0;
   };
   const nextColumn = async () => {
-    if (column + 1 < (text.stories?.columnCount ?? 1)) { column++; y = layout.top; previousAfter = 0; }
+    if (column + 1 < (stories?.columnCount ?? 1)) { column++; y = layout.top; previousAfter = 0; }
     else await finishPage();
   };
   // Reverse measurement accumulates each chain once in caller storage. Oversized
   // chains still take linear work and never retry pagination.
   const keeps = new IntegerTable(storage);
   for (const measuring of text.hasKeepNext || text.hasKeepLines ? [true, false] : [false]) {
+  sectionIndex = initialSize.sectionIndex ?? 0; sectionStart = 1;
+  stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
+  currentSize = initialSize;
   ({width, height} = initialSize);
+  pageBlock = 0;
   pageNumber = initialPageNumber;
-  layout = docxStoryLayout(width, height, text.stories, 1, storyPageCount, pageNumber);
+  layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart);
   ({contentWidth, left} = layout);
   y = layout.top;
   for (let block = measuring ? snapshot.count - 1 : 0; measuring ? block >= 0 : block < snapshot.count; block += measuring ? -1 : 1) {
@@ -67,10 +79,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (measuring && !(keepLines || keepNext || block > 0 && await text.keepNext?.(snapshot, block - 1))) continue;
     signal.throwIfAborted();
     const dimensions = await text.pageSizeAt?.(snapshot, block);
-    if (dimensions && (dimensions.width !== width || dimensions.height !== height)) {
+    if (dimensions && !sameDocxPageSize(dimensions, currentSize)) {
       if (!measuring && (y !== layout.top || column)) await finishPage();
+      currentSize = dimensions;
       ({width, height} = dimensions);
-      layout = docxStoryLayout(width, height, text.stories, page, storyPageCount, pageNumber);
+      layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart);
       ({contentWidth, left} = layout);
       y = layout.top; column = 0; previousAfter = 0;
     }
@@ -79,11 +92,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (pageBreak === "column") await nextColumn();
       else if (pageBreak === "always" || y !== layout.top || column) await finishPage();
     }
+    if (dimensions && (dimensions.sectionIndex ?? 0) !== sectionIndex) {
+      const atTop = y === layout.top;
+      sectionIndex = dimensions.sectionIndex ?? 0; sectionStart = page;
+      stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
+      layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, 1);
+      ({contentWidth, left} = layout);
+      if (atTop || measuring) y = layout.top;
+    }
+    if (!measuring) pageBlock = block;
     const numberStart = await text.pageNumberStartAt?.(snapshot, block);
     if (!measuring && numberStart !== undefined) {
       const atTop = y === layout.top;
       pageNumber = numberStart;
-      layout = docxStoryLayout(width, height, text.stories, page, storyPageCount, pageNumber);
+      layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart);
       ({contentWidth, left} = layout);
       if (atTop) y = layout.top;
     }
@@ -272,12 +294,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       y -= 14; continue;
     }
-    const heading = await text.isHeading(snapshot, block), columns = text.stories?.columnGap !== undefined;
+    const heading = await text.isHeading(snapshot, block), columns = stories?.columnGap !== undefined;
     const bidi = await docxBidiParagraph(text, snapshot, block, heading, signal);
     const outline = await text.outline?.(snapshot, block);
     const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
     const tabStops = await text.tabStops?.(snapshot, block) ?? [];
-    let sized = !!bidi || !!tabStops.length || !!text.stories || alignment !== undefined;
+    let sized = !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
@@ -397,7 +419,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const styles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let style = await styles?.next();
     const nextSize = measuring && block + 1 < snapshot.count ? await text.pageSizeAt?.(snapshot, block + 1) : undefined;
-    const nextNeeded = measuring && (!nextSize || nextSize.width === width && nextSize.height === height) ? Number(await keeps.get(BigInt(block + 1))) / 1_000_000 : 0;
+    const nextNeeded = measuring && (!nextSize || sameDocxPageSize(nextSize, currentSize)) ? Number(await keeps.get(BigInt(block + 1))) / 1_000_000 : 0;
     let first = 0, end = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     do {
       end = first;
@@ -584,23 +606,33 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   if (hasPageFields && pdf.pageCount > storyPageCount)
     return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
-  for (let page = 1; text.stories && page <= pdf.pageCount; page++) {
+  for (let page = 1; stories && page <= pdf.pageCount; page++) {
     signal.throwIfAborted();
     const {width, height} = (await pdf.pageSize(page - 1))!;
     const number = Number(await pageNumbers.get(BigInt(page)));
-    const before = docxStoryLayout(width, height, text.stories, page, storyPageCount, number);
-    const after = docxStoryLayout(width, height, text.stories, page, pdf.pageCount, number);
+    const size = await text.pageSizeAt?.(snapshot, Number(await pageBlocks.get(BigInt(page))));
+    const stories = text.sectionStories ? await text.sectionStories(size?.sectionIndex ?? 0) : text.stories;
+    const sectionPage = Number(await sectionPages.get(BigInt(page)));
+    const before = docxStoryLayout(width, height, stories, page, storyPageCount, number, size?.margins, sectionPage);
+    const after = docxStoryLayout(width, height, stories, page, pdf.pageCount, number, size?.margins, sectionPage);
     if (after.top < before.top || after.bottom > before.bottom)
       return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount);
   }
-  if (text.stories || text.pageBackground) await pdf.decoratePages(async (page, total) => {
+  let imageSection: number | undefined;
+  if (stories || text.pageBackground) await pdf.decoratePages(async (page, total) => {
     const {width, height} = (await pdf.pageSize(page - 1))!;
     const background = text.pageBackground;
     if (background) {
       const color = [0, 2, 4].map(offset => Number.parseInt(background.slice(offset, offset + 2), 16) / 255).join(" ");
       await pdf.append(`q\n${color} rg\n0 0 ${width} ${height} re f\nQ\n`);
     }
-    const finalLayout = docxStoryLayout(width, height, text.stories, page, total, Number(await pageNumbers.get(BigInt(page))));
+    const size = await text.pageSizeAt?.(snapshot, Number(await pageBlocks.get(BigInt(page))));
+    const stories = text.sectionStories ? await text.sectionStories(size?.sectionIndex ?? 0) : text.stories;
+    const sectionPage = Number(await sectionPages.get(BigInt(page)));
+    if (imageSection !== size?.sectionIndex) {
+      storyImages.clear(); imageSection = size?.sectionIndex;
+    }
+    const finalLayout = docxStoryLayout(width, height, stories, page, total, Number(await pageNumbers.get(BigInt(page))), size?.margins, sectionPage);
     for (const kind of ["header", "footer"] as const) {
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
       for (const line of finalLayout[kind]) {
@@ -610,7 +642,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if ("text" in run) {
             const color = run.color ?? "000000";
             const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
-            await pdf.append(`q\n${rgb} rg\nBT\n1 0 0 1 ${left + run.x} ${baseline} Tm\n`);
+            await pdf.append(`q\n${rgb} rg\nBT\n1 0 0 1 ${finalLayout.left + run.x} ${baseline} Tm\n`);
             await pdf.text(run.text, !!run.bold, 11); await pdf.append("ET\nQ\n");
           } else {
             let image = storyImages.get(run.image.position);
@@ -620,7 +652,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (retained.jpeg) await decodeJpegToStorage({size: run.image.size, read: (offset, length) => storage.read(run.image.position + offset, length)}, storage, signal);
               image = retained; storyImages.set(run.image.position, image);
             }
-            await pdf.image(image, {x: left + run.x, y: baseline, width: run.width, height: run.height});
+            await pdf.image(image, {x: finalLayout.left + run.x, y: baseline, width: run.width, height: run.height});
           }
         }
         top -= line.height;

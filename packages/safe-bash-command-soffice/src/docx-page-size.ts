@@ -1,3 +1,4 @@
+import { docxStoryMargin, type DocxStories } from "./docx-stories.js";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
 export function docxPageNumberStart(value: string | undefined): number | undefined {
@@ -19,10 +20,26 @@ export function docxPageDimension(value: string | undefined, fallback: number): 
   return points;
 }
 
+export interface DocxPageSize {
+  sectionIndex?: number;
+  width: number;
+  height: number;
+  margins?: DocxStories["margins"] | undefined;
+  pageNumberStart?: number | undefined;
+}
+
+export const docxMarginNames = ["top", "bottom", "left", "right", "header", "footer"] as const;
+
+export function sameDocxPageSize(first: DocxPageSize, second: DocxPageSize): boolean {
+  return first.width === second.width && first.height === second.height &&
+    docxMarginNames.every(name => first.margins?.[name] === second.margins?.[name]);
+}
+
 /** Section properties follow their content; walk backwards to resolve each block. */
 export function docxPageSizes(document: XmlElement) {
-  const sizes = new Map<XmlElement, {width: number; height: number; pageNumberStart?: number | undefined}>(), pending = [document];
-  let size: {width: number; height: number; pageNumberStart?: number | undefined} = {width: 612, height: 792};
+  const sizes = new Map<XmlElement, DocxPageSize>(), pending = [document];
+  const sections: DocxPageSize[] = [];
+  let size: DocxPageSize = {width: 612, height: 792};
   while (pending.length) {
     const block = pending.pop()!;
     const section = block.localName === "sectPr" ? block : block.localName === "p"
@@ -30,9 +47,15 @@ export function docxPageSizes(document: XmlElement) {
     if (section) {
       const setting = section.children.find(child => child.localName === "pgSz");
       const attribute = (name: string) => setting?.attributes.find(entry => entry.localName === name && entry.namespace !== "http://www.w3.org/2000/xmlns/")?.value;
+      const declarations = section.children.filter(child => child.localName === "pgMar");
+      if (declarations.length > 1) throw new Error("Invalid duplicate DOCX page margins");
+      const margins: DocxStories["margins"] = {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
+      for (const name of docxMarginNames)
+        margins[name] = docxStoryMargin(declarations[0]?.attributes.find(entry => entry.localName === name)?.value, margins[name]);
       const numbering = section.children.find(child => child.localName === "pgNumType");
-      size = {width: docxPageDimension(attribute("w"), 612), height: docxPageDimension(attribute("h"), 792),
+      size = {margins, width: docxPageDimension(attribute("w"), 612), height: docxPageDimension(attribute("h"), 792),
         pageNumberStart: docxPageNumberStart(numbering?.attributes.find(entry => entry.localName === "start")?.value)};
+      sections.push(size);
     }
     if (block.localName === "p") sizes.set(block, size);
     else if (block.localName !== "sectPr") {
@@ -40,5 +63,6 @@ export function docxPageSizes(document: XmlElement) {
       pending.push(...block.children);
     }
   }
+  sections.reverse().forEach((section, index) => { section.sectionIndex = index; });
   return sizes;
 }

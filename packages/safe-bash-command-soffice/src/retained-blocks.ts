@@ -1,3 +1,4 @@
+import type { DocxPageSize } from "./docx-page-size.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
@@ -12,10 +13,11 @@ export interface RetainedTextSnapshot { readonly firstPage: number; readonly fir
 
 export interface RetainedTextBlocks {
   readonly stories?: DocxStories<{position: number; size: number}> | undefined;
+  sectionStories?(index: number): Promise<DocxStories<{position: number; size: number}> | undefined>;
   pageBorders?: DocxPageBorders;
   readonly pageBackground?: string | undefined;
-  readonly pageSize?: { readonly width: number; readonly height: number };
-  pageSizeAt?(snapshot: RetainedTextSnapshot, index: number): Promise<{width: number; height: number}>;
+  readonly pageSize?: DocxPageSize;
+  pageSizeAt?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxPageSize>;
   pageNumberStartAt?(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined>;
   readonly hasKeepNext?: boolean;
   keepNext?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;

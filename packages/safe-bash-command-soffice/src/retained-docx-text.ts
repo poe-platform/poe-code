@@ -32,7 +32,7 @@ import { docxImageCrop } from "./docx-image-crop.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation } from "./docx-image-rotation.js";
 import { docxPageBackground } from "./docx-page-background.js";
-import { docxPageDimension, docxPageNumberStart } from "./docx-page-size.js";
+import { docxMarginNames, type DocxPageSize, docxPageDimension, docxPageNumberStart } from "./docx-page-size.js";
 import { DocxNumbering, formatCounter } from "./retained-docx-numbering.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
@@ -397,7 +397,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     return 0;
   };
   const sections = xml.elements(0, xml.count, ["sectPr"])[Symbol.asyncIterator]();
-  let currentSection: IteratorResult<OfficeElement>;
+  let currentSection: IteratorResult<OfficeElement>, sectionIndex = 0;
   const sectionSize = async (section: OfficeElement | undefined) => {
     if (documentBlocks) {
       documentBlocks.pageNumberStart = undefined;
@@ -410,7 +410,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         documentBlocks.pageNumberStart = docxPageNumberStart(value);
       }
     }
-    let dimensions = {width: 612, height: 792};
+    const margins: DocxStories["margins"] = {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
+    if (section) for await (const margin of xml.elements(section.open + 1, section.end, ["pgMar"], true)) {
+      for (const name of docxMarginNames) {
+        const range = await xml.attribute(margin, name);
+        if (!range) continue;
+        if (range.length > 64) throw new Error("Invalid DOCX page margin");
+        let value = "";
+        for await (const bytes of xml.xml.read(range)) value += new TextDecoder().decode(bytes);
+        margins[name] = docxStoryMargin(value, margins[name]);
+      }
+    }
+    let dimensions: DocxPageSize = {width: 612, height: 792, margins};
     if (section) for await (const size of xml.elements(section.open + 1, section.end, ["pgSz"], true)) {
       const dimension = async (name: string, fallback: number) => {
         const range = await xml.attribute(size, name);
@@ -420,8 +431,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         for await (const bytes of xml.xml.read(range)) value += new TextDecoder().decode(bytes);
         return docxPageDimension(value, fallback);
       };
-      dimensions = {width: await dimension("w", 612), height: await dimension("h", 792)};
+      dimensions = {width: await dimension("w", 612), height: await dimension("h", 792), margins};
     }
+    dimensions.sectionIndex = sectionIndex;
     return dimensions;
   };
   let numberingXml: OfficeXml | undefined, numberingStyles: OfficeXml | undefined;
@@ -488,7 +500,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       }
       if (hasStories || hasMargins || columnGap !== undefined) {
-        const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap, columnCount}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+        const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap, columnCount}), header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
         const settings = await names.get(await literal("word/settings.xml"));
         if (hasStories && settings) {
           const owner = await open(settings);
@@ -498,12 +510,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
           } finally { await owner.xml.close(); }
         }
-        let firstSection = true;
-        const storyReferences = new Map<string, string | undefined>();
+        let storyIndex = 0;
         for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
+          stories.titlePage = false;
           for await (const setting of xml.elements(section.open + 1, section.end, ["titlePg"], true)) {
-            if (sectionCount > 1) throw new Error("Unsupported DOCX first-page header/footer in multiple sections");
-            if (!["0", "false", "off"].includes(await value(xml, setting, "val") ?? "")) stories.first = {header: [], footer: []};
+            if (!["0", "false", "off"].includes(await value(xml, setting, "val") ?? "")) stories.titlePage = true;
           }
           const margins: DocxStories["margins"] = {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
           for await (const margin of xml.elements(section.open + 1, section.end, ["pgMar"], true)) {
@@ -511,8 +522,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             for (const name of Object.keys(margins) as (keyof DocxStories["margins"])[])
               margins[name] = docxStoryMargin(await value(xml, margin, name), margins[name]);
           }
-          if (!firstSection && (Object.keys(margins) as (keyof DocxStories["margins"])[]).some(name => margins[name] !== stories.margins[name]))
-            throw new Error("Unsupported DOCX differing page margins in multiple sections for header/footer layout");
           stories.margins = margins;
           const seen = new Set<string>();
           for await (const reference of xml.elements(section.open + 1, section.end, ["headerReference", "footerReference"], true)) {
@@ -520,13 +529,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const variant = await value(xml, reference, "type");
             if ((variant !== "default" && variant !== "first" && variant !== "even") || seen.has(`${kind}-${variant}`)) throw new Error(`Unsupported DOCX ${kind} variant`);
             seen.add(`${kind}-${variant}`);
-            const referenceId = await value(xml, reference, "id");
-            if (!firstSection) {
-              if (!storyReferences.has(`${kind}-${variant}`) || storyReferences.get(`${kind}-${variant}`) !== referenceId)
-                throw new Error("Unsupported DOCX differing header/footer in multiple sections");
-              continue;
-            }
-            storyReferences.set(`${kind}-${variant}`, referenceId);
             const selected = variant === "default" ? stories : stories[variant];
             if (!selected) continue;
             const id = await value(xml, reference, "id");
@@ -648,10 +650,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             } finally { await story.xml.close(); }
             lines.finish(); selected[kind] = lines.parts;
           }
-          firstSection = false;
+          for (const page of [1, 2, 3]) docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, stories, page);
+          await documentBlocks.setSectionStories(storyIndex++, stories);
         }
-        for (const page of [1, 2, 3]) docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, stories, page);
-        documentBlocks.stories = stories;
+        documentBlocks.stories = await documentBlocks.sectionStories(0);
       }
       for (const kind of ["footnote", "endnote"] as const) {
         let referenceCount = 0, resolvedNotes = 0;
@@ -705,7 +707,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             await notes.set(key, await content.finish());
           }
         } finally { await noteXml.xml.close(); }
-        const layout = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories);
+        const layout = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins);
         resolveNotes.set(`${kind}Reference`, async reference => {
           const id = await value(xml, reference, "id"), key = await literal(id ?? ""), note = await notes.get(key);
           if (!id || !note) throw new Error(`Missing referenced DOCX ${kind}`);
@@ -851,7 +853,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
             }
             if (transforms > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
-            const contentWidth = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories).contentWidth;
+            const contentWidth = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins).contentWidth;
             if (!pagePosition && width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
             await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, await docxImageCrop(xml, drawing), inCell ? undefined : pagePosition, inCell ? Math.max(0, textOffset - trim) : undefined);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
@@ -861,6 +863,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     async function* blocks() {
       for await (const block of xml.elements(0, xml.count, ["p", "tbl"], !!documentBlocks)) {
         if (documentBlocks) while (!currentSection.done && block.first > currentSection.value.end) {
+          sectionIndex++;
+          documentBlocks.stories = await documentBlocks.sectionStories(sectionIndex);
           currentSection = await sections.next();
           documentBlocks.pageSize = await sectionSize(currentSection.value);
         }

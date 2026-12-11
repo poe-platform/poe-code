@@ -1,3 +1,4 @@
+import type { DocxPageSize } from "./docx-page-size.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
@@ -12,7 +13,7 @@ type Node = DefaultTreeAdapterMap["node"];
 
 export interface DocBlock {
   outline?: {level: number; title: string};
-  pageSize?: {width: number; height: number};
+  pageSize?: DocxPageSize;
   pageNumberStart?: number;
   indent?: DocxIndent | undefined;
   tabStops?: DocxTabStop[] | undefined;

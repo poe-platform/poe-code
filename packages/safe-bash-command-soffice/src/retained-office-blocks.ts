@@ -1,3 +1,4 @@
+import { docxMarginNames, type DocxPageSize } from "./docx-page-size.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTabAlignments, type DocxTabStop } from "./docx-tab-stops.js";
@@ -17,10 +18,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   stories?: DocxStories<{position: number; size: number}> | undefined;
   pageBorders?: DocxPageBorders;
   pageBackground?: string | undefined;
-  pageSize = { width: 612, height: 792 };
+  pageSize: DocxPageSize = { width: 612, height: 792 };
   pageNumberStart: number | undefined;
   private readonly pageNumberStarts: IntegerTable;
   private readonly pageSizes: IntegerTable;
+  private readonly storySections: IntegerTable;
   private readonly blocks: IntegerTable;
   private readonly outlines: IntegerTable;
   private readonly notes: IntegerTable;
@@ -52,6 +54,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.cellImages = new IntegerTable(storage);
     this.cellLayouts = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
+    this.storySections = new IntegerTable(storage);
     this.pageNumberStarts = new IntegerTable(storage);
     this.tableWidths = new IntegerTable(storage);
     this.tableBorders = new IntegerTable(storage);
@@ -304,9 +307,27 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     }
     if (preserveEmpty || rows > 0) await this.record(2, this.tableFirst, rows, Math.max(1, this.columns));
   }
-  async pageSizeAt(snapshot: RetainedTextSnapshot, index: number): Promise<{width: number; height: number}> {
-    const key = (snapshot.firstBlock + index) * 2;
-    return {width: Number(await this.pageSizes.get(BigInt(key))) / 20, height: Number(await this.pageSizes.get(BigInt(key + 1))) / 20};
+  async setSectionStories(index: number, stories: DocxStories<SofficeSnapshot>): Promise<void> {
+    const bytes = new TextEncoder().encode(JSON.stringify(stories)), position = this.storage.allocate(bytes.length);
+    await this.storage.write(position, bytes);
+    await this.storySections.set(BigInt(index * 2), BigInt(position));
+    await this.storySections.set(BigInt(index * 2 + 1), BigInt(bytes.length));
+  }
+  async sectionStories(index: number): Promise<DocxStories<SofficeSnapshot> | undefined> {
+    const size = Number(await this.storySections.get(BigInt(index * 2 + 1)));
+    if (!size) return this.stories;
+    const position = Number(await this.storySections.get(BigInt(index * 2)));
+    return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
+  }
+  async pageSizeAt(snapshot: RetainedTextSnapshot, index: number): Promise<DocxPageSize> {
+    const key = (snapshot.firstBlock + index) * 10;
+    const size: DocxPageSize = {width: Number(await this.pageSizes.get(BigInt(key))) / 20, height: Number(await this.pageSizes.get(BigInt(key + 1))) / 20};
+    if (await this.pageSizes.get(BigInt(key + 2))) {
+      size.margins = {top: 0, bottom: 0, left: 0, right: 0, header: 0, footer: 0};
+      for (const [offset, name] of docxMarginNames.entries()) size.margins[name] = Number(await this.pageSizes.get(BigInt(key + 3 + offset))) / 20;
+    }
+    size.sectionIndex = Number(await this.pageSizes.get(BigInt(key + 9)));
+    return size;
   }
   async pageNumberStartAt(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined> {
     const value = await this.pageNumberStarts.get(BigInt(snapshot.firstBlock + index));
@@ -318,8 +339,14 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       this.pageNumberStart = undefined;
     }
     for (const [offset, value] of [kind, first, length, columns].entries()) await this.blocks.set(BigInt(this.count * 4 + offset), BigInt(value));
-    await this.pageSizes.set(BigInt(this.count * 2), BigInt(Math.round(this.pageSize.width * 20)));
-    await this.pageSizes.set(BigInt(this.count * 2 + 1), BigInt(Math.round(this.pageSize.height * 20)));
+    await this.pageSizes.set(BigInt(this.count * 10), BigInt(Math.round(this.pageSize.width * 20)));
+    await this.pageSizes.set(BigInt(this.count * 10 + 1), BigInt(Math.round(this.pageSize.height * 20)));
+    if (this.pageSize.margins) {
+      await this.pageSizes.set(BigInt(this.count * 10 + 2), 1n);
+      for (const [offset, name] of docxMarginNames.entries())
+        await this.pageSizes.set(BigInt(this.count * 10 + 3 + offset), BigInt(Math.round(this.pageSize.margins[name] * 20)));
+    }
+    await this.pageSizes.set(BigInt(this.count * 10 + 9), BigInt(this.pageSize.sectionIndex ?? 0));
     this.count++;
   }
   async isHeading(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {

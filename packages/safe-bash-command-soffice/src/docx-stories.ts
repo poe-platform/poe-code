@@ -16,6 +16,7 @@ export interface DocxStoryLine<Image> {
 export interface DocxStories<Image = Uint8Array> {
   columnGap?: number;
   columnCount?: number;
+  titlePage?: boolean;
   first?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[] };
   even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[] };
   header: DocxStoryPart<Image>[];
@@ -198,10 +199,9 @@ export class DocxStoryLines<Image = never> {
   }
 }
 
-export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page) {
-  if (!stories) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
-  const {margins} = stories;
-  const selected = page === 1 && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
+export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page, margins = stories?.margins, sectionPage = page) {
+  if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
+  const selected = sectionPage === 1 && stories.titlePage !== false && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
   const storyWidth = width - margins.left - margins.right;
   const contentWidth = stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2);
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
@@ -226,18 +226,8 @@ function* elements(root: XmlElement): Generator<XmlElement> {
   for (const child of root.children) yield* elements(child);
 }
 
-export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Array>, width: number, height: number): DocxStories | undefined {
+export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Array>, width: number, height: number): DocxStories[] | undefined {
   const sections = [...elements(root)].filter(element => element.localName === "sectPr");
-  const references = sections[0]?.children.filter(child => child.localName === "headerReference" || child.localName === "footerReference") ?? [];
-  for (const section of sections.slice(1)) {
-    const seen = new Set<string>();
-    for (const reference of section.children.filter(child => child.localName === "headerReference" || child.localName === "footerReference")) {
-      const key = `${reference.localName}-${attribute(reference, "type")}`;
-      if (seen.has(key) || !references.some(first => first.localName === reference.localName && attribute(first, "type") === attribute(reference, "type") && attribute(first, "id") === attribute(reference, "id")))
-        throw new Error("Unsupported DOCX differing header/footer in multiple sections");
-      seen.add(key);
-    }
-  }
   let columnGap: number | undefined, columnCount = 1;
   for (const section of sections) {
     const columns = section.children.filter(child => child.localName === "cols");
@@ -252,93 +242,98 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       throw new Error("Unsupported DOCX columns in multiple or paragraph sections");
     for (const element of elements(root)) validateDocxColumnElement(element.localName, attribute(element, element.localName === "br" ? "type" : "val"));
   }
-  if (!references.length && columnGap === undefined && !sections.some(section => section.children.some(child => child.localName === "pgMar"))) return undefined;
-  if (sections.length > 1 && sections.some(section => section.children.some(child => child.localName === "titlePg")))
-    throw new Error("Unsupported DOCX first-page header/footer in multiple sections");
-  const section = sections[0]!;
+  if (!sections.some(section => section.children.some(child => child.localName === "headerReference" || child.localName === "footerReference")) && columnGap === undefined && !sections.some(section => section.children.some(child => child.localName === "pgMar"))) return undefined;
   const settings = entries.get("word/settings.xml");
-  const stories: DocxStories = {...(columnGap === undefined ? {} : {columnGap, columnCount}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
-  if (section.children.some(element => element.localName === "titlePg" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""))) stories.first = {header: [], footer: []};
-  if (settings && [...elements(parseXml(new TextDecoder().decode(settings)))].some(element => element.localName === "evenAndOddHeaders" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""))) stories.even = {header: [], footer: []};
-  for (const [index, section] of sections.entries()) {
+  const even = settings && [...elements(parseXml(new TextDecoder().decode(settings)))].some(element => element.localName === "evenAndOddHeaders" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""));
+  const relBytes = entries.get("word/_rels/document.xml.rels");
+  const relationships = relBytes ? [...elements(parseXml(new TextDecoder().decode(relBytes)))].filter(element => element.localName === "Relationship") : [];
+  const result: DocxStories[] = [];
+  for (const section of sections) {
+    const previous = result.at(-1);
+    const stories: DocxStories = {
+      ...(columnGap === undefined ? {} : {columnGap, columnCount}),
+      header: previous?.header ?? [], footer: previous?.footer ?? [],
+      first: {...previous?.first ?? {header: [], footer: []}},
+      ...(even ? {even: {...previous?.even ?? {header: [], footer: []}}} : {}),
+      titlePage: section.children.some(element => element.localName === "titlePg" && !["0", "false", "off"].includes(attribute(element, "val") ?? "")),
+      margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}
+    };
+    const references = section.children.filter(child => child.localName === "headerReference" || child.localName === "footerReference");
     const declarations = section.children.filter(element => element.localName === "pgMar");
     if (declarations.length > 1) throw new Error("Invalid duplicate DOCX page margins");
     const margin = declarations[0];
     const margins: DocxStories["margins"] = {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
     for (const name of Object.keys(margins) as (keyof DocxStories["margins"])[])
       margins[name] = docxStoryMargin(margin && attribute(margin, name), margins[name]);
-    if (index && (Object.keys(margins) as (keyof DocxStories["margins"])[]).some(name => margins[name] !== stories.margins[name]))
-      throw new Error("Unsupported DOCX differing page margins in multiple sections for header/footer layout");
     stories.margins = margins;
     if (columnGap !== undefined && docxStoryMargin(margin && attribute(margin, "gutter"), 0)) throw new Error("Unsupported DOCX columns with a gutter");
-  }
-  const relBytes = entries.get("word/_rels/document.xml.rels");
-  const relationships = relBytes ? [...elements(parseXml(new TextDecoder().decode(relBytes)))].filter(element => element.localName === "Relationship") : [];
-  const seen = new Set<string>();
-  for (const reference of references) {
-    const kind = reference.localName === "headerReference" ? "header" : "footer";
-    const variant = attribute(reference, "type");
-    if ((variant !== "default" && variant !== "first" && variant !== "even") || seen.has(`${kind}-${variant}`)) throw new Error(`Unsupported DOCX ${kind} variant`);
-    seen.add(`${kind}-${variant}`);
-    const selected = variant === "default" ? stories : stories[variant];
-    if (!selected) continue;
-    const id = attribute(reference, "id"), matching = relationships.filter(rel => id && attribute(rel, "Id") === id);
-    if (matching.length !== 1) throw new Error(`Missing or invalid DOCX ${kind} relationship`);
-    const rel = matching[0]!;
-    const path = docxStoryTarget(kind, attribute(rel, "Type"), attribute(rel, "Target"), attribute(rel, "TargetMode"));
-    const bytes = entries.get(path);
-    if (!bytes) throw new Error(`Missing referenced DOCX ${kind}`);
-    const story = parseXml(new TextDecoder().decode(bytes));
-    if (story.localName !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
-    const lines = new DocxStoryContent<Uint8Array>(width - stories.margins.left - stories.margins.right, height);
-    const table = new DocxStoryTable(lines, width - stories.margins.left - stories.margins.right, height);
-    const visit = (element: XmlElement, style: DocxStoryStyle = {}) => {
-      const content = table.cell ?? lines;
-      if (element.localName === "pPr" || element.localName === "rPr") return;
-      if (element.localName === "r") {
-        style = {};
-        for (const property of element.children.find(child => child.localName === "rPr")?.children ?? []) {
-          if (property.localName === "b") style.bold = !["0", "false", "off"].includes(attribute(property, "val") ?? "");
-          if (property.localName === "color") style.color = docxRunColor(attribute(property, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
+    const seen = new Set<string>();
+    for (const reference of references) {
+      const kind = reference.localName === "headerReference" ? "header" : "footer";
+      const variant = attribute(reference, "type");
+      if ((variant !== "default" && variant !== "first" && variant !== "even") || seen.has(`${kind}-${variant}`)) throw new Error(`Unsupported DOCX ${kind} variant`);
+      seen.add(`${kind}-${variant}`);
+      const selected = variant === "default" ? stories : stories[variant];
+      if (!selected) continue;
+      const id = attribute(reference, "id"), matching = relationships.filter(rel => id && attribute(rel, "Id") === id);
+      if (matching.length !== 1) throw new Error(`Missing or invalid DOCX ${kind} relationship`);
+      const rel = matching[0]!;
+      const path = docxStoryTarget(kind, attribute(rel, "Type"), attribute(rel, "Target"), attribute(rel, "TargetMode"));
+      const bytes = entries.get(path);
+      if (!bytes) throw new Error(`Missing referenced DOCX ${kind}`);
+      const story = parseXml(new TextDecoder().decode(bytes));
+      if (story.localName !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
+      const lines = new DocxStoryContent<Uint8Array>(width - stories.margins.left - stories.margins.right, height);
+      const table = new DocxStoryTable(lines, width - stories.margins.left - stories.margins.right, height);
+      const visit = (element: XmlElement, style: DocxStoryStyle = {}) => {
+        const content = table.cell ?? lines;
+        if (element.localName === "pPr" || element.localName === "rPr") return;
+        if (element.localName === "r") {
+          style = {};
+          for (const property of element.children.find(child => child.localName === "rPr")?.children ?? []) {
+            if (property.localName === "b") style.bold = !["0", "false", "off"].includes(attribute(property, "val") ?? "");
+            if (property.localName === "color") style.color = docxRunColor(attribute(property, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
+          }
         }
-      }
-      if (element.localName === "drawing") {
-        const drawing = [...elements(element)];
-        if (drawing.filter(item => item.localName === "inline").length !== 1 || drawing.filter(item => item.localName === "blip").length !== 1)
-          throw new Error("Unsupported DOCX header/footer image: expected one inline picture");
-        for (const item of drawing) validateDocxStoryImageElement(item.localName, name => attribute(item, name));
-        const blip = drawing.find(item => item.localName === "blip"), id = blip && attribute(blip, "embed");
-        const extent = drawing.find(item => item.localName === "extent");
-        const relPath = path.slice(0, path.lastIndexOf("/") + 1) + "_rels/" + path.slice(path.lastIndexOf("/") + 1) + ".rels";
-        const relBytes = entries.get(relPath);
-        const matches = relBytes ? [...elements(parseXml(new TextDecoder().decode(relBytes)))].filter(item => item.localName === "Relationship" && id && attribute(item, "Id") === id) : [];
-        if (matches.length !== 1) throw new Error(`Missing or invalid DOCX ${kind} image relationship`);
-        const rel = matches[0]!;
-        const target = docxStoryTarget("image", attribute(rel, "Type"), attribute(rel, "Target"), attribute(rel, "TargetMode"), path);
-        const image = entries.get(target);
-        if (!image) throw new Error(`Missing referenced DOCX ${kind} image`);
-        content.addImage(image, docxImageDimension(extent && attribute(extent, "cx"), 432), docxImageDimension(extent && attribute(extent, "cy"), 226.8));
-        return;
-      }
-      if (element.localName === "t") { content.add(element.text, style); return; }
-      if (element.localName === "fldSimple") { content.simple(attribute(element, "instr") ?? ""); return; }
-      if (element.localName === "fldChar") { content.marker(attribute(element, "fldCharType")); return; }
-      if (element.localName === "instrText") { content.instruction(element.text); return; }
-      if (element.localName === "br" || element.localName === "cr") {
-        if (attribute(element, "type") && attribute(element, "type") !== "textWrapping") throw new Error(`Unsupported DOCX ${kind} break`);
-        content.add("\n", style); return;
-      }
-      if (element.localName === "tab") { content.add("\t", style); return; }
-      if (!table.open(element.localName, attribute(element, "w"), attribute(element, "type")) && !["hdr", "ftr", "p", "r", "bookmarkStart", "bookmarkEnd", "proofErr"].includes(element.localName))
-        throw new Error(`Unsupported DOCX ${kind} content: ${element.localName}`);
-      for (const child of element.children) visit(child, style);
-      if (element.localName === "p") content.endLine();
-      table.close(element.localName);
-    };
-    visit(story); lines.finish(); selected[kind] = lines.parts;
+        if (element.localName === "drawing") {
+          const drawing = [...elements(element)];
+          if (drawing.filter(item => item.localName === "inline").length !== 1 || drawing.filter(item => item.localName === "blip").length !== 1)
+            throw new Error("Unsupported DOCX header/footer image: expected one inline picture");
+          for (const item of drawing) validateDocxStoryImageElement(item.localName, name => attribute(item, name));
+          const blip = drawing.find(item => item.localName === "blip"), id = blip && attribute(blip, "embed");
+          const extent = drawing.find(item => item.localName === "extent");
+          const relPath = path.slice(0, path.lastIndexOf("/") + 1) + "_rels/" + path.slice(path.lastIndexOf("/") + 1) + ".rels";
+          const relBytes = entries.get(relPath);
+          const matches = relBytes ? [...elements(parseXml(new TextDecoder().decode(relBytes)))].filter(item => item.localName === "Relationship" && id && attribute(item, "Id") === id) : [];
+          if (matches.length !== 1) throw new Error(`Missing or invalid DOCX ${kind} image relationship`);
+          const rel = matches[0]!;
+          const target = docxStoryTarget("image", attribute(rel, "Type"), attribute(rel, "Target"), attribute(rel, "TargetMode"), path);
+          const image = entries.get(target);
+          if (!image) throw new Error(`Missing referenced DOCX ${kind} image`);
+          content.addImage(image, docxImageDimension(extent && attribute(extent, "cx"), 432), docxImageDimension(extent && attribute(extent, "cy"), 226.8));
+          return;
+        }
+        if (element.localName === "t") { content.add(element.text, style); return; }
+        if (element.localName === "fldSimple") { content.simple(attribute(element, "instr") ?? ""); return; }
+        if (element.localName === "fldChar") { content.marker(attribute(element, "fldCharType")); return; }
+        if (element.localName === "instrText") { content.instruction(element.text); return; }
+        if (element.localName === "br" || element.localName === "cr") {
+          if (attribute(element, "type") && attribute(element, "type") !== "textWrapping") throw new Error(`Unsupported DOCX ${kind} break`);
+          content.add("\n", style); return;
+        }
+        if (element.localName === "tab") { content.add("\t", style); return; }
+        if (!table.open(element.localName, attribute(element, "w"), attribute(element, "type")) && !["hdr", "ftr", "p", "r", "bookmarkStart", "bookmarkEnd", "proofErr"].includes(element.localName))
+          throw new Error(`Unsupported DOCX ${kind} content: ${element.localName}`);
+        for (const child of element.children) visit(child, style);
+        if (element.localName === "p") content.endLine();
+        table.close(element.localName);
+      };
+      visit(story); lines.finish(); selected[kind] = lines.parts;
+    }
+    for (const page of [1, 2, 3]) docxStoryLayout(width, height, stories, page);
+    result.push(stories);
   }
-  for (const page of [1, 2, 3]) docxStoryLayout(width, height, stories, page);
-  return stories;
+  return result;
 }
 
 /** Story pictures share the text baseline; floating placement and effects need their own layout. */

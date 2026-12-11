@@ -197,7 +197,7 @@ for (const mode of modes) {
       assert.ok(lines.at(-1)! - lines.at(-2)! >= 15);
     }
   });
-  for (const problem of ["missing-rels", "missing-part", "wrong-type", "external", "sections", "field", "table", "missing-id", "duplicate", "wrong-root", "overflow", "invalid-margin", "no-body-space"]) it(`rejects DOCX story ${problem} atomically (${mode})`, async () => {
+  for (const problem of ["missing-rels", "missing-part", "wrong-type", "external", "field", "table", "missing-id", "duplicate", "wrong-root", "overflow", "invalid-margin", "no-body-space"]) it(`rejects DOCX story ${problem} atomically (${mode})`, async () => {
     const previous = Uint8Array.of(1, 2, 3);
     const { result, diagnostic, output } = await convert(mode, document(undefined, problem), previous);
     assert.equal(result.exitCode, 1);

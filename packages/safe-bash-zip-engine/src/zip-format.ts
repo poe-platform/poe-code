@@ -364,7 +364,9 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
       const matches: number[] = [];
       for (const signed of [false, true]) {
         const descriptor = payloadEnd + (signed ? 4 : 0);
-        const wide = rawLocalSize === 0xffffffff || rawLocalCompressed === 0xffffffff;
+        // Streaming writers may leave both local sizes zero and declare ZIP64
+        // only in the central extra field (APPNOTE 4.3.9.2).
+        const wide = localMetadata.zip64 !== undefined || centralMetadata.zip64 !== undefined;
         const length = wide ? 20 : 12;
         if (descriptor + length > centralStart || signed && (await view.getUint32(payloadEnd, true)) !== 0x08074b50 || (await view.getUint32(descriptor, true)) !== checksum) continue;
         const compressed = wide ? (await view.getBigUint64(descriptor + 4, true)) : BigInt((await view.getUint32(descriptor + 4, true)));

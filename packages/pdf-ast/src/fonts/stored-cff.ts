@@ -28,7 +28,7 @@ export async function parseStoredCffFont(
   source: StoredCidMap,
   encodingName: string | undefined,
   differences: {get(code:number):string|undefined|Promise<string|undefined>},
-  options: Pick<PdfFontAllocationOptions, "onAllocation"> & { signal?: AbortSignal } = {}
+  options: Pick<PdfFontAllocationOptions, "onAllocation"> & { signal?: AbortSignal; composite?: boolean } = {}
 ): Promise<StoredCffFont> {
   const { storage } = source,
     { signal } = options;
@@ -166,7 +166,7 @@ export async function parseStoredCffFont(
   }
   const glyphIds = new Map<number, number>(),
     unicodeByCode = new Map<number, string>();
-  if (!cff.isCID)
+  if (!cff.isCID && !options.composite)
     for (let code = 0; code < 256; code++) {
       const name = (await differences.get(code)) ?? encoding?.[code];
       const glyph = name === undefined ? internalEncoding.get(code) : byName.get(name);
@@ -255,7 +255,9 @@ export async function parseStoredCffFont(
     glyphSegmentsById,
     async *glyphSegments(code: number) {
       yield* glyphSegmentsById(
-        cff.isCID ? ((await cidGlyphs.get(code)) ?? 0) : (glyphIds.get(code) ?? 0)
+        cff.isCID ? ((await cidGlyphs.get(code)) ?? 0)
+          : options.composite ? (code >= 0 && code < cff.glyphs.count ? code : 0)
+          : (glyphIds.get(code) ?? 0)
       );
     }
   };

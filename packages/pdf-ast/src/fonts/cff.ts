@@ -200,7 +200,7 @@ export function parseEmbeddedCffFont(
   bytes: Uint8Array,
   encodingName: string | undefined,
   differences: ReadonlyMap<number, string>,
-  options: Pick<PdfFontAllocationOptions, "onAllocation"> = {}
+  options: Pick<PdfFontAllocationOptions, "onAllocation"> & { composite?: boolean } = {}
 ): EmbeddedCffFont {
   const allocation = new PdfFontAllocation(options);
   // PDF.js repairs charstrings in place; never mutate the document stream.
@@ -215,6 +215,10 @@ export function parseEmbeddedCffFont(
     cff.charset.charset.forEach((cid, gid) => {
       if (typeof cid === "number") glyphIds.set(cid, gid);
     });
+  } else if (options.composite) {
+    // Type0 wrappers around name-keyed CFF use glyph indices, not the
+    // program's 8-bit simple-font encoding (e.g. MuPDF HTML output).
+    cff.charset.charset.forEach((_name, gid) => glyphIds.set(gid, gid));
   } else {
     const encoding = encodingName ? getEncoding(encodingName) : undefined;
     const glyphsByName = new Map(cff.charset.charset.map((name, gid) => [name, gid]));

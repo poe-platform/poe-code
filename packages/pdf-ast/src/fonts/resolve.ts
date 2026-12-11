@@ -32,7 +32,7 @@ const UNICODE_CMAP_RANGES = new Map<string, readonly [Uint32Array, Uint32Array]>
   ["UniKS-UCS2", [UNIKS_UCS2_H, UNIKS_UCS2_V]],
 ]);
 type Matrix6 = [number, number, number, number, number, number];
-export type FontResolutionRequest = {kind:"dictionary-value";dict:PdfCosDict;key:string} | PdfDictionaryEntryRequest | {kind:"font-encoding";array:PdfCosArray} | {kind:"font-label";lookup:(code:number)=>Promise<string|undefined>;code:number} | {kind:"array-item"; items:PdfStoredItems; position:number} | {kind:"font-width-set";widths:StoredFontWidths;first:number;width:number;last?:number} | {kind:"truetype-map";font:StoredTrueTypeFont;code?:number;name?:string} | { kind: "resolve"; node: PdfCosNode | undefined; storeRootArray?:boolean; storeRootDictionary?:boolean; arrayPathPrefix?:readonly string[] } | { kind: "decode"; stream: PdfCosStream; encodingName?: string | undefined; differences?: ReadonlyMap<number,string>; storedEncoding?:StoredFontEncoding; type1Properties?: Type1Properties; purpose?: "type1" | "cid-map" | "unicode-cmap" | "encoding-cmap" | "truetype" | "cff" };
+export type FontResolutionRequest = {kind:"dictionary-value";dict:PdfCosDict;key:string} | PdfDictionaryEntryRequest | {kind:"font-encoding";array:PdfCosArray} | {kind:"font-label";lookup:(code:number)=>Promise<string|undefined>;code:number} | {kind:"array-item"; items:PdfStoredItems; position:number} | {kind:"font-width-set";widths:StoredFontWidths;first:number;width:number;last?:number} | {kind:"truetype-map";font:StoredTrueTypeFont;code?:number;name?:string} | { kind: "resolve"; node: PdfCosNode | undefined; storeRootArray?:boolean; storeRootDictionary?:boolean; arrayPathPrefix?:readonly string[] } | { kind: "decode"; stream: PdfCosStream; encodingName?: string | undefined; composite?: boolean; differences?: ReadonlyMap<number,string>; storedEncoding?:StoredFontEncoding; type1Properties?: Type1Properties; purpose?: "type1" | "cid-map" | "unicode-cmap" | "encoding-cmap" | "truetype" | "cff" };
 export type FontResolutionResult = StoredFontEncoding | StoredCffFont | StoredTrueTypeFont | PdfCosNode | Uint8Array | StoredCidMap | StoredCMap | ParsedToUnicodeCMap | CMap | undefined;
 /** Keep unused definition fields in caller backing. */
 function* field(dict: PdfCosDict, key: string): Generator<FontResolutionRequest, PdfCosNode | undefined, FontResolutionResult> {
@@ -396,9 +396,9 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
                 }
                 else if (programType?.kind === "name" && (programType.decoded === "Type1C" || programType.decoded === "CIDFontType0C")) {
                     const encodingName=baseEncoding?.kind === "name" ? baseEncoding.decoded : undefined;
-                    const decoded=yield {kind:"decode",stream:program,purpose:"cff",encodingName,differences:glyphNames,...(storedEncoding?{storedEncoding}:{})};
+                    const decoded=yield {kind:"decode",stream:program,purpose:"cff",composite:subtype==="Type0",encodingName,differences:glyphNames,...(storedEncoding?{storedEncoding}:{})};
                     if(decoded && "storedCff" in decoded)embeddedCff=decoded;
-                    else if(decoded instanceof Uint8Array)embeddedCff=parseEmbeddedCffFont(decoded,encodingName,glyphNames,allocationOptions);
+                    else if(decoded instanceof Uint8Array)embeddedCff=parseEmbeddedCffFont(decoded,encodingName,glyphNames,{...allocationOptions,composite:subtype==="Type0"});
                     else throw new TypeError("Font decoder did not return a CFF font");
                 }
                 else {

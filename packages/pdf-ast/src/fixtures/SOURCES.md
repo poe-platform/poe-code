@@ -717,3 +717,15 @@ remove the original phrase and use `[(P) 100 (otato)] TJ` / `[(P) 300 (otato)] T
 (quality 95, no subsampling). Its five 64-pixel-wide swatches have sample values
 0, 64, 128, 192, and 255. It covers PDF Separation/DeviceN tint transforms and
 Decode polarity independently of JPEG compression artifacts.
+
+### MuPDF name-keyed CFF in a composite font
+
+`mupdf-name-keyed-cff.pdf` is a synthetic PyMuPDF `insert_htmlbox` document:
+a 300×150 page, rectangle (20, 20, 280, 130), HTML `<p>CABIN 2048</p>`,
+and CSS `body {font-size:24px;}`. It was subset, cleaned, and deflated.
+SHA-256: `94995b6ce97862bdbcc2966b4dc9d6eab7e6c532adb40e6a850ef6ab377a162f`.
+The embedded Charis SIL Regular subset is SIL Open Font License. Its CFF is
+name-keyed (no ROS) despite the Type0 / Identity-H / CIDFontType0C PDF wrapper.
+`mupdf-name-keyed-cff.png` is the native MuPDF 72-DPI rendering; subsetting
+and cleaning leave these pixels unchanged. Poppler 24.02 independently
+confirms the same glyphs and placement.

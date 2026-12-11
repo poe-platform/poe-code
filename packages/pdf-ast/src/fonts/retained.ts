@@ -120,7 +120,7 @@ export async function resolveRetainedFont(document: PdfRetainedReader, storage: 
                 step=steps.next(value);continue;
               }
               if(step.value.purpose==="cff"){
-                value=await parseStoredCffFont({storage:backing,position,byteLength:staged.size},step.value.encodingName,step.value.storedEncoding?{get:step.value.storedEncoding.glyphName}:step.value.differences??new Map(),{onAllocation:bytes=>allocation.admit(bytes),...(signal?{signal}:{})});
+                value=await parseStoredCffFont({storage:backing,position,byteLength:staged.size},step.value.encodingName,step.value.storedEncoding?{get:step.value.storedEncoding.glyphName}:step.value.differences??new Map(),{composite:step.value.composite??false,onAllocation:bytes=>allocation.admit(bytes),...(signal?{signal}:{})});
                 step=steps.next(value);continue;
               }
               const font=await parseStoredTrueTypeFont({storage:backing,position,byteLength:staged.size},{onAllocation:bytes=>allocation.admit(bytes),...(signal?{signal}:{})});

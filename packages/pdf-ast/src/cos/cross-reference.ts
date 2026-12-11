@@ -144,6 +144,13 @@ export async function openPdfCrossReference(source: PdfFileSource, storage: PdfI
         newest ??= trailer!;
         for await (const entry of revision.entries(options.signal)) {
           highestObject = Math.max(highestObject, entry.objectNumber);
+          // Some Quartz exports leave absent objects marked in use at the PDF
+          // header. Preserve their newest-revision precedence as free entries.
+          if (options.recovery === "repair" && entry.type === "uncompressed" && entry.offset === 0) {
+            options.onWarning?.(`Ignored zero-offset cross-reference entry for object ${entry.objectNumber}`);
+            yield { objectNumber: entry.objectNumber, generationNumber: entry.generationNumber ?? 0, type: "free" };
+            continue;
+          }
           yield entry.type === "uncompressed" ? { ...entry, offset: entry.offset! + headerOffset } : entry;
         }
         await revision.close();

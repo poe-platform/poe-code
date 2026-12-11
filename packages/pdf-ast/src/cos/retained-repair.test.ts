@@ -21,6 +21,28 @@ async function fixture(bytes: Uint8Array, password?: string) {
 function damage(bytes: Uint8Array) { const text = bytesToString(bytes); return stringToBytes(text.slice(0, text.lastIndexOf("startxref")) + "startxref\n999999999\n%%EOF"); }
 
 describe("retained document repair", () => {
+  it.each([[true, false], [false, true], [true, true]])("recovers absent zero-offset objects=%s and stray metadata=%s", async (zero, stray) => {
+    let text = "%PDF-1.3\n";
+    const offsets = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [] /Count 0 >>", `<< /Subject (W-9) ${stray ? "(SPDF) (1112)" : ""} /Title (Retained) >>`].map((body, i) => {
+      const offset = text.length; text += `${i + 1} 0 obj ${body} endobj\n`; return offset;
+    });
+    const xref = text.length;
+    text += `xref\n0 5\n0000000000 65535 f \n${offsets.map(offset => String(offset).padStart(10, "0") + " 00000 n \n").join("")}0000000000 00000 ${zero ? "n" : "f"} \ntrailer\n<< /Size 5 /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    const f = await fixture(stringToBytes(text));
+    const strict = await PdfRetainedDocument.open(f.source, { fs: f.fs, directory: "/scratch" });
+    try {
+      if (zero) await expect(strict.objects.get(4)).rejects.toMatchObject({ code: "E_PARSE" });
+      if (stray) await expect(strict.objects.get(3)).rejects.toMatchObject({ code: "E_PARSE" });
+    } finally { await strict.close(); }
+    const doc = await f.open();
+    try {
+      expect((await doc.info()).Title).toBe("Retained");
+      expect(await doc.objects.get(4)).toBeUndefined();
+      expect((await doc.crossReference.index.get(4))?.type).toBe("free");
+      expect((await doc.pages().next()).done).toBe(true);
+    } finally { await doc.close(); await f.close(); }
+  });
+
   it("opens damaged and missing xrefs using caller-backed discovered objects", async () => {
     const original = PdfDocument.create(); original.addPage(); original.setMetadata({ title: "repaired" });
     for (const bytes of [damage(original.save()), stringToBytes(bytesToString(original.save()).split("\nxref")[0]!)]) {

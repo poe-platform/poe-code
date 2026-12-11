@@ -161,7 +161,7 @@ function details(id: string, declaration: DocxOperationSchema): string {
       const flag = [...key].map(c => c >= "A" && c <= "Z" ? "-" + c.toLowerCase() : c).join("");
       const variants = splitDocxType(field.type);
       const hasEnum = variants.some(type => type.startsWith("WD_") || type.startsWith("MSO_"));
-      const values = hasEnum ? variants.flatMap(type => type === "boolean" ? ["true", "false"] :
+      const values = key === "trackChanges" ? "switch (no value)" : hasEnum ? variants.flatMap(type => type === "boolean" ? ["true", "false"] :
         (docxValueSchema(type).properties?.name?.enum ?? [type])
           .filter(value => value !== "INHERITED" || !variants.includes("null"))).join(" | ") : field.type;
       lines.push(`  --${flag}${key === "output" ? ", -o" : ""}  ${values}${field.required ? " (required)" : ""}`);
@@ -183,7 +183,13 @@ function details(id: string, declaration: DocxOperationSchema): string {
       "Surviving text properties, section breaks and required empty paragraphs remain.",
       "Affected bookmarks, comments, permissions, notes, fields, revisions, graphics and opaque content reject.",
       "All relationships and resources remain retained. Utility batches and live content models remain pending.");
-    if (id === "text.replace") lines.push("", "--track-changes true requires explicit --author and --timestamp; an empty author is allowed.", "Ordinary replacement rejects author/time. Deleted text retains its formatting; insertion inherits the first match with explicit bold/italic overrides.", "Tracking preserves original/final/all text. Affected existing review, field/control and compound boundaries reject.");
+    if (id === "text.replace") lines.push("",
+      "--track-changes is a bare switch (no value). It requires explicit --author and --timestamp; an empty author is allowed.",
+      "Ordinary replacement rejects author/time. Deleted text retains its formatting; insertion inherits the first match with explicit bold/italic overrides.",
+      "Tracking preserves original/final/all text. Affected existing review, field/control and compound boundaries reject.",
+      "", "Example:",
+      "  docx text replace /input.docx --find Draft --with Final --first \\",
+      "    --track-changes --author Ada --timestamp 2026-04-03T02:01:00Z --output /out/reviewed.docx");
     if (["controls.list", "controls.set"].includes(id)) lines.push("", "Controls are indexed individually, including nested and unsupported kinds; ordinals are one-based inside the selected owner.", "Inspection returns stored IDs/tags/aliases, lock mode, placeholder/binding descriptors, typed values, declared choices and picture relationships.", "No controls get route is declared. Use controls bind for declared binding synchronization. Available in the ordered utility batch with the same fill/refusal profile.");
     if (id === "controls.set") lines.push("", "Choose exactly one: --text STRING | --checked true/false | --choice VALUE | --date YYYY-MM-DD | --file PATH.", "Choose one control ordinal or whole token; use --all explicitly inside the scope. Text-range tokens do not select controls.", "Successful filling, including empty text, clears showingPlcHdr and preserves unrelated properties. Parent replacement erasing nested controls rejects.", "Selected controls and ancestors must be unlocked. Bound filling rejects; it does not detach dataBinding.", "Choices use declared values and render their labels. Checkbox glyph/font mappings must be declared.", "Dates use admitted numeric Gregorian formats and explicit en-US/en-GB or absent language; no host locale is consulted.", "Pictures replace one admitted existing internal DrawingML occurrence with bounded PNG; preserve geometry/crop/alt and shared old resources.", "Validate every all-selected candidate before staging. Kind mismatches and unsupported structures fail atomically.");
     if (["revisions.accept", "revisions.reject"].includes(id)) lines.push("", "Choose one: --revision NUMBER in its scoped owner, a whole --select revision token, or --all inside the selected scope.", "Text-range tokens do not select revisions. No match rejects unless --allow-empty; reruns resolve against the new input.", "Validate every selected revision before mutation. Preserve unselected changes, required owners and faithful annotation/bookmark/field ranges.", "Only admitted inline text and exposed-field run/paragraph property history are editable; unsupported nested, compound, move/table/section and opaque review rejects atomically.", "Reports retain before identities; removed review tokens are not live. Available in the ordered utility batch; use schema for bounded live model routes.");

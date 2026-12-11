@@ -77,7 +77,7 @@ import {
 import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfDocument, rgb, cosNumber } from "@poe-code/pdf-ast";
+import { PdfDocument, rgb, cosNumber, cosDict, cosString } from "@poe-code/pdf-ast";
 
 export interface SofficeLimits {
   readonly maxInputBytes: number;
@@ -1171,7 +1171,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
               const part = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
               if (active?.math) {
-                for (const run of active.math.runs) page.drawText(run.text, {x: x + run.x * runSize, y: y + run.y * runSize, size: run.size * runSize, font: "Helvetica", color});
+                for (const run of active.math.runs) {
+                  page.drawText(run.text, {x: x + run.x * runSize, y: y + run.y * runSize, size: run.size * runSize, font: "Helvetica", color});
+                  if (run.actualText) {
+                    const content = page.getContentAst(), drawing = content.pop()!;
+                    content.push({kind: "marked-content", tag: "Span", properties: cosDict({ActualText: cosString(run.actualText)}), children: [drawing]});
+                    page.setContentAst(content);
+                  }
+                }
                 for (const bar of active.math.bars) page.drawLine({x1: x + bar.x * runSize, x2: x + (bar.x + bar.width) * runSize, y1: y + bar.y * runSize, y2: y + (bar.y + (bar.rise ?? 0)) * runSize, stroke: color, strokeWidth: runSize * 0.045});
                 x += active.math.width * runSize;
               } else {

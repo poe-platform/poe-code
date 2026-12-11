@@ -1,3 +1,4 @@
+import { cosString, serializeCosNodeBytes } from "@poe-code/pdf-ast";
 import { docxFontHeight } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
@@ -603,9 +604,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (math.display) x = lineLeft + (contentWidth - lineIndent(firstLine) - math.width * runSize) / 2;
               await pdf.append("ET\n");
               for (const run of math.runs) {
+                if (run.actualText) {
+                  await pdf.append("/Span << /ActualText ");
+                  await pdf.append(serializeCosNodeBytes(cosString(run.actualText)));
+                  await pdf.append(" >> BDC\n");
+                }
                 await pdf.append(`BT\n1 0 0 1 ${x + run.x * runSize} ${y + run.y * runSize} Tm\n`);
                 await pdf.text(run.text, false, run.size * runSize);
                 await pdf.append("ET\n");
+                if (run.actualText) await pdf.append("EMC\n");
               }
               for (const bar of math.bars) await pdf.append(`q\n${defaultPaint} RG\n${runSize * 0.045} w\n${x + bar.x * runSize} ${y + bar.y * runSize} m\n${x + (bar.x + bar.width) * runSize} ${y + (bar.y + (bar.rise ?? 0)) * runSize} l\nS\nQ\n`);
               x += math.width * runSize;

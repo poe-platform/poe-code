@@ -117,6 +117,33 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
   });
 }
 
+for (const mode of ["sync", "async", "command"] as const)
+for (const archival of [false, true])
+for (const repeated of [false, true])
+it(`retains searchable square roots in reading order (${mode}, PDF/A=${archival}, repeated=${repeated})`, async () => {
+  const equation = root("9") + (repeated ? run("+") + root("9") : "");
+  const input = archive(`<w:p><w:r><w:t>Before </w:t></w:r><m:oMath>${equation}</m:oMath><w:r><w:t> after</w:t></w:r></w:p>`);
+  const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
+  const format = archival ? 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":"1"}}' : "pdf";
+  const args = ["--headless", "--convert-to", format, "/input.docx"];
+  let stderr = "";
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
+        stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}});
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!);
+    assert.equal(pdf.extractText("raw").split(/\s+/).join(""), repeated ? "Before√9+√9after" : "Before√9after");
+    const display = pdf.getPage(0).evaluateDisplayList();
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), repeated ? "Before 9+9 after" : "Before 9 after", "only the original radicands are painted");
+    assert.equal(display.paths.length, repeated ? 8 : 4, "the original radical strokes remain");
+    assert.deepEqual(files.get("/input.docx"), original);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+  } finally { await fs.destroy(); }
+});
+
 for (const factory of [createSofficeCommand, createLibreofficeCommand]) {
   for (const failure of [undefined, "output limit", "cancel publication"] as const) it(`${factory.name} preserves equation publication and resource behavior (${failure ?? "success"})`, async () => {
     const backing = createMemoryFuseFileSystem(), controller = new AbortController(), input = document(root("9")), previous = Uint8Array.of(1, 2, 3);

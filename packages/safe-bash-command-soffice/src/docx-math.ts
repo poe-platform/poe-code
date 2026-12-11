@@ -14,7 +14,7 @@ export interface DocxMathBox {
   ascent: number;
   descent: number;
   display: boolean;
-  runs: { text: string; x: number; y: number; size: number }[];
+  runs: { text: string; actualText?: string; x: number; y: number; size: number }[];
   bars: { x: number; y: number; width: number; rise?: number }[];
 }
 
@@ -62,6 +62,9 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       const radicand = visit(operand, size), inset = size * 0.85;
       const top = radicand.ascent + size * 0.15, bottom = -radicand.descent;
       place(radicand, inset, 0);
+      // The radical is painted with bars; retain its meaning on the first text run.
+      const first = box.runs.find(run => run.text.length);
+      if (first) first.actualText = "√" + (first.actualText ?? first.text);
       box.width += size * 0.15;
       box.ascent = top + size * 0.025;
       box.descent = radicand.descent + size * 0.025;

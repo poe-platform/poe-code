@@ -567,11 +567,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
-  "LOWER": {
-    "signature": "S",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-string"
-  },
+  ...Object.fromEntries(["LOWER", "EXCEL.LOWER"].map(name => [name, {
+    signature: "S", flags: "GNM_FUNC_SIMPLE", group: "fn-string"
+  }])),
   "MID": {
     "signature": "Sff",
     "flags": "GNM_FUNC_SIMPLE",
@@ -672,11 +670,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
-  "UPPER": {
-    "signature": "S",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-string"
-  },
+  ...Object.fromEntries(["UPPER", "EXCEL.UPPER"].map(name => [name, {
+    signature: "S", flags: "GNM_FUNC_SIMPLE", group: "fn-string"
+  }])),
   "VALUE": {
     "signature": "S",
     "flags": "GNM_FUNC_SIMPLE",

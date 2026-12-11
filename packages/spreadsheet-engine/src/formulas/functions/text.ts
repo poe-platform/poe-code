@@ -249,6 +249,8 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
   },
   LEN: (args, host) => numericResult(byteTextLength(byteTextArg(args, 0, host), host.tick)),
   LENB: (args, host) => numericResult(byteTextArg(args, 0, host).length),
+  "EXCEL.LOWER": (args, host) => byteStringValue(caseByteText(byteTextArg(args, 0, host), false, host.context.limits.outputBytes, host.tick, true), host.tick, host.context.limits.outputBytes),
+  "EXCEL.UPPER": (args, host) => byteStringValue(caseByteText(byteTextArg(args, 0, host), true, host.context.limits.outputBytes, host.tick, true), host.tick, host.context.limits.outputBytes),
   LOWER: (args, host) => byteStringValue(caseByteText(byteTextArg(args, 0, host), false, host.context.limits.outputBytes, host.tick), host.tick, host.context.limits.outputBytes),
   UPPER: (args, host) => byteStringValue(caseByteText(byteTextArg(args, 0, host), true, host.context.limits.outputBytes, host.tick), host.tick, host.context.limits.outputBytes),
   EXACT: (args, host) => {

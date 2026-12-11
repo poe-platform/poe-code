@@ -20,7 +20,7 @@ function hasProperty(point: number, flag: number): boolean {
 /** Count the complete admitted result before allocating it. Preserve inactive
  * source spans exactly; active letter categories reencode even unmapped letters.
  * Native context rules differ from host JavaScript and later GLib profiles. */
-export function caseByteText(input: Uint8Array, uppercase: boolean, maximum: number, tick: () => void): Uint8Array {
+export function caseByteText(input: Uint8Array, uppercase: boolean, maximum: number, tick: () => void, excel = false): Uint8Array {
   tick();
   let end = 0;
   while (end < input.length && input[end] !== 0) { tick(); end++; }
@@ -35,6 +35,9 @@ export function caseByteText(input: Uint8Array, uppercase: boolean, maximum: num
       if (!uppercase && point === 0x3a3) {
         // GLib checks only the immediate next character's letter category.
         text = isUnicodeAlpha(readByteTextCharacter(source, position, tick).point) ? "σ" : "ς";
+      } else if (excel) {
+        // Excel uses nonexpanding mappings while retaining contextual final sigma.
+        text = simpleUnicodeCase(point, uppercase);
       } else if (uppercase && point === 0x345) {
         // Unicode16 GLib retains all following marks, including U0307, and
         // moves the capital iota after that run without recasing its marks.

@@ -633,13 +633,13 @@ const released: readonly (readonly [string, string | null, string, string])[] = 
   ],
   [
     "TEXTAFTER",
-    "SA|ffff",
+    "SA|fff?",
     "GNM_FUNC_SIMPLE",
     "fn-string"
   ],
   [
     "TEXTBEFORE",
-    "SA|ffff",
+    "SA|fff?",
     "GNM_FUNC_SIMPLE",
     "fn-string"
   ],

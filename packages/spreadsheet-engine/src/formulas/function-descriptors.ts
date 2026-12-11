@@ -650,12 +650,12 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "group": "fn-string"
   },
   "TEXTAFTER": {
-    "signature": "SA|ffff",
+    "signature": "SA|fff?",
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
   "TEXTBEFORE": {
-    "signature": "SA|ffff",
+    "signature": "SA|fff?",
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },

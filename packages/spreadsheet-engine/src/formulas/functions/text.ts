@@ -1,3 +1,4 @@
+import { evaluateFunctionArguments } from "./arguments.js";
 import { regexReplace } from "./perl-sed.js";
 import { arrayToText } from "./array-to-text.js";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
@@ -458,15 +459,6 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
       book: host.book, context: host.context, tick: host.tick, locale
     });
   },
-  ...Object.fromEntries(["TEXTAFTER", "TEXTBEFORE"].map(name => [name, ((args, host) => {
-    const source = textArg(args, 0, host), instance = Math.trunc(numberArg(args, 2, host, 1));
-    if (!instance) return error("#VALUE!");
-    const matches = delimiterMatches(source, args[1]!, undefined, Math.trunc(numberArg(args, 3, host)) === 1, host);
-    const selected = matches[instance > 0 ? instance - 1 : matches.length + instance];
-    if (selected) return str(name === "TEXTAFTER" ? delimiterSlice(source, selected.end, undefined, host) : delimiterSlice(source, 0, selected.start, host));
-    if (Math.trunc(numberArg(args, 4, host)) === 1) return str((name === "TEXTAFTER") === (instance > 0) ? "" : source);
-    return args[5] ?? error("#N/A");
-  }) satisfies FunctionImplementation])),
   TEXTSPLIT: (args, host) => {
     if (!args.slice(1, 3).some(value => value && collect(value, host).some(cell => rendered(cell).length > 0))) return error("#VALUE!");
     const source = textArg(args, 0, host), ignore = asBoolean(scalarArg(args, 3, host)), matches = delimiterMatches(source, args[1]!, args[2], Math.trunc(numberArg(args, 4, host)) === 1, host);
@@ -485,6 +477,19 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
   }
 };
 export const textSpecialForms: Readonly<Record<string, SpecialForm>> = {
+  ...Object.fromEntries(["TEXTAFTER", "TEXTBEFORE"].map(name => [name, ((nodes, host) => {
+    if (nodes.length < 2 || nodes.length > 6) return error("#N/A");
+    let fallback: Value | undefined;
+    return evaluateFunctionArguments("SA|fff", nodes.slice(0, 5), host, (args, host) => {
+      const source = textArg(args, 0, host), instance = Math.trunc(numberArg(args, 2, host, 1));
+      if (!instance) return error("#VALUE!");
+      const matches = delimiterMatches(source, args[1]!, undefined, Math.trunc(numberArg(args, 3, host)) === 1, host);
+      const selected = matches[instance > 0 ? instance - 1 : matches.length + instance];
+      if (selected) return str(name === "TEXTAFTER" ? delimiterSlice(source, selected.end, undefined, host) : delimiterSlice(source, 0, selected.start, host));
+      if (Math.trunc(numberArg(args, 4, host)) === 1) return str((name === "TEXTAFTER") === (instance > 0) ? "" : source);
+      return fallback ??= nodes[5] && nodes[5].kind !== "omitted" ? host.evaluate(nodes[5]) : error("#N/A");
+    });
+  }) satisfies SpecialForm])),
   ARRAYTOTEXT: arrayToText,
   ...Object.fromEntries(["CONCAT", "CONCATENATE", "TEXTJOIN"].map(name => [name, ((args, host) => {
     let separator: Uint8Array = new Uint8Array(), ignore = true, from = 0;

@@ -221,9 +221,9 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   ...Object.fromEntries(["WORKDAY", "NETWORKDAYS", "WORKDAY.INTL", "NETWORKDAYS.INTL"].map(name => [name, ((a, h) => {
     const international = name.endsWith(".INTL"), network = name.startsWith("NETWORKDAYS");
     if (!network && (scalarArg(a, 0, h).kind === "boolean" || scalarArg(a, 1, h).kind === "boolean")) return error("#VALUE!");
-    const start = Math.floor(numberArg(a, 0, h) + (international ? 0 : 0.5 / 86400)), input = numberArg(a, 1, h);
+    const start = Math.floor(numberArg(a, 0, h) + (network || international ? 0 : 0.5 / 86400)), input = numberArg(a, 1, h);
     const date = serialDate(start, h);
-    const end = Math.floor(input + (international ? 0 : 0.5 / 86400));
+    const end = Math.floor(input);
     if (network) {
       const lastDay = dateSerial(gregorian(9999, 12, 31), h);
       if (start <= 0 || end <= 0 || start > lastDay || end > lastDay) return error("#NUM!");

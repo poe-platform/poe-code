@@ -385,6 +385,8 @@ export interface PdfPaintGroup {
 }
 
 export interface PdfDisplayList {
+  /** Physical size of a default user-space unit in multiples of 1/72 inch. */
+  readonly userUnit?: number | undefined;
   readonly pageIndex: number;
   readonly width: number;
   readonly height: number;

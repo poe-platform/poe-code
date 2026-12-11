@@ -37,10 +37,13 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
   const attributes = await page.attributes(); signal?.throwIfAborted();
   const [x0, y0, x1, y1] = attributes.mediaBox;
   const geometry = { width: Math.abs(x1 - x0), height: Math.abs(y1 - y0), origin: [Math.min(x0, x1), Math.min(y0, y1)] as const };
+  const userUnit = attributes.userUnit ?? 1;
   const baseScale = options.scale ?? (options.dpi ? options.dpi / 72 : 1.5);
-  const scaleX = options.dpiX !== undefined ? options.dpiX / 72 : baseScale, scaleY = options.dpiY !== undefined ? options.dpiY / 72 : baseScale;
-  const dpiX = options.dpiX ?? (options.scale === undefined ? options.dpi : undefined);
-  const dpiY = options.dpiY ?? (options.scale === undefined ? options.dpi : undefined);
+  const scaleX = (options.dpiX !== undefined ? options.dpiX / 72 : baseScale) * userUnit, scaleY = (options.dpiY !== undefined ? options.dpiY / 72 : baseScale) * userUnit;
+  const resolutionX = options.dpiX ?? (options.scale === undefined ? options.dpi : undefined);
+  const dpiX = resolutionX === undefined ? undefined : resolutionX * userUnit;
+  const resolutionY = options.dpiY ?? (options.scale === undefined ? options.dpi : undefined);
+  const dpiY = resolutionY === undefined ? undefined : resolutionY * userUnit;
   const rounding = options.dpiX !== undefined || options.dpiY !== undefined || options.dpi !== undefined ? Math.ceil : Math.round;
   // Multiply by DPI before dividing: 792 * (150 / 72) exceeds 1650 by one ULP.
   const extent = (points: number, scale: number, dpi?: number) => rounding(dpi === undefined ? points * scale : points * dpi / 72);

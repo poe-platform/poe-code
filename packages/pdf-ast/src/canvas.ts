@@ -775,6 +775,7 @@ export class PdfPage {
       }
     }
     const mediaBox = this.getMediaBox(), cropBox = this.getCropBox();
+    const unit = this.cosDoc.resolve(dictGet(this.pageDict, "UserUnit"));
     const originX = Math.min(mediaBox[0], mediaBox[2]), originY = Math.min(mediaBox[1], mediaBox[3]);
     return { ...evaluateContentStreamToDisplayList({
       pageIndex: this.index,
@@ -787,7 +788,7 @@ export class PdfPage {
       resourcesDict: evalResourcesDict,
       annotations: extractPageAnnotations(this.cosDoc, this.pageDict),
       skipImages: options?.skipImages,
-    }), cropBox: [cropBox[0] - originX, cropBox[1] - originY, cropBox[2] - originX, cropBox[3] - originY] };
+    }), userUnit: unit?.kind === "number" && Number.isFinite(unit.value) && unit.value > 0 ? unit.value : 1, cropBox: [cropBox[0] - originX, cropBox[1] - originY, cropBox[2] - originX, cropBox[3] - originY] };
   }
 
   extractPage(options?: ExtractTextOptions): PdfExtractedPage {

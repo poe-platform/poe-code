@@ -40,6 +40,7 @@ export interface PdfRetainedValue {
   readonly stream?: ByteSpan;
 }
 export interface PdfRetainedPageAttributes {
+  readonly userUnit: number;
   readonly mediaBox: PdfRect;
   readonly cropBox: PdfRect;
   readonly bleedBox: PdfRect;
@@ -433,10 +434,12 @@ export class PdfRetainedPage {
     const cropBox = boxes.get("CropBox") ?? mediaBox;
     const rotation = values.get("Rotate");
     const resources = values.get("Resources");
+    const unit = (await this.document.lookup(dictGet(this.dict, "UserUnit")))?.value;
     const normalizedRotation = rotation?.kind === "number" ? ((rotation.value % 360) + 360) % 360 : 0;
     return {
       mediaBox,
       cropBox,
+      userUnit: unit?.kind === "number" && Number.isFinite(unit.value) && unit.value > 0 ? unit.value : 1,
       bleedBox: boxes.get("BleedBox") ?? cropBox,
       trimBox: boxes.get("TrimBox") ?? cropBox,
       artBox: boxes.get("ArtBox") ?? cropBox,

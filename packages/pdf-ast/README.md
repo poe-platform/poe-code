@@ -17,6 +17,8 @@ accept `applyMasks: false, deferJpxPixels: true` to defer decoding until `rows()
 Indexed images apply Decode in the index domain, clamp to the declared palette, and evaluate
 color-key masks against the original packed samples. Invalid palettes and malformed
 Decode values fail rendering; a null Decode value uses the default mapping.
+Page rendering honors `/UserUnit` for physical DPI and SVG point dimensions,
+including rotated pages and crop boxes; content coordinates remain in PDF user space.
 Page rendering applies graphics-state `TR`/`TR2` color transfer functions, including
 Identity resets and saved states, while image extraction preserves the raw samples.
 `renderDisplayListWindowSteps(list, {x, y, width, height}, options)` renders a

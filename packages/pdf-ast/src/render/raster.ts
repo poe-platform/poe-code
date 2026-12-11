@@ -1698,9 +1698,11 @@ export function *renderDisplayListWindowSteps(displayList: PdfDisplayList, windo
   return yield* renderDisplayListLayerSteps(displayList, options, scale, undefined, window);
 }
 
-function rasterWindowScale(page: Pick<PdfDisplayList, "width" | "height">, window: PdfCropRect, options: PdfRasterWindowOptions): number {
-  const dpi = options.dpiX ?? (options.scale === undefined ? options.dpi : undefined);
-  const scale = options.dpiX !== undefined ? options.dpiX / 72 : options.scale ?? (options.dpi ? options.dpi / 72 : 1.5);
+function rasterWindowScale(page: Pick<PdfDisplayList, "width" | "height" | "userUnit">, window: PdfCropRect, options: PdfRasterWindowOptions): number {
+  const userUnit = page.userUnit ?? 1;
+  const resolution = options.dpiX ?? (options.scale === undefined ? options.dpi : undefined);
+  const dpi = resolution === undefined ? undefined : resolution * userUnit;
+  const scale = (options.dpiX !== undefined ? options.dpiX / 72 : options.scale ?? (options.dpi ? options.dpi / 72 : 1.5)) * userUnit;
   // Match the page driver's DPI arithmetic, including fractional scaling DPI.
   const extent = (points: number) => Math.max(1, Math.ceil(dpi === undefined ? points * scale : points * dpi / 72));
   const width = extent(page.width), height = extent(page.height);
@@ -1714,7 +1716,7 @@ function rasterWindowScale(page: Pick<PdfDisplayList, "width" | "height">, windo
  * background quantization.
  * Each operation is painted before advancing its source. Individual paths,
  * resources and nested captures still have the evaluator's memory ownership. */
-export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "width" | "height" | "origin">,
+export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "width" | "height" | "origin" | "userUnit">,
   operations: (() => AsyncIterable<PdfPaintOperation>) | PdfStoredOperations, window: PdfCropRect,
   options: PdfRasterWindowOptions & { readonly signal?: AbortSignal } = {}, samplerCache: RetainedImageSamplerCache = {}): Promise<RgbaBitmap> {
   const scale = rasterWindowScale(page, window, options);
@@ -1780,11 +1782,14 @@ export function *renderDisplayListToBitmapSteps(
   options: RenderToPngOptions = {}
 ): Generator<void, RgbaBitmap, void> {
   let work = 0;
+  const userUnit = displayList.userUnit ?? 1;
   const baseScale = options.scale ?? (options.dpi ? options.dpi / 72 : 1.5);
-  const scaleX = options.dpiX !== undefined ? options.dpiX / 72 : baseScale;
-  const scaleY = options.dpiY !== undefined ? options.dpiY / 72 : baseScale;
-  const dpiX = options.dpiX ?? (options.scale === undefined ? options.dpi : undefined);
-  const dpiY = options.dpiY ?? (options.scale === undefined ? options.dpi : undefined);
+  const scaleX = (options.dpiX !== undefined ? options.dpiX / 72 : baseScale) * userUnit;
+  const scaleY = (options.dpiY !== undefined ? options.dpiY / 72 : baseScale) * userUnit;
+  const resolutionX = options.dpiX ?? (options.scale === undefined ? options.dpi : undefined);
+  const dpiX = resolutionX === undefined ? undefined : resolutionX * userUnit;
+  const resolutionY = options.dpiY ?? (options.scale === undefined ? options.dpi : undefined);
+  const dpiY = resolutionY === undefined ? undefined : resolutionY * userUnit;
   const rounding = options.dpiX !== undefined || options.dpiY !== undefined || options.dpi !== undefined ? Math.ceil : Math.round;
   // Multiply by DPI before dividing: 792 * (150 / 72) exceeds 1650 by one ULP.
   const extent = (points: number, scale: number, dpi?: number) => rounding(dpi === undefined ? points * scale : points * dpi / 72);
@@ -1896,12 +1901,12 @@ interface PdfSvgDimensions {
   readonly dimensionUnit?: "pt";
 }
 
-function svgPageStart(displayList:Pick<PdfDisplayList,"width"|"height"|"origin"|"rotation"|"cropBox">,options:RenderToPngOptions & PdfSvgDimensions){
+function svgPageStart(displayList:Pick<PdfDisplayList,"width"|"height"|"origin"|"rotation"|"cropBox"|"userUnit">,options:RenderToPngOptions & PdfSvgDimensions){
   const baseScale=options.scale??(options.dpi?options.dpi/72:1);
   const scaleX = options.dpiX !== undefined ? options.dpiX / 72 : baseScale;
   const scaleY = options.dpiY !== undefined ? options.dpiY / 72 : baseScale;
   const [originX, originY] = displayList.origin ?? [0, 0];
-  const viewport = new PageViewport({ viewBox: [originX, originY, originX + displayList.width, originY + displayList.height], userUnit: 1, scale: 1, rotation: displayList.rotation ?? 0 });
+  const viewport = new PageViewport({ viewBox: [originX, originY, originX + displayList.width, originY + displayList.height], userUnit: displayList.userUnit ?? 1, scale: 1, rotation: displayList.rotation ?? 0 });
   const quarterTurn = displayList.rotation === 90 || displayList.rotation === 270;
   const outputScaleX = quarterTurn ? scaleY : scaleX;
   const outputScaleY = quarterTurn ? scaleX : scaleY;
@@ -1944,7 +1949,7 @@ function svgPageStart(displayList:Pick<PdfDisplayList,"width"|"height"|"origin"|
     parts.push(`  <rect x="${vbX}" y="${vbY}" width="${vbW}" height="${vbH}" fill="#ffffff"/>`);
   }
   parts.push('<g style="isolation:isolate">');
-  if (displayList.rotation || originX || originY) {
+  if (displayList.rotation || originX || originY || (displayList.userUnit ?? 1) !== 1) {
     // Paths and images below already flip PDF y coordinates. Compose that
     // inverse flip with PDF.js's viewport transform to rotate every paint.
     const [a, b, c, d, e, f] = viewport.transform;
@@ -2068,7 +2073,7 @@ export function *renderDisplayListToSvgSteps(
     }
   };
   appendOperations(paintOperations(displayList));
-  if (displayList.rotation || originX || originY) parts.push("</g>");
+  if (displayList.rotation || originX || originY || (displayList.userUnit ?? 1) !== 1) parts.push("</g>");
   parts.push("</g>");
   parts.push("</svg>\n");
   return parts.join("\n");
@@ -2428,7 +2433,7 @@ export async function* encodeSvgSoftMaskChunks(mask:PdfSoftMask,page:Pick<PdfDis
     let work=0;
     for(let y=0;y<height;y+=tileSize)for(let x=0;x<width;x+=tileSize){
       signal?.throwIfAborted();if(++work%32===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
-      const bitmap=await renderOperationStreamWindow(page,async function*(){
+      const bitmap=await renderOperationStreamWindow({width:page.width,height:page.height,origin:page.origin},async function*(){
         if(mask.storedOperations)yield* readStoredOperations(mask.storedOperations,signal);else yield* mask.operations;
       },{x,y,width:Math.min(tileSize,width-x),height:Math.min(tileSize,height-y)},{scale,transparent:true,...(signal?{signal}:{})});
       for(const ignored of applySoftMaskPixelsSteps(mask,bitmap,page,scale,{x,y,width:bitmap.width,height:bitmap.height})){void ignored;await new Promise<void>(resolve=>setTimeout(resolve,0));signal?.throwIfAborted();}
@@ -2464,7 +2469,7 @@ export async function* renderRetainedPageToSvg(page:PdfRetainedPage,storage:PdfI
   if(!Number.isSafeInteger(chunkBytes)||chunkBytes<1)throw new RangeError("Invalid retained SVG chunk size");
   for(const n of [maximum,maxOperations])if(n!==Infinity&&(!Number.isSafeInteger(n)||n<0))throw new RangeError("Invalid retained SVG limit");
   const shared=new PdfStagingStorage(storage,options.maxStagingBytes),attributes=await page.attributes(),[x0,y0,x1,y1]=attributes.mediaBox;
-  const geometry={width:Math.abs(x1-x0),height:Math.abs(y1-y0),origin:[Math.min(x0,x1),Math.min(y0,y1)] as const,rotation:attributes.rotation,
+  const geometry={width:Math.abs(x1-x0),height:Math.abs(y1-y0),origin:[Math.min(x0,x1),Math.min(y0,y1)] as const,rotation:attributes.rotation,userUnit:attributes.userUnit,
     cropBox:[attributes.cropBox[0]-Math.min(x0,x1),attributes.cropBox[1]-Math.min(y0,y1),attributes.cropBox[2]-Math.min(x0,x1),attributes.cropBox[3]-Math.min(y0,y1)] as const};
   const frame=svgPageStart(geometry,options),scale=Math.max(frame.scaleX,frame.scaleY);
   if(!Number.isFinite(scale)||scale<=0)throw new RangeError("Invalid retained SVG scale");
@@ -2530,7 +2535,7 @@ export async function* renderRetainedPageToSvg(page:PdfRetainedPage,storage:PdfI
       return;
     }
     yield* text(frame.parts.join('\n'));yield* paintStream(paints());
-    if(geometry.rotation||frame.originX||frame.originY)yield* line('</g>');
+    if(geometry.rotation||frame.originX||frame.originY||(geometry.userUnit??1)!==1)yield* line('</g>');
     yield* line('</g>');yield* line('</svg>\n');
   }catch(error){failed=true;throw error;}
   finally{try{await backing.close();}catch(error){if(!failed)await Promise.reject(error);}}

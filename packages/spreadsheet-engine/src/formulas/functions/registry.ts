@@ -11,6 +11,7 @@ import { derivativeFunctions } from "./derivatives.js";
 import { calendarFunctions } from "./calendars.js";
 import { dateFunctions } from "./dates.js";
 import { functionDescriptors } from "../function-descriptors.js";
+import { error } from "../values.js";
 import { evaluateFunctionArguments } from "./arguments.js";
 import { logicalFunctions, logicalSpecialForms } from "./logical.js";
 import { textFunctions, textSpecialForms } from "./text.js";
@@ -42,5 +43,8 @@ export function callFunction(name: string, nodes: Parameters<SpecialForm>[0], ho
   const optional = host.context?.runtimeFunctions && Object.hasOwn(host.context.runtimeFunctions, name) ? host.context.runtimeFunctions[name] : undefined;
   const implementation = optional?.implementation ?? implementations[name], descriptor = optional ?? functionDescriptors[name];
   if (!implementation || !descriptor || descriptor.signature === null) return undefined;
+  // Check syntax before numeric coercion makes omissions indistinguishable from blank references.
+  if (!optional && (nodes[0]?.kind === "omitted" || nodes[1]?.kind === "omitted")
+    && ["WORKDAY", "WORKDAY.INTL", "NETWORKDAYS", "NETWORKDAYS.INTL"].includes(name)) return error("#N/A");
   return evaluateFunctionArguments(descriptor.signature, nodes, host, implementation, optional?.rest);
 }

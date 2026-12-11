@@ -1301,7 +1301,17 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
     let singlePageSheets = false;
     if (format === "pdf" && optionsStart >= 0) {
       try {
-        const option = JSON.parse(convertSpec.slice(optionsStart + 1))?.SinglePageSheets;
+        const filterData = JSON.parse(convertSpec.slice(optionsStart + 1));
+        const unwrap = (key: string) => {
+          const value = filterData?.[key];
+          return value && typeof value === "object" && "value" in value ? value.value : value;
+        };
+        const encrypt = unwrap("EncryptFile"), password = unwrap("DocumentOpenPassword");
+        if ((encrypt !== undefined && encrypt !== false && encrypt !== "false") ||
+            (password !== undefined && password !== "")) {
+          return { exitCode: 1, stdout: "", stderr: "Error: PDF password encryption (EncryptFile/DocumentOpenPassword) is not supported; use a PDF encryption tool to protect the output.\n" };
+        }
+        const option = filterData?.SinglePageSheets;
         singlePageSheets = option?.type === "boolean" && (option.value === "true" || option.value === true);
       } catch {
         // Invalid JSON FilterData keeps LibreOffice's default export behavior.

@@ -57,7 +57,7 @@ it.each<[string, CellValue]>([
   ['=SEARCH("c*c","Cancún")', number(1)], ['=SEARCH("x","abc")', error("#VALUE!")],
   ['=SEARCHB("v","Lévy")', number(4)], ['=SEARCHB("x","abc")', error("#VALUE!")],
   ['=SUBSTITUTE("a-a-a","a","x",2)', text("a-x-a")], ['=SUBSTITUTE("a","a","x",0)', error("#VALUE!")],
-  ['=T("abc")', text("abc")], ['=T(42)', { kind: "blank" }],
+  ['=T("abc")', text("abc")], ['=T(42)', text("")],
   ['=TEXT(12.345,"0.00")', text("12.35")], ['=TEXT("abc","0.00")', text("abc")],
   ['=TEXTAFTER("a-b-c","-",-1)', text("c")], ['=TEXTAFTER("a","-",0)', error("#VALUE!")],
   ['=TEXTBEFORE("a-b-c","-",2)', text("a-b")], ['=TEXTBEFORE("a","-")', error("#N/A")],

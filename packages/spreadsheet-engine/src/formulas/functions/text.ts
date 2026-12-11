@@ -361,7 +361,7 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const instance = Math.trunc(Math.min(2147483647, count));
     return byteStringValue(substituteByteText(source, search, replacement, instance, host.context.limits.outputBytes, host.tick), host.tick, host.context.limits.outputBytes);
   },
-  T: (args, host) => { const value = scalarArg(args, 0, host); return value.kind === "string" || value.kind === "byte-string" ? value : blank; },
+  T: (args, host) => { const value = scalarArg(args, 0, host); return value.kind === "string" || value.kind === "byte-string" ? value : str(""); },
   VALUE: (args, host) => {
     const value = scalarArg(args, 0, host);
     if (value.kind === "blank") return numericResult(0);

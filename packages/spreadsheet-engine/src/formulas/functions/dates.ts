@@ -177,10 +177,11 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   WEEKDAY: (a, h) => {
     const serial = numberArg(a, 0, h);
     if (serial < 0) return error("#NUM!");
-    const date = serialDate(serial, h), method = Math.trunc(numberArg(a, 1, h, 1));
-    if (!date || ![1, 2, 3, 11, 12, 13, 14, 15, 16, 17].includes(method)) return error("#NUM!");
+    const day = Math.floor(serial), mac = h.book.dateSystem === "1904", method = Math.trunc(numberArg(a, 1, h, 1));
+    if ((!serialDate(day, h) && (mac || day !== 60)) || ![1, 2, 3, 11, 12, 13, 14, 15, 16, 17].includes(method)) return error("#NUM!");
     const start = method === 1 || method === 17 ? 0 : method <= 3 ? 1 : method - 10;
-    return numericResult((date.getUTCDay() - start + 7) % 7 + (method === 3 ? 0 : 1));
+    // Excel counts serial 60 as a leap day; serial 0 is Saturday (1900) or Friday (1904).
+    return numericResult(((day - start + (mac ? 5 : 6)) % 7 + 7) % 7 + (method === 3 ? 0 : 1));
   },
   ISOWEEKNUM: (a, h) => { const date = serialDate(numberArg(a, 0, h), h); return date ? numericResult(isoWeek(date)) : error("#VALUE!"); },
   ISOYEAR: (a, h) => {

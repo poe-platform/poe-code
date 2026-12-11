@@ -419,44 +419,50 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           if(range.length>64)throw new Error('Invalid PPTX text strikethrough');
           return Number(await attributeText(index,properties,'strike')==='sngStrike');
         };
-        const defaultColor=await textStyles?.defaultProperty('color',index,element,shape);
-        const defaultFont=await textStyles?.defaultProperty('font',index,element,shape)??0;
-        let defaultSize=0, defaultBold=-1, defaultItalic=0, defaultUnderline=0, defaultStrike=0, defaultBaseline=0, offset=0;
-        if(target)for await(const properties of index.elements(element.open+1,element.end,['pPr']))
-          for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true)){
-            defaultSize=await pointSize(defaults)??0;defaultBaseline=await baseline(defaults)??0;
-            defaultBold=await emphasis(defaults,'b')??-1;defaultItalic=await emphasis(defaults,'i')??0;
-            defaultUnderline=await singleUnderline(defaults)??0;
-            defaultStrike=await singleStrike(defaults)??0;
-          }
-        for await(const run of index.elements(element.open+1,element.end,['r','fld','br','t'],true)) {
-          let paint=defaultColor,size=defaultSize,family=defaultFont,bold=defaultBold,italic=defaultItalic,underline=defaultUnderline,strike=defaultStrike,rise=defaultBaseline;
-          let uri: SofficeSnapshot | undefined;
-          if(target)for await(const properties of index.elements(run.open+1,run.end,['rPr'],true)){
-            rise=await baseline(properties)??defaultBaseline;
-            paint=await textStyles?.color(index,properties)??defaultColor;size=await pointSize(properties)??defaultSize;
-            family=await textStyles?.font(index,properties)??defaultFont;bold=await emphasis(properties,'b')??defaultBold;italic=await emphasis(properties,'i')??defaultItalic;
-            underline=await singleUnderline(properties)??defaultUnderline;
-            strike=await singleStrike(properties)??defaultStrike;
-            if (index === slideIndex) for await (const link of index.elements(properties.open+1,properties.end,['hlinkClick'],true)) {
-              // Actions and internal jumps are not external text URI links.
-              if (await index.attribute(link,'action')) continue;
-              const id = await attributeSpan(index,link,'id');
-              if (id) uri = await hyperlinks.get(id);
+        let offset=0;
+        // A table cell can contain paragraphs with distinct default run styles.
+        const paragraphs=await index.name(element.name)==='tc'
+          ?index.elements(element.open+1,element.end,['p']):[element];
+        for await(const paragraph of paragraphs){
+          const defaultColor=await textStyles?.defaultProperty('color',index,paragraph,shape??element);
+          const defaultFont=await textStyles?.defaultProperty('font',index,paragraph,shape??element)??0;
+          let defaultSize=0, defaultBold=-1, defaultItalic=0, defaultUnderline=0, defaultStrike=0, defaultBaseline=0;
+          if(target)for await(const properties of index.elements(paragraph.open+1,paragraph.end,['pPr']))
+            for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true)){
+              defaultSize=await pointSize(defaults)??0;defaultBaseline=await baseline(defaults)??0;
+              defaultBold=await emphasis(defaults,'b')??-1;defaultItalic=await emphasis(defaults,'i')??0;
+              defaultUnderline=await singleUnderline(defaults)??0;
+              defaultStrike=await singleStrike(defaults)??0;
             }
-          }
-          const append=async (value:SofficeSnapshot)=>{
-            await runs.add(value);
-            if(target&&value.size){
-              if(paint!==undefined)await colors.add([offset,value.size,paint]);
-              await styles.add([offset,value.size,size,family,bold,italic,underline,strike,rise,uri?.position??0,uri?.size??0]);
+          for await(const run of index.elements(paragraph.open+1,paragraph.end,['r','fld','br','t'],true)) {
+            let paint=defaultColor,size=defaultSize,family=defaultFont,bold=defaultBold,italic=defaultItalic,underline=defaultUnderline,strike=defaultStrike,rise=defaultBaseline;
+            let uri: SofficeSnapshot | undefined;
+            if(target)for await(const properties of index.elements(run.open+1,run.end,['rPr'],true)){
+              rise=await baseline(properties)??defaultBaseline;
+              paint=await textStyles?.color(index,properties)??defaultColor;size=await pointSize(properties)??defaultSize;
+              family=await textStyles?.font(index,properties)??defaultFont;bold=await emphasis(properties,'b')??defaultBold;italic=await emphasis(properties,'i')??defaultItalic;
+              underline=await singleUnderline(properties)??defaultUnderline;
+              strike=await singleStrike(properties)??defaultStrike;
+              if (index === slideIndex) for await (const link of index.elements(properties.open+1,properties.end,['hlinkClick'],true)) {
+                // Actions and internal jumps are not external text URI links.
+                if (await index.attribute(link,'action')) continue;
+                const id = await attributeSpan(index,link,'id');
+                if (id) uri = await hyperlinks.get(id);
+              }
             }
-            offset+=value.size;
-          };
-          const name=await index.name(run.name);
-          if(name==='br'){if(target)await append(newline);}
-          else if(name==='t')await append(await retainXmlText(storage,xml.read(run.body),signal,false));
-          else for await(const part of index.elements(run.open+1,run.end,['t']))await append(await retainXmlText(storage,xml.read(part.body),signal,false));
+            const append=async (value:SofficeSnapshot)=>{
+              await runs.add(value);
+              if(target&&value.size){
+                if(paint!==undefined)await colors.add([offset,value.size,paint]);
+                await styles.add([offset,value.size,size,family,bold,italic,underline,strike,rise,uri?.position??0,uri?.size??0]);
+              }
+              offset+=value.size;
+            };
+            const name=await index.name(run.name);
+            if(name==='br'){if(target)await append(newline);}
+            else if(name==='t')await append(await retainXmlText(storage,xml.read(run.body),signal,false));
+            else for await(const part of index.elements(run.open+1,run.end,['t']))await append(await retainXmlText(storage,xml.read(part.body),signal,false));
+          }
         }
         const joined=await runs.finish(),decoder=new TextDecoder('utf-8',{ignoreBOM:true});let first=-1,last=0;offset=0;
         const inspect=(text:string)=>{for(const char of text){const size=encoder.encode(char).length;if(char.trim()){if(first<0)first=offset;last=offset+size;}offset+=size;}};

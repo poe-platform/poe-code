@@ -53,7 +53,27 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   await append("}\n");
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
-    if (await document.image(snapshot, block) || await document.table(snapshot, block)) throw new Error("Unsupported ODT-to-RTF image or table");
+    if (await document.table(snapshot, block)) throw new Error("Unsupported ODT-to-RTF table");
+    const image = await document.image(snapshot, block);
+    if (image) {
+      if (image.pagePosition) throw new Error("Unsupported ODT-to-RTF positioned image");
+      const header = await storage.read(image.position, Math.min(24, image.size));
+      if (header.length !== 24 || ![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82].every((byte, at) => header[at] === byte))
+        throw new Error("Unsupported ODT-to-RTF image format: expected PNG");
+      const view = new DataView(header.buffer, header.byteOffset, header.byteLength), width = view.getUint32(16), height = view.getUint32(20);
+      if (!width || !height) throw new Error("Invalid ODT-to-RTF PNG dimensions");
+      await append(`{\\pard{\\pict\\pngblip\\picw${width}\\pich${height}\\picwgoal${Math.round(image.width * 20)}\\pichgoal${Math.round(image.height * 20)} `);
+      for (let offset = 0; offset < image.size; offset += 4096) {
+        signal.throwIfAborted();
+        const bytes = await storage.read(image.position + offset, Math.min(4096, image.size - offset));
+        let hex = "";
+        for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
+        await append(hex);
+        await yieldTurn(signal);
+      }
+      await append("}\\par}\n");
+      continue;
+    }
     const pageBreak = await document.pageBreak(snapshot, block);
     if (pageBreak) { await append("\\page\n"); continue; }
     const alignment = await document.alignment(snapshot, block);

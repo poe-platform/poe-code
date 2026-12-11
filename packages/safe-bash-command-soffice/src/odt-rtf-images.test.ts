@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { encodePng } from "@poe-code/pdf-ast";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries } from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const red = encodePng({ width: 40, height: 40, data: Uint8Array.from({ length: 6400 }, (_, i) => i % 4 === 0 || i % 4 === 3 ? 255 : 0) });
+const blue = encodePng({ width: 1, height: 1, data: Uint8Array.of(0, 0, 255, 255) });
+function document(href = "Pictures/red.png", picture = red, anchor = "as-char") {
+  const frame = (path: string) => `<draw:frame text:anchor-type="${anchor}" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="${path}"/></draw:frame>`;
+  return createStoredZipArchive({
+    "content.xml": encode(`<office:document-content xmlns:office="office" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink"><office:body><office:text><text:p>Before ${frame(href)} between ${frame("Pictures/blue.png")} after</text:p></office:text></office:body></office:document-content>`),
+    "Pictures/red.png": picture, "Pictures/blue.png": blue
+  });
+}
+async function convert(input: Uint8Array, maxOutputBytes?: number, signal = new AbortController().signal) {
+  const fs = createMemoryFuseFileSystem(), previous = Uint8Array.of(1, 2, 3);
+  await writeFuseFile(fs, "/doc.odt", input); await writeFuseFile(fs, "/doc.rtf", previous);
+  let stderr = "";
+  const run = async () => createSofficeCommand({ limits: maxOutputBytes === undefined ? {} : { maxOutputBytes } }).execute({ command: "soffice", cwd: "/", env: {}, fs,
+    ...createCommandArguments(["--headless", "--convert-to", "rtf", "--outdir", "/", "/doc.odt"]), signal,
+    stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  return { fs, previous, run, error: () => stderr };
+}
+
+test("ODT RTF retains two PNGs, dimensions, and surrounding text order", async () => {
+  const input = document(), { fs, run, error } = await convert(input);
+  assert.equal((await run()).exitCode, 0, error());
+  const rtf = new TextDecoder().decode(await readFuseFile(fs, "/doc.rtf"));
+  const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
+  const fragments = ["Before", "\\picw40\\pich40\\picwgoal720\\pichgoal720 " + hex(red), "between", "\\picw1\\pich1\\picwgoal720\\pichgoal720 " + hex(blue), "after"];
+  let previous = -1;
+  for (const fragment of fragments) { const at = rtf.indexOf(fragment); assert.ok(at > previous, fragment); previous = at; }
+  assert.deepEqual(await readFuseFile(fs, "/doc.odt"), input);
+});
+
+for (const href of ["Pictures/missing.png", "../secret.png", "https://example.test/red.png"]) test(`ODT RTF rejects invalid image ${href} atomically`, async () => {
+  const input = document(href), { fs, run, previous } = await convert(input);
+  assert.equal((await run()).exitCode, 1);
+  assert.deepEqual(await readFuseFile(fs, "/doc.rtf"), previous);
+  assert.deepEqual(await readFuseFile(fs, "/doc.odt"), input);
+  assert.equal((await readFuseDirectory(fs, "/")).length, 2);
+});
+
+test("ODT RTF image output respects the output budget", async () => {
+  const { fs, run, previous } = await convert(document(), 10);
+  await assert.rejects(run);
+  assert.deepEqual(await readFuseFile(fs, "/doc.rtf"), previous);
+});
+
+
+test("ODT RTF retains the reported 40x40 PNG fixture at 36pt", async () => {
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/odt-rtf-images/input.odt", import.meta.url)));
+  const { fs, run, error } = await convert(input);
+  assert.equal((await run()).exitCode, 0, error());
+  const source = readZipArchiveEntries(input);
+  const picture = [...source].find(([name]) => name.startsWith("Pictures/"))![1];
+  const rtf = new TextDecoder().decode(await readFuseFile(fs, "/doc.rtf"));
+  assert.ok(rtf.includes(Buffer.from(picture).toString("hex")));
+  assert.ok(rtf.includes("ROUNDTRIP marker"));
+  assert.ok(rtf.includes("\\picw40\\pich40\\picwgoal720\\pichgoal720"));
+  assert.deepEqual(await readFuseFile(fs, "/doc.odt"), input);
+});
+
+test("ODT RTF cancellation preserves the source and previous output", async () => {
+  const controller = new AbortController();
+  const { fs, run, previous } = await convert(document(), undefined, controller.signal);
+  controller.abort(new Error("cancelled"));
+  await assert.rejects(run);
+  assert.deepEqual(await readFuseFile(fs, "/doc.rtf"), previous);
+  assert.deepEqual(await readFuseFile(fs, "/doc.odt"), document());
+});
+
+for (const [name, input] of [["unsupported image format", document(undefined, encode("not a PNG"))], ["positioned image", document(undefined, red, "page")]] as const) test(`ODT RTF rejects ${name} atomically`, async () => {
+  const { fs, run, previous } = await convert(input);
+  assert.equal((await run()).exitCode, 1);
+  assert.deepEqual(await readFuseFile(fs, "/doc.rtf"), previous);
+  assert.deepEqual(await readFuseFile(fs, "/doc.odt"), input);
+  assert.equal((await readFuseDirectory(fs, "/")).length, 2);
+});

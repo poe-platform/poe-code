@@ -101,10 +101,27 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     }
     await append(escape(decoder.decode()) + (opened ? "}" : ""));
   };
+  let sectionIndex: number | undefined;
+  const section = async (block: number) => {
+    const page = snapshot.count ? await document.pageSizeAt(snapshot, block) : document.pageSize;
+    if (sectionIndex === page.sectionIndex) return false;
+    if (sectionIndex !== undefined) await append("\\sect\n");
+    sectionIndex = page.sectionIndex;
+    await append(`\\sectd\\pgwsxn${Math.round(page.width * 20)}\\pghsxn${Math.round(page.height * 20)}${page.orientation === "landscape" ? "\\lndscpsxn" : ""}\n`);
+    return true;
+  };
+  await section(0);
+  if (!snapshot.count) await append("\\pard\\plain\\par\n");
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
+    const startsSection = await section(block);
     if (await document.image(snapshot, block)) throw new Error("Unsupported DOCX-to-RTF image");
-    if (await document.pageBreak(snapshot, block)) { await append("\\page\n"); continue; }
+    const pageBreak = await document.pageBreak(snapshot, block);
+    if (pageBreak) {
+      // The section control already advances to the incoming section's first page.
+      if (!startsSection || pageBreak !== "before") await append("\\page\n");
+      continue;
+    }
     const table = await document.table(snapshot, block);
     if (table) {
       for (let row = 0; row < table.rows; row++) {

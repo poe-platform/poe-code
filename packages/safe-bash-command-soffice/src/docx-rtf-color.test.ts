@@ -1,4 +1,4 @@
-import { readDocument } from "safe-bash-command-pandoc";
+import { rtfTextSteps } from "./rtf-text.js";
 import { docxMetadata } from "./docx-parts.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -68,20 +68,23 @@ it("includes table-cell colors in the palette and restores uncolored text", asyn
   await writeFuseFile(fs, "/input.docx", input);
   const context = {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}};
   assert.equal((await runSofficeFileCli(["--convert-to", "rtf", "/input.docx"], context)).exitCode, 0);
-  const result = await readDocument({bytes: await readFuseFile(fs, "/input.rtf")}, {from: "rtf"}, {signal: new AbortController().signal});
-  const pairs: [string, string][] = [];
-  function visit(value: unknown, color = "#000000") {
-    if (Array.isArray(value)) { for (const child of value) visit(child, color); return; }
-    if (!value || typeof value !== "object") return;
-    const node = value as {t?: string; c?: unknown};
-    if (node.t === "Span") {
-      const [attr, children] = node.c as [[string, string[], [string, string][]], unknown];
-      visit(children, attr[2].find(([key]) => key === "color")?.[1] ?? color);
-    } else if (node.t === "Str") pairs.push([node.c as string, color]);
-    else visit(node.c, color);
+  const bytes = await readFuseFile(fs, "/input.rtf"), parser = rtfTextSteps(bytes.length);
+  const groups = new Map<number, number>(), colors = new Map<number, number>();
+  const pairs: [string, number][] = [];
+  let step = parser.next();
+  while (!step.done) {
+    const event = step.value;
+    let value: number | undefined;
+    if (event.kind === "read") value = bytes[event.position];
+    else if (event.kind === "group-write") groups.set(event.index, event.value);
+    else if (event.kind === "group-read") value = groups.get(event.index);
+    else if (event.kind === "color-write") colors.set(event.index, event.value);
+    else if (event.kind === "color-read") value = colors.get(event.index);
+    else if (event.kind === "text" && event.value.trim()) pairs.push([event.value, event.color]);
+    step = parser.next(value);
   }
-  visit(result.blocks);
-  assert.deepEqual(pairs, [["Red", "#ff0000"], ["Reset", "#000000"], ["Blue", "#0000ff"]]);
+  assert.deepEqual(pairs, ([["Red", 0xff0000], ["Reset", 0], ["Blue", 0x0000ff]] as const).flatMap(([text, color]) =>
+    [...text].map(char => [char, color])));
 });
 
 for (const failure of ["output limit", "cancellation"] as const) it(`preserves source and existing RTF on color conversion ${failure}`, async () => {

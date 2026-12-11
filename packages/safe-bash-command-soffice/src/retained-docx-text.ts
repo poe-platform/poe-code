@@ -476,6 +476,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         return docxPageDimension(value, fallback);
       };
       dimensions = {width: await dimension("w", 612), height: await dimension("h", 792), margins};
+      const orientation = await xml.attribute(size, "orient");
+      if (orientation && orientation.length <= 16) {
+        let value = "";
+        for await (const bytes of xml.xml.read(orientation)) value += new TextDecoder().decode(bytes);
+        if (value === "landscape" || value === "portrait") dimensions.orientation = value;
+      }
     }
     dimensions.sectionIndex = sectionIndex;
     return dimensions;

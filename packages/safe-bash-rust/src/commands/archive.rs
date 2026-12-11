@@ -9407,6 +9407,23 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
             let mut directories = Vec::new();
             let mut links = Vec::new();
             'member: for entry in selected {
+                // DOS fields are local wall time; UT extras are already absolute.
+                // Convert only for extraction so DOS listings retain their fields.
+                let mut mtime = entry.mtime;
+                if !entry.extended_timestamp {
+                    let zone = match env.get("TZ") {
+                        Some(zone) if zone.is_empty() => "UTC",
+                        Some(zone) => zone,
+                        None => "",
+                    };
+                    let wall = mtime as i64;
+                    if let Some((offset, _)) = crate::intl::zone_fields(zone, wall) {
+                        let seconds = wall - offset;
+                        let offset = crate::intl::zone_fields(zone, seconds)
+                            .map_or(offset, |(offset, _)| offset);
+                        mtime = (wall - offset) as f64;
+                    }
+                }
                 let is_dir = entry.typeflag == b'5';
                 if junk_paths && is_dir {
                     continue;
@@ -9459,13 +9476,13 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
                                     progress(&mut out, &mut prompt_bytes, &line)?;
                                 }
                         }
-                        let time = Some(entry.mtime * 1000.);
+                        let time = Some(mtime * 1000.);
                         directories.push((
                             dest,
                             DirectoryMetadata {
                                 authority,
                                 mode: entry.mode & 0o777,
-                                times: (Some(entry.atime.unwrap_or(entry.mtime) * 1000.), time),
+                                times: (Some(entry.atime.unwrap_or(mtime) * 1000.), time),
                             },
                         ));
                         continue 'member;
@@ -9505,7 +9522,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
                             (seconds / 2.).ceil() * 2.
                         };
                         if never_overwrite
-                            || !renamed && update_mode.is_some() && modified >= entry.mtime
+                            || !renamed && update_mode.is_some() && modified >= mtime
                         {
                             continue 'member;
                         }
@@ -9610,9 +9627,9 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
                         }
                         links.push((dest, shown, target.to_owned(), stamp));
                     } else {
-                        let time = Some(entry.mtime * 1000.);
+                        let time = Some(mtime * 1000.);
                         (|| -> Result<(), String> {
-                            let times = (Some(entry.atime.unwrap_or(entry.mtime) * 1000.), time);
+                            let times = (Some(entry.atime.unwrap_or(mtime) * 1000.), time);
                             let options = FusePublicationOptions {
                                 mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
                                 expected: stamp.expected_revision()?,

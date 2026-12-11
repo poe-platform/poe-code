@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, setattrFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { RustWasmBash } from "./index.js";
 
 // Python zipfile: stored "file" containing "archive", DOS 2024-01-02 12:04:06,
@@ -45,6 +45,36 @@ for (const [TZ, expected] of [...Object.entries(dates), ["", dates.UTC]]) {
         const result = await shell.exec(`unzip ${flag} seed.zip`);
         assert.equal(result.exitCode, 0, result.stderr);
         assert.ok(result.stdout.includes("01-02-2024 12:04"), result.stdout);
+      }
+    } finally { await shell.dispose(); }
+  });
+}
+
+for (const [TZ, offsets] of [["UTC", [0, 0]], ["America/Chicago", [-21600, -18000]], ["Asia/Kathmandu", [20700, 20700]], ["", [0, 0]]]) {
+  test(`unzip DOS timestamps use ${TZ} for extraction, update and freshen`, async () => {
+    const shell = new RustWasmBash({cwd: "/", env: {TZ}, forceNative: true});
+    try {
+      await mkdirFusePath(shell.fs, "/dest");
+      for (const [season, month] of [1, 7].entries()) {
+        const bytes = Buffer.from(seed);
+        bytes.writeUInt16LE(0xcafe, 34);
+        bytes.writeUInt16LE(0xcafe, 100);
+        const date = (2024 - 1980) << 9 | month << 5 | 2;
+        bytes.writeUInt16LE(date, 12);
+        bytes.writeUInt16LE(date, 64);
+        await writeFuseFile(shell.fs, "/seed.zip", bytes);
+        const stamp = BigInt(Date.UTC(2024, month - 1, 2, 12, 4, 6) / 1000 - offsets[season]);
+        for (const flag of ["-uoq", "-foq", "-oq"]) {
+          for (const delta of [-2n, 0n, 2n]) {
+            await writeFuseFile(shell.fs, "/dest/file", Buffer.from("keep"));
+            await setattrFusePath(shell.fs, "/dest/file", {mtimeNs: (stamp + delta) * 1000000000n});
+            const result = await shell.exec(`unzip ${flag} seed.zip -d dest`);
+            assert.equal(result.exitCode, 0, result.stderr);
+            const replace = flag === "-oq" || delta < 0n;
+            assert.equal(Buffer.from(await readFuseFile(shell.fs, "/dest/file")).toString(), replace ? "archive" : "keep", `${TZ}, ${month}, ${flag}, ${delta}`);
+            assert.equal((await statFusePath(shell.fs, "/dest/file")).mtimeNs, (replace ? stamp : stamp + delta) * 1000000000n);
+          }
+        }
       }
     } finally { await shell.dispose(); }
   });

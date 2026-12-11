@@ -2,22 +2,26 @@ import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import type { DefaultOAuthClientProviderOptions, StoredOAuthSession } from "mcp-oauth";
+import type { HttpTransportOptions } from "tiny-mcp-client";
 import { accessRemoteMcpResources, createRemoteMcpCommands, fetchRemoteMcpSchema } from "./index.js";
 
 const selected = vi.hoisted(() => ({ options: undefined as Record<string, unknown> | undefined }));
-vi.mock("mcp-oauth", async importOriginal => {
-  const actual = await importOriginal<typeof import("mcp-oauth")>();
-  return { ...actual, createOAuthClientProvider(options: DefaultOAuthClientProviderOptions) {
-    selected.options = options.browser as Record<string, unknown>;
-    return actual.createDefaultOAuthClientProvider({ ...options, browser: { ...options.browser,
-      redirectUri: "https://callback.example/callback",
-      waitForCallback: async ({ authorizationUrl, redirectUri }) => {
-        const callback = new URL(redirectUri);
-        callback.searchParams.set("state", new URL(authorizationUrl).searchParams.get("state")!);
-        callback.searchParams.set("code", "005930");
-        return callback.href;
-      }
-    } });
+vi.mock("tiny-mcp-client", async importOriginal => {
+  const actual = await importOriginal<typeof import("tiny-mcp-client")>();
+  return { ...actual, HttpTransport: class extends actual.HttpTransport {
+    constructor(options: HttpTransportOptions) {
+      const oauth = options.oauth as DefaultOAuthClientProviderOptions;
+      selected.options = oauth.browser as Record<string, unknown>;
+      super({ ...options, oauth: { ...oauth, browser: { ...oauth.browser,
+        redirectUri: "https://callback.example/callback",
+        waitForCallback: async ({ authorizationUrl, redirectUri }) => {
+          const callback = new URL(redirectUri);
+          callback.searchParams.set("state", new URL(authorizationUrl).searchParams.get("state")!);
+          callback.searchParams.set("code", "005930");
+          return callback.href;
+        }
+      } } });
+    }
   } };
 });
 

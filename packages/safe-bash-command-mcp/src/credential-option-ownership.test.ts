@@ -5,6 +5,8 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createRemoteMcpManagementCommand, importRemoteMcpAuthentication, initRemoteMcpConfiguration, resetRemoteMcpAuthentication, type RemoteMcpCredentialImportOptions } from "./index.js";
 
+vi.mock("mcp-oauth", async importOriginal => ({ ...await importOriginal<typeof import("mcp-oauth")>() }));
+
 const resource = "https://catalog.example/mcp", issuer = "https://auth.example";
 const entry = { name: "catalog", url: resource, tools: [], auth: { type: "oauth" as const, clientMode: "dynamic" as const } };
 const server = initRemoteMcpConfiguration([entry]).configuration.servers[0];

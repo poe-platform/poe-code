@@ -125,6 +125,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (atTop) y = layout.top;
     }
     if (pageBreak) continue;
+    if (!measuring) {
+      const title = await text.pageOutline?.(snapshot, block);
+      if (title) await pdf.outline(1, title, height);
+    }
     const spacing = await text.paragraphSpacing?.(snapshot, block);
     const bottomBorder = await text.bottomBorder?.(snapshot, block);
     const image = await text.image?.(snapshot, block);

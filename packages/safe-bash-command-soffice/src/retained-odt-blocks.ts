@@ -183,6 +183,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const layout = await pageLayout?.(selected);
         blocks.pageSize = {...defaultSize, ...layout?.size};
         const first = blocks.snapshot().count;
+        const name = await index.attribute(page, "name");
+        if (name?.length) await blocks.setPageOutline(first, xml.value(name, true));
         for await (const element of index.elements(page.open + 1, page.end, ["p", "h", "table", "frame", "notes"], true)) {
           const tag = await index.name(element.name);
           if (tag === "notes") continue;

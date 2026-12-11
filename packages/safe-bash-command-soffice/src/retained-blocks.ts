@@ -40,6 +40,7 @@ export interface RetainedTextBlocks {
   image?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedImage | undefined>;
   table?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedTable | undefined>;
   outline?(snapshot: RetainedTextSnapshot, index: number): Promise<{level: number; title: AsyncIterable<Uint8Array>} | undefined>;
+  pageOutline?(snapshot: RetainedTextSnapshot, index: number): Promise<AsyncIterable<Uint8Array> | undefined>;
   isHeading(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   streamBlock(snapshot: RetainedTextSnapshot, index: number, range?: { readonly start: number; readonly length: number }): AsyncIterable<Uint8Array>;
 }

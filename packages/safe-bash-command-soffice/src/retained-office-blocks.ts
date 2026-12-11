@@ -30,6 +30,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly storySections: IntegerTable;
   private readonly blocks: IntegerTable;
   private readonly outlines: IntegerTable;
+  private readonly pageOutlines: IntegerTable;
   private readonly notes: IntegerTable;
   private readonly lineSpacings: IntegerTable;
   private readonly directions: IntegerTable;
@@ -75,6 +76,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.tableIndents = new IntegerTable(storage);
     this.tableBorders = new IntegerTable(storage);
     this.outlines = new IntegerTable(storage);
+    this.pageOutlines = new IntegerTable(storage);
     this.notes = new IntegerTable(storage);
     this.lineSpacings = new IntegerTable(storage);
     this.keptLines = new IntegerTable(storage);
@@ -85,6 +87,21 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.blocks = new IntegerTable(storage); this.rows = new IntegerTable(storage); this.cells = new IntegerTable(storage);
   }
   snapshot(): RetainedTextSnapshot { return { firstPage: 0, firstBlock: 0, count: this.count }; }
+  async setPageOutline(index: number, title: AsyncIterable<Uint8Array>): Promise<void> {
+    const position = this.storage.allocate(0);
+    let size = 0;
+    for await (const bytes of title) {
+      await yieldTurn(this.signal);
+      await this.storage.append(bytes); size += bytes.length;
+    }
+    await this.pageOutlines.set(BigInt(index * 2), BigInt(position));
+    await this.pageOutlines.set(BigInt(index * 2 + 1), BigInt(size));
+  }
+  async pageOutline(snapshot: RetainedTextSnapshot, index: number): Promise<AsyncIterable<Uint8Array> | undefined> {
+    const key = (snapshot.firstBlock + index) * 2, size = Number(await this.pageOutlines.get(BigInt(key + 1)));
+    if (!size) return undefined;
+    return this.read(Number(await this.pageOutlines.get(BigInt(key))), size);
+  }
   async setOutline(first: number, end: number, level: number): Promise<void> {
     if (!level) return;
     for (let index = first; index < end; index++) {

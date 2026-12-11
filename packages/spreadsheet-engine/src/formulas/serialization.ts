@@ -147,8 +147,10 @@ export function serializeExpression(document: FormulaDocument, grammar = documen
       case "table-column": {
         if (grammar.id !== "excel" && grammar.id !== "gnumeric")
           throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: table column reference in target grammar");
-        const column = [...value.column].map(character => "[]#'@".includes(character) ? "'" + character : character).join("");
-        return value.table + (value.currentRow ? "[[#This Row],[" + column + "]]" : "[" + column + "]");
+        const [column, lastColumn] = [value.column, value.lastColumn].map(name => name === undefined ? undefined :
+          [...name].map(character => "[]#'@".includes(character) ? "'" + character : character).join(""));
+        return value.table + (lastColumn !== undefined ? "[[" + column + "]:[" + lastColumn + "]]" :
+          value.currentRow ? "[[#This Row],[" + column + "]]" : "[" + column + "]");
       }
       case "reference": return value.first.workbook !== undefined && value.first.workbook !== "" && !value.label && options.externalReference ? options.externalReference(value) : value.label ? grammar.quotedLabels === "openformula" && options.quotedLabel
         ? quoteFormulaString(options.quotedLabel(value), "'", grammar) : serializeLabelReference(value, grammar, position) : options.reference ? options.reference(value) : serializeReference(

@@ -415,21 +415,32 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
         offset = lookahead + 1;
         const currentRow = source.slice(offset, offset + 13).toUpperCase() === "[#THIS ROW],[";
         if (currentRow) offset += 13;
-        let column = "";
-        while (offset < source.length && source[offset] !== "]") {
-          const character = source[offset++]!;
-          if (character === "'") {
-            const escaped = source[offset++];
-            if (escaped === undefined || !"[]#'@".includes(escaped)) fail("Invalid table column escape");
-            column += escaped;
-          } else {
-            if ("[#@".includes(character)) fail("Unsupported table column selector");
-            column += character;
+        const columnSpan = !currentRow && source[offset] === "[";
+        if (columnSpan) offset++;
+        const readColumn = () => {
+          let column = "";
+          while (offset < source.length && source[offset] !== "]") {
+            const character = source[offset++]!;
+            if (character === "'") {
+              const escaped = source[offset++];
+              if (escaped === undefined || !"[]#'@".includes(escaped)) fail("Invalid table column escape");
+              column += escaped;
+            } else {
+              if ("[#@".includes(character)) fail("Unsupported table column selector");
+              column += character;
+            }
           }
+          if (!column || source[offset++] !== "]") fail("Invalid table column reference");
+          return column;
+        };
+        const column = readColumn();
+        let lastColumn: string | undefined;
+        if (columnSpan) {
+          if (source[offset++] !== ":" || source[offset++] !== "[") fail("Invalid table column span");
+          lastColumn = readColumn();
         }
-        if (!column || source[offset++] !== "]") fail("Invalid table column reference");
-        if (currentRow && source[offset++] !== "]") fail("Invalid current-row table reference");
-        return node({ kind: "table-column", table, column, ...(currentRow ? { currentRow: true } : {}), start, end: offset });
+        if ((currentRow || columnSpan) && source[offset++] !== "]") fail("Invalid table column reference");
+        return node({ kind: "table-column", table, column, ...(lastColumn !== undefined ? { lastColumn } : {}), ...(currentRow ? { currentRow: true } : {}), start, end: offset });
       }
       while (whitespace(source[lookahead])) lookahead++;
       const reference = source[lookahead] === "(" && lookahead > offset ? undefined : referenceOrName();

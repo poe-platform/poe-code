@@ -3,6 +3,8 @@ import { parseExpression } from "./parser.js";
 import { serializeExpression } from "./serialization.js";
 import { rewriteReferences } from "./rewriting.js";
 import { excelGrammar, gnumericGrammar, odfGrammar, sylkGrammar } from "./conventions.js";
+import type { Workbook } from "@poe-code/spreadsheet-ast";
+import { resolveTableColumn } from "./table-columns.js";
 
 const position = { sheet: "report", row: 0, column: 1 };
 
@@ -46,4 +48,40 @@ it("preserves current-row selectors and their escapes when copying formulas", ()
 
 it.each(["=T[[#This Row],[Reading]", "=T[[#This Row],[]]", "=T[[#All],[Reading]]"])("rejects invalid current-row selectors: %s", source => {
   expect(parseExpression(source, { position, grammar: excelGrammar }).ok).toBe(false);
+});
+
+it.each(["=SUM(Table1[[A]:[B]])+A1", "=SUM(Table1[[Amount '[$'] '#]:[End '@ '']])+A1"])("preserves live column spans and escaped endpoints: %s", source => {
+  for (const grammar of [excelGrammar, gnumericGrammar]) {
+    const parsed = parseExpression(source, { position, grammar });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) continue;
+    expect(serializeExpression(parsed.document, grammar, false, true)).toBe(source);
+    expect(rewriteReferences(parsed.document, { translation: "copy", position: { ...position, row: 1 } })).toBe(source.slice(0, -2) + "A2");
+  }
+});
+
+it.each(["=T[[A]:[B]", "=T[[A]:[]]", "=T[[]:[B]]", "=T[[A]:B]]", "=T[[A],[B]]", "=T[[A]:[#All]]"])("rejects invalid column spans: %s", source => {
+  expect(parseExpression(source, { position, grammar: excelGrammar }).ok).toBe(false);
+});
+
+it("binds escaped span endpoints by name, including intervening columns but excluding headers and totals", () => {
+  const columns = ["Amount [$] #", "Between", "End @ '", "Outside"];
+  const book: Workbook = { sheets: [{ id: "data", name: "Data", cells: [], unsupportedRecords: [{
+    source: "xlsx", kind: "table", disposition: "retained", data: {
+      name: "table", namespace: "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+      attributes: { displayName: "Table1", ref: "B2:E5", totalsRowCount: "1" },
+      children: [{ name: "tableColumns", children: columns.map(name => ({ name: "tableColumn", attributes: { name } })) }]
+    }
+  }] }] };
+  for (const source of ["=table1[[amount '[$'] '#]:[End '@ '']]", "=Table1[[End '@ '']:[Amount '[$'] '#]]"]) {
+    const parsed = parseExpression(source, { position, grammar: excelGrammar });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok || parsed.document.root.kind !== "table-column") throw new Error("Expected table span");
+    expect(resolveTableColumn(book, parsed.document.root, position, () => {})).toMatchObject({
+      first: { sheet: "Data", row: { value: 2, relative: false }, column: { value: 1, relative: false } },
+      last: { sheet: "Data", row: { value: 3, relative: false }, column: { value: 3, relative: false } }
+    });
+    expect(resolveTableColumn(book, { ...parsed.document.root, column: "Missing" }, position, () => {})).toBeUndefined();
+    expect(resolveTableColumn(book, { ...parsed.document.root, lastColumn: "Missing" }, position, () => {})).toBeUndefined();
+  }
 });

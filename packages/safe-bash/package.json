@@ -1110,7 +1110,7 @@
           "portable": true
         },
         "safe-bash-command-soffice": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {
             "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.2",
             "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.2",
@@ -2018,7 +2018,7 @@
             "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.2",
             "safe-bash-command-llm": "npm:@poe-platform/safe-bash-command-llm@0.0.3",
             "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.4",
-            "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.1",
+            "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.2",
             "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.3",
             "safe-bash-command-tar": "npm:@poe-platform/safe-bash-command-tar@0.0.3",
             "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.2",

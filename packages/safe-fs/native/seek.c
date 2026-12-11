@@ -1763,13 +1763,47 @@ done:
   napi_create_uint32(env, emitted, &entries); napi_set_named_property(env, output, "entries", entries);
   return output;
 }
+typedef struct KernelDescriptor {
+  int fd;
+  struct KernelDescriptor *next;
+} KernelDescriptor;
+typedef struct { KernelDescriptor *descriptors; } KernelState;
+
+// Startup descriptors must survive JS cancellation without escaping their
+// environment. Only mount_fs transfers one to the session's cleanup hook.
+static bool retain_kernel_descriptor(KernelState *state, int fd) {
+  KernelDescriptor *entry = malloc(sizeof(*entry));
+  if (!entry) return false;
+  *entry = (KernelDescriptor){ .fd = fd, .next = state->descriptors };
+  state->descriptors = entry;
+  return true;
+}
+static void detach_kernel_descriptor(KernelState *state, int fd) {
+  for (KernelDescriptor **previous = &state->descriptors; *previous; previous = &(*previous)->next) {
+    KernelDescriptor *entry = *previous;
+    if (entry->fd == fd) { *previous = entry->next; free(entry); return; }
+  }
+}
+static void cleanup_kernel_state(void *data) {
+  KernelState *state = data;
+  while (state->descriptors) {
+    KernelDescriptor *entry = state->descriptors;
+    state->descriptors = entry->next;
+    close(entry->fd);
+    free(entry);
+  }
+  free(state);
+}
+
 static napi_value mount_fs(napi_env env, napi_callback_info info) {
   napi_value args[2], result, resource; size_t argc = 2; int32_t descriptor; napi_valuetype type;
-  napi_get_cb_info(env, info, &argc, args, NULL, NULL);
+  KernelState *state;
+  napi_get_cb_info(env, info, &argc, args, NULL, (void **)&state);
   if (argc != 2 || napi_get_value_int32(env, args[0], &descriptor) != napi_ok || descriptor < 0 ||
       napi_typeof(env, args[1], &type) != napi_ok || type != napi_function) {
     napi_throw_type_error(env, NULL, "Expected owned mount descriptor and callback"); return NULL;
   }
+  detach_kernel_descriptor(state, descriptor);
   const char *library_error = load_library();
   if (library_error) { close(descriptor); napi_throw_error(env, "ENOTSUP", library_error); return NULL; }
   Mount *m = calloc(1, sizeof(*m));
@@ -1837,17 +1871,24 @@ static napi_value descriptor_error(napi_env env, const char *message) {
   napi_throw_error(env, "EIO", message); return NULL;
 }
 static napi_value socket_pair(napi_env env, napi_callback_info info) {
-  (void)info;
+  KernelState *state;
+  napi_get_cb_info(env, info, NULL, NULL, NULL, (void **)&state);
   int pair[2];
   if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) != 0) return descriptor_error(env, "Socket pair failed");
+  if (!retain_kernel_descriptor(state, pair[0]) || !retain_kernel_descriptor(state, pair[1])) {
+    detach_kernel_descriptor(state, pair[0]);
+    close(pair[0]); close(pair[1]);
+    return descriptor_error(env, "Socket ownership allocation failed");
+  }
   napi_value array, fd;
-  if (napi_create_array_with_length(env, 2, &array) != napi_ok) { close(pair[0]); close(pair[1]); return NULL; }
+  if (napi_create_array_with_length(env, 2, &array) != napi_ok) goto failed;
   for (uint32_t i = 0; i < 2; i++) {
-    if (napi_create_int32(env, pair[i], &fd) != napi_ok || napi_set_element(env, array, i, fd) != napi_ok) {
-      close(pair[0]); close(pair[1]); return NULL;
-    }
+    if (napi_create_int32(env, pair[i], &fd) != napi_ok || napi_set_element(env, array, i, fd) != napi_ok) goto failed;
   }
   return array;
+failed:
+  for (uint32_t i = 0; i < 2; i++) { detach_kernel_descriptor(state, pair[i]); close(pair[i]); }
+  return NULL;
 }
 static int receive_fd(int socket, bool nonblocking) {
   char byte;
@@ -1865,17 +1906,21 @@ static int receive_fd(int socket, bool nonblocking) {
 }
 static napi_value receive_descriptor(napi_env env, napi_callback_info info) {
   size_t argc = 1; napi_value arg, result; int32_t socket;
-  napi_get_cb_info(env, info, &argc, &arg, NULL, NULL);
+  KernelState *state;
+  napi_get_cb_info(env, info, &argc, &arg, NULL, (void **)&state);
   if (argc != 1 || napi_get_value_int32(env, arg, &socket) != napi_ok || socket < 0) return descriptor_error(env, "Invalid socket");
   int fd = receive_fd(socket, true);
   if (fd < 0) return descriptor_error(env, "Mount owner did not provide a descriptor");
-  if (napi_create_int32(env, fd, &result) != napi_ok) { close(fd); return NULL; }
+  if (!retain_kernel_descriptor(state, fd)) { close(fd); return descriptor_error(env, "Descriptor ownership allocation failed"); }
+  if (napi_create_int32(env, fd, &result) != napi_ok) { detach_kernel_descriptor(state, fd); close(fd); return NULL; }
   return result;
 }
 static napi_value close_descriptor(napi_env env, napi_callback_info info) {
   size_t argc = 1; napi_value arg, result; int32_t fd;
-  napi_get_cb_info(env, info, &argc, &arg, NULL, NULL);
+  KernelState *state;
+  napi_get_cb_info(env, info, &argc, &arg, NULL, (void **)&state);
   if (argc != 1 || napi_get_value_int32(env, arg, &fd) != napi_ok || fd < 0) return descriptor_error(env, "Invalid descriptor");
+  detach_kernel_descriptor(state, fd);
   if (close(fd) != 0) return descriptor_error(env, "Descriptor close failed");
   napi_get_undefined(env, &result); return result;
 }
@@ -1933,14 +1978,18 @@ static napi_value mount_descriptor(napi_env env, napi_callback_info info) {
   return result;
 }
 static napi_value initialize_kernel_fuse(napi_env env, napi_value exports) {
+  KernelState *state = calloc(1, sizeof(*state));
+  if (!state) return descriptor_error(env, "Kernel ownership allocation failed");
+  napi_status status = napi_add_env_cleanup_hook(env, cleanup_kernel_state, state);
+  if (status != napi_ok) { free(state); checked(env, status); return NULL; }
   napi_value fn;
-  napi_create_function(env, "mount", NAPI_AUTO_LENGTH, mount_fs, NULL, &fn);
+  napi_create_function(env, "mount", NAPI_AUTO_LENGTH, mount_fs, state, &fn);
   napi_set_named_property(env, exports, "mount", fn);
   const napi_property_descriptor properties[] = {
-    { .utf8name = "socketPair", .method = socket_pair, .attributes = napi_default },
-    { .utf8name = "receiveDescriptor", .method = receive_descriptor, .attributes = napi_default },
+    { .utf8name = "socketPair", .method = socket_pair, .attributes = napi_default, .data = state },
+    { .utf8name = "receiveDescriptor", .method = receive_descriptor, .attributes = napi_default, .data = state },
     { .utf8name = "sendDescriptor", .method = send_descriptor, .attributes = napi_default },
-    { .utf8name = "closeDescriptor", .method = close_descriptor, .attributes = napi_default },
+    { .utf8name = "closeDescriptor", .method = close_descriptor, .attributes = napi_default, .data = state },
     { .utf8name = "mountDescriptor", .method = mount_descriptor, .attributes = napi_default }
   };
   napi_define_properties(env, exports, 5, properties);

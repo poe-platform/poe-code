@@ -2,7 +2,6 @@ import { constants } from "node:os";
 import { constants as fsConstants } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { spawn } from "node:child_process";
-import { Socket } from "node:net";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { kernelMountOwnerEntry, unmountOwnedKernelMount } from "#safe-fs-native-seek";
@@ -90,7 +89,8 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
   const releases = new Set<Promise<void>>();
   let nextInode = 1n, nextHandle = 0n;
   let native: NativeSession | undefined;
-  let ownerSocket: Socket | undefined;
+  let binding: NativeKernelBinding;
+  let ownerDescriptor: number | undefined;
   let ownerExit: Promise<number | null> | undefined;
   const mountNonce = randomBytes(16).toString("hex");
   let ownedMountId: string | undefined;
@@ -162,7 +162,10 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
     rejectReady(new FsError("EBADF"));
     for (const controller of controllers.values()) controller.abort();
     try { native?.stop(); } catch (error) { recordCleanup(error); }
-    ownerSocket?.end();
+    if (ownerDescriptor !== undefined) {
+      try { binding.closeDescriptor(ownerDescriptor); } catch (error) { recordCleanup(error); }
+      ownerDescriptor = undefined;
+    }
     destruction = Promise.resolve().then(async () => {
       const ownerCode = await ownerExit;
       try { await unmountOwnedKernelMount(mountNonce, ownedMountId); } catch (error) { recordCleanup(error); }
@@ -425,7 +428,6 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
       void destroy().catch(() => {});
     }
   };
-  let binding: NativeKernelBinding;
   try {
     if (process.platform !== "linux") throw new FsError("ENOTSUP");
     binding = await loadNativeSeekBinding() as unknown as NativeKernelBinding;
@@ -433,6 +435,7 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
     mountpoint = await realpath(mountpoint);
     const pair = binding.socketPair();
     try {
+      ownerDescriptor = pair[0]; pair[0] = -1;
       const owner = spawn(process.execPath, [fileURLToPath(kernelMountOwnerEntry), "--safe-fs-mount-owner", mountpoint, mountNonce],
         { detached: true, stdio: ["ignore", "ignore", "inherit", pair[1], "ipc"] });
       owner.on("error", recordCleanup);
@@ -440,6 +443,7 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
         owner.once("exit", (code) => resolve(code));
         owner.once("error", () => resolve(null));
       });
+      void ownerExit.then(() => { void destroy().catch(() => {}); });
       binding.closeDescriptor(pair[1]); pair[1] = -1;
       await new Promise<void>((resolve, reject) => {
         const fail = (error: Error) => { clearTimeout(timer); reject(error); };
@@ -459,12 +463,7 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
           resolve();
         });
       });
-      const descriptor = binding.receiveDescriptor(pair[0]);
-      ownerSocket = new Socket({ fd: pair[0], readable: true, writable: true });
-      pair[0] = -1;
-      ownerSocket.on("error", error => { recordCleanup(error); void destroy().catch(() => {}); });
-      ownerSocket.on("end", () => { void destroy().catch(() => {}); });
-      ownerSocket.resume();
+      const descriptor = binding.receiveDescriptor(ownerDescriptor);
       native = binding.mount(descriptor, receive);
     } finally {
       for (const fd of pair) if (fd >= 0) binding.closeDescriptor(fd);

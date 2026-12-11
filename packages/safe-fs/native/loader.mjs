@@ -187,7 +187,16 @@ async function runKernelMountOwner(binding, requested, nonce) {
     if (descriptor !== undefined) { binding.closeDescriptor(descriptor); descriptor = undefined; }
     await unmountOwnedKernelMount(nonce, mountId);
   };
+  let finishing;
+  const finish = () => finishing ??= (async () => {
+    try { await cleanup(); }
+    catch (error) { console.error(error); process.exitCode = 1; }
+    if (socket) socket.destroy(); else binding.closeDescriptor(3);
+    if (process.connected) process.disconnect();
+  })();
+  process.once("disconnect", finish);
   try {
+    if (!process.connected) { await finish(); return; }
     const mountpoint = realpathSync(requested);
     descriptor = binding.mountDescriptor(Buffer.from(mountpoint), Buffer.from(nonce));
     const mounted = mountRecords().filter(mount => mount.type === "fuse" && mount.source === "safe-fs-" + nonce);
@@ -196,24 +205,13 @@ async function runKernelMountOwner(binding, requested, nonce) {
     binding.sendDescriptor(3, descriptor);
     binding.closeDescriptor(descriptor); descriptor = undefined;
     socket = new Socket({ fd: 3, readable: true, writable: true });
-    let done = false;
-    const finish = async () => {
-      if (done) return;
-      done = true;
-      try { await cleanup(); process.exitCode = 0; }
-      catch (error) { console.error(error); process.exitCode = 1; }
-      socket.destroy();
-      if (process.connected) process.disconnect();
-    };
     socket.on("end", finish).on("error", finish);
     socket.resume();
-    process.send({ ready: true, mountId });
+    process.send({ ready: true, mountId }, error => { if (error) void finish(); });
   } catch (error) {
-    if (process.connected) process.send({ error: { code: error.code ?? "EIO", message: error.message } });
-    try { await cleanup(); } catch (failure) { console.error(failure); }
-    if (socket) socket.destroy(); else binding.closeDescriptor(3);
-    if (process.connected) process.disconnect();
+    if (process.connected) process.send({ error: { code: error.code ?? "EIO", message: error.message } }, () => {});
     process.exitCode = 1;
+    await finish();
   }
 }
 

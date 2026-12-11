@@ -554,6 +554,70 @@ test("forced worker teardown unmounts and closes native descriptors", { timeout:
   assert.equal(newLinks.filter(path => path === "/dev/fuse").length, 0);
 });
 
+for (const [phase, delayed] of [
+  ["sockets", false], ["spawn", false], ["spawn", true],
+  ["handoff", false], ["descriptor", false], ["ready", false],
+] as const) {
+  test(`worker startup cancellation at ${phase}${delayed ? " with delayed owner" : ""} releases mount, owner and descriptors`, { timeout: 10000 }, async () => {
+    const directory = await mkdtemp(resolve(testRoot, "mount-"));
+    const siblingDirectory = await mkdtemp(resolve(testRoot, "sibling-"));
+    const siblingFs = createMemoryFuseFileSystem();
+    await writeFuseFile(siblingFs, "/file", new TextEncoder().encode("sibling"));
+    const sibling = await mountFuseFileSystem(siblingFs, siblingDirectory);
+    const descriptors = async () => {
+      const entries = await Promise.all((await readdir("/proc/self/fd")).map(async fd => {
+        try { return [fd, await readlink("/proc/self/fd/" + fd)] as const; }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+      }));
+      return entries.filter(entry => entry !== undefined);
+    };
+    const before = await descriptors();
+    const worker = new Worker(new URL("./fixtures/kernel-startup-worker.mjs", import.meta.url),
+      { workerData: { directory, phase, delayed } });
+    let owner: number | undefined, terminated = false;
+    const ownerAlive = async () => {
+      if (owner === undefined) return false;
+      try {
+        // Node closes the Worker's child watcher during termination. An exited
+        // child may await reaping even though all its resources are released.
+        const status = await readFile("/proc/" + owner + "/stat", "utf8");
+        return status.slice(status.lastIndexOf(")") + 2).split(" ")[0] !== "Z";
+      } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; return false; }
+    };
+    try {
+      await deadline(new Promise<void>((resolve, reject) => {
+        worker.on("message", message => {
+          if (message.owner !== undefined) owner = message.owner;
+          if (message.phase === phase) resolve();
+        });
+        worker.once("error", reject);
+        worker.once("exit", code => reject(new Error("Startup worker exited: " + code)));
+      }));
+      await deadline(worker.terminate()); terminated = true;
+      // Include delayed startup, but keep the original reproducer's 1.8s bound.
+      const until = performance.now() + 1800;
+      let added;
+      do {
+        added = (await descriptors()).filter(([fd, target]) => !before.some(([oldFd, oldTarget]) => fd === oldFd && target === oldTarget));
+        if (!await mountedAt(directory) && !await ownerAlive() && added.length === 0) break;
+        await delay(10);
+      } while (performance.now() < until);
+      assert.equal(await mountedAt(directory), false, "Worker left its startup mount");
+      assert.equal(await ownerAlive(), false, "Worker left its detached mount owner running");
+      assert.deepEqual(added, [], "Worker leaked startup descriptors");
+      assert.equal(await readFile(siblingDirectory + "/file", "utf8"), "sibling");
+      assert.equal(await mountedAt(siblingDirectory), true, "Worker removed a sibling mount");
+    } finally {
+      if (!terminated) await worker.terminate();
+      if (await ownerAlive()) process.kill(owner!, "SIGKILL");
+      if (await mountedAt(directory)) await execute("/usr/bin/fusermount3", ["-uz", "--", directory]);
+      await sibling.destroy();
+      await rm(directory, { recursive: true });
+      await rm(siblingDirectory, { recursive: true });
+    }
+  });
+}
+
 test("mount startup failure destroys the exclusively owned core", { timeout: 10000 }, async () => {
   const fs = createMemoryFuseFileSystem();
   const core = fs;
@@ -1129,6 +1193,41 @@ test("native descriptor receipt rejects an empty ready socket without blocking",
   const pair = binding.socketPair();
   try { assert.throws(() => binding.receiveDescriptor(pair[0]), /did not provide a descriptor/); }
   finally { for (const fd of pair) binding.closeDescriptor(fd); }
+});
+test("mount owner cleans up when readiness delivery fails with its lifetime socket still open", { timeout: 10000 }, async () => {
+  const loader = await import("#safe-fs-native-seek");
+  const binding = await loader.loadBinding() as unknown as import("../../src/native/loader.js").NativeKernelBinding;
+  const directory = await mkdtemp(resolve(testRoot, "mount-"));
+  const nonce = (await import("node:crypto")).randomBytes(16).toString("hex");
+  const pair = binding.socketPair();
+  const owner = spawn(process.execPath, ["--import", new URL("./fixtures/kernel-owner-disconnect.mjs", import.meta.url).href,
+    fileURLToPath(loader.kernelMountOwnerEntry), "--safe-fs-mount-owner", directory, nonce],
+  { stdio: ["ignore", "ignore", "pipe", pair[1], "ipc"] });
+  let stderr = "";
+  owner.stderr!.on("data", chunk => { stderr += chunk; });
+  const ended = new Promise<number | null>((resolve, reject) => { owner.once("exit", resolve); owner.once("error", reject); });
+  binding.closeDescriptor(pair[1]);
+  try {
+    // Discard the transferred FUSE fd without attaching a session. Keeping it
+    // queued would retain an unserved kernel connection independently of owner
+    // cleanup. The lifetime socket remains open throughout this assertion.
+    let descriptor: number | undefined;
+    for (let attempt = 0; attempt < 100 && descriptor === undefined; attempt++) {
+      try { descriptor = binding.receiveDescriptor(pair[0]); }
+      catch { await delay(10); }
+    }
+    assert.notEqual(descriptor, undefined, "Owner did not transfer its mount descriptor");
+    binding.closeDescriptor(descriptor!);
+    assert.equal(await deadline(ended), 0, stderr);
+    assert.equal(stderr, "");
+    assert.equal(await mountedAt(directory), false, "Undelivered readiness left an owned mount");
+  } finally {
+    owner.kill("SIGKILL");
+    await ended;
+    binding.closeDescriptor(pair[0]);
+    if (await mountedAt(directory)) await execute("/usr/bin/fusermount3", ["-uz", "--", directory]);
+    await rm(directory, { recursive: true });
+  }
 });
 test("revocation rejects an unserved long-name tail from the retained backing page", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));

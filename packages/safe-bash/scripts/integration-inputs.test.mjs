@@ -3491,7 +3491,8 @@ test("published shell exposes SDKs with pinned dependencies", () => {
   assert.equal(source.exports["./node"].browser, null);
   assert.equal(source.engines.node, ">=22");
   assert.equal(source.name, "@poe-platform/safe-bash");
-  assert.equal(source.devDependencies["@poe-code/safe-fs"], `npm:@poe-platform/safe-fs@${source.dependencies["@poe-platform/safe-fs"]}`);
+  const filesystem = source.dependencies["@poe-platform/safe-fs"];
+  assert.equal(source.devDependencies["@poe-code/safe-fs"], filesystem.startsWith("https://registry.npmjs.org/") ? filesystem : `npm:@poe-platform/safe-fs@${filesystem}`);
   assert.equal(source.devDependencies["@noble/hashes"], "2.4.0");
   assert.equal(source.devDependencies["poe-code"], undefined);
   assert.equal(source.scripts["pretest:unit"], undefined);

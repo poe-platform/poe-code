@@ -10,7 +10,8 @@ it.each([
   ["XNPV(.1,{-100;110;10},{45658;46023;45659})", 10 / 1.1 ** (1 / 365)],
   ["XNPV(.1,{-100;110},{45658;46023})", 0],
   ["XIRR({-100;110},{45658;46023})", .1],
-  ["XIRR({-100;110},{45659;45658})", "#VALUE!"]
+  ["XIRR({-100;110},{45659;45658})", "#VALUE!"],
+  ["XIRR({-100;110},{45659.25;45658.75})", "#VALUE!"]
 ] as const)("uses calendar dates for %s", (formula, expected) => {
   const book = recalculateWorkbook({ sheets: [{ id: "s", name: "Sheet1", cells: [
     { row: 0, column: 0, formula: `=${formula}`, value: { kind: "number", value: 999 } }

@@ -206,7 +206,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
         continue;
       }
       const x = numeric(value), d = numeric(date); if (x === undefined || d === undefined) return error("#VALUE!");
-      xs.push(x); dates.push(name === "XNPV" ? Math.trunc(d) : d);
+      xs.push(x); dates.push(Math.trunc(d));
     }
     if (!xs.length) return error(name === "XIRR" ? "#VALUE!" : "#NUM!");
     const f = (r: number) => { let total = 0; for (let i = 0; i < xs.length; i++) { h.tick(); const d = dates[i]! - dates[0]!; if (d < 0) return NaN; total += xs[i]! / growth(r, d / 365); } return total; };

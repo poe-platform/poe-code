@@ -890,14 +890,31 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         const ancestorGuard = (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
         const controls = { ...options,
           ...(expected?.side.core === lower ? { [fuseCommitGuard]: () => { ancestorGuard?.(); check!(); } } : {}) };
-        const side = held?.side.core === upper ? held.side : await ensureUpper(entry, controls);
-        if (!side.core.setattr) return fail("ENOTSUP");
-        const revision = expected && (expected.side.core === side.core ? expected.revision : side.copy?.attr.revision);
-        if (expected && !revision) return fail("ENOTSUP");
-        const stat = await side.core.setattr(side.ino, changes, held?.side === side ? held.fh : undefined,
-          { ...controls, ...(revision ? { expected: revision } : {}) });
-        if (changes.mtimeNs !== undefined) delete entry.directoryTimes;
-        return qualify(entry, side, stat);
+        const originalUpper = entry.upper;
+        const side = held?.side.core === upper ? held.side : await ensureUpper(entry, controls, changes.size !== undefined);
+        const cleanup = !originalUpper && changes.size !== undefined ? side.copy?.cleanup : undefined;
+        let committed = false;
+        try {
+          if (!side.core.setattr) return fail("ENOTSUP");
+          const revision = expected && (expected.side.core === side.core ? expected.revision : side.copy?.attr.revision);
+          if (expected && !revision) return fail("ENOTSUP");
+          const stat = await side.core.setattr(side.ino, changes, held?.side === side ? held.fh : undefined,
+            { ...controls, ...(revision ? { expected: revision } : {}) });
+          committed = true;
+          if (changes.mtimeNs !== undefined) delete entry.directoryTimes;
+          return qualify(entry, side, stat);
+        } finally {
+          if (cleanup) await cleanupAfterFailure(async () => {
+            if (committed || side.copy?.attr.type !== "file") return cleanup.close();
+            // The receipt checks both binding and revision, so a concurrent upper
+            // replacement or write is never removed along with a refused copy-up.
+            try { await cleanup.remove(); }
+            catch (error) { if (isFsError(error, "EAGAIN")) return; throw error; }
+            await releaseProvenance(entry);
+            if (entry.upper === side) delete entry.upper;
+            await upper.forget(side.ino, 1);
+          });
+        }
       };
       for (const retainedNode of retained) retainedNode.references++;
       try { return await mutate(options, operation); }

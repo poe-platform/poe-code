@@ -927,7 +927,8 @@ test("overlay setattr checks lower revision at the upper commit after forget", a
     const pending = fs.setattr!(file.ino, { size: 3n, mode: 0o600 }, undefined, { expected: file.attr.revision! });
     await entered; await fs.forget(file.ino, 1); await writeFuseFile(lower, "/file", bytes("changed")); release();
     await assert.rejects(pending, { code: "EAGAIN" });
-    assert.deepEqual(await readFuseFile(upper, "/file"), bytes("original"));
+    assert.deepEqual(await readFuseDirectory(upper, "/"), []);
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("changed"));
     await assert.rejects(fs.getattr(file.ino), { code: "EBADF" });
   } finally { release(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });

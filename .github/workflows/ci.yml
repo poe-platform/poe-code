@@ -9,7 +9,6 @@ on:
       - packages/safe-bash/**
       - packages/safe-bash-command-audio/**
       - packages/safe-bash-command-csvgrep/**
-      - packages/safe-bash-command-csvkit/**
       - packages/safe-bash-command-docx/**
       - packages/safe-bash-command-dot/**
       - packages/safe-bash-command-ffmpeg/**

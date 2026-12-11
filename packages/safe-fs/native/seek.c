@@ -1703,7 +1703,12 @@ static napi_value reply(napi_env env, napi_callback_info info) {
         case OPEN: case OPENDIR: {
           if (!uint64_value(env, named(env, args[1], "fh"), &fh)) goto invalid;
           struct fuse_file_info fi = {0}; fi.fh = fh;
-          if (r->op == OPEN) fi.direct_io = 1;
+          if (r->op == OPEN) {
+            bool nonseekable;
+            if (napi_get_value_bool(env, named(env, args[1], "nonseekable"), &nonseekable) != napi_ok) goto invalid;
+            fi.direct_io = 1;
+            fi.nonseekable = nonseekable;
+          }
           result = p_fuse_reply_open(r->req, &fi); break;
         }
         case READ:

@@ -6,7 +6,7 @@ import { Socket } from "node:net";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { kernelMountOwnerEntry, unmountOwnedKernelMount } from "#safe-fs-native-seek";
-import { FsError } from "../contracts/errors.js";
+import { FsError, isFsError } from "../contracts/errors.js";
 import type { ExactFileStat } from "../contracts/object.js";
 import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle } from "../contracts/fuse.js";
 import { fuseGetattrBacking, resolveFuseIdentity, type FuseBackings } from "../fs/fuse-identity.js";
@@ -248,6 +248,14 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
           handles.set(id, handle); inode.handles++;
           if (handle.kind === "file") inode.files.add(handle.token);
           reply = { fh: id };
+          if (handle.kind === "file") {
+            let info;
+            try { info = await core.fileInfo?.(inode.token, handle.token, { signal }); }
+            catch (error) { if (!isFsError(error, "ENOTSUP")) throw error; }
+            // Unknown capability preserves existing opens; only an explicit
+            // sequential handle disables kernel seeking.
+            reply = { fh: id, nonseekable: info?.seekable === false };
+          }
           break;
         }
         case "read": {

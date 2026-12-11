@@ -1175,3 +1175,65 @@ for (const kind of ["memory", "overlay-upper", "overlay-lower", "native"]) {
     });
   }
 }
+
+for (const kind of ["memory", "real", "s3"] as const) for (const wrapped of [false, true]) {
+  test(`kernel ${kind} / wrapped ${wrapped}: open seekability preserves native reads and line tail`, { timeout: 10000 }, async () => {
+    const { createS3FuseFileSystem } = await import("../../src/fs/s3/fuse.js");
+    const { MockS3Client } = await import("../../src/fs/s3/mock.js");
+    const { openRealFuseFileSystem } = await import("../../src/fs/real/fuse.js");
+    const { openFuseFile } = await import("../../src/fs/fuse-runtime.js");
+    const directory = await mkdtemp(resolve(testRoot, "seekability-"));
+    const mountpoint = directory + "/mount", backing = directory + "/backing";
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(mountpoint); await mkdir(backing);
+    const bytes = Buffer.from(Uint8Array.from({ length: 65537 }, (_, i) => i % 251));
+    const nativeFile = directory + "/native";
+    await writeFile(nativeFile, bytes);
+    const client = new MockS3Client({ buckets: ["bucket"] });
+    const base = kind === "s3" ? createS3FuseFileSystem({ transport: client, bucket: "bucket", maxReadBytes: 1024 * 1024 })
+      : kind === "real" ? await openRealFuseFileSystem(backing) : createMemoryFuseFileSystem();
+    await writeFuseFile(base, "/file", bytes);
+    const quota = createQuotaFuseFileSystem(base, { maxOpenFiles: 4 });
+    const core = wrapped ? scopeFuseFileSystem(quota, () => {}, new AbortController().signal) : base;
+    let mount: Awaited<ReturnType<typeof mountFuseFileSystem>> | undefined;
+    try {
+      const handle = await openFuseFile(core, "/file", { flag: "r" });
+      try { assert.equal((await core.fileInfo!(handle.ino, handle.fh)).seekable, kind !== "s3"); }
+      finally { await handle.release(); }
+      mount = await mountFuseFileSystem(core, mountpoint);
+      const path = mountpoint + "/file";
+      const python = `
+import os, sys, json
+fd = os.open(sys.argv[1], os.O_RDONLY)
+result = {}
+try:
+    try: result['seek'] = os.lseek(fd, 11, os.SEEK_SET)
+    except OSError as error: result['seekError'] = error.errno
+    result['read'] = os.read(fd, 37).hex()
+finally: os.close(fd)
+print(json.dumps(result))
+`;
+      const seek = JSON.parse((await execute("python3", ["-c", python, path])).stdout);
+      assert.deepEqual(seek, kind === "s3"
+        ? { seekError: 29, read: bytes.subarray(0, 37).toString("hex") }
+        : { seek: 11, read: bytes.subarray(11, 48).toString("hex") });
+      assert.deepEqual((await execute("cat", [path], { encoding: "buffer" })).stdout, bytes);
+      const expected = (await execute("tail", ["-n3", nativeFile], { encoding: "buffer" })).stdout;
+      const pipe = execute("tail", ["-n3"], { encoding: "buffer" });
+      pipe.child.stdin!.end(bytes);
+      assert.deepEqual((await pipe).stdout, expected);
+      assert.deepEqual((await execute("tail", ["-n3", path], { encoding: "buffer" })).stdout, expected);
+      if (kind !== "s3") {
+        const fd = await open(path, "r");
+        try {
+          const output = Buffer.alloc(37);
+          assert.equal((await fd.read(output, 0, output.length, 11)).bytesRead, output.length);
+          assert.deepEqual(output, bytes.subarray(11, 48));
+        } finally { await fd.close(); }
+      }
+    } finally {
+      await mount?.destroy(); await core.destroy(); await quota.destroy(); await base.destroy();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+}

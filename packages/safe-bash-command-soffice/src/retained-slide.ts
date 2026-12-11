@@ -41,7 +41,7 @@ export class RetainedSlide {
   constructor(storage: PagedStorage, signal: AbortSignal) {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
-    this.runs = new SlideRecords(storage, 9);
+    this.runs = new SlideRecords(storage, 11);
     this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 18);
     this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 4);
     this.cells = new RetainedOfficeBlocks(storage, signal);
@@ -123,14 +123,14 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   };
   // Keep words and their differently sized pieces in the caller's paged storage.
   const layout = async (paragraph: number, fallback: number, maximum: number, heading = false) => {
-    const pieces = new SlideRecords(storage, 10), words = new SlideRecords(storage, 5), lines = new SlideRecords(storage, 4);
+    const pieces = new SlideRecords(storage, 12), words = new SlideRecords(storage, 5), lines = new SlideRecords(storage, 4);
     const [position, length, first, count, alignment, spacing] = await slide.paragraphs.get(paragraph);
     let wordFirst = 0, wordWidth = 0, wordSize = 0, wordKind = -1;
     const finishWord = async () => {
       if (pieces.count > wordFirst) await words.add([wordFirst, pieces.count - wordFirst, wordWidth, wordSize, wordKind]);
       wordFirst = pieces.count; wordWidth = 0; wordSize = 0;
     };
-    const retain = async (position: number, length: number, size: number, family = 0, bold = Number(heading), italic = 0, underline = 0, strike = 0, baseline = 0) => {
+    const retain = async (position: number, length: number, size: number, family = 0, bold = Number(heading), italic = 0, underline = 0, strike = 0, baseline = 0, uriPosition = 0, uriSize = 0) => {
       // DrawingML escapement uses the original em size; only glyphs and advances shrink.
       const lineSize = size, rise = size * baseline / 100000;
       if (baseline) size *= 0.58;
@@ -138,7 +138,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       let offset = 0, start = 0, bytes = 0, width = 0, previous = "";
       const flush = async () => {
         if (bytes) {
-          await pieces.add([position + start, bytes, size, width, family, bold, italic, underline, strike, rise]);
+          await pieces.add([position + start, bytes, size, width, family, bold, italic, underline, strike, rise, uriPosition, uriSize]);
           wordWidth += width; wordSize = Math.max(wordSize, lineSize);
         }
         bytes = 0; width = 0; previous = "";
@@ -161,8 +161,8 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       await scan(decoder.decode()); await flush();
     };
     if (count) for (let run = first!; run < first! + count; run++) {
-      const [position, length, size, family, bold, italic, underline, strike, baseline] = await slide.runs.get(run);
-      await retain(position!, length!, size || fallback, family!, bold! < 0 ? Number(heading) : bold!, italic!, underline!, strike!, baseline!);
+      const [position, length, size, family, bold, italic, underline, strike, baseline, uriPosition, uriSize] = await slide.runs.get(run);
+      await retain(position!, length!, size || fallback, family!, bold! < 0 ? Number(heading) : bold!, italic!, underline!, strike!, baseline!, uriPosition!, uriSize!);
     }
     else await retain(position!, length!, fallback);
     await finishWord();
@@ -188,14 +188,20 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     await finishLine();
     return {pieces, lines, alignment: alignment!, spacing: spacing!};
   };
-  const paint = async (content: Awaited<ReturnType<typeof layout>>, x: number, y: number, width = 0) => {
+  const paint = async (content: Awaited<ReturnType<typeof layout>>, x: number, y: number, width = 0, transform?: readonly number[]) => {
     const {pieces, lines} = content;
     for (let line = 0; line < lines.count; line++) {
       const [first, end, lineWidth, size] = await lines.get(line);
       let left = x + (width - lineWidth!) * content.alignment;
       for (let piece = first!; piece < end!; piece++) {
-        const [position, length, fontSize, width, family, bold, italic, underline, strike, rise] = await pieces.get(piece);
+        const [position, length, fontSize, width, family, bold, italic, underline, strike, rise, uriPosition, uriSize] = await pieces.get(piece);
         await text(painted(position!, length!), left, y + rise!, fontSize!, !!bold, "0 0 0", !!italic, docxFontFamilies[family!], underline ? width! : 0, strike ? width! : 0);
+        if (uriSize) {
+          const bottom = y + rise! - fontSize! * 0.25, top = y + rise! + fontSize!;
+          const corners = [[left,bottom],[left+width!,bottom],[left,top],[left+width!,top]].map(([x,y]) =>
+            transform ? [transform[0]! * x! + transform[2]! * y! + transform[4]!, transform[1]! * x! + transform[3]! * y! + transform[5]!] : [x!,y!]);
+          await pdf.link({position: uriPosition!, size: uriSize}, [Math.min(...corners.map(p => p[0]!)), Math.min(...corners.map(p => p[1]!)), Math.max(...corners.map(p => p[0]!)), Math.max(...corners.map(p => p[1]!))]);
+        }
         left += width!;
       }
       const nextSize = line + 1 < lines.count ? (await lines.get(line + 1))[3]! : size!;
@@ -290,7 +296,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         const content=await layout(paragraph,fontSize!,wrapping?Math.max(0,width!-leftInset!-rightInset!):Infinity);
         const firstSize=(await content.lines.get(0))[3]!,lastSize=(await content.lines.get(content.lines.count-1))[3]!;
         y-=content.spacing>=0?content.spacing-firstSize/5:Math.max(firstSize,previousSize);
-        y=await paint(content,left,y,Math.max(0,width!-leftInset!-rightInset!));
+        y=await paint(content,left,y,Math.max(0,width!-leftInset!-rightInset!),[cos,-sin,sin,cos,cx-cos*cx-sin*cy,cy+sin*cx-cos*cy]);
         // Continue from the next paragraph's top, including the complete final fixed box.
         if(content.spacing>=0){y+=content.spacing-lastSize/5;previousSize=0;}
         else{y+=lastSize-4;previousSize=lastSize;}

@@ -367,9 +367,29 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         }
         textStyles = await pptxTextStyles(index, indexes[0], indexes[1], indexes[2], indexes[3]);
       }
+      const hyperlinks = new SpanMap(storage, signal), slideIndex = index;
+      if (pdf) {
+        const path = await key(row), slash = path.lastIndexOf('/');
+        const rels = await resource(path.slice(0,slash+1)+'_rels/'+path.slice(slash+1)+'.rels');
+        if (rels) {
+          const owner = await open(rels);
+          try {
+            for await (const rel of owner.elements(0,owner.count,['Relationship'],true,true)) {
+              const type = await owner.attribute(rel,'Type'), mode = await owner.attribute(rel,'TargetMode');
+              if (!type || type.length > 128 || !mode || mode.length > 16) continue;
+              const kind = await attributeText(owner,rel,'Type');
+              if (kind !== 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink'
+                && kind !== 'http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink') continue;
+              if (await attributeText(owner,rel,'TargetMode') !== 'External') continue;
+              const id = await attributeSpan(owner,rel,'Id'), uri = await attributeSpan(owner,rel,'Target');
+              if (id?.size && uri?.size) await hyperlinks.set(id,uri);
+            }
+          } finally { await owner.xml.close(); }
+        }
+      }
       const text=async(index:OfficeXml,element:OfficeElement,shape?:OfficeElement,target=presentation)=>{
         const xml=index.xml;
-        const runs=new RetainedSpans(storage,signal), colors=new SlideRecords(storage,3), styles=new SlideRecords(storage,9);
+        const runs=new RetainedSpans(storage,signal), colors=new SlideRecords(storage,3), styles=new SlideRecords(storage,11);
         const pointSize=async(properties:OfficeElement)=>{
           const range=await index.attribute(properties,'sz'),size=range?await numeric(index,range):undefined;
           return size!==undefined&&size>0&&Number.isFinite(size)?size/100:undefined;
@@ -411,18 +431,25 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           }
         for await(const run of index.elements(element.open+1,element.end,['r','fld','br','t'],true)) {
           let paint=defaultColor,size=defaultSize,family=defaultFont,bold=defaultBold,italic=defaultItalic,underline=defaultUnderline,strike=defaultStrike,rise=defaultBaseline;
+          let uri: SofficeSnapshot | undefined;
           if(target)for await(const properties of index.elements(run.open+1,run.end,['rPr'],true)){
             rise=await baseline(properties)??defaultBaseline;
             paint=await textStyles?.color(index,properties)??defaultColor;size=await pointSize(properties)??defaultSize;
             family=await textStyles?.font(index,properties)??defaultFont;bold=await emphasis(properties,'b')??defaultBold;italic=await emphasis(properties,'i')??defaultItalic;
             underline=await singleUnderline(properties)??defaultUnderline;
             strike=await singleStrike(properties)??defaultStrike;
+            if (index === slideIndex) for await (const link of index.elements(properties.open+1,properties.end,['hlinkClick'],true)) {
+              // Actions and internal jumps are not external text URI links.
+              if (await index.attribute(link,'action')) continue;
+              const id = await attributeSpan(index,link,'id');
+              if (id) uri = await hyperlinks.get(id);
+            }
           }
           const append=async (value:SofficeSnapshot)=>{
             await runs.add(value);
             if(target&&value.size){
               if(paint!==undefined)await colors.add([offset,value.size,paint]);
-              await styles.add([offset,value.size,size,family,bold,italic,underline,strike,rise]);
+              await styles.add([offset,value.size,size,family,bold,italic,underline,strike,rise,uri?.position??0,uri?.size??0]);
             }
             offset+=value.size;
           };
@@ -439,8 +466,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           await target.colors.add([joined.position+start!,size!,paint!]);
         }
         if(target)for(let row=0;row<styles.count;row++){
-          const [start,length,size,family,bold,italic,underline,strike,rise]=await styles.get(row);
-          await target.runs.add([joined.position+start!,length!,size!,family!,bold!,italic!,underline!,strike!,rise!]);
+          const [start,length,size,family,bold,italic,underline,strike,rise,uriPosition,uriSize]=await styles.get(row);
+          await target.runs.add([joined.position+start!,length!,size!,family!,bold!,italic!,underline!,strike!,rise!,uriPosition!,uriSize!]);
         }
         return {position:joined.position+Math.max(0,first),size:first<0?0:last-first};
       };
@@ -537,7 +564,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               const marked=new RetainedSpans(storage,signal);
               const prefix=await literal(marker+' '),end=presentation.runs.count,original=firstRun;
               firstRun=end;
-              await presentation.runs.add([prefix.position,prefix.size,0,0,-1,0,0,0,0]);
+              await presentation.runs.add([prefix.position,prefix.size,0,0,-1,0,0,0,0,0,0]);
               for(let run=original;run<end;run++)await presentation.runs.add(await presentation.runs.get(run));
               await marked.add(prefix);await marked.add(value);value=await marked.finish();
             }

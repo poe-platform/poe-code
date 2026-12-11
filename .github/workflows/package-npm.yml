@@ -199,7 +199,7 @@ jobs:
           NODE_AUTH_TOKEN: ""
         run: |-
           cd "$RUNNER_TEMP/npm-package-$PACKAGE/consumer"
-          npm publish ../*.tgz --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org/
+          npm publish ../*.tgz --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org/ --loglevel=warn
       - name: Verify anonymous npm receipt
         if: steps.version.outputs.publish == 'true'
         env:

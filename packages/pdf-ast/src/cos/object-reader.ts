@@ -55,6 +55,9 @@ function field(dict: PdfCosDict, key: string): number {
  * openPdfObjectReader to discover xrefs and authenticate a password. */
 export class PdfObjectReader {
   private readonly streams = new Map<number, ObjectStream>();
+  // One parser window per privately staged header/data source. Repeated member
+  // lookups share checked bytes without a metadata request for every record.
+  private readonly windows = new WeakMap<PdfFileSource, { start: number; bytes: Uint8Array }>();
   // Recursive length/object-stream lookups share one failure identity so an
   // outer recovery pass cannot mistake a caller-storage error for PDF syntax.
   private readonly backingFailures = new WeakMap<Set<number>, { error: unknown }>();
@@ -178,7 +181,9 @@ export class PdfObjectReader {
         if (row.number !== objectNumber) throw new PdfError("E_PARSE", "Compressed object identity does not match xref");
         const end = ordinal + 1 === stream.count ? stream.data.size : stream.first + (await this.headerRow(stream.header, ordinal + 1)).offset;
         const start = stream.first + row.offset;
-        const parsed = await parseCosRangeValue(stream.data, start, { ...this.options, ...arrays, end, onBackingError });
+        const parsed = await parseCosRangeValue({ size: stream.data.size, chunkBytes: stream.data.chunkBytes,
+          read: (position, length, signal) => this.readObjectStream(stream.data, position, length, signal),
+        }, start, { ...this.options, ...arrays, end, onBackingError });
         if (!parsed.value) throw new PdfError("E_PARSE", "Empty compressed object");
         return { objectNumber, generationNumber, value: parsed.value, span: { start, end: parsed.offset } };
       }
@@ -239,13 +244,28 @@ export class PdfObjectReader {
     }
   }
 
+  private async readObjectStream(source: PdfFileSource, position: number, length: number, signal?: AbortSignal): Promise<Uint8Array> {
+    this.options.signal?.throwIfAborted();
+    signal?.throwIfAborted();
+    length = Math.min(length, source.size - position);
+    let window = this.windows.get(source);
+    if (!window || position < window.start || position + length > window.start + window.bytes.length) {
+      const bytes = await source.read(position, Math.min(source.chunkBytes, source.size - position), signal ?? this.options.signal);
+      window = { start: position, bytes };
+      this.windows.set(source, window);
+    }
+    return window.bytes.slice(position - window.start, position - window.start + length);
+  }
+
   private async headerRow(source: PdfFileSource, ordinal: number): Promise<{ number: number; offset: number }> {
-    const bytes = await source.read(ordinal * 16, 16, this.options.signal);
+    const bytes = await this.readObjectStream(source, ordinal * 16, 16, this.options.signal);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     return { number: view.getFloat64(0), offset: view.getFloat64(8) };
   }
 
   private async release(stream: ObjectStream): Promise<void> {
+    this.windows.delete(stream.header);
+    this.windows.delete(stream.data);
     const results = await Promise.allSettled([stream.header.close(), stream.data.close()]);
     this.stagedBytes -= stream.header.size + stream.data.size;
     for (const result of results) if (result.status === "rejected") throw result.reason;

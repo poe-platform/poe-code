@@ -163,6 +163,34 @@ describe("range-backed PDF object reader", () => {
     await f.close();
   });
 
+  it("batches repeated compressed-object lookups into checked staging pages", async () => {
+    const fs = createMemoryFuseFileSystem(), storage = { fs, directory: "/" };
+    await writeFuseFile(fs, "/input", encode(objectStream()));
+    const source = await PdfFileSource.open(fs, "/input");
+    const index = await PdfObjectIndex.build([plain(10), compressed(1, 0), compressed(2, 1)], storage);
+    const controller = new AbortController();
+    const reader = new PdfObjectReader(source, index, storage, { chunkBytes: 64, cacheBytes: 64, signal: controller.signal });
+    try {
+      await reader.get(1);
+      await reader.get(2);
+      const stats = vi.spyOn(fs, "getattr"), reads = vi.spyOn(fs, "read");
+      for (let i = 0; i < 100; i++) {
+        expect((await reader.get(1))?.value).toMatchObject({ kind: "dict", entries: [] });
+        expect((await reader.get(2))?.value).toMatchObject({ kind: "array", items: [{ kind: "ref", objectNumber: 1 }] });
+      }
+      expect(stats.mock.calls.length).toBe(0);
+      expect(reads.mock.calls.length).toBe(0);
+      const failure = new Error("cancel cached object lookup");
+      controller.abort(failure);
+      await expect(reader.get(1)).rejects.toBe(failure);
+      await expect(index.get(1, controller.signal)).rejects.toBe(failure);
+      await reader.close();
+      await index.close();
+      await expect(reader.get(1)).rejects.toThrow("closed");
+      await expect(index.get(1)).rejects.toThrow("closed");
+    } finally { await reader.close(); await index.close(); await source.close(); await fs.destroy(); }
+  });
+
   it("preserves generated compressed document values", async () => {
     const doc = PdfDocument.create(); doc.addPage().drawText("lazy objects", { x: 20, y: 30 });
     const bytes = doc.save({ objectStreams: "generate" });

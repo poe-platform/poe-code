@@ -718,7 +718,9 @@ number and index. Construction retains one `runEntries` batch and active merge
 caches, with logarithmically many dormant run handles; it never retains every
 entry in a Map. `chunkBytes` (a multiple of 32), `cacheBytes`, `maxEntries`,
 `maxStagingBytes`, and `signal` control I/O and admission. The staging budget
-includes merge inputs and output simultaneously. Choose external injected storage
+includes merge inputs and output simultaneously. Lookups reuse checked, privately
+staged index blocks, keeping at most `cacheBytes` of search windows in addition to
+the source cache instead of requesting metadata for each lookup. Choose external injected storage
 for large indexes; a memory filesystem still stores those files in RAM.
 
 `openPdfCrossReference(source, storage, options)` discovers the header and last
@@ -745,6 +747,10 @@ set `maxNodes`, `maxTokenBytes` and `maxRecursionDepth`. Returned ASTs belong to
 the caller and are not cached. `close()` removes owned staging after accepted
 reads finish, leaving the source and index open. `reader.decodeStream(number,
 generation)` emits decoded payload chunks under consumer backpressure.
+Repeated compressed-object lookups share one `chunkBytes` parser window per
+staged header and decoded stream, in addition to their source caches. Windows
+are discarded with the owning stream; public `PdfFileSource.read()` calls retain
+their source-change checks, including cache hits.
 Indirect stream-length and filter-reference chains use caller-backed ancestor
 indexes rather than retaining discarded objects in recursive calls.
 `maxTraversalStagingBytes` controls each index traversal; depth limits, cycle

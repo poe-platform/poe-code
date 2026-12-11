@@ -97,10 +97,9 @@ async function* merge(first: PdfFileSource, second: PdfFileSource, duplicate: "f
  * runs retain empty caches; at most 53 levels exist for safe-integer counts. */
 export class PdfObjectIndex {
   private closing: Promise<void> | undefined;
-  // Remember only terminal search ranges, not payloads or intermediate binary
-  // search blocks. Compressed members alternate between their own index page
-  // and the distant container entry; restarting both searches thrashes the LRU.
-  private readonly ranges = new Map<number, { first: number; last: number; count: number }>();
+  // Batch lookups in owned immutable index pages. Keep terminal search blocks
+  // resident: compressed members alternate with their distant container entry.
+  private readonly ranges = new Map<number, { first: number; last: number; count: number; bytes: Uint8Array }>();
   private constructor(private readonly source: PdfFileSource, private readonly signal: AbortSignal | undefined,
     private readonly cachePages: number) {}
   get size(): number { return this.source.size / recordBytes; }
@@ -249,16 +248,16 @@ export class PdfObjectIndex {
       const middle = low + Math.floor((high - low) / 2);
       const perBlock = this.source.chunkBytes / recordBytes;
       const start = Math.floor(middle / perBlock) * perBlock;
-      const bytes = await this.source.read(start * recordBytes, this.source.chunkBytes, signal);
+      const bytes = this.ranges.get(start)?.bytes ?? await this.source.read(start * recordBytes, this.source.chunkBytes, signal);
       this.assertOpen(signal);
       const count = bytes.length / recordBytes;
       const first = decode(bytes).objectNumber, last = decode(bytes, bytes.length - recordBytes).objectNumber;
       if (objectNumber >= first && objectNumber <= last) {
         this.ranges.delete(start);
         if (this.ranges.size >= this.cachePages) this.ranges.delete(this.ranges.keys().next().value!);
-        this.ranges.set(start, { first, last, count });
+        this.ranges.set(start, { first, last, count, bytes });
       }
-      // Check the sealed source once per block, then search its owned bytes.
+      // Check the sealed source when fetching a block, then search its owned bytes.
       // Per-record reads turn an in-memory cache hit into a remote stat call.
       let left = 0, right = bytes.length / recordBytes;
       while (left < right) {

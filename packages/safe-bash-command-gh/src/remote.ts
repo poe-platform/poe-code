@@ -64,6 +64,17 @@ function run(data: Data): Data {
   return { ...rename(data, { databaseId: "id", displayTitle: "display_title", workflowName: "name", workflowDatabaseId: "workflow_id", headBranch: "head_branch", headSha: "head_sha", attempt: "run_attempt", number: "run_number", createdAt: "created_at", updatedAt: "updated_at", startedAt: "run_started_at", url: "html_url" }), conclusion: data.conclusion ?? "" };
 }
 
+const CODESPACE_JSON_FIELDS = ["name", "displayName", "state", "owner", "billableOwner", "location", "repository", "gitStatus", "branch", "devcontainerPath", "machineName", "machineDisplayName", "prebuild", "createdAt", "lastUsedAt", "idleTimeoutMinutes", "retentionPeriodDays", "retentionExpiresAt", "recentFolders", "vscsTarget", "environmentId"];
+function codespace(data: Data): Data {
+  const git = optionalObject(data.git_status);
+  return { ...rename(data, { displayName: "display_name", billableOwner: "billable_owner", devcontainerPath: "devcontainer_path", createdAt: "created_at", lastUsedAt: "last_used_at", idleTimeoutMinutes: "idle_timeout_minutes", retentionExpiresAt: "retention_expires_at", recentFolders: "recent_folders", vscsTarget: "vscs_target", environmentId: "environment_id" }),
+    owner: optionalObject(data.owner).login, repository: optionalObject(data.repository).full_name,
+    machineName: optionalObject(data.machine).name, machineDisplayName: optionalObject(data.machine).display_name,
+    branch: git.ref, gitStatus: { ref: git.ref, hasUnpushedChanges: git.has_unpushed_changes, hasUncommittedChanges: git.has_uncommitted_changes, ahead: git.ahead, behind: git.behind },
+    retentionPeriodDays: Number(data.retention_period_minutes ?? 0) / 1440,
+  };
+}
+
 
 const SEARCH_JSON_FIELDS: Record<string, readonly string[]> = {
   code: ["path", "repository", "sha", "textMatches", "url"],
@@ -618,14 +629,15 @@ export async function handleRemoteCommand(
   if (command === "org" || command === "ssh-key" || command === "gpg-key" || command === "codespace" || command === "cs") {
     const path = `user/${command === "org" ? "orgs" : command === "ssh-key" ? flag("type") === "signing" ? "ssh_signing_keys" : "keys" : command === "gpg-key" ? "gpg_keys" : "codespaces"}`;
     if (sub === "list") {
-      const data = await list(path, path.endsWith("codespaces") ? "codespaces" : undefined);
-      await emit(data, undefined, () => lines(data, item => `${item.login ?? item.name ?? item.title ?? item.id}\t${item.key ?? item.state ?? ""}`));
+      const rows = await list(path, path.endsWith("codespaces") ? "codespaces" : undefined);
+      const data = ["codespace", "cs"].includes(command) ? rows.map(codespace) : rows;
+      await emit(data, ["codespace", "cs"].includes(command) ? CODESPACE_JSON_FIELDS : undefined, () => lines(data, item => `${item.login ?? item.name ?? item.title ?? item.id}\t${item.key ?? item.state ?? ""}`));
       return 0;
     }
     if (!selector) throw new Error("ID required");
     if (sub === "delete" || sub === "stop") return mutate(`${path}/${encodeURIComponent(selector)}${sub === "stop" ? "/stop" : ""}`, sub === "delete" ? "DELETE" : "POST");
-    const data = await get(`${path}/${encodeURIComponent(selector)}`);
-    await emit(data, undefined, () => `${data.name}\t${data.state}\n`);
+    const data = codespace(await get(`${path}/${encodeURIComponent(selector)}`));
+    await emit(data, CODESPACE_JSON_FIELDS, () => `${data.name}\t${data.state}\n`);
     return 0;
   }
   if (command === "label") {

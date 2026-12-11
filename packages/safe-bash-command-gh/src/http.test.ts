@@ -526,3 +526,13 @@ test("HTTP ruleset organization scopes and codespace selectors keep native flags
   const stop = await h.run(['codespace', 'stop', '-c', 'example']);
   assert.equal(stop.exitCode, 0, stop.stderr);
 });
+
+test("HTTP Codespace JSON matches native names and accepts empty lists", async () => {
+  const raw = { name: 'example', display_name: 'Work', state: 'Available', owner: { login: 'alice' }, repository: { full_name: 'owner/repo' }, machine: { name: 'standard' }, git_status: { ref: 'topic', has_unpushed_changes: true, has_uncommitted_changes: false, ahead: 1, behind: 0 }, created_at: 'today' };
+  for (const codespaces of [[raw], []]) {
+    const h = harness(() => json({ codespaces }));
+    const result = await h.run(['codespace', 'list', '--json', 'displayName,owner,repository,machineName,gitStatus,createdAt']);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), codespaces.length ? [{ displayName: 'Work', owner: 'alice', repository: 'owner/repo', machineName: 'standard', gitStatus: { ref: 'topic', hasUnpushedChanges: true, hasUncommittedChanges: false, ahead: 1, behind: 0 }, createdAt: 'today' }] : []);
+  }
+});

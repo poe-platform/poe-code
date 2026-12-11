@@ -1,4 +1,5 @@
 import { loadGraphqlFields, needsGraphqlField } from "./graphql.js";
+import { handleRemoteCryptoCommand } from "./remote-crypto.js";
 import { nextHttpPage } from "./http.js";
 import { readFuseFile } from "safe-bash-contracts/filesystem";
 import { resolvePath } from "@poe-code/safe-fs/core";
@@ -7,7 +8,7 @@ import { decodeUtf8, encodeUtf8 } from "./crypto-ssh.js";
 import { findGitRoot, parseRepoSpec, readCurrentBranch, resolveRepoFromContext } from "./git-vfs.js";
 import { formatCommandOutput } from "./template.js";
 import type { ApiHandlerEnv } from "./commands/api.js";
-import type { GhBrowserOpener, GhHttpTransport } from "./types.js";
+import type { GhBrowserOpener, GhHttpTransport, GhOpenSslProvider } from "./types.js";
 import { PR_JSON_FIELDS, CHECK_JSON_FIELDS } from "./commands/pr.js";
 import { ISSUE_JSON_FIELDS } from "./commands/issue.js";
 import { REPO_JSON_FIELDS } from "./commands/repo.js";
@@ -68,10 +69,12 @@ const SEARCH_JSON_FIELDS: Record<string, readonly string[]> = {
 SEARCH_JSON_FIELDS.prs = [...SEARCH_JSON_FIELDS.issues!, "isDraft"];
 
 export async function handleRemoteCommand(
-  env: ApiHandlerEnv & { readonly http: GhHttpTransport; readonly openBrowser?: GhBrowserOpener | undefined },
+  env: ApiHandlerEnv & { readonly http: GhHttpTransport; readonly openBrowser?: GhBrowserOpener | undefined; readonly openssl?: Partial<GhOpenSslProvider> | undefined },
   command: string,
   rawArgs: readonly string[],
 ): Promise<number> {
+  const cryptoResult = await handleRemoteCryptoCommand(env, command, rawArgs);
+  if (cryptoResult !== undefined) return cryptoResult;
   const { context, backend, limits, http, writeOut } = env;
   let sub = rawArgs[0] ?? "";
   if (sub === "ls") sub = "list";

@@ -142,7 +142,7 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
     };
     const numberingXml = related("numbering");
     const numbering = numberingXml ? new NumberingGraph(numberingXml, related("styles")?.root, model.store.context.budget) : undefined;
-    const definitions = new Map<number, ReturnType<InstanceType<typeof NumberingGraph>["resolve"]>>();
+    const definitions = new Map<number, {definition: ReturnType<InstanceType<typeof NumberingGraph>["resolve"]>; counters: (number | undefined)[]}>();
     const notes = new Map<string, ReturnType<typeof model.store.ref>>();
     const activeNotes = new Set<string>();
     const identifiers = new Map<string, number>();
@@ -419,17 +419,31 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
         return;
       }
       const {id, level} = binding;
-      while (stack.length && stack.at(-1)!.level > level) stack.pop();
-      if (stack.at(-1)?.level === level && stack.at(-1)!.id !== id) stack.pop();
-      let definition = definitions.get(id);
-      if (!definition) {definition = numbering.resolve(id); definitions.set(id, definition);}
+      let state = definitions.get(id);
+      if (!state) {
+        ctx.charge("retainedBytes", 192);
+        state = {definition: numbering.resolve(id), counters: new Array<number | undefined>(9)};
+        definitions.set(id, state);
+      }
+      const {definition, counters} = state;
       const properties = definition.levels.get(level);
       if (!properties) throw new PandocError("E_PARSE", "read", "Missing DOCX numbering level", "docx");
+      const value = (name: string) => numberingAttribute(numbering.child(properties, name));
+      const start = counters[level] ?? Number(numberingAttribute(definition.starts.get(level)) ?? value("start") ?? 1);
+      if (!Number.isSafeInteger(start)) throw new PandocError("E_LIMIT", "read", "DOCX list counter exceeds safe integer range", "docx");
+      counters[level] = start + 1;
+      // Counters belong to the numbering instance, not the current contiguous list block.
+      // A higher-level item resets descendants unless lvlRestart explicitly disables it.
+      for (let nested = level + 1; nested < counters.length; nested++) {
+        const restart = Number(numberingAttribute(numbering.child(definition.levels.get(nested), "lvlRestart")) ?? nested);
+        if (level < restart) counters[nested] = undefined;
+      }
+      while (stack.length && stack.at(-1)!.level > level) stack.pop();
+      if (stack.at(-1)?.level === level && stack.at(-1)!.id !== id) stack.pop();
       const indentation = numbering.child(numbering.child(properties, "pPr"), "ind");
       const indent = p.paragraph_format.left_indent?.twips ??
         Number(numberingAttribute(indentation, "start") ?? numberingAttribute(indentation, "left") ?? 0);
       if (stack.at(-1)?.level !== level) {
-        const value = (name: string) => numberingAttribute(numbering.child(properties, name));
         const format = value("numFmt");
         const items: Block[][] = [];
         let list: Block;
@@ -440,7 +454,6 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
           if (!style) throw new PandocError("E_UNSUPPORTED_FEATURE", "read", "Unsupported DOCX numbering format", "docx");
           const marker = value("lvlText") ?? "";
           const delimiter = marker.startsWith("(") && marker.endsWith(")") ? "TwoParens" : marker.endsWith(")") ? "OneParen" : "Period";
-          const start = Number(numberingAttribute(definition.starts.get(level)) ?? value("start") ?? 1);
           list = {t: "OrderedList", c: [[start, style, delimiter], items]};
         }
         const parent = stack.at(-1);

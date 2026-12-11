@@ -1297,6 +1297,12 @@
         "@poe-code/agent-skill-config#build",
         "@poe-code/superintendent#build"
       ]
+    },
+    "safe-bash-command-mcp#test:unit": {
+      "dependsOn": [
+        "tiny-mcp-client#build",
+        "mcp-oauth#build"
+      ]
     }
   }
 }

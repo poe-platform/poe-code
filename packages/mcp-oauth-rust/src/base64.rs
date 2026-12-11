@@ -19,13 +19,15 @@ pub fn encode_url(bytes: &[u8]) -> String {
 }
 
 /// Buffer-compatible decoding: mixed alphabets, ignored junk, early padding and
-/// low-byte lookup for UTF-16 code units. This intentionally is not validation.
+/// ignored non-ASCII UTF-16 code units. This intentionally is not validation.
 pub fn decode_lenient(text: &[u16]) -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut word = 0u32;
     let mut bits = 0u8;
     for unit in text {
-        let byte = *unit as u8;
+        let Ok(byte) = u8::try_from(*unit) else {
+            continue;
+        };
         if byte == b'=' {
             break;
         }
@@ -45,4 +47,21 @@ pub fn decode_lenient(text: &[u16]) -> Vec<u8> {
         }
     }
     bytes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_lenient;
+
+    #[test]
+    fn unicode_junk_cannot_supply_base64_digits_or_padding() {
+        for (units, expected) in [
+            (vec![0x0141, 65, 65, 65], vec![0, 0]),
+            (vec![0xd83d, 65, 65, 65], vec![0, 0]),
+            (vec![0x013d, 65, 65, 65, 65], vec![0, 0, 0]),
+            (vec![65, 0x2600, 65, 65, 65], vec![0, 0, 0]),
+        ] {
+            assert_eq!(decode_lenient(&units), expected);
+        }
+    }
 }

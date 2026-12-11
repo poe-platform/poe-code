@@ -26,8 +26,10 @@ try {
   for (const entry of ["index", "index.browser"]) {
     const declarationBundle = await rollup({
       input: path.join(distDir, entry + ".d.ts"),
-      external: (source) => source.startsWith("node:"),
-      plugins: [dts({ respectExternal: true })]
+      external: (source) => source.startsWith("node:") || source === "@poe-code/safe-fs"
+        || source.startsWith("@poe-code/safe-fs/"),
+      plugins: [dts({ respectExternal: true,
+        tsconfig: path.join(packageDir, "tsconfig.json") })]
     });
     await declarationBundle.write({ file: path.join(temporaryDir, entry + ".d.ts"), format: "es" });
     await declarationBundle.close();

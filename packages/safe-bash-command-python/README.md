@@ -174,7 +174,12 @@ caller-filesystem backend for this adapter. It requires retained reads, retained
 staging writers and cleanup, and guarded atomic staging publication. Writes use
 at most 64 KiB chunks; failed serialization or a stale revision leaves the prior
 manifest intact. Restores use incremental JSON decoding without retaining the
-complete encoded file or decoded JSON text. Native metadata restoration reads
+complete encoded file or decoded JSON text. The host snapshot ordinal index uses
+SafeFS's `defaultStorageCacheBytes` per page cache and `IntegerTable`'s default
+entry capacity. These are separate from the JSON document's caches and from
+`maxManifestBytes`, which limits input size rather than resident memory. Pages are
+allocated lazily and spill to the caller filesystem; closing the snapshot retires
+its backing handles. Native metadata restoration reads
 individual saved fields without decoding unrelated removal lists. Saved uninstall
 confirmation lists stream one path at a time. Native file publication writes JSON
 strings in bounded fragments and emits selected metadata headers without joining

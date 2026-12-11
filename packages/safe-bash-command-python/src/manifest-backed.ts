@@ -7,7 +7,7 @@ import {createPythonRecordReader} from './record-reader.js';
 /** Validate on caller storage before exposing any saved package state. */
 export async function readBackedPythonManifest(fs:FuseFileSystem,directory:string,signal:AbortSignal,input:AsyncIterable<Uint8Array>,collectInstalled=true):Promise<Omit<PythonPackageRecordSnapshot,'revision'>>{
  const document=await openLlmJsonDocument({fs,directory,signal,maxFileBytes:Number.MAX_SAFE_INTEGER,maxOpenFiles:1,profile:'javascript',maxControlBytes:Number.MAX_SAFE_INTEGER},input);
- const storage=new PagedStorage({fs,cwd:directory,env:{},signal},4),index=new IntegerTable(storage,64);
+ const storage=new PagedStorage({fs,cwd:directory,env:{},signal}),index=new IntegerTable(storage);
  const invalid=():never=>{throw new Error('Invalid Python package environment manifest');};
  const close=async()=>{const results=await Promise.allSettled([document.close(),storage.close()]);for(const result of results)if(result.status==='rejected')throw result.reason;};
  async function* children(node:LlmJsonNode){for(let child=await document.child(node.id);child;child=await document.child(node.id,child.position))yield child;}

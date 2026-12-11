@@ -44,7 +44,8 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     return element ? scalar(await index.attribute(element, "val"), true) : undefined;
   };
   const fill = async (parent: OfficeElement) => {
-    const properties = await child(parent, "spPr"), solid = properties && await child(properties, "solidFill");
+    const source = scatter ? await child(parent, "marker") : parent;
+    const properties = source && await child(source, "spPr"), solid = properties && await child(properties, "solidFill");
     const color = solid && await property(solid, "srgbClr");
     if (!color || color.length !== 6 || [...color].some(char => !"0123456789abcdefABCDEF".includes(char))) return undefined;
     return Number.parseInt(color, 16);
@@ -52,7 +53,8 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   const markerSymbol = async (parent: OfficeElement) => {
     const marker = await child(parent, "marker");
     if (!marker) return undefined;
-    const symbol = await property(marker, "symbol") ?? "auto";
+    const symbol = await property(marker, "symbol");
+    if (symbol === undefined) return undefined;
     if (symbol === "auto" || symbol === "square") return 0;
     if (symbol === "circle") return 1;
     if (symbol === "none") return 2;

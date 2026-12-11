@@ -8,6 +8,7 @@ import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
 import { retainOdtFamilies } from "./retained-odt-families.js";
+import { retainOdtColors } from "./retained-odt-colors.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
@@ -105,6 +106,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     await applyFooterHeight(defaults.open + 1, defaults.end);
   if (layout) await applyFooterHeight(layout.position, layout.position + layout.size);
   const families = await retainOdtFamilies(styles, undefined, storage, signal);
+  const colors = await retainOdtColors(styles, undefined, storage, signal);
   const font = await retainOdtFonts(content, styles, storage, signal);
   for await (const element of styles.elements(master.open + 1, master.end, ["header", "footer"], true)) {
     const kind = await styles.name(element.name) === "header" ? "header" : "footer";
@@ -121,8 +123,9 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       let scope = -1;
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
         const token = await styles.token(index);
+        const color = await colors.get(BigInt(index));
         // Writer uses a Latin serif default when no family is authored or inherited.
-        const style = {size, bold, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1] ?? "Times-Roman" as const};
+        const style = {size, bold, color: color ? (Number(color) - 1).toString(16).padStart(6, "0") : undefined, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1] ?? "Times-Roman" as const};
         if (token.kind === "text" || token.kind === "cdata") {
           const decoder = new TextDecoder();
           for await (const bytes of styles.xml.value(token.range, token.kind === "text")) story.add(decoder.decode(bytes, {stream: true}), style);

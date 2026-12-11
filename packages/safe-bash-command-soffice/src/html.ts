@@ -23,7 +23,7 @@ export interface DocBlock {
   text?: string;
   alignment?: "center" | "right" | undefined;
   preformatted?: boolean;
-  styles?: { start: number; end: number; bold: boolean; italic: boolean; fontFamily?: DocxFontFamily | undefined; strike?: boolean; underline?: boolean | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; math?: DocxMathBox | undefined }[];
+  styles?: { start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean; underline?: boolean | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; math?: DocxMathBox | undefined }[];
   rows?: string[][];
   cellFills?: (string | undefined)[][];
   cellStyles?: NonNullable<DocBlock["styles"]>[][];

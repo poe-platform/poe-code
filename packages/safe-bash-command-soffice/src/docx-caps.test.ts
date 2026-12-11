@@ -18,7 +18,7 @@ for (const command of createSofficeCommands()) it(`${command.name} renders all W
   const cases = [
     ["", false], ["<x:caps/>", true],
     ...["true", "1", "on", "false", "0", "off"].map(value => [`<x:caps x:val="${value}"/>`, ["true", "1", "on"].includes(value)] as const),
-    ['<x:smallCaps/>', false], ['<foreign:caps/>', false],
+    ['<x:caps/><x:smallCaps/>', true], ['<foreign:caps/>', false],
     ['<x:caps foreign:val="false"/>', true], ['<x:caps x:val="&#x74;rue"/>', true]
   ] as const;
   const body = `<x:p>${run("Public summary")}</x:p>` + cases.map(([property]) => `<x:p>${run("Internal drafting note", property)}${run(" mixed ", "<x:b/>")}${run("ending", "<x:i/>")}</x:p>`).join("");
@@ -33,6 +33,7 @@ for (const command of createSofficeCommands()) it(`${command.name} renders all W
   assert.equal(result.exitCode, 0, stderr);
   const pdf = PdfDocument.load(await readFuseFile(fs, "/caps.pdf"));
   assert.equal(pdf.extractText().trim(), ["Public summary", ...cases.map(([, active]) => `${active ? "INTERNAL DRAFTING NOTE" : "Internal drafting note"} mixed ending`)].join("\n"));
+  assert.ok(pdf.getPage(0).evaluateDisplayList().glyphs.every(glyph => glyph.fontSize === 11), "all caps take precedence over small caps");
   assert.deepEqual(await readFuseFile(fs, "/caps.docx"), original);
   const files = new Map([["/caps.docx", input]]);
   assert.equal((await runSofficeCli(["--convert-to", "txt", "/caps.docx"], files)).exitCode, 0);

@@ -1,6 +1,7 @@
 import { docxPageBorderLines } from "./docx-page-borders.js";
 import { docxTableBorderLines } from "./docx-table-borders.js";
 import { nextDocxTab, docxTabLeader } from "./docx-tab-stops.js";
+import { docxSmallCaps } from "./docx-small-caps.js";
 import { docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
 import { docxStoryLayout } from "./docx-stories.js";
@@ -157,7 +158,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
     const tabStops = await text.tabStops?.(snapshot, block) ?? [];
     let sized = !!tabStops.length || !!text.stories || alignment !== undefined;
-    if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
+    if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
     const paragraphFill = await text.paragraphFill?.(snapshot, block);
@@ -205,7 +206,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const bytes = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
         while (measurementStyle && !measurementStyle.done && measurementStyle.value.start + measurementStyle.value.length <= position) measurementStyle = await measurementStyles!.next();
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
-        const runSize = active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
+        const runSize = active?.size ?? size;
+        const display = active?.smallCaps ? character.toUpperCase() : character;
+        const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (display !== character ? 0.8 : 1);
         if (!character.trim()) {
           await finishWord();
           if (character === "\t" && tabStops.length) {
@@ -231,7 +234,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         else {
           whitespace = false;
           const math = active?.start === position ? active.math : undefined;
-          const units = math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(character, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          const units = math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
           if ((columns || sized) && wordBytes && wordUnits + units > maximum) {
             await finishWord(); gapUnits = 0; gapPosition = position;
@@ -382,12 +385,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (rise) await pdf.append(`${rise} Ts\n`);
               const draw = async (value: string) => {
                 if (!value) return;
-                if (active?.highlight) {
-                  let width = 0;
-                  for (const character of value) width += docxRunWidth(character, paintSize, heading || !!active.bold, !!active.italic, active.fontFamily);
-                  await highlight(width, paintSize, rise);
+                for (const part of active?.smallCaps ? docxSmallCaps(value, paintSize) : [{text: value, size: paintSize}]) {
+                  signal.throwIfAborted();
+                  if (active?.highlight) {
+                    let width = 0;
+                    for (const character of part.text) width += docxRunWidth(character, part.size, heading || !!active.bold, !!active.italic, active.fontFamily);
+                    await highlight(width, part.size, rise);
+                  }
+                  x += await pdf.text(part.text, heading || !!active?.bold, part.size, active?.italic, active?.fontFamily);
                 }
-                x += await pdf.text(value, heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily);
               };
               const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
               for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {

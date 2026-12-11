@@ -35,11 +35,11 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
   throw new Error("Invalid DOCX run property on/off value");
 }
 
-/** Index display-only caps, bold and italic by source text position, using bounded backing storage. */
+/** Index display-only caps, small caps, bold and italic by source text position, using bounded backing storage. */
 export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext): Promise<IntegerTable | undefined> {
   let found = false;
   for (const source of [xml, styles]) {
-    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "b", "i"], true, true)) { found = true; break; }
+    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i"], true, true)) { found = true; break; }
   }
   if (!found) return undefined;
   const open = (source: OfficeXml) => openRetainedXmlDocument(source.xml.read({start: 0, length: source.xml.byteLength}), {
@@ -59,7 +59,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     if (definitions) {
       const documentDefaults = await child(definitions, definitions.root, "docDefaults");
       const properties = await child(definitions, await child(definitions, documentDefaults, "rPrDefault"), "rPr");
-      for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n]] as const) {
+      for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n]] as const) {
         const value = await child(definitions, properties, name);
         if (value && await enabled(definitions, value)) defaults |= bit;
       }
@@ -83,7 +83,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const properties = await child(definitions, style, "rPr");
         // Word run properties in styles toggle the inherited value; direct
         // formatting below assigns it, including an explicit false reset.
-        for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n]] as const) {
+        for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n]] as const) {
           const property = await child(definitions, properties, name);
           if (property && await enabled(definitions, property)) active ^= bit;
         }
@@ -103,7 +103,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       } else if (await word(document, node, "r")) {
         const properties = await child(document, node, "rPr");
         active = await inherit(await lookup(document, await child(document, properties, "rStyle")), active);
-        for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n]] as const) {
+        for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n]] as const) {
           const property = await child(document, properties, name);
           if (property) active = await enabled(document, property) ? active | bit : active & ~bit;
         }

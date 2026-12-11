@@ -36,7 +36,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined) {
     }
     return active;
   };
-  return (paragraph: XmlElement, run: XmlElement): {bold: boolean; italic: boolean} => {
+  return (paragraph: XmlElement, run: XmlElement): {bold: boolean; italic: boolean; smallCaps: boolean} => {
     const paragraphStyle = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     const properties = child(run, "rPr");
     const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
@@ -45,6 +45,6 @@ export function docxStyleFonts(bytes: Uint8Array | undefined) {
       const inherited = inherit(characterStyle, name, inherit(paragraphStyle, name, fallback ? enabled(fallback) : false));
       return direct ? enabled(direct) : inherited;
     };
-    return {bold: resolve("b"), italic: resolve("i")};
+    return {bold: resolve("b"), italic: resolve("i"), smallCaps: resolve("smallCaps") && !resolve("caps")};
   };
 }

@@ -11,6 +11,7 @@ import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
+import { docxSmallCaps } from "./docx-small-caps.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
 import { docxMathBox } from "./docx-math.js";
 import { docxRunHighlight } from "./docx-highlight.js";
@@ -344,15 +345,15 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         }
         text = ""; styles = []; footnotes = [];
       };
-      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, fontFamily: undefined as DocxFontFamily | undefined, strike: false, underline: false, color: undefined as string | undefined, highlight: false, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, smallCaps: false, fontFamily: undefined as DocxFontFamily | undefined, strike: false, underline: false, color: undefined as string | undefined, highlight: false, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         const {run} = current;
-        let {bold, italic, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri} = current;
+        let {bold, italic, smallCaps, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri} = current;
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
           fontFamily = fonts?.resolve(element, run);
-          ({bold, italic} = styleFonts(element, run)); strike = false; underline = false; color = undefined; highlight = false; verticalAlign = undefined; size = undefined;
+          ({bold, italic, smallCaps} = styleFonts(element, run)); strike = false; underline = false; color = undefined; highlight = false; verticalAlign = undefined; size = undefined;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;
@@ -380,7 +381,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         }
         else if (run.localName === "t" || run.localName === "tab") {
           const value = run.localName === "tab" ? "\t" : run.text;
-          if (pdf && (fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri)) styles.push({start: text.length, end: text.length + value.length, bold, italic, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri});
+          if (pdf && (smallCaps || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri)) styles.push({start: text.length, end: text.length + value.length, bold, italic, smallCaps, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri});
           text += value;
         }
         else if (pdf && run.localName === "footnoteReference") {
@@ -420,7 +421,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             }
           }
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, smallCaps, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri})));
       }
       flush();
       if (pdf && blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill});
@@ -766,7 +767,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const text = block.text ?? "", styles = block.styles ?? [];
       const alignment = block.alignment, unitScale = alignment ? 1_000_000 : 1000;
       const tabStops = block.tabStops?.length ? block.tabStops : undefined;
-      const columns = stories?.columnGap !== undefined, sized = !!tabStops || !!stories || alignment !== undefined || styles.some(style => style.size !== undefined || style.fontFamily !== undefined);
+      const columns = stories?.columnGap !== undefined, sized = !!tabStops || !!stories || alignment !== undefined || styles.some(style => style.smallCaps || style.size !== undefined || style.fontFamily !== undefined);
       const maximum = columns || sized ? Math.floor(layout.contentWidth * unitScale) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
       // Scan only the following tab-delimited span; do not buffer it or cross a hard break.
       const measureTab = (start: number, styleIndex: number) => {
@@ -776,14 +777,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (char === "\t" || char === "\n") break;
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
-          const runSize = active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
+          const runSize = active?.size ?? size;
+          const display = active?.smallCaps ? char.toUpperCase() : char;
+          const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (display !== char ? 0.8 : 1);
           if (!char.trim()) {
             if (width && !whitespace) gap = docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily);
             whitespace = true;
           } else {
             width += gap; gap = 0; whitespace = false;
             if (char === "." && decimal === undefined) decimal = width;
-            width += active?.start === offset && active.math ? active.math.width * runSize : docxRunWidth(char, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily);
+            width += active?.start === offset && active.math ? active.math.width * runSize : docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily);
           }
           offset += char.length;
         }
@@ -808,7 +811,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
           const math = active?.start === offset ? active.math : undefined, runSize = active?.size ?? size;
-          const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
+          const display = active?.smallCaps ? char.toUpperCase() : char;
+          const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (display !== char ? 0.8 : 1);
           if (!char.trim()) {
             finishWord();
             if (char === "\t" && tabStops) {
@@ -822,7 +826,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (char === "\n") { lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
           } else {
             whitespace = false;
-            const next = math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? Math.ceil(docxRunWidth(char, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            const next = math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
             if ((columns || sized) && word && wordUnits + next > maximum) {
               finishWord(); lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0;
@@ -944,14 +948,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               } else {
                 const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
                 const rise = active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0;
-                if (active?.highlight) page.drawRect({x, y: y + rise - paintSize * 0.25, width: font.widthOfTextAtSize(part, paintSize), height: paintSize * 1.25, fill: rgb(1, 1, 0)});
-                const paint = active?.color;
-                page.drawText(part, {x, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
-                const advance = font.widthOfTextAtSize(part, paintSize);
-                // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
-                if (active?.underline) page.drawLine({x1: x, x2: x + advance, y1: y + rise - paintSize * 0.1, y2: y + rise - paintSize * 0.1, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: paintSize * 0.05});
-                if (active?.strike) page.drawLine({x1: x, x2: x + advance, y1: y + rise + paintSize * 0.3, y2: y + rise + paintSize * 0.3, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: paintSize * 0.05});
-                x += advance;
+                for (const segment of active?.smallCaps ? docxSmallCaps(part, paintSize) : [{text: part, size: paintSize}]) {
+                  if (active?.highlight) page.drawRect({x, y: y + rise - segment.size * 0.25, width: font.widthOfTextAtSize(segment.text, segment.size), height: segment.size * 1.25, fill: rgb(1, 1, 0)});
+                  const paint = active?.color;
+                  page.drawText(segment.text, {x, y: y + rise, size: segment.size, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
+                  const advance = font.widthOfTextAtSize(segment.text, segment.size);
+                  // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
+                  if (active?.underline) page.drawLine({x1: x, x2: x + advance, y1: y + rise - segment.size * 0.1, y2: y + rise - segment.size * 0.1, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: segment.size * 0.05});
+                  if (active?.strike) page.drawLine({x1: x, x2: x + advance, y1: y + rise + segment.size * 0.3, y2: y + rise + segment.size * 0.3, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: segment.size * 0.05});
+                  x += advance;
+                }
               }
               if (link) link.right = x;
               offset = end;

@@ -162,7 +162,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       const math: DocxMathBox | undefined = view.getFloat64(56) ? JSON.parse(new TextDecoder().decode(await this.storage.read(view.getFloat64(48), view.getFloat64(56)))) : undefined;
       const color = bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined;
       const verticalAlign = view.getFloat64(64) === 1 ? "superscript" as const : view.getFloat64(64) === -1 ? "subscript" as const : undefined;
-      yield {start: view.getFloat64(0) + shift, length: view.getFloat64(8), bold: !!view.getFloat64(16), italic: !!view.getFloat64(24), strike: !!bytes[86], underline: !!bytes[87], uri: view.getFloat64(40) ? {position: view.getFloat64(32), size: view.getFloat64(40)} : undefined, math, color, highlight: !!bytes[88], fontFamily: docxFontFamilies[bytes[89]! - 1], verticalAlign, size: view.getFloat64(72) || undefined};
+      yield {start: view.getFloat64(0) + shift, length: view.getFloat64(8), bold: !!view.getFloat64(16), italic: !!view.getFloat64(24), strike: !!bytes[86], underline: !!bytes[87], uri: view.getFloat64(40) ? {position: view.getFloat64(32), size: view.getFloat64(40)} : undefined, math, color, highlight: !!bytes[88], smallCaps: !!bytes[90], fontFamily: docxFontFamilies[bytes[89]! - 1], verticalAlign, size: view.getFloat64(72) || undefined};
     }
   }
   async addPageBreak(before = false): Promise<void> { await this.record(before ? 5 : 4, 0, 0, 0); }

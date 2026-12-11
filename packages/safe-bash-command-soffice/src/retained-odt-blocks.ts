@@ -103,6 +103,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const lineBreak = token.kind === "start-name" && await index.name(token.range) === "line-break";
       if (token.kind === "start-name" && ["p", "h"].includes(await index.name(token.range))) {
         // Cell text contains paragraph boundaries; each paragraph starts with its own style.
+        if (length) {
+          await runs.add({position: await storage.append(Uint8Array.of(10)), size: 1});
+          length++;
+        }
         for await (const paragraph of index.elements(at, end, ["p", "h"], true, true)) {
           ({size, bold, italic} = await font(paragraph, "paragraph"));
           if (presentation) size ??= 18;

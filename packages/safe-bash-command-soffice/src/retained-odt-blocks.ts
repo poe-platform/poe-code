@@ -6,6 +6,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { retainOdtSizes } from "./retained-odt-sizes.js";
 import { retainOdtColors } from "./retained-odt-colors.js";
+import { retainOdtAlignment } from "./retained-odt-alignment.js";
 import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
 
 /** ODT PDF blocks retain text, frame order and packaged media in caller storage. */
@@ -16,6 +17,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   if (definitions) await definitions.retain();
   const fontSize = await retainOdtSizes(index, definitions, storage, signal);
   const colors = await retainOdtColors(index, definitions, storage, signal);
+  const alignment = await retainOdtAlignment(index, definitions, storage, signal);
   const attribute = async (element: OfficeElement, name: string, maximum = 64, source = index) => {
     const range = await source.attribute(element, name);
     if (!range) return undefined;
@@ -109,7 +111,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
     if (trim >= 0) {
       const joined = await runs.finish();
-      await blocks.paragraph({position: joined.position + trim, size: last - trim}, heading, await formats.finish(), -trim);
+      await blocks.paragraph({position: joined.position + trim, size: last - trim}, heading, await formats.finish(), -trim, await alignment(element));
     }
   };
   const frame = async (element: OfficeElement, continues = false) => {

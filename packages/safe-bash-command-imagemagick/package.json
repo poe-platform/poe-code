@@ -48,7 +48,8 @@
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.7",
     "safe-bash-command-sips": "npm:@poe-platform/safe-bash-command-sips@0.0.2",
     "@cloudflare/workers-types": "4.20260415.1",
-    "esbuild": "0.28.1"
+    "esbuild": "0.28.1",
+    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.3"
   },
   "sideEffects": false,
   "poeCode": {

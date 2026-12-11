@@ -152,6 +152,7 @@ jobs:
           import assert from 'node:assert/strict';
           import { readFileSync } from 'node:fs';
           import { execFileSync } from 'node:child_process';
+          import { resolve } from 'node:path';
           const receipts = JSON.parse(readFileSync('out/npm-release/receipt.json', 'utf8'));
           const pending = [];
           for (const receipt of receipts) {
@@ -169,7 +170,7 @@ jobs:
           }
           for (const receipt of pending) {
             const leaf = receipt.name.slice('@poe-platform/'.length);
-            execFileSync('npm', ['publish', 'out/npm-release/tarballs/poe-platform-' + leaf + '-' + receipt.version + '.tgz', '--ignore-scripts', '--registry=https://registry.npmjs.org', '--provenance', '--access', 'public'], { stdio: 'inherit' });
+            execFileSync('npm', ['publish', resolve('out/npm-release/tarballs/poe-platform-' + leaf + '-' + receipt.version + '.tgz'), '--ignore-scripts', '--registry=https://registry.npmjs.org', '--provenance', '--access', 'public'], { cwd: 'out/npm-release/consumer', stdio: 'inherit' });
           }
           NODE
       - name: Verify npm integrity, provenance, and fresh public installation

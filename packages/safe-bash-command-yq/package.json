@@ -132,7 +132,7 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
     "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.3",
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.3",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"

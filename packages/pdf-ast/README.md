@@ -80,11 +80,14 @@ Enumeration expands one at a
 time. Explicit width, string and nested resource selectors remain backed.
 
 Pass `imageStorage` to retained page evaluation to keep decoded image pixels in
-caller-owned random-access backing. Parser and evaluated path segments also use
+caller-owned random-access backing. Bilevel scans without separate mask images retain
+packed one-bit pixels and a two-color RGBA palette, including decoded colors and
+opacity. Parser and evaluated path segments also use
 fixed-size blocks in that backing; fill, clipping and pattern bounds replay
 without collecting segment arrays. `renderOperationStreamWindow` reads these
-pixels with a fixed range cache and stages downsampling levels in that same
-backing, preserving the buffered sampling math. Keep the backing alive until
+pixels with a fixed range cache and streams downsampling through row buffers,
+storing only the final reduced image in that same backing while preserving the
+buffered sampling math. Keep the backing alive until
 painting finishes, then close it. Content-stream dash declarations remain in caller backing through parsing, graphics-state
 save/restore and rasterization, with one read page and no duplication of odd
 patterns. Parsed stroke point lists and dash runs spill

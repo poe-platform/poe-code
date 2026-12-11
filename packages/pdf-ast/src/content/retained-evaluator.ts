@@ -86,21 +86,45 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
     let failed = false;
     try {
       if (options.imageStorage) {
-        const storage = options.imageStorage, length = owner.width * owner.height * 4;
+        const storage = options.imageStorage, rgbaLength = owner.width * owner.height * 4;
+        const length = owner.bilevel ? Math.ceil(owner.width * owner.height / 8) : rgbaLength;
         const position = storage.allocate(length);
         if (!Number.isSafeInteger(position) || position < 0 || !Number.isSafeInteger(position + length)) throw new RangeError("Invalid PDF pixel allocation");
-        let written = 0;
+        const palette: [number, number] = [0, 0];
+        const packed = owner.bilevel ? new Uint8Array(chunkBytes) : undefined;
+        if (packed) charge(packed.length + 16);
+        let written = 0, consumed = 0, colors = 0, bits = 0, used = 0;
         for await (const row of owner.rows()) {
-          if (row.length > length - written) throw new PdfError("E_PARSE", "Excess retained image rows");
-          for (let offset = 0; offset < row.length; offset += chunkBytes) {
-            signal?.throwIfAborted();
-            await storage.write(position + written + offset, row.subarray(offset, offset + chunkBytes), signal ? {signal} : undefined);
+          if (row.length !== owner.width * 4 || row.length > rgbaLength - consumed) throw new PdfError("E_PARSE", "Excess retained image rows");
+          consumed += row.length;
+          if (packed) {
+            for (let at = 0; at < row.length; at += 4) {
+              if (at % 65536 === 0) { signal?.throwIfAborted(); if (at) await new Promise<void>(resolve => setTimeout(resolve, 0)); }
+              const color = row[at]! * 0x1000000 + row[at + 1]! * 65536 + row[at + 2]! * 256 + row[at + 3]!;
+              if (colors === 0) { palette[0] = palette[1] = color; colors = 1; }
+              if (color !== palette[0]) {
+                if (colors === 1) { palette[1] = color; colors = 2; }
+                if (color !== palette[1]) throw new PdfError("E_PARSE", "Unexpected color in bilevel PDF image");
+                packed[used] = packed[used]! | (1 << (7 - bits));
+              }
+              if (++bits === 8) { bits = 0; used++; }
+              if (used === packed.length) {
+                await storage.write(position + written, packed, signal ? {signal} : undefined);
+                written += used; used = 0; packed.fill(0);
+              }
+            }
+          } else {
+            for (let offset = 0; offset < row.length; offset += chunkBytes) {
+              signal?.throwIfAborted();
+              await storage.write(position + written + offset, row.subarray(offset, offset + chunkBytes), signal ? {signal} : undefined);
+            }
+            written += row.length;
           }
-          written += row.length;
         }
+        if (packed && (used || bits)) { if (bits) used++; await storage.write(position + written, packed.subarray(0, used), signal ? {signal} : undefined); written += used; }
         signal?.throwIfAborted();
-        if (written !== length) throw new PdfError("E_PARSE", "Incomplete retained image rows");
-        return {width:owner.width,height:owner.height,bitsPerComponent:owner.bitsPerComponent,colorSpace:owner.color.colorSpace,storedRgba:{storage,position}};
+        if (written !== length || consumed !== rgbaLength) throw new PdfError("E_PARSE", "Incomplete retained image rows");
+        return {width:owner.width,height:owner.height,bitsPerComponent:owner.bitsPerComponent,colorSpace:owner.color.colorSpace,storedRgba:{storage,position,...(packed ? {palette} : {})}};
       }
       charge(owner.width * owner.height * 4);
       const rgba = new Uint8Array(owner.width * owner.height * 4); let offset = 0;

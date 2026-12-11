@@ -2,6 +2,7 @@ import type {PdfEvaluatedImage} from "../ast.js";
 import type {PdfIndexStorage} from "../cos/object-index.js";
 import {PdfError} from "../errors.js";
 import {encodeRetainedPng,type PdfRetainedPngOptions} from "./retained-png.js";
+import {readStoredImagePixels} from "./stored-image-pixels.js";
 
 /** Serialize one SVG image from resident or caller-backed RGBA pixels. PNG and
  * base64 are streamed; the caller retains ownership of the source pixels. */
@@ -23,7 +24,7 @@ export async function* encodeSvgImageChunks(image:PdfEvaluatedImage,pageHeight:n
  async function* pixels(){
   if(image.decodedRgba){for(let at=0;at<image.decodedRgba.length;at+=chunkBytes){signal?.throwIfAborted();yield image.decodedRgba.subarray(at,at+chunkBytes);}return;}
   const source=image.storedRgba!;
-  for(let at=0;at<width*height*4;){signal?.throwIfAborted();const count=Math.min(chunkBytes,width*height*4-at),bytes=await source.storage.read(source.position+at,count,signal?{signal}:undefined);if(bytes.length>count)throw new Error("Oversized SVG pixel read");if(!bytes.length)return;yield bytes;at+=bytes.length;}
+  for(let at=0;at<width*height*4;){signal?.throwIfAborted();const count=Math.min(chunkBytes,width*height*4-at),bytes=await readStoredImagePixels(source,at,count,signal);if(bytes.length>count)throw new Error("Oversized SVG pixel read");if(!bytes.length)return;yield bytes;at+=bytes.length;}
  }
  yield* emit(header);
  // Each base64 group owns only three source bytes. No payload-wide binary

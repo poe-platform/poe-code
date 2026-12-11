@@ -122,7 +122,8 @@ it("reduces a retained image once across page tiles", async () => {
     const image = await renderRetainedPagePixels(retained, storage, { scale: 1, tileSize: 8, imageStorage });
     const chunks = []; for await (const chunk of image.pixels) chunks.push(chunk);
     expect(new Uint8Array(Buffer.concat(chunks))).toEqual(renderDisplayListToBitmap(page.evaluateDisplayList(), { scale: 1 }).data);
-    for (const size of [40 * 40 * 4, 20 * 20 * 4]) expect(allocate.mock.calls.filter(([length]) => length === size)).toHaveLength(1);
+    expect(allocate.mock.calls.filter(([length]) => length === 40 * 40 * 4)).toHaveLength(0);
+    expect(allocate.mock.calls.filter(([length]) => length === 20 * 20 * 4)).toHaveLength(1);
   } finally { await imageStorage.close(); await document.close(); await source.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

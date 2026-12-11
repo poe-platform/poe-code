@@ -328,7 +328,12 @@ export interface PdfPixelStorage {
   read(position: number, length: number, options?: {readonly signal?: AbortSignal}): Promise<Uint8Array>;
   write(position: number, bytes: Uint8Array, options?: {readonly signal?: AbortSignal}): Promise<void>;
 }
-export interface PdfStoredPixels { readonly storage: PdfPixelStorage; readonly position: number }
+export interface PdfStoredPixels {
+  readonly storage: PdfPixelStorage;
+  readonly position: number;
+  /** Optional two-color RGBA palette (0xRRGGBBAA), with continuous MSB-first packed pixel bits. */
+  readonly palette?: readonly [number, number];
+}
 export interface PdfStoredBytes extends PdfStoredPixels { readonly byteLength: number }
 export interface PdfStoredItems extends PdfStoredPixels { readonly length: number }
 

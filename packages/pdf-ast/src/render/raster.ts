@@ -1760,6 +1760,8 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
           const cached = samplerCache.current, image = request.image;
           if (cached && cached.image.storedRgba!.storage === image.storedRgba!.storage
             && cached.image.storedRgba!.position === image.storedRgba!.position
+            && cached.image.storedRgba!.palette?.[0] === image.storedRgba!.palette?.[0]
+            && cached.image.storedRgba!.palette?.[1] === image.storedRgba!.palette?.[1]
             && cached.image.width === image.width && cached.image.height === image.height
             && cached.widthScale === request.widthScale && cached.heightScale === request.heightScale) images.sampler = cached.sampler;
           else {

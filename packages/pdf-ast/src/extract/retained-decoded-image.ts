@@ -52,7 +52,9 @@ export class PdfRetainedDecodedImage {
   private constructor(readonly width: number, readonly height: number, readonly bitsPerComponent: number,
     readonly color: ResolvedColorSpace, readonly encoding: "image" | "jpeg" | "jpx" | "jbig2" | "ccitt",
     private readonly produce: () => AsyncGenerator<Uint8Array, void, void>, private readonly dispose: () => Promise<void>,
-    private readonly nativeSource: PdfFileSource | undefined, private readonly globalsSource: PdfFileSource | undefined) {}
+    private readonly nativeSource: PdfFileSource | undefined, private readonly globalsSource: PdfFileSource | undefined,
+    /** Final rows have at most two RGBA colors, including opacity. */
+    readonly bilevel = false) {}
   get nativeByteLength(): number | undefined { return this.nativeSource?.size; }
   get globalsByteLength(): number | undefined { return this.globalsSource?.size; }
   /** Read before rows finish or close releases this owner's staging. */
@@ -363,7 +365,9 @@ export class PdfRetainedDecodedImage {
           yield row;
         }
       }
-      return new PdfRetainedDecodedImage(outputWidth, outputHeight, bitsPerComponent, color, encoding, maskedRows, cleanup, nativeSource, globals);
+      const bilevel = bitsPerComponent === 1 && color.components === 1 && masks.length === 0
+        && (encoding === "image" || encoding === "ccitt" || encoding === "jbig2");
+      return new PdfRetainedDecodedImage(outputWidth, outputHeight, bitsPerComponent, color, encoding, maskedRows, cleanup, nativeSource, globals, bilevel);
     } catch (error) { try { await cleanup(); } catch { /* Preserve the primary failure. */ } throw error; }
   }
   rows(): AsyncGenerator<Uint8Array, void, void> {

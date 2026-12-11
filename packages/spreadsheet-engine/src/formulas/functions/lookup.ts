@@ -242,6 +242,22 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
   }
 };
 export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
+  ANCHORARRAY: (args, host) => {
+    if (args.length !== 1) return error("#N/A");
+    const anchor = host.evaluate(args[0]!, true);
+    if (anchor.kind === "error") return anchor;
+    if (anchor.kind !== "range" || anchor.sheets.length !== 1 || anchor.firstRow !== anchor.lastRow || anchor.firstColumn !== anchor.lastColumn)
+      return error("#REF!");
+    const sheet = anchor.sheets[0]!;
+    const value = host.read(sheet, anchor.firstRow, anchor.firstColumn);
+    if (value.kind === "error") return value;
+    const group = sheet.formulaGroups?.find(group => {
+      host.tick();
+      return group.kind === "array" && group.range.startRow === anchor.firstRow && group.range.startColumn === anchor.firstColumn;
+    });
+    if (!group) return error("#REF!");
+    return { ...anchor, lastRow: group.range.endRow, lastColumn: group.range.endColumn };
+  },
   SORTBY: (args, host) => {
     if (args.length < 2) return error("#VALUE!");
     const source = host.evaluate(args[0]!, true, true);

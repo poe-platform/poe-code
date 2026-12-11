@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
-import { createDotCommand, dotCommands, type DotCommandsOptions } from "./index.js";
+import { createDotCommand, type DotCommandsOptions } from "./index.js";
 
 async function run(source: string, args: string[] = [], options: DotCommandsOptions = {}, signal = new AbortController().signal) {
   const fs = createMemoryFuseFileSystem(); let stdout = ""; let stderr = "";
@@ -43,22 +43,6 @@ test("enforces input/node limits and cancellation", async () => {
   await expect(run("digraph { a }", [], {}, controller.signal)).rejects.toBe(reason);
 });
 
-test("pipes DOT through SVG conversion from a virtual shell script", async () => {
-  const shellSource: string = "../../safe-bash/src/shell/shell.js";
-  const { Shell } = await import(shellSource);
-  const converterSource: string = "../../safe-bash-command-rsvg-convert/src/index.js";
-  const { rsvgConvertCommands } = await import(converterSource);
-  const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/graph.dot", new TextEncoder().encode("digraph { a -> b }"));
-  await writeFuseFile(fs, "/render.sh", new TextEncoder().encode("dot -Tsvg graph.dot | rsvg-convert -f pdf -o graph.pdf\n"));
-  const shell = new Shell({ fs: fs, cwd: "/" }).use(dotCommands()).use(rsvgConvertCommands());
-  try {
-    const result = await shell.exec("sh /render.sh");
-    expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
-    expect(PdfDocument.load(await readFuseFile(fs, "/graph.pdf")).pageCount).toBe(1);
-  } finally { await shell.dispose(); }
-});
-
 test.each(["svg", "pdf", "png"])("renders DOT to %s in the VFS", async format => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/graph.dot", new TextEncoder().encode('digraph { a [label="Build"]; a -> b; }'));
@@ -73,7 +57,7 @@ test.each(["svg", "pdf", "png"])("renders DOT to %s in the VFS", async format =>
 });
 
 test("DOT colors beat command defaults and canon retains the same effective styles", async () => {
-  const source = readFileSync(new URL("../../graphviz-ast/fixtures/styles.dot", import.meta.url), "utf8");
+  const source = readFileSync(new URL("./fixtures/styles.dot", import.meta.url), "utf8");
   const defaults = ["-Gbgcolor=#000000", "-Nfillcolor=#edf5ff", "-Nshape=box", "-Nstyle=rounded,filled", "-Ecolor=#637f96"];
   const svg = await run(source, ["-Tsvg", ...defaults]);
   const canon = await run(source, ["-Tcanon", ...defaults]);

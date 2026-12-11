@@ -118,27 +118,3 @@ test("svgo supports strings, streaming, precision, multipass, pretty and file ou
   for (const args of [["-p", "-1"], ["--indent", "999"], ["-s"], ["--unknown"]])
     expect((await run(createSvgoCommand(), args, svg)).exitCode).not.toBe(0);
 });
-test("Graphviz family registers all commands and works in shell pipelines", async () => {
-  const shellSource: string = "../../safe-bash/src/shell/shell.js";
-  const pluginSource: string = "../../safe-bash/src/commands/graphviz/index.js";
-  const { Shell } = await import(shellSource);
-  const { graphvizCommands, parseDot } = await import(pluginSource);
-  expect(parseDot("digraph { a }").directed).toBe(true);
-  const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/graph.dot", new TextEncoder().encode("digraph { a -> b }"));
-  const shell = new Shell({ fs: fs, cwd: "/" }).use(graphvizCommands());
-  try {
-    expect(await shell.exec("dot -Tsvg graph.dot | svgo - -o graph.svg --multipass")).toMatchObject(
-      { exitCode: 0, stdout: "", stderr: "" }
-    );
-    expect(new TextDecoder().decode(await readFuseFile(fs, "/graph.svg"))).toContain("<svg");
-    expect(await shell.exec("neato -Twebp graph.dot -o graph.webp")).toMatchObject({
-      exitCode: 0,
-      stdout: "",
-      stderr: ""
-    });
-    expect(new TextDecoder().decode((await readFuseFile(fs, "/graph.webp")).slice(0, 4))).toBe("RIFF");
-  } finally {
-    await shell.dispose();
-  }
-});

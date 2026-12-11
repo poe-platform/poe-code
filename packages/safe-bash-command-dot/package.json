@@ -28,17 +28,21 @@
     "test:unit": "cd ../.. && vitest run packages/safe-bash-command-dot",
     "test:native": "cd ../.. && GRAPHVIZ_NATIVE=1 vitest run packages/safe-bash-command-dot/src/qualification.test.ts"
   },
-  "dependencies": {},
+  "dependencies": {
+    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
+    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.1",
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1"
+  },
   "devDependencies": {
-    "safe-bash-graphviz-engine": "*",
-    "safe-bash-contracts": "*",
-    "@poe-code/safe-fs": "*",
-    "@poe-code/pdf-ast": "*",
-    "safe-bash-command-neato": "*",
-    "safe-bash-command-svgo": "*",
-    "@poe-code/graphviz-ast": "*",
-    "@poe-code/image-ast": "*",
-    "@poe-code/xml-ast": "*"
+    "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.1",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
+    "safe-bash-command-neato": "npm:@poe-platform/safe-bash-command-neato@0.0.1",
+    "safe-bash-command-svgo": "npm:@poe-platform/safe-bash-command-svgo@0.0.1",
+    "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.1",
+    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.1",
+    "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1"
   },
   "sideEffects": false
 }

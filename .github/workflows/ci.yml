@@ -7,7 +7,6 @@ on:
       - "**"
       - "!packages/safe-bash*/**"
       - packages/safe-bash/**
-      - packages/safe-bash-command-dot/**
       - packages/safe-bash-command-ffmpeg/**
       - packages/safe-bash-command-imagemagick/**
       - packages/safe-bash-command-node/**

@@ -1,5 +1,5 @@
 import { evaluateFunctionArguments } from "./arguments.js";
-import { regexReplace } from "./perl-sed.js";
+import { regexReplace, regexTest } from "./perl-sed.js";
 import { arrayToText } from "./array-to-text.js";
 import { valueToText } from "./value-to-text.js";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
@@ -232,6 +232,7 @@ function delimiterSlice(source: string, start: number, end: number | undefined, 
 
 export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
   REGEXREPLACE: regexReplace,
+  REGEXTEST: regexTest,
   ...Object.fromEntries(["LEFT", "LEFTB", "MID", "MIDB", "RIGHT", "RIGHTB"].map(name => [name, ((args, host) => sliceText(name, args, host)) satisfies FunctionImplementation])),
   ...Object.fromEntries(["FIND", "FINDB", "SEARCH", "SEARCHB", "EXCEL.FIND", "EXCEL.SEARCH"].map(name => [name, ((args, host) => search(name, args, host)) satisfies FunctionImplementation])),
   ...Object.fromEntries(["ASC", "JIS"].map(name => [name, ((args, host) => width(name, textArg(args, 0, host), host)) satisfies FunctionImplementation])),

@@ -1,14 +1,18 @@
 import { runtimeFunctionScope, type RuntimeFunctionContext } from "../runtime-functions.js";
 import { SsconvertError } from "../../contracts.js";
 import type { CellValue } from "@poe-code/spreadsheet-ast";
-import { asBoolean, boundedText, byteTextArg, numberArg, scalarArg, textArg } from "./common.js";
+import { asBoolean, bool, boundedText, byteTextArg, numberArg, scalarArg, textArg } from "./common.js";
 import { byteStringValue } from "@poe-code/spreadsheet-ast/byte-value";
+import { error } from "../values.js";
 import type { FunctionHost, Value } from "./types.js";
+
+type RegexText = string | readonly string[];
+class RegexSyntaxError extends Error {}
 
 type Flags = { insensitive: boolean; multiline: boolean; dotall: boolean; extended: 0 | 1 | 2 };
 type Node = { kind: "keep" }
   | { kind: "char"; byte?: number; test: (byte: number) => boolean }
-  | { kind: "anchor"; test: (source: string, position: number) => boolean }
+  | { kind: "anchor"; test: (source: RegexText, position: number) => boolean }
   | { kind: "sequence"; nodes: Node[] }
   | { kind: "alternative"; nodes: Node[] }
   | { kind: "repeat"; node: Node; min: number; max: number; lazy: boolean; retainReset: boolean }
@@ -20,11 +24,21 @@ type Node = { kind: "keep" }
   | { kind: "assert"; node: Node; negative: boolean };
 const unsupported = (feature = "pattern syntax or diagnostic"): never => { throw new SsconvertError("unsupported-feature", `Unsupported ssconvert feature: PERL_SED ${feature}`); };
 const word = (byte: number) => byte >= 48 && byte <= 57 || byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122 || byte === 95;
-const fold = (byte: number) => byte >= 65 && byte <= 90 ? byte + 32 : byte;
+function fold(point: number, unicode = false): number {
+  if (!unicode) return point >= 65 && point <= 90 ? point + 32 : point;
+  // Simple, locale-independent folding never expands one code point into several.
+  // Dotless i is not equivalent to ASCII i in PCRE2's default Unicode profile.
+  if (point === 0x131) return point;
+  const character = String.fromCodePoint(point), upper = character.toUpperCase();
+  const lower = (upper === String.fromCodePoint(upper.codePointAt(0)!) ? upper : character).toLowerCase();
+  return lower === String.fromCodePoint(lower.codePointAt(0)!) ? lower.codePointAt(0)! : point;
+}
 
-/** A byte grammar and step-accounted ordered matcher. No guest pattern is
+/** A byte/code-point grammar and step-accounted ordered matcher. No guest pattern is
  * compiled by JavaScript or passed to a native runtime. */
-function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion): { node: Node; warning?: string } {
+function compile(pattern: RegexText, host: FunctionHost, version: PerlSampleVersion): { node: Node; warning?: string } {
+  const unicode = typeof pattern !== "string";
+  const invalid = (): never => { if (unicode) throw new RegexSyntaxError(); return unsupported(); };
   let at = 0, depth = 0, nodes = 0, captures = 0, lookaroundDepth = 0;
   let hasReset = false, closedCaptures = 0;
   let warning: string | undefined;
@@ -37,7 +51,7 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
       throw new SsconvertError("resource-limit", "ssconvert PERL_SED pattern node limit exceeded");
     return value;
   };
-  const literal = (byte: number, mode: Flags) => node({ kind: "char", byte, test: (input: number) => mode.insensitive ? fold(input) === fold(byte) : input === byte } as const);
+  const literal = (byte: number, mode: Flags) => node({ kind: "char", byte, test: (input: number) => mode.insensitive ? fold(input, unicode) === fold(byte, unicode) : input === byte } as const);
   const blanks = () => {
     while (pattern[at] === " " || pattern[at] === "\t") { host.tick(); at++; }
   };
@@ -46,7 +60,7 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
     let name = "";
     while (at < pattern.length && pattern[at] !== closing) {
       if (closing === "}" && (pattern[at] === " " || pattern[at] === "\t")) break;
-      host.tick(); const byte = pattern.charCodeAt(at++);
+      host.tick(); const byte = pattern[at++]!.codePointAt(0)!;
       if (!word(byte) || !name && byte >= 48 && byte <= 57) return unsupported();
       name += String.fromCharCode(byte);
     }
@@ -62,7 +76,7 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
     if (!mode.extended) return;
     while (at < pattern.length) {
       host.tick();
-      const byte = pattern.charCodeAt(at);
+      const byte = pattern[at]!.codePointAt(0)!;
       if (" \t\r\n\f\v".includes(pattern[at]!) || byte === 133) at++;
       else if (byte === 35) { while (at < pattern.length && pattern[at] !== "\n") { host.tick(); at++; } }
       else break;
@@ -70,7 +84,7 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
   };
   function escaped(mode: Flags, inClass = false): Node {
     host.tick();
-    const char = pattern[at++]; if (char === undefined) return unsupported();
+    const char = pattern[at++]; if (char === undefined) return invalid();
     if (!inClass && char === "K") {
       if (lookaroundDepth) return unsupported("match reset in lookaround");
       hasReset = true;
@@ -129,8 +143,8 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
       const braced = char === "o";
       if (braced && pattern[at++] !== "{") return unsupported();
       while (at < pattern.length && (braced || count < 2) && pattern[at]! >= "0" && pattern[at]! <= "7") {
-        host.tick(); count++; byte = byte * 8 + pattern.charCodeAt(at++) - 48;
-        if (byte > 255) return unsupported();
+        host.tick(); count++; byte = byte * 8 + pattern[at++]!.codePointAt(0)! - 48;
+        if (byte > (unicode ? 0x10ffff : 255)) return unsupported();
       }
       if (braced && (!count || pattern[at++] !== "}")) return unsupported();
       return literal(byte, mode);
@@ -142,11 +156,11 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
         return inverse ? !matched : matched;
       } });
     }
-    if (!inClass && "bBAzZ".includes(char)) return node({ kind: "anchor", test: (source: string, position: number) => {
+    if (!inClass && "bBAzZ".includes(char)) return node({ kind: "anchor", test: (source: RegexText, position: number) => {
       if (char === "A") return position === 0;
       if (char === "z") return position === source.length;
       if (char === "Z") return position === source.length || position === source.length - 1 && source[position] === "\n";
-      const boundary = word(source.charCodeAt(position - 1)) !== word(source.charCodeAt(position));
+      const boundary = word(source[position - 1]?.codePointAt(0) ?? NaN) !== word(source[position]?.codePointAt(0) ?? NaN);
       return char === "b" ? boundary : !boundary;
     } });
     if (char === "x") {
@@ -155,16 +169,16 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
         at++;
         while (at < pattern.length && pattern[at] !== "}") { host.tick(); digits += pattern[at++]; }
         if (pattern[at++] !== "}") return unsupported();
-      } else { digits = pattern.slice(at, at + 2); at += 2; }
+      } else { digits = typeof pattern === "string" ? pattern.slice(at, at + 2) : pattern.slice(at, at + 2).join(""); at += 2; }
       if (!digits || [...digits].some(value => !"0123456789abcdefABCDEF".includes(value))) return unsupported();
-      const byte = Number.parseInt(digits, 16); if (byte > 255) return unsupported(); return literal(byte, mode);
+      const byte = Number.parseInt(digits, 16); if (byte > (unicode ? 0x10ffff : 255)) return unsupported(); return literal(byte, mode);
     }
     if (char === "c") {
       const next = pattern[at++]; if (next === undefined || next.charCodeAt(0) > 127) return unsupported();
       return literal(next.toUpperCase().charCodeAt(0) ^ 64, mode);
     }
     if (char >= "0" && char <= "9" || char >= "a" && char <= "z" || char >= "A" && char <= "Z") return unsupported();
-    return literal(char.charCodeAt(0), mode);
+    return literal(char.codePointAt(0)!, mode);
   }
   function characterClass(mode: Flags): Node {
     const ignoreClassSpace = () => {
@@ -198,7 +212,7 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
         } });
       }
       if (pattern[at] === "[" && (pattern[at + 1] === "." || pattern[at + 1] === "=")) return unsupported();
-      return pattern[at] === "\\" ? (at++, escaped(mode, true)) : literal(pattern.charCodeAt(at++), mode);
+      return pattern[at] === "\\" ? (at++, escaped(mode, true)) : literal(pattern[at++]!.codePointAt(0)!, mode);
     };
     ignoreClassSpace();
     while (at < pattern.length && (first || pattern[at] !== "]")) {
@@ -209,20 +223,28 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
         at++;
         ignoreClassSpace();
         if (pattern[at] === "]") { tests.push(left, literal(45, mode)); break; }
-        if (at === pattern.length) return unsupported();
+        if (at === pattern.length) return invalid();
         const right = take();
         if (left.kind !== "char" || right.kind !== "char" || left.byte === undefined || right.byte === undefined) return unsupported();
-        const low = left.byte, high = right.byte; if (low > high) return unsupported();
+        const low = left.byte, high = right.byte; if (low > high) return invalid();
         tests.push(node({ kind: "char", test: (byte: number) => {
           if (byte >= low && byte <= high) return true;
           if (!mode.insensitive) return false;
+          if (unicode) {
+            const folded = fold(byte, true);
+            for (let point = low; point <= high; point++) {
+              host.tick();
+              if (fold(point, true) === folded) return true;
+            }
+            return false;
+          }
           const alternate = byte >= 65 && byte <= 90 ? byte + 32 : byte >= 97 && byte <= 122 ? byte - 32 : byte;
           return alternate >= low && alternate <= high;
         } }));
       } else tests.push(left);
       ignoreClassSpace();
     }
-    if (!tests.length || pattern[at++] !== "]") return unsupported();
+    if (!tests.length || pattern[at++] !== "]") return invalid();
     return node({ kind: "char", test: (byte: number) => {
       const matched = tests.some(test => { host.tick(); return test.kind === "char" && test.test(byte); }); return inverse ? !matched : matched;
     } });
@@ -266,12 +288,12 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
             const index = integer(); if (index > 0x7fffffff) return unsupported();
             indices.push(index);
           }
-          if (pattern[at++] !== ")") return unsupported();
+          if (pattern[at++] !== ")") return invalid();
           condition = { kind: "participation", indices };
         }
         const yes = sequence(mode);
         const no = pattern[at] === "|" ? (at++, sequence(mode)) : node({ kind: "sequence", nodes: [] });
-        if (pattern[at++] !== ")") return unsupported();
+        if (pattern[at++] !== ")") return invalid();
         depth--;
         return node({ kind: "conditional", condition, yes, no });
       }
@@ -320,7 +342,7 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
     }
     const previousClosedCaptures = closedCaptures;
     if (assertion !== undefined) lookaroundDepth++;
-    const inner = alternative(mode, resetCaptures); if (pattern[at++] !== ")") return unsupported(); depth--;
+    const inner = alternative(mode, resetCaptures); if (pattern[at++] !== ")") return invalid(); depth--;
     if (assertion !== undefined) lookaroundDepth--;
     if (atomic) return node({ kind: "atomic", node: inner });
     if (assertion !== undefined) {
@@ -393,7 +415,7 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
   function integer(): number {
     let value = 0, count = 0;
     while (at < pattern.length && pattern[at]! >= "0" && pattern[at]! <= "9") {
-      host.tick(); count++; value = value * 10 + pattern.charCodeAt(at++) - 48;
+      host.tick(); count++; value = value * 10 + pattern[at++]!.codePointAt(0)! - 48;
       if (!Number.isSafeInteger(value)) throw new SsconvertError("resource-limit", "ssconvert PERL_SED repetition limit exceeded");
     }
     if (!count) return unsupported(); return value;
@@ -421,11 +443,12 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
       } else if (char === ".") { const dotall = mode.dotall; value = node({ kind: "char", test: (byte: number) => dotall || byte !== 10 }); }
       else if (char === "^" || char === "$") {
         const multiline = mode.multiline;
-        value = node({ kind: "anchor", test: (source: string, position: number) => char === "^"
+        value = node({ kind: "anchor", test: (source: RegexText, position: number) => char === "^"
           ? position === 0 || multiline && source[position - 1] === "\n"
           : position === source.length || source[position] === "\n" && (multiline || position === source.length - 1) });
-      } else if (char === "*" || char === "+" || char === "?" || char === "{") return unsupported();
-      else value = literal(char!.charCodeAt(0), { ...mode });
+      } else if (char === "*" || char === "+" || char === "?") return invalid();
+      else if (char === "{") return unsupported();
+      else value = literal(char!.codePointAt(0)!, { ...mode });
       ignore(mode);
       let min: number | undefined, max = Infinity;
       if (pattern[at] === "*") { at++; min = 0; }
@@ -434,7 +457,7 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
       else if (pattern[at] === "{") {
         at++; min = integer(); max = min;
         if (pattern[at] === ",") { at++; max = pattern[at] === "}" ? Infinity : integer(); }
-        if (pattern[at++] !== "}" || max < min) return unsupported();
+        if (pattern[at++] !== "}" || max < min) return invalid();
       }
       if (min !== undefined) {
         const lazy = pattern[at] === "?"; if (lazy) at++;
@@ -459,8 +482,8 @@ function compile(pattern: string, host: FunctionHost, version: PerlSampleVersion
     captures = lastCapture;
     return result.length === 1 ? result[0]! : node({ kind: "alternative", nodes: result });
   }
-  const result = alternative(flags); if (at !== pattern.length) return unsupported();
-  for (const index of references) { host.tick(); if (index > captures) return unsupported(); }
+  const result = alternative(flags); if (at !== pattern.length) return invalid();
+  for (const index of references) { host.tick(); if (index > captures) return invalid(); }
   for (const reference of namedReferences) {
     host.tick(); const indices = names.get(reference.name); if (indices === undefined) return unsupported();
     for (const index of indices) { host.tick(); reference.indices.push(index); }
@@ -492,9 +515,9 @@ function clearCaptures(node: Node, state: MatchState, host: FunctionHost): Match
   return state;
 }
 
-function* match(node: Node, source: string, state: MatchState, host: FunctionHost, modern: boolean, progress: MatchProgress): Generator<MatchState> {
+function* match(node: Node, source: RegexText, state: MatchState, host: FunctionHost, modern: boolean, progress: MatchProgress): Generator<MatchState> {
   host.tick(); const position = state.position;
-  if (node.kind === "char") { if (position < source.length && node.test(source.charCodeAt(position))) yield { ...state, position: position + 1 }; }
+  if (node.kind === "char") { if (position < source.length && node.test(source[position]!.codePointAt(0)!)) yield { ...state, position: position + 1 }; }
   else if (node.kind === "keep") yield { ...state, reset: { position, order: ++progress.order } };
   else if (node.kind === "anchor") { if (node.test(source, position)) yield state; }
   else if (node.kind === "reference") {
@@ -503,8 +526,8 @@ function* match(node: Node, source: string, state: MatchState, host: FunctionHos
     if (captured === undefined) return;
     const length = captured[1] - captured[0]; if (length > source.length - position) return;
     for (let offset = 0; offset < length; offset++) {
-      host.tick(); const left = source.charCodeAt(captured[0] + offset), right = source.charCodeAt(position + offset);
-      if (node.insensitive ? fold(left) !== fold(right) : left !== right) return;
+      host.tick(); const left = source[captured[0] + offset]!.codePointAt(0)!, right = source[position + offset]!.codePointAt(0)!;
+      if (node.insensitive ? fold(left, typeof source !== "string") !== fold(right, typeof source !== "string") : left !== right) return;
     }
     yield { ...state, position: position + length };
   } else if (node.kind === "conditional") {
@@ -732,4 +755,36 @@ export function regexReplace(args: readonly (Value | undefined)[], host: Functio
   }
   emit(source.slice(published));
   return boundedText(output.join(""), host);
+}
+
+/** Excel matches Unicode code points; native Perl and Gnumeric keep their byte profile. */
+export function regexTest(args: readonly (Value | undefined)[], host: FunctionHost): CellValue {
+  const source = textArg(args, 0, host), rawPattern = textArg(args, 1, host);
+  const insensitive = numberArg(args, 2, host, 0);
+  if (insensitive !== 0 && insensitive !== 1) return error("#VALUE!");
+  const texts: string[][] = [];
+  let size = 0;
+  for (const text of [source, insensitive ? "(?i)" + rawPattern : rawPattern]) {
+    const points: string[] = [];
+    for (const character of text) {
+      host.tick();
+      const point = character.codePointAt(0)!;
+      size += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
+      if (size > host.context.limits.inputBytes) throw new SsconvertError("resource-limit", "ssconvert REGEXTEST input byte limit exceeded");
+      points.push(character);
+    }
+    texts.push(points);
+  }
+  let pattern: Node;
+  try { pattern = compile(texts[1]!, host, "5.40.1").node; }
+  catch (cause) { if (cause instanceof RegexSyntaxError) return error("#VALUE!"); throw cause; }
+  const input = texts[0]!;
+  for (let position = 0; position <= input.length; position++) {
+    host.tick();
+    const iterator = match(pattern, input, { position, captures: [] }, host, true, { order: 0 });
+    const result = iterator.next();
+    iterator.return(undefined);
+    if (!result.done) return bool(true);
+  }
+  return bool(false);
 }

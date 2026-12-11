@@ -675,6 +675,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
+  "REGEXTEST": {
+    "signature": "SS|F",
+    "flags": "GNM_FUNC_SIMPLE",
+    "group": "fn-string"
+  },
   "REGEXREPLACE": {
     "signature": "SSS|fb",
     "flags": "GNM_FUNC_SIMPLE",

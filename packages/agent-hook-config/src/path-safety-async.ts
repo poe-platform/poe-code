@@ -1,5 +1,5 @@
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
-import { posixPath as path } from "@poe-code/safe-fs";
+import { statFusePath } from "@poe-platform/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { type HookRuntimeOptions } from "./filesystem.js";
 

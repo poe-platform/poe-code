@@ -7,11 +7,11 @@ import {
   readlinkFusePath,
   statFusePath,
   readFuseDirectory
-} from "@poe-code/safe-fs/core";
+} from "@poe-platform/safe-fs/core";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { beforeAll, expect, it, onTestFinished } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 
 let hooks: typeof import("./index.js");
 beforeAll(async () => {

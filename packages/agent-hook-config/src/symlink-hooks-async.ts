@@ -6,8 +6,8 @@ import {
   mkdirFusePath,
   symlinkFusePath,
   writeFuseFile
-} from "@poe-code/safe-fs/runtime-core";
-import { posixPath as path } from "@poe-code/safe-fs";
+} from "@poe-platform/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import { UserError } from "@poe-code/user-error";
 import { getAgentConfig, resolveHookPath, type AgentHookConfig } from "./configs.js";
 import { hasOwnErrorCode } from "./error-codes.js";

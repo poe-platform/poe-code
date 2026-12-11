@@ -1,11 +1,11 @@
 import { expect, it, onTestFinished, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import {
   mkdirFusePath,
   writeFuseFile,
   readFuseFile,
   readFuseDirectory
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { writeCodexHooks } from "./write-hooks-async.js";
 import { bridgeHooks } from "./bridge-hooks-async.js";
 import { symlinkHooks } from "./symlink-hooks-async.js";

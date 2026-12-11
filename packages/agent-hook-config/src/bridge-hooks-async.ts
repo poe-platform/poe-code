@@ -6,8 +6,8 @@ import {
   writeFuseFile,
   removeFusePath,
   renameFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import { posixPath as path } from "@poe-code/safe-fs";
+} from "@poe-platform/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import {
   appendExcludeBlockAsync as appendExcludeBlock,
   removeExcludeBlockAsync as removeExcludeBlock

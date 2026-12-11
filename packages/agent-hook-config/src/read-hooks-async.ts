@@ -1,6 +1,6 @@
-import { statFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { assertNoSymbolicLink } from "./path-safety-async.js";
-import { posixPath as path } from "@poe-code/safe-fs";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { type HookRuntimeOptions } from "./filesystem.js";
 

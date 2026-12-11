@@ -312,7 +312,11 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         async function* indices() { for await (const selection of selections()) yield selection.index; }
         await labels!.appendSelected(document, indices(), pages.count);
       }
-      for await (const page of document.pages()) {
+      // Information-only selections need no page index. Catalog and form copying
+      // still mark unselected page references so retained data cannot copy them.
+      const needsPages = firstSelection || options.preserveCatalog || (sourceCatalog?.kind === "dict" &&
+        (dictGet(sourceCatalog, "OCProperties") || dictGet(sourceCatalog, "AcroForm")));
+      for await (const page of needsPages ? document.pages() : []) {
         await checkpoint();
         if (page.reference) {
           await memo.set(BigInt(page.reference.objectNumber), 0n);

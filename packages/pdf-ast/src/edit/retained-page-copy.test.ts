@@ -1,5 +1,5 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -82,6 +82,57 @@ for (const indices of [[0, 1], [1, 0], [0, 0, 1], []]) it(`copies streamed page 
     expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save());
   } finally { await retained.close(); await source.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+it("copies primary information without walking unrelated pages for an empty selection", async () => {
+  const input = PdfDocument.create();
+  input.setTitle("Primary information");
+  const info = input.cos.resolveDict(input.cos.infoRef)!;
+  dictSet(info, "Custom", input.cos.allocateObject(cosString("Retained custom value")));
+  for (let page = 0; page < 142; page++) input.addPage();
+  const bytes = input.save({ objectStreams: "generate" });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/input", bytes);
+  const storage = { fs, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs, "/input");
+  const document = await PdfRetainedDocument.open(source, storage);
+  const pages = vi.spyOn(document, "pages");
+  try {
+    const chunks = [];
+    for await (const chunk of copyRetainedPagesChunks(document, [], storage, { preserveInfo: true })) chunks.push(chunk);
+    const output = PdfDocument.load(new Uint8Array(Buffer.concat(chunks)));
+    expect(output.getPageCount()).toBe(0);
+    expect(output.getMetadata().title).toBe("Primary information");
+    const copiedInfo = output.cos.resolveDict(output.cos.infoRef)!;
+    expect(output.cos.resolve(dictGet(copiedInfo, "Custom"))).toMatchObject({ kind: "string", bytes: new TextEncoder().encode("Retained custom value") });
+    expect(pages).not.toHaveBeenCalled();
+    expect(await readFuseFile(fs, "/input")).toEqual(bytes);
+  } finally { await document.close(); await source.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  await fs.destroy();
+});
+
+it.each(["catalog", "optional content"])("still excludes unselected pages from retained %s", async mode => {
+  const input = PdfDocument.create();
+  const page = input.addPage();
+  const catalog = input.cos.resolveDict(input.cos.rootRef)!;
+  const key = mode === "catalog" ? "ApplicationData" : "OCProperties";
+  dictSet(catalog, key, cosDict({ PageReference: page.ref, Label: cosString("Retained") }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", input.save());
+  const storage = { fs, directory: "/" };
+  const source = await PdfFileSource.open(fs, "/input");
+  const document = await PdfRetainedDocument.open(source, storage);
+  try {
+    const chunks = [];
+    for await (const chunk of copyRetainedPagesChunks(document, [], storage, { preserveCatalog: mode === "catalog" })) chunks.push(chunk);
+    const output = PdfDocument.load(new Uint8Array(Buffer.concat(chunks)));
+    expect(output.getPageCount()).toBe(0);
+    const retained = output.cos.resolveDict(dictGet(output.cos.resolveDict(output.cos.rootRef)!, key))!;
+    expect(dictGet(retained, "PageReference")).toEqual({ kind: "null", span: expect.any(Object) });
+    expect(dictGet(retained, "Label")).toMatchObject({ kind: "string", bytes: new TextEncoder().encode("Retained") });
+  } finally { await document.close(); await source.close(); await fs.destroy(); }
 });
 
 for (const mode of ["limit", "cancel", "source-failure", "invalid", "missing"] as const) it(`retires page selections and all backing after ${mode}`, async () => {

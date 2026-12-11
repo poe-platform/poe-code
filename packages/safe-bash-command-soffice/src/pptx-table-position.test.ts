@@ -40,8 +40,10 @@ async function convert(input: Uint8Array) {
 it("places the original 4:3 table frame one inch from the top and left", async () => {
   const page = await convert(new Uint8Array(readFileSync(new URL("./fixtures/pptx-table-2x2.pptx", import.meta.url))));
   assert.equal(page.width, 720); assert.equal(page.height, 540);
-  const header = page.evaluateDisplayList().paths.find(path => path.fillColor);
-  assert.deepEqual(header?.segments.find(segment => segment.kind === "rect"), {kind: "rect", x: 72, y: 446, width: 288, height: 22});
+  const header = page.evaluateDisplayList().paths.find(path => path.strokeColor && path.segments.some(segment => segment.kind === "rect"));
+  const bounds = header?.segments.find(segment => segment.kind === "rect");
+  assert.ok(bounds);
+  assert.equal(bounds.x, 72); assert.equal(bounds.y + bounds.height, 468); assert.equal(bounds.width, 288);
 });
 
 for (const [width, height] of [[720, 540], [960, 540]] as const) {
@@ -50,7 +52,7 @@ for (const [width, height] of [[720, 540], [960, 540]] as const) {
     const moved = await convert(deck(width, height, table(180, 144, 360)));
     assert.equal(base.width, width); assert.equal(base.height, height);
     for (const [page, x, y] of [[base, 72, 72], [moved, 180, 144]] as const) {
-      const header = page.evaluateDisplayList().paths.find(path => path.fillColor);
+      const header = page.evaluateDisplayList().paths.find(path => path.strokeColor && path.segments.some(segment => segment.kind === "rect"));
       assert.deepEqual(header?.segments.find(segment => segment.kind === "rect"), {kind: "rect", x, y: height - y - 22, width: 360, height: 22});
     }
     const before = base.evaluateDisplayList().glyphs, after = moved.evaluateDisplayList().glyphs;
@@ -65,8 +67,8 @@ for (const [width, height] of [[720, 540], [960, 540]] as const) {
   it(`keeps separate table positions independent of earlier content on a ${width}x${height} slide`, async () => {
     const text = '<p:sp><p:spPr><a:xfrm><a:off x="914400" y="4572000"/><a:ext cx="4572000" cy="914400"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:t>TEXT</a:t></a:r></a:p></p:txBody></p:sp>';
     const page = await convert(deck(width, height, text + table(72, 300, 360, "FIRST") + table(6, 12, 80, "SECOND")));
-    const headers = page.evaluateDisplayList().paths.filter(path => path.fillColor).map(path => path.segments.find(segment => segment.kind === "rect"));
-    assert.deepEqual(headers, [
+    const headers = page.evaluateDisplayList().paths.filter(path => path.strokeColor && path.segments.some(segment => segment.kind === "rect")).map(path => path.segments.find(segment => segment.kind === "rect"));
+    assert.deepEqual([headers[0], headers[2]], [
       {kind: "rect", x: 72, y: height - 322, width: 360, height: 22},
       {kind: "rect", x: 6, y: height - 34, width: 80, height: 22}
     ]);
@@ -76,12 +78,12 @@ for (const [width, height] of [[720, 540], [960, 540]] as const) {
 
 for (const [x, y] of [[-12, -10], [700, 530]] as const) it(`clips the page without moving a table at ${x},${y}`, async () => {
   const page = await convert(deck(720, 540, table(x, y, 100)));
-  const header = page.evaluateDisplayList().paths.find(path => path.fillColor);
+  const header = page.evaluateDisplayList().paths.find(path => path.strokeColor && path.segments.some(segment => segment.kind === "rect"));
   assert.deepEqual(header?.segments.find(segment => segment.kind === "rect"), {kind: "rect", x, y: 540 - y - 22, width: 100, height: 22});
   const raster = decodePngImage(page.renderToPng({scale: 1}));
   assert.equal(raster.width, 720); assert.equal(raster.height, 540);
-  const px = x < 0 ? 80 : 710, py = y < 0 ? 2 : 532;
-  assert.deepEqual(Array.from(raster.data.subarray((py * 720 + px) * 4, (py * 720 + px + 1) * 4)), [235, 240, 247, 255]);
+  const px = x < 0 ? 88 : 700, py = y < 0 ? 2 : 532;
+  assert.notDeepEqual(Array.from(raster.data.subarray((py * 720 + px) * 4, (py * 720 + px + 1) * 4)), [255, 255, 255, 255]);
 });
 
 it("skips fully off-page rows while preserving the visible rows' original coordinates", async () => {

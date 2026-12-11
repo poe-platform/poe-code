@@ -20,8 +20,7 @@ async function convert(input: Uint8Array) {
 
 for (const [name, color] of [["pptx-table-2x2", {r:0,g:0,b:0}], ["pptx-table-red-text", {r:1,g:0,b:0}]] as const)
   it(`preserves supplied ${name} cell colors`, async () => {
-    const glyphs = (await convert(new Uint8Array(await readFile(new URL(`./fixtures/${name}.pptx`, import.meta.url)))))
-      .filter(glyph => glyph.baselineY < 400);
+    const glyphs = await convert(new Uint8Array(await readFile(new URL(`./fixtures/${name}.pptx`, import.meta.url))));
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "Cell 11Cell 12Cell 21Cell 22");
     for (const glyph of glyphs) assert.deepEqual(glyph.color, color);
   });

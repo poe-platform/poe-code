@@ -233,7 +233,6 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     if(image.jpeg)await decodeJpegToStorage({size:size!,read:(offset,length)=>storage.read(position!+offset,length)},storage,signal);
     await pdf.image(image,{x:x!+(flipH?width!:0),y:y!+(flipV?height!:0),width:flipH?-width!:width!,height:flipV?-height!:height!,rotation:rotation!},[left!,top!,right!,bottom!]);
   }
-  let cursorY=330;
   if(slide.boxes.count){
     for(let index=0;index<slide.boxes.count;index++){
       const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind]=await slide.boxes.get(index);
@@ -315,8 +314,9 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     let y=300;for(let index=1;index<slide.paragraphs.count;index++){y=await paint(await layout(index,14,568),52,y);y-=6;}
   }
   for(let index=0;index<slide.tables.count;index++){
-    const [block,x,topY,width,firstCell,firstRow,firstColumn,columnCount,gridWidth]=await slide.tables.get(index),table=(await slide.cells.table(slide.cells.snapshot(),block!))!;let rowTop=Math.min(topY!,cursorY),cellParagraph=firstCell!;
+    const [block,x,topY,width,firstCell,firstRow,firstColumn,columnCount,gridWidth]=await slide.tables.get(index),table=(await slide.cells.table(slide.cells.snapshot(),block!))!;let rowTop=topY!,cellParagraph=firstCell!;
     for(let row=0;row<table.rows;row++){
+      if(rowTop<=0)break;
       let height=(await slide.rowHeights.get(firstRow!+row))[0]!;
       const count=await table.cells(row);
       // DrawingML rows are minimum heights. Measure the same wrapped lines we paint,
@@ -331,6 +331,8 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         await yieldTurn(signal);
       }
       const bottom=rowTop-height;
+      // Skip fully off-page rows without moving or discarding partial rows.
+      if(bottom>=pageHeight){rowTop=bottom;cellParagraph+=count;await yieldTurn(signal);continue;}
       await pdf.append(row===0?`q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nB\nQ\n`:`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nS\nQ\n`);
       let left=x!;
       for(let cell=0;cell<count;cell++){
@@ -342,6 +344,5 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       }
       rowTop=bottom;await yieldTurn(signal);
     }
-    cursorY=rowTop-8;
   }
 }

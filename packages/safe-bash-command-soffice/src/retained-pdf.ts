@@ -40,6 +40,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let page = 1, layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat);
   let {contentWidth, left} = layout;
   let y = layout.top, column = 0, previousAfter = 0, pageNotes: string[] = [];
+  let imageAdvance = 0, imageLineHeight = 0;
   const columnLeft = () => left + column * (contentWidth + (stories?.columnGap ?? 0));
   const storyImages = new Map<number, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
   const bodyBottom = () => layout.bottom + (pageNotes.length ? pageNotes.length * 15 + 10 : 0);
@@ -132,8 +133,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const retained = await retainPdfImage(storage, image, signal);
       if (!retained) throw new Error("Invalid referenced DOCX image");
       if (retained.jpeg) await decodeJpegToStorage({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, storage, signal);
-      if (!image.pagePosition && y - (image.height + 12) < bodyBottom()) await finishPage();
-      const imageLeft = image.pagePosition?.x ?? left, imageTop = image.pagePosition ? height - image.pagePosition.y : y;
+      const margins = image.margins;
+      const boxWidth = image.width + (margins?.left ?? 0) + (margins?.right ?? 0);
+      const boxHeight = image.height + (margins?.top ?? 0) + (margins?.bottom ?? 0);
+      if (!image.pagePosition) {
+        if (imageAdvance && imageAdvance + boxWidth > contentWidth) {
+          y -= imageLineHeight; imageAdvance = 0; imageLineHeight = 0;
+        }
+        if (y - (boxHeight + 12) < bodyBottom()) {
+          await finishPage(); imageAdvance = 0; imageLineHeight = 0;
+        }
+      }
+      const imageLeft = image.pagePosition?.x ?? left + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y - (margins?.top ?? 0);
       await pdf.image(retained, {
         x: imageLeft + (image.flipHorizontal ? image.width : 0),
         y: image.flipVertical ? imageTop : imageTop - image.height,
@@ -142,8 +153,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         rotation: image.rotation ?? 0
       }, image.crop);
       if (!image.pagePosition) {
-        previousAfter = spacing?.after ?? 12;
-        y -= image.height + previousAfter;
+        imageAdvance += boxWidth; imageLineHeight = Math.max(imageLineHeight, boxHeight);
+        if (!image.continues) {
+          previousAfter = spacing?.after ?? 12;
+          y -= imageLineHeight + previousAfter;
+          imageAdvance = 0; imageLineHeight = 0;
+        }
       }
       continue;
     }

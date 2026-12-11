@@ -47,6 +47,8 @@ export interface DocBlock {
   imageBytes?: Uint8Array;
   crop?: RetainedImage["crop"];
   pagePosition?: RetainedImage["pagePosition"];
+  imageMargins?: RetainedImage["margins"];
+  imageContinues?: boolean;
   rotation?: number;
   flipHorizontal?: boolean;
   flipVertical?: boolean;

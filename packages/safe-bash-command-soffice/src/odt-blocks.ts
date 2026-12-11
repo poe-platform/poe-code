@@ -1,22 +1,44 @@
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import type { DocBlock } from "./html.js";
-import { odtImagePath, odtImagePlacement } from "./odt-image.js";
+import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
 
 export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string, Uint8Array>): DocBlock[] {
   const source = new TextDecoder().decode(content);
   // Preserve the older generated fragments that omit root namespace declarations.
   const root = parseXml(`<root xmlns:office="office" xmlns:text="text" xmlns:table="table" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink">${source.startsWith("<?xml") ? source.slice(source.indexOf("?>") + 2) : source}</root>`), blocks: DocBlock[] = [];
   const attribute = (element: XmlElement, name: string) => element.attributes.find(item => item.localName === name)?.value;
+  const styles = new Map<string, XmlElement>();
+  const collect = (element: XmlElement) => {
+    if ((element.localName === "style" || element.localName === "default-style") && attribute(element, "family") === "graphic") styles.set(attribute(element, "name") ?? "", element);
+    for (const child of element.children) collect(child);
+  };
+  const commonStyles = resources.get("styles.xml");
+  if (commonStyles) collect(parseXml(new TextDecoder().decode(commonStyles)));
+  collect(root);
+  const margins = (name: string | undefined): OdtImageMargins => {
+    let result: OdtImageMargins = {}, remaining = styles.size + 1;
+    while (name !== undefined) {
+      if (!remaining--) throw new Error("Cyclic ODT graphic style inheritance");
+      const style = styles.get(name);
+      if (!style) break;
+      const properties = style.children.find(child => child.localName === "graphic-properties");
+      result = {...odtGraphicMargins(new Map(properties?.attributes.map(item => [item.localName, item.value]))), ...result};
+      name = attribute(style, "parent-style-name");
+    }
+    const defaults = styles.get("")?.children.find(child => child.localName === "graphic-properties");
+    return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
+  };
   const frame = (element: XmlElement) => {
     const image = element.children.find(child => child.localName === "image");
     if (!image) return;
     const imageBytes = resources.get(odtImagePath(attribute(image, "href")));
     if (!imageBytes?.length) throw new Error("Missing referenced ODT image");
-    blocks.push({kind: "image", imageBytes, ...odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"))});
+    blocks.push({kind: "image", imageBytes, imageMargins: margins(attribute(element, "style-name")), ...odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"))});
   };
   const visit = (element: XmlElement) => {
     if (element.localName === "frame") { frame(element); return; }
     if (element.localName === "p" || element.localName === "h") {
+      const firstBlock = blocks.length;
       let text = "";
       const flush = () => {
         if (text.trim()) blocks.push({kind: element.localName === "h" ? "heading" : "paragraph", text: text.trim()});
@@ -30,7 +52,11 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           } else if (part.kind === "text" || part.kind === "cdata") text += part.text;
         }
       };
-      inline(element); flush(); return;
+      inline(element); flush();
+      for (let at = firstBlock; at + 1 < blocks.length; at++) {
+        if (blocks[at]!.kind === "image" && !blocks[at]!.pagePosition && blocks[at + 1]!.kind === "image" && !blocks[at + 1]!.pagePosition) blocks[at]!.imageContinues = true;
+      }
+      return;
     }
     if (element.localName === "table") {
       const rows: string[][] = [];

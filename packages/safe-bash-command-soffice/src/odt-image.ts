@@ -30,3 +30,14 @@ export function odtImagePlacement(width: string | undefined, height: string | un
   if (anchor !== undefined && anchor !== "as-char" && anchor !== "page") throw new Error("Unsupported ODT image anchor");
   return {...size, pagePosition: anchor === "page" ? {x: length(x ?? "0pt"), y: length(y ?? "0pt")} : undefined};
 }
+
+export type OdtImageMargins = {left?: number; top?: number; right?: number; bottom?: number};
+
+export function odtGraphicMargins(attributes: ReadonlyMap<string, string>): OdtImageMargins {
+  const margins: OdtImageMargins = {};
+  for (const side of ["left", "top", "right", "bottom"] as const) {
+    const value = attributes.get(`margin-${side}`) ?? attributes.get("margin");
+    if (value !== undefined) margins[side] = length(value);
+  }
+  return margins;
+}

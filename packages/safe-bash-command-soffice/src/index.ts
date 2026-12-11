@@ -861,6 +861,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let currentSize: DocxPageSize = blocks[0]?.pageSize ?? {width, height};
   ({width, height} = currentSize);
   let layout = docxStoryLayout(width, height, stories, 1, storyPageCount, 1 + pageNumberOffset, currentSize.margins, 1, pageNumberFormat);
+  let imageAdvance = 0, imageLineHeight = 0;
   const storyImages = new Map<Uint8Array, ReturnType<typeof doc.embedPng>>();
   const addPage = () => {
     const number = doc.pageCount + 1 + pageNumberOffset;
@@ -1342,8 +1343,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const embedded = isPng ? doc.embedPng(b) : doc.embedJpg(b);
       const w = block.width ?? 400;
       const h = block.height ?? 210;
-      if (!block.pagePosition) ensureSpace(h + 12);
-      const imageLeft = block.pagePosition?.x ?? layout.left, imageTop = block.pagePosition ? height - block.pagePosition.y : y;
+      const margins = block.imageMargins;
+      const boxWidth = w + (margins?.left ?? 0) + (margins?.right ?? 0);
+      const boxHeight = h + (margins?.top ?? 0) + (margins?.bottom ?? 0);
+      if (!block.pagePosition) {
+        if (imageAdvance && imageAdvance + boxWidth > layout.contentWidth) {
+          y -= imageLineHeight; imageAdvance = 0; imageLineHeight = 0;
+        }
+        const previousPage = page;
+        ensureSpace(boxHeight + 12);
+        if (page !== previousPage) { imageAdvance = 0; imageLineHeight = 0; }
+      }
+      const imageLeft = block.pagePosition?.x ?? layout.left + imageAdvance + (margins?.left ?? 0), imageTop = block.pagePosition ? height - block.pagePosition.y : y - (margins?.top ?? 0);
       let imageX = imageLeft + (block.flipHorizontal ? w : 0), imageY = block.flipVertical ? imageTop : imageTop - h;
       let imageWidth = block.flipHorizontal ? -w : w, imageHeight = block.flipVertical ? -h : h;
       const crop = block.crop?.some(value => value !== 0) ? block.crop : undefined;
@@ -1370,8 +1381,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         page.setContentAst(content);
       }
       if (!block.pagePosition) {
-        previousAfter = block.spaceAfter ?? 12;
-        y -= h + previousAfter;
+        imageAdvance += boxWidth; imageLineHeight = Math.max(imageLineHeight, boxHeight);
+        if (!block.imageContinues) {
+          previousAfter = block.spaceAfter ?? 12;
+          y -= imageLineHeight + previousAfter;
+          imageAdvance = 0; imageLineHeight = 0;
+        }
       }
     }
   }

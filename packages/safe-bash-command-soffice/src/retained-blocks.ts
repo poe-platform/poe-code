@@ -63,6 +63,8 @@ export interface RetainedTable {
 }
 
 export interface RetainedImage {
+  readonly margins?: import("./odt-image.js").OdtImageMargins | undefined;
+  readonly continues?: boolean | undefined;
   readonly pagePosition?: {readonly x: number; readonly y: number} | undefined;
   readonly crop?: readonly [left: number, top: number, right: number, bottom: number] | undefined;
   readonly rotation?: number;

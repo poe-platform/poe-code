@@ -1,11 +1,11 @@
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml } from "@poe-code/office-xml";
-import { OfficeXml, type OfficeElement, type SpanMap } from "./retained-office-xml.js";
+import { OfficeXml, type OfficeElement, SpanMap } from "./retained-office-xml.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { retainOdtSizes } from "./retained-odt-sizes.js";
-import { odtImagePath, odtImagePlacement } from "./odt-image.js";
+import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
 
 /** ODT PDF blocks retain text, frame order and packaged media in caller storage. */
 export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks, resources: SpanMap, stylesXml?: RetainedXml): Promise<void> {
@@ -14,13 +14,51 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
   if (definitions) await definitions.retain();
   const fontSize = await retainOdtSizes(index, definitions, storage, signal);
-  const attribute = async (element: OfficeElement, name: string, maximum = 64) => {
-    const range = await index.attribute(element, name);
+  const attribute = async (element: OfficeElement, name: string, maximum = 64, source = index) => {
+    const range = await source.attribute(element, name);
     if (!range) return undefined;
     if (range.length > maximum) throw new Error("Invalid ODT image attribute");
     const decoder = new TextDecoder(); let value = "";
-    for await (const bytes of xml.value(range, true)) value += decoder.decode(bytes, {stream: true});
+    for await (const bytes of source.xml.value(range, true)) value += decoder.decode(bytes, {stream: true});
     return value + decoder.decode();
+  };
+  const graphicStyles = new SpanMap(storage, signal);
+  let styleCount = 0, defaults: OdtImageMargins = {};
+  const key = async (name: string) => {
+    const bytes = new TextEncoder().encode(name);
+    return {position: await storage.append(bytes), size: bytes.length};
+  };
+  for (const source of [definitions, index]) {
+    if (!source) continue;
+    for await (const style of source.elements(0, source.count, ["style", "default-style"], true)) {
+      if (await attribute(style, "family", 64, source) !== "graphic") continue;
+      const attributes = new Map<string, string>();
+      for await (const properties of source.elements(style.open + 1, style.end, ["graphic-properties"], true)) {
+        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom"]) {
+          const value = await attribute(properties, name, 64, source);
+          if (value !== undefined) attributes.set(name, value);
+        }
+      }
+      const margins = odtGraphicMargins(attributes);
+      if (await source.name(style.name) === "default-style") { defaults = margins; continue; }
+      const name = await attribute(style, "name", 4096, source);
+      if (name === undefined) continue;
+      const parent = await attribute(style, "parent-style-name", 4096, source);
+      const value = new TextEncoder().encode(JSON.stringify({margins, parent}));
+      const position = await storage.append(value);
+      await graphicStyles.set(await key(name), {position, size: value.length}); styleCount++;
+    }
+  }
+  const margins = async (name: string | undefined): Promise<OdtImageMargins> => {
+    let result: OdtImageMargins = {}, remaining = styleCount + 1;
+    while (name !== undefined) {
+      if (!remaining--) throw new Error("Cyclic ODT graphic style inheritance");
+      const span = await graphicStyles.get(await key(name));
+      if (!span) break;
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {margins: OdtImageMargins; parent?: string};
+      result = {...style.margins, ...result}; name = style.parent;
+    }
+    return {...defaults, ...result};
   };
   const text = (first: number, end: number) => retainXmlText(storage, (async function* () {
     for (let at = first; at < end; at++) {
@@ -70,14 +108,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       await blocks.paragraph({position: joined.position + trim, size: last - trim}, heading, await formats.finish(), -trim);
     }
   };
-  const frame = async (element: OfficeElement) => {
+  const frame = async (element: OfficeElement, continues = false) => {
     for await (const image of index.elements(element.open + 1, element.end, ["image"], true)) {
       const path = odtImagePath(await attribute(image, "href", 4096));
       const bytes = new TextEncoder().encode(path), position = await storage.append(bytes);
       const resource = await resources.get({position, size: bytes.length});
       if (!resource?.size) throw new Error("Missing referenced ODT image");
       const placement = odtImagePlacement(await attribute(element, "width"), await attribute(element, "height"), await attribute(element, "anchor-type"), await attribute(element, "x"), await attribute(element, "y"));
-      await blocks.addImage(resource, placement.width, placement.height, 0, false, false, undefined, placement.pagePosition);
+      await blocks.addImage(resource, placement.width, placement.height, 0, false, false, undefined, placement.pagePosition, undefined, await margins(await attribute(element, "style-name", 4096)), continues);
       // ODF permits alternate representations in one frame. Use its first image.
       break;
     }
@@ -95,10 +133,21 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       continue;
     }
     let first = element.open + 1;
-    for await (const image of index.elements(first, element.end, ["frame"], true)) {
+    const images = index.elements(first, element.end, ["frame"], true)[Symbol.asyncIterator]();
+    let current = await images.next();
+    while (!current.done) {
+      const image = current.value, next = await images.next();
       await paragraph(first, image.first, tag === "h", element);
-      await frame(image);
-      first = image.end + 1;
+      let adjacent = !next.done;
+      if (!next.done) {
+        for (let at = image.end + 1; at < next.value.first; at++) {
+          const token = await index.token(at);
+          if (token.kind === "text" || token.kind === "cdata") { adjacent = false; break; }
+        }
+        adjacent &&= await attribute(image, "anchor-type") !== "page" && await attribute(next.value, "anchor-type") !== "page";
+      }
+      await frame(image, adjacent);
+      first = image.end + 1; current = next;
     }
     await paragraph(first, element.end, tag === "h", element);
   }

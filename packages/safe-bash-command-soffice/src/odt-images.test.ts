@@ -136,3 +136,63 @@ it("publishes image data in bounded chunks and cancels during retained processin
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.odt", "doc.pdf"]);
   }
 });
+
+for (const mode of modes) it(`honors inherited graphic margins in ODT inline image flow (${mode})`, async () => {
+  const make = (margin: boolean) => createStoredZipArchive({
+    "styles.xml": encode(`<office xmlns:style="style" xmlns:fo="fo"><style:style style:name="Base" style:family="graphic"><style:graphic-properties fo:margin="${margin ? 9 : 0}pt" fo:margin-left="${margin ? 1 : 0}in" fo:margin-right="${margin ? 18 : 0}pt"/></style:style></office>`),
+    "content.xml": encode(`<office xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink" xmlns:style="style" xmlns:fo="fo"><style:style style:name="Child" style:family="graphic" style:parent-style-name="Base"><style:graphic-properties fo:margin-bottom="${margin ? 27 : 0}pt"/></style:style><text:p><draw:frame draw:style-name="Child" text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="Pictures/red.png"/></draw:frame><draw:frame text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="Pictures/red.png"/></draw:frame></text:p><text:p>After</text:p></office>`),
+    "Pictures/red.png": media
+  });
+  const results = [];
+  for (const margin of [false, true]) {
+    const result = await convert(mode, make(margin));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output);
+    assert.equal(pdf.pageCount, 1);
+    results.push(pdf.getPage(0).evaluateDisplayList());
+  }
+  const [zero, spaced] = results;
+  assert.equal(spaced!.images[0]!.matrix[4]! - zero!.images[0]!.matrix[4]!, 72);
+  assert.equal(spaced!.images[1]!.matrix[4]! - zero!.images[1]!.matrix[4]!, 90);
+  assert.equal(spaced!.images[0]!.matrix[5]! - zero!.images[0]!.matrix[5]!, -9);
+  assert.equal(spaced!.glyphs[0]!.baselineY - zero!.glyphs[0]!.baselineY, -36);
+  for (const display of results) for (const image of display.images) assert.deepEqual(image.matrix.slice(0, 4), [36, 0, 0, 36]);
+});
+
+for (const mode of modes) it(`matches the WASM graphic-margin delta and image pixels (${mode})`, async () => {
+  const actual = [], expected = [];
+  for (const name of ["zero", "inch"]) {
+    const input = new Uint8Array(readFileSync(new URL(`./fixtures/odt-images/margin-${name}.odt`, import.meta.url)));
+    const reference = PdfDocument.load(new Uint8Array(readFileSync(new URL(`./fixtures/odt-images/margin-${name}-wasm.pdf`, import.meta.url))));
+    const result = await convert(mode, input);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const image = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().images[0]!;
+    const oracleImage = reference.getPage(0).evaluateDisplayList().images[0]!;
+    assert.deepEqual(image.matrix.slice(0, 4), [36, 0, 0, 36]);
+    assert.deepEqual(image.decodedRgba, oracleImage.decodedRgba);
+    actual.push(image.matrix[4]!); expected.push(oracleImage.matrix[4]!);
+  }
+  assert.equal(expected[1]! - expected[0]!, 72);
+  assert.equal(actual[1]! - actual[0]!, expected[1]! - expected[0]!);
+});
+
+for (const mode of modes) it(`uses right graphic margins when wrapping inline images and rejects style cycles atomically (${mode})`, async () => {
+  for (const cycle of [false, true]) {
+    const input = createStoredZipArchive({
+      "content.xml": encode(`<office xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink" xmlns:style="style" xmlns:fo="fo"><style:style style:name="Margin" style:family="graphic" ${cycle ? 'style:parent-style-name="Margin"' : ""}><style:graphic-properties fo:margin-right="450pt"/></style:style><text:p><draw:frame draw:style-name="Margin" text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="image.png"/></draw:frame><draw:frame text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="image.png"/></draw:frame></text:p></office>`),
+      "image.png": media
+    });
+    const result = await convert(mode, input);
+    if (cycle) {
+      assert.equal(result.exitCode, 1);
+      assert.match(result.stderr, /Cyclic ODT graphic style/);
+      assert.deepEqual(result.output, previous);
+    } else {
+      assert.equal(result.exitCode, 0, result.stderr);
+      const images = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().images;
+      assert.equal(images.length, 2);
+      assert.equal(images[0]!.matrix[4], images[1]!.matrix[4]);
+      assert.equal(images[0]!.matrix[5]! - images[1]!.matrix[5]!, 36);
+    }
+  }
+});

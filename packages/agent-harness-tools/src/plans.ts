@@ -1,5 +1,5 @@
-import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseDirectory, statFusePath } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { openDefaultFileSystem } from "#harness-tools-filesystem";
 import { path } from "./portable-path.js";
 import { openTaskList, type TaskList } from "@poe-code/task-list";

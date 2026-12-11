@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { createMemFs } from "../testing/filesystem.js";
 import { streamLogFile } from "./log-stream.js";
 import { ensureSafeRunLogDir } from "./run-logs.js";

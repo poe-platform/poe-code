@@ -1,6 +1,6 @@
 import { onTestFinished } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { dirname, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { dirname, mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 
 export async function createMemFs(files: Record<string, string> = {}) {
   const fs = createMemoryFuseFileSystem();

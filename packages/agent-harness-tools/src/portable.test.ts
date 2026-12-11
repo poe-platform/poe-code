@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { createMemFs } from "../testing/filesystem.js";
-import { mkdirFusePath, writeFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 
 it("streams Unicode job logs from SafeFS without Node globals", async () => {
   const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));

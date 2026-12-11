@@ -1,8 +1,8 @@
-import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
 import { TaskNotFoundError } from "@poe-code/task-list";
 import { createMemFs as createFs } from "../testing/filesystem.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { setattrFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { setattrFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { archivePlan, discoverPlans, openPlanList } from "./plans.js";
 

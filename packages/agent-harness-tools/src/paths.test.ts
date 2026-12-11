@@ -1,5 +1,5 @@
 import { createMemFs } from "../testing/filesystem.js";
-import { mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { discoverWorkflowDocs, resolveWorkflowPath, type DiscoverDocsOptions } from "./paths.js";
 

@@ -1,4 +1,4 @@
-import { posixPath } from "@poe-code/safe-fs/contracts";
+import { posixPath } from "@poe-platform/safe-fs/contracts";
 export const path: typeof posixPath = {
   ...posixPath,
   resolve(...parts: string[]): string {

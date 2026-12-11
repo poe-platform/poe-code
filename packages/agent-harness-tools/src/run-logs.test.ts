@@ -5,7 +5,7 @@ import {
   readFuseDirectory,
   renameFusePath,
   symlinkFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import path from "node:path";
 import {
   ensureSafeRunLogDir,

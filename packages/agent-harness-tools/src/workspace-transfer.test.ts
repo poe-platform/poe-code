@@ -1,8 +1,8 @@
-import { resolveFusePath, readFuseFile, writeFuseFile, symlinkFusePath, mkdirFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { resolveFusePath, readFuseFile, writeFuseFile, symlinkFusePath, mkdirFusePath, removeFusePath } from "@poe-platform/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { entryPath } from "../../../tests/helpers/fuse-filesystem.js";
-import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/contracts";
-import { posixPath } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem, FuseInode } from "@poe-platform/safe-fs/contracts";
+import { posixPath } from "@poe-platform/safe-fs/contracts";
 import { describe, expect, it, vi, onTestFinished } from "vitest";
 import {
   downloadWorkspace,

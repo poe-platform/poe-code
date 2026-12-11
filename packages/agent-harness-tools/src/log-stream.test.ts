@@ -4,7 +4,7 @@ import {
   writeFuseFile,
   symlinkFusePath,
   setattrFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { streamLogFile, waitForExit, wrapForLogTee } from "./log-stream.js";
 

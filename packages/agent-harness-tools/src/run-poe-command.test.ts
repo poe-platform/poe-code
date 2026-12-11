@@ -19,9 +19,9 @@ import type {
   UploadResult
 } from "./execution-env.js";
 import { hasOwnErrorCode } from "./error-codes.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { createPoeCommandSession, runPoeCommand } from "./run-poe-command.js";
 
 interface RecordingState {

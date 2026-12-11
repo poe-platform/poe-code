@@ -1,5 +1,5 @@
 import { createMemFs } from "../testing/filesystem.js";
-import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { archivePlan } from "./plans.js";
 

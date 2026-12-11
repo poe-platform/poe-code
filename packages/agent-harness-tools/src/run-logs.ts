@@ -1,5 +1,5 @@
-import type { FuseFileSystem, ResolvedFusePath } from "@poe-code/safe-fs/contracts";
-import { mkdirFusePath, resolveFusePath, rootFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem, ResolvedFusePath } from "@poe-platform/safe-fs/contracts";
+import { mkdirFusePath, resolveFusePath, rootFuseFileSystem } from "@poe-platform/safe-fs/runtime-core";
 import { path } from "./portable-path.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";

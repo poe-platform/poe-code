@@ -1,5 +1,5 @@
-import type { FuseDirectoryEntry, FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import type { FuseDirectoryEntry, FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
 import { path } from "./portable-path.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { assertContainedPath } from "./path-boundary.js";

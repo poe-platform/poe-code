@@ -1,5 +1,5 @@
 import { createMemFs } from "../testing/filesystem.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type { RunAgentInput } from "./hooks.js";
 import { runDocumentWorkflowSequence, type DocumentWorkflowSequenceOptions } from "./sequence.js";

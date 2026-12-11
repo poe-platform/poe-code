@@ -3,8 +3,8 @@ import {
   readFuseFileStream,
   resolveFusePath,
   statFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem, FuseStat, ResolvedFusePath } from "@poe-code/safe-fs/contracts";
+} from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem, FuseStat, ResolvedFusePath } from "@poe-platform/safe-fs/contracts";
 import { openDefaultFileSystem } from "#harness-tools-filesystem";
 import { hasOwnErrorCode } from "./error-codes.js";
 import type { LogChunk } from "./execution-env.js";

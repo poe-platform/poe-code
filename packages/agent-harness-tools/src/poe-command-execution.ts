@@ -1,5 +1,5 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { openDefaultFileSystem } from "#harness-tools-filesystem";
 import { createStateManager } from "#harness-tools-state";
 import { deepMergeDocuments } from "@poe-code/poe-code-config/merge";

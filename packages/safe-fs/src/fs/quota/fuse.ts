@@ -98,13 +98,15 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       const failed = results.find(result => result.status === 'rejected'); if (failed?.status === 'rejected') throw failed.reason;
     };
     let remaining = limits.maxScanEntries ?? Infinity;
-    const visit = async (ino: FuseInode, depth: number, ancestors: ReadonlySet<FuseInode>): Promise<void> => {
+    const ancestors = new Set<FuseInode>();
+    const visit = async (ino: FuseInode, depth: number): Promise<void> => {
       controls.signal?.throwIfAborted();
       if (ancestors.has(ino)) throw new FsError('ELOOP');
       if (depth > (limits.maxScanDepth ?? Infinity)) throw new FsError('EFBIG');
       counts.set(ino, (counts.get(ino) ?? 0n) + 1n);
       const dh = await owned.opendir(ino, controls), seen = new Set<bigint>();
       let offset = 0n;
+      ancestors.add(ino);
       try {
         let eof = false;
         while (!eof) {
@@ -113,7 +115,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
             if (--remaining < 0) throw new FsError('EFBIG');
             const child = await owned.lookup(ino, entry.name, controls);
             acquired.push(child.ino);
-              if (child.attr.type === 'directory') await visit(child.ino, depth + 1, new Set([...ancestors, ino]));
+              if (child.attr.type === 'directory') await visit(child.ino, depth + 1);
               else {
                 checkSize(child.attr.size);
                 sizes.set(child.ino, child.attr.size);
@@ -127,10 +129,10 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
             seen.add(offset);
           }
         }
-      } finally { await owned.releasedir(ino, dh); }
+      } finally { ancestors.delete(ino); await owned.releasedir(ino, dh); }
     };
     try {
-    await visit(owned.root, 0, new Set());
+    await visit(owned.root, 0);
     while (releases.size || forgets.size) await Promise.allSettled([...releases.values(), ...forgets]);
     const handlesByInode = new Map<FuseInode, FuseFileHandle[]>();
     for (const [fh, ino] of handles) {

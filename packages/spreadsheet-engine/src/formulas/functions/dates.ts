@@ -170,8 +170,10 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const date = serialDate(numberArg(a, 0, h), h); return date ? numericResult(name === "YEAR" ? date.getUTCFullYear() : name === "MONTH" ? date.getUTCMonth() + 1 : date.getUTCDate()) : error("#NUM!");
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["HOUR", "MINUTE", "SECOND"].map(name => [name, ((a, h) => {
-    const n = numberArg(a, 0, h); const seconds = Math.round((n - Math.floor(n)) * 86400) % 86400;
-    return n >= 2147483647 || n < -2147483648 ? error("#NUM!") : numericResult(name === "HOUR" ? Math.floor(seconds / 3600) : name === "MINUTE" ? Math.floor(seconds / 60) % 60 : seconds % 60);
+    const n = numberArg(a, 0, h);
+    if (n < 0 || n >= 2147483647) return error("#NUM!");
+    const seconds = Math.round((n - Math.floor(n)) * 86400) % 86400;
+    return numericResult(name === "HOUR" ? Math.floor(seconds / 3600) : name === "MINUTE" ? Math.floor(seconds / 60) % 60 : seconds % 60);
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["EDATE", "EOMONTH"].map(name => [name, ((a, h) => {
     if (name === "EDATE" && (scalarArg(a, 0, h).kind === "boolean" || scalarArg(a, 1, h).kind === "boolean"))

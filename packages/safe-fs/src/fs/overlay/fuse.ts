@@ -30,6 +30,7 @@ interface Node {
   children: Map<string, Node>;
   visibility?: { generation: number; children: boolean };
   boundary?: Node;
+  removedDirectory?: boolean;
   directoryTimes?: { backingMtimeNs: bigint | undefined; mtimeNs: bigint; ctimeNs: bigint };
 }
 interface File { node: Node; side: Side; fh: FuseFileHandle }
@@ -312,8 +313,9 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       if (stat.ctimeNs === undefined || stat.ctimeNs < times.ctimeNs) stat = { ...stat, ctimeNs: times.ctimeNs };
     }
     // Neither backing count describes merged children or whiteouts. Signal an
-    // unknown directory count without scanning; preserve zero for removed inodes.
-    if (stat.type === "directory" && stat.nlink !== 0n) stat = { ...stat, nlink: 1n };
+    // unknown directory count without scanning. Removal belongs to this view,
+    // even when the lower inode remains linked or the pathname is reused.
+    if (stat.type === "directory") stat = { ...stat, nlink: entry.removedDirectory || stat.nlink === 0n ? 0n : 1n };
     const upperStat = side.core === upper ? stat : fuseAtomicInspections.get(upper)?.getattr(upper.root);
     const admission = { treeRemoval: false, recursiveRemoval: stat.type === "directory", snapshotRmdir: false,
       conditionalRemoval: stat.type === "directory" && upperStat?.conditionalRemoval === true
@@ -1527,6 +1529,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           } else guard();
           const parentStat = options.returnReceipt ? remaining?.parent ?? observedParent : undefined;
           commitWhiteout(); opaque.delete(entry.path); invalidate();
+          entry.removedDirectory = true;
           if (observedParent) changedDirectory(parentNode, observedParent);
           await releaseProvenance(entry);
           if (parentStat) return {
@@ -1644,6 +1647,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           const controls = { ...options, [fuseCommitGuard]: guard };
           await upper.rename(sourceParent.ino, entry.name, destinationParent.ino, bytes, controls);
           committed = true;
+          if (replaced && directory) replaced.removedDirectory = true;
           for (const { origin, moves } of movedOrigins) origin.moves = moves;
           commitWhiteouts();
           if (whiteouts.has(after) && directory) opaque.add(after);

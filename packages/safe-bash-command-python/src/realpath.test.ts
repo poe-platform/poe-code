@@ -14,14 +14,14 @@ denied=PermissionError(errno.EACCES,'denied','/denied')
 cancelled=asyncio.CancelledError('cancel canonical resolution')
 native_calls=[];bridge_calls=[]
 def metadata(path):
- path=os.fsdecode(path)
+ path=os.path.abspath(os.fsdecode(path))
  if path=='/denied' or path.startswith('/denied/'):raise denied
  if path=='/cancel' or path.startswith('/cancel/'):raise cancelled
  item=nodes.get(path)
  if item is None:raise FileNotFoundError(errno.ENOENT,'missing',path)
  return types.SimpleNamespace(st_mode={'dir':stat.S_IFDIR,'file':stat.S_IFREG,'link':stat.S_IFLNK}[item[0]])
 def readlink(path):
- original=path;path=os.fsdecode(path)
+ original=path;path=os.path.abspath(os.fsdecode(path))
  if path not in nodes or nodes[path][0]!='link':raise OSError(errno.EINVAL,'not a link',path)
  value=nodes[path][1]
  return os.fsencode(value) if isinstance(original,bytes) else value

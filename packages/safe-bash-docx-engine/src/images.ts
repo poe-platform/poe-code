@@ -15,6 +15,8 @@ import { DocumentPackage } from "./package.js";
 import { parseDocumentXml, type XmlElement } from "./package-xml.js";
 import { publicationInputStatKeys, publishDocumentFiles, PublicationError, type PublishedFile, type PublicationContext, type PublicationInput } from "./publication.js";
 import { resolveDocxSelection } from "./simple-selection.js";
+import { characterizeRasterHeader, type RasterHeader } from "./raster-header.js";
+import { UnsupportedEditError } from "./xml-write.js";
 
 export interface ImageDetails {
   readonly kind: "images"; readonly part: string | null; readonly mime: string | null; readonly declaredMime: string | null; readonly bytes: number | null; readonly sha256: string | null;
@@ -91,7 +93,7 @@ function mediaType(bytes: Uint8Array, declared: string, budget: DocumentBudget):
   return "application/octet-stream";
 }
 const extensions: Readonly<Record<string, string>> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/bmp": "bmp", "image/tiff": "tiff", "image/svg+xml": "svg", "image/emf": "emf", "image/wmf": "wmf", "image/vnd.ms-photo": "wdp", "application/octet-stream": "bin" };
-interface Resource { readonly part: string; readonly bytes: Uint8Array; readonly mime: string; readonly sha256: string }
+interface Resource { readonly part: string; readonly bytes: Uint8Array; readonly mime: string; readonly sha256: string; readonly dimensions: RasterHeader | null }
 interface Occurrence { readonly record: ImageRecord; readonly resources: readonly Resource[]; readonly complete: boolean }
 async function inventory(input: Uint8Array, operation: "images.list" | "images.get" | "images.extract", options: DocxOperationArguments<"images.list"> | DocxOperationArguments<"images.get"> | DocxOperationArguments<"images.extract">, context: ArchiveContext): Promise<{ occurrences: Occurrence[]; warnings: InspectionWarning[]; budget: DocumentBudget }> {
   const settings = archiveSettings(context), invocation = validateDocxInvocation({ operation, inputs: ["document"], options }, settings.budget);
@@ -103,7 +105,13 @@ async function inventory(input: Uint8Array, operation: "images.list" | "images.g
   const resource = async (part: string): Promise<Resource> => {
     const existing = resources.get(part); if (existing) return existing;
     const member = graph.getPart(part); budget.check("embeddedMediaBytes", member.bytes.length);
-    const value = { part: member.partname, bytes: member.bytes, mime: mediaType(member.bytes, member.content_type, budget), sha256: await hash(member.bytes, budget) };
+    const mime = mediaType(member.bytes, member.content_type, budget);
+    let dimensions: RasterHeader | null = null;
+    if (mime === "image/png") {
+      try { dimensions = characterizeRasterHeader(member.bytes, { ...settings, budget }); }
+      catch (error) { if (!(error instanceof UnsupportedEditError)) throw error; }
+    }
+    const value = { part: member.partname, bytes: member.bytes, mime, sha256: await hash(member.bytes, budget), dimensions };
     if (value.mime === "application/octet-stream" || value.mime !== parseMediaType(member.content_type)) warn("unrecognized-image-type", "Image bytes have an unknown or mismatched declared media type; exact bytes remain preserved.");
     resources.set(part, value); return value;
   };
@@ -187,7 +195,7 @@ async function inventory(input: Uint8Array, operation: "images.list" | "images.g
         if (primary && ["image/png", "image/jpeg", "image/gif", "image/bmp", "image/tiff"].includes(primary.mime)) fallbackPart = primary.part;
       } else { complete = false; warn("ambiguous-image-alternate", "An image alternate does not identify a distinct admitted SVG resource; the original relationship remains preserved."); }
     }
-    const details: ImageDetails = { kind: "images", part: primary?.part ?? null, mime: primary?.mime ?? null, declaredMime: primary ? graph.getPart(primary.part).content_type : null, bytes: primary?.bytes.length ?? null, sha256: primary?.sha256 ?? null, pixelWidth: null, pixelHeight: null,
+    const details: ImageDetails = { kind: "images", part: primary?.part ?? null, mime: primary?.mime ?? null, declaredMime: primary ? graph.getPart(primary.part).content_type : null, bytes: primary?.bytes.length ?? null, sha256: primary?.sha256 ?? null, pixelWidth: primary?.dimensions?.pixelWidth ?? null, pixelHeight: primary?.dimensions?.pixelHeight ?? null,
       widthEmu: native ? integer(attribute(extent, "cx"), 1) : null, heightEmu: native ? integer(attribute(extent, "cy"), 1) : null, placement: frame ? frame.localName === "inline" ? "inline" : "floating" : null,
       crop: native ? crop : null, rotation: native && rotation !== null ? rotation / 60000 : null, flipHorizontal: native ? boolean(attribute(transform, "flipH")) : null, flipVertical: native ? boolean(attribute(transform, "flipV")) : null,
       wrapText, wrapPolygon, distances: frame?.localName === "anchor" ? {top:distance("T"),bottom:distance("B"),left:distance("L"),right:distance("R")} : null, allowOverlap: frame?.localName === "anchor" ? boolean(attribute(frame,"allowOverlap")) : null, behindText: frame?.localName === "anchor" ? boolean(attribute(frame,"behindDoc")) : null, lockAspect,
@@ -195,6 +203,7 @@ async function inventory(input: Uint8Array, operation: "images.list" | "images.g
       horizontalPosition: frame?.localName === "anchor" ? position("positionH") : null, verticalPosition: frame?.localName === "anchor" ? position("positionV") : null,
       alt: native ? attribute(docPr, "descr") ?? null : null, decorative: native ? boolean(attribute(one(decorativeNamespace, "decorative"), "val")) : null, owners: [location], fallbackPart, alternateParts, linked: linked || alternateLinked || references.some(reference => reference.external) };
     if (!native || !frame || details.widthEmu === null || details.heightEmu === null || details.rotation === null || details.crop === null || details.decorative === null) warn("unrecognized-image-metadata", "Missing, invalid or unsupported image metadata remains null; no layout or decoding is inferred.");
+    if (primary && !primary.dimensions) warn("unrecognized-image-pixel-dimensions", "Pixel dimensions require validated PNG metadata; this image is truncated, invalid or unsupported. Re-export it as a valid PNG to inventory its pixel dimensions; original bytes remain preserved.");
     if (!primary) warn("unresolved-image", "Image media is linked, missing or unresolved; no bytes are fabricated or acquired.");
     occurrences.push({ record: { kind: "images", location: location as Location<"image">, ...(primary ? { name: primary.part } : {}), properties: [], references, support: native && primary !== null && primary.mime !== "application/octet-stream" ? "read" : "preserve", details }, resources: admitted, complete });
   }

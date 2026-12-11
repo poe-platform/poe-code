@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createHash } from "node:crypto";
+import { deflateSync } from "node:zlib";
+import { crc32 } from "@poe-code/office-package";
 import { createDocumentFixture } from "../tests/fixtures/documents.js";
 import { readArchive, type ArchiveContext } from "./archive.js";
 import { writeArchive } from "./archive-write.js";
@@ -8,7 +10,7 @@ import { inspectDocumentImages, extractDocumentImages } from "./images.js";
 import { DocumentBudget } from "./budget.js";
 import { svgPairFixture } from "../tests/fixtures/svg-image.js";
 import { svgBinary } from "../tests/fixtures/svg-image.js";
-import { rasterBmp, rasterGif, rasterPng, rasterTiff } from "../tests/fixtures/raster.js";
+import { joinBytes, pngChunk, rasterBmp, rasterGif, rasterPng, rasterTiff } from "../tests/fixtures/raster.js";
 import { insertDocumentImage } from "./image-insertion.js";
 
 it.each([
@@ -83,6 +85,91 @@ async function fixture(content?: string, bytes?: Uint8Array, extra?: { name: str
 }
 const carrier = (inside: string) => `<w:p><w:r><w:drawing>${inside}</w:drawing></w:r></w:p>`;
 const blip = '<a:blip r:embed="rImage"/>';
+
+function inventoryPng(color: number): Uint8Array {
+  const header = rasterPng(128, 64).slice(16, 29);
+  header[9] = color;
+  const channels = color === 2 ? 3 : color === 6 ? 4 : 1;
+  return joinBytes(
+    Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10), pngChunk("IHDR", header),
+    ...(color === 3 ? [pngChunk("PLTE", Uint8Array.of(32, 64, 128))] : []),
+    pngChunk("IDAT", deflateSync(new Uint8Array(64 * (1 + 128 * channels)))),
+    pngChunk("IEND", new Uint8Array())
+  );
+}
+
+it.each([{ name: "RGB", color: 2 }, { name: "RGBA", color: 6 }, { name: "palette", color: 3 }])(
+  "inventories validated $name PNG pixel dimensions independently of Word display extents", async ({ color }) => {
+    const png = inventoryPng(color), input = await fixture(carrier('<wp:inline><wp:extent cx="1828800" cy="914400"/><a:blip r:embed="second"/></wp:inline>').repeat(2), undefined, { name: "word/media/picture.png", mime: "image/png", bytes: png });
+    const before = input.slice();
+    const list = await inspectDocumentImages(input, { operation: "images.list", json: true }, context());
+    expect(list.items).toHaveLength(2);
+    for (const item of list.items!) expect(item.details).toMatchObject({ pixelWidth: 128, pixelHeight: 64, widthEmu: 1828800, heightEmu: 914400, mime: "image/png", declaredMime: "image/png", sha256: createHash("sha256").update(png).digest("hex") });
+    expect(list.warnings.some(warning => warning.code === "unrecognized-image-pixel-dimensions")).toBe(false);
+    const get = await inspectDocumentImages(input, { operation: "images.get", image: 1 }, context());
+    expect(get.item?.details).toEqual(list.items![0]!.details);
+    const unique = await inspectDocumentImages(input, { operation: "images.list", unique: true }, context());
+    expect(unique.items).toHaveLength(1);
+    expect(unique.items![0]!.details).toMatchObject({ pixelWidth: 128, pixelHeight: 64 });
+    expect(unique.items![0]!.details.owners).toHaveLength(2);
+    expect(input).toEqual(before);
+  }
+);
+
+it.each([
+  { name: "signature only", alter: (bytes: Uint8Array) => bytes.slice(0, 8) },
+  { name: "truncated IHDR", alter: (bytes: Uint8Array) => bytes.slice(0, 30) },
+  { name: "missing IEND", alter: (bytes: Uint8Array) => bytes.slice(0, -12) },
+  { name: "bad IHDR checksum", alter: (bytes: Uint8Array) => { bytes[29] = bytes[29]! ^ 1; return bytes; } },
+  { name: "bad data checksum", alter: (bytes: Uint8Array) => { bytes[bytes.length - 13] = bytes[bytes.length - 13]! ^ 1; return bytes; } },
+  { name: "oversized chunk", alter: (bytes: Uint8Array) => { new DataView(bytes.buffer).setUint32(8, 0x7fffffff); return bytes; } },
+  { name: "unknown critical chunk", alter: (bytes: Uint8Array) => joinBytes(bytes.slice(0, 33), pngChunk("ABCD", new Uint8Array()), bytes.slice(33)) },
+  ...[
+    { name: "zero width", offset: 0, value: 0 },
+    { name: "oversized height", offset: 4, value: 0x80000000 },
+    { name: "illegal bit depth", offset: 8, value: 3 },
+    { name: "illegal color type", offset: 9, value: 1 },
+    { name: "missing palette", offset: 9, value: 3 },
+    { name: "unsupported compression", offset: 10, value: 1 },
+    { name: "unsupported filter", offset: 11, value: 1 },
+    { name: "unsupported interlace", offset: 12, value: 2 }
+  ].map(({ name, offset, value }) => ({ name, alter: (bytes: Uint8Array) => {
+    const header = bytes.slice(16, 29);
+    if (offset < 8) new DataView(header.buffer).setUint32(offset, value);
+    else header[offset] = value;
+    return joinBytes(bytes.slice(0, 8), pngChunk("IHDR", header), bytes.slice(33));
+  } }))
+])("keeps PNG dimensions null with an actionable diagnostic for $name", async ({ alter }) => {
+  const png = alter(inventoryPng(2)), input = await fixture(carrier(blip), png), before = input.slice();
+  const result = await inspectDocumentImages(input, { operation: "images.list" }, context());
+  expect(result.items![0]!.details).toMatchObject({ pixelWidth: null, pixelHeight: null });
+  expect(result.warnings).toContainEqual({ code: "unrecognized-image-pixel-dimensions", message: expect.stringContaining("Re-export") });
+  expect(input).toEqual(before);
+});
+
+it("keeps unsupported image formats null with a pixel-dimension diagnostic", async () => {
+  const result = await inspectDocumentImages(await fixture(carrier(blip), rasterGif()), { operation: "images.list" }, context());
+  expect(result.items![0]!.details).toMatchObject({ pixelWidth: null, pixelHeight: null });
+  expect(result.warnings).toContainEqual({ code: "unrecognized-image-pixel-dimensions", message: expect.stringContaining("PNG") });
+});
+
+it("bounds PNG inventory work and propagates cancellation without changing source bytes", async () => {
+  const input = await fixture(carrier(blip), inventoryPng(2)), before = input.slice(), budget = new DocumentBudget();
+  await inspectDocumentImages(input, { operation: "images.list" }, { ...context(), budget });
+  await expect(inspectDocumentImages(input, { operation: "images.list" }, { ...context(), budget: new DocumentBudget({ work: budget.usage.work - 1 }) })).rejects.toMatchObject({ code: "limit-exceeded" });
+  const controller = new AbortController(); controller.abort();
+  await expect(inspectDocumentImages(input, { operation: "images.list" }, { ...context(), signal: controller.signal })).rejects.toMatchObject({ code: "cancelled" });
+  expect(input).toEqual(before);
+});
+
+it("does not allocate or decode pixels from declared PNG dimensions", async () => {
+  const png = inventoryPng(2), view = new DataView(png.buffer);
+  view.setUint32(16, 0x7fffffff); view.setUint32(20, 0x7fffffff);
+  view.setUint32(29, crc32(png.subarray(12, 29)));
+  const input = await fixture(carrier(blip), png);
+  const result = await inspectDocumentImages(input, { operation: "images.list" }, { ...context(), budget: new DocumentBudget({ retainedBytes: 32000000, work: 10000000 }) });
+  expect(result.items![0]!.details).toMatchObject({ pixelWidth: 0x7fffffff, pixelHeight: 0x7fffffff });
+});
 
 it("separates repeated original drawing occurrences from byte identity after selection", async () => {
   const source = await createDocumentFixture("museum"), before = source.bytes.slice();

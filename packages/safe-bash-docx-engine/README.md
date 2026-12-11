@@ -23,6 +23,12 @@ Archive publication honors explicit SDK `encoding` options, including `store`.
 Packing defaults to bounded DEFLATE compression; pass `encoding` in the packing
 context to request STORE output.
 
+`docx images list input.docx --json` and `images get` report PNG `pixelWidth` and
+`pixelHeight` from validated metadata, independently of Word's `widthEmu` and
+`heightEmu` display extents. Metadata inspection checks PNG structure and checksums
+without decoding pixels. Truncated, invalid, or unsupported image metadata keeps
+pixel dimensions `null` with a diagnostic; original image bytes stay unchanged.
+
 Formatting values support factory and constructor calls: `RGBColor(255, 0, 17)`
 and `new RGBColor(255, 0, 17)`, or `Inches(1)` and `new Inches(1)`.
 `Length`, `Emu`, `Inches`, `Pt`, `Cm`, `Mm`, and `Twips` retain immutable values

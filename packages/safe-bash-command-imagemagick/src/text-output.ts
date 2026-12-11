@@ -133,7 +133,7 @@ async function* storedFloatingHistogram(image: StoredRgbaImage & HueMetadata, st
     const levels = cmyk ? 20 : 16;
     // A radix tree over the full tuple uses the existing bounded,
     // spillable integer table. Leaf values are counts; internal values are node IDs.
-    const tree = new IntegerTable(storage, 512);
+    const tree = new IntegerTable(storage);
     let nextNode = 1n, unique = 0;
     const size = image.width * image.height * 4;
     for (let start = 0; start < size; start += 2048) {
@@ -172,7 +172,7 @@ async function* storedFloatingHistogram(image: StoredRgbaImage & HueMetadata, st
         }
     }
     const byFrequency = !cmyk && !gray && image.hasAlpha;
-    const ordered = byFrequency ? new IntegerTable(storage, 512) : tree;
+    const ordered = byFrequency ? new IntegerTable(storage) : tree;
     const orderedLevels = levels + (byFrequency ? 4 : 0);
     if (byFrequency) {
         // Insert descending count between RGB and alpha without retaining all bins in RAM.
@@ -311,8 +311,8 @@ export async function* storedHistogram(image: StoredRgbaImage & HueMetadata, sto
         return;
     }
     const hue = ["HCL", "HCLp", "HSI", "HSL", "HSB", "HSV", "HWB", "DisplayP3", "Adobe98", "Jzazbz", "Oklab", "XYZ", "CAT02LMS", "LMS", "xyY", "ProPhoto", "YPbPr", "YCbCr", "Rec601YCbCr", "YCC", "Rec709YCbCr", "Log", "OHTA", "CMY", "YUV", "YIQ", "YDbDr", "Luv", "Oklch", "LCH", "LCHab", "LCHuv", "CIELab"].includes(image.magickColorspace ?? "");
-    const counts = new IntegerTable(storage, 512), size = image.width * image.height * 4;
-    const sampleOffsets = hue && image.storedHueSamples !== undefined ? new IntegerTable(storage, 128) : undefined;
+    const counts = new IntegerTable(storage), size = image.width * image.height * 4;
+    const sampleOffsets = hue && image.storedHueSamples !== undefined ? new IntegerTable(storage) : undefined;
     let unique = 0;
     for (let start = 0; start < size; start += 8192) {
         await yieldTurn(signal);

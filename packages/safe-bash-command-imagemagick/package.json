@@ -39,13 +39,13 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
-    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.3",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.5",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.7",
     "acorn": "8.17.0",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
     "miniflare": "4.20260708.1",
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.7",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.10",
     "safe-bash-command-sips": "npm:@poe-platform/safe-bash-command-sips@0.0.2",
     "@cloudflare/workers-types": "4.20260415.1",
     "esbuild": "0.28.1",

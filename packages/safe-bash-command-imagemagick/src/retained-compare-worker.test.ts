@@ -39,7 +39,7 @@ beforeAll(async () => {
 for (const tool of ["compare", "convert", "mogrify", "convert-write", "convert-stack", "convert-animation", "convert-text", "composite", "montage", "convert-sequence", "convert-malformed"] as const)
 for (const format of (tool === "compare" ? ["bmp", "svg", "label"] : (tool === "mogrify" || tool === "convert-write" || tool === "convert-stack" || tool === "convert-animation" || tool === "convert-text" || tool === "composite" || tool === "montage" || tool === "convert-sequence" || tool === "convert-malformed") ? ["bmp"] : ["bmp", "gradient", "radial-gradient", "pattern", "tile", "pdf"]) as ("bmp" | "svg" | "label" | "gradient" | "radial-gradient" | "pattern" | "tile" | "pdf")[])
 // Keep each worker request below the normal test deadline without shrinking the
-// input below the retained-storage threshold or dropping operation coverage.
+// streamed input coverage. cache-defaults.test.ts forces spills at small budgets.
 for (const pipeline of tool === "convert-sequence" ? ["evaluate", "morph", "layers"] : format === "bmp" && (tool === "convert" || tool === "mogrify" || tool === "convert-write") ? ["color", "geometry", "filters", "effects", "drawing"] : ["default"])
 describe(`${tool}, input=${format}, pipeline=${pipeline}`, () => {
     let fixture: {

@@ -108,7 +108,7 @@ export function* uniqueColorsSteps(image: RgbaImage & HueMetadata & { inactiveAl
 export async function uniqueColorsStored(image: StoredRgbaImage & HueMetadata & { inactiveAlpha?: boolean | undefined; alphaBlend?: boolean | undefined }, storage: PagedStorage, signal: AbortSignal): Promise<StoredRgbaImage & HueMetadata> {
     const dropAlpha = !image.hasAlpha && image.inactiveAlpha === true && image.alphaBlend === false;
     const hasAlpha = !dropAlpha && (image.hasAlpha || image.inactiveAlpha === true);
-    const seen = new IntegerTable(storage, 512), order = new IntegerTable(storage, 512), size = image.width * image.height * 4;
+    const seen = new IntegerTable(storage), order = new IntegerTable(storage), size = image.width * image.height * 4;
     const workingPosition = image.storedHueSamples ?? image.storedEvaluateSamples;
     let count = 0;
     // Each leaf stores linked blocks of representatives: next/count, then

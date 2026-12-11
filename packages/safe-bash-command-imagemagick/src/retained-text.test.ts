@@ -38,7 +38,7 @@ it.each(pipelines.flatMap(args => [false, true].map(streamed => ({ args, streame
     expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual([...files.keys()].sort());
 });
 
-it("retains histogram RGB order and counts across cache eviction", async () => {
+it("retains histogram RGB order and counts across streamed chunks", async () => {
     const fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
     const pixels = new Uint8Array(1031 * 3 * 4);

@@ -25800,7 +25800,7 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
         }
         let inputErrors = parsed.inputErrors;
         let inputDiagnostics = "";
-        const sources = new IntegerTable(backend.storage, 128), images = new StoredImageStack(backend.storage, signal);
+        const sources = new IntegerTable(backend.storage), images = new StoredImageStack(backend.storage, signal);
         let fast = !shadow && !transforms.some(operations => operations.length > 0) && !frame && borderW === 0 && variableCells && !labels.some(Boolean), maxThumbW = cellW ?? 0, maxThumbH = cellH ?? 0;
         const sourceAt = async (index: number): Promise<ImageByteSource | null> => {
             const size = Number(await sources.get(BigInt(index * 5 + 1)) ?? -1n);
@@ -26099,7 +26099,7 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
         let stdout = "";
         for (let pageStart = 0; pageStart < n; pageStart += cols * rows) {
             const pageSize = Math.min(n - pageStart, cols * rows);
-            const rowHeights = new IntegerTable(backend.storage, 128);
+            const rowHeights = new IntegerTable(backend.storage);
             let canvasWidth = cols * slotW + (shadow ? 4 : 0), canvasHeight = rows * slotH;
             if (variableCells) {
                 canvasWidth = 0;

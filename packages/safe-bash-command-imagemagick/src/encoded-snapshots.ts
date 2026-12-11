@@ -30,8 +30,8 @@ export class EncodedSnapshots {
     private readonly pages: IntegerTable;
     private nextPage = 0;
     constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal, private readonly cwd: string) {
-        this.pages = new IntegerTable(storage, 128);
-        this.buckets = new IntegerTable(storage, 128); this.order = new IntegerTable(storage, 128);
+        this.pages = new IntegerTable(storage);
+        this.buckets = new IntegerTable(storage); this.order = new IntegerTable(storage);
         this.images = new StoredImageStack(storage, signal);
     }
     async stage(image: StoredRgbaImage, path: string, encoding: OutputEncodeOptions, source?: AsyncGenerator<Uint8Array, Snapshot["encoded"]["info"] | undefined>): Promise<void> {
@@ -118,6 +118,6 @@ export class EncodedSnapshots {
             const record = await this.record(Number(position)); yield [record.path, await this.snapshot(record)] as const;
         }
     }
-    clear(): void { this.size = 0; this.records.clear(); this.buckets = new IntegerTable(this.storage, 128); }
+    clear(): void { this.size = 0; this.records.clear(); this.buckets = new IntegerTable(this.storage); }
 
 }

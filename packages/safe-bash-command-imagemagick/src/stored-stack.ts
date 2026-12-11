@@ -64,7 +64,7 @@ export class StoredImageStack {
         this.records = parent?.records ?? new WeakMap();
         this.delayRegions = parent?.delayRegions ?? new WeakMap();
         this.profileRegions = parent?.profileRegions ?? new WeakMap();
-        this.indices = new IntegerTable(storage, 128);
+        this.indices = new IntegerTable(storage);
     }
     private cache(position: number, image: StoredMagickImage): void {
         this.frames.delete(position);
@@ -194,7 +194,7 @@ export class StoredImageStack {
         await this.indices.set(BigInt(first), b); await this.indices.set(BigInt(second), a);
     }
     async remove(indices: Iterable<number>): Promise<void> {
-        const removed = new IntegerTable(this.storage, 128);
+        const removed = new IntegerTable(this.storage);
         let work = 0;
         for (const index of indices) if (index >= 0 && index < this.length) { if (++work % 128 === 0) await yieldTurn(this.signal); await removed.set(BigInt(index), 1n); }
         let next = 0;

@@ -29,11 +29,11 @@
   "dependencies": {},
   "devDependencies": {
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.7",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
-    "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.3",
-    "safe-bash-command-pdfimages": "npm:@poe-platform/safe-bash-command-pdfimages@0.0.3",
-    "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.3",
-    "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.3",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
+    "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.4",
+    "safe-bash-command-pdfimages": "npm:@poe-platform/safe-bash-command-pdfimages@0.0.4",
+    "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.4",
+    "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.4",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "esbuild": "0.28.1"
   },

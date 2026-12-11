@@ -226,6 +226,8 @@ class RtfWriter {
             }
             this.add("\\row}\n");
           }
+          // Row groups alone continue the same table; terminate it outside intbl.
+          this.add("{\\pard\\plain\\par}\n");
           break;
         }
         default: this.fail(`Unsupported RTF block: ${node.t}`);

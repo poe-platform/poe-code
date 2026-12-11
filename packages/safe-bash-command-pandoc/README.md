@@ -390,7 +390,9 @@ standalone preamble, document metadata, math allowlist and URL/image-path checks
 keep their existing behavior. Legacy filters and finite retained-byte budgets continue through the compatibility converter.
 
 JSON and CSV/TSV → RTF retain writer continuations, sorted font/color indexes,
-list definitions, table columns and output in caller storage. Local pictures use
+list definitions, table columns and output in caller storage. RTF export separates
+adjacent tables with a non-table paragraph, preserving each table's rows and cells.
+Local pictures use
 `resourceFiles.readStream`, honoring ordered `resourcePath` directories; data URI decoding, PNG validation and JPEG decoding
 also use bounded transfers and caller backing storage. Custom image providers can
 supply `resources.resolveStream(id, base, signal)` as an async byte iterable for

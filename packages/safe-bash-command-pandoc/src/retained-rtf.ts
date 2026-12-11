@@ -405,7 +405,8 @@ class RtfTape {
       for (let i = 0; i < width; i++) await this.put(columns + i * 16 + 8, await this.pointer(columns + i * 16 + 8) / total * 8640);
       const bodies = await this.at(job.node, 4);
       const extra = {columns, width, state: job.state!};
-      await this.sequence(this.list(await this.at(await this.at(job.node, 3), 1), 0, "row", {...extra, rowHeads: width}), this.list(bodies, 0, "body", extra), this.list(await this.at(await this.at(job.node, 5), 1), 0, "row", {...extra, rowHeads: 0})); return;
+      // Match the resident writer's non-table paragraph after all table rows.
+      await this.sequence(this.list(await this.at(await this.at(job.node, 3), 1), 0, "row", {...extra, rowHeads: width}), this.list(bodies, 0, "body", extra), this.list(await this.at(await this.at(job.node, 5), 1), 0, "row", {...extra, rowHeads: 0}), this.literal("{\\pard\\plain\\par}\n")); return;
     }
     if (job.op === "body") {
       const extra = {columns: job.columns!, width: job.width!, state: job.state!};

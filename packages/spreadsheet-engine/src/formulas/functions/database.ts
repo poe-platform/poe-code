@@ -155,7 +155,7 @@ function aggregate(name: string, args: readonly (Value | undefined)[], host: Fun
   }
   const numbers = values.map(value => numeric(value)!);
   if (name === "DSUM") return numericResult(sum(numbers, host.tick));
-  if (name === "DPRODUCT") return numericResult(numbers.length ? product(numbers) : 1);
+  if (name === "DPRODUCT") return numericResult(numbers.length ? product(numbers) : 0);
   if (!numbers.length) return error("#NUM!");
   if (name === "DMAX") return numericResult(numbers.reduce((maximum, value) => Math.max(maximum, value), -Infinity));
   if (name === "DMIN") return numericResult(numbers.reduce((minimum, value) => Math.min(minimum, value), Infinity));

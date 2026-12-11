@@ -980,10 +980,9 @@ describe("isolated private command consumers", () => {
     volume.writeFileSync("/repo/packages/safe-fs/dist/core.js", fs.outputFiles[0]!.contents);
     // The command type fixture models only its external filesystem contracts;
     // complete published declarations are checked by the installed consumer.
-    volume.writeFileSync("/repo/packages/safe-fs/dist/core.d.ts", ['errors', 'filesystem', 'fuse', 'io'].map(name => `export * from "./contracts/${name}.js";`).join("\n") + '\nexport { assertPathWithin, isPathWithin, normalizePath, relativePath, resolvePath, validatePath } from "./contracts/virtual-path.js";\nexport { basename, dirname, extname, isAbsolutePath, joinPath, posixPath } from "./contracts/portable-path.js";\nexport * from "./fs/fuse-runtime.js";');
+    volume.writeFileSync("/repo/packages/safe-fs/dist/core.d.ts", 'export * from "./runtime-core.js";');
     volume.appendFileSync("/repo/packages/safe-fs/dist/core.d.ts", '\nexport { PagedStorage, IntegerTable } from "./storage.js";\n');
-    volume.appendFileSync("/repo/packages/safe-fs/dist/core.d.ts", 'export * from "./fs/fuse-path-mutations.js";\n');
-    const declarationQueue = ["storage.ts", "contracts/virtual-path.ts", "contracts/portable-path.ts", "contracts/errors.ts", "contracts/filesystem.ts", "contracts/io.ts", "fs/fuse-runtime.ts", "fs/fuse-path-mutations.ts", "platform/browser.ts", "platform/node.ts"], declared = new Set<string>();
+    const declarationQueue = ["runtime-core.ts", "storage.ts", "platform/browser.ts", "platform/node.ts"], declared = new Set<string>();
     while (declarationQueue.length) {
       const relative = declarationQueue.pop()!;
       if (declared.has(relative)) continue;

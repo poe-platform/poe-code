@@ -8,7 +8,7 @@ import { openRetainedXml, resolveOfficeResources, type RetainedXml, type XmlLexi
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { escapeHtmlText } from "./html.js";
 import { retainXmlText } from "./retained-xml-text.js";
-import { retainOdtDocxAlignment } from "./retained-odt-docx-alignment.js";
+import { retainOdtDocxParagraphProperties } from "./retained-odt-docx-paragraph-properties.js";
 import { retainOdtHeader } from "./retained-odt-header.js";
 import { retainOdtDocxRuns, type OdtDocxRuns } from "./retained-odt-docx-runs.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
@@ -56,14 +56,14 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       return {position: storage.allocate(0), size: 0};
     }
     let section = "";
-    let alignment: IntegerTable | undefined;
+    let paragraphs: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>> | undefined;
     let runs: OdtDocxRuns | undefined;
     if (options.docx) {
       const styleXml = styles ? await open(styles) : undefined;
       const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories"> = {pageSize: {width: 612, height: 792}};
       try {
         if (styleXml) page.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, page);
-        alignment = await retainOdtDocxAlignment(xml, styleXml, storage, signal);
+        paragraphs = await retainOdtDocxParagraphProperties(xml, styleXml, storage, signal);
         runs = await retainOdtDocxRuns(xml, styleXml, storage, signal);
       } finally { await styleXml?.close(); }
       if (page.stories?.header.length) {
@@ -77,13 +77,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       if (page.pageSize.margins) section += `<w:pgMar ${Object.entries(page.pageSize.margins).map(([name, points]) => `w:${name}="${Math.round(points * 20)}"`).join(" ")} w:gutter="0"/>`;
       if (section) section = `<w:sectPr>${section}</w:sectPr>`;
     }
-    const result = await extract(xml, storage, signal, options, resources, section, runs, alignment);
+    const result = await extract(xml, storage, signal, options, resources, section, runs, paragraphs);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, alignment?: IntegerTable): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   let count = 0, size = 0, blocks = 0;
@@ -178,8 +178,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     }
   };
   const paragraphStart = async (tag: string, token: XmlLexicalToken) => {
-    const value = await alignment?.get(BigInt(token.range.start));
-    return `<w:p><w:pPr>${tag === "text:h" ? '<w:pStyle w:val="Heading1"/>' : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/></w:pPr>`;
+    const value = await paragraphs?.alignment.get(BigInt(token.range.start));
+    const breakBefore = await paragraphs?.breaks.get(BigInt(token.range.start));
+    return `<w:p><w:pPr>${tag === "text:h" ? '<w:pStyle w:val="Heading1"/>' : ""}${breakBefore ? "<w:pageBreakBefore/>" : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/></w:pPr>`;
   };
   const table = async () => {
     let rows = 0;

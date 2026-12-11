@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosDict, cosName, dictSet } from "@poe-code/pdf-ast";
 import { toByteSource } from "safe-bash-contracts/io";
 import { pdfAstRenderer } from "./pdf-renderer.js";
 import { createWkhtmltopdfCommand, runWkhtmltopdf, type WkhtmltopdfCommandOptions } from "./command.js";
@@ -130,11 +130,25 @@ test("unsupported characters never emit partial PDF bytes to stdout", async () =
   assert.deepEqual(result, { kind: "rejected", exitCode: 1, code: "UNSUPPORTED_CAPABILITY" });
 });
 
-test("trusted renderer overrides retain responsibility for their own font coverage", async () => {
-  const { result, diagnostic } = await convert("<p>世界</p>", [], false, {
-    renderer: { profile: pdfAstRenderer.profile, async open() {
-      return { success: true, errorCode: 0, chunks: [new TextEncoder().encode("%PDF-binding")], async close() {} };
-    } },
+test("trusted renderer overrides preserve supported CJK fonts and text", async () => {
+  const doc = PdfDocument.create();
+  const page = doc.addPage();
+  const font = cosDict({
+    Type: cosName("Font"), Subtype: cosName("Type0"), BaseFont: cosName("STSong-Light"),
+    Encoding: cosName("UniGB-UCS2-H"),
+    DescendantFonts: cosArray([cosDict({ Subtype: cosName("CIDFontType0"), BaseFont: cosName("STSong-Light") })]),
   });
-  assert.equal(result.exitCode, 0, diagnostic);
+  dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F: font }) }));
+  page.setRawContentStream("BT /F 12 Tf 20 180 Td <4e16754c> Tj ET");
+  const pdf = doc.save();
+  for (const cli of [false, true]) {
+    const { result, output, diagnostic } = await convert("<p>世界</p>", [], cli, {
+      renderer: { profile: pdfAstRenderer.profile, async open() {
+        return { success: true, errorCode: 0, chunks: [pdf], async close() {} };
+      } },
+    });
+    assert.equal(result.exitCode, 0, diagnostic);
+    assert.deepEqual(output, pdf);
+    assert.equal(PdfDocument.load(output).getPage(0).extractText().trim(), "世界");
+  }
 });

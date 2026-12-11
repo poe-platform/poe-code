@@ -273,33 +273,27 @@ test("nested tables preserve inner rows and all following outer cells", async t 
 
 for (const [tag, lineHeight] of [["p", 15], ["h1", 27], ["li", 15], ["blockquote", 14.5]] as const) {
   for (const separator of ["<br>", "<br/>", "<br><br>", " \n ", " "]) {
-    test(`${tag} preserves hard breaks and collapses source whitespace: ${JSON.stringify(separator)}`, async t => {
-      const output = PdfDocument.create();
-      const page = output.addPage();
-      t.mock.method(PdfDocument, "create", () => output);
-      t.mock.method(output, "addPage", () => page);
-      const drawText = t.mock.method(page, "drawText");
+    test(`${tag} preserves hard breaks and collapses source whitespace in the saved PDF: ${JSON.stringify(separator)}`, async () => {
       const content = `<${tag}>FirstLine${separator}<span>SecondLine</span></${tag}>`;
-      await renderHtml(tag === "li" ? `<ul>${content}</ul>` : content);
-      const calls = drawText.mock.calls.map(call => ({ text: call.arguments[0], ...call.arguments[1] }));
-      const first = calls.find(call => call.text.includes("FirstLine"))!;
-      const second = calls.find(call => call.text.includes("SecondLine"))!;
+      const doc = await renderHtml(tag === "li" ? `<ul>${content}</ul>` : content);
+      const page = doc.getPage(0);
+      const glyphs = page.evaluateDisplayList().glyphs;
+      const first = glyphs.find(glyph => glyph.unicode === "F");
+      const second = glyphs.find(glyph => glyph.unicode === "S");
       assert.ok(first && second);
+      assert.ok(page.extractText().includes("FirstLine"));
+      assert.ok(page.extractText().includes("SecondLine"));
       const breaks = separator.split("<br").length - 1;
-      assert.equal(first.y! - second.y!, breaks * lineHeight);
+      assert.equal(first.baselineY - second.baselineY, breaks * lineHeight);
     });
   }
 }
 
-test("leading breaks and break-only paragraphs consume empty lines", async t => {
-  const output = PdfDocument.create();
-  const page = output.addPage();
-  t.mock.method(PdfDocument, "create", () => output);
-  t.mock.method(output, "addPage", () => page);
-  const drawText = t.mock.method(page, "drawText");
-  await renderHtml("<p>FirstLine</p><p><br><br></p><p><br>SecondLine</p>");
-  const calls = drawText.mock.calls.map(call => ({ text: call.arguments[0], ...call.arguments[1] }));
-  const first = calls.find(call => call.text === "FirstLine")!;
-  const second = calls.find(call => call.text === "SecondLine")!;
-  assert.equal(first.y! - second.y!, 5 * 15 + 2 * 6);
+test("leading breaks and break-only paragraphs consume empty lines in the saved PDF", async () => {
+  const doc = await renderHtml("<p>FirstLine</p><p><br><br></p><p><br>SecondLine</p>");
+  const glyphs = doc.getPage(0).evaluateDisplayList().glyphs;
+  const first = glyphs.find(glyph => glyph.unicode === "F");
+  const second = glyphs.find(glyph => glyph.unicode === "S");
+  assert.ok(first && second);
+  assert.equal(first.baselineY - second.baselineY, 5 * 15 + 2 * 6);
 });

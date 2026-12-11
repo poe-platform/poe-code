@@ -372,6 +372,19 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         {x: offset + size * tip, y: bottom, width: size * (shoulder - tip), rise: top - bottom},
         {x: offset + size * shoulder, y: top, width: box.width - offset - size * (shoulder + (index ? 0 : 0.05))}
       );
+    } else if (node.localName === "sPre") {
+      const properties = node.children[0]?.localName === "sPrePr" ? node.children[0] : undefined;
+      const children = properties ? node.children.slice(1) : node.children;
+      const [lower, upper, operand] = children;
+      if (properties?.children.length || children.length !== 3 || lower?.localName !== "sub" ||
+          upper?.localName !== "sup" || operand?.localName !== "e") unsupported("sPre properties or operands");
+      const base = visit(operand, size, normal), sub = visit(lower, size * 0.6, normal), sup = visit(upper, size * 0.6, normal);
+      const width = Math.max(sub.width, sup.width);
+      // LibreOffice's left scripts use 60% size and share their right edge.
+      // Reserve the wider script before the base; keep its baseline independent.
+      place(base, width + size * 0.025, 0);
+      place(sub, width - sub.width, -size * 2.8 / 12);
+      place(sup, width - sup.width, size * 0.5);
     } else if (["sSup", "sSub", "sSubSup", "f"].includes(node.localName)) {
       const fraction = node.localName === "f";
       const names = fraction ? ["num", "den"] : node.localName === "sSup" ? ["e", "sup"] : node.localName === "sSub" ? ["e", "sub"] : ["e", "sub", "sup"];

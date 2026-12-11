@@ -1675,7 +1675,7 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false): DocBlock[] {
 }
 
 function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
-  const fonts = new Map<number, number>();
+  const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length), blocks: DocBlock[] = [];
   const pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 0, footer: 0}};
   let text = "", styles: NonNullable<DocBlock["styles"]> = [];
@@ -1690,18 +1690,20 @@ function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
     const step = next.value;
     if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
+    else if (step.kind === "color-read") next = steps.next(colors.get(step.index));
     else {
       if (step.kind === "group-write") groups[step.index] = step.value;
       else if (step.kind === "margin") pageSize.margins[step.side] = step.value;
       else if (step.kind === "font-write") fonts.set(step.index, step.value);
+      else if (step.kind === "color-write") colors.set(step.index, step.value);
       else if (step.value === "\n") paragraph();
       else if (text.length || step.value.trim()) {
         const start = text.length;
         text += step.value;
-        const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!;
+        const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = step.color.toString(16).padStart(6, "0");
         const previous = styles.at(-1);
-        if (previous?.bold === step.bold && previous.italic === step.italic && previous.size === step.size && previous.fontFamily === fontFamily) previous.end = text.length;
-        else styles.push({start, end: text.length, bold: step.bold, italic: step.italic, size: step.size, fontFamily});
+        if (previous?.bold === step.bold && previous.italic === step.italic && previous.size === step.size && previous.fontFamily === fontFamily && previous.color === color) previous.end = text.length;
+        else styles.push({start, end: text.length, bold: step.bold, italic: step.italic, size: step.size, fontFamily, color});
       }
       next = steps.next();
     }

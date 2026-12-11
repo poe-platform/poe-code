@@ -30,6 +30,17 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/*/
+            /.github/
+            /src/
+            /tests/
+            /scripts/
+            /packages/*/package.json
+            /packages/${{ inputs.package }}/
+            /packages/safe-bash/scripts/
       - uses: actions/setup-node@v7.0.0
         id: node
         with:

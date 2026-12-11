@@ -151,7 +151,8 @@
     "scriptTests": [
       "scripts/yq-inplace-worker.test.ts",
       "scripts/yq-output-worker.test.ts",
-      "scripts/workerd-safe-bash-command-yq.test.ts"
+      "scripts/workerd-safe-bash-command-yq.test.ts",
+      "scripts/yq-workspace-boundary.test.ts"
     ]
   }
 }

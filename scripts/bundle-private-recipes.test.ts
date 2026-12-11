@@ -18,6 +18,25 @@ it("leaves optional native peers external even when a workspace alias exists", a
   expect(recipe!.external).toContain("native-ocr");
 });
 
+it("builds admitted optional peers, omits optional modules, and rejects peer profile drift", () => {
+  const name = "safe-bash-command-yq";
+  const profile = { version: "0.0.1", dependencies: {}, devDependencies: {}, portable: true,
+    peerDependencies: { yaml: "2.9.0" }, peerDependenciesMeta: { yaml: { optional: true } },
+    optionalModules: { "./mike": "./dist/commands/yq/mike.js" } };
+  const pkg = { name, ...structuredClone(profile), private: true, type: "module", exports: {
+    ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+    "./mike": { types: "./dist/mike.d.ts", import: "./dist/mike.js" }
+  } };
+  const workspaces = [{ dir: name, pkg }];
+  const options = { alias: {}, external: [], portable: true };
+  const recipe = resolvePrivateCommandBuild("/repo", { [name]: profile }, workspaces, options);
+  expect(recipe!.entryPoints).toHaveProperty("safe-bash-command-yq/dist/index");
+  expect(recipe!.entryPoints).not.toHaveProperty("safe-bash-command-yq/dist/mike");
+  expect(recipe!.external).toContain("yaml");
+  pkg.peerDependencies.yaml = "unadmitted";
+  expect(() => resolvePrivateCommandBuild("/repo", { [name]: profile }, workspaces, options)).toThrow("profile mismatch");
+});
+
 it("bundles private commands from their module graph so selected commands share an engine", async () => {
   const names = ["safe-bash-command-first", "safe-bash-command-second"];
   const profile = { version: "0.0.1", dependencies: {}, devDependencies: {} };

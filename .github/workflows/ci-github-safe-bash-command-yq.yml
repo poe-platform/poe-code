@@ -19,6 +19,7 @@ on:
       - scripts/workerd-bundle.fixture.ts
       - scripts/workerd-package.fixture.ts
       - scripts/pandoc-r2-storage.fixture.mjs
+      - scripts/yq-workspace-boundary.test.ts
   pull_request:
     paths:
       - packages/safe-bash-command-yq/**
@@ -36,6 +37,7 @@ on:
       - scripts/workerd-bundle.fixture.ts
       - scripts/workerd-package.fixture.ts
       - scripts/pandoc-r2-storage.fixture.mjs
+      - scripts/yq-workspace-boundary.test.ts
   workflow_dispatch: {}
 permissions:
   contents: read

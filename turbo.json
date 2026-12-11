@@ -488,7 +488,8 @@
         "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
         "$TURBO_ROOT$/scripts/wasm-vm.fixture.ts",
         "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts",
-        "$TURBO_ROOT$/scripts/pandoc-r2-storage.fixture.mjs"
+        "$TURBO_ROOT$/scripts/pandoc-r2-storage.fixture.mjs",
+        "$TURBO_ROOT$/scripts/yq-workspace-boundary.test.ts"
       ]
     },
     "safe-bash-query-engine#test:unit": {

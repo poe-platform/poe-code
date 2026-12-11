@@ -1,62 +1,61 @@
+import { getEventListeners } from "node:events";
 import { expect, it } from "vitest";
 import type { FuseFileSystem, FuseStat } from "../src/contracts/fuse.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { openFuseFile, writeFuseFile } from "../src/fs/fuse-runtime.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 
-it("reuses cancellation ancestry for repeated calls with the same owners", async () => {
+it.each(["fresh", "reused"] as const)("detaches completed reads from %s caller signals", async kind => {
   const scope = new AbortController();
-  const caller = new AbortController();
-  const other = new AbortController();
-  const signals = new Set<AbortSignal>();
-  let calls = 0;
-  const backing = {
-    root: {},
-    async getattr(_ino, _fh, options) {
-      signals.add(options!.signal!);
-      return { type: "directory", size: BigInt(++calls) };
+  const reused = new AbortController();
+  const memory = createMemoryFuseFileSystem();
+  const effective: AbortSignal[] = [];
+  const backing: FuseFileSystem = {
+    ...memory,
+    async read(...args) {
+      effective.push(args[4]!.signal!);
+      expect(getEventListeners(scope.signal, "abort")).toHaveLength(1);
+      return memory.read(...args);
     }
-  } as FuseFileSystem;
+  };
   const fs = scopeFuseFileSystem(backing, () => {}, scope.signal);
   try {
+    await writeFuseFile(memory, "/file", Uint8Array.of(7));
+    const file = await openFuseFile(fs, "/file", { flag: "r" });
     for (let index = 0; index < 100; index++) {
-      expect((await fs.getattr(fs.root, undefined, { signal: caller.signal })).size).toBe(BigInt(index + 1));
+      const caller = kind === "fresh" ? new AbortController() : reused;
+      expect(await fs.read(file.ino, file.fh, 0n, 1, { signal: caller.signal })).toEqual(Uint8Array.of(7));
+      expect(getEventListeners(caller.signal, "abort")).toEqual([]);
+      expect(getEventListeners(scope.signal, "abort")).toEqual([]);
+      if (kind === "fresh") caller.abort("completed");
     }
-    expect(signals.size).toBe(1);
-    await fs.getattr(fs.root, undefined, { signal: other.signal });
-    expect(signals.size).toBe(2);
-    const [first, second] = [...signals];
-    caller.abort(false);
-    expect(first!.reason).toBe(false);
-    expect(second!.aborted).toBe(false);
-    scope.abort("later");
-    expect(first!.reason).toBe(false);
-    expect(second!.reason).toBe("later");
-  } finally { await fs.destroy(); }
+    reused.abort("completed");
+    scope.abort("completed");
+    expect(effective.every(signal => !signal.aborted)).toBe(true);
+    await file.release();
+  } finally { await fs.destroy(); await memory.destroy(); }
 });
 
-for (const first of ["caller", "scope"] as const) {
-  it(`keeps completed native request signals linked to their ${first} owner`, async () => {
-    const scope = new AbortController();
-    const caller = new AbortController();
-    let effective: AbortSignal | undefined;
-    const backing = {
-      root: {},
-      async getattr(_ino, _fh, options) {
-        effective = options!.signal!;
-        return { type: "directory", size: 0n };
-      }
-    } as FuseFileSystem;
-    const fs = scopeFuseFileSystem(backing, () => {}, scope.signal);
-    try {
-      await fs.getattr(fs.root, undefined, { signal: caller.signal });
-      expect(effective?.aborted).toBe(false);
-      const [earlier, later] = first === "caller" ? [caller, scope] : [scope, caller];
-      earlier.abort(false);
-      later.abort("later");
-      expect(effective?.aborted).toBe(true);
-      expect(effective?.reason).toBe(false);
-    } finally { await fs.destroy(); }
-  });
-}
+it.each(["admission", "backend"] as const)("detaches signals after %s failure", async failure => {
+  const scope = new AbortController();
+  const caller = new AbortController();
+  const reason = new Error(failure);
+  const memory = createMemoryFuseFileSystem();
+  const backing: FuseFileSystem = {
+    ...memory,
+    async getattr() { throw reason; }
+  };
+  const fs = scopeFuseFileSystem(backing, () => {
+    expect(getEventListeners(scope.signal, "abort")).toHaveLength(1);
+    expect(getEventListeners(caller.signal, "abort")).toHaveLength(1);
+    if (failure === "admission") throw reason;
+  }, scope.signal);
+  try {
+    await expect(fs.getattr(fs.root, undefined, { signal: caller.signal })).rejects.toBe(reason);
+    expect(getEventListeners(caller.signal, "abort")).toEqual([]);
+    expect(getEventListeners(scope.signal, "abort")).toEqual([]);
+  } finally { await fs.destroy(); await memory.destroy(); }
+});
 
 for (const first of ["caller", "scope"] as const) {
   for (const reason of [false, null, 0, "", NaN]) {

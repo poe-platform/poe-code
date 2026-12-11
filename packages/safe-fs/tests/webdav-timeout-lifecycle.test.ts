@@ -185,8 +185,11 @@ describe("WebDAV operation-owned deadlines", () => {
     async (mode) => {
       const caller = new AbortController();
       const primary = new Error("signal registration failed");
-      vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation(() => {
-        throw primary;
+      const add = AbortSignal.prototype.addEventListener;
+      vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation(function (this: AbortSignal, ...args) {
+        // Reach request setup after the outer filesystem scope attaches its listeners.
+        if (mode === "upload" || observation.timers.size > 0) throw primary;
+        return Reflect.apply(add, this, args);
       });
       const fetch = vi.fn(async () => new Response(bytes));
       const acquire = vi.fn(() => toByteSource(bytes)[Symbol.asyncIterator]());
@@ -297,7 +300,13 @@ describe("WebDAV operation-owned deadlines", () => {
           removeEmptyDirectory: remove
         }
       });
-      if (mode === "setup") vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation(() => { throw primary; });
+      if (mode === "setup") {
+        const add = AbortSignal.prototype.addEventListener;
+        vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation(function (this: AbortSignal, ...args) {
+          if (observation.timers.size > 0) throw primary;
+          return Reflect.apply(add, this, args);
+        });
+      }
       const pending = mode === "setup"
         ? remote.rmdir!(remote.root, new TextEncoder().encode("directory"), { signal: caller.signal })
         : rmdirFusePath(remote, "/directory", { signal: caller.signal });

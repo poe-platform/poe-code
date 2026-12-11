@@ -153,19 +153,14 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     const { signal, pathLimits } = settings;
     return { ...(settings.removal === undefined ? {} : { removal: settings.removal }), [budgetKey]: Reflect.get(settings, budgetKey), [fuseQuotaCensus]: Reflect.get(settings, fuseQuotaCensus), ...(signal === undefined ? {} : { signal }), ...(pathLimits === undefined ? {} : { pathLimits: { ...pathLimits } }) } as FsOptions;
   };
-  const signals = new WeakMap<AbortSignal, AbortSignal>();
   const invoke = async <Value>(settings: FuseMutationOptions | undefined,
     operation: (controls: FsOptions) => Promise<Value>, cleanup?: (value: Value) => Promise<void>, preserveReceipt = false): Promise<Value> => {
     if (closed) throw new FsError("EBADF");
-    const combined = settings?.signal && settings.signal !== signal && typeof AbortSignal.any !== "function"
+    // Native AbortSignal.any cannot detach per-call dependencies when the operation settles.
+    const combined = settings?.signal && settings.signal !== signal
       ? composeAbortSignals([signal, settings.signal]) : undefined;
-    let effective = combined?.signal ?? signal;
-    if (settings?.signal && settings.signal !== signal && !combined) {
-      effective = signals.get(settings.signal) ?? AbortSignal.any([signal, settings.signal]);
-      signals.set(settings.signal, effective);
-    }
     try {
-      const controls = { ...settings, signal: effective };
+      const controls = { ...settings, signal: combined?.signal ?? signal };
       controls.signal.throwIfAborted();
       if (controls.ancestors !== undefined && !Array.isArray(controls.ancestors)) throw new FsError("EINVAL");
       if (controls.entries !== undefined && !Array.isArray(controls.entries)) throw new FsError("EINVAL");

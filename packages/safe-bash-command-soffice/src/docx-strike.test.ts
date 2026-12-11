@@ -45,6 +45,40 @@ for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const)
     }
   });
 
+  for (const size of [12, 24]) it(`matches WASM double-strike fixture thickness at ${size}pt (${mode})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/double-strike-metrics-${size}.docx`, import.meta.url)));
+    const result = await convert(input);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output), page = pdf.getPage(0).evaluateDisplayList();
+    assert.equal(pdf.extractText().trim(), "Typography marker");
+    assert.equal(page.paths.length, 6, "two strokes across each word and the space");
+    for (const path of page.paths) assert.ok(Math.abs(path.strokeWidth - size / 30) < 0.001);
+    const first = page.glyphs[0]!, last = page.glyphs.at(-1)!;
+    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - first.matrix[4] - 104.028 * size / 12) < 0.001);
+  });
+
+  for (const size of [12, 24])
+  for (const bidi of [false, true]) {
+    if (bidi && mode === "sync") continue;
+    it(`uses font double-strike thickness at ${size}pt (bidi=${bidi}, ${mode})`, async () => {
+      const properties = `<w:rFonts w:ascii="Arial"/><w:sz w:val="${size * 2}"/><w:color w:val="FF0000"/><w:u w:color="0000FF"/>`;
+      const body = (strike: string) => `<w:p>${bidi ? '<w:pPr><w:bidi/></w:pPr>' : ""}${run("Target", properties + strike)}</w:p>`;
+      const result = await convert(document(body("<w:dstrike/>")));
+      const control = await convert(document(body("<w:strike/>")));
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(control.exitCode, 0, control.stderr);
+      const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+      const single = PdfDocument.load(control.output).getPage(0).evaluateDisplayList();
+      assert.deepEqual(page.glyphs, single.glyphs, "decoration does not change text layout");
+      const strikes = page.paths.filter(path => path.strokeColor?.r === 1);
+      assert.equal(strikes.length, (bidi ? 6 : 1) * 2);
+      for (const path of strikes) assert.ok(Math.abs(path.strokeWidth - size / 30) < 0.001, `stroke width ${path.strokeWidth}`);
+      const underlines = page.paths.filter(path => path.strokeColor?.b === 1);
+      assert.equal(underlines.length, bidi ? 6 : 1);
+      for (const path of [...underlines, ...single.paths]) assert.ok(Math.abs(path.strokeWidth - size * 0.05) < 0.001);
+    });
+  }
+
   for (const strike of ["strike", "dstrike"] as const) {
     const strokes = strike === "dstrike" ? 2 : 1;
     it(`paints only the struck DOCX run (${mode}, ${strike})`, async () => {

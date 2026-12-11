@@ -1,3 +1,5 @@
+import type { ParsedTrueTypeFont } from "@poe-code/pdf-ast";
+import { pptxCarlitoFontData } from "./pptx-carlito-font-data.js";
 import fontkit from "@pdf-lib/fontkit";
 import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { calcFontData } from "./calc-font-data.js";
@@ -7,16 +9,17 @@ import { docxCaladeaFontData } from "./docx-caladea-font-data.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 
 // Only the bundled faces enter this cache; document text cannot grow it.
-const heights = new Map<string, {height: number; ascent: number}>();
-function metrics(bold: boolean, italic: boolean, family: DocxFontFamily) {
+const heights = new Map<string | ParsedTrueTypeFont, {height: number; ascent: number; doubleStrike: number}>();
+function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolved?: ParsedTrueTypeFont) {
   const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
-  const key = `${family}:${style}`;
+  const key = resolved ?? `${family}:${style}`;
   let height = heights.get(key);
   if (height === undefined) {
-    const data = family === "Times-Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "Caladea" ? docxCaladeaFontData : calcFontData;
-    const bytes = readZipArchiveEntries(Uint8Array.from(atob(data[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
+    const data = family === "Times-Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "Caladea" ? docxCaladeaFontData : family === "Carlito" ? pptxCarlitoFontData : calcFontData;
+    const bytes = resolved?.bytes ?? readZipArchiveEntries(Uint8Array.from(atob(data[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
     const font = fontkit.create(bytes);
-    height = {height: (font.ascent - font.descent + font.lineGap) / font.unitsPerEm, ascent: font.ascent / font.unitsPerEm};
+    const strikeSize = (font["OS/2"] as typeof font["OS/2"] & {yStrikeoutSize: number}).yStrikeoutSize;
+    height = {doubleStrike: strikeSize / font.unitsPerEm * 2 / 3, height: (font.ascent - font.descent + font.lineGap) / font.unitsPerEm, ascent: font.ascent / font.unitsPerEm};
     heights.set(key, height);
   }
   return height;
@@ -27,4 +30,9 @@ export function docxFontHeight(size: number, bold = false, italic = false, famil
 }
 export function docxFontAscent(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica"): number {
   return size * metrics(bold, italic, family).ascent;
+}
+
+/** LibreOffice uses two-thirds of OS/2 strikeout size, rounded up to a twip. */
+export function docxDoubleStrikeWidth(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont): number {
+  return Math.ceil(size * metrics(bold, italic, family, resolved).doubleStrike * 20) / 20;
 }

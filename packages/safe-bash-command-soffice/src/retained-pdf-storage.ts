@@ -1,3 +1,4 @@
+import { docxDoubleStrikeWidth } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import type { DocxShapedGlyph } from "./docx-bidi.js";
@@ -99,10 +100,11 @@ export class RetainedPdf {
       const color = style?.color ? [0, 2, 4].map(i => parseInt(style.color!.slice(i, i + 2), 16) / 255).join(" ") : "0.15 0.15 0.15";
       await this.append(`${color} rg\n/${resource.name} ${glyph.size} Tf\n1 0 0 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
       if (style?.underline || style?.strike) {
-        await this.append(`ET\nq\n${color} RG\n${glyph.size * 0.05} w\n`);
+        await this.append(`ET\nq\n${color} RG\n`);
         for (const offset of [...(style.underline === 2 ? [-0.1, -0.2] : style.underline ? [-0.1] : []), ...docxStrikeOffsets(style.strike)]) {
           const paint = offset < 0 && style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : color;
-          await this.append(`${paint} RG\n${left} ${bottom + glyph.size * offset} m ${left + glyph.advance} ${bottom + glyph.size * offset} l S\n`);
+          const thickness = offset > 0 && style.strike === "double" ? docxDoubleStrikeWidth(glyph.size, false, false, style.fontFamily, glyph.font) : glyph.size * 0.05;
+          await this.append(`${paint} RG\n${thickness} w\n${left} ${bottom + glyph.size * offset} m ${left + glyph.advance} ${bottom + glyph.size * offset} l S\n`);
         }
         await this.append("Q\nBT\n");
       }

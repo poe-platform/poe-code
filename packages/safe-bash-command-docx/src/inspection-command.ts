@@ -28,7 +28,9 @@ import type { DocxOperationArguments } from "safe-bash-docx-engine/operation-typ
 import { executeListsCommand } from "./lists-command.js";
 import { executeSectionsCommand } from "./sections-command.js";
 import { executeStoriesCommand } from "./stories-command.js";
-import { UnsupportedEmbeddedFontMutationError } from "safe-bash-docx-engine/font-resources";
+import { UnsupportedEditError } from "safe-bash-docx-engine/xml-write";
+import { SelectionError } from "safe-bash-docx-engine/location-token";
+import { DocxUsageError } from "safe-bash-docx-engine/argument-json";
 import { inspectDocumentFonts } from "safe-bash-docx-engine/font-inventory";
 import { resolvePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
 import { escapeTerminalText } from "@poe-code/terminal-text";
@@ -338,12 +340,19 @@ export function createDocxInspectionCommandEngine(options: { readonly limits?: P
         exitCode = error instanceof ResourceLimitError ? 4 : code === "conflict" ? 1 : acquiring || error instanceof PublicationError || code === "permission" || code === "source-failure" || code === "sink-failure" ? 3 : code === "usage" ? 2 : 1;
         if (cancelled) exitCode = 130;
         else if (invocation.operation === "diff") exitCode = 2;
-        const failureMessage = acquiring ? "Unable to read the declared document input." : error instanceof PublicationError && error.stdoutMayBePartial ? "Binary stdout may contain partial output." : error instanceof UnsupportedEmbeddedFontMutationError ? error.message : "Document operation failed: " + code;
-        const detail = code === "usage" && error instanceof Error && error.message ? ` (${error.message})` : "";
+        const failureMessage = acquiring ? "Unable to read the declared document input." : error instanceof PublicationError && error.stdoutMayBePartial ? "Binary stdout may contain partial output." : "Document operation failed: " + code;
+        // Only engine-owned refusal types carry public reasons; a code on an arbitrary
+        // exception does not authorize exposing its message or underlying cause.
+        const refusal = !acquiring && (error instanceof UnsupportedEditError || error instanceof SelectionError) ? error : undefined;
+        const detail = code === "usage" && error instanceof DocxUsageError && error.message ? ` (${error.message})` : "";
         const recoveryMessage = code === "usage" ? `${failureMessage}${detail}. See docx help ${invocation.operation.split(".").join(" ")} for accepted arguments and data schemas.`
           : code === "missing-selection" && invocation.operation === "text.replace" ? `${failureMessage}. Review --find, --scope and selection; see docx help text replace. Use --allow-empty only when a no-match result is intended.`
           : failureMessage;
-        const diagnostic = commandDiagnostic(recoveryMessage, code, budget.limits.diagnosticBytes);
+        const refusalMessage = refusal ? `${recoveryMessage} (${invocation.operation}): ${refusal.message} See docx help ${invocation.operation.split(".").join(" ")}.`
+          + (refusal.message === "Affected bookmarks, comments and permission ranges require their explicit resource operations."
+            ? " Inspect with docx bookmarks list or docx comments list, then use docx bookmarks remove or docx comments remove explicitly before retrying. Permission ranges remain guarded."
+            : "") : recoveryMessage;
+        const diagnostic = commandDiagnostic(refusalMessage, code, budget.limits.diagnosticBytes);
         const message = diagnostic.message;
         const batchFailure = invocation.operation === "batch" && error instanceof Error && "operationIndex" in error
           ? { operationIndex: error.operationIndex, ...("operationId" in error ? {operationId: error.operationId} : {}) } : {};

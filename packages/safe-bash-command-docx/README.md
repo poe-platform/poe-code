@@ -8,7 +8,7 @@ import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 shell.use(docxCommands());
 ```
 
-The engine receives invocation arguments, cancellation signals, and the shell's native `FuseFileSystem`. File access and output stay within the virtual shell.
+The engine receives invocation arguments, cancellation signals, and the shell's native `FuseFileSystem`. File access and output stay within the virtual shell. Known edit refusals report the operation, a specific reason, and command guidance in stderr and JSON while keeping the input unchanged and publishing no edited document. For example, a paragraph containing an ordinary named bookmark requires inspecting it with `docx bookmarks list` and using `docx bookmarks remove` explicitly before retrying paragraph removal.
 
 Set `limits.maxArgumentBytes` to bound the bytes admitted before the engine runs. The engine controls document input and output budgets. Both single-command and command-list factories are available for custom registration.
 

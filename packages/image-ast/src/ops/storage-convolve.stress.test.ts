@@ -71,7 +71,8 @@ it("propagates a write failure without continuing to another output chunk",async
   await expect(transformStoredImage(stored,storage,operation,new AbortController().signal)).rejects.toBe(reason);
   expect(storage.read).toHaveBeenCalledTimes(reads);expect(storage.write).toHaveBeenCalledTimes(1);
 });
-it("keeps cache and scratch byte buffers bounded across wide borrowed pages",async()=>{
+it.each([3,33])("keeps cache and scratch byte buffers bounded across wide borrowed pages with %i kernel rows",async kernelHeight=>{
+  const operation:ConvolveOperation={kind:"convolve",width:3,height:kernelHeight,kernel:Array(3*kernelHeight).fill(1),scale:3*kernelHeight,offset:0};
   const {image,stored,storage,memory}=fixture({channels:4,hasAlpha:true},1031,37),expected=convolveImage(image,operation),Original=Uint8Array;
   vi.stubGlobal("Uint8Array",new Proxy(Original,{construct(target,args){const length=typeof args[0]==="number"?args[0]:args[0]?.byteLength??0;if(length>4096)throw new Error("unbounded convolution bytes");return Reflect.construct(target,args);}}));
   try {

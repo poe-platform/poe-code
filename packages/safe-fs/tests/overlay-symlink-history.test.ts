@@ -238,3 +238,35 @@ it("nested cycles preserve mappings for external suffix operands", async () => {
     expect(await bridge.readFile("/outer/tree/link/outer/tree/file", "utf8")).toBe("value");
   } finally { await overlay.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+it.each(["", "/parent"])("distinct directory moves under '%s' avoid cubic compaction work", async parent => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const low = createNodeFsBridge(lower), overlay = createOverlayFuseFileSystem({ upper, lower });
+  const bridge = createNodeFsBridge(overlay);
+  try {
+    await low.mkdir(`${parent}/tree`, { recursive: true });
+    await low.writeFile(`${parent}/tree/file`, "value");
+    await low.symlink("file", `${parent}/tree/link`);
+    const count = 128;
+    let path = `${parent}/tree`, comparisons = 0;
+    const find = Array.prototype.find;
+    Array.prototype.find = function (this: unknown[], predicate: (value: unknown, index: number, array: unknown[]) => unknown, thisArg?: unknown) {
+      return find.call(this, (value: unknown, index, array) => {
+        if (value && typeof value === "object" && "source" in value
+          && typeof value.source === "string" && "destination" in value
+          && typeof value.destination === "string") comparisons++;
+        return predicate.call(thisArg, value, index, array);
+      });
+    };
+    try {
+      for (let index = 0; index < count; index++) {
+        const destination = `${parent}/moved-${index}`;
+        await bridge.rename(path, destination);
+        path = destination;
+      }
+    } finally { Array.prototype.find = find; }
+    expect(await bridge.readFile(path + "/link", "utf8")).toBe("value");
+    expect(await low.readFile(`${parent}/tree/link`, "utf8")).toBe("value");
+    expect(comparisons).toBeLessThanOrEqual(16 * count * count);
+  } finally { await overlay.destroy(); await lower.destroy(); await upper.destroy(); }
+});

@@ -1,0 +1,184 @@
+name: Release scoped safe packages
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact qualified public package cohort; empty selects the latest GitHub Safe Bash version
+        required: false
+        type: string
+        default: ""
+permissions:
+  contents: read
+  packages: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install trusted-publishing npm
+        run: npm install --global npm@^11.5.1
+      - name: Prepare the qualified public artifacts for npm
+        id: artifacts
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+          import { mkdirSync, readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
+          import { resolve, join } from 'node:path';
+          const registry = 'https://npm.pkg.github.com';
+          const root = resolve('out/npm-release');
+          mkdirSync(root, { recursive: true });
+          const config = join(root, 'github.npmrc');
+          writeFileSync(config, '@poe-platform:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n');
+          const npm = (...args) => execFileSync('npm', [...args, '--userconfig=' + config], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+          const version = process.env.VERSION || JSON.parse(npm('view', '@poe-platform/safe-bash', 'version', '--json', '--registry=' + registry));
+          assert.equal(version.split('.').length, 3);
+          assert.ok(version.split('.').every(part => part.length > 0 && [...part].every(c => '0123456789'.includes(c))));
+          const records = [];
+          let source;
+          const inventory = directory => {
+            const result = {};
+            const visit = relative => {
+              for (const entry of readdirSync(join(directory, relative), { withFileTypes: true })) {
+                const name = join(relative, entry.name);
+                if (entry.isDirectory()) visit(name);
+                else {
+                  assert.ok(entry.isFile(), 'Expected regular package file: ' + name);
+                  if (name !== 'package.json') result[name] = [statSync(join(directory, name)).mode & 0o777, createHash('sha512').update(readFileSync(join(directory, name))).digest('hex')];
+                }
+              }
+            };
+            visit('');
+            return result;
+          };
+          for (const leaf of ['safe-fs', 'safe-js', 'safe-bash']) {
+            const name = '@poe-platform/' + leaf;
+            const metadata = JSON.parse(npm('view', name + '@' + version, '--json', '--registry=' + registry));
+            assert.equal(metadata.name, name);
+            assert.equal(metadata.version, version);
+            source ??= metadata.gitHead;
+            assert.equal(metadata.gitHead, source, 'Public package cohort must have one source revision');
+            assert.equal(source.length, 40);
+            assert.ok([...source].every(c => '0123456789abcdef'.includes(c)));
+            execFileSync('git', ['merge-base', '--is-ancestor', source, process.env.GITHUB_SHA]);
+            const directory = join(root, leaf);
+            mkdirSync(directory, { recursive: true });
+            const packed = JSON.parse(npm('pack', name + '@' + version, '--ignore-scripts', '--json', '--registry=' + registry, '--pack-destination=' + directory))[0];
+            const archive = join(directory, packed.filename);
+            assert.equal('sha512-' + createHash('sha512').update(readFileSync(archive)).digest('base64'), metadata.dist.integrity);
+            execFileSync('tar', ['-xzf', archive, '-C', directory]);
+            const packageDir = join(directory, 'package');
+            const manifestPath = join(packageDir, 'package.json');
+            const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+            assert.equal(manifest.name, name);
+            assert.equal(manifest.version, version);
+            assert.equal(manifest.gitHead, source);
+            assert.equal(manifest.private, undefined);
+            if (leaf !== 'safe-fs') assert.equal(manifest.dependencies['@poe-platform/safe-fs'], version);
+            const before = inventory(packageDir);
+            manifest.publishConfig = { ...manifest.publishConfig, registry: 'https://registry.npmjs.org', access: 'public' };
+            writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+            const output = join(root, 'tarballs');
+            mkdirSync(output, { recursive: true });
+            const repacked = JSON.parse(npm('pack', packageDir, '--ignore-scripts', '--json', '--pack-destination=' + output))[0];
+            const check = join(directory, 'repacked');
+            mkdirSync(check);
+            execFileSync('tar', ['-xzf', join(output, repacked.filename), '-C', check]);
+            assert.deepEqual(inventory(join(check, 'package')), before, 'npm promotion must preserve every runtime file and mode');
+            assert.deepEqual(JSON.parse(readFileSync(join(check, 'package/package.json'), 'utf8')), manifest);
+            records.push({ name, version, source, sourceIntegrity: metadata.dist.integrity, npmIntegrity: repacked.integrity, files: Object.keys(before).length + 1 });
+          }
+          writeFileSync(join(root, 'receipt.json'), JSON.stringify(records, null, 2) + '\n');
+          writeFileSync(process.env.GITHUB_OUTPUT, 'version=' + version + '\nsource=' + source + '\n', { flag: 'a' });
+          console.log(JSON.stringify(records, null, 2));
+          NODE
+      - name: Verify an npm-only consumer before publication
+        run: |
+          mkdir -p out/npm-release/consumer
+          cp scripts/fixtures/safe-packages-* out/npm-release/consumer/
+          cd out/npm-release/consumer
+          printf '{"private":true,"type":"module"}\n' > package.json
+          printf 'registry=https://registry.npmjs.org/\n@poe-platform:registry=https://registry.npmjs.org/\n' > .npmrc
+          touch ../empty-user.npmrc ../empty-global.npmrc
+          export NPM_CONFIG_USERCONFIG="$PWD/../empty-user.npmrc"
+          export NPM_CONFIG_GLOBALCONFIG="$PWD/../empty-global.npmrc"
+          npm install --ignore-scripts --no-audit --no-fund ../tarballs/*.tgz
+          cp package-lock.json ../qualified-lock.json
+          npm ci --ignore-scripts --no-audit --no-fund --cache ../fresh-cache
+          cmp package-lock.json ../qualified-lock.json
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          for (const [location, entry] of Object.entries(lock.packages)) {
+            if (!location) continue;
+            assert.equal(entry.link, undefined);
+            assert.ok(entry.resolved?.startsWith('https://registry.npmjs.org/') || entry.resolved?.startsWith('file:../tarballs/'), location + ': private registry dependency');
+          }
+          console.log('Every external dependency resolves from public npm.');
+          NODE
+          node safe-packages-smoke.mjs
+          node safe-packages-publication-boundary.mjs
+          node safe-packages-registration.mjs
+      - name: Verify standalone SafeFS from npm dependencies
+        run: |
+          mkdir -p out/npm-release/fs-only
+          cp scripts/fixtures/safe-packages-fs-only.mjs out/npm-release/fs-only/
+          cp out/npm-release/consumer/.npmrc out/npm-release/fs-only/
+          cd out/npm-release/fs-only
+          printf '{"private":true,"type":"module"}\n' > package.json
+          export NPM_CONFIG_USERCONFIG="$PWD/../empty-user.npmrc"
+          export NPM_CONFIG_GLOBALCONFIG="$PWD/../empty-global.npmrc"
+          npm install --ignore-scripts --no-audit --no-fund ../tarballs/poe-platform-safe-fs-*.tgz
+          node safe-packages-fs-only.mjs
+      - name: Publish SafeFS, SafeJS, then Safe Bash with npm provenance
+        run: |
+          export NPM_CONFIG_USERCONFIG="$PWD/out/npm-release/empty-user.npmrc"
+          export NPM_CONFIG_GLOBALCONFIG="$PWD/out/npm-release/empty-global.npmrc"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          const receipts = JSON.parse(readFileSync('out/npm-release/receipt.json', 'utf8'));
+          const pending = [];
+          for (const receipt of receipts) {
+            const response = await fetch('https://registry.npmjs.org/' + encodeURIComponent(receipt.name) + '/' + receipt.version, { headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(30000) });
+            if (response.status === 404) {
+              await response.body?.cancel();
+              pending.push(receipt);
+              continue;
+            }
+            assert.ok(response.ok, 'npm preflight HTTP ' + response.status);
+            const published = await response.json();
+            assert.equal(published.gitHead, receipt.source);
+            assert.equal(published.dist.integrity, receipt.npmIntegrity, 'Refusing an occupied npm version with different contents');
+            console.log('Already published identical ' + receipt.name + '@' + receipt.version);
+          }
+          for (const receipt of pending) {
+            const leaf = receipt.name.slice('@poe-platform/'.length);
+            execFileSync('npm', ['publish', 'out/npm-release/tarballs/poe-platform-' + leaf + '-' + receipt.version + '.tgz', '--ignore-scripts', '--registry=https://registry.npmjs.org', '--provenance', '--access', 'public'], { stdio: 'inherit' });
+          }
+          NODE
+      - name: Verify npm integrity, provenance, and fresh public installation
+        env:
+          VERSION: ${{ steps.artifacts.outputs.version }}
+          SOURCE: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref }}
+        run: node scripts/verify-safe-publication.mjs --cloudflare --version "$VERSION" --source "$SOURCE" --source-ref "$SOURCE_REF"
+concurrency:
+  group: release-safe
+  queue: single
+  cancel-in-progress: false

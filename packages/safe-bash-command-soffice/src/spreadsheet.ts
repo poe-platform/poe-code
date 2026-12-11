@@ -11,7 +11,8 @@ import { createFormattingCapability, type FormattingCapability } from "@poe-code
 import { fixedNumber } from "@poe-code/spreadsheet-engine/formatting/number-format";
 import { xlsxDisplayText, calcTextGeneralNumber, calcDateDisplay } from "./xlsx-dates.js";
 import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
-import { createEngine, SsconvertError, resolveName, type Diagnostic, type Input, type Destination, type WorkingFiles } from "@poe-code/spreadsheet-engine";
+import { createEngine, type WorkingFiles } from "safe-bash-command-ssconvert/core";
+import { SsconvertError, resolveName, type Diagnostic, type Input, type Destination } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { calcXlsFormat } from "./xls-widths.js";
 import { xlsFormat } from "@poe-code/spreadsheet-format-xls";

@@ -1,4 +1,5 @@
-import { createEngine, type Input, type WorkingFiles, type Cell, type Sheet } from "@poe-code/spreadsheet-engine";
+import { createEngine, type WorkingFiles } from "safe-bash-command-ssconvert/core";
+import type { Input, Cell, Sheet } from "@poe-code/spreadsheet-engine";
 import type { Codec } from "@poe-code/spreadsheet-engine/codecs/types";
 import { odfAttributes } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";

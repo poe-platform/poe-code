@@ -1,4 +1,4 @@
-import { docxFontHeight, docxDoubleStrikeWidth, rtfSuperscript } from "./docx-font-height.js";
+import { docxFontHeight, docxDoubleStrikeWidth, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
@@ -1759,7 +1759,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
         const start = text.length;
         text += step.value;
         const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = step.color.toString(16).padStart(6, "0");
-        const {size, baselineRise} = step.superscript ? rtfSuperscript(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
+        const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
         const previous = styles.at(-1);
         if (previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === (step.underline ? 1 : 0) && previous.size === size && previous.fontFamily === fontFamily && previous.color === color) previous.end = text.length;
         else styles.push({start, end: text.length, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline ? 1 : 0, size, baselineRise, fontFamily, color});

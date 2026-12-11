@@ -10,7 +10,7 @@ export type RtfTextStep =
   | { readonly kind: "font-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
-  | { readonly kind: "text"; readonly centered: boolean; readonly color: number; readonly font: number; readonly value: string; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean; readonly underline: boolean; readonly superscript: boolean; readonly size: number; readonly baselineRise: number };
+  | { readonly kind: "text"; readonly centered: boolean; readonly color: number; readonly font: number; readonly value: string; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean; readonly underline: boolean; readonly script: number; readonly size: number; readonly baselineRise: number };
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
@@ -32,7 +32,7 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
       }
       yield previous;
     }
-    const step = { kind: "text", centered, color, font, bold, italic, strike, underline, superscript: script === 1, size: script === 2 ? Math.round(fontSize * 0.58) / 2 : fontSize / 2, baselineRise: script === 2 ? -Math.round(fontSize * 0.08) / 2 : 0, value } as const;
+    const step = { kind: "text", centered, color, font, bold, italic, strike, underline, script, size: fontSize / 2, baselineRise: 0, value } as const;
     if (unit >= 0xd800 && unit <= 0xdbff) pending = step;
     else yield step;
   }

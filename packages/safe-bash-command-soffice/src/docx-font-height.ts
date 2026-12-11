@@ -45,3 +45,11 @@ export function rtfSuperscript(size: number, bold: boolean, italic: boolean, fam
   const ascent = font.ascent + font.leading;
   return {size: reduced, baselineRise: (Math.round(size * ascent * 20) - Math.round(reduced * ascent * 20)) / 20};
 }
+
+/** Writer rounds subscript size and font descents to tenths of a point. */
+export function rtfSubscript(size: number, bold: boolean, italic: boolean, family: DocxFontFamily) {
+  const font = metrics(bold, italic, family);
+  const reduced = Math.round(size * 0.58 * 10) / 10;
+  const descent = font.height - font.ascent - font.leading;
+  return {size: reduced, baselineRise: (Math.round(reduced * descent * 10) - Math.round(size * descent * 10)) / 10};
+}

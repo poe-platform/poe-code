@@ -1,7 +1,7 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { docxFontFamilies } from "./docx-run-font.js";
-import { rtfSuperscript } from "./docx-font-height.js";
+import { rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { rtfTextSteps } from "./rtf-text.js";
 
 import type { RetainedTextSnapshot } from "./retained-blocks.js";
@@ -93,7 +93,7 @@ export class RetainedRtfText {
           if (start !== undefined || !whitespace) {
             start ??= length;
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
-            const {size, baselineRise} = step.superscript ? rtfSuperscript(step.size, step.bold, step.italic, docxFontFamilies[font]!) : {size: step.size, baselineRise: step.baselineRise};
+            const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, docxFontFamilies[font]!) : {size: step.size, baselineRise: step.baselineRise};
             if (runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== step.color) {
               await finishRun(); runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = step.color;
             }

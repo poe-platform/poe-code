@@ -70,16 +70,6 @@ jobs:
           mkdir -p imagemagick-bin
           ln -s "$RUNNER_TEMP/squashfs-root/AppRun" imagemagick-bin/magick
           echo "$RUNNER_TEMP/imagemagick-bin" >> "$GITHUB_PATH"
-      - name: Identify compiler runtime
-        run: node -e 'console.log("POE_CI_RUNTIME=" + JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))' >> "$GITHUB_ENV"
-      - name: Restore package task cache
-        uses: actions/cache@v6.1.0
-        with:
-          path: .turbo/cache
-          key: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-${{ github.sha }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-
-      - name: Build, lint, and test this package
-        run: npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }}
       - name: Select changed package publication
         id: publication
         if: inputs.publish
@@ -124,6 +114,16 @@ jobs:
           appendFileSync(process.env.GITHUB_OUTPUT, 'publish=true\n');
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Publishing ${name}@${manifest.version} from ${manifest.gitHead}.\n`);
           NODE
+      - name: Identify compiler runtime
+        run: node -e 'console.log("POE_CI_RUNTIME=" + JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))' >> "$GITHUB_ENV"
+      - name: Restore package task cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: .turbo/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-
+      - name: Build, lint, and test this package
+        run: npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }}
       - name: Prepare publication manifest
         if: steps.publication.outputs.publish == 'true'
         run: node scripts/isolated-package.mjs pack "$PACKAGE"

@@ -351,6 +351,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     if (!raw?.trim() || !Number.isFinite(value)) throw new Error("Invalid PPTX chart scale");
     return value;
   };
+  const axisLabel = (value: number) => percent ? `${Number((value * 100).toPrecision(12))}%` : Number(value.toPrecision(12)).toString();
   const mapAxis = async (valueAxis: OfficeElement | undefined, minimum: number, maximum: number, positiveMinimum: number, across: boolean) => {
     const scaling = valueAxis && await child(valueAxis, "scaling");
     const explicitMinimum = await axisNumber(scaling, "min"), explicitMaximum = await axisNumber(scaling, "max");
@@ -381,10 +382,35 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       // An omitted bound must still give a fixed bound outside the data some room.
       if (minimum === maximum && explicitMinimum !== undefined && explicitMaximum === undefined) maximum += Math.abs(minimum) || 1;
       if (minimum === maximum && explicitMaximum !== undefined && explicitMinimum === undefined) minimum -= Math.abs(maximum) || 1;
-      const range = maximum - minimum || 1, magnitude = 10 ** Math.floor(Math.log10(range / 5));
-      step = majorUnit ?? [1, 2, 5, 10].find(value => value * magnitude >= range / 5)! * magnitude;
-      low = explicitMinimum ?? Math.floor(minimum / step) * step; high = explicitMaximum ?? (percent ? maximum : Math.ceil(maximum / step + 0.1) * step);
-      first = low; intervals = (high - low) / step;
+      const range = maximum - minimum || 1, length = across ? width : height;
+      // LibreOffice's VCartesianAxis estimates density from axis length / label
+      // extent; ScaleAutomatism caps automatic intervals at ten and advances
+      // through 1/2/5 when rounded bounds or label extents need more room.
+      const capacity = Math.min(10, Math.max(1, Math.floor(length / fontSize)));
+      let magnitude = 10 ** Math.floor(Math.log10(range / capacity));
+      let normalized = [1, 2, 5, 10].find(value => value * magnitude >= range / capacity) ?? 10;
+      if (normalized === 10) { normalized = 1; magnitude *= 10; }
+      for (;;) {
+        step = majorUnit ?? normalized * magnitude;
+        low = explicitMinimum ?? Math.floor(minimum / step) * step; high = explicitMaximum ?? (percent ? maximum : Math.ceil(maximum / step + 0.1) * step);
+        first = low; intervals = (high - low) / step;
+        if (majorUnit !== undefined || !Number.isFinite(intervals) || !Number.isFinite(step) || step <= 0) break;
+        const count = Math.floor(intervals + Number.EPSILON * Math.max(1, Math.abs(intervals)) * 4);
+        let extent = fontSize;
+        if (across && count <= 10) {
+          extent = 0;
+          for (let tick = 0; tick <= count; tick++) {
+            let advance = 0;
+            for (const character of axisLabel(Math.min(high, first + tick * step)))
+              advance += docxRunWidth(character, fontSize, !!boldText, italic, family);
+            extent = Math.max(extent, advance);
+          }
+        }
+        if (count <= 10 && (count < 1 || length / intervals >= extent)) break;
+        if (normalized >= 5) { normalized = 1; magnitude *= 10; }
+        else normalized = normalized === 1 ? 2 : 5;
+        await yieldTurn(signal);
+      }
     }
     const axis = createAxisMap({ scale: logBase === undefined ? "linear" : "logarithmic", minimum: low, maximum: high, offset: across ? left : bottom, length: across ? width : height, inverted: !!scaling && await property(scaling, "orientation") === "maxMin" });
     // Bound work for manual intervals, as LibreOffice does for manual increments.
@@ -401,11 +427,11 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       const increment = first + tick * step, value = Math.min(high, logBase === undefined ? increment : logBase ** increment), y = axis.toView(value);
       if (across) {
         await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(y)} ${n(bottom)} m ${n(y)} ${n(bottom + height)} l S\n`);
-        await label((percent ? `${Number((value * 100).toPrecision(12))}%` : Number(value.toPrecision(12)).toString()), y, crossing - fontSize * 1.3, fontSize, true);
+        await label(axisLabel(value), y, crossing - fontSize * 1.3, fontSize, true);
         continue;
       }
       await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(left)} ${n(y)} m ${n(left + width)} ${n(y)} l S\n`);
-      await label((percent ? `${Number((value * 100).toPrecision(12))}%` : Number(value.toPrecision(12)).toString()), crossing - (left - frame.x - padding), y - fontSize * 0.3);
+      await label(axisLabel(value), crossing - (left - frame.x - padding), y - fontSize * 0.3);
     }
     if (scatter) await pdf.append(across
       ? `0 0 0 RG\n0.5 w\n${n(left)} ${n(crossing)} m ${n(left + width)} ${n(crossing)} l S\n`

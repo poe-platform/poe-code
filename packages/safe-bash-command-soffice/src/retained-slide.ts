@@ -38,12 +38,14 @@ export class RetainedSlide {
   readonly images: SlideRecords;
   readonly tables: SlideRecords;
   readonly cells: RetainedOfficeBlocks;
+  readonly cellParagraphs: SlideRecords;
   constructor(storage: PagedStorage, signal: AbortSignal) {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 11);
     this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 18);
-    this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 4);
+    this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 5);
+    this.cellParagraphs = new SlideRecords(storage, 6);
     this.cells = new RetainedOfficeBlocks(storage, signal);
   }
 }
@@ -122,9 +124,9 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     return y;
   };
   // Keep words and their differently sized pieces in the caller's paged storage.
-  const layout = async (paragraph: number, fallback: number, maximum: number, heading = false) => {
+  const layout = async (paragraph: number, fallback: number, maximum: number, heading = false, paragraphs = slide.paragraphs) => {
     const pieces = new SlideRecords(storage, 12), words = new SlideRecords(storage, 5), lines = new SlideRecords(storage, 4);
-    const [position, length, first, count, alignment, spacing] = await slide.paragraphs.get(paragraph);
+    const [position, length, first, count, alignment, spacing] = await paragraphs.get(paragraph);
     let wordFirst = 0, wordWidth = 0, wordSize = 0, wordKind = -1;
     const finishWord = async () => {
       if (pieces.count > wordFirst) await words.add([wordFirst, pieces.count - wordFirst, wordWidth, wordSize, wordKind]);
@@ -162,7 +164,9 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     };
     if (count) for (let run = first!; run < first! + count; run++) {
       const [position, length, size, family, bold, italic, underline, strike, baseline, uriPosition, uriSize] = await slide.runs.get(run);
-      await retain(position!, length!, size || fallback, family!, bold! < 0 ? Number(heading) : bold!, italic!, underline!, strike!, baseline!, uriPosition!, uriSize!);
+      // Keep the existing table typography; only authored run sizes change here.
+      if (paragraphs === slide.cellParagraphs) await retain(position!, length!, size || fallback);
+      else await retain(position!, length!, size || fallback, family!, bold! < 0 ? Number(heading) : bold!, italic!, underline!, strike!, baseline!, uriPosition!, uriSize!);
     }
     else await retain(position!, length!, fallback);
     await finishWord();
@@ -188,14 +192,14 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     await finishLine();
     return {pieces, lines, alignment: alignment!, spacing: spacing!};
   };
-  const paint = async (content: Awaited<ReturnType<typeof layout>>, x: number, y: number, width = 0, transform?: readonly number[]) => {
+  const paint = async (content: Awaited<ReturnType<typeof layout>>, x: number, y: number, width = 0, transform?: readonly number[], color = "0 0 0") => {
     const {pieces, lines} = content;
     for (let line = 0; line < lines.count; line++) {
       const [first, end, lineWidth, size] = await lines.get(line);
       let left = x + (width - lineWidth!) * content.alignment;
       for (let piece = first!; piece < end!; piece++) {
         const [position, length, fontSize, width, family, bold, italic, underline, strike, rise, uriPosition, uriSize] = await pieces.get(piece);
-        await text(painted(position!, length!), left, y + rise!, fontSize!, !!bold, "0 0 0", !!italic, docxFontFamilies[family!], underline ? width! : 0, strike ? width! : 0);
+        await text(painted(position!, length!), left, y + rise!, fontSize!, !!bold, color, !!italic, docxFontFamilies[family!], underline ? width! : 0, strike ? width! : 0);
         if (uriSize) {
           const bottom = y + rise! - fontSize! * 0.25, top = y + rise! + fontSize!;
           const corners = [[left,bottom],[left+width!,bottom],[left,top],[left+width!,top]].map(([x,y]) =>
@@ -307,14 +311,14 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     let y=300;for(let index=1;index<slide.paragraphs.count;index++){y=await paint(await layout(index,14,568),52,y);y-=6;}
   }
   for(let index=0;index<slide.tables.count;index++){
-    const [block,x,topY,width]=await slide.tables.get(index),table=(await slide.cells.table(slide.cells.snapshot(),block!))!,cellWidth=width!/table.columns;let rowTop=Math.min(topY!,cursorY);
+    const [block,x,topY,width,firstCell]=await slide.tables.get(index),table=(await slide.cells.table(slide.cells.snapshot(),block!))!,cellWidth=width!/table.columns;let rowTop=Math.min(topY!,cursorY),cellParagraph=firstCell!;
     for(let row=0;row<table.rows;row++){
       const bottom=rowTop-22;if(bottom<14)break;
       await pdf.append(row===0?`q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} 22 re\nB\nQ\n`:`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} 22 re\nS\nQ\n`);
       for(let cell=0,count=await table.cells(row);cell<count;cell++){
         const left=x!+cell*cellWidth;
         if(cell)await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(left)} ${formatPdfNumber(bottom)} m\n${formatPdfNumber(left)} ${formatPdfNumber(rowTop)} l\nS\nQ\n`);
-        await text(table.streamCell(row,cell),left+6,bottom+6,10,row===0,"0.15 0.15 0.15");
+        await paint(await layout(cellParagraph++,10,cellWidth-12,row===0,slide.cellParagraphs),left+6,bottom+6,cellWidth-12,undefined,"0.15 0.15 0.15");
       }
       rowTop-=22;await yieldTurn(signal);
     }

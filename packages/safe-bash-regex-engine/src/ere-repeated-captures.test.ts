@@ -5,9 +5,8 @@ import { compileEre } from "./ere/syntax.js";
 import { matchEre } from "./ere/matcher.js";
 
 // The selected Darwin Bash 3.2 profile clears captures skipped in the last
-// parent repetition. Linux/glibc retains them. Native strings are recorded in
-// safe-bash/tests/compatibility/bash-ere-native-preflight-review-20260829/
-// actual-audit-v1/REPORT.md; null versus empty spans is the engine's model.
+// parent repetition. Linux/glibc retains them. The strings below are recorded
+// expectations; null versus empty spans is the engine's model.
 for (const [pattern, subject, values, spans] of [
   ["(a(b)?)+", "aba", ["aba", "a", ""], [[0, 3], [2, 3], null]],
   ["(a(b)?)+", "ab", ["ab", "ab", "b"], [[0, 2], [0, 2], [1, 2]]],

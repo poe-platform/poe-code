@@ -114,24 +114,28 @@ magick compare -metric SSIM /workspace/red1.png /workspace/red2.png null: 2>/wor
 rc_ssim=$?
 
 compare -metric PSNR /workspace/red1.png /workspace/red2.png null: 2>/workspace/psnr_same.txt
+rc_psnr=$?
 
 compare /workspace/red1.png /workspace/missing.png null: 2>/workspace/cmp_err.txt
 rc_err=$?
 
-printf "same=%d diff=%d ssim=%d err=%d\n" "$rc_same" "$rc_diff" "$rc_ssim" "$rc_err"
+printf "same=%d diff=%d ssim=%d psnr=%d err=%d\n" "$rc_same" "$rc_diff" "$rc_ssim" "$rc_psnr" "$rc_err"
 identify -format "%f:%wx%h\n" /workspace/diff.png
 `,
       );
       assert.equal(r.exitCode, 0, `stderr: ${r.stderr}`);
       assert.equal(
         r.stdout,
-        "same=0 diff=1 ssim=0 err=2\ndiff.png:40x30\n",
+        "same=0 diff=1 ssim=0 psnr=1 err=2\ndiff.png:40x30\n",
       );
-      assert.equal((await h.readText("/workspace/ae_same.txt")).trim(), "0");
-      const aeDiff = Number((await h.readText("/workspace/ae_diff.txt")).trim());
+      // Native ImageMagick 7.1.2 Q16-HDRI reports absolute/normalized metric pairs.
+      assert.equal((await h.readText("/workspace/ae_same.txt")).trim(), "0 (0)");
+      const aeDiffPair = (await h.readText("/workspace/ae_diff.txt")).trim();
+      assert.equal(aeDiffPair, "800 (0.666667)");
+      const aeDiff = Number(aeDiffPair.split(" ")[0]);
       assert.ok(aeDiff > 0, `expected positive AE diff, got ${aeDiff}`);
-      assert.equal((await h.readText("/workspace/ssim_same.txt")).trim(), "1");
-      assert.equal((await h.readText("/workspace/psnr_same.txt")).trim(), "inf");
+      assert.equal((await h.readText("/workspace/ssim_same.txt")).trim(), "0 (0)");
+      assert.equal((await h.readText("/workspace/psnr_same.txt")).trim(), "120 (1)");
     });
   });
 
@@ -556,7 +560,7 @@ printf "rc_self=%d rc_wm=%d self_ae=%s\n" "$rc_self" "$rc_wm" "$(cat /workspace/
           "contact.png:128x88",
           "watermarked.png:128x88",
           "delta.png:128x88",
-          "rc_self=0 rc_wm=1 self_ae=0",
+          "rc_self=0 rc_wm=1 self_ae=0 (0)",
           "",
         ].join("\n"),
       );

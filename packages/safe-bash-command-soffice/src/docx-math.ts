@@ -440,7 +440,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       for (const property of properties?.children ?? []) {
         const value = property.attributes.find(attribute => attribute.localName === "val")?.value ?? "1";
         if (property.children.length || settings.has(property.localName) ||
-            !(property.localName === "chr" && ["∑", "∏", "∫"].includes(value) || property.localName === "limLoc" && value === "undOvr" ||
+            !(property.localName === "chr" && ["∑", "∏", "∫"].includes(value) || property.localName === "limLoc" && ["undOvr", "subSup"].includes(value) ||
               ["subHide", "supHide"].includes(property.localName) && ["0", "1", "false", "true", "off", "on"].includes(value))) unsupported("nary properties");
         settings.set(property.localName, value);
       }

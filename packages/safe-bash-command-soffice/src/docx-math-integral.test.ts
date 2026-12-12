@@ -15,7 +15,7 @@ const document = (equation: string, prose = false) => createStoredZipArchive({"w
 
 // The supplied LibreOffice WASM output with naryPr omitted has the same text
 // and display list as visible-wasm.pdf, including the integral outline and limits.
-for (const sample of ["math-integral", "math-integral-hidden", "math-nary-default", "math-nary-no-properties"])
+for (const sample of ["math-integral", "math-integral-hidden", "math-nary-default", "math-nary-no-properties", "math-nary-side-limits"])
 it(`matches supplied WASM integral geometry through the command (${sample})`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/math-integral/${sample}.docx`, import.meta.url)));
   const original = input.slice(), fs = createMemoryFuseFileSystem();
@@ -81,7 +81,7 @@ it(`keeps integral limits and neighboring prose clear (lower=${hideLower}, upper
   } finally { await fs.destroy(); }
 });
 
-for (const failure of ["output limit", "cancel publication", "text budget", "node budget", "depth budget", "unsupported operator", "duplicate property", "invalid hide", "unsupported placement", "missing operand"])
+for (const failure of ["output limit", "cancel publication", "text budget", "node budget", "depth budget", "unsupported operator", "duplicate property", "invalid hide", "invalid placement", "missing placement", "duplicate placement", "missing operand"])
 it(`keeps integral source and output atomic for ${failure}`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
@@ -91,7 +91,9 @@ it(`keeps integral source and output atomic for ${failure}`, async () => {
   const settings = failure === "unsupported operator" ? '<m:chr m:val="∮"/>'
     : failure === "duplicate property" ? '<m:chr m:val="∫"/><m:chr m:val="∫"/>'
     : failure === "invalid hide" ? '<m:subHide m:val="invalid"/>'
-    : failure === "unsupported placement" ? '<m:limLoc m:val="subSup"/>' : '';
+    : failure === "invalid placement" ? '<m:limLoc m:val="invalid"/>'
+    : failure === "missing placement" ? '<m:limLoc/>'
+    : failure === "duplicate placement" ? '<m:limLoc m:val="undOvr"/><m:limLoc m:val="subSup"/>' : '';
   const operand = failure === "text budget" ? run("x".repeat(4097)) : failure === "node budget" ? run("x").repeat(130)
     : failure === "depth budget" ? '<m:e>'.repeat(17) + run("x") + '</m:e>'.repeat(17) : run("i");
   const input = document(failure === "missing operand" ? '<m:nary><m:naryPr/></m:nary>' : integral(settings, operand));

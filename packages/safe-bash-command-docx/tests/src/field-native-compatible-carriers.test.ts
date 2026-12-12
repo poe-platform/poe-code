@@ -9,7 +9,8 @@ const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const definitions = ["PAGE", "NUMPAGES", "REF Harbor", "PAGEREF Harbor", "SEQ Figure", 'TOC \\o "1-3"'] as const;
 for (const strict of [false, true]) for (const form of ["simple", "complex"] as const)
 for (const level of ["field", "result"] as const) for (const route of ["sdk", "cli"] as const)
-for (const definition of definitions) it.each(["direct", "choice", "fallback", "process"] as const)(
+// Carriers project before field parsing; PAGE covers each shape, all kinds keep direct coverage.
+for (const definition of definitions) it.each(definition === "PAGE" ? ["direct", "choice", "fallback", "process"] as const : ["direct"] as const)(
   `F22-F23 ${definition} ${form} ${level} %s caches edit without flattening compatibility; ${route} strict=${strict}`,
   async carrier => {
     const wrap = (xml: string) => carrier === "direct" ? xml : carrier === "process" ? `<f:pass>${xml}</f:pass>` :

@@ -9,7 +9,8 @@ for (const strict of [false, true]) for (const kind of ["headers", "footers"] as
 for (const variant of ["default", "first", "even"] as const)
 for (const carrier of ["direct", "choice", "fallback", "process"] as const)
 for (const action of ["unlink", "relink", "remove"] as const)
-for (const route of ["sdk", "cli"])
+// The CLI delegates to the SDK editor; check its options on each direct binding.
+for (const route of carrier === "direct" ? ["sdk", "cli"] : ["sdk"])
 it(`local ${kind} ${action} edits the active binding and pins later inheritance; ${variant}; ${carrier}; strict=${strict}; ${route}`, async () => {
   const name = kind === "headers" ? "header" : "footer", root = kind === "headers" ? "hdr" : "ftr";
   const attrs = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:f="urn:original:story-bindings" mc:Ignorable="f" mc:ProcessContent="f:pass"';

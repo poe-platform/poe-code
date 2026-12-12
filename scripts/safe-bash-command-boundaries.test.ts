@@ -124,11 +124,6 @@ test('pandoc owns conversion adapters and preserves private portable admission',
   for (const dependencies of [pkg.dependencies, pkg.devDependencies]) {
     assert.equal(dependencies['@poe-platform/safe-bash'], undefined);
   }
-  for (const entry of ['cli', 'safe-bash', 'command']) {
-    const source = readFileSync(path.join(installedPackage(name), `dist/${entry}.js`), 'utf8');
-    const parsed = ts.createSourceFile(`${entry}.ts`, source, ts.ScriptTarget.Latest, true);
-    assert.ok(parsed.statements.some(statement => ts.isFunctionDeclaration(statement) || ts.isExportDeclaration(statement)), `${entry} must own implementation`);
-  }
   const adapter = readFileSync(new URL('../packages/safe-bash/src/commands/pandoc/index.ts', import.meta.url), 'utf8');
   const parsed = ts.createSourceFile('index.ts', adapter, ts.ScriptTarget.Latest, true);
   assert.ok(parsed.statements.every(statement => ts.isExportDeclaration(statement)

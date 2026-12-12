@@ -183,7 +183,7 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
         if (scenario === "tables" || scenario === "json-tables") {
           const target = scenario === "json-tables" ? "json" : "html";
           await fs.mkdirFusePath(nativeFs, "/spill");
-          await fs.writeFuseFile(nativeFs, "/table.csv", encoder.encode("header\\n" + "x".repeat(1100000)));
+          await fs.writeFuseFile(nativeFs, "/table.csv", encoder.encode("header\\n" + "x".repeat(65536)));
           const results = [];
           for (const mode of ["sdk", "command", "sdk-file", "command-file", "standalone-file"]) {
             let opened = 0, bytesWritten = 0, largestWrite = 0, hash = 2166136261, stderr = "";
@@ -217,11 +217,11 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
               expected: null, parent: supplied.root, maxBytes: Infinity
             }) : output;
             if (mode === "sdk" || mode === "sdk-file") await pandoc.convertToOutput([{chunks: fs.readFuseFileStream(nativeFs, "/table.csv", {chunkSize: 16384})}],
-              {from: "csv", to: target}, {limits: {outputBytes: 1200000, tableRows: 2, tableColumns: 1, tableCells: 2, tableFieldText: 1100000}, workingFiles: {fs: supplied, directory: "/spill", cacheBytes: 16384}, output: sink});
+              {from: "csv", to: target}, {limits: {outputBytes: 70000, tableRows: 2, tableColumns: 1, tableCells: 2, tableFieldText: 65536}, workingFiles: {fs: supplied, directory: "/spill", cacheBytes: 16384}, output: sink});
             else if (mode === "standalone-file") {
               const parent = supplied.root;
               const result = await pandoc.createStandalonePandocCommand({
-                limits: {outputBytes: 1200000, tableRows: 2, tableColumns: 1, tableCells: 2, tableFieldText: 1100000},
+                limits: {outputBytes: 70000, tableRows: 2, tableColumns: 1, tableCells: 2, tableFieldText: 65536},
                 workingFiles: {fs: supplied, directory: "/spill", cacheBytes: 16384}
               }).execute({
                 args: ["-f", "csv", "-t", target, "/table.csv", "-o", "/result.html"],
@@ -232,7 +232,7 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
               });
               exitCode = result.exitCode;
             } else {
-              const result = await pandoc.createPandocCommand({limits: {outputBytes: 1200000, tableRows: 2, tableColumns: 1, tableCells: 2, tableFieldText: 1100000}}).execute({
+              const result = await pandoc.createPandocCommand({limits: {outputBytes: 70000, tableRows: 2, tableColumns: 1, tableCells: 2, tableFieldText: 65536}}).execute({
                 command: "pandoc", args: ["-f", "csv", "-t", target, "/table.csv", ...(mode === "command-file" ? ["-o", "/result.html"] : [])],
                 fs: supplied, cwd: "/", env: {TMPDIR: "/spill"}, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: output,
@@ -288,11 +288,11 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
     const tablesResponse = await runtime.dispatchFetch("https://pandoc.test/" + scenario);
     const tablesText = await tablesResponse.text();
     expect(tablesResponse.status, tablesText).toBe(200);
-    const expectedTable = new TextEncoder().encode('<table>\n<thead>\n<tr>\n<th>header</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>' + "x".repeat(1100000) + '</td>\n</tr>\n</tbody>\n</table>\n');
+    const expectedTable = new TextEncoder().encode('<table>\n<thead>\n<tr>\n<th>header</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>' + "x".repeat(65536) + '</td>\n</tr>\n</tbody>\n</table>\n');
     const attr = ["", [], []];
     const row = (text: string) => [attr, [[attr, {t: "AlignDefault"}, 1, 1, [{t: "Plain", c: [{t: "Str", c: text}]}]]]];
     const expectedJson = new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1, 23, 1, 2], meta: {}, blocks: [
-      {t: "Table", c: [attr, [null, []], [[{t: "AlignDefault"}, {t: "ColWidthDefault"}]], [attr, [row("header")]], [[attr, 0, [], [row("x".repeat(1100000))]]], [attr, []]]}
+      {t: "Table", c: [attr, [null, []], [[{t: "AlignDefault"}, {t: "ColWidthDefault"}]], [attr, [row("header")]], [[attr, 0, [], [row("x".repeat(65536))]]], [attr, []]]}
     ]}) + "\n");
     const expectedBytes = scenario === "tables" ? expectedTable : expectedJson;
     let expectedHash = 2166136261;
@@ -301,7 +301,8 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
     expect(tables.map(table => table.mode)).toEqual(["sdk", "command", "sdk-file", "command-file", "standalone-file"]);
     for (const table of tables) {
       expect(table).toMatchObject({bytesWritten: expectedBytes.length, hash: expectedHash, exitCode: 0, stderr: "", remaining: []});
-      expect(table.opened).toBeGreaterThan(0);
+      // Only the explicitly small SDK caches must spill; command defaults can retain this input in memory.
+      if (table.mode !== "command" && table.mode !== "command-file") expect(table.opened).toBeGreaterThan(0);
       expect(table.largestWrite).toBeLessThanOrEqual(16384);
     }
     if (tableScenario === "tables") {

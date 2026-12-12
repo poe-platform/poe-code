@@ -15,6 +15,7 @@ const installedIdentity = "@poe-platform/toolcraft-schema";
 const installReached = new Error("artifact validation passed; consumer installation starts");
 let bundledName: string;
 let compositionName: string;
+let compositionVersions: string[];
 
 beforeEach(() => {
   vi.resetModules();
@@ -29,6 +30,7 @@ beforeEach(() => {
   });
   bundledName = installedIdentity;
   compositionName = installedIdentity;
+  compositionVersions = ["0.0.1"];
   runNpm.mockImplementation((args: string[]) => {
     if (args[0] === "pack") return JSON.stringify([{ filename: `${path.basename(args[1])}.tgz` }]);
     throw installReached;
@@ -43,7 +45,7 @@ beforeEach(() => {
       schemaVersion: 1,
       packages: [
         { name: "toolcraft", version: "1.0.0", license: "MIT" },
-        { name: compositionName, version: "0.0.1", license: "MIT" }
+        ...compositionVersions.map(version => ({ name: compositionName, version, license: "MIT" }))
       ]
     });
     if (args[2] === "package/node_modules/toolcraft-schema/package.json") return JSON.stringify({
@@ -75,5 +77,15 @@ it("rejects a bundle that substitutes the import name for the declared registry 
 
 it("rejects composition metadata that reports the import name instead of the registry identity", async () => {
   compositionName = "toolcraft-schema";
+  await expect(import("./verify-toolcraft-standalone.mjs")).rejects.toThrow("exact version for toolcraft-schema");
+});
+
+it("validates the bundled version when composition includes another version of the same package", async () => {
+  compositionVersions = ["0.0.1", "0.0.2"];
+  await expect(import("./verify-toolcraft-standalone.mjs")).rejects.toBe(installReached);
+});
+
+it("rejects composition metadata that only includes another version of the bundled package", async () => {
+  compositionVersions = ["0.0.2"];
   await expect(import("./verify-toolcraft-standalone.mjs")).rejects.toThrow("exact version for toolcraft-schema");
 });

@@ -382,12 +382,10 @@ try {
     }
   }
 
-  const compositionByName = new Map(
-    toolcraftComposition.packages.map((entry) => [entry.name, entry])
-  );
   const expectedTinyHttpVersion = process.env.EXPECTED_TINY_HTTP_MCP_SERVER_VERSION;
   assert(
-    compositionByName.get("toolcraft")?.version === toolcraftPackageJson.version,
+    toolcraftComposition.packages.some((entry) =>
+      entry.name === "toolcraft" && entry.version === toolcraftPackageJson.version),
     "Expected composition to include the exact toolcraft version."
   );
   for (const dependencyName of bundledRuntimeDependencies) {
@@ -397,9 +395,10 @@ try {
     );
     const expectedVersion =
       privateWorkspaceVersions.get(dependencyName) ?? bundledPackageJson.version;
-    const compositionPackage = compositionByName.get(bundledPackageJson.name ?? dependencyName);
+    const compositionPackage = toolcraftComposition.packages.find((entry) =>
+      entry.name === (bundledPackageJson.name ?? dependencyName) && entry.version === expectedVersion);
     assert(
-      compositionPackage?.version === expectedVersion,
+      compositionPackage !== undefined,
       `Expected composition to include exact version for ${dependencyName}.`
     );
     assert(
@@ -417,7 +416,8 @@ try {
       `Expected bundled tiny-http-mcp-server version ${expectedTinyHttpVersion}.`
     );
     assert(
-      compositionByName.get("tiny-http-mcp-server")?.version === expectedTinyHttpVersion,
+      toolcraftComposition.packages.some((entry) =>
+        entry.name === "tiny-http-mcp-server" && entry.version === expectedTinyHttpVersion),
       `Expected composition to report tiny-http-mcp-server version ${expectedTinyHttpVersion}.`
     );
   }

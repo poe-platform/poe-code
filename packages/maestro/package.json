@@ -31,7 +31,7 @@
     "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.14",
     "@poe-code/ralph": "*",
     "@poe-code/superintendent": "*",
-    "@poe-code/task-list": "npm:@poe-platform/task-list@0.0.3",
+    "@poe-code/task-list": "npm:@poe-platform/task-list@0.0.14",
     "yaml": "^2.8.2"
   },
   "devDependencies": {

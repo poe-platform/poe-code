@@ -24,7 +24,7 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.3",
+    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.15",
     "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
     "@poe-code/workspace-resolver": "*"
   },

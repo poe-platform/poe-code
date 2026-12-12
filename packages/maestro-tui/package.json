@@ -23,7 +23,7 @@
     "@poe-code/maestro": "*",
     "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "@poe-code/plan-browser": "*",
-    "@poe-code/task-list": "npm:@poe-platform/task-list@0.0.3",
+    "@poe-code/task-list": "npm:@poe-platform/task-list@0.0.14",
     "yaml": "^2.8.2"
   }
 }

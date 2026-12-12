@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.3",
+    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.15",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "vitest": "4.1.11",
@@ -49,6 +49,6 @@
     "directory": "packages/process-runner-rust"
   },
   "dependencies": {
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   }
 }

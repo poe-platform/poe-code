@@ -19,7 +19,7 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.5",
+    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.16",
     "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "@poe-code/experiment-loop": "*",
     "@poe-code/pipeline": "*",

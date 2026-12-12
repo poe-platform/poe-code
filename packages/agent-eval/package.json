@@ -14,7 +14,7 @@
     "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.14",
     "@poe-code/experiment-loop": "*",
     "@poe-code/pipeline": "*",
-    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.3",
+    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.15",
     "@poe-code/superintendent": "*",
     "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "toolcraft": "*",

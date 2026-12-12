@@ -435,7 +435,7 @@ last
 EOF
         less -Ns +/target_line -i /tmp/pager.txt
         echo "---"
-        more -N -n +3 -s /tmp/pager.txt
+        more -n 3 +3 -s /tmp/pager.txt
         echo "---"
         less -N -p TARGET /tmp/pager.txt
       `);

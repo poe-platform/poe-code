@@ -33,7 +33,13 @@
         "--show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "cSBRCg==",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n",
+          "buffered": {
+            "stdout": "cSBR"
+          },
+          "retained": {
+            "stdout": "cSBR"
+          }
         },
         "--check": {
           "status": 3,
@@ -66,7 +72,13 @@
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
+          "buffered": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -120,7 +132,13 @@
         "--show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "cSBRCg==",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings\n",
+          "buffered": {
+            "stdout": "cSBR"
+          },
+          "retained": {
+            "stdout": "cSBR"
+          }
         },
         "--check": {
           "status": 3,
@@ -153,7 +171,13 @@
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
+          "buffered": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -207,7 +231,13 @@
         "--show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "cSBRCg==",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings\n",
+          "buffered": {
+            "stdout": "cSBR"
+          },
+          "retained": {
+            "stdout": "cSBR"
+          }
         },
         "--check": {
           "status": 3,
@@ -240,7 +270,13 @@
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
+          "buffered": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -357,7 +393,13 @@
         "--show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "QQD/IA==",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n",
+          "buffered": {
+            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
+          },
+          "retained": {
+            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
+          }
         },
         "--check": {
           "status": 3,
@@ -390,7 +432,13 @@
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
+          "buffered": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -512,17 +560,35 @@
         "--show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "QQD/IA==",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n",
+          "buffered": {
+            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
+          },
+          "retained": {
+            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
+          }
         },
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
+          "buffered": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--pages . 1 -- out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
+          "buffered": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -581,17 +647,35 @@
         "--show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "QQD/IA==",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n",
+          "buffered": {
+            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
+          },
+          "retained": {
+            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
+          }
         },
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
+          "buffered": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--pages . 1 -- out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
+          "buffered": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -698,22 +782,46 @@
         "--show-object=4": {
           "status": 3,
           "stdout": "T2JqZWN0IGlzIHN0cmVhbS4gIERpY3Rpb25hcnk6Cjw8IC9MZW5ndGggMiA+Pgo=",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n",
+          "buffered": {
+            "stdout": "T2JqZWN0IGlzIHN0cmVhbS4gIERpY3Rpb25hcnk6Cjw8IC9MZW5ndGggMSAvTGVuZ3RoIDIgPj4K"
+          },
+          "retained": {
+            "stdout": "T2JqZWN0IGlzIHN0cmVhbS4gIERpY3Rpb25hcnk6Cjw8IC9MZW5ndGggMSAvTGVuZ3RoIDIgPj4K"
+          }
         },
         "--show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "QQD/IA==",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n",
+          "buffered": {
+            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
+          },
+          "retained": {
+            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
+          }
         },
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
+          "buffered": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--pages . 1 -- out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
+          "buffered": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -820,7 +928,13 @@
         "--show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "cSBRCg==",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings\n",
+          "buffered": {
+            "stdout": "cSBR"
+          },
+          "retained": {
+            "stdout": "cSBR"
+          }
         },
         "--check": {
           "status": 3,
@@ -853,7 +967,13 @@
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
+          "buffered": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -882,9 +1002,10 @@
           "stdout": "MQo=",
           "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n",
           "buffered": {
-            "status": 3,
-            "stdout": "MQo=",
             "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
           }
         },
         "--show-xref": {
@@ -892,9 +1013,10 @@
           "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUKNC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIxOAo1LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMjcwCg==",
           "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n",
           "buffered": {
-            "status": 3,
-            "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUKNC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIxOAo1LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMjcwCg==",
             "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
           }
         },
         "--show-object=4": {
@@ -902,9 +1024,10 @@
           "stdout": "T2JqZWN0IGlzIHN0cmVhbS4gIERpY3Rpb25hcnk6Cjw8IC9MZW5ndGggMSA+Pgo=",
           "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n",
           "buffered": {
-            "status": 3,
-            "stdout": "T2JqZWN0IGlzIHN0cmVhbS4gIERpY3Rpb25hcnk6Cjw8IC9MZW5ndGggMSA+Pgo=",
             "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
           }
         },
         "--show-object=4 --raw-stream-data": {
@@ -912,9 +1035,12 @@
           "stdout": "cSBRCg==",
           "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n",
           "buffered": {
-            "status": 3,
             "stdout": "cSBR",
             "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stdout": "cSBR",
+            "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
           }
         },
         "--check": {
@@ -922,9 +1048,10 @@
           "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
           "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n",
           "buffered": {
-            "status": 3,
-            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
             "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
           }
         },
         "--check-linearization": {
@@ -932,9 +1059,10 @@
           "stdout": "aW4ucGRmIGlzIG5vdCBsaW5lYXJpemVkCg==",
           "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n",
           "buffered": {
-            "status": 3,
-            "stdout": "aW4ucGRmIGlzIG5vdCBsaW5lYXJpemVkCg==",
             "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
           }
         },
         "--json --json-key=pages": {
@@ -942,9 +1070,10 @@
           "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogWwogICAgICAgICI0IDAgUiIKICAgICAgXSwKICAgICAgImltYWdlcyI6IFtdLAogICAgICAibGFiZWwiOiBudWxsLAogICAgICAib2JqZWN0IjogIjMgMCBSIiwKICAgICAgIm91dGxpbmVzIjogW10sCiAgICAgICJwYWdlcG9zZnJvbTEiOiAxCiAgICB9CiAgXQp9Cg==",
           "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n",
           "buffered": {
-            "status": 3,
-            "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogWwogICAgICAgICI0IDAgUiIKICAgICAgXSwKICAgICAgImltYWdlcyI6IFtdLAogICAgICAibGFiZWwiOiBudWxsLAogICAgICAib2JqZWN0IjogIjMgMCBSIiwKICAgICAgIm91dGxpbmVzIjogW10sCiAgICAgICJwYWdlcG9zZnJvbTEiOiAxCiAgICB9CiAgXQp9Cg==",
             "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
           }
         },
         "--json --json-key=qpdf --json-object=4": {
@@ -952,9 +1081,12 @@
           "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjciLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiB0cnVlLAogICAgICAibWF4b2JqZWN0aWQiOiA1CiAgICB9LAogICAgewogICAgICAib2JqOjQgMCBSIjogewogICAgICAgICJzdHJlYW0iOiB7CiAgICAgICAgICAiZGljdCI6IHsKICAgICAgICAgICAgIi9MZW5ndGgiOiAxCiAgICAgICAgICB9CiAgICAgICAgfQogICAgICB9CiAgICB9CiAgXQp9Cg==",
           "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n",
           "buffered": {
-            "status": 3,
             "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjciLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogNQogICAgfSwKICAgIHsKICAgICAgIm9iajo0IDAgUiI6IHsKICAgICAgICAic3RyZWFtIjogewogICAgICAgICAgImRpY3QiOiB7CiAgICAgICAgICAgICIvTGVuZ3RoIjogMQogICAgICAgICAgfQogICAgICAgIH0KICAgICAgfQogICAgfQogIF0KfQo=",
             "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjciLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogNQogICAgfSwKICAgIHsKICAgICAgIm9iajo0IDAgUiI6IHsKICAgICAgICAic3RyZWFtIjogewogICAgICAgICAgImRpY3QiOiB7CiAgICAgICAgICAgICIvTGVuZ3RoIjogMQogICAgICAgICAgfQogICAgICAgIH0KICAgICAgfQogICAgfQogIF0KfQo=",
+            "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
           }
         },
         "--stream-data=uncompress out.pdf": {
@@ -962,9 +1094,10 @@
           "stdout": "",
           "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
           "buffered": {
-            "status": 3,
-            "stdout": "",
             "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
           }
         },
         "--check --show-object=4 --raw-stream-data": {

@@ -32,8 +32,8 @@ pdfinfo out.pdf > info.txt
 grep -q "Title:           Spec Manual" info.txt
 grep -q "Pages:           3" info.txt
 grep -q "841.89 x 595.28 pts (A4)" info.txt
-pdftotext out.pdf - | grep -q "PoeManual"
-pdftotext out.pdf - | grep -q "p.2/3"
+pdftotext out.pdf - | grep "PoeManual" > /dev/null
+pdftotext out.pdf - | grep "p.2/3" > /dev/null
 
 set +e
 wkhtmltopdf toc doc.html bad_toc.pdf 2>toc_err.txt
@@ -68,15 +68,15 @@ HTML
 wkhtmltopdf --copies 2 --collate two.html collated.pdf
 wkhtmltopdf --copies 2 --no-collate two.html uncollated.pdf
 
-pdftotext -f 1 -l 1 collated.pdf - | grep -q "AlphaPage"
-pdftotext -f 2 -l 2 collated.pdf - | grep -q "BetaPage"
-pdftotext -f 3 -l 3 collated.pdf - | grep -q "AlphaPage"
-pdftotext -f 4 -l 4 collated.pdf - | grep -q "BetaPage"
+pdftotext -f 1 -l 1 collated.pdf - | grep "AlphaPage" > /dev/null
+pdftotext -f 2 -l 2 collated.pdf - | grep "BetaPage" > /dev/null
+pdftotext -f 3 -l 3 collated.pdf - | grep "AlphaPage" > /dev/null
+pdftotext -f 4 -l 4 collated.pdf - | grep "BetaPage" > /dev/null
 
-pdftotext -f 1 -l 1 uncollated.pdf - | grep -q "AlphaPage"
-pdftotext -f 2 -l 2 uncollated.pdf - | grep -q "AlphaPage"
-pdftotext -f 3 -l 3 uncollated.pdf - | grep -q "BetaPage"
-pdftotext -f 4 -l 4 uncollated.pdf - | grep -q "BetaPage"
+pdftotext -f 1 -l 1 uncollated.pdf - | grep "AlphaPage" > /dev/null
+pdftotext -f 2 -l 2 uncollated.pdf - | grep "AlphaPage" > /dev/null
+pdftotext -f 3 -l 3 uncollated.pdf - | grep "BetaPage" > /dev/null
+pdftotext -f 4 -l 4 uncollated.pdf - | grep "BetaPage" > /dev/null
 
 cat two.html | wkhtmltopdf - - > streamed.pdf
 qpdf --show-npages streamed.pdf
@@ -351,18 +351,18 @@ wkhtmltopdf a.html a.pdf
 wkhtmltopdf b.html b.pdf
 
 qpdf --empty --pages a.pdf r1-r2 b.pdf 1-4:odd -- rev_odd.pdf
-qpdf --show-npages rev_odd.pdf | grep -q "^4$"
-pdftotext -f 1 -l 1 rev_odd.pdf - | grep -q "A4"
-pdftotext -f 2 -l 2 rev_odd.pdf - | grep -q "A3"
-pdftotext -f 3 -l 3 rev_odd.pdf - | grep -q "B1"
-pdftotext -f 4 -l 4 rev_odd.pdf - | grep -q "B3"
+qpdf --show-npages rev_odd.pdf | grep "^4$" > /dev/null
+pdftotext -f 1 -l 1 rev_odd.pdf - | grep "A4" > /dev/null
+pdftotext -f 2 -l 2 rev_odd.pdf - | grep "A3" > /dev/null
+pdftotext -f 3 -l 3 rev_odd.pdf - | grep "B1" > /dev/null
+pdftotext -f 4 -l 4 rev_odd.pdf - | grep "B3" > /dev/null
 
 qpdf --empty --collate=2 --pages a.pdf 1-4 b.pdf 1-4 -- collated2.pdf
-pdftotext -f 1 -l 1 collated2.pdf - | grep -q "A1"
-pdftotext -f 2 -l 2 collated2.pdf - | grep -q "A2"
-pdftotext -f 3 -l 3 collated2.pdf - | grep -q "B1"
-pdftotext -f 4 -l 4 collated2.pdf - | grep -q "B2"
-pdftotext -f 5 -l 5 collated2.pdf - | grep -q "A3"
+pdftotext -f 1 -l 1 collated2.pdf - | grep "A1" > /dev/null
+pdftotext -f 2 -l 2 collated2.pdf - | grep "A2" > /dev/null
+pdftotext -f 3 -l 3 collated2.pdf - | grep "B1" > /dev/null
+pdftotext -f 4 -l 4 collated2.pdf - | grep "B2" > /dev/null
+pdftotext -f 5 -l 5 collated2.pdf - | grep "A3" > /dev/null
 echo "OK_QPDF_PAGES"
 `,
       );
@@ -601,7 +601,7 @@ pdftk a_raw.pdf update_info a_bm.info output a.pdf
 pdftk b_raw.pdf update_info b_bm.info output b.pdf
 
 pdftk A=a.pdf BC=b.pdf cat A1-4oddeast BC2-1left output cat_out.pdf
-qpdf --show-npages cat_out.pdf | grep -q "^4$"
+qpdf --show-npages cat_out.pdf | grep "^4$" > /dev/null
 pdfinfo -f 1 -l 4 cat_out.pdf > cat_info.txt
 grep -q "Page    1 rot:   90" cat_info.txt
 grep -q "Page    3 rot:   270" cat_info.txt
@@ -613,10 +613,10 @@ grep -q "BookmarkTitle: Appendix2" cat_dump.txt
 grep -q "BookmarkPageNumber: 3" cat_dump.txt
 
 pdftk A=a.pdf BC=b.pdf shuffle A1-2 BC1-2 output shuf_out.pdf
-pdftotext -f 1 -l 1 shuf_out.pdf - | grep -q "A1"
-pdftotext -f 2 -l 2 shuf_out.pdf - | grep -q "B1"
-pdftotext -f 3 -l 3 shuf_out.pdf - | grep -q "A2"
-pdftotext -f 4 -l 4 shuf_out.pdf - | grep -q "B2"
+pdftotext -f 1 -l 1 shuf_out.pdf - | grep "A1" > /dev/null
+pdftotext -f 2 -l 2 shuf_out.pdf - | grep "B1" > /dev/null
+pdftotext -f 3 -l 3 shuf_out.pdf - | grep "A2" > /dev/null
+pdftotext -f 4 -l 4 shuf_out.pdf - | grep "B2" > /dev/null
 echo "OK_PDFTK_CAT_SHUFFLE"
 `,
       );

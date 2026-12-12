@@ -1934,13 +1934,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
             const scale = (run.horizontalScale ?? 100) / 100, size = run.size ?? 11;
             if (run.highlight && run.text) {
-              const {ascent, descent} = docxHighlightMetrics(size, !!run.bold, !!run.italic, run.fontFamily);
+              const {ascent, descent} = docxHighlightMetrics(run.escapementSize ?? size, !!run.bold, !!run.italic, run.fontFamily);
+              const portionBaseline = baseline - (run.escapementSize === undefined ? 0 : run.baselineRise ?? 0);
               const spacing = docxCharacterSpacing(run.characterSpacing, size);
               const width = docxRunWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale
                 + spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
               const highlight = run.highlight;
               const color = typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0";
-              await pdf.append(`q\n${color} rg\n${finalLayout.left + run.x} ${baseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
+              await pdf.append(`q\n${color} rg\n${finalLayout.left + run.x} ${portionBaseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
             }
             if (run.shadow && !run.emboss && !run.imprint) {
               for (const shadow of docxTextShadow(run.text, finalLayout.left + run.x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning)) {

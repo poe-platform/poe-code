@@ -44,7 +44,7 @@ export interface DocBlock {
   cellDirections?: ("tbRl" | "btLr" | undefined)[][];
   cellFills?: (string | undefined)[][];
   cellStyles?: NonNullable<DocBlock["styles"]>[][];
-  cellParagraphs?: {left: number; top: number; continuation?: boolean; inset?: number; alignment?: "center" | "right" | undefined; margins?: [number, number]; text: string; styles: NonNullable<DocBlock["styles"]>}[][][];
+  cellParagraphs?: {left: number; top: number; continuation?: boolean; inset?: number; alignment?: "center" | "right" | undefined; margins?: [number, number]; text: string; styles: NonNullable<DocBlock["styles"]>; image?: {bytes: Uint8Array; width: number; height: number}}[][][];
   headerRows?: number;
   borders?: DocxTableBorders | undefined;
   columnWidths?: number[] | undefined;
@@ -180,7 +180,15 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   let alignment: DocBlock["alignment"];
   let spacing: ReturnType<typeof paragraphSpacing> = {};
   let styles: NonNullable<DocBlock["styles"]> = [];
-  const tables: { rows: string[][]; row: string[]; cell: string | undefined }[] = [];
+  const tables: { rows: string[][]; row: string[]; cell: string | undefined; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; top: number }[] = [];
+  const flushCell = (table: typeof tables[number]) => {
+    const text = (table.cell ?? "").slice(table.offset).replace(/[\t\n\r\f ]+/g, " ").trim();
+    if (text) {
+      table.paragraphs.at(-1)!.at(-1)!.push({left: 0, top: table.top, text, styles: [], margins: [6, 6]});
+      table.top += 15;
+    }
+    table.offset = table.cell?.length ?? 0;
+  };
   const flush = () => {
     const value = preformatted ? text : text.split("\n").map(line => line.replace(/[\t\r\f ]+/g, " ").trim()).join("\n");
     if (value) {
@@ -259,23 +267,37 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (exit) {
         const table = tables.pop()!;
         if (tables.length) append(table.rows.map(row => row.join(" ")).join(" "));
-        else blocks.push({ kind: "table", rows: table.rows });
+        else blocks.push({ kind: "table", rows: table.rows,
+          ...(table.paragraphs.some(row => row.some(cell => cell.length)) ? {cellParagraphs: table.paragraphs} : {}) });
       } else {
         if (!tables.length) flush();
-        tables.push({ rows: [], row: [], cell: undefined });
+        tables.push({ rows: [], row: [], cell: undefined, paragraphs: [], offset: 0, top: 0 });
       }
     } else if (tables.length) {
       const table = tables.at(-1)!;
       if (tag === "tr") {
         if (exit) table.rows.push(table.row);
-        else table.row = [];
+        else { table.row = []; table.paragraphs.push([]); }
       } else if (tag === "td" || tag === "th") {
         if (exit) {
           table.row.push((table.cell ?? "").replace(/[\t\n\r\f ]+/g, " ").trim());
           table.cell = undefined;
-        } else table.cell = "";
+        } else {
+          table.cell = ""; table.offset = 0; table.top = 0;
+          table.paragraphs.at(-1)!.push([]);
+        }
+      } else if (tag === "img" && !exit && images && table.cell !== undefined && "attrs" in node) {
+        const image = htmlPngImage(node.attrs);
+        if (image) {
+          flushCell(table);
+          table.paragraphs.at(-1)!.at(-1)!.push({left: 0, top: table.top, text: "", styles: [],
+            image: {bytes: image.imageBytes!, width: image.width!, height: image.height!}});
+          table.top += image.height!;
+        }
       } else if (boundaries.has(tag) || tag === "br") append(" ");
     } else if (tag === "img" && !exit && images && "attrs" in node) {
+          const paragraphs = table.paragraphs.at(-1)!.at(-1)!;
+          if (paragraphs.length) flushCell(table);
       const image = htmlPngImage(node.attrs);
       if (image) { flush(); blocks.push(image); }
     } else if (tag === "pre") {

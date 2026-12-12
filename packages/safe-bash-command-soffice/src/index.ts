@@ -1307,6 +1307,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           : block.cellDirections?.[rowIndex]?.[column] || !block.cellStyles?.[rowIndex]?.[column]?.some(style => style.size !== undefined || style.highlight) ? [] : [{left: 0, top: 0, text, styles: block.cellStyles?.[rowIndex]?.[column] ?? [], margins: [6, 6]}];
         let extraTop = 0;
         return paragraphs.flatMap(paragraph => {
+          if (paragraph.image) {
+            const scale = Math.min(1, Math.max(1, (block.columnWidths?.[column] ?? colWidth) - 12) / paragraph.image.width);
+            const image = {...paragraph.image, width: paragraph.image.width * scale, height: paragraph.image.height * scale};
+            const top = paragraph.top + extraTop;
+            extraTop += image.height - paragraph.image.height;
+            return [{...paragraph, top, image}];
+          }
           if (!paragraph.margins) return [paragraph];
           const available = Math.max(1, (block.columnWidths?.[column] ?? colWidth) - paragraph.margins[0] - paragraph.margins[1]);
           const lines = new DocxCellLines(available), spans: {start: number; end: number; width: number; size: number}[] = [];
@@ -1334,6 +1341,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const cellHeights = block.rows.map((row, rIdx) => row.map((text, cIdx) => {
         let height = 10;
         for (const paragraph of cellParagraphs[rIdx]![cIdx]!) {
+          if (paragraph.image) { height = Math.max(height, paragraph.top + paragraph.image.height); continue; }
           const size = paragraph.styles.reduce((size, style) => Math.max(size, style.size ?? 10), 10);
           height = Math.max(height, paragraph.top + 10 + (size - 10) * 0.5);
         }
@@ -1422,9 +1430,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const vertical = block.cellVerticals?.[rIdx]?.[cIdx];
           const offsetY = vertical ? docxCellVerticalOffset(vertical, height, cellHeights[rIdx]![cIdx]!) : 0;
           const paragraphs = cellParagraphs?.[rIdx]?.[cIdx];
-          const contents = paragraphs?.length ? paragraphs : [{left: 0, top: undefined, continuation: false, inset: undefined, text: cellText, styles: block.cellStyles?.[rIdx]?.[cIdx] ?? []}];
+          const contents = paragraphs?.length ? paragraphs : [{left: 0, top: undefined, continuation: false, inset: undefined, image: undefined, text: cellText, styles: block.cellStyles?.[rIdx]?.[cIdx] ?? []}];
           for (const paragraph of contents) {
           const paragraphStart = tags ? page.getContentAst().length : 0;
+          if (paragraph.image) {
+            const image = paragraph.image;
+            page.drawImage(doc.embedPng(image.bytes), {x: cellX + 6, y: rowTop - 6 - paragraph.top! - offsetY - image.height,
+              width: image.width, height: image.height});
+            tags?.add(page, --cellBlock, "Figure", paragraphStart);
+            continue;
+          }
           const cellText = paragraph.text, styles = paragraph.styles;
           const direction = block.cellDirections?.[rIdx]?.[cIdx];
           const cellWidth = block.columnWidths?.[cIdx] ?? colWidth;

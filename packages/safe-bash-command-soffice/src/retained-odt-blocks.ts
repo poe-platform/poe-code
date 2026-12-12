@@ -490,7 +490,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           if (value !== undefined && value !== "1") blocks.hasUnsupportedOdtTable = true;
         }
       }
-      const total = (await tableWidth(element, tableStyles)).width;
+      const total = tableFrame?.width ?? (await tableWidth(element, tableStyles)).width;
       const grid: {width?: number; relative?: number}[] = [];
       for await (const column of index.elements(element.open + 1, element.end, ["table-column"], true)) {
         const count = Number(await attribute(column, "number-columns-repeated") ?? 1);

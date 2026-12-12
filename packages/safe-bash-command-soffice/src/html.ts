@@ -439,8 +439,8 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     if (tag === "u" && !exit) style = { ...style, underline: 1 };
     if (tag === "a" && !exit && "attrs" in node) {
       const uri = node.attrs.find(attr => attr.name === "href")?.value;
-      // Writer's hyperlink style replaces ancestor color before author overrides.
-      if (uri) style = { ...style, uri, color: "000080", underline: 1 };
+      // A present href, even empty, applies Writer's hyperlink style before author overrides.
+      if (uri !== undefined) style = { ...style, uri, color: "000080", underline: 1 };
     }
     if (!exit && "attrs" in node) {
       // Writer looks up the complete class attribute, rather than splitting class tokens.

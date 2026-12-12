@@ -79,15 +79,19 @@ test("HTML underline boundaries survive normalized whitespace, entities, breaks 
 });
 
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const style of ["", "color:red", "color:red;text-decoration:none", "text-decoration:underline"]) {
-  test(`HTML hyperlinks retain the Writer default underline and author overrides: ${style || "default"} (${route})`, async () => {
-    const uri = "https://example.com/retained?q=1#target";
+for (const uri of ["", "https://example.com/retained?q=1#target"])
+for (const style of ["", "color:red", "text-decoration:none", "color:red;text-decoration:none", "text-decoration:underline"]) {
+  test(`HTML hyperlinks retain the Writer default underline and author overrides: href="${uri}" ${style || "default"} (${route})`, async () => {
     const body = (decoration: string) => `Before <a href="${uri}" style="${decoration}">Target</a> After`;
     const [plain] = await convert(body(`${style};text-decoration:none`), route);
     const [page] = await convert(body(style), route);
     assert.deepEqual(page!.glyphs, plain!.glyphs, "underline preserves visible text and glyph placement");
     assert.deepEqual(page!.annotations, plain!.annotations, "underline preserves exact clickable bounds");
-    assert.deepEqual(page!.annotations.map(annotation => annotation.uri), [uri]);
+    assert.deepEqual(page!.annotations.map(annotation => annotation.uri), uri ? [uri] : [], "empty href must not invent a destination");
+    for (const [index, glyph] of page!.glyphs.entries()) {
+      const color = index >= 7 && index < 13 ? style.includes("red") ? [255, 0, 0] : [0, 0, 128] : [0, 0, 0];
+      assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b].map(channel => Math.round(channel * 255)), color);
+    }
     assert.equal(page!.glyphs.map(glyph => glyph.unicode).join(""), "Before Target After");
     assert.equal(plain!.paths.length, 0);
     assert.equal(page!.paths.length, Number(!style.includes("none")));
@@ -110,11 +114,24 @@ for (const style of ["", "color:red", "color:red;text-decoration:none", "text-de
   });
 }
 
+// Recorded LibreOffice WASM 24.8.8 controls: absent href and name-only
+// anchors remain plain; a present empty href receives the hyperlink style.
+for (const route of ["command", "file"] as const)
+for (const attributes of ["", 'name="bookmark"']) {
+  test(`HTML anchors without href remain plain: ${attributes || "no attributes"} (${route})`, async () => {
+    const [plain] = await convert("Before Target After", route);
+    const [page] = await convert(`Before <a ${attributes}>Target</a> After`, route);
+    assert.deepEqual(page!.glyphs, plain!.glyphs);
+    assert.deepEqual(page!.paths, []);
+    assert.deepEqual(page!.annotations, []);
+  });
+}
+
 test("HTML link underline defaults stay scoped and precede inline overrides", () => {
   const [block] = parseHtmlBlocks('<p>A<a href="https://example.com">B<span>C</span><span style="text-decoration:none">D</span>E</a>F' +
     '<a name="bookmark">G</a><a href="">H</a><a href="https://example.com" style="text-decoration:none">I<u>J</u>K</a>L</p>');
   assert.deepEqual(block!.styles?.map(style => [block!.text!.slice(style.start, style.end), style.underline ?? 0]),
-    [["A", 0], ["BC", 1], ["D", 0], ["E", 1], ["FGH", 0], ["I", 0], ["J", 1], ["K", 0], ["L", 0]]);
+    [["A", 0], ["BC", 1], ["D", 0], ["E", 1], ["FG", 0], ["H", 1], ["I", 0], ["J", 1], ["K", 0], ["L", 0]]);
 });
 
 test("HTML paragraph underlines inherit and inline declarations retain their precedence", () => {

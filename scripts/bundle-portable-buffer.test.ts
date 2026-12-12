@@ -1,6 +1,7 @@
 import path from "node:path";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { findPackageJSON } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { build } from "esbuild";
 import { expect, it } from "vitest";
@@ -73,7 +74,7 @@ it("preserves browser chunks when publishing the installed standalone bootstrap"
   const realm = createContext({ TextEncoder, TextDecoder, Uint8Array });
   runInContext(script, realm);
   expect(runInContext('typeof Buffer', realm)).toBe("undefined");
-  const converter = new URL("../node_modules/@poe-platform/safe-bash/node_modules/@poe-code/document-converter-rust/dist/", import.meta.url);
+  const converter = new URL("./dist/", pathToFileURL(findPackageJSON("@poe-code/document-converter-rust", import.meta.url)!));
   for (const name of ["Liberation", "DejaVu", "NotoSansSC", "JetBrainsMono", "Unicode", "Python"]) {
     expect(await readFile(new URL("LICENSE." + name, converter), "utf8")).not.toBe("");
   }

@@ -801,7 +801,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const first = blocks.snapshot().count;
           const name = await index.attribute(page, "name");
           if (!notes && name?.length) await blocks.setPageOutline(first, xml.value(name, true));
-          for await (const element of index.elements(content ? content.open + 1 : page.end, content?.end ?? page.end, ["p", "h", "table", "frame", "notes", "ellipse", "line", "rect"], true)) {
+          for await (const element of index.elements(content ? content.open + 1 : page.end, content?.end ?? page.end, ["p", "h", "table", "frame", "notes", "ellipse", "circle", "line", "rect"], true)) {
             const tag = await index.name(element.name);
             if (tag === "notes") continue;
             // Impress PDF export selects visible objects, including their descendants.
@@ -813,7 +813,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               continue;
             }
             if (tag === "line") { await line(element); continue; }
-            if (tag === "ellipse") {
+            if (tag === "ellipse" || tag === "circle") {
               // Arcs and sectors have different geometry; retain only full ellipses.
               const kind = await attribute(element, "kind");
               if (kind !== undefined && kind !== "full") continue;

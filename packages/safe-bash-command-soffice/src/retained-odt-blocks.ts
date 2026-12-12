@@ -15,6 +15,7 @@ import { retainOdtParagraphProperties } from "./retained-odt-paragraph-propertie
 import { retainOdtSpacing } from "./retained-odt-spacing.js";
 import { retainOdtLists, type OdtListElement } from "./retained-odt-lists.js";
 import { odtLength } from "./odt-length.js";
+import { odtFramePosition } from "./odt-frame-position.js";
 import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
 
 /** ODT PDF blocks retain text, frame order and packaged media in caller storage. */
@@ -425,8 +426,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             const padding = await margins(await attribute(element, "style-name", 4096), "padding");
             // Impress's default text distances: 0.25 cm horizontally, 0.125 cm vertically.
             const left = padding.left ?? 72 / 2.54 / 4, top = padding.top ?? 72 / 2.54 / 8;
-            textFrame = {x: odtLength(await attribute(element, "x") ?? "0pt") + left,
-              y: odtLength(await attribute(element, "y") ?? "0pt") + top,
+            const position = odtFramePosition(await attribute(element, "x"), await attribute(element, "y"), await attribute(element, "transform", 4096));
+            textFrame = {x: position.x + left, y: position.y + top,
               width: odtLength(width) - left - (padding.right ?? 72 / 2.54 / 4),
               height: odtLength(height) - top - (padding.bottom ?? 72 / 2.54 / 8), first: true};
             if (textFrame.width <= 0 || textFrame.height <= 0) throw new Error("Invalid ODP text frame dimensions");

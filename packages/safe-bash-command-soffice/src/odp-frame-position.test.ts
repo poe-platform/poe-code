@@ -53,3 +53,38 @@ it("wraps independent frames, continues paragraphs and preserves slide order and
   assert.ok(glyphs.filter(g => g.fontName === "Helvetica-Bold").every(g => g.matrix[4] >= 76 && g.matrix[4] < 148));
   assert.equal(pdf.getPage(1).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "Last");
 });
+
+it("applies the recorded ODP text translation without changing its size or orientation", async () => {
+  for (const [name, x] of [["control", 79.087], ["translated", 223.087]] as const) {
+    const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-translation/${name}.odp`, import.meta.url))));
+    assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540]]);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "MARKER");
+    // Recorded LibreOffice WASM origins; the existing baseline difference is under 0.04pt.
+    assert.ok(Math.abs(glyphs[0]!.matrix[4] - x) < 0.01);
+    assert.ok(Math.abs(540 - glyphs[0]!.baselineY - 91.871) < 0.04);
+    assert.ok(glyphs.every(glyph => glyph.fontSize === 18 && glyph.matrix[1] === 0 && glyph.matrix[2] === 0));
+  }
+});
+
+for (const [position, transform, x, y] of [
+  ["", "rotate (0) translate (3in 1in)", 216, 72],
+  ['svg:x="1in" svg:y="2in"', "translate(2.54cm -25.4mm)", 144, 72],
+  ['svg:x="3in" svg:y="2in"', "translate(-6pc, +12pt)", 144, 156],
+  ['svg:x="1in" svg:y="1in"', "translate(12pt) translate(-4pt 6pt)", 80, 78],
+  ['svg:x="1in" svg:y="1in"', "translate(  2.54cm&#x9;,&#xA;-25.4mm  )", 144, 0],
+  ["", "translate(-12pt -24pt)", -12, -24]
+] as const) it(`matches direct frame placement for ${position} ${transform}`, async () => {
+  const frame = (attributes: string) => `<draw:frame ${attributes} svg:width="80pt" svg:height="100pt"><draw:text-box><text:p>Alpha beta gamma</text:p><text:p>Next</text:p></draw:text-box></draw:frame>`;
+  const pdf = await convert(createStoredZipArchive({"content.xml": new TextEncoder().encode(
+    `<office:document-content xmlns:office="office" xmlns:draw="draw" xmlns:svg="svg" xmlns:text="text"><office:body><office:presentation><draw:page>${frame(`${position} draw:transform="${transform}"`)}</draw:page><draw:page>${frame(`svg:x="${x}pt" svg:y="${y}pt"`)}</draw:page></office:presentation></office:body></office:document-content>`
+  )}));
+  assert.equal(pdf.pageCount, 2);
+  const actual = pdf.getPage(0).evaluateDisplayList().glyphs;
+  const expected = pdf.getPage(1).evaluateDisplayList().glyphs;
+  assert.ok(actual.length > 0);
+  assert.ok(new Set(actual.map(glyph => glyph.baselineY)).size > 1);
+  assert.deepEqual(actual.map(({unicode, matrix, fontSize, fontName}) => ({unicode, matrix, fontSize, fontName})),
+    expected.map(({unicode, matrix, fontSize, fontName}) => ({unicode, matrix, fontSize, fontName})),
+    "translation preserves every glyph, line break, size and orientation");
+});

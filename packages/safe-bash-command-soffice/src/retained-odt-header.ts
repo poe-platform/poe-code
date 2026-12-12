@@ -109,13 +109,14 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     const bounds = {top: margins.top, bottom: margins.bottom, left: margins.left, right: margins.right};
     for (const side of ["top", "bottom", "left", "right"] as const) {
       const border = borders[side];
-      if (!border) continue;
       const padding = odtLength(attributes.get(`padding-${side}`) ?? attributes.get("padding") ?? "0pt");
       if (padding < 0) throw new Error("Invalid ODT page border padding");
-      blocks.pageBorders ??= {bounds};
-      blocks.pageBorders[side] = {...border, space: bounds[side]};
-      margins[side] += border.width + padding;
-      hasMargins = true;
+      if (border) {
+        blocks.pageBorders ??= {bounds};
+        blocks.pageBorders[side] = {...border, space: bounds[side]};
+      }
+      margins[side] += (border?.width ?? 0) + padding;
+      if (border || padding) hasMargins = true;
     }
   }
   // ODT footers end at the page's print-area bottom, unlike DOCX's separate footer offset.

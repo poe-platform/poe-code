@@ -22,10 +22,10 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 }
 
 const ns = 'xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:fo="fo"';
-function document(attributes: string) {
+function document(attributes: string, text = "Visible text<text:line-break/>".repeat(100)) {
   const encode = (value: string) => new TextEncoder().encode(value);
   return createStoredZipArchive({
-    "content.xml": encode(`<office:document-content ${ns}><office:body><office:text><text:p>${"Visible text<text:line-break/>".repeat(100)}</text:p></office:text></office:body></office:document-content>`),
+    "content.xml": encode(`<office:document-content ${ns}><office:body><office:text><text:p>${text}</text:p></office:text></office:body></office:document-content>`),
     "styles.xml": encode(`<office:document-styles ${ns}><office:automatic-styles><style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="612pt" fo:page-height="792pt" fo:margin="54pt" ${attributes}/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="Page"/></office:master-styles></office:document-styles>`)
   });
 }
@@ -53,6 +53,50 @@ for (const route of ["command", "file"] as const) {
       assert.ok(Math.abs(glyph.matrix[5] - before.glyphs[i]!.matrix[5] + 8) < 0.001);
     }
   });
+  // Recorded LibreOffice WASM controls retain padding even on unpainted sides.
+  for (const {name, attributes, left, top} of [
+    {name: "6pt padding", attributes: 'fo:padding="6pt"', left: 6, top: 6},
+    {name: "12pt padding", attributes: 'fo:padding="12pt"', left: 12, top: 12},
+    {name: "side padding", attributes: 'fo:padding-left="12pt" fo:padding-top="3pt"', left: 12, top: 3},
+    {name: "left border and padding", attributes: 'fo:border-left="4pt solid #ff0000" fo:padding="6pt"', left: 10, top: 6},
+    {name: "no border and side override", attributes: 'fo:border="none" fo:padding="6pt" fo:padding-left="0pt"', left: 0, top: 6}
+  ]) it(`preserves ${name} on unpainted page sides (${route})`, async () => {
+    const plain = await convert(document("", "Paragraph border"), route);
+    const padded = await convert(document(attributes, "Paragraph border"), route);
+    const before = plain.getPage(0).evaluateDisplayList(), after = padded.getPage(0).evaluateDisplayList();
+    assert.equal(padded.pageCount, 1);
+    assert.equal(after.glyphs.length, before.glyphs.length);
+    for (const [i, glyph] of after.glyphs.entries()) {
+      assert.ok(Math.abs(glyph.matrix[4] - before.glyphs[i]!.matrix[4] - left) < 0.001, "left inset");
+      assert.ok(Math.abs(glyph.matrix[5] - before.glyphs[i]!.matrix[5] + top) < 0.001, "top inset");
+    }
+    assert.equal(after.paths.length, name === "left border and padding" ? 1 : 0);
+    if (after.paths.length) {
+      assert.equal(after.paths[0]!.strokeWidth, 4);
+      assert.deepEqual(after.paths[0]!.strokeColor, {r: 1, g: 0, b: 0});
+      assert.deepEqual(after.paths[0]!.segments, [{kind: "move", x: 56, y: 54}, {kind: "line", x: 56, y: 738}]);
+    }
+  });
+  it(`uses padding without borders for wrapping and pagination on every page (${route})`, async () => {
+    const text = "Visible text ".repeat(600);
+    const padded = await convert(document('fo:padding="6pt" fo:padding-right="120pt" fo:padding-bottom="80pt"', text), route);
+    const inset = await convert(document('fo:margin-left="60pt" fo:margin-top="60pt" fo:margin-right="174pt" fo:margin-bottom="134pt"', text), route);
+    assert.ok(padded.pageCount > 1);
+    assert.equal(padded.pageCount, inset.pageCount);
+    let actual = "";
+    for (let i = 0; i < padded.pageCount; i++) {
+      const page = padded.getPage(i), display = page.evaluateDisplayList();
+      assert.deepEqual([page.width, page.height], [612, 792]);
+      assert.equal(display.paths.length, 0);
+      assert.deepEqual(display.glyphs, inset.getPage(i).evaluateDisplayList().glyphs);
+      for (const glyph of display.glyphs) {
+        assert.ok(glyph.matrix[4] >= 60 && glyph.matrix[4] < 438);
+        assert.ok(glyph.matrix[5] >= 134 && glyph.matrix[5] < 732);
+        actual += glyph.unicode;
+      }
+    }
+    assert.equal(actual.split(" ").join(""), text.split(" ").join(""));
+  });
   it(`repeats borders with side overrides and paginates inside the inset (${route})`, async () => {
     const pdf = await convert(document('fo:border="2pt solid #ff0000" fo:padding="6pt" fo:border-left="none" fo:border-right="4pt solid #0000ff" fo:padding-top="10pt"'), route);
     assert.ok(pdf.pageCount > 1);
@@ -64,7 +108,7 @@ for (const route of ["command", "file"] as const) {
       assert.equal(display.paths[2]!.strokeWidth, 4);
       assert.deepEqual(display.paths[2]!.strokeColor, {r: 0, g: 0, b: 1});
       for (const glyph of display.glyphs) {
-        assert.ok(glyph.matrix[4] >= 54 && glyph.matrix[4] < 548);
+        assert.ok(glyph.matrix[4] >= 60 && glyph.matrix[4] < 548);
         assert.ok(glyph.matrix[5] >= 62 && glyph.matrix[5] < 726);
         text += glyph.unicode;
       }

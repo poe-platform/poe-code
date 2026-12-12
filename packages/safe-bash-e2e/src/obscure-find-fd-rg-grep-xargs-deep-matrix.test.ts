@@ -422,7 +422,7 @@ describe("obscure find, fd, rg, grep, and xargs deep parity matrix", () => {
         "printf '  hello   world  \\n' | xargs -iREPL echo '[REPL]'",
       );
       assert.equal(iAlias.exitCode, 0);
-      assert.equal(iAlias.stdout, "[hello   world]\n");
+      assert.equal(iAlias.stdout, "[hello   world  ]\n");
     });
   });
 

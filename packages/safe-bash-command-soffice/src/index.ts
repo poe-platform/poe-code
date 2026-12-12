@@ -46,7 +46,7 @@ import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
-import { footnoteHeight, footnoteBaselines, validateNoteElement } from "./docx-footnotes.js";
+import { footnoteHeight, footnoteBaselines, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { sameDocxPageSize, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
@@ -231,7 +231,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
     }
   }
   let contentWidth = docxStoryLayout(width, height, stories?.[0]).contentWidth;
-  const endnotes: DocBlock[] = [];
+  const endnotes: DocBlock[] = [], sectionEndnotes: DocBlock[] = [];
+  const sections = [...pptxElements(root, "sectPr")];
+  let sectionIndex = 0;
+  const endnotePosition = (owner: XmlElement | undefined) => owner?.children.find(child => child.localName === "endnotePr")?.children.find(child => child.localName === "pos");
+  const defaultEndnotePosition = settingsRoot && endnotePosition(settingsRoot);
   const resolveNotes = new Map<string, (reference: XmlElement) => string>();
   let remainingNotes = 0, pendingFootnotes: FootnoteLine[] = [];
   for (const kind of ["footnote", "endnote"] as const) {
@@ -239,13 +243,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
     if (!references.length) continue;
     remainingNotes += references.length;
     const notes = new Map<string, XmlElement>(), usedNotes = new Map<string, string>();
-    if ([...pptxElements(root, "sectPr")].length > 1 || [...pptxElements(root, "cols")].some(cols => ![undefined, "1"].includes(attribute(cols, "num"))))
+    if (kind === "footnote" && sections.length > 1 || [...pptxElements(root, "cols")].some(cols => ![undefined, "1"].includes(attribute(cols, "num"))))
       throw new Error(`Unsupported DOCX ${kind}s in multiple sections or columns`);
     for (const table of pptxElements(root, "tbl"))
       if ([...pptxElements(table, `${kind}Reference`)].length) throw new Error(`Unsupported DOCX ${kind} in table`);
-    const settings = entries.get("word/settings.xml");
-    if ([...pptxElements(root, `${kind}Pr`), ...(settings ? pptxElements(parseXml(new TextDecoder().decode(settings)), `${kind}Pr`) : [])].length)
-      throw new Error(`Unsupported DOCX ${kind} settings`);
+    for (const properties of [...pptxElements(root, `${kind}Pr`), ...(settingsRoot ? pptxElements(settingsRoot, `${kind}Pr`) : [])]) {
+      if (kind === "footnote") throw new Error(`Unsupported DOCX ${kind} settings`);
+      for (const child of properties.children) validateNoteSetting(child.localName, attribute(child, "val"), kind);
+    }
     const relationships = relBytes ? [...pptxElements(parseXml(new TextDecoder().decode(relBytes)), "Relationship")].filter(rel => (attribute(rel, "Type") ?? "").endsWith(`/${kind}s`)) : [];
     if (relationships.length !== 1) throw new Error(`Missing or invalid DOCX ${kind}s relationship`);
     const rel = relationships[0]!;
@@ -270,7 +275,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       if (previous) return previous;
       let markers = 0;
       const visit = (element: XmlElement) => {
-        validateNoteElement(element.localName, kind);
+        validateNoteElement(element.localName, kind, attribute(element, element.localName === "br" ? "type" : "val"));
         if (element.localName === `${kind}Ref`) markers++;
         for (const child of element.children) visit(child);
       };
@@ -278,23 +283,41 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       if (markers !== 1) throw new Error(`Invalid DOCX ${kind} marker`);
       const number = usedNotes.size + 1, marker = formatCounter(number, kind === "endnote" ? "lowerRoman" : "decimal");
       usedNotes.set(id, marker);
-      let text = marker + " ";
-      const styles: NonNullable<DocBlock["styles"]> = [];
+      let text = "";
+      const placement = endnotePosition(sections[sectionIndex]) ?? defaultEndnotePosition;
+      const destination = placement && attribute(placement, "val") === "sectEnd" ? sectionEndnotes : endnotes;
+      let styles: NonNullable<DocBlock["styles"]> = [];
+      const flush = () => {
+        if (text.trim()) destination.push({kind: "paragraph", text: text.trimEnd(), styles});
+        text = ""; styles = [];
+      };
       const lines = kind === "footnote" ? new DocxStoryLines(contentWidth, height) : undefined;
       try {
-        for (const paragraph of pptxElements(note, "p")) for (const run of pptxElements(paragraph, "r")) {
-          if (pptxElements(run, `${kind}Ref`).next().done) continue;
-          const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
-          const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : styleFonts(paragraph, run).size;
-          styles.push({start: 0, end: marker.length + 1, bold: false, italic: false, size});
-          lines?.add(text, size === undefined ? {} : {size});
+        if (lines) {
+          text = marker + " ";
+          for (const paragraph of pptxElements(note, "p")) for (const run of pptxElements(paragraph, "r")) {
+            if (pptxElements(run, "footnoteRef").next().done) continue;
+            const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
+            const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : styleFonts(paragraph, run).size;
+            lines.add(text, size === undefined ? {} : {size});
+          }
         }
         for (const paragraph of pptxElements(note, "p")) {
+          const before = paragraph.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pageBreakBefore");
+          if (kind === "endnote" && before && [undefined, "1", "true", "on"].includes(attribute(before, "val"))) {
+            flush(); destination.push({kind: "pageBreakBefore"});
+          }
           for (const run of pptxElements(paragraph, "r")) {
             const fontFamily = fonts?.resolve(paragraph, run);
             const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : styleFonts(paragraph, run).size;
-            for (const node of pptxElements(run, "t")) {
+            for (const node of run.children) {
+              if (kind === "endnote" && node.localName === "endnoteRef") {
+                styles.push({start: text.length, end: text.length + marker.length + 1, bold: false, italic: false, size});
+                text += marker + " "; continue;
+              }
+              if (kind === "endnote" && node.localName === "br") { flush(); destination.push({kind: "pageBreak"}); continue; }
+              if (node.localName !== "t") continue;
               if (fontFamily || size !== undefined) styles.push({start: text.length, end: text.length + node.text.length, bold: false, italic: false, fontFamily, size});
               text += node.text; lines?.add(node.text, {fontFamily, ...(size === undefined ? {} : {size})});
             }
@@ -305,7 +328,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (kind === "endnote") throw error;
         throw new Error("Unsupported DOCX footnote: note does not fit on the page", {cause: error});
       }
-      if (kind === "endnote") endnotes.push({kind: "paragraph", text: text.trimEnd(), styles});
+      if (kind === "endnote") flush();
       else pendingFootnotes.push(...lines!.lines);
       return marker;
     });
@@ -315,7 +338,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const pending = [...root.children].reverse();
   while (pending.length) {
     const element = pending.pop()!;
-    const first = blocks.length, pageSize = pageSizes.get(element);
+    const pageSize = pageSizes.get(element);
+    if (pageSize && (pageSize.sectionIndex ?? 0) !== sectionIndex) {
+      for (const note of sectionEndnotes) blocks.push({...note, ...(previousPageSize ? {pageSize: previousPageSize} : {})});
+      sectionEndnotes.length = 0;
+      sectionIndex = pageSize.sectionIndex ?? 0;
+    }
+    const first = blocks.length;
     if (pageSize) contentWidth = docxStoryLayout(pageSize.width, pageSize.height, stories?.[pageSize.sectionIndex ?? 0], 1, 1, 1, pageSize.margins).contentWidth;
     const properties = element.localName === "p" || element.localName === "tbl" ? paragraphProperties(element) : undefined;
     if (properties?.pageBreakBefore) blocks.push({kind: "pageBreakBefore"});
@@ -608,7 +637,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
     }
   }
   if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
-  if (endnotes.length) blocks.push({kind: "pageBreak"}, ...endnotes);
+  for (const note of [...sectionEndnotes, ...endnotes]) blocks.push({...note, ...(previousPageSize ? {pageSize: previousPageSize} : {})});
   return { blocks, width, height, pageBackground, stories, pageBorders };
 }
 

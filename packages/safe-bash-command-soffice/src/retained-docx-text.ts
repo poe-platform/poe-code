@@ -31,7 +31,7 @@ import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { DocxStoryTable } from "./docx-story-table.js";
-import { footnoteHeight, validateNoteElement } from "./docx-footnotes.js";
+import { footnoteHeight, validateNoteElement, validateNoteSetting } from "./docx-footnotes.js";
 import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories, type DocxStoryStyle } from "./docx-stories.js";
 import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
@@ -284,8 +284,28 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let paragraphProperties: Awaited<ReturnType<typeof retainDocxParagraphProperties>> | undefined;
   let fonts: Awaited<ReturnType<typeof retainDocxFonts>>;
   let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
-  let segmentNotes: FootnoteLine[] = [], remainingNotes = 0, endnoteCount = 0;
+  let segmentNotes: FootnoteLine[] = [], remainingNotes = 0, endnoteCount = 0, sectionEndnoteCount = 0;
+  let defaultEndnotePosition = "docEnd";
   const endnotes = new SpanMap(storage, signal), endnoteStyles = new SpanMap(storage, signal);
+  const emitEndnotes = async (sectionEnd: boolean) => {
+    const count = sectionEnd ? sectionEndnoteCount : endnoteCount;
+    for (let index = 0; index < count; index++) {
+      const key = await literal(`${sectionEnd ? sectionIndex : "document"}:${index}`);
+      const note = (await endnotes.get(key))!, styles = await endnoteStyles.get(key);
+      let start = 0, offset = 0;
+      for await (const bytes of read(note)) {
+        for (let i = 0; i < bytes.length; i++) if (bytes[i] === 11 || bytes[i] === 12) {
+          const end = offset + i;
+          if (end > start) await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start);
+          await documentBlocks!.addPageBreak(bytes[i] === 11);
+          start = end + 1;
+        }
+        offset += bytes.length;
+      }
+      if (start < note.size) await documentBlocks!.paragraph({position: note.position + start, size: note.size - start}, false, styles, -start);
+    }
+    if (sectionEnd) sectionEndnoteCount = 0;
+  };
   const resolveNotes = new Map<string, (reference: OfficeElement) => Promise<SofficeSnapshot>>();
   let fieldValues: IntegerTable | undefined;
   const fieldValue = async (range: XmlRange | undefined) => {
@@ -783,15 +803,28 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         for await (const ignored of xml.elements(0, xml.count, [`${kind}Reference`], true)) referenceCount++;
         if (!referenceCount) continue;
         remainingNotes += referenceCount;
-        if (sectionCount > 1) throw new Error(`Unsupported DOCX ${kind}s in multiple sections`);
+        if (kind === "footnote" && sectionCount > 1) throw new Error(`Unsupported DOCX ${kind}s in multiple sections`);
         for await (const columns of xml.elements(0, xml.count, ["cols"], true))
           if (![undefined, "1"].includes(await value(xml, columns, "num"))) throw new Error(`Unsupported DOCX ${kind}s in multiple columns`);
-        const rejectSettings = async (owner: OfficeXml) => {
-          for await (const ignored of owner.elements(0, owner.count, [`${kind}Pr`], true)) throw new Error(`Unsupported DOCX ${kind} settings`);
+        const validateSettings = async (owner: OfficeXml) => {
+          for await (const properties of owner.elements(0, owner.count, [`${kind}Pr`], true)) {
+            if (kind === "footnote") throw new Error(`Unsupported DOCX ${kind} settings`);
+            for (let index = properties.open + 1; index < properties.end; index++) {
+              const token = await owner.token(index);
+              if (token.kind !== "start-name") continue;
+              const name = await owner.name(token.range);
+              for await (const child of owner.elements(index, properties.end, [name], true)) {
+                const setting = await value(owner, child, "val");
+                validateNoteSetting(name, setting, kind);
+                if (owner !== xml) defaultEndnotePosition = setting!;
+                index = child.end; break;
+              }
+            }
+          }
         };
-        await rejectSettings(xml);
+        await validateSettings(xml);
         const settings = await names.get(await literal("word/settings.xml"));
-        if (settings) { const owner = await open(settings); try { await rejectSettings(owner); } finally { await owner.xml.close(); } }
+        if (settings) { const owner = await open(settings); try { await validateSettings(owner); } finally { await owner.xml.close(); } }
         if (!rels) throw new Error(`Missing DOCX ${kind}s relationship`);
         const owner = await open(rels); let path: string | undefined;
         try {
@@ -832,7 +865,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (token.kind !== "start-name") continue;
               const name = await noteXml.name(token.range);
               for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t")) {
-                validateNoteElement(name, kind);
+                const setting = await value(noteXml, element, name === "br" ? "type" : "val");
+                validateNoteElement(name, kind, setting);
+                // XML cannot contain these control bytes: retain authored breaks and the marker in bounded storage.
+                if (kind === "endnote" && (name === "endnoteRef" || name === "br" || name === "pageBreakBefore" && [undefined, "1", "true", "on"].includes(setting))) {
+                  await content.add(await literal(name === "endnoteRef" ? "\0" : name === "br" ? "\f" : "\v")); length++;
+                }
                 if (name === "r") family = Number(await noteFonts?.get(BigInt(element.first * 3)) ?? 0n);
                 const halfPoints = Number(((await noteSizes?.get(BigInt(element.name.start)) ?? 0n) >> 5n) & 2047n);
                 if (name === `${kind}Ref`) { markers++; labelSize = halfPoints; }
@@ -864,16 +902,29 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           await used.set(key, markerSpan);
           const labelSize = Number(await labelSizes.get(BigInt(note.position))) / 2;
           if (kind === "endnote") {
-            const content = await retain((async function* () { yield encoder.encode(marker + " "); yield* read(note); })());
-            const key = await literal(String(endnoteCount++)), source = (await noteStyles.get(await literal(id)))!;
+            let markerOffset = 0;
+            const content = await retain((async function* () {
+              let offset = 0;
+              for await (const bytes of read(note)) {
+                const index = bytes.indexOf(0);
+                if (index < 0) yield bytes;
+                else { markerOffset = offset + index; yield bytes.subarray(0, index); yield encoder.encode(marker + " "); yield bytes.subarray(index + 1); }
+                offset += bytes.length;
+              }
+            })());
+            let placement = defaultEndnotePosition;
+            if (!currentSection.done) for await (const properties of xml.elements(currentSection.value.open + 1, currentSection.value.end, ["endnotePr"]))
+              for await (const position of xml.elements(properties.open + 1, properties.end, ["pos"], true)) placement = (await value(xml, position, "val"))!;
+            const sectionEnd = placement === "sectEnd";
+            const key = await literal(`${sectionEnd ? sectionIndex : "document"}:${sectionEnd ? sectionEndnoteCount++ : endnoteCount++}`), source = (await noteStyles.get(await literal(id)))!;
             const shifted = new RetainedSpans(storage, signal), label = new Uint8Array(112), labelView = new DataView(label.buffer);
-            labelView.setFloat64(8, marker.length + 1); labelView.setFloat64(72, labelSize);
+            labelView.setFloat64(0, markerOffset); labelView.setFloat64(8, marker.length + 1); labelView.setFloat64(72, labelSize);
             await shifted.add({position: await storage.append(label), size: label.length});
             for (let offset = 0; offset < source.size; offset += 112) {
               signal.throwIfAborted();
               const bytes = await storage.read(source.position + offset, 112), view = new DataView(bytes.buffer, bytes.byteOffset, 112);
               if (!bytes[89] && !view.getFloat64(72)) continue;
-              view.setFloat64(0, view.getFloat64(0) + marker.length + 1);
+              view.setFloat64(0, view.getFloat64(0) + (view.getFloat64(0) > markerOffset ? marker.length : 0));
               await shifted.add({position: await storage.append(bytes), size: 112});
             }
             await endnotes.set(key, content); await endnoteStyles.set(key, await shifted.finish());
@@ -1058,6 +1109,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     async function* blocks() {
       for await (const block of xml.elements(0, xml.count, ["p", "tbl"], !!documentBlocks || plainText)) {
         if (documentBlocks) while (!currentSection.done && block.first > currentSection.value.end) {
+          await emitEndnotes(true);
           sectionIndex++;
           documentBlocks.stories = await documentBlocks.sectionStories(sectionIndex);
           currentSection = await sections.next();
@@ -1382,13 +1434,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
     }
     if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
-    if (endnoteCount) {
-      await documentBlocks!.addPageBreak();
-      for (let index = 0; index < endnoteCount; index++) {
-        const key = await literal(String(index));
-        await documentBlocks!.paragraph((await endnotes.get(key))!, false, await endnoteStyles.get(key));
-      }
-    }
+    await emitEndnotes(true);
+    await emitEndnotes(false);
     await closeLists();
     if (markup) await output.add(await literal(html ? "</body></html>\n" : docxDocumentSuffix));
     const result = await output.finish(); failed = false; return result;

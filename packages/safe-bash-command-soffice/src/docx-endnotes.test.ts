@@ -51,17 +51,18 @@ for (const mode of modes) {
     const {result, diagnostic, output} = await convert(mode, fixture("", pageBreak));
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output);
-    assert.equal(pdf.pageCount, pageBreak ? 3 : 2);
+    assert.equal(pdf.pageCount, pageBreak ? 2 : 1);
     assert.ok(pdf.getPage(0).extractText().includes("Result confirmed.i"));
     assert.ok(pdf.getPage(pageBreak ? 1 : 0).extractText().includes("Second finding.ii"));
     const last = pdf.getPage(pdf.pageCount - 1), text = last.extractText();
     assert.ok(text.includes("i Evidence verified by Ada."), text);
     assert.ok(text.includes("ii Second evidence."), text);
     assert.ok(text.indexOf("i Evidence") < text.indexOf("ii Second"), text);
-    assert.ok(!text.includes("Unused note.") && !text.includes("finding"));
+    assert.ok(!text.includes("Unused note."));
+    assert.ok(text.indexOf("Second finding.") < text.indexOf("i Evidence"));
     const glyphs = last.evaluateDisplayList().glyphs;
-    const baselines = [...new Set(glyphs.map(glyph => glyph.baselineY))].sort((a, b) => b - a);
-    assert.equal(baselines.length, 2);
+    const baselines = [...new Set(glyphs.filter(glyph => glyph.fontSize >= 10).map(glyph => glyph.baselineY))].sort((a, b) => b - a);
+    assert.equal(baselines.length, pageBreak ? 3 : 4);
     assert.ok(baselines[0]! > 600 && baselines[0]! > baselines[1]!);
     for (let index = 0; index < pdf.pageCount - 1; index++) assert.ok(!pdf.getPage(index).extractText().includes("evidence"));
   });
@@ -69,9 +70,9 @@ for (const mode of modes) {
     const {result, diagnostic, output} = await convert(mode, fixture("repeated"));
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output);
-    assert.equal(pdf.pageCount, 2);
+    assert.equal(pdf.pageCount, 1);
     assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.fontSize < 8).map(glyph => glyph.unicode).join(""), "iiii");
-    assert.equal(pdf.getPage(1).extractText().split("Evidence verified by Ada.").length - 1, 1);
+    assert.equal(pdf.getPage(0).extractText().split("Evidence verified by Ada.").length - 1, 1);
   });
   it(`does not add an endnote page without references (${mode})`, async () => {
     const {result, diagnostic, output} = await convert(mode, fixture("no-notes"));
@@ -88,7 +89,7 @@ for (const mode of modes) {
     const text = Array.from({length: pdf.pageCount - 1}, (_, i) => pdf.getPage(i + 1).extractText()).join(" ");
     assert.ok(text.includes("Final evidence.") && text.includes("ii Second evidence."));
   });
-  for (const problem of ["dangling", "missing-part", "missing-rels", "table", "field", "format", "break", "nested", "no-marker", "duplicate", "external", "custom", "settings", "columns", "sections", "body-table", "custom-marker"]) it(`rejects ${problem} endnotes atomically (${mode})`, async () => {
+  for (const problem of ["dangling", "missing-part", "missing-rels", "table", "field", "format", "nested", "no-marker", "duplicate", "external", "custom", "columns", "body-table", "custom-marker"]) it(`rejects ${problem} endnotes atomically (${mode})`, async () => {
     const {result, diagnostic, output, previous} = await convert(mode, fixture(problem));
     assert.equal(result.exitCode, 1, diagnostic);
     assert.ok(diagnostic.toLowerCase().includes("endnote"), diagnostic);
@@ -101,11 +102,11 @@ for (const mode of modes) it(`preserves the supplied DOCX endnotes with alternat
   const {result, diagnostic, output} = await convert(mode, input);
   assert.equal(result.exitCode, 0, diagnostic);
   const pdf = PdfDocument.load(output);
-  assert.equal(pdf.pageCount, 2);
+  assert.equal(pdf.pageCount, 1);
   assert.ok(pdf.getPage(0).extractText().includes("Result confirmed.i"));
   assert.ok(pdf.getPage(0).extractText().includes("Second finding.ii"));
-  assert.ok(pdf.getPage(1).extractText().includes("i Evidence verified by Ada."));
-  assert.ok(pdf.getPage(1).extractText().includes("ii Second independent source."));
+  assert.ok(pdf.getPage(0).extractText().includes("i Evidence verified by Ada."));
+  assert.ok(pdf.getPage(0).extractText().includes("ii Second independent source."));
 });
 for (const mode of ["soffice", "libreoffice"] as const) it(`enforces output budgets atomically with endnotes (${mode})`, async () => {
   const fs = createMemoryFuseFileSystem(), input = fixture(), previous = Uint8Array.of(1, 2, 3);

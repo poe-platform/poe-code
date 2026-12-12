@@ -39,7 +39,7 @@ describe("obscure pandoc & ssconvert document and spreadsheet conversion matrix"
   it("4. pandoc --shift-heading-level-by, --ascii escaping, and --strip-comments", async () => {
     const h = await SafeBashE2EHarness.create();
     try {
-      const res = await h.exec("set -euo pipefail\nprintf '<!-- hidden comment -->\\n# Heading 1\\n\\nCaf\\303\\251 & <tag>\\n' \\\n  | pandoc -f markdown -t html --shift-heading-level-by=1 --ascii --strip-comments > shifted.html 2>/dev/null\n\nif grep -q \"hidden comment\" shifted.html; then\n  exit 1\nfi\ngrep -q '<h2 id=\"heading-1\">Heading 1</h2>' shifted.html\ngrep -q '<p>Caf&#233; &amp; &lt;tag&gt;</p>' shifted.html\necho \"OK_PANDOC_SHIFT_ASCII\"");
+      const res = await h.exec("set -euo pipefail\nprintf '<!-- hidden comment -->\\n# Heading 1\\n\\nCaf\\303\\251 & <tag>\\n' \\\n  | pandoc -f markdown -t html --shift-heading-level-by=1 --ascii --strip-comments > shifted.html 2>/dev/null\n\nif grep -q \"hidden comment\" shifted.html; then\n  exit 1\nfi\ngrep -q '<h2 id=\"heading-1\">Heading 1</h2>' shifted.html\ngrep -q '<p>Caf&#233; &amp; <tag></p>' shifted.html\necho \"OK_PANDOC_SHIFT_ASCII\"");
       assert.equal(res.exitCode, 0, `stderr: ${res.stderr}`);
       assert.match(res.stdout, /OK_PANDOC_SHIFT_ASCII/);
     } finally {

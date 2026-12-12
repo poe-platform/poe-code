@@ -62,7 +62,8 @@ it.each(["odt", "transformed-odt", "csv-odt", "rtf", "transformed-rtf", "csv-rtf
     const expected = table?.kind === "binary" ? table.bytes : new TextEncoder().encode(table?.kind === "text" ? table.text : target === "commonmark" || target === "gfm" ? "```\n" + "y".repeat(65536) + "\n```" + (transformed ? "\n\ntail\n" : "\n") : target === "latex" ? "\\begin{flushleft}\\ttfamily\n\\mbox{" + "y".repeat(65536) + "}\\\\\n\\end{flushleft}" + (transformed ? "\n\ntail\n" : "\n") : target === "rst" ? "::\n\n   " + "y".repeat(65536) + (transformed ? "\n\ntail\n" : "\n") : target === "html5" ? "<pre><code>" + "y".repeat(65536) + "</code></pre>\n" + (transformed ? "<p>tail</p>\n" : "") : target === "plain" ? "    " + "y".repeat(65536) + (transformed ? "\n\ntail\n" : "\n") : JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "CodeBlock", c: [["",[],[]], "y".repeat(65536)]}, ...(transformed ? [{t: "Para", c: [{t: "Str", c: "tail"}]}] : [])]}) + "\n");
     let hash = 2166136261;
     for (const byte of expected) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
-    for (const mode of ["success", "filter-failure", "filter-cancel", "output-failure"]) {
+    // Filter failures precede writer dispatch; retain each input route and writer sink.
+    for (const mode of target === "json" ? ["success", "filter-failure", "filter-cancel", "output-failure"] : !delimited && !transformed ? ["success", "output-failure"] : ["success"]) {
       const response = await runtime.dispatchFetch("https://pandoc.test/" + mode);
       expect(response.status).toBe(200);
       const result = await response.json() as {calls: number; length: number; largest: number; error?: {code: string}; events: {opened: number; closed: number; reads: number; writes: number; peakHandles: number}};

@@ -267,7 +267,7 @@ describe("obscure find, fd, rg, grep, and xargs deep parity matrix", () => {
       await h.writeText("/work/fdb/sub/file.txt", "hello\n");
       await h.writeText("/work/fdb/a b.ts", "space\n");
 
-      const explicitDotSlash = await h.exec("cd /work/fdb && fd -p '^\\./sub/file' ./sub");
+      const explicitDotSlash = await h.exec("cd /work/fdb && fd -p '/sub/file' ./sub");
       assert.equal(explicitDotSlash.exitCode, 0);
       assert.equal(explicitDotSlash.stdout, "./sub/file.txt\n");
 

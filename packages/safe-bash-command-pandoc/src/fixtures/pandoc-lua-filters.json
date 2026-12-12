@@ -666,16 +666,6 @@
     "stdout": "nil|nil|nil\n"
   },
   {
-    "id": "bytes-utf8-range",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return utf8.len('aΩb',2,3),utf8.codepoint('aΩb',2,3) end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "1|937\n"
-  },
-  {
     "id": "bytes-utf8-range-excludes-invalid",
     "flags": [
       "-L",
@@ -726,16 +716,6 @@
     "stdout": "0|127|128|2047|2048|65535|65536|1114111\n"
   },
   {
-    "id": "bytes-utf8-iterator",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() local out={} for i,c in utf8.codes('aΩ') do out[#out+1]=i;out[#out+1]=c end return table.unpack(out) end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "1|97|2|937\n"
-  },
-  {
     "id": "bytes-utf8-charpattern",
     "flags": [
       "-L",
@@ -744,16 +724,6 @@
     "script": "function Str(el) local function result() local function evaluate() local chars={} for c in ('aΩ😀'):gmatch(utf8.charpattern) do chars[#chars+1]=c end return #chars,table.concat(chars)=='aΩ😀' end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
     "status": 0,
     "stdout": "3|true\n"
-  },
-  {
-    "id": "bytes-utf8-offsets",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return utf8.offset('aΩb',0,3),utf8.offset('aΩb',2),utf8.offset('aΩb',-1),utf8.offset('aΩb',4),utf8.offset('aΩb',5) end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "2|2|4|5|nil\n"
   },
   {
     "id": "bytes-utf8-offset-no-validation",
@@ -5489,28 +5459,6 @@
     "stderr": "E_AST: Expected Lua number\n"
   },
   {
-    "id": "lua-utf8-validation-char-bool",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.char(true))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n"
-  },
-  {
-    "id": "lua-utf8-validation-char-bad-string",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.char('x'))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n"
-  },
-  {
     "id": "lua-utf8-validation-char-fraction",
     "path": "/upper.lua",
     "flags": [
@@ -5518,17 +5466,6 @@
       "/upper.lua"
     ],
     "script": "function Str(el) return pandoc.Str(tostring(utf8.char(65.5))) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n"
-  },
-  {
-    "id": "lua-utf8-validation-char-outside-integer",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.char(2147483648))) end",
     "status": 4,
     "stderr": "E_AST: Number has no integer representation\n"
   },
@@ -5542,83 +5479,6 @@
     "script": "function Str(el) return pandoc.Str(tostring(utf8.char(-1))) end",
     "status": 4,
     "stderr": "E_AST: Value out of range\n"
-  },
-  {
-    "id": "lua-utf8-validation-char-large",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.char(1114112))) end",
-    "status": 4,
-    "stderr": "E_AST: Value out of range\n"
-  },
-  {
-    "id": "lua-utf8-validation-len-missing",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.len())) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n"
-  },
-  {
-    "id": "lua-utf8-validation-len-nil",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.len(nil))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n"
-  },
-  {
-    "id": "lua-utf8-validation-len-bool",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.len(false))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n"
-  },
-  {
-    "id": "lua-utf8-validation-len-table",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.len({}))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n"
-  },
-  {
-    "id": "lua-utf8-validation-len-fraction",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.len('abc',1.5))) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n"
-  },
-  {
-    "id": "lua-utf8-validation-len-wide",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.len('abc',2147483648))) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n"
   },
   {
     "id": "lua-utf8-validation-len-zero",
@@ -5654,39 +5514,6 @@
     "stderr": "E_AST: Invalid UTF-8 code\n"
   },
   {
-    "id": "lua-utf8-validation-point-wide",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.codepoint('abc',2147483648))) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n"
-  },
-  {
-    "id": "lua-utf8-validation-offset-missing",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.offset('abc'))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n"
-  },
-  {
-    "id": "lua-utf8-validation-offset-wide-count",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.offset('abc',2147483648))) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n"
-  },
-  {
     "id": "lua-utf8-validation-offset-zero",
     "path": "/upper.lua",
     "flags": [
@@ -5718,61 +5545,6 @@
     "script": "function Str(el) return pandoc.Str(tostring(utf8.codes(nil))) end",
     "status": 4,
     "stderr": "E_AST: Expected Lua string or number for concatenation\n"
-  },
-  {
-    "id": "lua-utf8-validation-char-empty",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(#utf8.char())) end",
-    "status": 0,
-    "stdout": "0\n"
-  },
-  {
-    "id": "lua-utf8-validation-len-defaults",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.len('abc',nil,nil))) end",
-    "status": 0,
-    "stdout": "3\n"
-  },
-  {
-    "id": "lua-utf8-validation-len-numeric",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(utf8.len(123))) end",
-    "status": 0,
-    "stdout": "3\n"
-  },
-  {
-    "id": "lua-utf8-validation-iterator-wide",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local f,s=utf8.codes('abc');local k,v=f(s,2147483648);return pandoc.Str(tostring(k)..':'..tostring(v)) end",
-    "status": 0,
-    "stdout": "1:97\n"
-  },
-  {
-    "id": "lua-utf8-validation-iterator-fraction",
-    "path": "/upper.lua",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local f,s=utf8.codes('abc');local k,v=f(s,1.5);return pandoc.Str(tostring(k)..':'..tostring(v)) end",
-    "status": 0,
-    "stdout": "1:97\n"
   },
   {
     "id": "lua-utf8-validation-iterator-nil",

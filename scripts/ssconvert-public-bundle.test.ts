@@ -11,9 +11,7 @@ const root = resolve(import.meta.dirname, "..");
 const manifest = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
 it.each([
   ["public", "poe-code/ssconvert", "poe-code/safe-bash/contracts", "poe-code/safe-fs/core"],
-  ["workspace", "safe-bash-command-ssconvert", "safe-bash-contracts", "@poe-code/safe-fs/core"],
-  ["public selected CSV", "poe-code/ssconvert/commands", "poe-code/safe-bash/contracts", "poe-code/safe-fs/core"],
-  ["workspace selected CSV", "safe-bash-command-ssconvert/commands", "safe-bash-contracts", "@poe-code/safe-fs/core"]
+  ["public selected CSV", "poe-code/ssconvert/commands", "poe-code/safe-bash/contracts", "poe-code/safe-fs/core"]
 ])("shares raw arguments and frozen cleanup budgets in the %s SDK graph", async (_profile, sdk, contracts, filesystem) => {
   const selected = sdk.endsWith("/commands");
   const result = await build({

@@ -5,8 +5,8 @@ import { createContext, runInContext } from "node:vm";
 import { build } from "esbuild";
 import { createDos2unixCommand, createUnix2dosCommand, createDos2unixCommands, dos2unixCommands } from "safe-bash-command-dos2unix";
 import * as unix2dos from "safe-bash-command-unix2dos";
-import { createCommandArguments, CommandArgumentIdentityError } from "safe-bash-contracts";
-import { lineEndingCommands } from "@poe-platform/safe-bash/commands/line-endings";
+import { createCommandArguments, CommandArgumentIdentityError } from "@poe-platform/safe-bash/contracts";
+import { createDos2unixCommand as createPublicDos2unixCommand, lineEndingCommands } from "@poe-platform/safe-bash/commands/line-endings";
 import { Shell } from "@poe-platform/safe-bash/shell";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, statFusePath, readFuseDirectory } from "@poe-code/safe-fs/core";
 
@@ -87,7 +87,7 @@ it("rejects invalid byte paths and preserves the canonical argument identity err
     expect([...await readFuseFile(fs, "/\ufffd")]).toEqual([65, 13, 10]);
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments([]);
-  await expect(createDos2unixCommand().execute({
+  await expect(createPublicDos2unixCommand().execute({
     command: "dos2unix", args: [], argumentValues: carrier, fs: fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} }, stderr: { async write() {} },

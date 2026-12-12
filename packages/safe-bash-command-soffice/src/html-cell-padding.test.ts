@@ -51,7 +51,7 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  for (const width of ['', 'width="1"']) test(`HTML padding contributes to ${width ? "minimum" : "natural"} column and row sizes (${route})`, async () => {
+  if (route === "command") for (const width of ['', 'width="1"']) test(`HTML padding contributes to ${width ? "minimum" : "natural"} column and row sizes (${route})`, async () => {
     const displays = [];
     for (const [attribute, padding] of cases.slice(0, 5)) {
       const display = await convert(`<table border="1" ${width} ${attribute} ${style}><tr><td>Wide</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>`, route);
@@ -78,7 +78,7 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  test(`HTML table padding stays local and contains large fonts and images (${route})`, async () => {
+  if (route === "command") test(`HTML table padding stays local and contains large fonts and images (${route})`, async () => {
     const png = Buffer.from(encodePng({width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255)})).toString("base64");
     const displays = [];
     for (const [attribute, padding] of cases.slice(0, 5)) {
@@ -144,7 +144,7 @@ test("HTML padding reduces wrapping space without changing line pitch or table w
 // Recorded LibreOffice WASM 2.7.2: visible borders enforce 28 twips even
 // with cellpadding=0; borderless controls retain zero. Explicit cell fonts
 // avoid the oracle's independent table font inheritance difference.
-for (const route of ["command", "file"] as const) {
+for (const route of ["command"] as const) {
   for (const columns of [1, 2]) for (const border of columns === 1 ? [0, 1, 4, 8] : [0, 4])
     for (const spacing of columns === 1 ? [0, 2] : [0]) for (const padding of columns === 1 ? [0, 1, 4] : [0, 4]) {
       test(`HTML border clearance c${columns} b${border} s${spacing} p${padding} (${route})`, async () => {

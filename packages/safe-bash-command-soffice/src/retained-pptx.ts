@@ -793,13 +793,12 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               if (shadow && fill >= 0 && opacity > 0) {
                 const direction = (shadow.direction + (shadow.rotate ? (groupScaleX<0?-angle:angle)+groupAngle : 0))*Math.PI/180;
                 const dx = shadow.distance*Math.cos(direction), dy = shadow.distance*Math.sin(direction);
-                // Supported silhouettes are horizontally symmetric, so reflection
-                // preserves their paint while the retained box needs a positive extent.
-                const shadowWidth = Math.abs(width)/12700*Math.abs(shadow.scaleX);
+                const shadowWidth = Math.abs(width)/12700*shadow.scaleX;
                 const anchor = ['l','tl','bl'].includes(shadow.alignment) ? 0 : ['r','tr','br'].includes(shadow.alignment) ? 1 : 0.5;
-                // Anchor horizontal scaling before applying the shadow offset. The
+                // Scale around the authored anchor before normalizing reflected bounds.
+                // Supported silhouettes are horizontally symmetric. The
                 // recorded LibreOffice WASM sy=150% control keeps ordinary height.
-                await presentation.boxes.add([first,0,x/12700+dx+(Math.abs(width)/12700-shadowWidth)*anchor,(slideCy-y)/12700-dy,shadowWidth,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,0,0,0,1,0,shadow.color,shadow.opacity,0,0,geometryKind,shadow.blur,-1,0,0,1]);
+                await presentation.boxes.add([first,0,x/12700+dx+(Math.abs(width)/12700-shadowWidth)*anchor+Math.min(0,shadowWidth),(slideCy-y)/12700-dy,Math.abs(shadowWidth),height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,0,0,0,1,0,shadow.color,shadow.opacity,0,0,geometryKind,shadow.blur,-1,0,0,1]);
               }
               await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind,0,stroke,strokeWidth,strokePattern,strokeOpacity]);
               break;

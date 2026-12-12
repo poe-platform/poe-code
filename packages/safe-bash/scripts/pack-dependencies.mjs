@@ -221,7 +221,7 @@ export async function canonicalizeBundledFilesystem(directory, packages, bundled
         if (changed) write(filename, child);
       } else if ([".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"].some(extension => entry.name.endsWith(extension))) {
         const text = fs.readFileSync(filename, "utf8");
-        if (![...bundledOwners].some(name => text.includes(name))) continue;
+        if (![...bundledOwners].some(name => name !== published && text.includes(name))) continue;
         const rewritten = rewriteModuleSpecifiers(filename, text, (specifier, kind) => {
           if (kind !== "module") return specifier;
           if (["@poe-code/xml-ast", "@poe-platform/xml-ast"].includes(specifier)) return published + "/xml";

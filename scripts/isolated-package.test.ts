@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { fs as memoryFs, vol } from "memfs";
 import { isolatedLockfile, isolatedPackage, publicationManifest } from "./isolated-package.mjs";
 import { canonicalizeBundledFilesystem, materializeBundledDependencies, normalizeSharedRuntimes } from "../packages/safe-bash/scripts/pack-dependencies.mjs";
+import * as moduleSpecifiers from "./module-specifiers.mjs";
 
 vi.mock("node:fs", async () => ({ default: { ...(await import("memfs")).fs, cpSync: vi.fn() } }));
 vi.mock("node:child_process", async importOriginal => {
@@ -683,12 +684,14 @@ it.each(["alias", "tarball"])("records normalized %s pins in bundled manifests w
 it("routes main and bundled filesystem imports through the external public owner", async () => {
   vol.reset();
   const directory = "packages/safe-bash";
+  const canonical = "export { BytePath } from '@poe-platform/safe-fs';";
   vol.fromJSON({
     "package.json": JSON.stringify({ workspaces: ["packages/safe-bash"] }),
     "node_modules/@poe-platform/safe-fs/package.json": JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.1" }),
     [directory + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash", bundleDependencies: true,
       dependencies: { "@poe-platform/safe-fs": "1.0.1", "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1", command: "0.0.1" } }),
     [directory + "/dist/index.js"]: "export { BytePath } from '@poe-code/safe-fs'; const unchanged = '@poe-code/safe-fs';",
+    [directory + "/dist/canonical.js"]: canonical,
     [directory + "/node_modules/command/dist/index.js"]: "export { writeFuseFile } from '@poe-code/safe-fs/runtime-core';",
     [directory + "/node_modules/command/dist/index.d.ts"]: "export type { FuseFileSystem } from '@poe-code/safe-fs';",
     [directory + "/node_modules/old-bash/index.js"]: 'export * from "@poe-code/safe-fs";',
@@ -701,8 +704,13 @@ it("routes main and bundled filesystem imports through the external public owner
     "node_modules/command/dist/index.js": "original published dependency",
     "packages/safe-fs/src/index.ts": "original source"
   }, process.cwd());
+  const rewrite = vi.spyOn(moduleSpecifiers, "rewriteModuleSpecifiers");
   await canonicalizeBundledFilesystem("safe-bash", new Map([["@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } }]]),
     new Set([directory + "/node_modules/command", directory + "/node_modules/command/node_modules/nested"]));
+  const parsed = rewrite.mock.calls.map(([filename]) => filename);
+  rewrite.mockRestore();
+  expect(parsed).not.toContain(directory + "/dist/canonical.js");
+  expect(memoryFs.readFileSync(directory + "/dist/canonical.js", "utf8")).toBe(canonical);
   expect(memoryFs.readFileSync(directory + "/node_modules/old-bash/index.js", "utf8")).toBe('export * from "@poe-code/safe-fs";');
   expect(memoryFs.readFileSync(directory + "/node_modules/command/node_modules/peer/index.js", "utf8")).toBe('export * from "@poe-code/safe-fs";');
   expect(memoryFs.readFileSync(directory + "/node_modules/command/node_modules/nested/index.js", "utf8")).toBe('export * from "@poe-platform/safe-fs";');

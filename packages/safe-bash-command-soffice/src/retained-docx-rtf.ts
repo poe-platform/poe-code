@@ -172,7 +172,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await append(" ");
       }
       else if ("text" in part) {
-        await append(`{\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`} `);
+        await append(`{\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`} `);
         await append(part.text.split("\n").map(text => escape(text)).join("\\par\n"));
         await append("}");
       }

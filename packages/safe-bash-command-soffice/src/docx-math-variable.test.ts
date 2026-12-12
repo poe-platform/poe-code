@@ -45,7 +45,7 @@ it(`preserves variable and upright math faces (${mode}, ${property || "default"}
         assert.ok(glyph.matrix[4] > glyphs[index + 5]!.bbox[2], "plus clears the variable's ink");
         x = glyph.matrix[4];
       } else if (operator) x += 0.9;
-      assert.equal(glyph.fontName, operator ? "OpenSymbol" : font);
+      assert.equal(glyph.fontName, operator ? "OpenSymbol" : font === "Times-Italic" ? "LiberationSerif-Italic" : "LiberationSerif");
       assert.equal(glyph.fontSize, 12);
       assert.ok(Math.abs(glyph.matrix[4] - x) < 0.003);
       if (operator && char === "+") {

@@ -31,7 +31,7 @@ for (const mode of ["command", "async", "sync"] as const) {
         const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
         const digits = glyphs.filter(glyph => "12345".includes(glyph.unicode));
         assert.equal(digits.map(glyph => glyph.unicode).join(""), "12345");
-        assert.ok(digits.every(glyph => glyph.fontName === "Times-Roman" && glyph.fontSize === 12),
+        assert.ok(digits.every(glyph => glyph.fontName === "LiberationSerif" && glyph.fontSize === 12),
           JSON.stringify(digits.map(glyph => [glyph.fontName, glyph.fontSize])));
         // Liberation Serif and Times digits advance 500 units/em: 6pt each at 12pt.
         // The supplied WASM PDF measures 29.99886pt for the whole number.

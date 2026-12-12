@@ -51,7 +51,7 @@ it(`reserves outer italic bounds beside prose (${mode}, ${sample.text})`, async 
     for (const [index, glyph] of math.entries()) {
       assert.ok(Math.abs(glyph.matrix[4] - sample.origins[index]!) < 0.06, `${sample.text} origin: ${glyph.matrix[4]} vs ${sample.origins[index]}`);
       assert.equal(glyph.fontSize, 12);
-      assert.equal(glyph.fontName, sample.text === "1" || sample.text === "123" ? "Times-Roman" : "Times-Italic");
+      assert.equal(glyph.fontName, sample.text === "1" || sample.text === "123" ? "LiberationSerif" : "LiberationSerif-Italic");
       assert.ok(Math.abs(glyph.baselineY - 709.053) < 0.002);
     }
     // Keep the reference's existing 0.10pt numeral/prose difference and one

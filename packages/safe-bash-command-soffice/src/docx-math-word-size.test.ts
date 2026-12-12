@@ -43,7 +43,7 @@ for (const mode of ["command", "async", "sync"] as const) {
       // Keep the established sub-0.1pt rounding difference out of this size fix.
       for (const [index, glyph] of display.glyphs.entries()) {
         assert.equal(glyph.fontSize, 12);
-        assert.equal(glyph.fontName, "Times-Roman");
+        assert.equal(glyph.fontName, "LiberationSerif");
         assert.ok(Math.abs(glyph.matrix[4] - [91.25, 91.3][index]!) < 0.1);
         assert.ok(Math.abs(792 - glyph.baselineY - [82.75, 97.85][index]!) < 0.1);
       }
@@ -66,7 +66,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     ]) {
       const display = await convert(archive(math.map(style => run(`<m:rPr>${style}</m:rPr>${properties}`)).join(""), `xmlns:alias="${word}"`));
       assert.deepEqual(display, control);
-      assert.deepEqual(display.glyphs.map(glyph => glyph.fontName), ["Times-Italic", "Times-Roman", "Times-Roman", "Times-Italic"]);
+      assert.deepEqual(display.glyphs.map(glyph => glyph.fontName), ["LiberationSerif-Italic", "LiberationSerif", "LiberationSerif", "LiberationSerif-Italic"]);
       assert.ok(display.glyphs.every(glyph => glyph.fontSize === 12));
     }
   });

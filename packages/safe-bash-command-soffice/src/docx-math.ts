@@ -1,13 +1,14 @@
 import { cosDict, cosName, PdfDocument, resolvePageFonts, measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { docxMathSymbolFont } from "./docx-math-font.js";
-import { docxPdfFont } from "./docx-pdf-font.js";
+import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
+import { docxFontName } from "./docx-run-font.js";
 import { docxRunSize } from "./docx-run-size.js";
 import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
 import { docxFontAscent, docxFontHeight, docxFontInkAscent, docxParagraphAscent, docxMathTextBounds, docxMathNumeralLayout } from "./docx-font-height.js";
 
-// LibreOffice SmFormat defaults: 12pt, Times-compatible serif for equation text.
+// LibreOffice SmFormat defaults: 12pt serif, resolved to bundled Liberation outlines.
 export const docxMathSize = 12;
-export const docxMathFont = "Times-Roman";
+export const docxMathFont = "Times New Roman";
 
 interface MathElement {
   localName: string;
@@ -45,14 +46,14 @@ function mathInk(box: DocxMathBox) {
     for (const character of run.text) {
       const font = run.symbol ? docxMathSymbolFont() : docxPdfFont(character, false, run.italic, docxMathFont);
       const outline = typeof font === "string"
-        ? mathFonts.get(run.italic ? "Times-Italic" : docxMathFont)!.standardOutlines!.getGlyphOutline(character.codePointAt(0)!)
+        ? mathFonts.get(docxFontName(docxMathFont, false, run.italic))!.standardOutlines!.getGlyphOutline(character.codePointAt(0)!)
         : font.getGlyphOutline(character.codePointAt(0)!);
       for (const point of outline) if ("x" in point) {
         left = Math.min(left, x + point.x * run.size * (run.scaleX ?? 1));
         right = Math.max(right, x + point.x * run.size * (run.scaleX ?? 1));
         top = Math.max(top, run.y + point.y * run.size);
       }
-      x += (typeof font === "string" ? measureStandard14TextWidth(character, run.italic ? "Times-Italic" : docxMathFont, run.size)
+      x += (typeof font === "string" ? measureStandard14TextWidth(character, docxFontName(docxMathFont, false, run.italic), run.size)
         : font.measureTextWidth(character, run.size)) * (run.scaleX ?? 1);
     }
   }
@@ -164,7 +165,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           const layout = docxMathNumeralLayout(text, size);
           const bounds = docxMathTextBounds(text, size * docxMathSize, false);
           alignPlusOperand(bounds.left / docxMathSize);
-          if (layout.width === measureStandard14TextWidth(text, docxMathFont, size)) {
+          if (layout.width === measureStandard14TextWidth(text, docxFontName(docxMathFont), size)) {
             box.runs.push({text, italic: false, x: box.width, y: 0, size});
           } else {
             // Layout measures the whole shaped token. PDF drawing positions its
@@ -217,7 +218,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           const previous = box.runs.at(-1);
           if (previous?.italic === italic && !previous.symbol) previous.text += character;
           else box.runs.push({text: character, italic, x: box.width, y: 0, size});
-          box.width += measureStandard14TextWidth(character, italic ? "Times-Italic" : docxMathFont, size);
+          box.width += measureStandard14TextWidth(character, docxFontName(docxMathFont, false, italic), size);
           context.right = Math.round(right * docxMathSize * 20) / (docxMathSize * 20) - box.width;
           if (character.trim()) context.operand = normal || !"([{,;*/<>≤≥≠×÷".includes(character);
         }
@@ -295,13 +296,15 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       // Scale the outline to the operand's math bounds, not another font line
       // box. Keep width independent of height (SmBraceNode::Arrange), so tall
       // operands do not turn parentheses into oversized, heavy punctuation.
-      // Times-Roman's parenthesis ink spans -0.177..0.676 em.
+      const font = docxEmbeddedFont("Regular", docxMathFont);
+      const outline = font.getGlyphOutline(0x28).filter(point => "y" in point);
+      const bottom = Math.min(...outline.map(point => point.y)), top = Math.max(...outline.map(point => point.y));
       const height = operand.ascent + operand.descent + size * 0.02;
-      const bracketSize = height / 0.853;
+      const bracketSize = height / (top - bottom);
       const width = Math.min(height * 0.15, size * 0.375);
-      const y = (operand.ascent - operand.descent) / 2 - bracketSize * 0.2495;
+      const y = (operand.ascent - operand.descent) / 2 - bracketSize * (top + bottom) / 2;
       const bracket = (text: string): DocxMathBox => ({
-        width, ascent: bracketSize * 0.676 + size * 0.05, descent: bracketSize * 0.177 + size * 0.05,
+        width, ascent: bracketSize * top + size * 0.05, descent: -bracketSize * bottom + size * 0.05,
         display: false, bars: [],
         // Reserve side bearings around the narrow mathematical bracket stroke.
         runs: [{text, italic: false, x: width * 0.125, y: 0, size: bracketSize, scaleX: width * 0.75 / (bracketSize * 0.333)}]
@@ -394,16 +397,18 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       // A spacing circumflex has the shallow ornament shape; a caret is too tall.
       // WASM keeps about 1.34pt ink clearance and a 2.26pt hat at the 12pt base
       // size. Stretch only its width, leaving the accent distinct in ActualText.
-      // Times-Roman U+02C6 ink: x=0.011..0.322, y=0.507..0.674 em.
-      const hatSize = size * 1.125;
+      const outline = docxEmbeddedFont("Regular", docxMathFont).getGlyphOutline(0x2c6).filter(point => "x" in point);
+      const left = Math.min(...outline.map(point => point.x)), right = Math.max(...outline.map(point => point.x));
+      const bottom = Math.min(...outline.map(point => point.y)), top = Math.max(...outline.map(point => point.y));
+      const hatSize = size * 2.26 / (12 * (top - bottom));
       const width = Math.max(size * 0.34, base.width - size * 0.16);
-      const y = ink.top + size * 1.34 / 12 - hatSize * 0.507;
+      const y = ink.top + size * 1.34 / 12 - hatSize * bottom;
       box.runs.push({text: "ˆ", actualText: "\u0302", italic: false, size: hatSize,
-        scaleX: width / (hatSize * 0.311), x: inset + (ink.left + ink.right - width) / 2 - width * 0.011 / 0.311, y});
+        scaleX: width / (hatSize * (right - left)), x: inset + (ink.left + ink.right - width) / 2 - width * left / (right - left), y});
       box.width = base.width + 2 * inset;
       // Ornament ink and its top clearance extend the occupied box; the font's
       // full ascent would spuriously lower even a simple accented x's baseline.
-      box.ascent = Math.max(base.ascent, y + hatSize * 0.674 + size * 1.6 / 12);
+      box.ascent = Math.max(base.ascent, y + hatSize * top + size * 1.6 / 12);
     } else if (node.localName === "eqArr") {
       const properties = node.children[0]?.localName === "eqArrPr" ? node.children[0] : undefined;
       const children = properties ? node.children.slice(1) : node.children;

@@ -43,7 +43,7 @@ it(`preserves stacked fraction sizes and vertical spacing (${sample})`, async ()
     for (const glyph of glyphs) {
       const script = sample === "scripts" && "12".includes(glyph.unicode);
       assert.ok(Math.abs(glyph.fontSize - (script ? 7.2 : 12)) < 0.001, `${glyph.unicode}: ${glyph.fontSize}pt`);
-      assert.equal(glyph.fontName, "xyzgp".includes(glyph.unicode) ? "Times-Italic" : "Times-Roman");
+      assert.equal(glyph.fontName, "xyzgp".includes(glyph.unicode) ? "LiberationSerif-Italic" : "LiberationSerif");
     }
     if (generated) assert.ok(display.glyphs.slice(0, 6).every(g => g.fontSize === 24));
     assert.equal(display.paths.length, sample === "nested" || sample === "24pt prose" ? 2 : 1);

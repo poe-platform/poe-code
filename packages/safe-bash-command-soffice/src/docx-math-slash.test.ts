@@ -26,7 +26,7 @@ it(`matches the WASM mathematical slash control (${sample})`, async () => {
     assert.equal(pdf.extractText("raw").trim(), "1/2");
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "1/2");
-    assert.equal(glyphs[1]!.fontName, sample === "literal" ? "Times-Roman" : "OpenSymbol");
+    assert.equal(glyphs[1]!.fontName, sample === "literal" ? "LiberationSerif" : "OpenSymbol");
     for (let index = 0; index < 3; index++) {
       assert.equal(glyphs[index]!.fontSize, 12);
       assert.equal(glyphs[index]!.baselineY, glyphs[0]!.baselineY);

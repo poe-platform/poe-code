@@ -31,10 +31,10 @@ it(`uses math operator glyphs and spacing except in normal/literal runs (${mode}
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.length, 3);
     assert.ok(glyphs.every(g => g.fontSize === 12 && g.baselineY === glyphs[0]!.baselineY));
-    assert.equal(glyphs[0]!.fontName, "Times-Roman");
-    assert.equal(glyphs[2]!.fontName, "Times-Roman");
+    assert.equal(glyphs[0]!.fontName, "LiberationSerif");
+    assert.equal(glyphs[2]!.fontName, "LiberationSerif");
     if (property === "<m:nor/>" || property === "<m:lit/>") {
-      assert.equal(glyphs[1]!.fontName, "Times-Roman");
+      assert.equal(glyphs[1]!.fontName, "LiberationSerif");
       assert.ok(Math.abs(glyphs[2]!.bbox[2] - glyphs[0]!.matrix[4] - (operator === "/" ? 15.336 : 18.768)) < 0.01);
     } else {
       // Actual @matbee/libreoffice-converter 2.7.2 WASM output, not a native oracle.
@@ -64,7 +64,7 @@ it(`recognizes variable operands and unary signs across run boundaries (${conver
   const placement = (glyphs: typeof results[number]) => glyphs.map(g => [g.unicode, g.fontName, g.matrix[4] - glyphs[0]!.matrix[4]]);
   assert.deepEqual(placement(results[0]!), placement(results[1]!));
   assert.deepEqual(placement(results[3]!), placement(results[4]!));
-  assert.equal(results[0]![0]!.fontName, "Times-Italic");
+  assert.equal(results[0]![0]!.fontName, "LiberationSerif-Italic");
   assert.ok(results[0]![1]!.fontName.includes("OpenSymbol"));
   assert.ok(results[2]![0]!.fontName.includes("OpenSymbol"));
   const binary = results[0]!, unary = results[2]!;
@@ -74,7 +74,7 @@ it(`recognizes variable operands and unary signs across run boundaries (${conver
   assert.ok(Math.abs(unary[1]!.matrix[4] - unary[0]!.matrix[4] - (results[3]![3]!.matrix[4] - results[3]![2]!.matrix[4])) < 0.001);
   assert.ok(results[5]![2]!.fontName.includes("OpenSymbol"), "unary minus uses the mathematical minus glyph");
   assert.equal(results[5]![2]!.unicode, "-", "minus stays selectable as the source character");
-  assert.equal(results[7]![2]!.fontName, "Times-Roman");
+  assert.equal(results[7]![2]!.fontName, "LiberationSerif");
 });
 
 for (const convert of [runSofficeCliSync, runSofficeCli])

@@ -24,7 +24,7 @@ for (const size of [12, 24]) for (const prose of [false, true]) {
       const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!);
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
       const digits = glyphs.filter(glyph => "12345".includes(glyph.unicode));
-      assert.ok(digits.every(glyph => glyph.fontSize === 12 && glyph.fontName === "Times-Roman"));
+      assert.ok(digits.every(glyph => glyph.fontSize === 12 && glyph.fontName === "LiberationSerif"));
       // Independent LibreOffice WASM references, in PDF points (0.05pt permits twip rounding).
       const expected = prose ? size === 12 ? 0.274 : 4.676 : size === 12 ? 82.976 : 89.874;
       const actual = prose ? digits[0]!.baselineY - glyphs[0]!.baselineY : 792 - digits[0]!.baselineY;

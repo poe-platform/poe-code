@@ -29,7 +29,7 @@ for (const mode of ["command", "async", "sync"] as const) {
       assert.equal(pdf.extractText("raw").trim(), "x");
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
       assert.equal(glyphs.length, 1);
-      assert.equal(glyphs[0]!.fontName, literal ? "Times-Roman" : "Times-Italic");
+      assert.equal(glyphs[0]!.fontName, literal ? "LiberationSerif" : "LiberationSerif-Italic");
       assert.equal(glyphs[0]!.fontSize, 12);
       assert.deepEqual(files.get("/input.docx"), original);
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
@@ -50,9 +50,9 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     const math = glyphs.slice(6, -5);
     assert.ok(math.every(glyph => glyph.fontSize === 12));
     for (let index = 0; index < settings.length; index++) {
-      assert.equal(math[index * 3]!.fontName, index < 5 ? "Times-Italic" : "Times-Roman");
-      assert.equal(math[index * 3 + 1]!.fontName, "Times-Roman");
-      assert.equal(math[index * 3 + 2]!.fontName, index < 5 ? "OpenSymbol" : "Times-Roman");
+      assert.equal(math[index * 3]!.fontName, index < 5 ? "LiberationSerif-Italic" : "LiberationSerif");
+      assert.equal(math[index * 3 + 1]!.fontName, "LiberationSerif");
+      assert.equal(math[index * 3 + 2]!.fontName, index < 5 ? "OpenSymbol" : "LiberationSerif");
     }
     assert.equal(glyphs[0]!.fontSize, 24);
     assert.deepEqual(files.get("/input.docx"), input);
@@ -69,8 +69,8 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), `Before${text}zAfter`);
     assert.equal(display.paths.length, 0, "literal operators do not create equation structures");
     const math = display.glyphs.slice(6, -5);
-    assert.ok(math.slice(0, -1).every(glyph => glyph.fontName === "Times-Roman" && glyph.fontSize === 12));
-    assert.equal(math.at(-1)!.fontName, "Times-Italic", "literal mode stays local to its run");
+    assert.ok(math.slice(0, -1).every(glyph => glyph.fontName === "LiberationSerif" && glyph.fontSize === 12));
+    assert.equal(math.at(-1)!.fontName, "LiberationSerif-Italic", "literal mode stays local to its run");
     assert.ok(math.every(glyph => glyph.baselineY === math[0]!.baselineY));
     assert.deepEqual(files.get("/input.docx"), input);
   });

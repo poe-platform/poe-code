@@ -32,7 +32,7 @@ it(`accepts math run style metadata without losing text or normal/literal semant
     // The pinned WASM accepts all four styles with the default variable face.
     // Keep the existing nor/lit behavior and ensure it stays local to its run.
     assert.deepEqual(glyphs.slice(6, 11).map(glyph => glyph.fontName),
-      ["Times-Italic", "Times-Italic", "Times-Roman", "Times-Roman", "Times-Italic"]);
+      ["LiberationSerif-Italic", "LiberationSerif-Italic", "LiberationSerif", "LiberationSerif", "LiberationSerif-Italic"]);
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
   } finally { await fs.destroy(); }

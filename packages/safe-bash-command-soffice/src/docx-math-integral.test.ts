@@ -83,8 +83,11 @@ it(`keeps ${operator} limits and neighboring prose clear (lower=${hideLower}, up
     assert.equal(inline[0]!.baselineY, inline.at(-1)!.baselineY);
     const operand = plain.at(-1)!;
     assert.ok(plain.slice(0, -1).every(glyph => glyph.bbox[2] < operand.bbox[0]), "operand clears the operator and limits");
-    if (!hideLower) assert.ok(plain.find(glyph => glyph.unicode === "1")!.bbox[3] < plain[0]!.bbox[1], "lower limit clears the integral");
-    if (!hideUpper) assert.ok(plain.find(glyph => glyph.unicode === "3")!.bbox[1] > plain[0]!.bbox[3], "upper limit clears the integral");
+    // Embedded serif font-wide boxes include unused ascenders. Check the
+    // painted limit and operator outlines for visible clearance.
+    const inkY = (glyph: typeof operand) => glyph.outline!.segments.flatMap(point => "y" in point ? [point.y] : []);
+    if (!hideLower) assert.ok(Math.max(...inkY(plain.find(glyph => glyph.unicode === "1")!)) < Math.min(...inkY(plain[0]!)), "lower limit clears the integral");
+    if (!hideUpper) assert.ok(Math.min(...inkY(plain.find(glyph => glyph.unicode === "3")!)) > Math.max(...inkY(plain[0]!)), "upper limit clears the integral");
     assert.ok(plain.at(-1)!.bbox[0] > plain[0]!.bbox[2], "operand remains separated from the integral");
   } finally { await fs.destroy(); }
 });

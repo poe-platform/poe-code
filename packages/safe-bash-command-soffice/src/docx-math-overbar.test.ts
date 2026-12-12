@@ -43,7 +43,8 @@ it(`renders a selectable overbar with operand-driven geometry (${mode}, ${operan
     assert.equal(points[0]!.y, points[1]!.y);
     assert.ok(points[0]!.x <= Math.min(...display.glyphs.map(g => g.bbox[0])) + 0.61);
     assert.ok(points[1]!.x >= Math.max(...display.glyphs.map(g => g.bbox[2])) - 0.61);
-    assert.ok(points[0]!.y > Math.max(...display.glyphs.map(g => g.bbox[3])), "bar clears the tallest operand");
+    const inkTop = Math.max(...display.glyphs.flatMap(glyph => glyph.outline!.segments.flatMap(point => "y" in point ? [point.y] : [])));
+    assert.ok(points[0]!.y - overbar.strokeWidth / 2 > inkTop, "bar clears the tallest painted operand");
     if (operand !== "nested") {
       // Attached LibreOffice WASM 24.8.8 reference: selectable 12, 11.955pt,
       // one 10.8pt-wide bar about 9.33pt above the text baseline.

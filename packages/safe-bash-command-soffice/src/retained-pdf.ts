@@ -866,8 +866,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       const emitBookmarks = async (offset: number) => {
         while (bookmark && !bookmark.done && bookmark.value.offset <= offset) {
-          const left = frameTransform ? frameTransform[0]! * x + frameTransform[2]! * y + frameTransform[4]! : x;
-          const top = frameTransform ? frameTransform[1]! * x + frameTransform[3]! * y + frameTransform[5]! : y;
+          const lineTop = y + ascent - ascentOffset;
+          const left = frameTransform ? frameTransform[0]! * x + frameTransform[2]! * lineTop + frameTransform[4]! : x;
+          const top = frameTransform ? frameTransform[1]! * x + frameTransform[3]! * lineTop + frameTransform[5]! : lineTop;
           await pdf.bookmark(bookmark.value.name, left, top);
           bookmark = await bookmarks!.next();
         }

@@ -44,7 +44,10 @@ it("resolves forward and backward ODT bookmarks to their paginated text coordina
     const text = glyphs.map(g => g.unicode).join("");
     const glyph = glyphs[text.indexOf(label)]!;
     assert.ok(Math.abs(destination.lookup(2, PDFNumber).asNumber() - glyph.bbox[0]) < 2);
-    assert.ok(Math.abs(destination.lookup(3, PDFNumber).asNumber() - glyph.bbox[3]) < 15);
+    const top = Math.max(...glyphs.slice(text.indexOf(label), text.indexOf(label) + label.length).map(g => g.bbox[3]));
+    const target = destination.lookup(3, PDFNumber).asNumber();
+    assert.ok(target >= top, `${label}: navigation must not clip the target text`);
+    assert.ok(target <= top + glyph.fontSize / 2, `${label}: destination must stay near the target line`);
   }
   const external = pdf.getPage(0).node.Annots()!.lookup(1, PDFDict).lookup(PDFName.of("A"), PDFDict);
   assert.equal(external.lookup(PDFName.of("S"), PDFName).toString(), "/URI");
@@ -70,7 +73,12 @@ for (const kind of ["internal", "external"]) it(`matches the supplied ODT ${kind
   assert.equal(annotations.size(), 1);
   const action = annotations.lookup(0, PDFDict).lookup(PDFName.of("A"), PDFDict);
   assert.equal(action.lookup(PDFName.of("S"), PDFName).toString(), kind === "internal" ? "/GoTo" : "/URI");
-  if (kind === "internal") assert.equal(action.lookup(PDFName.of("D"), PDFArray).get(0).toString(), pdf.getPage(1).ref.toString());
+  if (kind === "internal") {
+    const destination = action.lookup(PDFName.of("D"), PDFArray);
+    assert.equal(destination.get(0).toString(), pdf.getPage(1).ref.toString());
+    // The recorded LibreOffice WASM destination is the line top, 54pt from the page top.
+    assert.ok(Math.abs(destination.lookup(3, PDFNumber).asNumber() - (pdf.getPage(1).getHeight() - 54)) < 0.01);
+  }
   else assert.equal(action.lookup(PDFName.of("URI"), PDFString, PDFHexString).decodeText(), "https://example.test/target");
 });
 

@@ -4,6 +4,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import cases from "./fixtures/html-class-color.json" with { type: "json" };
+import elementCases from "./fixtures/html-element-class-color.json" with { type: "json" };
 import { parseHtmlBlocks } from "./html.js";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -12,7 +13,7 @@ const html = '<!DOCTYPE html><html><head><style>.red { color:#ff0000 }</style></
 // Recorded with @matbee/libreoffice-converter@2.7.2 (LibreOffice WASM 24.8.8).
 const runs = [{text: "MARKER", color: [255, 0, 0]}, {text: "After", color: [0, 0, 0]}];
 
-for (const mode of ["command", "file", "async", "sync"] as const) for (const fixture of [{name: "reported marker", html, runs}, ...cases]) {
+for (const mode of ["command", "file", "async", "sync"] as const) for (const fixture of [{name: "reported marker", html, runs}, ...cases, ...elementCases]) {
   test(`HTML class colors preserve PDF paint and source bytes: ${fixture.name} (${mode})`, async () => {
     const input = new TextEncoder().encode(fixture.html);
     const files = new Map([["/input.html", input]]), fs = createMemoryFuseFileSystem();
@@ -43,13 +44,14 @@ test("class rules ignore other properties, complex selectors, nested rules and e
   assert.deepEqual(block?.styles?.map(style => [style.color, style.size]), [["ff0000", 12]]);
 });
 
-test("paragraph class colors retain separated rules, decoded names and exact class matching", () => {
-  for (const rules of ["P.red {color:lime} .red {color:red}", ".red {color:red} P.red {color:lime}"]) {
-    const blocks = parseHtmlBlocks(`<style>${rules}</style><p class="red">Green</p><div class="red">Red</div>`);
+for (const tag of ["p", "h1", "h2", "pre", "blockquote", "em", "strong"]) test(`${tag} class colors retain separated rules, decoded names and exact class matching`, () => {
+  for (const rules of [`${tag.toUpperCase()}.red {color:lime} .red {color:red}`, `.red {color:red} ${tag.toUpperCase()}.red {color:lime}`]) {
+    const blocks = parseHtmlBlocks(`<style>${rules}</style><${tag} class="red">Green</${tag}><div class="red">Red</div>`);
     assert.deepEqual(blocks.map(block => block.styles?.[0]?.color), ["00ff00", "ff0000"]);
   }
-  const blocks = parseHtmlBlocks(String.raw`<style>p.r\65 d {color:red;color:lime!important;color:blue;color:broken}</style>` +
-    '<p class="red">Blue</p><p class="Red">Case</p><p class="other red">Tokens</p><p>Absent</p>');
+  const blocks = parseHtmlBlocks(String.raw`<style>${tag}.r\65 d {color:red;color:lime!important;color:blue;color:broken}</style>` +
+    `<div><${tag} class="red">Blue</${tag}></div><div><${tag} class="Red">Case</${tag}></div>` +
+    `<div><${tag} class="other red">Tokens</${tag}></div><div><${tag}>Absent</${tag}></div>`);
   assert.deepEqual(blocks.map(block => block.styles?.[0]?.color), ["0000ff", undefined, undefined, undefined]);
 });
 

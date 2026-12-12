@@ -262,8 +262,8 @@ function paragraphStyle(style: string, graphicOnly = false): Pick<DocBlock, "spa
   return result;
 }
 
-function htmlClassColors(document: Node): {classes: Map<string, string>; paragraphs: Map<string, string>} {
-  const classes = new Map<string, string>(), paragraphs = new Map<string, string>();
+function htmlClassColors(document: Node): {classes: Map<string, string>; elements: Map<string, string>} {
+  const classes = new Map<string, string>(), elements = new Map<string, string>();
   const stack = [document];
   while (stack.length) {
     const node = stack.pop()!;
@@ -273,32 +273,33 @@ function htmlClassColors(document: Node): {classes: Map<string, string>; paragra
       const sheet = parseCss(source, {positions: true});
       if (sheet.type !== "StyleSheet") continue;
       sheet.children.forEach(rule => {
-        // Only standalone and paragraph class selectors; no external resources or nested rules.
+        // Only standalone and supported Writer element/class selectors; no nested rules or resources.
         if (rule.type !== "Rule" || rule.prelude?.type !== "SelectorList" || rule.prelude.children.size !== 1) return;
         const selector = rule.prelude.children.first;
         if (selector?.type !== "Selector") return;
         const first = selector.children.first, name = selector.children.last;
         if (name?.type !== "ClassSelector") return;
-        const paragraph = selector.children.size === 2 && first?.type === "TypeSelector" && ident.decode(first.name).toLowerCase() === "p";
-        if (!paragraph && selector.children.size !== 1) return;
+        const tag = selector.children.size === 2 && first?.type === "TypeSelector" ? ident.decode(first.name).toLowerCase() : undefined;
+        if (tag !== undefined ? !["p", "h1", "h2", "pre", "blockquote", "em", "strong"].includes(tag) : selector.children.size !== 1) return;
         // Writer's CSS1 tokenizer needs whitespace before a standalone class dot,
         // except at the start of a sheet. In particular, `p.red{}.red{}` skips `.red`.
         const offset = name.loc!.start.offset;
-        if (!paragraph && offset > 0 && !" \t\r\n".includes(source[offset - 1]!)) return;
-        const colors = paragraph ? paragraphs : classes, className = ident.decode(name.name);
+        if (tag === undefined && offset > 0 && !" \t\r\n".includes(source[offset - 1]!)) return;
+        const colors = tag === undefined ? classes : elements, className = ident.decode(name.name);
+        const key = tag === undefined ? className : `${tag}.${className}`;
         rule.block.children.forEach(declaration => {
           if (declaration.type !== "Declaration" || ident.decode(declaration.property).toLowerCase() !== "color" ||
             declaration.value.type !== "Value" || declaration.value.children.size !== 1) return;
           const color = cssColor(declaration.value.children.first!);
           // Writer applies the last valid stylesheet declaration, including after !important.
-          if (color !== undefined) colors.set(className, color);
+          if (color !== undefined) colors.set(key, color);
         });
       });
     } else {
       for (let index = node.childNodes.length - 1; index >= 0; index--) stack.push(node.childNodes[index]!);
     }
   }
-  return {classes, paragraphs};
+  return {classes, elements};
 }
 
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
@@ -451,7 +452,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     if (!exit && "attrs" in node) {
       // Writer looks up the complete class attribute, rather than splitting class tokens.
       const className = node.attrs.find(attr => attr.name === "class")?.value ?? "";
-      const color = (tag === "p" ? classColors.paragraphs.get(className) : undefined) ?? classColors.classes.get(className);
+      const color = classColors.elements.get(`${tag}.${className}`) ?? classColors.classes.get(className);
       if (color !== undefined) style = {...style, color};
     }
     if (attribute !== undefined) style = inlineStyle(attribute, style, tag);

@@ -85,6 +85,21 @@ impl<'a> Fill<'_, 'a> {
     fn attr(&mut self, d: &Dict<'a>, key: &[u8]) -> Option<Value<'a>> {
         self.resolve(get(d, key)?).map(|x| x.1)
     }
+    fn inherited_attr(&mut self, d: &Dict<'a>, key: &[u8]) -> Result<Option<Value<'a>>, String> {
+        let mut parent = None;
+        for _ in 0..=64 {
+            self.objects.tokens = self.objects.tokens.checked_sub(1).ok_or(LIMIT)?;
+            let node = parent.as_ref().unwrap_or(d);
+            if let Some(value) = self.attr(node, key) {
+                return Ok(Some(value));
+            }
+            let Some(Value::Dict(next)) = self.attr(node, b"Parent") else {
+                return Ok(None);
+            };
+            parent = Some(next);
+        }
+        Err("PDF form field depth limit exceeded".into())
+    }
     fn put(&mut self, id: Option<ObjectId>, v: Value<'a>, slot: &mut Value<'a>) {
         if let Some(r) = id {
             self.values.insert(r, v);
@@ -136,12 +151,7 @@ impl<'a> Fill<'_, 'a> {
         let (w, h) = rect.map_or((120., 20.), |[x, y, r, t]| {
             ((r - x).abs().max(10.), (t - y).abs().max(10.))
         });
-        let da = get(d, b"DA")
-            .cloned()
-            .or_else(|| self.attr(d, b"Parent")?.get(b"DA").cloned());
-        let da = da
-            .and_then(|v| self.resolve(&v))
-            .and_then(|(_, v)| text(&v));
+        let da = self.inherited_attr(d, b"DA")?.and_then(|v| text(&v));
         let mut selected_font = None;
         let default_da = self.default_da.clone();
         let (mut font, paint) = appearance(
@@ -156,13 +166,7 @@ impl<'a> Fill<'_, 'a> {
             self.remaining,
             |resource, fallback| {
                 let dr = self
-                    .attr(d, b"DR")
-                    .or_else(|| {
-                        let Value::Dict(parent) = self.attr(d, b"Parent")? else {
-                            return None;
-                        };
-                        self.attr(&parent, b"DR")
-                    })
+                    .inherited_attr(d, b"DR")?
                     .or_else(|| self.default_dr.clone());
                 let candidate = dr
                     .and_then(|dr| self.resolve(dr.get(b"Font")?))
@@ -908,6 +912,33 @@ impl<'a> Fill<'_, 'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inherited_appearance_attributes_bound_parent_cycles_and_work() {
+        let field = vec![(b"Parent".as_slice().into(), Value::Ref((1, 0)))];
+        let mut objects = Objects::new(b"");
+        let mut bodies = BTreeMap::new();
+        let mut fill = Fill {
+            objects: &mut objects,
+            values: BTreeMap::from([((1, 0), Value::Dict(field.clone()))]),
+            bodies: &mut bodies,
+            next: 2,
+            remaining: 65536,
+            mode: None,
+            font: None,
+            default_da: String::new(),
+            default_dr: None,
+        };
+        assert_eq!(
+            fill.inherited_attr(&field, b"DA").err().as_deref(),
+            Some("PDF form field depth limit exceeded")
+        );
+        fill.objects.tokens = 1;
+        assert_eq!(
+            fill.inherited_attr(&field, b"DR").err().as_deref(),
+            Some(LIMIT)
+        );
+    }
 
     #[test]
     fn structured_choice_values_keep_commas_spaces_and_exports() {

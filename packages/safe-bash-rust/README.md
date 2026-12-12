@@ -176,9 +176,11 @@ process black (`0 0 0 1`) is RGB `(44,46,53)`. Device-dependent profiles can dif
 red (`0 1 1 0`) is `(255,46,23)` here and `(238,29,35)` in the PDFium reference.
 See [the PDF.js license](./LICENSE.PDFJS).
 
-PDF form filling keeps the selected simple-font resource and encoding, including
-Symbol and custom Encoding Differences. Fill and flatten preserve Greek Symbol
-text; characters the selected font cannot encode fail before replacing output.
+PDF form filling resolves font resource keys through widget and field ancestors
+and AcroForm defaults, keeping the original font, embedded program, metrics and
+encoding, including Symbol and custom Encoding Differences. Fill and flatten
+preserve Greek Symbol text; characters the selected font cannot encode fail
+before replacing output.
 
 PDF rendering and decoded image extraction support embedded JBIG2 streams with
 known segment lengths: global symbol dictionaries, arithmetic and Huffman text,

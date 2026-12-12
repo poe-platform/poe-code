@@ -80,7 +80,7 @@ describe("obscure structured jq yq xq xan xmllint htmlq mdq diagnostics parity m
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
-      "jq-1.7.1\njq: unsupported option --bogus\nrc1=2\njq: ENOENT: no such file or directory, readStream '/tmp/missing_xq.xml'\nrc2=2\nnull\njq: Invalid XML: mismatched closing tag\nrc3=1\n"
+      "jq-1.7.1\njq: unsupported option --bogus\nrc1=2\njq: error: Could not open file /tmp/missing_xq.xml: No such file or directory\nrc2=2\nnull\njq: Invalid XML: mismatched closing tag\nrc3=1\n"
     );
   });
 

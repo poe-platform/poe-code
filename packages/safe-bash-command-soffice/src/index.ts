@@ -2040,12 +2040,20 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) * size : 0)
                 + (previous ? docxCharacterSpacing(run.characterSpacing, size) / scale : 0);
               if (kern) {
-                if (segment) page.drawText(segment, {x: x + advance, y: baseline, size, font, color: paint});
+                if (segment) {
+                  const options = {x: x + advance, y: baseline, size, font, color: paint};
+                  if (run.outline) drawOutlinedText(page, segment, options);
+                  else page.drawText(segment, options);
+                }
                 advance += font.widthOfTextAtSize(segment, size) + kern; segment = "";
               }
               segment += char; previous = char;
             }
-            if (segment) page.drawText(segment, {x: x + advance, y: baseline, size, font, color: paint});
+            if (segment) {
+              const options = {x: x + advance, y: baseline, size, font, color: paint};
+              if (run.outline) drawOutlinedText(page, segment, options);
+              else page.drawText(segment, options);
+            }
             advance += font.widthOfTextAtSize(segment, size);
             if (scale !== 1) {
               const content = page.getContentAst(), drawings = content.splice(contentStart);

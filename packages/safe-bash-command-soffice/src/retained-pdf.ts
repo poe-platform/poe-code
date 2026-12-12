@@ -1710,6 +1710,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
             const scale = (run.horizontalScale ?? 100) / 100;
             await pdf.append(`q\n${rgb} rg\nBT\n${scale} 0 0 1 ${finalLayout.left + run.x} ${baseline} Tm\n`);
+            if (run.outline) await pdf.append(`2 Tr\n0.25 w\n${rgb} RG\n1 1 1 rg\n`);
             const size = run.size ?? 11;
             let advance = 0, previous = "", segment = "";
             for (const char of run.text) {

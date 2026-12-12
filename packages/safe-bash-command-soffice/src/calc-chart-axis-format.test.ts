@@ -49,7 +49,8 @@ for (const exporter of ["ods", "xlsx", "libreoffice"]) for (const type of export
   }
   const drawText = t.mock.method(Object.getPrototypeOf(PdfDocument.create().addPage()) as ReturnType<PdfDocument["addPage"]>, "drawText");
   let reference: Uint8Array | undefined;
-  for (const route of ["bytes", "file", "command"]) {
+  // The command delegates to the file API; retain parity once per exporter and chart type.
+  for (const route of style === "N137" && linked ? ["bytes", "file", "command"] : ["bytes", "file"]) {
     drawText.mock.resetCalls();
     const files = new Map([[`/chart.${extension}`, input]]), filesystem = createMemoryFuseFileSystem();
     await writeFuseFile(filesystem, `/chart.${extension}`, input);

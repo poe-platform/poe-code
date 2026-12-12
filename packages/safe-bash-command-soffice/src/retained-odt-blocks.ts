@@ -204,7 +204,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       throw new Error("Invalid ODT cell fill color");
     return color.slice(1);
   };
-  const line = async (element: OfficeElement) => {
+  const shapeStroke = async (element: OfficeElement) => {
     let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
     const paint: typeof defaultStroke = {};
     while (name !== undefined) {
@@ -221,8 +221,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       throw new Error("Invalid ODP line color");
     const width = odtLength(paint.width ?? defaultStroke.width ?? "0pt");
     if (width < 0) throw new Error("Invalid ODP line width");
+    return {width, color: parseInt(color.slice(1), 16)};
+  };
+  const line = async (element: OfficeElement) => {
+    const stroke = await shapeStroke(element);
+    if (!stroke) return;
     await blocks.addLine({x1: odtLength(await attribute(element, "x1") ?? "0pt"), y1: odtLength(await attribute(element, "y1") ?? "0pt"),
-      x2: odtLength(await attribute(element, "x2") ?? "0pt"), y2: odtLength(await attribute(element, "y2") ?? "0pt"), width, color: parseInt(color.slice(1), 16)});
+      x2: odtLength(await attribute(element, "x2") ?? "0pt"), y2: odtLength(await attribute(element, "y2") ?? "0pt"), ...stroke});
   };
   const rectangle = async (element: OfficeElement) => {
     let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
@@ -758,10 +763,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                 fill ??= style.fill; color ??= style.fillColor; name = style.parent;
               }
               fill ??= defaultFill.fill; color ??= defaultFill.fillColor;
-              if (fill === "solid" && color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char))) {
+              const stroke = await shapeStroke(element);
+              const fillColor = fill === "solid" && color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? parseInt(color.slice(1), 16) : undefined;
+              if (fillColor !== undefined || stroke) {
                 const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
                 if (width < 0 || height < 0) throw new Error("Invalid ODP ellipse dimensions");
-                if (width && height) await blocks.addEllipse({x: odtLength(await attribute(element, "x") ?? "0pt"), y: odtLength(await attribute(element, "y") ?? "0pt"), width, height, fill: parseInt(color.slice(1), 16)});
+                if (width && height) await blocks.addEllipse({x: odtLength(await attribute(element, "x") ?? "0pt"), y: odtLength(await attribute(element, "y") ?? "0pt"), width, height, fill: fillColor, stroke});
               }
               continue;
             }

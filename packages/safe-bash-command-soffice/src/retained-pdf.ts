@@ -209,11 +209,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const ellipse = await text.ellipse?.(snapshot, block);
     if (ellipse) {
       if (!measuring) {
-        const {x, y, width: w, height: h, fill} = ellipse;
-        const rgb = [16, 8, 0].map(shift => (fill >> shift & 255) / 255).join(" ");
-        // Four cubic arcs on a unit circle, scaled to the authored slide bounds.
-        const k = 4 * (Math.sqrt(2) - 1) / 3;
-        await pdf.append(`q\n${rgb} rg\n${w / 2} 0 0 ${h / 2} ${x + w / 2} ${height - y - h / 2} cm\n1 0 m\n1 ${k} ${k} 1 0 1 c\n${-k} 1 -1 ${k} -1 0 c\n-1 ${-k} ${-k} -1 0 -1 c\n${k} -1 1 ${-k} 1 0 c\nh f\nQ\n`);
+        const {x, y, width: w, height: h, fill, stroke} = ellipse;
+        await pdf.append("q\n");
+        if (fill !== undefined) await pdf.append(`${[16, 8, 0].map(shift => (fill >> shift & 255) / 255).join(" ")} rg\n`);
+        if (stroke) await pdf.append(`${[16, 8, 0].map(shift => (stroke.color >> shift & 255) / 255).join(" ")} RG\n${stroke.width} w\n`);
+        // Keep the path in page coordinates so a non-circular ellipse has a uniform stroke.
+        const k = 4 * (Math.sqrt(2) - 1) / 3, rx = w / 2, ry = h / 2;
+        const cx = x + rx, cy = height - y - ry;
+        await pdf.append(`${cx + rx} ${cy} m\n${cx + rx} ${cy + k * ry} ${cx + k * rx} ${cy + ry} ${cx} ${cy + ry} c\n${cx - k * rx} ${cy + ry} ${cx - rx} ${cy + k * ry} ${cx - rx} ${cy} c\n${cx - rx} ${cy - k * ry} ${cx - k * rx} ${cy - ry} ${cx} ${cy - ry} c\n${cx + k * rx} ${cy - ry} ${cx + rx} ${cy - k * ry} ${cx + rx} ${cy} c\nh ${stroke ? fill === undefined ? "S" : "B" : "f"}\nQ\n`);
       }
       continue;
     }

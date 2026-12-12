@@ -117,7 +117,8 @@ export interface RetainedEllipse {
   readonly y: number;
   readonly width: number;
   readonly height: number;
-  readonly fill: number;
+  readonly fill?: number | undefined;
+  readonly stroke?: {color: number; width: number} | undefined;
 }
 
 export interface RetainedRectangle {

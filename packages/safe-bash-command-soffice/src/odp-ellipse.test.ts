@@ -69,3 +69,40 @@ for (const mode of ["cancel", "budget"] as const) it(`keeps ellipse output atomi
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
   } finally { await fs.destroy(); }
 });
+
+for (const name of ["stroke", "outline"]) it(`retains the ${name} ellipse outline from the recorded WASM conversion`, async () => {
+  const pdf = await convert(fixture(`${name}.odp`));
+  const reference = PdfDocument.load(fixture(`${name}-wasm.pdf`));
+  const display = pdf.getPage(0).evaluateDisplayList();
+  const paths = display.paths.filter(path => path.strokeColor);
+  const expected = reference.getPage(0).evaluateDisplayList().paths.find(path => path.strokeColor)!;
+  assert.equal(paths.length, 1);
+  assert.deepEqual(paths[0]!.strokeColor, expected.strokeColor);
+  assert.ok(Math.abs(paths[0]!.strokeWidth! - expected.strokeWidth!) < 0.02);
+  assert.equal(display.glyphs.map(g => g.unicode).join(""), "SLIDE 1 marker");
+  const raster = decodePngImage(pdf.getPage(0).renderToPng({scale: 2}));
+  const oracle = decodePngImage(reference.getPage(0).renderToPng({scale: 2}));
+  let blue = 0, difference = 0;
+  for (let i = 0; i < raster.data.length; i += 4) {
+    const actual = raster.data[i]! < 100 && raster.data[i + 1]! < 100 && raster.data[i + 2]! > 200;
+    const expected = oracle.data[i]! < 100 && oracle.data[i + 1]! < 100 && oracle.data[i + 2]! > 200;
+    if (actual) blue++;
+    if (actual !== expected) difference++;
+  }
+  assert.ok(blue > 2000, `blue pixels: ${blue}`);
+  assert.ok(difference < 200, `outline differs at ${difference} pixels`);
+  assert.equal(redPixels(pdf).pixels.size > 7000, name === "stroke");
+});
+
+for (const override of ["", 'svg:stroke-color="#00ff00" svg:stroke-width="4pt"', 'draw:stroke="none"'])
+it(`retains inherited ellipse strokes with direct overrides: ${override}`, async () => {
+  const pdf = await convert(createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:draw="draw" xmlns:svg="svg"><office:automatic-styles><style:style style:name="Parent" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="solid" svg:stroke-color="#0000ff" svg:stroke-width="2pt"/></style:style><style:style style:name="Child" style:family="graphic" style:parent-style-name="Parent"><style:graphic-properties ${override}/></style:style></office:automatic-styles><office:body><office:presentation><draw:page><draw:ellipse draw:style-name="Child" svg:x="72pt" svg:y="72pt" svg:width="144pt" svg:height="72pt"/></draw:page></office:presentation></office:body></office:document-content>`)}));
+  const paths = pdf.getPage(0).evaluateDisplayList().paths;
+  if (override.includes("none")) assert.equal(paths.length, 0);
+  else {
+    assert.equal(paths.length, 1);
+    assert.deepEqual(paths[0]!.strokeColor, override ? {r: 0, g: 1, b: 0} : {r: 0, g: 0, b: 1});
+    assert.equal(paths[0]!.strokeWidth, override ? 4 : 2);
+    assert.equal(paths[0]!.segments.filter(segment => segment.kind === "cubic").length, 4);
+  }
+});

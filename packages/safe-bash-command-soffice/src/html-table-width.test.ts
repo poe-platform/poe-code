@@ -28,10 +28,10 @@ for (const route of ["command", "file"] as const) {
   test(`HTML fixed-width columns follow content proportions across rows (${route})`, async () => {
     const offsets: number[] = [];
     // Recorded LibreOffice WASM offsets: 108.65, 181.75, 40.35, 193.25pt.
-    // Compare the content-driven shift; default padding/border geometry is separate.
+    // Assert relative positions, independent of the table origin.
     for (const rows of [ [["AA", "AA"]], [["WWWWWWWW", "AA"]], [["AA", "WWWWWWWW"]],
       [["WWWW", "I"], ["a b c d e f g h i j", "Z"]] ]) {
-      const body = `<table border="0" width="300">${rows.map(row => `<tr>${row.map(text =>
+      const body = `<table border="${rows.length > 1 ? 1 : 0}" width="300">${rows.map(row => `<tr>${row.map(text =>
         `<td style="font-family:Arial;font-size:12pt">${text}</td>`).join("")}</tr>`).join("")}</table>`;
       const display = await convert(body, route);
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), rows.flat().join(""));
@@ -45,7 +45,9 @@ for (const route of ["command", "file"] as const) {
     }
     assert.ok(offsets[1]! - offsets[0]! > 60, `long first column: ${offsets}`);
     assert.ok(offsets[0]! - offsets[2]! > 60, `long second column: ${offsets}`);
-    assert.ok(Math.abs(offsets[1]! + offsets[2]! - 225) < 0.01, "swapping columns preserves their widths");
+    for (const [index, expected] of [108.65, 181.75, 40.35, 193.25].entries()) {
+      assert.ok(Math.abs(offsets[index]! - expected) < 0.1, `control ${index}: ${offsets[index]} versus ${expected}`);
+    }
     assert.ok(offsets[3]! - offsets[0]! > 60, `all rows contribute: ${offsets}`);
   });
 

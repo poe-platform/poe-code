@@ -337,7 +337,7 @@ it("requests XObject image decoding and preserves placement with no buffered doc
     if (request.kind === "node") step = work.next(nodes.next().value);
     else if (request.kind === "resolve") step = work.next({ kind: "resolved", node: request.node });
     else if (request.kind === "image") {
-      expect(request).toEqual({ kind: "image", stream, resources, fillColor: { r: 0, g: .5, b: 1, alpha: 1 } });
+      expect(request).toEqual({ kind: "image", matrix: [2, 0, 0, 3, 4, 5], stream, resources, fillColor: { r: 0, g: .5, b: 1, alpha: 1 } });
       decoded++; await Promise.resolve();
       step = work.next({ kind: "decoded-image", image: { width: 2, height: 1, bitsPerComponent: 8, colorSpace: "rgb", rgba } });
     } else if (request.kind === "paint") {

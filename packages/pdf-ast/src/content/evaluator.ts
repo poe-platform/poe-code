@@ -1165,8 +1165,8 @@ export type PdfEvaluationRequest = { readonly kind: "dictionary-value"; readonly
   | { readonly kind: "transfer-functions"; readonly functions: readonly PdfCosNode[] }
   | { readonly kind: "mask-parameters"; readonly mask: PdfCosDict; readonly form: PdfCosStream; readonly resources: PdfCosDict | undefined }
   | { readonly kind: "color"; readonly name: string; readonly components: readonly number[]; readonly resources: PdfCosDict | undefined }
-  | { readonly kind: "inline-image"; readonly dict: PdfCosDict; readonly data: Uint8Array | PdfContentRange; readonly resources: PdfCosDict | undefined; readonly fillColor: Parameters<typeof decodeInlineImageNodeToRgba>[4] }
-  | { readonly kind: "image"; readonly stream: PdfCosStream; readonly resources: PdfCosDict | undefined; readonly fillColor: Parameters<typeof decodeXObjectImageToRgba>[3] };
+  | { readonly kind: "inline-image"; readonly matrix: Matrix6; readonly dict: PdfCosDict; readonly data: Uint8Array | PdfContentRange; readonly resources: PdfCosDict | undefined; readonly fillColor: Parameters<typeof decodeInlineImageNodeToRgba>[4] }
+  | { readonly kind: "image"; readonly matrix: Matrix6; readonly stream: PdfCosStream; readonly resources: PdfCosDict | undefined; readonly fillColor: Parameters<typeof decodeXObjectImageToRgba>[3] };
 export type PdfEvaluationResult = { readonly kind: "dash-array"; readonly value: import("../ast.js").PdfStoredDash | undefined } | {readonly kind:"frame";readonly value:EvaluationFrame|undefined} | PdfStoredClipPaths | PdfStoredPath | PdfContentEvent | ResolvedPageFont
   | { readonly kind: "shading"; readonly image: PdfEvaluatedImage | undefined }
   | { readonly kind: "color"; readonly value: readonly [number, number, number] }
@@ -2070,7 +2070,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 const maskNode = yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(xobjNode.dict, "ImageMask"));
                 const patternMask = !!st.fillPatternName && maskNode?.kind === "boolean" && maskNode.value;
                 if (params.skipImages && !patternMask) break;
-                const imageResult = yield { kind: "image", stream: xobjNode, resources: activeResources,
+                const imageResult = yield { kind: "image", matrix: st.ctm, stream: xobjNode, resources: activeResources,
                   fillColor: patternMask ? { r: 1, g: 1, b: 1, alpha: 1 } : { ...st.fillColor, alpha: st.fillAlpha } };
                 if (!imageResult || !("kind" in imageResult) || imageResult.kind !== "decoded-image") throw new TypeError("Expected a decoded PDF image");
                 const decoded = imageResult.image;
@@ -2100,7 +2100,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
           const maskNode = maskEntry?.kind === "ref" ? yield* resolveEvaluationNode(maskEntry) : maskEntry;
           const patternMask = !!st.fillPatternName && maskNode?.kind === "boolean" && maskNode.value;
           if (params.skipImages && !patternMask) break;
-          const imageResult = yield { kind: "inline-image", dict: node.dict, data: node.data, resources: activeResources,
+          const imageResult = yield { kind: "inline-image", matrix: st.ctm, dict: node.dict, data: node.data, resources: activeResources,
             fillColor: patternMask ? { r: 1, g: 1, b: 1, alpha: 1 } : { ...st.fillColor, alpha: st.fillAlpha } };
           if (!imageResult || !("kind" in imageResult) || imageResult.kind !== "decoded-image") throw new TypeError("Expected a decoded inline PDF image");
           const decoded = imageResult.image;

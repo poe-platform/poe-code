@@ -1,3 +1,4 @@
+import { reduceSplashImageRows } from "../render/splash-image-rows.js";
 import { readPdfDictionaryValue } from "./stored-dictionary.js";
 import { StoredReferenceMembership } from "./stored-reference-membership.js";
 import { storeDashArray } from "./stored-dash.js";
@@ -34,6 +35,8 @@ export interface PdfRetainedEvaluationOptions extends ParseContentRangeOptions {
   readonly skipImages?: boolean;
   readonly skipGlyphOutlines?: boolean;
   readonly maxImageBytes?: number;
+  /** Raster-only Splash reduction; omit when retaining images for other uses. */
+  readonly imageRasterScale?: number;
   readonly maxCachedFonts?: number;
 }
 /** Event sources own borrowed ranges until the evaluator advances or closes them. */
@@ -79,7 +82,7 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
     return parseContentStreamEvents(chunks, shared, { ...options, chunkBytes, ...(options.imageStorage ? {pathStorage:options.imageStorage} : {}) });
   }
   async function decodeImage(image: Pick<PdfRetainedImage, "dict" | "resources" | "contents">,
-    fillColor: { r: number; g: number; b: number; alpha: number } | undefined): Promise<DecodedDisplayImage | (Omit<DecodedDisplayImage, "rgba"> & {readonly storedRgba: import("../ast.js").PdfStoredPixels})> {
+    fillColor: { r: number; g: number; b: number; alpha: number } | undefined, matrix: import("../ast.js").PdfEvaluatedImage["matrix"]): Promise<DecodedDisplayImage | (Omit<DecodedDisplayImage, "rgba"> & {readonly storedRgba: import("../ast.js").PdfStoredPixels})> {
     const owner = await PdfRetainedDecodedImage.open(document, image, shared, {
       chunkBytes, maxOutputBytes: options.maxImageBytes ?? Infinity, maxStagingBytes: options.maxStagingBytes ?? Infinity,
       onAllocation: charge, fillColor, ...(signal ? { signal } : {}),
@@ -87,16 +90,29 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
     let failed = false;
     try {
       if (options.imageStorage) {
-        const storage = options.imageStorage, rgbaLength = owner.width * owner.height * 4;
-        const length = owner.bilevel ? Math.ceil(owner.width * owner.height / 8) : rgbaLength;
+        let width = owner.width, height = owner.height;
+        let rows: AsyncIterable<Uint8Array> = owner.rows();
+        const scale = options.imageRasterScale, [a, b, c, d, e, f] = matrix;
+        if (!owner.bilevel && scale !== undefined && a > 0 && d > 0 && b === 0 && c === 0) {
+          const [originX, originY] = params.origin ?? [0, 0], pageTop = originY + params.height;
+          const targetWidth = Math.floor((a + e - originX) * scale) - Math.floor((e - originX) * scale) + 1;
+          const targetHeight = Math.floor((pageTop - f) * scale) - Math.floor((pageTop - d - f) * scale) + 1;
+          if (targetWidth > 0 && targetHeight > 0 && targetWidth < width && targetHeight < height) {
+            charge(targetWidth * 36 + 32);
+            rows = reduceSplashImageRows(rows, width, height, targetWidth, targetHeight, signal);
+            width = targetWidth; height = targetHeight;
+          }
+        }
+        const storage = options.imageStorage, rgbaLength = width * height * 4;
+        const length = owner.bilevel ? Math.ceil(width * height / 8) : rgbaLength;
         const position = storage.allocate(length);
         if (!Number.isSafeInteger(position) || position < 0 || !Number.isSafeInteger(position + length)) throw new RangeError("Invalid PDF pixel allocation");
         const palette: [number, number] = [0, 0];
         const packed = owner.bilevel ? new Uint8Array(chunkBytes) : undefined;
         if (packed) charge(packed.length + 16);
         let written = 0, consumed = 0, colors = 0, bits = 0, used = 0;
-        for await (const row of owner.rows()) {
-          if (row.length !== owner.width * 4 || row.length > rgbaLength - consumed) throw new PdfError("E_PARSE", "Excess retained image rows");
+        for await (const row of rows) {
+          if (row.length !== width * 4 || row.length > rgbaLength - consumed) throw new PdfError("E_PARSE", "Excess retained image rows");
           consumed += row.length;
           if (packed) {
             for (let at = 0; at < row.length; at += 4) {
@@ -125,7 +141,7 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
         if (packed && (used || bits)) { if (bits) used++; await storage.write(position + written, packed.subarray(0, used), signal ? {signal} : undefined); written += used; }
         signal?.throwIfAborted();
         if (written !== length || consumed !== rgbaLength) throw new PdfError("E_PARSE", "Incomplete retained image rows");
-        return {width:owner.width,height:owner.height,bitsPerComponent:owner.bitsPerComponent,colorSpace:owner.color.colorSpace,storedRgba:{storage,position,...(packed ? {palette} : {})}};
+        return {width,height,bitsPerComponent:owner.bitsPerComponent,colorSpace:owner.color.colorSpace,storedRgba:{storage,position,...(packed ? {palette} : {})}};
       }
       charge(owner.width * owner.height * 4);
       const rgba = new Uint8Array(owner.width * owner.height * 4); let offset = 0;
@@ -217,7 +233,7 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
         case "mask-parameters": reply = { kind: "mask-parameters", value: await resolveRetainedMaskParameters(document, request.mask, request.form, request.resources, shared, resourceOptions) }; break;
         case "shading": reply = { kind: "shading", image: await renderRetainedShading(document, request.stream ? identities.get(request.stream) ?? request.stream : request.dict, request, shared, resourceOptions) }; break;
         case "image": reply = { kind: "decoded-image", image: await decodeImage({ dict: request.stream.dict, resources: request.resources ?? cosDict(),
-          contents: selected => streamContents(request.stream, { raw: selected?.raw ?? false, stopBeforeImageCodec: selected?.native ?? false }) }, request.fillColor) }; break;
+          contents: selected => streamContents(request.stream, { raw: selected?.raw ?? false, stopBeforeImageCodec: selected?.native ?? false }) }, request.fillColor, request.matrix) }; break;
         case "inline-image": {
           const data = request.data;
           const raw = async function* () {
@@ -225,7 +241,7 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
             else yield* data.source.stream(data.start, data.end - data.start, signal);
           };
           reply = { kind: "decoded-image", image: await decodeImage({ dict: request.dict, resources: request.resources ?? cosDict(),
-            contents: selected => decodePdfStreamChunks(request.dict, raw, { chunkBytes, raw: selected?.raw ?? false, stopBeforeImageCodec: selected?.native ?? false, ...(signal ? { signal } : {}) }) }, request.fillColor) };
+            contents: selected => decodePdfStreamChunks(request.dict, raw, { chunkBytes, raw: selected?.raw ?? false, stopBeforeImageCodec: selected?.native ?? false, ...(signal ? { signal } : {}) }) }, request.fillColor, request.matrix) };
           break;
         }
         case "paint": yield request; break;

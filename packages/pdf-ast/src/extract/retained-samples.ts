@@ -21,7 +21,7 @@ function limit(value: number | undefined, name: string) {
 /** Convert retained decoded samples to owned RGBA rows. Sources stay caller-owned.
  * Known input lengths preserve the buffered decoder's whole-image truncation
  * rules without collecting the sample plane or output bitmap. */
-export async function* decodeRetainedSampleRows(source: PdfFileSource, width: number, height: number, bitsPerComponent: number,
+export async function* decodeRetainedSampleRows(source: Pick<PdfFileSource, "size" | "chunkBytes" | "read">, width: number, height: number, bitsPerComponent: number,
   color: ResolvedColorSpace, options: PdfSampleRowOptions = {}): AsyncGenerator<Uint8Array, void, void> {
   for (const [name, value] of [["width", width], ["height", height], ["bitsPerComponent", bitsPerComponent], ["components", color.components]] as const) {
     if (!Number.isSafeInteger(value) || value <= 0) throw new RangeError(`Invalid ${name}`);
@@ -57,7 +57,7 @@ export async function* decodeRetainedSampleRows(source: PdfFileSource, width: nu
   // on every read, so reading each narrow row separately multiplies remote IO.
   const cacheBytes = Math.min(source.chunkBytes, source.size, workingLimit - workingBytes + rangeBytes);
   let cached: Uint8Array = new Uint8Array(), cachedAt = -1;
-  async function row(input: PdfFileSource, start: number, length: number): Promise<Uint8Array> {
+  async function row(input: Pick<PdfFileSource, "size" | "chunkBytes" | "read">, start: number, length: number): Promise<Uint8Array> {
     const actual = Math.max(0, Math.min(length, input.size - start));
     const bytes = new Uint8Array(actual);
     for (let offset = 0; offset < actual;) {

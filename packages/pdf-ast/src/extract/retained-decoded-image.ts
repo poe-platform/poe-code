@@ -16,6 +16,7 @@ import { readJpxHeader } from "./jpx-header.js";
 import { PdfRetainedJpx } from "./retained-jpx.js";
 import { PdfRetainedJbig2 } from "./retained-jbig2.js";
 import { applyRetainedImageMask } from "./retained-mask.js";
+import { ReplayedSamples } from "./replayed-samples.js";
 import { decodeRetainedSampleRows } from "./retained-samples.js";
 
 type Input = Pick<PdfRetainedImage, "dict" | "resources" | "contents">;
@@ -80,6 +81,7 @@ export class PdfRetainedDecodedImage {
     const { signal } = options; signal?.throwIfAborted(); const sources = new Set<PdfFileSource>(); let owned = 0;
     let colorStaged=0,codecStaged=0;
     let codecBacking:PagedStorage|undefined;
+    let replayed: ReplayedSamples | undefined;
     let colorOwner:Awaited<ReturnType<typeof openRetainedImageColor>>|undefined;
     let codec: PdfRetainedJpeg | PdfRetainedJpx | PdfRetainedJbig2 | undefined;
     function charge(bytes: number) {
@@ -92,7 +94,7 @@ export class PdfRetainedDecodedImage {
       budget.staged -= source.size; budget.working -= defaultStorageCacheBytes + chunkBytes * 3; owned -= defaultStorageCacheBytes + chunkBytes * 3; await source.close();
     }
     async function cleanup() {
-      codec?.close(); codec = undefined; const results = await Promise.allSettled([...sources].map(release).concat(colorOwner?[colorOwner.close()]:[],codecBacking?[codecBacking.close()]:[])); colorOwner=undefined;codecBacking=undefined;budget.staged-=codecStaged;codecStaged=0; budget.staged-=colorStaged; colorStaged=0; budget.working -= owned; owned = 0;
+      codec?.close(); codec = undefined; const results = await Promise.allSettled([...sources].map(release).concat(replayed ? [replayed.close()] : [],colorOwner?[colorOwner.close()]:[],codecBacking?[codecBacking.close()]:[])); colorOwner=undefined;codecBacking=undefined;budget.staged-=codecStaged;codecStaged=0; budget.staged-=colorStaged; colorStaged=0; budget.working -= owned; owned = 0;
       for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
     }
     async function stage(input: AsyncIterable<Uint8Array>) {
@@ -201,7 +203,22 @@ export class PdfRetainedDecodedImage {
               { chunkBytes, maxRowBytes: Math.max(0, rowBytes), maxDecodedBytes: stagingLimit, ...(signal ? { signal } : {}) });
           } catch (error) { decodeError = error; throw error; }
         }
-        try { samples = await stage(decode()); if (previous !== raw && previous !== nativeSource) await release(previous); }
+        try {
+          if (!native && encoding === "image" && i === filters.length - 1 && color.colorSpace !== "index") {
+            // Validate once without retaining output, then replay rows. Counting
+            // first keeps truncated RGB/16-bit fallback and filter recovery exact.
+            let size = 0;
+            for await (const bytes of decode()) {
+              if (bytes.length > stagingLimit - budget.staged - size) throw new PdfError("E_LIMIT", "PDF image staging byte limit exceeded");
+              size += bytes.length;
+            }
+            replayed = new ReplayedSamples(size, chunkBytes, decode);
+            charge(chunkBytes);
+          } else {
+            samples = await stage(decode());
+            if (previous !== raw && previous !== nativeSource) await release(previous);
+          }
+        }
         catch (error) {
           signal?.throwIfAborted();
           if (readError !== undefined) throw readError;
@@ -209,7 +226,7 @@ export class PdfRetainedDecodedImage {
           if (encoding !== "image") nativeSource ??= samples;
           if (!native) { if (samples !== raw && samples !== nativeSource) await release(samples); samples = raw; }
           break;
-        } finally { budget.working -= filterWorking; owned -= filterWorking; }
+        } finally { if (!replayed) { budget.working -= filterWorking; owned -= filterWorking; } }
       }
       if (native) nativeSource = samples;
       if (samples !== raw && raw !== nativeSource) await release(raw);
@@ -304,7 +321,7 @@ export class PdfRetainedDecodedImage {
         }
       }
       async function* produce(): AsyncGenerator<Uint8Array> {
-        const rows: AsyncIterable<Uint8Array> = currentCodec ? encoding === "jbig2" && decode ? jbig2Rows() : encoding === "jpeg" && (width !== currentCodec.width || height !== currentCodec.height) ? jpegRows() : currentCodec instanceof PdfRetainedJpx ? currentCodec.rows(options.preserveCmyk) : currentCodec.rows() : decodeRetainedSampleRows(samples, width, height, bitsPerComponent, color, { preserveCmyk: options.preserveCmyk ?? false, maxWorkingBytes: pixelScratch, maxOutputBytes: outputLimit, ...(decode ? { decode } : {}), ...(signal ? { signal } : {}) });
+        const rows: AsyncIterable<Uint8Array> = currentCodec ? encoding === "jbig2" && decode ? jbig2Rows() : encoding === "jpeg" && (width !== currentCodec.width || height !== currentCodec.height) ? jpegRows() : currentCodec instanceof PdfRetainedJpx ? currentCodec.rows(options.preserveCmyk) : currentCodec.rows() : decodeRetainedSampleRows(replayed ?? samples, width, height, bitsPerComponent, color, { preserveCmyk: options.preserveCmyk ?? false, maxWorkingBytes: pixelScratch, maxOutputBytes: outputLimit, ...(decode ? { decode } : {}), ...(signal ? { signal } : {}) });
         if (options.preserveCmyk && color.colorSpace === "cmyk") { yield* rows; return; }
 
         let y = 0;

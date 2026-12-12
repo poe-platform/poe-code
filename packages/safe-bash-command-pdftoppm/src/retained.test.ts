@@ -307,9 +307,9 @@ for (const [command, flags] of [
 });
 
 for (const [cairo, format] of [[false, "-png"], [true, "-png"], [true, "-ps"], [true, "-eps"]] as const) for (const failure of ["none", "write", "cancel"]) test(`retained raster spills decoded images to caller storage (Cairo=${cairo}, format=${format}, failure=${failure})`, async () => {
-  const document = PdfDocument.create(), page = document.addPage([16, 16]);
-  const data = Uint8Array.from({ length: 257 * 129 * 4 }, (_, at) => at % 4 === 3 ? 255 : at * 31 % 256);
-  page.drawImage(document.embedPng(encodePng({ width: 257, height: 129, data })), { x: 0, y: 0, width: 16, height: 16 });
+  const document = PdfDocument.create(), page = document.addPage([128, 128]);
+  const data = Uint8Array.from({ length: 257 * 257 * 4 }, (_, at) => at % 4 === 3 ? 255 : at * 31 % 256);
+  page.drawImage(document.embedPng(encodePng({ width: 257, height: 257, data })), { x: 0, y: 0, width: 128, height: 128 });
   const input = document.save(), args = [format, "-r", "72", "in.pdf", "-"], f = await fixture(input, args);
   const expected = await (cairo ? runPdftocairoCli : runPdftoppmCli)(args, new Map([["in.pdf", input]]));
   const reason = new Error("pixel backing failure");

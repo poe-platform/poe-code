@@ -69,7 +69,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
       let work = 0;
       const samplerCache: RetainedImageSamplerCache = {};
       const paints = options.imageStorage ? new StoredOperationsWriter(options.imageStorage, signal) : undefined;
-      if (paints) for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes })) {
+      if (paints) for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) {
         const operation = event.operation;
         if (!event.captured && !(options.hideText && (operation.kind === "glyph" || operation.textSource))) await paints.append(operation);
         if (++work % 256 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
@@ -124,7 +124,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
             if (++work % 32 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
             signal?.throwIfAborted();
             const tile = await renderOperationStreamWindow(geometry, stored ?? async function* () {
-              for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes })) if (!event.captured) yield event.operation;
+              for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) if (!event.captured) yield event.operation;
             }, { x: tx, y: ty, width: tw, height: th }, { ...options, scale: scaleX, dpiX }, samplerCache);
             for (let dy = y0; dy < y1; dy++) for (let dx = x0; dx < x1; dx++) {
               if (++work % 16384 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));

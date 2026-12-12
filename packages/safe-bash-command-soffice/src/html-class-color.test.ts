@@ -38,15 +38,26 @@ for (const mode of ["command", "file", "async", "sync"] as const) for (const fix
 test("class rules ignore other properties, complex selectors, nested rules and external resources", () => {
   const [block] = parseHtmlBlocks('<link rel="stylesheet" href="https://example.com/colors.css">' +
     '<style>@import "https://example.com/more.css"; .red {color:red; font-size:99pt} ' +
-    'p.red {color:blue} .red span {color:blue} @media all {.red {color:blue}}</style>' +
+    'p.red:hover {color:blue} p.red.other {color:blue} .red span {color:blue} @media all {.red {color:blue}}</style>' +
     '<p class="red">Red <span>inherited</span></p>');
   assert.deepEqual(block?.styles?.map(style => [style.color, style.size]), [["ff0000", 12]]);
+});
+
+test("paragraph class colors retain separated rules, decoded names and exact class matching", () => {
+  for (const rules of ["P.red {color:lime} .red {color:red}", ".red {color:red} P.red {color:lime}"]) {
+    const blocks = parseHtmlBlocks(`<style>${rules}</style><p class="red">Green</p><div class="red">Red</div>`);
+    assert.deepEqual(blocks.map(block => block.styles?.[0]?.color), ["00ff00", "ff0000"]);
+  }
+  const blocks = parseHtmlBlocks(String.raw`<style>p.r\65 d {color:red;color:lime!important;color:blue;color:broken}</style>` +
+    '<p class="red">Blue</p><p class="Red">Case</p><p class="other red">Tokens</p><p>Absent</p>');
+  assert.deepEqual(blocks.map(block => block.styles?.[0]?.color), ["0000ff", undefined, undefined, undefined]);
 });
 
 for (const failure of ["input limit", "output limit", "cancel"] as const) {
   test(`class-colored HTML preserves source and previous output on ${failure}`, async () => {
     const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-    const input = new TextEncoder().encode(html), previous = new TextEncoder().encode("previous PDF");
+    const input = new TextEncoder().encode('<style>p.red{color:red}</style><p class="red">MARKER</p>');
+    const previous = new TextEncoder().encode("previous PDF");
     try {
       await writeFuseFile(fs, "/input.html", input);
       await writeFuseFile(fs, "/input.pdf", previous);

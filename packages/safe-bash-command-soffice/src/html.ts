@@ -259,24 +259,30 @@ function paragraphStyle(style: string): Pick<DocBlock, "spaceBefore" | "spaceAft
   return result;
 }
 
-function htmlClassColors(document: Node): Map<string, string> {
-  const colors = new Map<string, string>();
+function htmlClassColors(document: Node): {classes: Map<string, string>; paragraphs: Map<string, string>} {
+  const classes = new Map<string, string>(), paragraphs = new Map<string, string>();
   const stack = [document];
   while (stack.length) {
     const node = stack.pop()!;
     if (!("childNodes" in node)) continue;
     if ("tagName" in node && node.tagName === "style") {
       const source = node.childNodes.map(child => child.nodeName === "#text" && "value" in child ? child.value : "").join("");
-      const sheet = parseCss(source);
+      const sheet = parseCss(source, {positions: true});
       if (sheet.type !== "StyleSheet") continue;
       sheet.children.forEach(rule => {
-        // Only standalone class selectors participate; no external resources or nested rules.
+        // Only standalone and paragraph class selectors; no external resources or nested rules.
         if (rule.type !== "Rule" || rule.prelude?.type !== "SelectorList" || rule.prelude.children.size !== 1) return;
         const selector = rule.prelude.children.first;
-        if (selector?.type !== "Selector" || selector.children.size !== 1) return;
-        const name = selector.children.first;
+        if (selector?.type !== "Selector") return;
+        const first = selector.children.first, name = selector.children.last;
         if (name?.type !== "ClassSelector") return;
-        const className = ident.decode(name.name);
+        const paragraph = selector.children.size === 2 && first?.type === "TypeSelector" && ident.decode(first.name).toLowerCase() === "p";
+        if (!paragraph && selector.children.size !== 1) return;
+        // Writer's CSS1 tokenizer needs whitespace before a standalone class dot,
+        // except at the start of a sheet. In particular, `p.red{}.red{}` skips `.red`.
+        const offset = name.loc!.start.offset;
+        if (!paragraph && offset > 0 && !" \t\r\n".includes(source[offset - 1]!)) return;
+        const colors = paragraph ? paragraphs : classes, className = ident.decode(name.name);
         rule.block.children.forEach(declaration => {
           if (declaration.type !== "Declaration" || ident.decode(declaration.property).toLowerCase() !== "color" ||
             declaration.value.type !== "Value" || declaration.value.children.size !== 1) return;
@@ -289,7 +295,7 @@ function htmlClassColors(document: Node): Map<string, string> {
       for (let index = node.childNodes.length - 1; index >= 0; index--) stack.push(node.childNodes[index]!);
     }
   }
-  return colors;
+  return {classes, paragraphs};
 }
 
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
@@ -428,7 +434,8 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     }
     if (!exit && "attrs" in node) {
       // Writer looks up the complete class attribute, rather than splitting class tokens.
-      const color = classColors.get(node.attrs.find(attr => attr.name === "class")?.value ?? "");
+      const className = node.attrs.find(attr => attr.name === "class")?.value ?? "";
+      const color = (tag === "p" ? classColors.paragraphs.get(className) : undefined) ?? classColors.classes.get(className);
       if (color !== undefined) style = {...style, color};
     }
     if (attribute !== undefined) style = inlineStyle(attribute, style, tag);

@@ -1,10 +1,4 @@
-# Stage2 getopts runtime author scope
-
-Root's current authorization supersedes the reservation recorded in f9d8737b.
-Only `src/shell/runtime.ts`, `src/shell/shell.ts` and this new runtime test subtree
-are owned. The accepted private helper and all earlier/independent evidence stay
-unchanged. No root exports, contracts, plugin registration, generic declare or
-typeset/builtin command, dependencies, public limits or O060 changes.
+# getopts runtime tests
 
 `getopts` is a regular builtin using existing middleware/discovery and shell
 State. Internal metadata tracks its independent cursor and scalar OPTIND integer
@@ -43,10 +37,6 @@ publication/budgets where abort makes subsequent shell commands unavailable; no
 new production inspection API exists. Existing owned-output wrappers/callbacks
 and cleanup semantics remain intact and require their separate regression runs.
 
-Frozen original Stage2 evidence remains16 native scripts (14/16 original5.3
-expectations matched; N05/N13 corrections retained), not runtime passes. Ten
-nonfailure stdout cases are reused here without claiming native diagnostic byte
-parity. New policy tests separately cover the corrections and intentional D01/N04
-differences. Source/helper hashes, exact historical regression commands and the
-accepted owned-output patch are in `baseline.json`; later validation records
-bind the committed candidate and isolated archive, not a whole-product verdict.
+`cases.json` and the `*.test.native.json` files contain recorded native results.
+Tests use those files without launching a native shell. The policy tests cover
+intentional differences, including readonly protection and prefix restoration.

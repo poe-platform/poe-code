@@ -3,7 +3,6 @@
   "target": "Bash 5.3.0(1)-release Darwin C locale; scanner projections only",
   "nativeCaseInvocations": 124,
   "scriptsPerProfile": 62,
-  "historicalProfile": "All Bash3.2 raw observations retained, none counted as helper expectations",
   "selectedNativeScriptCases": 17,
   "projectedScanObservations": 76,
   "phase2Notice": "Numeric index events and resolved reportErrors are explicit helper inputs, NOT proof of assignment/OPTERR runtime hooks",

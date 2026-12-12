@@ -77,7 +77,8 @@ for (const route of ["command", "sync"] as const) for (const kind of ["footnote"
   });
   it(`${kind} explicit zero matches omitted position (${route})`, async () => {
     const omitted = await convert(note(kind), route), zero = await convert(note(kind, "0"), route);
-    const geometry = (glyphs: typeof zero) => glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.matrix, g.baselineY]);
+    // Equivalent split runs can differ by a floating-point addition at the last bit.
+    const geometry = (glyphs: typeof zero) => glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.matrix.map(value => Number(value.toFixed(9))), Number(g.baselineY.toFixed(9))]);
     assert.deepEqual(geometry(zero), geometry(omitted));
   });
 }

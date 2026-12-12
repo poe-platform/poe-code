@@ -74,9 +74,9 @@ export function docxDoubleStrikeWidth(size: number, bold = false, italic = false
 }
 
 /** Writer reduces in integer twips; the WASM PDF rounds size/ascent to tenths and leading to twips. */
-export function rtfSuperscript(size: number, bold: boolean, italic: boolean, family: DocxFontFamily) {
+export function rtfSuperscript(size: number, bold: boolean, italic: boolean, family: DocxFontFamily, scale = 58) {
   const font = metrics(bold, italic, family);
-  const reduced = Math.floor(size * 20 * 58 / 100) / 20;
+  const reduced = Math.floor(size * 20 * scale / 100) / 20;
   return {
     size: Math.round(reduced * 10) / 10,
     baselineRise: (Math.round(size * font.ascent * 10) - Math.round(reduced * font.ascent * 10)) / 10

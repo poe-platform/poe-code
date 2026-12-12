@@ -2,7 +2,7 @@ import { docxImageCrop } from "./docx-image-crop.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
-import { pptxTableCellFill, pptxTableStyle } from "./pptx-table-style.js";
+import { pptxTableCellBorders, pptxTableCellFill, pptxTableStyle } from "./pptx-table-style.js";
 import { pptxTextStyles } from "./pptx-text-styles.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { pdfPageIndices } from "./pdf-filter.js";
@@ -204,16 +204,23 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               const extent=await pair(index,transform.open+1,transform.end,'ext','cx','cy');
               const childExtent=await pair(index,transform.open+1,transform.end,'chExt','cx','cy');
               // Missing/zero child extents retain unit scale on that axis.
-              const scaleX=extent && childExtent?.[0] ? extent[0]/childExtent[0] : 1;
+              let scaleX=extent && childExtent?.[0] ? extent[0]/childExtent[0] : 1;
               const scaleY=extent && childExtent?.[1] ? extent[1]/childExtent[1] : 1;
+              const flipRange=await index.attribute(transform,'flipH');
+              if(flipRange&&flipRange.length>64)throw new Error('Invalid PPTX group reflection');
+              const flip=(await attributeText(index,transform,'flipH'))?.trim();
+              if(flip!==undefined&&!['1','0','true','false'].includes(flip))throw new Error('Invalid PPTX group reflection');
+              const reflected=flip==='1'||flip==='true';
+              // A signed scale composes nested reflections in the same bounded stack.
+              if(reflected)scaleX=-scaleX;
               const angle=await rotation(index,transform,'group');
               const parentCos=Math.cos(groupAngle*Math.PI/180),parentSin=Math.sin(groupAngle*Math.PI/180);
               // Scale the group frame, then rotate its center in the parent frame.
               const centerX=groupScaleX*((off?.[0]??0)+(extent?.[0]??0)/2);
               const centerY=groupScaleY*((off?.[1]??0)+(extent?.[1]??0)/2);
-              const childCenterX=groupScaleX*(scaleX*(childOff?.[0]??0)+(extent?.[0]??0)/2);
+              const childCenterX=groupScaleX*(scaleX*(childOff?.[0]??0)+(reflected?-1:1)*(extent?.[0]??0)/2);
               const childCenterY=groupScaleY*(scaleY*(childOff?.[1]??0)+(extent?.[1]??0)/2);
-              groupAngle=(groupAngle+angle)%360;
+              groupAngle=(groupAngle+(groupScaleX<0?-angle:angle))%360;
               const cos=Math.cos(groupAngle*Math.PI/180),sin=Math.sin(groupAngle*Math.PI/180);
               groupX+=parentCos*centerX-parentSin*centerY-cos*childCenterX+sin*childCenterY;
               groupY+=parentSin*centerX+parentCos*centerY-sin*childCenterX-cos*childCenterY;
@@ -557,7 +564,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                   if (points !== undefined && points > 0) { size = points/100; break; }
                 }
                 top -= size;
-                await presentation.background.add([value.position,value.size,(off[0]*shape.groupScaleX+shape.groupX)/12700,top,extent[0]*shape.groupScaleX/12700,size]);
+                const width=extent[0]*shape.groupScaleX;
+                await presentation.background.add([value.position,value.size,(off[0]*shape.groupScaleX+shape.groupX+Math.min(0,width))/12700,top,Math.abs(width)/12700,size]);
                 top -= size*0.35;
               }
             }
@@ -680,9 +688,10 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               const cos=Math.cos(groupAngle*Math.PI/180),sin=Math.sin(groupAngle*Math.PI/180);
               // The renderer rotates locally about the box center. Move that center
               // through the parent transform before adding the inherited rotation.
-              const x=groupX+cos*centerX-sin*centerY-width/2;
+              // Reflect the frame, then lay out readable text with its authored alignment.
+              const x=groupX+cos*centerX-sin*centerY-Math.abs(width)/2;
               const y=groupY+sin*centerX+cos*centerY-height/2;
-              await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,width/12700,height/12700,18,(angle+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind]);
+              await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind]);
               break;
             }
             break;
@@ -801,7 +810,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           }
           const columnCount=(presentation?.columnWidths.count??0)-firstColumn;
           const style=presentation?await pptxTableStyle(index,table,tableStyles,textStyles!):undefined;
-          let rowIndex=0;
+          let rowIndex=0,hasBorders=false;
           for await(const row of index.elements(table.open+1,table.end,['tr'])){
             // PDF cells own their text; flattened rows are only for text/markup exports.
             const cells=presentation?undefined:new RetainedSpans(storage,signal);let cellCount=0;
@@ -821,9 +830,10 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                   await values.add(value);
                   await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,0,-1]);
                 }
-                const margins=[7.2,7.2,3.6,3.6];let fill=cellStyle!.fill;
+                const margins=[7.2,7.2,3.6,3.6],borders=Array<number>(8).fill(NaN);let fill=cellStyle!.fill;
                 for await(const properties of index.elements(cell.open+1,cell.end,['tcPr'],true)){
                   fill=await pptxTableCellFill(index,properties,textStyles!)??fill;
+                  await pptxTableCellBorders(index,properties,textStyles!,borders);
                   for(const [offset,name] of ['marL','marR','marT','marB'].entries()){
                     const range=await index.attribute(properties,name),value=range?await numeric(index,range):undefined;
                     if(value!==undefined && Number.isFinite(value) && value>=0){
@@ -831,6 +841,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                     }
                   }
                 }
+                hasBorders ||= borders.some(value=>!Number.isNaN(value));
+                await presentation.cellBorders.add(borders);
                 await presentation.cellFills.add([fill]);
                 await presentation.cellLayouts.add([first,presentation.cellParagraphs.count-first,...margins]);
                 await presentation.cells.cell(await values.finish());
@@ -850,7 +862,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               const off=await pair(index,frame.open+1,frame.end,'off','x','y',true),extent=await pair(index,frame.open+1,frame.end,'ext','cx','cy');
               const ox=off?.[0]??Math.round(slideCx*0.08),oy=off?.[1]??Math.round(slideCy*0.22),cx=extent?.[0]??Math.round(slideCx*0.84);
               if(![ox,oy,cx].every(Number.isFinite))throw new Error('Invalid PPTX table placement');
-              await presentation.tables.add([first,ox/12700,(slideCy-oy)/12700,cx/12700,firstCell,firstRow,firstColumn,columnCount,gridWidth]);
+              await presentation.tables.add([first,ox/12700,(slideCy-oy)/12700,cx/12700,firstCell,firstRow,firstColumn,columnCount,gridWidth,Number(hasBorders)]);
             }
           }
           break;

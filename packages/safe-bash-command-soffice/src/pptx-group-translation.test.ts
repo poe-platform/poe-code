@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 async function convert(input: Uint8Array) {
@@ -105,4 +105,89 @@ for (const zeroAxis of ['x', 'y']) it(`keeps zero ${zeroAxis} child extent indep
     shifted(base.slice(at, at + text.length), moved.slice(at, at + text.length), zeroAxis === 'x' ? 0 : x, zeroAxis === 'y' ? 0 : y);
     at += text.length;
   }
+});
+
+it("reflects the attached group's child frames while keeping upright text", async () => {
+  const base = await convert(new Uint8Array(await readFile(new URL("./fixtures/pptx-group-pair-base.pptx", import.meta.url))));
+  const flipped = await convert(new Uint8Array(await readFile(new URL("./fixtures/pptx-group-pair-flip-horizontal.pptx", import.meta.url))));
+  assert.equal(base.map(g => g.unicode).join(""), "LEFTRIGHT");
+  shifted(base.slice(0, 4), flipped.slice(0, 4), 260, 0);
+  shifted(base.slice(4), flipped.slice(4), -172, 0);
+  // LibreOffice WASM 24.8.8 positions, allowing its sub-point font rounding.
+  for (const [glyph, x] of [[flipped[0]!, 359.858], [flipped[4]!, 137.877]] as const) {
+    assert.ok(Math.abs(glyph.matrix[4] - x) < 0.2);
+    assert.ok(Math.abs(glyph.matrix[5] - (540 - 225.978)) < 0.1);
+    assert.equal(glyph.fontSize, 18);
+    assert.deepEqual(glyph.matrix.slice(0, 4), [1, 0, 0, 1]);
+  }
+});
+
+function reflectedDeck(outer: string, inner: string, alignment: string) {
+  const shape = (label: string) => `<p:sp><p:spPr><a:xfrm><a:off x="1270000" y="1270000"/><a:ext cx="1524000" cy="1016000"/></a:xfrm></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="63500" rIns="190500" anchor="b"/><a:p><a:pPr algn="${alignment}"/><a:r><a:rPr sz="1800"/><a:t>${label}</a:t></a:r></a:p></p:txBody></p:sp>`;
+  const group = (body: string, flip: string, x: number, y: number, childX: number, childY: number, width: number) => `<p:grpSp><p:grpSpPr><a:xfrm ${flip}><a:off x="${x * 12700}" y="${y * 12700}"/><a:ext cx="${width * 12700}" cy="2540000"/><a:chOff x="${childX * 12700}" y="${childY * 12700}"/><a:chExt cx="${width * 12700}" cy="2540000"/></a:xfrm></p:grpSpPr>${body}</p:grpSp>`;
+  return createStoredZipArchive({
+    "ppt/presentation.xml": encode('<p:presentation xmlns:p="p"><p:sldSz cx="9144000" cy="6858000"/></p:presentation>'),
+    "ppt/slides/slide1.xml": encode('<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree>'
+      + group(shape("DIRECT") + group(shape("NESTED"), inner, 80, 90, 20, 30, 200) + shape("AFTER"), outer, 50, 60, 30, 40, 400)
+      + shape("SIBLING") + '</p:spTree></p:cSld></p:sld>')
+  });
+}
+for (const alignment of ["l", "ctr", "r"]) for (const [outer, inner, direct, nested] of [
+  ['flipH="0"', 'flipH="false"', 0, 0],
+  ['flipH="1"', '', 140, 20],
+  ['', 'flipH="true"', 0, -80],
+  ['flipH=" &#49; "', 'flipH="true"', 140, 100]
+] as const) it(`composes horizontal group flips (${outer}, ${inner}) and preserves ${alignment} alignment`, async () => {
+  const base = await convert(reflectedDeck("", "", alignment));
+  const flipped = await convert(reflectedDeck(outer, inner, alignment));
+  assert.equal(base.map(g => g.unicode).join(""), "DIRECTNESTEDAFTERSIBLING");
+  let at = 0;
+  for (const [label, x] of [["DIRECT", direct], ["NESTED", nested], ["AFTER", direct], ["SIBLING", 0]] as const) {
+    shifted(base.slice(at, at + label.length), flipped.slice(at, at + label.length), x, 0);
+    at += label.length;
+  }
+});
+
+for (const type of ["slideLayout", "slideMaster"]) it(`reflects inherited ${type} text frames`, async () => {
+  const deck = (flip: string) => {
+    const entries = readZipArchiveEntries(reflectedDeck(flip, 'flipH="1"', "l"));
+    const shapes = entries.get("ppt/slides/slide1.xml")!;
+    entries.set("ppt/slides/slide1.xml", encode('<p:sld xmlns:p="p"><p:cSld><p:spTree/></p:cSld></p:sld>'));
+    const rel = (kind: string, target: string) => encode(`<Relationships><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${target}"/></Relationships>`);
+    entries.set("ppt/slides/_rels/slide1.xml.rels", rel("slideLayout", "../layout.xml"));
+    entries.set("ppt/layout.xml", type === "slideLayout" ? shapes : encode('<p:sldLayout xmlns:p="p"/>'));
+    if (type === "slideMaster") {
+      entries.set("ppt/_rels/layout.xml.rels", rel("slideMaster", "master.xml"));
+      entries.set("ppt/master.xml", shapes);
+    }
+    return createStoredZipArchive(Object.fromEntries(entries));
+  };
+  const base = await convert(deck("")), flipped = await convert(deck('flipH="1"'));
+  assert.equal(base.map(g => g.unicode).join(""), "DIRECTNESTEDAFTERSIBLING");
+  let at = 0;
+  for (const [label, x] of [["DIRECT", 140], ["NESTED", 180], ["AFTER", 140], ["SIBLING", 0]] as const) {
+    shifted(base.slice(at, at + label.length), flipped.slice(at, at + label.length), x, 0);
+    at += label.length;
+  }
+});
+
+for (const mode of ["invalid", "budget", "cancel"]) it(`keeps group reflection output atomic on ${mode}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = encode("existing PDF");
+  const input = reflectedDeck(mode === "invalid" ? 'flipH="yes"' : 'flipH="1"', 'flipH="1"', "r");
+  const filesystem = {...fs, async publish(...args: Parameters<NonNullable<typeof fs.publish>>) {
+    if (mode === "cancel") controller.abort(new Error("cancel reflected group"));
+    return fs.publish!(...args);
+  }};
+  try {
+    await writeFuseFile(fs, "/input.pptx", input); await writeFuseFile(fs, "/input.pdf", previous);
+    const pending = runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {
+      filesystem, signal: controller.signal, limits: mode === "budget" ? {maxOutputBytes: 8} : {},
+      stdout: {async write() {}}, stderr: {async write() {}}
+    });
+    if (mode === "invalid") assert.equal((await pending).exitCode, 1);
+    else await assert.rejects(pending);
+    assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.pdf", "input.pptx"]);
+  } finally { await fs.destroy(); }
 });

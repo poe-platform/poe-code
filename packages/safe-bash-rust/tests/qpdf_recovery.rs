@@ -2,14 +2,14 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
-fn document(length: &str, filter: &str, xref: bool) -> (Vec<u8>, usize) {
+fn document(length: &str, filter: &str, xref: bool, content: &str) -> (Vec<u8>, usize) {
     let mut text = String::from("%PDF-1.4\n");
     let mut offsets = Vec::new();
     for (i, object) in [
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] /Contents 4 0 R >>".to_owned(),
-        format!("<< {length} {filter} >>\nstream\nABCDEF\nendstream"),
+        format!("<< {length} {filter} >>\nstream\n{content}endstream"),
     ]
     .iter()
     .enumerate()
@@ -17,7 +17,7 @@ fn document(length: &str, filter: &str, xref: bool) -> (Vec<u8>, usize) {
         offsets.push(text.len());
         text.push_str(&format!("{} 0 obj\n{object}\nendobj\n", i + 1));
     }
-    let stream = text.find("ABCDEF").unwrap();
+    let stream = text.find("stream\n").unwrap() + "stream\n".len();
     let at = text.len();
     if xref {
         text.push_str("xref\n0 5\n0000000000 65535 f \n");
@@ -42,7 +42,7 @@ fn qpdf_reports_recovery_without_losing_output() {
         },
     );
     for length in ["/Length 2", "", "/Length 1 /Length 2"] {
-        let (bytes, offset) = document(length, "", true);
+        let (bytes, offset) = document(length, "", true, "ABCDEF\n");
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/in",
@@ -85,7 +85,7 @@ fn qpdf_reports_recovery_without_losing_output() {
                     );
                 }
                 if mode == "--show-object=4 --raw-stream-data" {
-                    assert_eq!(result.stdout, "ABCDEF");
+                    assert_eq!(result.stdout, "ABCDEF\n");
                 }
                 if mode == "--check" {
                     assert!(
@@ -116,7 +116,7 @@ fn qpdf_reports_recovery_without_losing_output() {
                             check.stdout.as_str(),
                             check.stderr.as_str()
                         ),
-                        (0, "ABCDEF", "")
+                        (0, "ABCDEF\n", "")
                     );
                 }
             }
@@ -135,7 +135,7 @@ fn qpdf_warns_on_xref_reconstruction_but_does_not_decode_inspection_streams() {
         },
     );
     for xref in [false, true] {
-        let (bytes, _) = document("/Length 6", "/Filter /FlateDecode", xref);
+        let (bytes, _) = document("/Length 6", "/Filter /FlateDecode", xref, "ABCDEF\n");
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/in",
@@ -353,5 +353,108 @@ fn qpdf_empty_recovery_is_fatal_and_preserves_existing_output() {
             run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
             input
         );
+    }
+}
+
+#[test]
+fn qpdf_stream_recovery_preserves_line_endings_and_declared_lengths() {
+    // Recorded with native QPDF 11.9.0: recovery includes LF, CRLF, and CR;
+    // valid lengths select exactly that many bytes.
+    for ending in ["\n", "\r\n", "\r"] {
+        let content = format!("q Q{ending}");
+        for length in [1, 3, content.len()] {
+            let recovered = length == 1;
+            let expected = if recovered {
+                &content
+            } else {
+                &content[..length]
+            };
+            let (input, _) = document(&format!("/Length {length}"), "", true, &content);
+            let fs = Arc::new(MemoryVfs::new());
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/in.pdf",
+                &input,
+                &Default::default(),
+            ))
+            .unwrap();
+            let mut shell = Shell::new(
+                Arc::new(fs.fuse()),
+                ShellOptions {
+                    cwd: Some("/".into()),
+                    mode: BackendMode::NativeOnly,
+                    ..Default::default()
+                },
+            );
+            for flags in ["", "--warning-exit-0"] {
+                let status = if recovered && flags.is_empty() { 3 } else { 0 };
+                for operation in [
+                    "--show-object=4 --raw-stream-data",
+                    "--stream-data=uncompress out.pdf",
+                ] {
+                    let command = format!("qpdf in.pdf {operation} {flags}");
+                    let result = shell.exec(&command).unwrap();
+                    assert!(!result.used_typescript_bridge);
+                    assert_eq!(
+                        result.exit_code, status,
+                        "{ending:?}, length {length}, {command}: {}",
+                        result.stderr
+                    );
+                    assert_eq!(
+                        result.stderr.is_empty(),
+                        !recovered,
+                        "{command}: {}",
+                        result.stderr
+                    );
+                    if operation.starts_with("--show-object") {
+                        assert_eq!(
+                            result.stdout, expected,
+                            "{ending:?}, length {length}, {command}"
+                        );
+                        continue;
+                    }
+                    assert!(result.stdout.is_empty());
+                    let pages = shell.exec("qpdf out.pdf --show-pages").unwrap();
+                    assert_eq!((pages.exit_code, pages.stderr.as_str()), (0, ""));
+                    let object = pages
+                        .stdout
+                        .split("content:\n")
+                        .nth(1)
+                        .unwrap()
+                        .split_whitespace()
+                        .next()
+                        .unwrap();
+                    let reopened = shell
+                        .exec(&format!(
+                            "qpdf out.pdf --show-object={object} --raw-stream-data"
+                        ))
+                        .unwrap();
+                    assert_eq!(
+                        (
+                            reopened.exit_code,
+                            reopened.stdout.as_str(),
+                            reopened.stderr.as_str()
+                        ),
+                        (0, expected, ""),
+                        "{ending:?}, length {length}, {command}"
+                    );
+                    let dictionary = shell
+                        .exec(&format!("qpdf out.pdf --show-object={object}"))
+                        .unwrap();
+                    assert_eq!(
+                        dictionary.stdout,
+                        format!(
+                            "Object is stream.  Dictionary:\n<< /Length {} >>\n",
+                            expected.len()
+                        )
+                    );
+                }
+            }
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default()))
+                    .unwrap(),
+                input
+            );
+        }
     }
 }

@@ -836,12 +836,8 @@ impl<'a> Objects<'a> {
                 .checked_sub(std::mem::size_of::<usize>() * 4)?;
             self.recovered_streams.insert(offset);
         }
-        Some(
-            data.strip_suffix(b"\r\n")
-                .or_else(|| data.strip_suffix(b"\n"))
-                .or_else(|| data.strip_suffix(b"\r"))
-                .unwrap_or(data),
-        )
+        // QPDF recovery counts every byte up to endstream, including line endings.
+        Some(data)
     }
 
     fn decoded_stream(&mut self, id: ObjectId) -> Option<std::borrow::Cow<'a, [u8]>> {

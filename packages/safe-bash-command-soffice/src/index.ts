@@ -614,8 +614,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         }
         else if (pdf && resolveNotes.has(run.localName)) {
           const marker = resolveNotes.get(run.localName)!(run);
-          styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily, strike, underline, underlineColor, color, highlight, uri,
-            ...rtfSuperscript(size ?? (kind === "heading" ? 18 : 11), bold, italic, fontFamily ?? "Helvetica")});
+          const citationSize = size ?? (kind === "heading" ? 18 : 11);
+          styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily, strike, underline, underlineColor, color, highlight, uri, citationSize,
+            ...rtfSuperscript(citationSize, bold, italic, fontFamily ?? "Helvetica")});
           text += marker;
           if (footnoteHeight(pendingFootnotes) > height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
         }
@@ -1258,7 +1259,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (style.end <= start) continue;
           if (style.math && style.start >= start) equations.push(style.math);
           hasImage ||= !!style.image;
-          const runSize = style.math ? docxMathSize : style.size ?? size;
+          const runSize = style.math ? docxMathSize : style.citationSize ?? style.size ?? size;
           if (style.start > covered) {
             natural = Math.max(natural, docxFontHeight(size, heading));
             ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);

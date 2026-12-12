@@ -848,11 +848,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
         hasPageFields ||= !!active?.pageField;
         const runSize = active?.math ? docxMathSize : active?.size ?? size;
+        const lineSize = active?.citationSize ?? runSize;
         const frameMetrics = frame ? odpFontMetrics(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : undefined;
         // Impress line boxes exclude external font leading.
         const runHeight = frameMetrics
           ? frameMetrics.height
-          : docxFontHeight(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+          : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
         const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? character.toUpperCase() : character;
         const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         const kern = active?.autoKerning && active === previousStyle && !active.math && !active.image && !active.pageField && !bidi
@@ -899,7 +900,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // Impress paints list labels against the body line without enlarging it.
           if (!active?.presentationMarker) {
             if (hasEscapement && !math && !image) {
-              const base = active?.escapementSize ?? runSize;
+              const base = active?.escapementSize ?? lineSize;
               const bold = active?.bold ?? heading, italic = !!active?.italic, face = active?.fontFamily;
               const rise = active?.escapementSize === undefined ? 0 : active.baselineRise ?? 0;
               // Escapement shifts the complete ascent band, rounded once to twips.
@@ -911,10 +912,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               descent = Math.max(descent, d);
               natural = Math.max(natural, a + d);
             } else {
-              descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : active?.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : hasInlineImages ? Math.round(docxFontDescent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * 20) / 20 : runSize * 0.25);
+              descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : active?.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : hasInlineImages ? Math.round(docxFontDescent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * 20) / 20 : lineSize * 0.25);
               natural = Math.max(natural, runHeight, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
               ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frameMetrics ? frameMetrics.ascent
-                : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, textAscent, textDescent)) : docxParagraphAscent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) + ascentOffset);
+                : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, textAscent, textDescent)) : docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) + ascentOffset);
             }
           }
           if (!wordBytes) start = position;

@@ -64,8 +64,40 @@ fn inline_page_rewrites_report_native_repair_warnings() {
 #[test]
 fn object_inspection_preserves_stray_hashes_and_escapes_name_bytes() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    let input = b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n3 0 obj [/a#zz /a#23zz /a#232fb /a#ffb] endobj\ntrailer << /Root 1 0 R /Size 4 >>\n%%EOF\n";
+    let input = b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n3 0 obj [/a#zz /a#23zz /a#232fb /a#ffb] endobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000110 00000 n \ntrailer << /Root 1 0 R /Size 4 >>\nstartxref\n157\n%%EOF\n";
     run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", input, &Default::default())).unwrap();
-    let result = shell.exec("qpdf /in --show-object=3").unwrap();
-    assert_eq!(result.stdout, "[ /a#zz /a#23zz /a#232fb /a#ffb ]\n");
+    for (flags, status, quiet) in [
+        ("", 3, false),
+        ("--warning-exit-0", 0, false),
+        ("--no-warn", 3, true),
+        ("--no-warn --warning-exit-0", 0, true),
+    ] {
+        let result = shell.exec(&format!("qpdf /in --show-object=3 {flags}")).unwrap();
+        assert_eq!(result.exit_code, status, "{flags}");
+        assert_eq!(result.stdout, "[ /a#zz /a#23zz /a#232fb /a#ffb ]\n", "{flags}");
+        assert_eq!(
+            result.stderr,
+            if quiet { "" } else {
+                "WARNING: /in (object 3 0, offset 119): name with stray # will not work with PDF >= 1.2\nqpdf: operation succeeded with warnings\n"
+            },
+            "{flags}"
+        );
+    }
+}
+
+#[test]
+fn object_inspection_warns_for_nested_names_in_source_order() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    let input = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\n4 0 obj\n<< /first# /value# /second# [/nested# /valid#23] /literal (/#not-a-name) >>\nendobj\nxref\n0 5\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000186 00000 n \ntrailer << /Size 5 /Root 1 0 R >>\nstartxref\n277\n%%EOF\n";
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", input, &Default::default())).unwrap();
+    let result = shell.exec("qpdf /in --show-object=4").unwrap();
+    assert_eq!(result.exit_code, 3);
+    assert_eq!(result.stdout, "<< /first# /value# /literal (/#not-a-name) /second# [ /nested# /valid#23 ] >>\n");
+    let mut expected = String::new();
+    for name in [b"/first#".as_slice(), b"/value#", b"/second#", b"/nested#"] {
+        let offset = input.windows(name.len()).position(|bytes| bytes == name).unwrap();
+        expected.push_str(&format!("WARNING: /in (object 4 0, offset {offset}): name with stray # will not work with PDF >= 1.2\n"));
+    }
+    expected.push_str("qpdf: operation succeeded with warnings\n");
+    assert_eq!(result.stderr, expected);
 }

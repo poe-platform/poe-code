@@ -218,6 +218,30 @@ impl<'a> PageSource<'a> {
             return Some(("null\n".into(), false));
         }
         let (mut node, mut cursor) = self.objects.object(id)?;
+        let mut warn_name = |name: &[u8], slash: usize| -> Option<()> {
+            if name.iter().enumerate().any(|(at, &byte)| {
+                byte == b'#' && name.get(at + 1..at + 3).is_none_or(|pair| !pair.iter().all(u8::is_ascii_hexdigit))
+            }) {
+                let offset = (name.as_ptr() as usize).checked_sub(self.objects.bytes.as_ptr() as usize)
+                    .and_then(|offset| offset.checked_sub(slash))
+                    .filter(|&offset| offset < self.objects.bytes.len());
+                let position = offset.map_or_else(String::new, |offset| format!(", offset {offset}"));
+                let warning = format!("WARNING: {input} (object {} {}{position}): name with stray # will not work with PDF >= 1.2\n", id.0, id.1);
+                self.objects.remaining_bytes = self.objects.remaining_bytes.checked_sub(warning.len())?;
+                warnings.push_str(&warning);
+            }
+            Some(())
+        };
+        let mut pending = vec![(&node, None)];
+        while let Some((value, key)) = pending.pop() {
+            if let Some(key) = key { warn_name(key, 1)?; }
+            match value {
+                Value::Word(word) if word.starts_with(b"/") => warn_name(word, 0)?,
+                Value::Array(items) => pending.extend(items.iter().rev().map(|value| (value, None))),
+                Value::Dict(items) => pending.extend(items.iter().rev().map(|(key, value)| (value, Some(key.as_ref())))),
+                _ => {}
+            }
+        }
         cursor.skip();
         let mut out = String::new();
         if cursor.0.starts_with(b"stream") {

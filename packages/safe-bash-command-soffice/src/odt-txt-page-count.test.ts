@@ -50,8 +50,8 @@ it("replaces empty and nested cached totals without changing current-page fields
   assert.equal(await convert(input), "Empty:1 Nested:1 Again:1 Current:1 Literal:99\n");
 });
 it("counts automatic pagination beyond nine pages before expanding the first field", async () => {
-  const input = document(Array.from({length: 20}, () => '<text:p>Total:<text:page-count>99</text:page-count> Literal:99</text:p>').join(""), true);
-  assert.equal(await convert(input), Array.from({length: 20}, () => "Total:10 Literal:99").join("\n") + "\n");
+  const input = document(Array.from({length: 30}, () => '<text:p>Total:<text:page-count>99</text:page-count> Literal:99</text:p>').join(""), true);
+  assert.equal(await convert(input), Array.from({length: 30}, () => "Total:10 Literal:99").join("\n") + "\n");
 });
 it("preserves ordinary TXT paragraphs without page fields", async () => {
   assert.equal(await convert(document("<text:p>99 &amp; café</text:p><text:p>Ordinary paragraph</text:p>")), "99 & café\nOrdinary paragraph\n");

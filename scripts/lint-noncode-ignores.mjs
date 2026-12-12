@@ -440,8 +440,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash/tests/commands/yq-independent-20260828/successor-review-independent-v1/**",
   "packages/safe-bash/tests/commands/yq-independent-20260828/successor-review-preseal-v2/**",
   "packages/safe-bash/tests/fixtures/**",
-  "packages/safe-bash/tests/integration/coherent78-arrays-independent-20260828/evidence-v1/**",
-  "packages/safe-bash/tests/integration/coherent78-arrays-independent-20260828/f11-v2/evidence/**",
   "packages/safe-bash/tests/integration/coherent78-safejs-independent-20260828/**",
   "packages/safe-bash/tests/integration/coherent78-shell-independent-20260828/**",
   "packages/safe-bash/tests/integration/du-public-independent-20260827/consumers/**",

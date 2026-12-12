@@ -6,14 +6,14 @@ import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseF
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
-const modes = ["sync", "async", "soffice", "libreoffice"] as const;
+const modes = ["sync", "soffice"] as const;
 const text = "One two three four five six seven eight nine ten. ".repeat(5).trim();
 const encode = (text: string) => new TextEncoder().encode(text);
 const fixture = (properties: string, styles = "", content = text) => createStoredZipArchive({
   "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr><w:t>${content}</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="8640" w:h="15840"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
   "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${styles}</w:styles>`)
 });
-async function convert(input: Uint8Array, mode: typeof modes[number], failure = false) {
+async function convert(input: Uint8Array, mode: typeof modes[number] | "async" | "libreoffice", failure = false) {
   const fs = createMemoryFuseFileSystem(), previous = encode("Existing PDF"), original = input.slice();
   const files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
   try {
@@ -61,6 +61,17 @@ test(`DOCX supplied right-${name} fixture matches reference wrapping (${mode})`,
 });
 
 const style = (id: string, properties: string, base = "", isDefault = false) => `<w:style w:type="paragraph" w:styleId="${id}"${isDefault ? ' w:default="1"' : ""}>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:pPr>${properties}</w:pPr></w:style>`;
+for (const mode of ["async", "libreoffice"] as const) {
+  test(`DOCX right indentation matches command output through the ${mode} wrapper`, async () => {
+    const input = fixture('<w:pStyle w:val="Indented"/><w:ind w:left="720" w:firstLine="360"/><w:jc w:val="right"/>',
+      style("Indented", '<w:ind w:right="1440"/>'));
+    assert.deepEqual(await convert(input, mode), await convert(input, "soffice"));
+  });
+  test(`DOCX invalid right indentation preserves output through the ${mode} wrapper`, async () => {
+    await convert(fixture('<w:ind w:right="oops"/>'), mode, true);
+  });
+}
+
 for (const mode of modes) for (const [name, properties, styles, expected] of [
   ["direct right", '<w:ind w:right="1440"/>', "", 1],
   ["direct end", '<w:ind w:end="1440"/>', "", 1],

@@ -8,7 +8,7 @@ fn input_pdf() -> Vec<u8> {
         "<< /Type /Catalog /Pages 2 0 R >>",
         "<< /Type /Pages /Count 6 /Kids [3 0 R 4 0 R 5 0 R 6 0 R 7 0 R 8 0 R] >>",
     ];
-    objects.extend(["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>"; 6]);
+    objects.extend(["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> >>"; 6]);
     for (i, body) in objects.iter().enumerate() {
         offsets.push(pdf.len());
         pdf.push_str(&format!("{} 0 obj\n{body}\nendobj\n", i + 1));

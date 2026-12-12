@@ -121,3 +121,38 @@ test("ncal uses Monday-first rows only when requested", async () => {
     assert.equal(evalSyncCal("ncal", args) + "\n", result.stdout);
   }
 });
+
+for (const name of ["cal", "ncal"] as const) {
+  for (const [flags, firstDay] of [
+    [["-N"], "Su"],
+    [["-hN"], "Su"],
+    [["-s", "-N"], "Su"],
+    [["-N", "-s"], "Su"],
+    [["-sN"], "Su"],
+    [["-Ns"], "Su"],
+    [["-M", "-N"], "Mo"],
+    [["-N", "-M"], "Mo"],
+    [["-MN"], "Mo"],
+    [["-NM"], "Mo"],
+    [["-M", "-s", "-N"], "Su"],
+    [["-MsN"], "Su"],
+    [["-s", "-M", "-N"], "Mo"],
+    [["-sMN"], "Mo"],
+  ] as const) {
+    test(`${name} ${flags.join(" ")} preserves the week start in both execution paths`, async () => {
+      const expected = await run(createCalCommand(), {
+        ...context([...(firstDay === "Mo" ? ["-M"] : []), "5", "2024"]),
+        command: "ncal",
+      });
+      assert.equal(expected.exitCode, 0);
+      assert.equal(expected.stdout.split("\n")[1]?.slice(0, 2), firstDay);
+
+      const args = [...flags, "5", "2024"];
+      const result = await run(createCalCommand(), { ...context(args), command: name });
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stderr, "");
+      assert.equal(result.stdout, expected.stdout);
+      assert.equal(evalSyncCal(name, args) + "\n", expected.stdout);
+    });
+  }
+}

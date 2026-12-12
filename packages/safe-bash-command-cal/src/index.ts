@@ -342,7 +342,6 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
           mondayFirst = false;
         } else if (arg === "-N") {
           verticalLayout = true;
-          mondayFirst = true;
         } else if (arg === "--julian" || arg === "-j") {
           julian = true;
         } else if (arg === "--year" || arg === "-y") {
@@ -403,7 +402,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
             else if (ch === "s") mondayFirst = false;
             else if (ch === "M") mondayFirst = true;
             else if (ch === "b" || ch === "C") { verticalLayout = false; mondayFirst = false; }
-            else if (ch === "N") { verticalLayout = true; mondayFirst = true; }
+            else if (ch === "N") { verticalLayout = true; }
             else if (ch === "j") julian = true;
             else if (ch === "y") wholeYear = true;
             else if (ch === "S") {
@@ -677,7 +676,7 @@ export function evalSyncCal(
     else if (arg === "--sunday" || arg === "-s") { mondayFirst = false; }
     else if (arg === "--monday" || arg === "-M") { mondayFirst = true; }
     else if (arg === "-b" || arg === "-C") { verticalLayout = false; mondayFirst = false; }
-    else if (arg === "-N") { verticalLayout = true; mondayFirst = true; }
+    else if (arg === "-N") { verticalLayout = true; }
     else if (arg === "--julian" || arg === "-j") { julian = true; }
     else if (arg === "--year" || arg === "-y") { wholeYear = true; }
     else if (arg === "--span" || arg === "-S") {
@@ -717,7 +716,7 @@ export function evalSyncCal(
         else if (ch === "s") mondayFirst = false;
         else if (ch === "M") mondayFirst = true;
         else if (ch === "b" || ch === "C") { verticalLayout = false; mondayFirst = false; }
-        else if (ch === "N") { verticalLayout = true; mondayFirst = true; }
+        else if (ch === "N") { verticalLayout = true; }
         else if (ch === "j") julian = true;
         else if (ch === "y") wholeYear = true;
         else if (ch === "S") {

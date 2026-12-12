@@ -144,6 +144,7 @@ describe("isolated package installation", () => {
   it("installs only the selected workspace and published dependency versions", () => {
     const prepared = isolatedPackage(root, packages, "safe-bash-byte-engine", { tasks: {
       build: { dependsOn: ["^build"], outputs: ["dist/**"] },
+      lint: { inputs: ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.js"] },
       "safe-bash-byte-engine#test:unit": { dependsOn: ["^build"], cache: false }
     } });
     expect(prepared.root.workspaces).toEqual(["packages/safe-bash-byte-engine"]);
@@ -154,6 +155,10 @@ describe("isolated package installation", () => {
       "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
     });
     expect(prepared.turbo.tasks.build.dependsOn).toEqual([]);
+    expect(prepared.turbo.tasks.lint).toEqual({
+      inputs: ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.js"],
+      dependsOn: ["build"]
+    });
     expect(prepared.turbo.tasks["test:unit"].dependsOn).toEqual(["build"]);
     expect(prepared.turbo.tasks["test:unit"].cache).toBe(false);
     expect(root.workspaces).toEqual(["packages/*"]);

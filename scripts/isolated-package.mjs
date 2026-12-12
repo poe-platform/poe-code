@@ -54,9 +54,6 @@ export function isolatedPackage(root, packages, directory, configuration) {
       dependsOn: task === "build" ? [] : ["build"]
     };
   }
-  // ESLint authenticates repository-wide boundary receipts. Keep that check fresh
-  // until its complete external inputs can be represented in a package cache key.
-  tasks.lint.cache = false;
   tasks["test:unit"].inputs = [...(tasks["test:unit"].inputs ?? ["$TURBO_DEFAULT$"]),
     "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/tests/setup.ts", "$TURBO_ROOT$/tests/test-env.ts"];
   if (manifest.poeCode?.scriptTests?.length) tasks["test:unit"].inputs.push(

@@ -125,7 +125,11 @@
       ]
     },
     "lint": {
-      "outputs": []
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/eslint.config.js"
+      ]
     },
     "lint:types": {
       "dependsOn": [

@@ -39,7 +39,7 @@ describe("obscure less/more pager + pdfunite/pdfseparate/pdffonts/pdfdetach/pdft
     );
   });
 
-  test("3. less and more -N, --LINE-NUMBERS, -n override, -s, --squeeze-blank-lines, and +LINE preserve 1-based original line numbers", async () => {
+  test("3. less preserves original line numbers and supports -n override; more accepts numeric -n with blank-line squeezing and +LINE", async () => {
     const h = await SafeBashE2EHarness.create({
       files: {
         "/workspace/doc.txt": "line1\nline2\n\n\nline5\n\nline7",
@@ -53,10 +53,16 @@ describe("obscure less/more pager + pdfunite/pdfseparate/pdffonts/pdfdetach/pdft
     );
 
     const r2 = await h.exec(
-      `more --LINE-NUMBERS -n --squeeze-blank-lines +2 /workspace/doc.txt`,
+      `less --LINE-NUMBERS -n --squeeze-blank-lines +2 /workspace/doc.txt`,
     );
     assert.equal(r2.exitCode, 0, r2.stderr);
     assert.equal(r2.stdout, ["line2", "", "line5", "", "line7"].join("\n"));
+
+    const r3 = await h.exec(
+      `more -n 2 --squeeze-blank-lines +2 /workspace/doc.txt`,
+    );
+    assert.equal(r3.exitCode, 0, r3.stderr);
+    assert.equal(r3.stdout, ["line2", "", "line5", "", "line7"].join("\n"));
   });
 
   test("4. less and more regex search (+/PATTERN, -p, --pattern) with -i/-I case-insensitivity and +LINE fallback on miss", async () => {

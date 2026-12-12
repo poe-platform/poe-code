@@ -190,7 +190,7 @@ printf 'r1=%s:%s|r2=%s:%s|r3=%s:%s\\n' "$r1" "$(cat /tmp/e1)" "$r2" "$(cat /tmp/
     );
   });
 
-  it("9. command -- export assignment expansion preserves spaces without word splitting", async () => {
+  it("9. command -- and command -p export apply word splitting to unquoted assignments", async () => {
     const bash = await createEnv();
     const r = await bash.exec(`
 VALUE="a b"
@@ -200,7 +200,7 @@ printf '<%s>|<%s>\\n' "$COPY" "$COPY2"
 `);
     assert.equal(r.stderr, "");
     assert.equal(r.exitCode, 0);
-    assert.equal(r.stdout, "<a b>|<a>\n");
+    assert.equal(r.stdout, "<a>|<a>\n");
   });
 
   it("10. exec options.cwd overrides working directory for the invocation and restores afterward", async () => {

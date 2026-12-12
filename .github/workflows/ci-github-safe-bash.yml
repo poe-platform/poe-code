@@ -16,7 +16,7 @@ permissions:
   packages: write
 concurrency:
   group: ci-check-safe-bash-${{ github.ref }}
-  queue: max
+  queue: single
   cancel-in-progress: false
 jobs:
   check:

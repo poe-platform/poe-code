@@ -523,23 +523,23 @@ mod tests {
         for (text, expected) in [
             (
                 "First\rSecond\rThird",
-                "First) Tj 0 -13 Td (Second) Tj 0 -13 Td (Third",
+                "First) Tj 0 -16 Td (Second) Tj 0 -16 Td (Third",
             ),
             (
                 "\rFirst\r\rSecond\r",
-                ") Tj 0 -13 Td (First) Tj 0 -13 Td () Tj 0 -13 Td (Second) Tj 0 -13 Td (",
+                ") Tj 0 -16 Td (First) Tj 0 -16 Td () Tj 0 -16 Td (Second) Tj 0 -16 Td (",
             ),
             (
                 "\nFirst\n\nSecond\n",
-                ") Tj 0 -13 Td (First) Tj 0 -13 Td () Tj 0 -13 Td (Second) Tj 0 -13 Td (",
+                ") Tj 0 -16 Td (First) Tj 0 -16 Td () Tj 0 -16 Td (Second) Tj 0 -16 Td (",
             ),
             (
                 "\r\nFirst\r\n\r\nSecond\r\n",
-                ") Tj 0 -13 Td (First) Tj 0 -13 Td () Tj 0 -13 Td (Second) Tj 0 -13 Td (",
+                ") Tj 0 -16 Td (First) Tj 0 -16 Td () Tj 0 -16 Td (Second) Tj 0 -16 Td (",
             ),
             (
                 "\rFirst\r\nSecond\n\rThird\r",
-                ") Tj 0 -13 Td (First) Tj 0 -13 Td (Second) Tj 0 -13 Td () Tj 0 -13 Td (Third) Tj 0 -13 Td (",
+                ") Tj 0 -16 Td (First) Tj 0 -16 Td (Second) Tj 0 -16 Td () Tj 0 -16 Td (Third) Tj 0 -16 Td (",
             ),
         ] {
             let (_, paint) = appearance(
@@ -556,7 +556,7 @@ mod tests {
             .unwrap();
             assert_eq!(
                 paint,
-                format!("/Tx BMC q BT /F1 14 Tf 2 87 Td ({expected}) Tj ET Q EMC\n"),
+                format!("/Tx BMC q BT /F1 14 Tf 2 84 Td ({expected}) Tj ET Q EMC\n"),
                 "{text:?}"
             );
         }

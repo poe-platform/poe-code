@@ -63,7 +63,7 @@ fn fill_and_flatten_keep_values_but_split_all_pdf_line_endings() {
                 run_fuse_future(read_fuse_file(&fs.fuse(), path, &Default::default())).unwrap();
             let output = String::from_utf8_lossy(&bytes);
             assert!(
-                output.contains(&format!("({}) Tj", rows.join(") Tj 0 -13 Td ("))),
+                output.contains(&format!("({}) Tj", rows.join(") Tj 0 -16 Td ("))),
                 "{value:?}: {output}"
             );
         }

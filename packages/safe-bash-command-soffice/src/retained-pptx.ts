@@ -161,13 +161,28 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     }
     return true;
   };
-  async function* shapes(index: OfficeXml): AsyncGenerator<OfficeElement & {groupX: number; groupY: number; groupScaleX: number; groupScaleY: number}> {
+  const rotation = async (index: OfficeXml, transform: OfficeElement, kind: string) => {
+    const range=await index.attribute(transform,'rot');let angle=0;
+    if(range){
+      let value='';
+      for await(const bytes of index.xml.value(range,true)){
+        if(value.length+bytes.length>64)throw new Error(`Invalid PPTX ${kind} rotation`);
+        value+=new TextDecoder().decode(bytes);
+      }
+      value=value.trim();const digits=value.startsWith('-')||value.startsWith('+')?value.slice(1):value;
+      if(!digits||[...digits].some(char=>char<'0'||char>'9'))throw new Error(`Invalid PPTX ${kind} rotation`);
+      angle=Number(value);
+      if(!Number.isInteger(angle)||angle < -2147483648||angle > 2147483647)throw new Error(`Invalid PPTX ${kind} rotation`);
+    }
+    return (angle%21600000)/60000;
+  };
+  async function* shapes(index: OfficeXml): AsyncGenerator<OfficeElement & {groupX: number; groupY: number; groupScaleX: number; groupScaleY: number; groupAngle: number}> {
     // Keep ancestry in bounded caller-owned storage, not a JS recursion stack.
-    const groups = new SlideRecords(storage,6);
-    let parent = -1, end = index.count, groupX = 0, groupY = 0, groupScaleX = 1, groupScaleY = 1;
+    const groups = new SlideRecords(storage,7);
+    let parent = -1, end = index.count, groupX = 0, groupY = 0, groupScaleX = 1, groupScaleY = 1, groupAngle = 0;
     for (let cursor=0;cursor<index.count;cursor++) {
       if (cursor === end && parent >= 0) {
-        [parent,end,groupX,groupY,groupScaleX,groupScaleY] = await groups.get(parent) as [number,number,number,number,number,number];
+        [parent,end,groupX,groupY,groupScaleX,groupScaleY,groupAngle] = await groups.get(parent) as [number,number,number,number,number,number,number];
       }
       const token = await index.token(cursor);
       if (token.kind !== 'start-name') continue;
@@ -180,7 +195,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             hidden = !await visibleShape(index,properties,false); break;
           }
           if (hidden) { cursor=group.end; break; }
-          await groups.add([parent,end,groupX,groupY,groupScaleX,groupScaleY]);
+          await groups.add([parent,end,groupX,groupY,groupScaleX,groupScaleY,groupAngle]);
           parent=groups.count-1; end=group.end;
           for await (const properties of index.elements(group.open+1,group.end,['grpSpPr'])) {
             for await (const transform of index.elements(properties.open+1,properties.end,['xfrm'])) {
@@ -191,8 +206,17 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               // Missing/zero child extents retain unit scale on that axis.
               const scaleX=extent && childExtent?.[0] ? extent[0]/childExtent[0] : 1;
               const scaleY=extent && childExtent?.[1] ? extent[1]/childExtent[1] : 1;
-              groupX+=groupScaleX*((off?.[0]??0)-scaleX*(childOff?.[0]??0));
-              groupY+=groupScaleY*((off?.[1]??0)-scaleY*(childOff?.[1]??0));
+              const angle=await rotation(index,transform,'group');
+              const parentCos=Math.cos(groupAngle*Math.PI/180),parentSin=Math.sin(groupAngle*Math.PI/180);
+              // Scale the group frame, then rotate its center in the parent frame.
+              const centerX=groupScaleX*((off?.[0]??0)+(extent?.[0]??0)/2);
+              const centerY=groupScaleY*((off?.[1]??0)+(extent?.[1]??0)/2);
+              const childCenterX=groupScaleX*(scaleX*(childOff?.[0]??0)+(extent?.[0]??0)/2);
+              const childCenterY=groupScaleY*(scaleY*(childOff?.[1]??0)+(extent?.[1]??0)/2);
+              groupAngle=(groupAngle+angle)%360;
+              const cos=Math.cos(groupAngle*Math.PI/180),sin=Math.sin(groupAngle*Math.PI/180);
+              groupX+=parentCos*centerX-parentSin*centerY-cos*childCenterX+sin*childCenterY;
+              groupY+=parentSin*centerX+parentCos*centerY-sin*childCenterX-cos*childCenterY;
               groupScaleX*=scaleX; groupScaleY*=scaleY;
               if (![groupX,groupY,groupScaleX,groupScaleY].every(Number.isFinite)) throw new Error('Invalid PPTX group transform');
               break;
@@ -204,7 +228,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         }
       } else if (name === 'sp') {
         for await (const shape of index.elements(cursor,end,['sp'])) {
-          yield {...shape,groupX,groupY,groupScaleX,groupScaleY}; cursor=shape.end; break;
+          yield {...shape,groupX,groupY,groupScaleX,groupScaleY,groupAngle}; cursor=shape.end; break;
         }
       }
     }
@@ -541,7 +565,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         };
         await inherit(await key(row),'slideLayout');
       }
-      const slideShapes: AsyncIterable<OfficeElement & {groupX?: number; groupY?: number; groupScaleX?: number; groupScaleY?: number}> = presentation ? shapes(index) : index.elements(0,index.count,['sp']);
+      const slideShapes: AsyncIterable<OfficeElement & {groupX?: number; groupY?: number; groupScaleX?: number; groupScaleY?: number; groupAngle?: number}> = presentation ? shapes(index) : index.elements(0,index.count,['sp']);
       for await(const shape of slideShapes){
         if (presentation && !await visibleShape(index,shape,false)) continue;
         const first=paragraphs;
@@ -649,20 +673,16 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             for await(const transform of index.elements(properties.open+1,properties.end,['xfrm'])){
               const off=await pair(index,transform.open+1,transform.end,'off','x','y',true),extent=await pair(index,transform.open+1,transform.end,'ext','cx','cy');
               if(!off||!extent||![...off,...extent].every(Number.isFinite)||extent[0]<=0||extent[1]<=0)throw new Error('Invalid PPTX text box placement');
-              const range=await index.attribute(transform,'rot');let angle=0;
-              if(range){
-                let value='';
-                for await(const bytes of index.xml.value(range,true)){
-                  if(value.length+bytes.length>64)throw new Error('Invalid PPTX text box rotation');
-                  value+=new TextDecoder().decode(bytes);
-                }
-                value=value.trim();const digits=value.startsWith('-')||value.startsWith('+')?value.slice(1):value;
-                if(!digits||[...digits].some(char=>char<'0'||char>'9'))throw new Error('Invalid PPTX text box rotation');
-                angle=Number(value);
-                if(!Number.isInteger(angle)||angle < -2147483648||angle > 2147483647)throw new Error('Invalid PPTX text box rotation');
-              }
-              const {groupX=0,groupY=0,groupScaleX=1,groupScaleY=1}=shape;
-              await presentation.boxes.add([first,paragraphs-first,(off[0]*groupScaleX+groupX)/12700,(slideCy-off[1]*groupScaleY-groupY)/12700,extent[0]*groupScaleX/12700,extent[1]*groupScaleY/12700,18,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind]);
+              const angle=await rotation(index,transform,'text box');
+              const {groupX=0,groupY=0,groupScaleX=1,groupScaleY=1,groupAngle=0}=shape;
+              const width=extent[0]*groupScaleX,height=extent[1]*groupScaleY;
+              const centerX=off[0]*groupScaleX+width/2,centerY=off[1]*groupScaleY+height/2;
+              const cos=Math.cos(groupAngle*Math.PI/180),sin=Math.sin(groupAngle*Math.PI/180);
+              // The renderer rotates locally about the box center. Move that center
+              // through the parent transform before adding the inherited rotation.
+              const x=groupX+cos*centerX-sin*centerY-width/2;
+              const y=groupY+sin*centerX+cos*centerY-height/2;
+              await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,width/12700,height/12700,18,(angle+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind]);
               break;
             }
             break;

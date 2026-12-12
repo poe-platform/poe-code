@@ -375,11 +375,15 @@ export class PdfPage {
       fontDict = cosDict({});
       dictSet(res, "Font", fontDict);
     }
+    const fRef = embedTrueTypeFontInCos(this.cosDoc, font, usedGlyphs);
+    for (const entry of fontDict.entries) {
+      if (entry.value.kind === "ref" && entry.value.objectNumber === fRef.objectNumber &&
+          entry.value.generationNumber === fRef.generationNumber) return entry.key.decoded;
+    }
     let key = `FT${this.fontResourceCounter++}`;
     while (dictGet(fontDict, key)) {
       key = `FT${this.fontResourceCounter++}`;
     }
-    const fRef = embedTrueTypeFontInCos(this.cosDoc, font, usedGlyphs);
     dictSet(fontDict, key, fRef);
     return key;
   }

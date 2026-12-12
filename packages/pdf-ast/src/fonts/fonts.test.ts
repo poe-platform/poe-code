@@ -11,6 +11,8 @@ import {
   normalizeStandard14FontName,
   resolveGlyphNameOptional,
 } from "./standard14.js";
+import { PdfDocument } from "../document.js";
+import { createTrueTypeFontHandle } from "../canvas.js";
 import { embedTrueTypeFontInCos, parseTrueTypeFont } from "./truetype.js";
 
 function buildSyntheticTrueTypeBytes(): Uint8Array {
@@ -290,3 +292,91 @@ it.each(["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldObli
     expect(widths.items[0xe9 - 32]).toMatchObject({kind: "number", value: 556});
   }
 );
+
+
+describe("shared embedded TrueType fonts", () => {
+  function fonts(doc: PdfDocument) {
+    return [...doc.cos.objects.values()].flatMap(({ value }) => {
+      const subtype = value.kind === "dict" ? dictGet(value, "Subtype") : undefined;
+      return value.kind === "dict" && subtype?.kind === "name" && subtype.decoded === "Type0" ? [value] : [];
+    });
+  }
+
+  function programs(doc: PdfDocument) {
+    return [...doc.cos.objects.values()].filter(({ value }) =>
+      value.kind === "stream" && dictGet(value.dict, "Length1"));
+  }
+
+  it("reuses one resource and program for repeated words and spaces across pages", () => {
+    const doc = PdfDocument.create(), bytes = buildSyntheticTrueTypeBytes(), original = bytes.slice();
+    const font = doc.embedFont(bytes), page = doc.addPage([200, 100]);
+    page.drawText("A", { font, x: 10, y: 70 });
+    const firstSize = doc.save().length, firstObjects = doc.cos.objects.size;
+    for (let i = 0; i < 16; i++) page.drawText(i % 2 ? " " : "A", { font, x: 10 + i * 8, y: 50 });
+    expect(doc.cos.objects.size).toBe(firstObjects);
+    doc.addPage([200, 100]).drawText("A A", { font, x: 10, y: 50 });
+    const loaded = PdfDocument.load(doc.save());
+    expect(fonts(loaded)).toHaveLength(1);
+    expect(programs(loaded)).toHaveLength(1);
+    expect(doc.save().length - firstSize).toBeLessThan(1500);
+    expect(loaded.getPage(1).evaluateDisplayList().glyphs.map(g => g.unicode).join("")).toBe("A A");
+    expect(bytes).toEqual(original);
+  });
+
+  it("extends ToUnicode for later runs and pages without changing earlier text", () => {
+    const bytes = buildSyntheticTrueTypeBytes(), view = new DataView(bytes.buffer);
+    view.setUint16(188, 3); // Add B as glyph two, retaining the last advance width.
+    view.setUint32(232, 66);
+    const doc = PdfDocument.create(), font = doc.embedFont(bytes);
+    doc.addPage([200, 100]).drawText("A", { font, x: 10, y: 50 });
+    expect(PdfDocument.load(doc.save()).extractText()).toBe("A");
+    doc.addPage([200, 100]).drawText("B ", { font, x: 10, y: 50 });
+    const loaded = PdfDocument.load(doc.save()), resources = fonts(loaded);
+    expect(resources).toHaveLength(1);
+    const cmap = loaded.cos.resolve(dictGet(resources[0]!, "ToUnicode"));
+    if (cmap?.kind !== "stream") throw new Error("Missing ToUnicode");
+    expect(parseToUnicodeCMap(loaded.cos.decodeStream(cmap)).decodeBytes(new Uint8Array([0, 1, 0, 2, 0, 0])).map(g => g.unicode)).toEqual(["A", "B", " "]);
+    expect(loaded.getPage(0).evaluateDisplayList().glyphs[0]!.unicode).toBe("A");
+  });
+
+  it("shares identical program bytes while retaining custom advance widths", () => {
+    const doc = PdfDocument.create(), bytes = buildSyntheticTrueTypeBytes();
+    const normal = parseTrueTypeFont(bytes), wide = { ...parseTrueTypeFont(bytes.slice()), getAdvanceWidthUnits: () => 900 };
+    const page = doc.addPage([200, 100]);
+    for (const [index, font] of [normal, wide].entries()) {
+      const handle = createTrueTypeFontHandle(font);
+      page.drawText("AA", { font: handle, size: 20, x: 10, y: 70 - index * 30 });
+      page.drawText("A", { font: handle, size: 20, x: 80, y: 70 - index * 30 });
+    }
+    const loaded = PdfDocument.load(doc.save()), glyphs = loaded.getPage(0).evaluateDisplayList().glyphs;
+    expect(glyphs[1]!.matrix[4] - glyphs[0]!.matrix[4]).toBeCloseTo(13);
+    expect(glyphs[4]!.matrix[4] - glyphs[3]!.matrix[4]).toBeCloseTo(18);
+    expect(fonts(loaded)).toHaveLength(2);
+    expect(programs(loaded)).toHaveLength(1);
+  });
+
+  it("keeps conflicting glyph mappings separate while sharing their program", () => {
+    const doc = PdfDocument.create(), font = doc.embedFont(buildSyntheticTrueTypeBytes());
+    const page = doc.addPage([200, 100]);
+    for (const [index, text] of ["B", "C", "B", "C"].entries()) page.drawText(text, { font, x: 10, y: 80 - index * 20 });
+    const loaded = PdfDocument.load(doc.save());
+    expect(loaded.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode)).toEqual(["B", "C", "B", "C"]);
+    expect(fonts(loaded)).toHaveLength(2);
+    expect(programs(loaded)).toHaveLength(1);
+  });
+
+  it("keeps different face programs and document ownership separate", () => {
+    const bytes = buildSyntheticTrueTypeBytes(), boldBytes = bytes.slice();
+    new DataView(boldBytes.buffer).setUint16(196, 800);
+    const regular = createTrueTypeFontHandle(parseTrueTypeFont(bytes));
+    const bold = createTrueTypeFontHandle(parseTrueTypeFont(boldBytes));
+    for (let i = 0; i < 2; i++) {
+      const doc = PdfDocument.create(), page = doc.addPage([200, 100]);
+      for (const [index, font] of [regular, bold, regular, bold].entries()) page.drawText("AA", { font, x: 10, y: 80 - index * 20 });
+      const loaded = PdfDocument.load(doc.save());
+      expect(programs(loaded)).toHaveLength(2);
+      expect(fonts(loaded)).toHaveLength(2);
+      expect(loaded.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join("")).toBe("AAAAAAAA");
+    }
+  });
+});

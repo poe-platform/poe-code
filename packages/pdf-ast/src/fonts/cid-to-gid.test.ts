@@ -405,3 +405,18 @@ for (const format of [0, 6]) for (const encoding of ["subset", "MacRomanEncoding
     expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 }
+
+
+it("preserves TrueType outline pixels when drawing shared fonts in separate runs", () => {
+  const fontBytes = triangleFont().bytes;
+  const together = PdfDocument.create(), separate = PdfDocument.create();
+  const fullPage = together.addPage([100, 100]), splitPage = separate.addPage([100, 100]);
+  fullPage.drawText("AA", { font: together.embedFont(fontBytes), size: 20, x: 10, y: 30 });
+  const font = separate.embedFont(fontBytes);
+  splitPage.drawText("A", { font, size: 20, x: 10, y: 30 });
+  splitPage.drawText("A", { font, size: 20, x: 24, y: 30 });
+  const expected = PdfDocument.load(together.save()).getPage(0).renderToBitmap({ dpi: 72 });
+  const actual = PdfDocument.load(separate.save()).getPage(0).renderToBitmap({ dpi: 72 });
+  expect(actual.data.some((value, index) => index % 4 !== 3 && value < 128)).toBe(true);
+  expect(actual).toEqual(expected);
+});

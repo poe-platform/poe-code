@@ -585,16 +585,52 @@ export function parseTrueTypeFont(bytes: Uint8Array, options: Pick<PdfFontAlloca
   };
 }
 
+// Document ownership keeps references local and releases cached state with the PDF.
+const embeddedFonts = new WeakMap<ParsedCosDocument, {
+  fonts: WeakMap<ParsedTrueTypeFont, { ref: PdfCosRef; toUnicodeRef: PdfCosRef; glyphs: Map<number, string> }[]>;
+  programs: { bytes: Uint8Array; isCff: boolean; ref: PdfCosRef }[];
+}>();
+
 export function embedTrueTypeFontInCos(
   doc: ParsedCosDocument,
   font: ParsedTrueTypeFont,
   usedGlyphs?: ReadonlyMap<number, string>
 ): PdfCosRef {
-  const fontFileStream = cosStream(font.bytes, {
-    dict: cosDict(font.isCff ? { Subtype: cosName("OpenType") } : { Length1: cosNumber(font.bytes.length) }),
-    compress: true,
-  });
-  const fontFileRef = doc.allocateObject(fontFileStream);
+  let cache = embeddedFonts.get(doc);
+  if (!cache) {
+    cache = { fonts: new WeakMap(), programs: [] };
+    embeddedFonts.set(doc, cache);
+  }
+  const resources = cache.fonts.get(font) ?? [];
+  resource: for (const resource of resources) {
+    // One glyph can stand for different Unicode characters (including .notdef).
+    // Do not overwrite a mapping already used by an earlier text run.
+    for (const [gid, ch] of usedGlyphs ?? []) {
+      if (resource.glyphs.has(gid) && resource.glyphs.get(gid) !== ch) continue resource;
+    }
+    let changed = false;
+    for (const [gid, ch] of usedGlyphs ?? []) {
+      if (!resource.glyphs.has(gid)) { resource.glyphs.set(gid, ch); changed = true; }
+    }
+    if (changed) doc.setObject(resource.toUnicodeRef.objectNumber,
+      cosStream(generateToUnicodeCMap(resource.glyphs), { compress: true }), resource.toUnicodeRef.generationNumber);
+    return resource.ref;
+  }
+
+  // Separate handles can supply different PDF widths for the same font program.
+  // Share the bytes, while retaining each handle's descriptor and CID metrics.
+  let program = cache.programs.find(candidate => candidate.isCff === font.isCff &&
+    (candidate.bytes === font.bytes || (candidate.bytes.length === font.bytes.length &&
+      candidate.bytes.every((byte, index) => byte === font.bytes[index]))));
+  if (!program) {
+    const ref = doc.allocateObject(cosStream(font.bytes, {
+      dict: cosDict(font.isCff ? { Subtype: cosName("OpenType") } : { Length1: cosNumber(font.bytes.length) }),
+      compress: true,
+    }));
+    program = { bytes: font.bytes, isCff: font.isCff, ref };
+    cache.programs.push(program);
+  }
+  const fontFileRef = program.ref;
 
   const descriptorDict = cosDict({
     Type: cosName("FontDescriptor"),
@@ -638,12 +674,7 @@ export function embedTrueTypeFontInCos(
   });
   const cidFontRef = doc.allocateObject(cidFontDict);
 
-  const cmapMap = new Map<number, string>();
-  if (usedGlyphs && usedGlyphs.size > 0) {
-    for (const [gid, ch] of usedGlyphs.entries()) {
-      cmapMap.set(gid, ch);
-    }
-  }
+  const cmapMap = new Map(usedGlyphs);
   const toUnicodeBytes = generateToUnicodeCMap(cmapMap);
   const toUnicodeRef = doc.allocateObject(cosStream(toUnicodeBytes, { compress: true }));
 
@@ -655,5 +686,8 @@ export function embedTrueTypeFontInCos(
     DescendantFonts: cosArray([cidFontRef]),
     ToUnicode: toUnicodeRef,
   });
-  return doc.allocateObject(type0Dict);
+  const ref = doc.allocateObject(type0Dict);
+  resources.push({ ref, toUnicodeRef, glyphs: cmapMap });
+  cache.fonts.set(font, resources);
+  return ref;
 }

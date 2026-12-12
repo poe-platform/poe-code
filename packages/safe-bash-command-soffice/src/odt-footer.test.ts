@@ -10,7 +10,7 @@ const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1
 function document(selection = "default", footer = "FOOTER preserved", rows = 1) {
   const selected = selection !== "default";
   return createStoredZipArchive({
-    "content.xml": new TextEncoder().encode(`<office:document-content ${namespaces}><office:automatic-styles>${selected ? `<style:style style:name="Body" style:family="paragraph" ${selection === "inherited" ? 'style:parent-style-name="Parent"' : 'style:master-page-name="Selected"'}/>` : ""}</office:automatic-styles><office:body><office:text>${Array.from({length: rows}, (_, i) => `<text:p${selected ? ' text:style-name="Body"' : ""}>ROUNDTRIP marker ${i}</text:p>`).join("")}</office:text></office:body></office:document-content>`),
+    "content.xml": new TextEncoder().encode(`<office:document-content ${namespaces}><office:automatic-styles>${selected ? `<style:style style:name="Body" style:family="paragraph" ${selection === "inherited" ? 'style:parent-style-name="Parent"' : 'style:master-page-name="Selected"'}/>` : ""}</office:automatic-styles><office:body><office:text>${Array.from({length: rows}, (_, i) => `<text:p${selected ? ' text:style-name="Body"' : ""}>P${i}</text:p>`).join("")}</office:text></office:body></office:document-content>`),
     "styles.xml": new TextEncoder().encode(`<office:document-styles ${namespaces}><office:styles><style:style style:name="Parent" style:family="paragraph" style:master-page-name="Selected"/></office:styles><office:master-styles><style:master-page style:name="Default"><style:footer><text:p>${selected ? "WRONG FOOTER" : footer}</text:p></style:footer></style:master-page><style:master-page style:name="Selected">${footer ? `<style:footer><text:p>${footer}</text:p></style:footer>` : ""}</style:master-page></office:master-styles></office:document-styles>`)
   });
 }
@@ -54,7 +54,7 @@ for (const route of ["command", "file"] as const) {
       assert.equal(result.exitCode, 0, diagnostic);
       pages.push(PdfDocument.load(output).extractPages()[0]!.blocks.flatMap(block => block.lines));
     }
-    assert.deepEqual(pages[0]!.find(line => line.text === "ROUNDTRIP marker 0"), pages[1]!.find(line => line.text === "ROUNDTRIP marker 0"));
+    assert.deepEqual(pages[0]!.find(line => line.text === "P0"), pages[1]!.find(line => line.text === "P0"));
     if (footer) for (const text of ["FOOTER", "Second", "Third"]) assert.ok(Math.abs(pages[1]!.find(line => line.text === text)!.bbox[1] - pages[0]!.find(line => line.text === text)!.bbox[1] - 54) < 1e-10);
     else assert.deepEqual(pages[0], pages[1]);
   });
@@ -117,27 +117,28 @@ for (const route of ["command", "file"] as const) {
 
   });
 
-  for (const selection of ["default", "explicit", "inherited"]) it(`repeats only the ${selection} master-page footer below every page (${route})`, async () => {
+  // The shell command delegates to the file API; cover the pagination matrix once.
+  if (route === "file") for (const selection of ["default", "explicit", "inherited"]) it(`repeats only the ${selection} master-page footer below every page (${route})`, async () => {
     const {result, diagnostic, output} = await convert(document(selection, "FOOTER &amp; <text:span>preserved</text:span>", 120), route);
     assert.equal(result.exitCode, 0, diagnostic);
-    const pdf = PdfDocument.load(output), body: string[] = [], pages = pdf.extractPages();
+    const pdf = PdfDocument.load(output), body: string[] = [];
     assert.ok(pdf.pageCount >= 3);
-    for (let index = 0; index < pdf.pageCount; index++) {
-      const page = pdf.getPage(index), lines = pages[index]!.blocks.flatMap(block => block.lines), footers = lines.filter(line => line.text === "FOOTER & preserved");
+    for (const page of pdf.extractPages()) {
+      const lines = page.blocks.flatMap(block => block.lines), footers = lines.filter(line => line.text === "FOOTER & preserved");
       assert.equal(footers.length, 1);
-      assert.ok(!page.extractText().includes("WRONG FOOTER"));
-      for (const line of lines.filter(line => line.text.startsWith("ROUNDTRIP marker"))) {
+      assert.ok(lines.every(line => !line.text.includes("WRONG FOOTER")));
+      for (const line of lines.filter(line => line.text.startsWith("P"))) {
         assert.ok(footers[0]!.bbox[3] < line.bbox[1]);
         body.push(line.text);
       }
     }
-    assert.deepEqual(body, Array.from({length: 120}, (_, i) => `ROUNDTRIP marker ${i}`));
+    assert.deepEqual(body, Array.from({length: 120}, (_, i) => `P${i}`));
   });
 
   it(`does not borrow an unselected master page's footer (${route})`, async () => {
     const {result, diagnostic, output} = await convert(document("explicit", ""), route);
     assert.equal(result.exitCode, 0, diagnostic);
-    assert.equal(PdfDocument.load(output).extractText().trim(), "ROUNDTRIP marker 0");
+    assert.equal(PdfDocument.load(output).extractText().trim(), "P0");
   });
 
   it(`preserves headers, page dimensions and body margins with a footer (${route})`, async () => {
@@ -152,10 +153,10 @@ for (const route of ["command", "file"] as const) {
       assert.equal(pdf.getPage(0).height, 800);
       pages.push(pdf.extractPages()[0]!.blocks.flatMap(block => block.lines));
     }
-    for (const text of ["HEADER", "ROUNDTRIP marker 0"]) {
+    for (const text of ["HEADER", "P0"]) {
       assert.deepEqual(pages[0]!.find(line => line.text === text)!.bbox, pages[1]!.find(line => line.text === text)!.bbox);
     }
-    assert.equal(pages[1]!.find(line => line.text === "ROUNDTRIP marker 0")!.bbox[0], 85);
+    assert.equal(pages[1]!.find(line => line.text === "P0")!.bbox[0], 85);
     assert.equal(pages[1]!.filter(line => line.text === "FOOTER").length, 1);
   });
 
@@ -167,7 +168,7 @@ for (const route of ["command", "file"] as const) {
     const text = PdfDocument.load(output).extractText();
     assert.equal(text.includes("HEADER"), hidden !== "header");
     assert.equal(text.includes("FOOTER"), hidden !== "footer");
-    assert.ok(text.includes("ROUNDTRIP marker 0"));
+    assert.ok(text.includes("P0"));
   });
 
   for (const missing of ["styles", "master-pages", "paragraph-style"]) it(`handles absent ODT ${missing} (${route})`, async () => {
@@ -197,7 +198,7 @@ for (const route of ["command", "file"] as const) {
       const lines = page.blocks.flatMap(block => block.lines);
       for (const label of ["FOOTER", "Second", "Third", "Fourth"]) assert.equal(lines.filter(line => line.text === label).length, 1);
       const top = lines.find(line => line.text === "FOOTER")!.bbox[3];
-      assert.ok(lines.filter(line => line.text.startsWith("ROUNDTRIP marker")).every(line => line.bbox[1] > top));
+      assert.ok(lines.filter(line => line.text.startsWith("P")).every(line => line.bbox[1] > top));
     }
   });
 }

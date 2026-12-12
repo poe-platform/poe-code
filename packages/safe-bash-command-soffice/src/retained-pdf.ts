@@ -622,8 +622,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const outline = await text.outline?.(snapshot, block);
     const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
     const tabStops = await text.tabStops?.(snapshot, block, contentWidth) ?? [];
+    let hasInlineImages = false;
     let sized = !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
-    if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
+    if (text.styles) for await (const style of text.styles(snapshot, block)) {
+      hasInlineImages ||= !!style.image;
+      if (style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
+    }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
     const rtl = await text.direction?.(snapshot, block) === "rtl";
@@ -702,9 +706,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await words.set(BigInt(count * 9 + field), BigInt(value));
             count++; gapUnits = 0; whitespace = true; position += bytes; continue;
           }
-          if (!whitespace) {
-            gapPosition = position;
-            gapUnits = sized ? Math.ceil((bidi ? bidi.widthAt(position) : docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily)) * unitScale) : space;
+          if (!whitespace || hasInlineImages) {
+            if (!whitespace) { gapPosition = position; gapUnits = 0; }
+            gapUnits += sized ? Math.ceil((bidi ? bidi.widthAt(position) : docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily)) * unitScale) : space;
           }
           whitespace = true;
           if (character === "\n") {
@@ -879,7 +883,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)))) : undefined;
       // DOCX start/end indentation follows paragraph direction; justification stays physical.
       const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + (alignment && alignment !== "both" ? (lineWidth(firstLine) - (shaped?.width ?? units / unitScale)) / (alignment === "center" ? 2 : 1) : 0);
-      if (pdf.tags) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
+      if (pdf.tags && !hasInlineImages) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft} ${y} Tm\n`);
       const manualBreak = end < count && await words.get(BigInt(end * 9 + 2)) === 0n;
       const wordSpacing = alignment === "both" && gaps && end < count && !hasTab && !shaped && !(manualBreak && text.doNotExpandShiftReturn)
@@ -966,7 +970,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           continue;
         }
         const ranges = [{ start: Number(await words.get(BigInt(word * 9))), length: Number(await words.get(BigInt(word * 9 + 1))), space: false }];
-        if (word > first && Number(await words.get(BigInt(word * 9 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 9 + 6))), length: 1, space: true});
+        if (word > first && Number(await words.get(BigInt(word * 9 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 9 + 6))), length: hasInlineImages ? ranges[0]!.start - Number(await words.get(BigInt(word * 9 + 6))) : 1, space: true});
         for (const range of ranges) {
           let offset = range.start;
           const limit = range.start + range.length;
@@ -982,19 +986,40 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
             const runSize = active?.math ? docxMathSize : active?.size ?? size, runLeft = x;
+            if (pdf.tags && hasInlineImages && (range.space || !active?.image)) {
+              const tag = await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0));
+              if (tag) await pdf.append(`ET\n${tag}BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
+            }
             if (range.space) {
               const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
               if (active?.highlight) await highlight(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) + wordSpacing, paintSize, heading || !!active.bold, !!active.italic, active.fontFamily, active.highlight);
-              x += await pdf.text(" ", heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily) + wordSpacing;
+              if (hasInlineImages) {
+                const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+                for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset}))
+                  x += await pdf.text(decoder.decode(bytes, {stream: true}), heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily);
+                x += await pdf.text(decoder.decode(), heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily) + wordSpacing;
+              } else x += await pdf.text(" ", heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily) + wordSpacing;
               if (wordSpacing) await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
             }
             else if (active?.image) {
               const image = active.image;
               const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);
-              if (!retained) throw new Error("Invalid referenced ODT image");
+              if (!retained) throw new Error("Invalid referenced DOCX image");
               if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
+              const imageLeft = x + (image.margins?.left ?? 0), imageBottom = y + (image.margins?.bottom ?? 0);
               await pdf.append("ET\n");
-              await pdf.image(retained, {x: x + (image.margins?.left ?? 0), y: y + (image.margins?.bottom ?? 0), width: image.width, height: image.height});
+              if (pdf.tags) {
+                await pdf.append(pdf.tags.end());
+                await pdf.append(await pdf.tags.begin("Figure", image.alt));
+              }
+              await pdf.image(retained, {
+                x: imageLeft + (image.flipHorizontal ? image.width : 0),
+                y: imageBottom + (image.flipVertical ? image.height : 0),
+                width: image.flipHorizontal ? -image.width : image.width,
+                height: image.flipVertical ? -image.height : image.height,
+                rotation: image.rotation ?? 0
+              }, image.crop);
+              if (pdf.tags) await pdf.append(pdf.tags.end());
               x += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
               await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
             }
@@ -1035,7 +1060,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.text("", heading || !!active?.bold, runSize, active?.italic, active?.fontFamily);
               }
             }
-            if ((active?.underline || active?.strike) && !active.math) {
+            if ((active?.underline || active?.strike) && !active.math && !active.image) {
               const rise = range.space ? 0 : active.baselineRise ?? (active.verticalAlign === "superscript" ? runSize * 0.35 : active.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
               await decorate(active, runLeft, x, rise, paint);
             }
@@ -1051,7 +1076,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const offset = Number(await words.get(BigInt(end * 9 + 6)));
         while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
         const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
-        if (active?.revision && (active.underline || active.strike) && !active.math) {
+        if (active?.revision && (active.underline || active.strike) && !active.math && !active.image) {
           const paintSize = (active.size ?? size) * (active.verticalAlign ? 0.65 : 1);
           const width = docxRunWidth(" ", paintSize, heading || !!active.bold, !!active.italic, active.fontFamily);
           const color = active.color ? [0, 2, 4].map(i => parseInt(active.color!.slice(i, i + 2), 16) / 255).join(" ") : defaultPaint;

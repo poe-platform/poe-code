@@ -169,6 +169,15 @@ for (const route of ["sync", "async", "command"] as const) {
       assert.deepEqual(taggedPdf.getPage(page).renderToPng(), plainPdf.getPage(page).renderToPng());
     }
   });
+  if (route !== "sync") it(`tags an inline picture between searchable text runs (${route})`, async () => {
+    const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-inline-flow/inline.docx", import.meta.url)));
+    const bytes = await convert(input, {UseTaggedPDF: true});
+    assert.deepEqual(await inspect(bytes), [
+      {role: "P", page: 0, text: "Before"},
+      {role: "Figure", page: 0, text: "", alt: undefined},
+      {role: "P", page: 0, text: "After"}
+    ]);
+  });
   if (route === "command") it("streams long Unicode image alternatives within bounded storage writes", async t => {
     const alt = "a".repeat(2047) + "🟥赤い四角".repeat(2500);
     let largest = 0;

@@ -56,7 +56,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** DOCX text extraction retains archive names, relationships, tokens and output. */
-export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks): Promise<SofficeSnapshot> {
+export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, inlinePictures = false): Promise<SofficeSnapshot> {
   const { signal } = context, encoder = new TextEncoder(), names = new SpanMap(storage, signal), relationships = new SpanMap(storage, signal), hyperlinks = new SpanMap(storage, signal);
   const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
     const position = storage.allocate(0); let size = 0;
@@ -194,7 +194,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       failed = false;
     } finally { await xml.xml.close().catch(error => { if (!failed) throw error; }); }
   }
-  const output = new RetainedSpans(storage, signal);
+  const output = new RetainedSpans(storage, signal), inlineImages = new IntegerTable(storage);
   const gap = await literal(separator), newline = await literal("\n"), tab = await literal("\t");
   const xml = await open(document);
   const comments = new RetainedDocxComments(storage, signal);
@@ -357,7 +357,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let pageBreaks = 0;
     const fields = new DocxBodyFields();
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
-      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara", "commentRangeEnd", "commentReference"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(inlinePictures ? ["drawing"] : []), ...(documentBlocks ? ["oMath", "oMathPara", "commentRangeEnd", "commentReference"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
         if (await xml.name(run.name) === "fldSimple") {
           const field = docxPageField(await fieldValue(await xml.attribute(run, "instr")));
           if (!field || !documentBlocks && field !== "PAGE") { yield* content(run); continue; }
@@ -394,6 +394,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (!pageField) continue;
       } else if (fields.suppress) continue;
       if (name === "fldSimple") pageField = docxPageField(await fieldValue(await xml.attribute(run, "instr")));
+      const imagePosition = name === "drawing" ? await inlineImages.get(BigInt(run.first * 2)) : undefined;
+      const image = imagePosition === undefined ? undefined : {position: Number(imagePosition), size: Number(await inlineImages.get(BigInt(run.first * 2 + 1)))};
+      if (name === "drawing" && image === undefined) continue;
       const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
       if (math && !preserveStyles) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
@@ -401,7 +404,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const size = fieldValues ? Number(await fieldValues.get(BigInt(run.name.start * 2 + 1))) : 0;
         span = size ? {position: Number(await fieldValues!.get(BigInt(run.name.start * 2))), size} : await literal("1");
       }
-      else if (math) span = await literal("\ufffc");
+      else if (math || image !== undefined) span = await literal("\ufffc");
       else if (name === "noBreakHyphen") span = await literal("\u2011");
       else if (resolveNotes.has(name)) span = await resolveNotes.get(name)!(run);
       else if (name === "t" && run.end !== run.open) span = await retainXmlText(storage, xml.xml.read(run.body), signal, false);
@@ -440,15 +443,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
         }
         const reference = resolveNotes.has(name) ? rtfSuperscript(size ?? 11, bold, italic, fontFamily ?? "Helvetica") : undefined;
-        if (inherited & 16n || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math || pageField || reference) {
-          const equation = math ? await literal(JSON.stringify(math)) : undefined;
+        if (inherited & 16n || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+          const equation = math ? await literal(JSON.stringify(math)) : image;
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
           view.setFloat64(96, sourceFontPosition); view.setFloat64(104, sourceFontSize);
           bytes[91] = pageField === "NUMPAGES" ? 2 : Number(!!pageField);
           bytes[86] = strike === "double" ? 2 : Number(strike);
           bytes[87] = underline;
-          bytes[88] = Number(highlight);
+          bytes[88] = image ? 3 : Number(highlight);
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n) && !reference);
           if (reference) {
@@ -471,7 +474,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const joined = await runs.finish(), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     // A standalone page break already has its paragraph's text boundary.
     if (plainText && pageBreaks === 1 && joined.size === 1 && await xml.name(element.name) === "p") return {position: joined.position, size: 0};
-    if (!trim) return joined;
+    if (!trim) return {...joined, ...(preserveStyles ? {styles: await styles.finish(), comments: await points.finish()} : {})};
     let first = -1, last = 0, offset = 0;
     const inspect = (text: string) => { for (const char of text) { const point = char.codePointAt(0)!, size = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4; if (char === "\n" || preserveStyles && char === "\t" || char.trim()) { if (first < 0) first = offset; last = offset + size; } offset += size; } };
     for await (const bytes of read(joined)) inspect(decoder.decode(bytes, { stream: true })); inspect(decoder.decode());
@@ -1065,7 +1068,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       return false;
     };
     if (markup) await output.add(await literal(html ? `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(markup.title)}</title></head><body>\n` : docxDocumentPrefix));
-    const addImages = async (element: OfficeElement, inCell = false, trim = 0, paragraphEnd = element.end) => {
+    const addImages = async (element: OfficeElement, inCell = false, trim = 0, paragraphEnd = element.end, inline = false) => {
       let textOffset = 0, previous = element.open;
       for await (const drawing of xml.elements(element.open + 1, element.end, ["drawing", "pict"])) {
         if (inCell) {
@@ -1154,7 +1157,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               break;
             }
             const alt = alternative.count ? await alternative.finish() : undefined;
-            await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, await docxImageCrop(xml, drawing), inCell ? undefined : pagePosition, inCell ? Math.max(0, textOffset - trim) : undefined, margins, continues, alt);
+            const crop = await docxImageCrop(xml, drawing);
+            if (inline && margins) {
+              const image = await literal(JSON.stringify({...media, width, height, rotation, flipHorizontal, flipVertical, crop, margins, alt}));
+              await inlineImages.set(BigInt(drawing.first * 2), BigInt(image.position));
+              await inlineImages.set(BigInt(drawing.first * 2 + 1), BigInt(image.size));
+            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? Math.max(0, textOffset - trim) : undefined, margins, continues, alt);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
         }
       }
@@ -1433,6 +1441,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 for await (const bytes of xml.xml.read(type)) breakType += new TextDecoder().decode(bytes);
               }
             }
+            if (inlinePictures && name === "drawing") {
+              let inline = false;
+              for await (const ignored of xml.elements(item.open + 1, item.end, ["inline"])) { inline = true; break; }
+              if (inline) continue;
+            }
             if (name === "br" && breakType !== "page" && breakType !== "column") continue;
             if (item.first > first + 1) yield {element: {...block, open: first, end: item.first}, pageBreak: undefined};
             yield {element: {...block, open: item.first - 1, end: item.end + 1}, pageBreak: breakType};
@@ -1445,7 +1458,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (segment.pageBreak) { await documentBlocks!.addPageBreak(false, segment.pageBreak === "column"); continue; }
           const element = segment.element;
           segmentNotes = [];
-          const value = await text(element, !!documentBlocks, true, block), list = firstSegment ? paragraphList : undefined;
+          let mixedPictures = false, hasText = false;
+          if (inlinePictures) for await (const run of xml.elements(element.open + 1, element.end, ["t", "inline"], true)) {
+            if (await xml.name(run.name) === "inline") mixedPictures = true;
+            else if (run.body.length) hasText = true;
+            if (mixedPictures && hasText) break;
+          }
+          mixedPictures &&= hasText;
+          if (mixedPictures) await addImages(element, false, 0, block.end, true);
+          const value = await text(element, !!documentBlocks, !mixedPictures, block), list = firstSegment ? paragraphList : undefined;
           firstSegment = false;
           if (html && list) {
             await closeLists(list.level);
@@ -1471,7 +1492,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               else await addBlock(marked, await heading(block), false, block);
             }
           }
-          await addImages(element, false, 0, block.end);
+          if (!mixedPictures) await addImages(element, false, 0, block.end);
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);

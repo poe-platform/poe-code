@@ -189,21 +189,21 @@ describe("obscure df, cal, ncal, whoami, egrep, fgrep, rgrep, less, more, and sy
     });
   });
 
-  it("7. ncal defaults to vertical Monday-first layout, cal -N switches to vertical layout, and ncal -b/-C switch to horizontal layout", async () => {
+  it("7. ncal defaults to vertical Sunday-first layout, cal -N switches to vertical layout, and ncal -b/-C switch to horizontal layout", async () => {
     await withE2EHarness(async (h) => {
       const rNcal = await h.exec(`ncal 5 2024`);
       assert.equal(rNcal.exitCode, 0);
       assert.equal(
         rNcal.stdout,
         [
-          "      May 2024        ",
+          "    May 2024          ",
+          "Su     5 12 19 26   ",
           "Mo     6 13 20 27   ",
           "Tu     7 14 21 28   ",
           "We  1  8 15 22 29   ",
           "Th  2  9 16 23 30   ",
           "Fr  3 10 17 24 31   ",
           "Sa  4 11 18 25      ",
-          "Su  5 12 19 26      ",
           "",
         ].join("\n")
       );
@@ -220,32 +220,14 @@ describe("obscure df, cal, ncal, whoami, egrep, fgrep, rgrep, less, more, and sy
     });
   });
 
-  it("8. ncal -w and cal -N -w render ISO week numbers and ncal -S switches vertical layout to Sunday-first", async () => {
+  it("8. ncal -w and cal -N -w render ISO week numbers, -S selects Sunday-first, and -M selects Monday-first", async () => {
     await withE2EHarness(async (h) => {
       const rWeeks = await h.exec(`ncal -w 5 2024`);
       assert.equal(rWeeks.exitCode, 0);
       assert.equal(
         rWeeks.stdout,
         [
-          "      May 2024        ",
-          "Mo     6 13 20 27   ",
-          "Tu     7 14 21 28   ",
-          "We  1  8 15 22 29   ",
-          "Th  2  9 16 23 30   ",
-          "Fr  3 10 17 24 31   ",
-          "Sa  4 11 18 25      ",
-          "Su  5 12 19 26      ",
-          "   18 19 20 21 22   ",
-          "",
-        ].join("\n")
-      );
-
-      const rSun = await h.exec(`ncal -S -w 5 2024`);
-      assert.equal(rSun.exitCode, 0);
-      assert.equal(
-        rSun.stdout,
-        [
-          "      May 2024        ",
+          "    May 2024          ",
           "Su     5 12 19 26   ",
           "Mo     6 13 20 27   ",
           "Tu     7 14 21 28   ",
@@ -253,6 +235,32 @@ describe("obscure df, cal, ncal, whoami, egrep, fgrep, rgrep, less, more, and sy
           "Th  2  9 16 23 30   ",
           "Fr  3 10 17 24 31   ",
           "Sa  4 11 18 25      ",
+          "   18 19 20 21 22   ",
+          "",
+        ].join("\n")
+      );
+
+      const rCalWeeks = await h.exec(`cal -N -w 5 2024`);
+      assert.equal(rCalWeeks.exitCode, 0);
+      assert.equal(rCalWeeks.stdout, rWeeks.stdout);
+
+      const rSun = await h.exec(`ncal -S -w 5 2024`);
+      assert.equal(rSun.exitCode, 0);
+      assert.equal(rSun.stdout, rWeeks.stdout);
+
+      const rMon = await h.exec(`ncal -M -w 5 2024`);
+      assert.equal(rMon.exitCode, 0);
+      assert.equal(
+        rMon.stdout,
+        [
+          "    May 2024          ",
+          "Mo     6 13 20 27   ",
+          "Tu     7 14 21 28   ",
+          "We  1  8 15 22 29   ",
+          "Th  2  9 16 23 30   ",
+          "Fr  3 10 17 24 31   ",
+          "Sa  4 11 18 25      ",
+          "Su  5 12 19 26      ",
           "   18 19 20 21 22   ",
           "",
         ].join("\n")
@@ -288,14 +296,14 @@ describe("obscure df, cal, ncal, whoami, egrep, fgrep, rgrep, less, more, and sy
       assert.equal(
         rNcal.stdout,
         [
-          "   September 1752     ",
+          "    September 1752    ",
+          "Su    17 24         ",
           "Mo    18 25         ",
           "Tu  1 19 26         ",
           "We  2 20 27         ",
           "Th 14 21 28         ",
           "Fr 15 22 29         ",
           "Sa 16 23 30         ",
-          "Su 17 24            ",
           "",
         ].join("\n")
       );
@@ -306,7 +314,7 @@ describe("obscure df, cal, ncal, whoami, egrep, fgrep, rgrep, less, more, and sy
     });
   });
 
-  it("10. cal and ncal support -3, -A, -B, -n/--months, -S/--span, and -d/--date multi-month spans", async () => {
+  it("10. cal supports -3/-A/-B/-d multi-month spans and ncal keeps Sunday-first vertical rows", async () => {
     await withE2EHarness(async (h) => {
       const rSpan = await h.exec(`cal -A 1 -B 1 -d 2024-05`);
       const rThree = await h.exec(`cal -3 5 2024`);
@@ -318,7 +326,7 @@ describe("obscure df, cal, ncal, whoami, egrep, fgrep, rgrep, less, more, and sy
       const lines = rNcal3.stdout.trimEnd().split("\n");
       assert.equal(lines.length, 8);
       assert.match(lines[0]!, /April 2024.*May 2024.*June 2024/);
-      assert.match(lines[1]!, /^Mo /);
+      assert.ok(lines[1]!.startsWith("Su "));
     });
   });
 

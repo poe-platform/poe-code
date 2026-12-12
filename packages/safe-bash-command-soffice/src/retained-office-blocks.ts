@@ -39,6 +39,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   slidesAndNotes = false;
   pageBackground?: string | undefined;
   slideBackground: string | undefined;
+  notesPageSize: {width: number; height: number} | undefined;
+  private readonly notesPageSizes: IntegerTable;
   private readonly slideBackgrounds: IntegerTable;
   pageSize: DocxPageSize = { width: 612, height: 792 };
   pageNumberStart: number | undefined;
@@ -107,6 +109,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.cellRowSpans = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
     this.slideBackgrounds = new IntegerTable(storage);
+    this.notesPageSizes = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
     this.pageNumberStarts = new IntegerTable(storage);
     this.pageNumberFormats = new IntegerTable(storage);
@@ -592,6 +595,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const color = await this.slideBackgrounds.get(BigInt(snapshot.firstBlock + index));
     return color ? Number(color - 1n).toString(16).padStart(6, "0") : this.pageBackground;
   }
+  async notesPageSizeAt(snapshot: RetainedTextSnapshot, index: number): Promise<{width: number; height: number} | undefined> {
+    const key = (snapshot.firstBlock + index) * 2;
+    const width = Number(await this.notesPageSizes.get(BigInt(key))) / 20;
+    return width ? {width, height: Number(await this.notesPageSizes.get(BigInt(key + 1))) / 20} : undefined;
+  }
   async pageSizeAt(snapshot: RetainedTextSnapshot, index: number): Promise<DocxPageSize> {
     const key = (snapshot.firstBlock + index) * 11;
     const size: DocxPageSize = {width: Number(await this.pageSizes.get(BigInt(key))) / 20, height: Number(await this.pageSizes.get(BigInt(key + 1))) / 20};
@@ -613,6 +621,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     return value ? docxPageNumberFormats[Number(value - 1n)] : undefined;
   }
   private async record(kind: number, first: number, length: number, columns: number): Promise<void> {
+    if (this.notesPageSize) {
+      await this.notesPageSizes.set(BigInt(this.count * 2), BigInt(Math.round(this.notesPageSize.width * 20)));
+      await this.notesPageSizes.set(BigInt(this.count * 2 + 1), BigInt(Math.round(this.notesPageSize.height * 20)));
+    }
     if (this.slideBackground !== undefined)
       await this.slideBackgrounds.set(BigInt(this.count), BigInt(parseInt(this.slideBackground, 16)) + 1n);
     if (this.pageNumberFormat !== undefined) {

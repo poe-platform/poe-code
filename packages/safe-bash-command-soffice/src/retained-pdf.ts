@@ -131,7 +131,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await pageNumberFormats.set(BigInt(page), BigInt(Math.max(0, docxPageNumberFormats.indexOf(pageNumberFormat))));
     await pageBlocks.set(BigInt(page), BigInt(pageBlock));
     await sectionPages.set(BigInt(page), BigInt(page + 1 - sectionStart));
-    await pdf.finishPage({width, height});
+    await pdf.finishPage(await text.notesPageSizeAt?.(snapshot, pageBlock) ?? {width, height});
     layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat);
     y = layout.top; column = 0; previousAfter = 0; previousLeading = 0;
   };
@@ -1237,7 +1237,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   }
   let imageSection: number | undefined;
   if (stories || text.pageBackground || text.pageBackgroundAt) await pdf.decoratePages(async (page, total) => {
-    const {width, height} = (await pdf.pageSize(page - 1))!;
+    let {width, height} = (await pdf.pageSize(page - 1))!;
+    const block = Number(await pageBlocks.get(BigInt(page)));
+    if (await text.notesPageSizeAt?.(snapshot, block)) {
+      const slide = await text.pageSizeAt!(snapshot, block);
+      // Impress's default notes master has a 16:9 page object. Its recorded
+      // 612 x 792 layout is 42.009,60.18 through 569.934,357.137 points.
+      // SdrPageObj fits the actual slide inside that rectangle, centered.
+      const x = width * 42.009 / 612, top = height * 60.18 / 792;
+      const previewWidth = width * 527.925 / 612, previewHeight = height * 296.957 / 792;
+      const bottom = height - top - previewHeight;
+      const scale = Math.min(previewWidth / slide.width, previewHeight / slide.height);
+      const dx = x + (previewWidth - slide.width * scale) / 2;
+      const dy = bottom + (previewHeight - slide.height * scale) / 2;
+      await pdf.append(`q\n0.752941 0.752941 0.752941 RG\n0.1 w\n${[x, bottom, previewWidth, previewHeight].map(formatPdfNumber).join(" ")} re S\nQ\n${[dx, dy, slide.width * scale, slide.height * scale].map(formatPdfNumber).join(" ")} re W n\n${[scale, 0, 0, scale, dx, dy].map(formatPdfNumber).join(" ")} cm\n`);
+      ({width, height} = slide);
+    }
     const background = text.pageBackgroundAt ? await text.pageBackgroundAt(snapshot, Number(await pageBlocks.get(BigInt(page)))) : text.pageBackground;
     if (background) {
       const color = [0, 2, 4].map(offset => Number.parseInt(background.slice(offset, offset + 2), 16) / 255).join(" ");

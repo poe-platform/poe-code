@@ -733,12 +733,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           }
           if (!enabled("ExportHiddenSlides") && visibility === "hidden") continue;
           if (slides++) await blocks.addPageBreak();
+          blocks.notesPageSize = undefined;
           const range = await index.attribute(page, "master-page-name");
           const selected = range ? await retainXmlText(storage, xml.read(range), signal, false) : undefined;
           const layout = await pageLayout?.(selected, notes);
           blocks.pageSize = notes ? {width: 612, height: 792, ...layout?.size} : {...defaultSize, ...layout?.size};
           let content: OfficeElement | undefined = notes ? undefined : page;
           if (notes) for await (const element of index.elements(page.open + 1, page.end, ["notes"], true)) { content = element; break; }
+          if (notes && !content) {
+            blocks.notesPageSize = blocks.pageSize;
+            blocks.pageSize = {...defaultSize, ...(await pageLayout?.(selected, false))?.size};
+            content = page;
+          }
           let styleName = content ? await attribute(content, "style-name", 4096) : undefined, remaining = styleCount + 1;
           let fill: string | undefined, color: string | undefined;
           while (styleName !== undefined) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, encodePng } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
@@ -91,3 +91,54 @@ for (const [range, order] of [["", [1, 2, 3]], ["2", [2]], ["1,3", [1, 3]], ["3,
       assert.deepEqual([page.width, page.height], kind === "notes" ? [612, 792] : [720, 540]);
     }
   });
+for (const kind of ["missing-note", "no-notes", "empty-notes"]) for (const notesOnly of [false, true])
+  it(`renders default slide previews for ${kind} (only=${notesOnly})`, async () => {
+    const input = new Uint8Array(readFileSync(new URL(`./fixtures/notes-pages/odp-notes-next-${kind}.odp`, import.meta.url)));
+    const pdf = (await convert(notesOnly ? only : enabled, undefined, input))!;
+    assert.equal(pdf.pageCount, notesOnly ? 3 : 6);
+    for (let i = 0; i < 3; i++) {
+      const page = pdf.getPage(i + (notesOnly ? 0 : 3));
+      const preview = kind === "no-notes" || kind === "missing-note" && i === 1;
+      assert.equal(page.extractText().trim(), preview ? `SLIDE ${i + 1}` : kind === "empty-notes" ? "" : `SPEAKER NOTE ${i + 1}`);
+      assert.deepEqual([page.width, page.height], [612, 792]);
+      if (preview) {
+        // Recorded LibreOffice WASM 24.8.8.0.0 (@matbee/libreoffice-converter 2.7.2).
+        const glyph = page.evaluateDisplayList().glyphs[0]!;
+        assert.ok(Math.abs(glyph.matrix[4] - 151.483) < 0.1, `x=${glyph.matrix[4]}`);
+        assert.ok(Math.abs(page.height - glyph.baselineY - 110.693) < 0.1, `y=${page.height - glyph.baselineY}`);
+        assert.ok(Math.abs(glyph.fontSize - 9.893) < 0.1);
+      }
+    }
+    const slides = (await convert({}, undefined, input))!;
+    assert.equal(slides.pageCount, 3);
+    for (let i = 0; i < 3; i++) assert.equal(slides.getPage(i).extractText().trim(), `SLIDE ${i + 1}`);
+  });
+
+for (const notesOnly of [false, true]) it(`scales slide shapes and images in the missing-notes preview (only=${notesOnly})`, async () => {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const input = createStoredZipArchive({
+    "content.xml": encode(`<office:document-content xmlns:office="office" xmlns:draw="draw" xmlns:svg="svg" xmlns:style="style" xmlns:xlink="xlink"><office:automatic-styles><style:style style:name="Red" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="none"/></style:style></office:automatic-styles><office:body><office:presentation><draw:page><draw:rect draw:style-name="Red" svg:x="72pt" svg:y="72pt" svg:width="144pt" svg:height="72pt"/><draw:frame svg:x="288pt" svg:y="72pt" svg:width="72pt" svg:height="72pt"><draw:image xlink:href="image.png"/></draw:frame></draw:page></office:presentation></office:body></office:document-content>`),
+    "image.png": encodePng({width: 1, height: 1, data: Uint8Array.of(0, 0, 255, 255)})
+  });
+  const slides = (await convert({}, undefined, input))!;
+  const pdf = (await convert(notesOnly ? only : enabled, undefined, input))!;
+  const slide = slides.getPage(0), preview = pdf.getPage(notesOnly ? 0 : 1);
+  const source = slide.evaluateDisplayList(), target = preview.evaluateDisplayList();
+  assert.equal(target.images.length, 1);
+  const scale = Math.min(527.925 / slide.width, 296.957 / slide.height);
+  const dx = 42.009 + (527.925 - slide.width * scale) / 2;
+  const dy = 792 - 60.18 - 296.957 + (296.957 - slide.height * scale) / 2;
+  const rectangle = source.paths.find(path => path.fillColor?.r === 1 && path.fillColor.g === 0)!;
+  const scaled = target.paths.find(path => path.fillColor?.r === 1 && path.fillColor.g === 0)!;
+  assert.ok(rectangle && scaled);
+  for (const [index, point] of rectangle.segments.entries()) {
+    if (!("x" in point)) continue;
+    const actual = scaled.segments[index]!;
+    assert.ok("x" in actual);
+    assert.ok(Math.abs(actual.x - (dx + point.x * scale)) < 0.01);
+    assert.ok(Math.abs(actual.y - (dy + point.y * scale)) < 0.01);
+  }
+  for (const [index, value] of source.images[0]!.matrix.entries())
+    assert.ok(Math.abs(target.images[0]!.matrix[index]! - (value * scale + (index === 4 ? dx : index === 5 ? dy : 0))) < 0.01);
+  for (const failure of ["limit", "abort"] as const) await convert(only, failure, input);
+});

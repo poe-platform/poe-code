@@ -1,4 +1,3 @@
-vi.mock("./package-safe.mjs", async () => import("./module-specifiers.mjs"));
 vi.mock("../packages/package-lint/dist/bundle-policy.js", async () => import("../packages/package-lint/src/bundle-policy.js"));
 import path from "node:path";
 import { readFileSync } from "node:fs";

@@ -1,6 +1,6 @@
 import path from "node:path";
 import * as fileSystem from "node:fs/promises";
-import { rewriteModuleSpecifiers } from "./package-safe.mjs";
+import { rewriteModuleSpecifiers } from "./module-specifiers.mjs";
 
 export async function rewriteWorkspaceRuntime(directory, routes, files = fileSystem) {
   for (const entry of await files.readdir(directory, { withFileTypes: true })) {

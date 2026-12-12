@@ -6,7 +6,7 @@ import path from "node:path";
 import { canonicalXml } from "../packages/package-lint/dist/bundle-policy.js";
 import * as fileSystem from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
-import { rewriteModuleSpecifiers } from "./package-safe.mjs";
+import { rewriteModuleSpecifiers } from "./module-specifiers.mjs";
 import { portableLuaLibraries } from "../packages/safe-bash-command-pandoc/scripts/portable-lua.mjs";
 
 // Portable consumers cannot select ambient Node filesystem/process capabilities.

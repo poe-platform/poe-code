@@ -1,4 +1,3 @@
-vi.mock("./package-safe.mjs", async () => import("./module-specifiers.mjs"));
 vi.mock("../packages/package-lint/dist/bundle-policy.js", async () => import("../packages/package-lint/src/bundle-policy.js"));
 import { it, expect, vi } from "vitest";
 import { build } from "esbuild";

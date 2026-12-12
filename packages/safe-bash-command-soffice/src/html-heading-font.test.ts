@@ -12,9 +12,10 @@ import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCl
 const serifWidths = [777.83, 443.85, 500, 556.15, 277.83, 556.15, 500];
 const sansWidths = [722.17, 556.15, 556.15, 610.84, 277.83, 610.84, 610.84];
 
+// The command delegates to the file SDK; keep one direct-file wiring check.
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const level of [1, 2, 3, 4, 5, 6])
-for (const variant of ["plain", "inline", "inherited"] as const)
+for (const level of route === "file" ? [1] : [1, 2, 3, 4, 5, 6])
+for (const variant of route === "file" ? ["plain"] as const : ["plain", "inline", "inherited"] as const)
 it(`HTML h${level} keeps ${variant} font faces and metrics (${route})`, async () => {
   const input = new TextEncoder().encode(`<html><head><meta charset="utf-8"></head><body style="${variant === "inherited" ? "font-family:Arial" : ""}"><p>Before</p><h${level} style="${variant === "inline" ? "font-family:Arial;font-size:12pt;color:#000000;" : ""}">Heading</h${level}><p>After</p></body></html>`);
   const original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.html", input]]);

@@ -29,8 +29,9 @@ async function convert(html: string, route: "command" | "file" | "async" | "sync
 // Recorded LibreOffice WASM 24.8.8.0.0, @matbee/libreoffice-converter 2.7.2,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: explicit Arial 12pt black
 // h1..h6 use LiberationSans for normal and LiberationSans-Bold by default.
+// The command delegates to the file SDK; keep one direct-file wiring check.
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const level of [1, 2, 3, 4, 5, 6])
+for (const level of route === "file" ? [1] : [1, 2, 3, 4, 5, 6])
 it(`HTML h${level} honors normal weight and nested bold (${route})`, async () => {
   for (const weight of ["", "font-weight:normal;"]) {
     const glyphs = await convert(`<html><head><meta charset="utf-8"></head><body style=""><p>Before</p><h${level} style="font-family:Arial;font-size:12pt;color:#000000;${weight}">Heading</h${level}><p>After</p></body></html>`, route);

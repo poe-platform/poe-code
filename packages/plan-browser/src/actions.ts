@@ -5,8 +5,8 @@ import {
   statFusePath,
   resolveFuseParent,
   rootFuseFileSystem
-} from "@poe-code/safe-fs/runtime-core";
-import { FsError, type FuseFileSystem, type FuseEntry } from "@poe-code/safe-fs/contracts";
+} from "@poe-platform/safe-fs/runtime-core";
+import { FsError, type FuseFileSystem, type FuseEntry } from "@poe-platform/safe-fs/contracts";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import { spawnSync as nodeSpawnSync } from "node:child_process";

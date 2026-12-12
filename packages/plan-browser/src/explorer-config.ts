@@ -1,5 +1,5 @@
-import { statFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
-import { FsError, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { statFusePath, resolveFusePath } from "@poe-platform/safe-fs/runtime-core";
+import { FsError, type FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import path from "node:path";
 import { formatPlanReadinessLabel } from "@poe-code/agent-harness-tools";
 import type { Action, ExplorerConfig, Row } from "toolcraft-design";

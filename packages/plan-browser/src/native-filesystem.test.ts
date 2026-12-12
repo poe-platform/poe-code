@@ -1,6 +1,6 @@
-import type { FuseEntry, FuseInode } from "@poe-code/safe-fs/contracts";
+import type { FuseEntry, FuseInode } from "@poe-platform/safe-fs/contracts";
 import { afterEach, expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import {
   renameFusePath,
   mkdirFusePath,
@@ -8,7 +8,7 @@ import {
   writeFuseFile,
   statFusePath,
   symlinkFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { discoverAllPlans } from "./discovery.js";
 import {
   archivePlan,
@@ -19,7 +19,7 @@ import {
 } from "./actions.js";
 
 let host: ReturnType<typeof createMemoryFuseFileSystem>;
-vi.mock("@poe-code/safe-fs/node", () => ({ openRealFuseFileSystem: async () => host }));
+vi.mock("@poe-platform/safe-fs/node", () => ({ openRealFuseFileSystem: async () => host }));
 afterEach(async () => {
   if (host) await host.destroy();
 });

@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { runExplorer, type ExplorerConfig } from "toolcraft-design";
 import { discoverAllPlans } from "./discovery.js";
 import { buildPlanExplorerConfig } from "./explorer-config.js";

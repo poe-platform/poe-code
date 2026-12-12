@@ -1,5 +1,5 @@
 import { createNativeFs } from "../testing/filesystem.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import {
   readFuseFile,
   mkdirFusePath,
@@ -7,7 +7,7 @@ import {
   readFuseDirectory,
   setattrFusePath,
   resolveFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 
 import { resolveConfigPath, resolveProjectConfigPath } from "@poe-code/poe-code-config/core";

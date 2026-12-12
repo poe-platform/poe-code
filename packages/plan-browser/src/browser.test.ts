@@ -1,6 +1,6 @@
 import { createNativeFs } from "../testing/filesystem.js";
 
-import { removeFusePath, setattrFusePath } from "@poe-code/safe-fs/runtime-core";
+import { removeFusePath, setattrFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resolveConfigPath, resolveProjectConfigPath } from "@poe-code/poe-code-config/core";

@@ -1,5 +1,5 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import path from "node:path";
 import { parsePlan, type PipelineTask } from "@poe-code/pipeline";
 import { parseExperimentFrontmatter, type ExperimentFrontmatter } from "@poe-code/experiment-loop";

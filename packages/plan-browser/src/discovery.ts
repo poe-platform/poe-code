@@ -1,6 +1,6 @@
 import path from "node:path";
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/node";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import {
   readFuseFile,
   readFuseDirectory,
@@ -8,7 +8,7 @@ import {
   realpathFusePath,
   rootFuseFileSystem,
   statFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { parsePlan } from "@poe-code/pipeline";
 import { comparePlanReadiness } from "@poe-code/agent-harness-tools";
 import {

@@ -1,6 +1,6 @@
 import { createNativeFs } from "../testing/filesystem.js";
 
-import { readFuseFile, statFusePath, setattrFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, statFusePath, setattrFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ActionContext, Row } from "toolcraft-design";

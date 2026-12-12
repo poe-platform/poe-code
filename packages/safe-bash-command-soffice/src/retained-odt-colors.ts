@@ -3,7 +3,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import { retainXmlText } from "./retained-xml-text.js";
 
 /** Resolve ODF text paint by token; style names and nesting stay in caller storage. */
-export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<IntegerTable> {
+export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal, property: "color" | "background-color" = "color"): Promise<IntegerTable> {
   const paragraphs = new SpanMap(storage, signal), spans = new SpanMap(storage, signal);
   const colors = new IntegerTable(storage), scopes = new IntegerTable(storage), resolved = new IntegerTable(storage);
   const offset = styles?.count ?? 0;
@@ -21,7 +21,8 @@ export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | un
   };
   const paint = async (owner: OfficeXml, style: OfficeElement) => {
     for await (const properties of owner.elements(style.open + 1, style.end, ["text-properties"], true)) {
-      const color = await small(owner, properties, "color");
+      const color = await small(owner, properties, property);
+      if (property === "background-color" && color === "transparent") return 0x1000001n;
       if (color.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)))
         return BigInt(parseInt(color.slice(1), 16) + 1);
     }

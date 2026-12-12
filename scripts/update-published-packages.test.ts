@@ -88,6 +88,33 @@ it.each(["1.0.6","1.0.7"])("updates independently versioned SafeJS %s alongside 
   expect(read("/repo/packages/safe-bash/package.json").dependencies["@poe-code/safe-fs"]).toBe("https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz");
 });
 
+it("routes a public package's exact transitive pin to npm without advancing its version", async () => {
+  memoryFs.mkdirSync("/repo/packages/safe-js", { recursive: true });
+  write("/repo/packages/safe-js/package.json", { name: "@poe-code/safe-js", private: true });
+  const file = "/repo/packages/safe-bash/package.json";
+  const source = read(file);
+  source.devDependencies = { "@poe-code/safe-js": "npm:@poe-platform/safe-js@1.0.6" };
+  source.overrides = { "@poe-code/safe-js": { unrelated: "2.0.0" }, other: "3.0.0" };
+  write(file, source);
+  await updatePublishedPackages("/repo", async (name, registry) => ({
+    ...await metadata(name, registry),
+    ...(name.endsWith("safe-js") ? {
+      version: "1.0.8",
+      dist: { tarball: "https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-1.0.8.tgz" },
+      dependencies: { "@poe-platform/safe-fs": "1.0.1", external: "2.0.0" }
+    } : {})
+  }), vi.fn());
+  const updated = read(file);
+  expect(updated.overrides).toEqual({
+    "@poe-code/safe-js": {
+      "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.1.tgz",
+      unrelated: "2.0.0"
+    },
+    other: "3.0.0"
+  });
+  expect(updated.dependencies["@poe-code/safe-fs"]).toContain("safe-fs-1.0.7.tgz");
+});
+
 it.each([false, true])("rejects mismatched Safe releases before editing, command depends on Bash: %s", async dependsOnBash => {
   const command="/repo/packages/safe-bash-command-example";
   if (dependsOnBash) {

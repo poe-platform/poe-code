@@ -65,6 +65,20 @@ export async function updatePublishedPackages(root, metadata, refreshLock) {
       const url = `https://registry.npmjs.org/${dependency.name}/-/${dependency.directory}-${release.version}.tgz`;
       assert.equal(release.dist?.tarball, url, "Invalid npm tarball metadata for " + dependency.name);
       next = url;
+      // A nested public dependency otherwise inherits the private scope registry.
+      // Keep its published version, even when the aggregate selects a newer one.
+      for (const [child, version] of Object.entries(release.dependencies ?? {})) {
+        if (requests.get(child)?.registry !== registry) continue;
+        assert.ok(semver.valid(version), "Expected an exact public dependency pin: " + child);
+        const overrides = entry.manifest.overrides ??= {};
+        const parent = overrides[name] ??= {};
+        assert.equal(typeof parent, "object", "Cannot merge dependency overrides for " + name);
+        const tarball = `${registry}${child}/-/${child.split("/").at(-1)}-${version}.tgz`;
+        if (parent[child] !== tarball) {
+          parent[child] = tarball;
+          changes.push(`${path.relative(root, entry.file)}: ${name} → ${child} ${tarball}`);
+        }
+      }
     }
     if (pin !== next) {
       entry.manifest[field][name] = next;

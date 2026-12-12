@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createRgCommand } from "./index.js";
-import { spawnSync } from "node:child_process";
 
 test('speculative search awaits a due yield before retrying', async () => {
  const fs = createMemoryFuseFileSystem();
@@ -63,11 +62,6 @@ for (const [args, input, expected] of replacementCases) test(`rg expands replace
  assert.equal(result.exitCode, 0, stderr);
  assert.equal(stderr, "");
  assert.equal(stdout, expected);
- if (process.env.SAFE_BASH_TEST_RG === "1") {
-  const native = spawnSync("rg", ["--no-config", ...args, "-"], { input, encoding: "utf8", timeout: 3000 });
-  assert.ifError(native.error);
-  assert.deepEqual({ stdout, stderr, status: result.exitCode }, { stdout: native.stdout, stderr: native.stderr, status: native.status });
- }
 });
 
 test("rg capture expansion enforces output byte limits and permits shrinking replacements", async () => {

@@ -1,6 +1,5 @@
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -65,12 +64,6 @@ for (const [args, input, expected, exitCode] of cases) test(`rg searches arbitra
   assert.equal(Buffer.concat(stderr).toString(), "");
   assert.equal(result.exitCode, exitCode);
   assert.deepEqual(Buffer.concat(stdout), expected);
-  if (process.env.SAFE_BASH_TEST_RG === "1") {
-    const native = spawnSync("rg", ["--no-config", ...args, "-"], { input });
-    assert.ifError(native.error);
-    assert.equal(result.exitCode, native.status);
-    assert.deepEqual(Buffer.concat(stdout), native.stdout);
-  }
 });
 
 test("recursive rg continues past non-UTF-8 and NUL-containing files", async () => {

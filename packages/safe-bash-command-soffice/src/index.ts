@@ -1568,6 +1568,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 stroke: rgb(0, 0, 0), strokeWidth: metrics?.width ?? size * 0.05});
               draws++;
             }
+            if (active?.strike === true) {
+              const metrics = active.fontStrike ? docxFontStrike(size, active.bold, active.italic, active.fontFamily) : docxSingleStrike(size, active.bold, active.italic, active.fontFamily);
+              const strikeY = y + Math.round(metrics.offset * 20) / 20;
+              page.drawLine({x1: x, x2: x + advance, y1: strikeY, y2: strikeY,
+                stroke: rgb(0, 0, 0), strokeWidth: Math.round(metrics.width * 20) / 20});
+              draws++;
+            }
             x += advance; offset = end; draws++;
           }
           if ((exact || direction) && draws) {

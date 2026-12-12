@@ -329,7 +329,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       while (table.styles[styleIndex] && table.styles[styleIndex]!.end <= index) styleIndex++;
       const active = table.styles[styleIndex], previous = styles.at(-1);
       if (active && active.start <= index) {
-        if (previous?.end === text.length && previous.color === active.color && previous.bold === active.bold && previous.italic === active.italic && previous.size === active.size && previous.underline === active.underline) previous.end++;
+        if (previous?.end === text.length && previous.color === active.color && previous.bold === active.bold && previous.italic === active.italic && previous.size === active.size && previous.underline === active.underline && previous.strike === active.strike) previous.end++;
         else styles.push({...active, start: text.length, end: text.length + 1});
       }
       text += space ? " " : character;
@@ -387,10 +387,11 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     const table = tables.at(-1);
     if (table) {
       if (table.cell !== undefined) {
-        if ((style.color || style.bold || style.italic || style.underline || style.size !== undefined) && value)
+        if ((style.color || style.bold || style.italic || style.underline || style.strike || style.size !== undefined) && value)
           table.styles.push({start: table.cell.length, end: table.cell.length + value.length,
             bold: style.bold ?? false, italic: style.italic ?? false, size: style.size, color: style.color,
-            underline: style.underline ?? 0, underlineOffset: -13 / 120});
+            underline: style.underline ?? 0, underlineOffset: -13 / 120,
+            ...(style.strike ? {strike: style.strike, fontStrike: true} : {})});
         table.cell += value;
       }
     } else {

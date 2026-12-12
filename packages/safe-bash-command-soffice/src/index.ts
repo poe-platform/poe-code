@@ -2093,6 +2093,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const font = runFont(run.fontFamily, !!run.bold, !!run.italic, run.text), size = run.size ?? 11;
             const paint = {r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255};
             const x = finalLayout.left + run.x, scale = (run.horizontalScale ?? 100) / 100;
+            if (run.highlight && run.text) {
+              const {ascent, descent} = docxHighlightMetrics(size, !!run.bold, !!run.italic, run.fontFamily);
+              const spacing = docxCharacterSpacing(run.characterSpacing, size);
+              const width = docxRunWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale
+                + spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
+              page.drawRect({x, y: baseline - descent, width, height: ascent + descent,
+                fill: typeof run.highlight === "string" ? rgb(parseInt(run.highlight.slice(0, 2), 16) / 255, parseInt(run.highlight.slice(2, 4), 16) / 255, parseInt(run.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
+            }
             const contentStart = page.getContentAst().length;
             let advance = 0, previous = "", segment = "";
             for (const char of run.text) {

@@ -1795,10 +1795,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const baseline = top - (line.ascent ?? line.height - 4) + (run.baselineRise ?? 0);
             const color = run.color ?? "000000";
             const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
-            const scale = (run.horizontalScale ?? 100) / 100;
+            const scale = (run.horizontalScale ?? 100) / 100, size = run.size ?? 11;
+            if (run.highlight && run.text) {
+              const {ascent, descent} = docxHighlightMetrics(size, !!run.bold, !!run.italic, run.fontFamily);
+              const spacing = docxCharacterSpacing(run.characterSpacing, size);
+              const width = docxRunWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale
+                + spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
+              const highlight = run.highlight;
+              const color = typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0";
+              await pdf.append(`q\n${color} rg\n${finalLayout.left + run.x} ${baseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
+            }
             await pdf.append(`q\n${rgb} rg\nBT\n${scale} 0 0 1 ${finalLayout.left + run.x} ${baseline} Tm\n`);
             if (run.outline) await pdf.append(`2 Tr\n0.25 w\n${rgb} RG\n1 1 1 rg\n`);
-            const size = run.size ?? 11;
             let advance = 0, previous = "", segment = "";
             for (const char of run.text) {
               const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) : 0)

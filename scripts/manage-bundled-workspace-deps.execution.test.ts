@@ -86,6 +86,53 @@ describe("bundled workspace packaging execution", () => {
       .toContainEqual({ name: installed.name, version: installed.version, license: installed.license });
   });
 
+  it.each([true, false])("uses the declared SafeFS peer for installed bundles: %s", async (hasPeer) => {
+    vol.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      workspaces: ["packages/pack-fixture"]
+    }));
+    vol.writeFileSync(path.join(packageDir, "package.json"), JSON.stringify({
+      name: "pack-fixture", version: "1.0.0", license: "MIT",
+      ...(hasPeer ? { peerDependencies: { "@poe-platform/safe-fs": "1.0.43" } } : {})
+    }));
+    const installedDir = path.join(root, "node_modules", dependency.name);
+    const filesystem = { name: "@poe-code/safe-fs", version: "1.0.1", license: "MIT" };
+    const installed = {
+      ...dependency,
+      dependencies: { "@poe-code/safe-fs": "1.0.1" },
+      bundleDependencies: ["@poe-code/safe-fs"]
+    };
+    vol.fromJSON({
+      [path.join(installedDir, "package.json")]: JSON.stringify(installed),
+      [path.join(installedDir, "dist/index.js")]: 'export { BytePath } from "@poe-code/safe-fs/core";',
+      [path.join(installedDir, "dist/index.d.ts")]: 'export type FS = import("@poe-code/safe-fs/contracts").FuseFileSystem;',
+      [path.join(installedDir, "node_modules/@poe-platform/safe-fs/package.json")]: JSON.stringify({
+        ...filesystem, name: "@poe-platform/safe-fs"
+      }),
+      [path.join(root, "node_modules/@poe-code/safe-fs/package.json")]: JSON.stringify(filesystem)
+    });
+
+    await import("./manage-bundled-workspace-deps.mjs");
+
+    const bundledDir = path.join(packageDir, "node_modules", dependency.name);
+    const specifier = hasPeer ? "@poe-platform/safe-fs" : "@poe-code/safe-fs";
+    expect(vol.readFileSync(path.join(bundledDir, "dist/index.js"), "utf8"))
+      .toBe(`export { BytePath } from "${specifier}/core";`);
+    expect(vol.readFileSync(path.join(bundledDir, "dist/index.d.ts"), "utf8"))
+      .toBe(`export type FS = import("${specifier}/contracts").FuseFileSystem;`);
+    expect(JSON.parse(vol.readFileSync(path.join(bundledDir, "package.json"), "utf8") as string))
+      .toMatchObject({
+        dependencies: { [specifier]: hasPeer ? "1.0.43" : "1.0.1" },
+        bundleDependencies: hasPeer ? [] : ["@poe-code/safe-fs"]
+      });
+    expect(vol.existsSync(path.join(packageDir, "node_modules/@poe-code/safe-fs"))).toBe(!hasPeer);
+    expect(vol.existsSync(path.join(bundledDir, "node_modules/@poe-platform/safe-fs"))).toBe(!hasPeer);
+    const composition = JSON.parse(vol.readFileSync(path.join(packageDir, "composition.json"), "utf8") as string);
+    expect(composition.packages.some(({ name }: { name: string }) => name.includes("safe-fs"))).toBe(!hasPeer);
+    expect(vol.readFileSync(path.join(installedDir, "package.json"), "utf8"))
+      .toBe(JSON.stringify(installed));
+    expect(vol.existsSync(path.join(installedDir, "node_modules/@poe-platform/safe-fs"))).toBe(true);
+  });
+
   it("normalizes nested private bundle references while preserving their files", async () => {
     const nestedName = "nested-private";
     vol.mkdirSync(path.join(root, "packages", nestedName), { recursive: true });

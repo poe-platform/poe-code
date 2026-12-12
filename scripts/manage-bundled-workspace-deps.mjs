@@ -447,7 +447,7 @@ function prepare(packageDir, dependencyNames, localSpecifiers = false) {
   for (const dependencyName of dependencyNames) {
     const workspaceDir = findWorkspacePackageDir(dependencyName);
     if (workspaceDir === undefined) {
-      bundledDirs.push(...copyInstalledDependencyTree(packageDir, dependencyName));
+      bundledDirs.push(...copyInstalledDependencyTree(packageDir, dependencyName, filesystemPeer));
       continue;
     }
     const packOutput = runNpm(
@@ -519,17 +519,20 @@ function prepare(packageDir, dependencyNames, localSpecifiers = false) {
   ensureRemoved(tempDir);
 }
 
-function copyInstalledDependencyTree(packageDir, dependencyName) {
-  return collectInstalledDependencyTree(repoRoot, dependencyName).map(({ name, sourceDir }) => {
-    const parentDir = dependencyParentDir(packageDir, name);
-    const targetDir = dependencyTargetDir(packageDir, name);
-    assertSafeBundledPath(packageDir, parentDir);
-    assertSafeBundledPath(packageDir, targetDir);
-    mkdirSync(parentDir, { recursive: true });
-    ensureRemoved(targetDir);
-    cpSync(sourceDir, targetDir, { recursive: true, dereference: true });
-    return targetDir;
-  });
+function copyInstalledDependencyTree(packageDir, dependencyName, filesystemPeer) {
+  return collectInstalledDependencyTree(repoRoot, dependencyName)
+    .filter(({ name }) => !filesystemPeer || !publicFsSpecifier(name))
+    .map(({ name, sourceDir }) => {
+      const parentDir = dependencyParentDir(packageDir, name);
+      const targetDir = dependencyTargetDir(packageDir, name);
+      assertSafeBundledPath(packageDir, parentDir);
+      assertSafeBundledPath(packageDir, targetDir);
+      mkdirSync(parentDir, { recursive: true });
+      ensureRemoved(targetDir);
+      cpSync(sourceDir, targetDir, { recursive: true, dereference: true });
+      if (filesystemPeer) externalizeBundledFilesystem(targetDir, filesystemPeer);
+      return targetDir;
+    });
 }
 
 function cleanup(packageDir) {

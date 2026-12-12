@@ -228,10 +228,14 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           for await (const paragraph of table.sourceParagraphs!(row, column)) {
             if (!first) await append("\\par\n");
             first = false;
+<<<<<<< HEAD
             await append(`\\pard\\plain\\intbl\\${paragraph.alignment === "center" ? "qc" : paragraph.alignment === "right" ? "qr" : paragraph.alignment === "both" ? "qj" : "ql"}`);
             const {lineSpacing} = paragraph;
             if (lineSpacing) await append(`\\sl${lineSpacing.rule === "exact" ? -lineSpacing.line : lineSpacing.line}\\slmult${lineSpacing.rule === "auto" ? 1 : 0}`);
             await append(" ");
+=======
+            await append(`\\pard\\plain\\intbl\\${paragraph.alignment === "center" ? "qc" : paragraph.alignment === "right" ? "qr" : paragraph.alignment === "both" ? "qj" : "ql"}${paragraph.before === undefined ? "" : `\\sb${Math.round(paragraph.before * 20)}`}${paragraph.after === undefined ? "" : `\\sa${Math.round(paragraph.after * 20)}`} `);
+>>>>>>> 8565593143 (fix(soffice): retain table cell paragraph spacing in RTF)
             await content(paragraph.text, paragraph.styles);
           }
           if (first) await append("\\pard\\plain\\intbl ");

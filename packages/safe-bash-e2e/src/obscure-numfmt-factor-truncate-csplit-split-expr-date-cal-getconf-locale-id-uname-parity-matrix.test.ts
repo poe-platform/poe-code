@@ -288,7 +288,7 @@ describe("obscure numfmt/factor/truncate/csplit/split/expr/date/cal/getconf/loca
     assert.equal(help.exitCode, 0);
     assert.equal(
       help.stdout,
-      "Usage: expr EXPRESSION\nTokens: | & < <= = == != >= > + - * / % :\nPrefixes: + TOKEN, length STRING, index STRING CHARS, substr STRING POS LENGTH, match STRING REGEXP\nGroup with ( EXPRESSION ). Each token is a separate argument.\nMatching uses bounded provider-driven BRE.\nProfiles depend on the provider: built-in portable non-NUL ASCII; Node C/POSIX byte or C.UTF-8 scalar.\n",
+      "Usage: expr EXPRESSION\nTokens: | & < <= = == != >= > + - * / % :\nPrefixes: + TOKEN, length STRING, index STRING CHARS, substr STRING POS LENGTH, match STRING REGEXP\nGroup with ( EXPRESSION ). Each token is a separate argument.\nMatching uses bounded provider-driven BRE.\nUTF-8 locales match Unicode scalars. C/POSIX matching: portable non-NUL ASCII; Node bytes.\n",
     );
 
     for (const op of ["|", "&", "=", "+", "*", ":"]) {

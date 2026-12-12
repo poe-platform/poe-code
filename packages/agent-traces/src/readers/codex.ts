@@ -1,5 +1,5 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import path from "node:path";
 import { asRecord, newestDate, parseDate, parseJsonLines } from "../line-json.js";
 import type {

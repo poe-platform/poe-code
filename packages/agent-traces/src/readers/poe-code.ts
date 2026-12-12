@@ -1,5 +1,5 @@
-import { readFuseDirectory, statFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseDirectory, statFusePath, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import path from "node:path";
 import { mapConcurrent } from "../index-store/concurrency.js";
 import { readHead } from "../index-store/head.js";

@@ -1,8 +1,8 @@
-import { setattrFusePath } from "@poe-code/safe-fs/runtime-core";
+import { setattrFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { createFs } from "../../../../tests/helpers/config-filesystem.js";
 import { describe, expect, it } from "vitest";
 import { poeCodeTraceReader } from "./poe-code.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 
 describe("poeCodeTraceReader", () => {
   it("discovers spawn log JSONL files from the default root", async () => {

@@ -19,7 +19,10 @@
   "files": [
     "dist"
   ],
-  "dependencies": {
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "1.0.43"
+  },
+  "devDependencies": {
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   }
 }

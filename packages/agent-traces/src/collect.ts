@@ -1,4 +1,4 @@
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
 import os from "node:os";
 import { openTraceIndex } from "./index-store/store.js";
 import { traceReaders } from "./readers/index.js";

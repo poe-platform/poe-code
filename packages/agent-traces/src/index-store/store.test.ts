@@ -6,10 +6,10 @@ import {
   writeFuseFile,
   removeFusePath,
   rmdirFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { createFs } from "../../../../tests/helpers/config-filesystem.js";
 import { describe, expect, it, vi } from "vitest";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import type { TraceHeadMetadata, TraceReader, TraceScanDirectory } from "../types.js";
 import { openTraceIndex } from "./store.js";
 

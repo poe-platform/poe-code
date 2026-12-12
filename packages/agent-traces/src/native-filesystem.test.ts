@@ -5,7 +5,7 @@ import { writeHumanPromptJsonl } from "./jsonl.js";
 import type { TraceReader } from "./types.js";
 
 const host = vi.hoisted(() => ({ open: vi.fn() }));
-vi.mock("@poe-code/safe-fs/fs/real", () => ({ openRealFuseFileSystem: host.open }));
+vi.mock("@poe-platform/safe-fs/fs/real", () => ({ openRealFuseFileSystem: host.open }));
 afterEach(() => vi.clearAllMocks());
 
 const reader: TraceReader = {

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { claudeTraceReader } from "../readers/claude.js";
 import { piTraceReader } from "../readers/pi.js";
 import { poeCodeTraceReader } from "../readers/poe-code.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { openTraceIndex } from "./store.js";
 
 const HOME = "/home/me";

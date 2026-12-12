@@ -44,16 +44,17 @@ test("class rules ignore other properties, complex selectors, nested rules and e
   assert.deepEqual(block?.styles?.map(style => [style.color, style.size]), [["ff0000", 12]]);
 });
 
-for (const tag of ["p", "h1", "h2", "pre", "blockquote", "em", "strong"]) test(`${tag} class colors retain separated rules, decoded names and exact class matching`, () => {
+for (const tag of ["p", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "blockquote", "address", "dt", "dd", "em", "strong", "code", "tt", "cite", "dfn", "var", "kbd", "samp"]) test(`${tag} class colors retain separated rules, decoded names and exact class matching`, () => {
   for (const rules of [`${tag.toUpperCase()}.red {color:lime} .red {color:red}`, `.red {color:red} ${tag.toUpperCase()}.red {color:lime}`]) {
     const blocks = parseHtmlBlocks(`<style>${rules}</style><${tag} class="red">Green</${tag}><div class="red">Red</div>`);
     assert.deepEqual(blocks.map(block => block.styles?.[0]?.color), ["00ff00", "ff0000"]);
   }
   const blocks = parseHtmlBlocks(String.raw`<style>${tag}.r\65 d {color:red;color:lime!important;color:blue;color:broken}</style>` +
     `<div><${tag} class="red">Blue</${tag}></div><div><${tag} class="Red">Case</${tag}></div>` +
-    `<div><${tag} class="other red">Tokens</${tag}></div><div><${tag}>Absent</${tag}></div>`);
-  const defaultColor = tag === "h1" || tag === "h2" ? "000000" : undefined;
-  assert.deepEqual(blocks.map(block => block.styles?.[0]?.color), ["0000ff", defaultColor, defaultColor, defaultColor]);
+    `<div><${tag} class="other red">Tokens</${tag}></div><div><${tag}>Absent</${tag}></div>` +
+    `<div><${tag} class="red" style="color:red">Inline</${tag}></div>`);
+  const defaultColor = ["h1", "h2", "h3", "h4", "h5", "h6"].includes(tag) ? "000000" : undefined;
+  assert.deepEqual(blocks.map(block => block.styles?.[0]?.color), ["0000ff", defaultColor, defaultColor, defaultColor, "ff0000"]);
 });
 
 for (const failure of ["input limit", "output limit", "cancel"] as const) {

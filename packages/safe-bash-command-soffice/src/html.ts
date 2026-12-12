@@ -288,7 +288,12 @@ function htmlClassColors(document: Node): {classes: Map<string, string>; element
         const first = selector.children.first, name = selector.children.last;
         if (name?.type !== "ClassSelector") return;
         const tag = selector.children.size === 2 && first?.type === "TypeSelector" ? ident.decode(first.name).toLowerCase() : undefined;
-        if (tag !== undefined ? !["p", "h1", "h2", "pre", "blockquote", "em", "strong"].includes(tag) : selector.children.size !== 1) return;
+        // Writer paragraph styles and built-in character styles accept element/class colors.
+        // Generic elements (including span, div, abbr, li, td and th) do not.
+        if (tag !== undefined ? ![
+          "p", "h1", "h2", "h3", "h4", "h5", "h6", "address", "blockquote", "dt", "dd", "pre",
+          "em", "cite", "strong", "code", "samp", "kbd", "var", "dfn", "tt",
+        ].includes(tag) : selector.children.size !== 1) return;
         // Writer's CSS1 tokenizer needs whitespace before a standalone class dot,
         // except at the start of a sheet. In particular, `p.red{}.red{}` skips `.red`.
         const offset = name.loc!.start.offset;

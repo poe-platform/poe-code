@@ -92,6 +92,8 @@ describe("standalone public npm artifacts", () => {
       "dist/node_modules/zod/src/v4/core/index.ts": "exported source",
       "dist/node_modules/fengari/src/fengari.js": "Lua runtime",
       "dist/node_modules/@lezer/javascript/dist/index.js": "parser runtime",
+      "dist/node_modules/object-inspect/index.js": "inspection runtime",
+      "dist/node_modules/@bjorn3/browser_wasi_shim/dist/index.js": "WASI runtime",
       "dist/node_modules/safe-bash-command-ruby/THIRD_PARTY_LICENSES.txt": "license",
       "dist/node_modules/safe-bash-command-ssconvert/dist/index.js": "spreadsheet runtime",
       "dist/node_modules/safe-bash-command-ssconvert/dist/index.d.ts": "spreadsheet declarations",
@@ -123,6 +125,8 @@ describe("standalone public npm artifacts", () => {
       "dist/node_modules/@lezer/css/test/test-css.js",
       "dist/node_modules/@lezer/html/test/test-html.js",
       "dist/node_modules/@lezer/json/test/test-json.js",
+      "dist/node_modules/object-inspect/test/inspect.js",
+      "dist/node_modules/@bjorn3/browser_wasi_shim/dist/tsconfig.tsbuildinfo",
     ];
     vol.reset();
     vol.fromJSON(Object.fromEntries([

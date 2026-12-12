@@ -45,6 +45,36 @@ for (const route of ["command", "file"] as const) {
     assert.ok(Math.abs(marked.height - Math.max(...rects.map(r => r.y + r.height)) - 53.95) < 0.15);
     assert.ok(Math.abs(marked.height - Math.min(...rects.map(r => r.y)) - 81.55) < 0.15);
   });
+  for (const [name, margins, parentMargins, defaultMargins, left, right] of [
+    ["left only", 'fo:margin-left="0.5in"', "", "", 89.95, 557.95],
+    ["right only", 'fo:margin-right="1in"', "", "", 53.95, 485.95],
+    ["both", 'fo:margin-left="0.5in" fo:margin-right="1in"', "", "", 89.95, 485.95],
+    ["inherited", "", 'fo:margin-left="0.5in" fo:margin-right="1in"', "", 89.95, 485.95],
+    ["zero reset", 'fo:margin-right="0pt"', 'fo:margin-right="1in"', "", 53.95, 557.95],
+    ["default", "", "", 'fo:margin-right="1in"', 53.95, 485.95],
+    ["default zero reset", 'fo:margin-right="0pt"', "", 'fo:margin-right="1in"', 53.95, 557.95],
+  ] as const) it(`keeps multiline shading inside ${name} margins (${route})`, async () => {
+    // Recorded LibreOffice WASM 24.8.8.0.0 bounds for the margin controls.
+    const body = '<text:p text:style-name="Child">Alpha<text:line-break/>Beta</text:p><text:p>After</text:p>';
+    const styles = (paint: string) => style("Parent", "paragraph", `${parentMargins} ${paint}`) +
+      style("Child", "paragraph", margins, "Parent") +
+      `<style:default-style style:family="paragraph"><style:paragraph-properties ${defaultMargins}/></style:default-style>`;
+    const marked = await convert(document(body, styles('fo:background-color="#ffff00"')), route);
+    const plain = await convert(document(body, styles("")), route);
+    assert.deepEqual(marked.glyphs, plain.glyphs, "all glyphs and following text keep their positions");
+    assert.equal(marked.glyphs.map(glyph => glyph.unicode).join(""), "AlphaBetaAfter");
+    assert.equal(plain.paths.length, 0);
+    const rects = marked.paths.flatMap(path => {
+      assert.deepEqual(path.fillColor, {r: 1, g: 1, b: 0});
+      return path.segments.filter(segment => segment.kind === "rect");
+    });
+    assert.equal(rects.length, 2, "only Alpha and Beta receive paragraph shading");
+    for (const rect of rects) {
+      assert.ok(Math.abs(rect.x - left) < 0.1, `left edge ${rect.x} != ${left}`);
+      assert.ok(Math.abs(rect.x + rect.width - right) < 0.1, `right edge ${rect.x + rect.width} != ${right}`);
+      assert.ok(rect.y > marked.glyphs.at(-1)!.baselineY, "After stays unfilled");
+    }
+  });
   it(`inherits paragraph shading and resets it without moving text (${route})`, async () => {
     const body = '<text:p text:style-name="Child">Alpha<text:line-break/>Beta</text:p><text:p text:style-name="Off">Clear</text:p><text:p>After</text:p>';
     const styles = (paint: string) => style("Parent", "paragraph", paint) + style("Child", "paragraph", "", "Parent") + style("Off", "paragraph", 'fo:background-color="transparent"', "Parent");

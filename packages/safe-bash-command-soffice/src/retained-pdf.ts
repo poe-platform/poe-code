@@ -707,7 +707,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const x = Math.max(0, columnLeft() + (indent?.left ?? 0));
         const top = Math.min(height, y + size), bottom = Math.max(layout.bottom, y + size - advance);
         const color = [0, 2, 4].map(offset => Number.parseInt(paragraphFill.slice(offset, offset + 2), 16) / 255).join(" ");
-        await pdf.append(`q\n${color} rg\n${x} ${bottom} ${Math.max(0, Math.min(width, columnLeft() + contentWidth) - x)} ${Math.max(0, top - bottom)} re\nf\nQ\n`);
+        await pdf.append(`q\n${color} rg\n${x} ${bottom} ${Math.max(0, Math.min(width, columnLeft() + contentWidth - (indent?.right ?? 0)) - x)} ${Math.max(0, top - bottom)} re\nf\nQ\n`);
       }
       // Minimum leading belongs above the natural line; exact lines use a
       // four-fifths ascent. Restore this displacement after painting so the

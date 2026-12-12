@@ -35,12 +35,12 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
       const body = glyphs.filter(g => Math.abs(792 - g.baselineY - 83.25) < 0.01);
       assert.equal(body.map(g => g.unicode).join(""), expected);
-      assert.ok(body.every(g => g.fontName === "Helvetica" && g.fontSize === 12));
+      assert.ok(body.every(g => g.fontName === "LiberationSans" && g.fontSize === 12));
       const story = glyphs.filter(g => Math.abs(792 - g.baselineY - 83.25) >= 0.01);
       assert.equal(story.map(g => g.unicode).join(""), distance === undefined ? "" : "HEADER marker");
       if (distance !== undefined) {
         assert.ok(story.every(g => Math.abs(792 - g.baselineY - (distance / 20 + 11.2)) < 0.01));
-        assert.ok(story.slice(7).every(g => g.fontName === "Helvetica-BoldOblique" && g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
+        assert.ok(story.slice(7).every(g => g.fontName === "LiberationSans-BoldItalic" && g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
         assert.equal(pdf.getPage(page).evaluateDisplayList().paths.filter(path => path.strokeColor).length, 2);
       }
     }

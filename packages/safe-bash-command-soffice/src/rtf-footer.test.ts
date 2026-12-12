@@ -36,13 +36,13 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
       const body = glyphs.filter(g => Math.abs(792 - g.baselineY - 83.25) < 0.01);
       assert.equal(body.map(g => g.unicode).join(""), expected);
-      assert.ok(body.every(g => g.fontName === "Helvetica" && g.fontSize === 12));
+      assert.ok(body.every(g => g.fontName === "LiberationSans" && g.fontSize === 12));
       const story = glyphs.filter(g => Math.abs(792 - g.baselineY - 83.25) >= 0.01);
       assert.equal(story.map(g => g.unicode).join(""), distance === undefined ? "" : "FOOTER marker");
       if (distance !== undefined) {
         assert.ok(story.every(g => Math.abs(792 - g.baselineY - (792 - distance / 20 - 2.6)) <= 0.051));
-        assert.ok(story.slice(0, 7).every(g => g.fontName === (font === String.raw`\f0` ? "Helvetica" : "Times-Roman")));
-        assert.ok(story.slice(7).every(g => g.fontName === (font === String.raw`\f0` ? "Helvetica-BoldOblique" : "Times-BoldItalic") && g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
+        assert.ok(story.slice(0, 7).every(g => g.fontName === (font === String.raw`\f0` ? "LiberationSans" : font ? "LiberationSerif" : "Times-Roman")));
+        assert.ok(story.slice(7).every(g => g.fontName === (font === String.raw`\f0` ? "LiberationSans-BoldItalic" : font ? "LiberationSerif-BoldItalic" : "Times-BoldItalic") && g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
         assert.equal(pdf.getPage(page).evaluateDisplayList().paths.filter(path => path.strokeColor).length, 2);
       }
     }

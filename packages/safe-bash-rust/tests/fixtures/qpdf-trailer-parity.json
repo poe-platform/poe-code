@@ -15,6 +15,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -23,7 +28,12 @@
     "flags": "--show-object=trailer",
     "status": 0,
     "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -31,7 +41,12 @@
     "flags": "--show-object=trailer",
     "status": 0,
     "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -148,6 +163,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
     }
   },
   {
@@ -187,6 +207,11 @@
       "status": 3,
       "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -293,6 +318,11 @@
       "status": 3,
       "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {

@@ -88,7 +88,7 @@ export type CreateProcessSpawnSessionOptions = {
 
 export type CreateInMemorySpawnSessionOptions = {
   model: string;
-  fs?: import("@poe-code/safe-fs").FuseFileSystem;
+  fs?: import("@poe-platform/safe-fs").FuseFileSystem;
   homeDir?: string;
   customFs?: boolean;
   cwd: string;

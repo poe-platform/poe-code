@@ -334,7 +334,7 @@ describe("agent builder MCP spawn handoff", () => {
 it("grants a trusted MCP server independently of a virtual agent filesystem", async () => {
   mcpClientConnectMock.mockClear();
   mcpClientCloseMock.mockClear();
-  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("@poe-platform/safe-fs");
   await agent({ fs: createMemoryFuseFileSystem(), cwd: "/" })
     .mcp({ name: "trusted", command: "synthetic", trustedHost: true })
     .run("hello", { acpModel: createModel([{ content: "done" }]) });

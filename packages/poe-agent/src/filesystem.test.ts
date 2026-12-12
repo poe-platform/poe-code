@@ -4,7 +4,7 @@ import {
   createMemoryFuseFileSystem,
   createReadOnlyFuseFileSystem,
   createOverlayFuseFileSystem
-} from "@poe-code/safe-fs";
+} from "@poe-platform/safe-fs";
 import { agent } from "./agent.js";
 import filesPlugin from "./plugins/poe-agent-plugin-files.js";
 import memoryPlugin from "./plugins/poe-agent-plugin-memory.js";

@@ -1,6 +1,6 @@
 import { mkdirFusePath, writeFuseFile, removeFusePath, symlinkFusePath, readFuseFile } from '@poe-platform/safe-fs/core';
 import { expect, it } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs";
 import { agent } from "./agent.js";
 import { createAgentRuntime } from "./runtime/filesystem.js";
 import skillsPlugin from "./plugins/poe-agent-plugin-skills.js";

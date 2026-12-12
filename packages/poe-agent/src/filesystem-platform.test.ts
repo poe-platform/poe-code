@@ -4,7 +4,7 @@ vi.mock("node:path", async () => {
   const actual = await vi.importActual<typeof import("node:path")>("node:path");
   return { ...actual, default: actual.win32 };
 });
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs";
 import { agent } from "./agent.js";
 import filesPlugin from "./plugins/poe-agent-plugin-files.js";
 import memoryPlugin from "./plugins/poe-agent-plugin-memory.js";

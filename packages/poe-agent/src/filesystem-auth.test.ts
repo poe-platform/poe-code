@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs";
 import { agent } from "./agent.js";
 import { openaiChatCompletionsPlugin } from "./plugins/poe-agent-plugin-openai-chat-completions.js";
 import { openaiResponsesPlugin } from "./plugins/poe-agent-plugin-openai-responses.js";

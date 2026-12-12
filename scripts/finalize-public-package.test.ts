@@ -91,6 +91,8 @@ describe("standalone public npm artifacts", () => {
       "dist/node_modules/safe-bash-command-ruby/dist/runtime/ruby.wasm": "\0asm\x01\0\0\0",
       "dist/node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/ruby/json.rb": "Ruby standard library",
       "dist/node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/ruby/gems/test-unit/lib/test/unit.rb": "Ruby test library",
+      "dist/node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/ruby/gems/4.0.0/gems/minitest-6.0.0/lib/minitest/test.rb": "Minitest runtime",
+      "dist/node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/ruby/4.0.0/bundler/templates/newgem/test/minitest/test_helper.rb.tt": "Bundler template",
       "dist/node_modules/zod/src/v4/core/index.ts": "exported source",
       "dist/node_modules/fengari/src/fengari.js": "Lua runtime",
       "dist/node_modules/@lezer/javascript/dist/index.js": "parser runtime",
@@ -129,6 +131,7 @@ describe("standalone public npm artifacts", () => {
       "dist/node_modules/@lezer/json/test/test-json.js",
       "dist/node_modules/object-inspect/test/inspect.js",
       "dist/node_modules/@bjorn3/browser_wasi_shim/dist/tsconfig.tsbuildinfo",
+      "dist/node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/ruby/gems/4.0.0/gems/minitest-6.0.0/test/minitest/test_minitest_assertions.rb",
     ];
     vol.reset();
     vol.fromJSON(Object.fromEntries([

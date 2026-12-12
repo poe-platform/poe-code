@@ -53,6 +53,7 @@ export const developmentArtifactPaths = [
   "node_modules/unicode-trie/test",
   "node_modules/object-inspect/test-core-js.js",
   "node_modules/@bjorn3/browser_wasi_shim/dist/tsconfig.tsbuildinfo",
+  "node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/ruby/gems/4.0.0/gems/minitest-6.0.0/test",
 ];
 
 export function publicBundledManifest(manifest) {

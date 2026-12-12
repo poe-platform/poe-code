@@ -6,11 +6,8 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCli, runSofficeCliSync} from "./index.js";
 import fixtures from "./fixtures/html-justify-origins.json" with {type: "json"};
 
-// Recorded LibreOffice WASM 24.8.8.0 PDFs; core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
-// Keep the left controls: their font advances and 0.1pt margin difference are
-// independent of justification. The remaining allowance is one Writer twip.
-for (const route of ["command", "async", "sync"] as const) for (const fixture of fixtures) test(`HTML PDF preserves WASM glyph origins (${route}): ${fixture.name}`, async () => {
-  const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(fixture.html);
+async function convert(html: string, route: "command" | "async" | "sync") {
+  const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(html);
   await writeFuseFile(fs, "/input.html", input);
   const files = new Map([["/input.html", input]]), args = ["--convert-to", "pdf", "/input.html"];
   const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) :
@@ -21,6 +18,20 @@ for (const route of ["command", "async", "sync"] as const) for (const fixture of
   assert.deepEqual(route === "command" ? await readFuseFile(fs, "/input.html") : files.get("/input.html"), input);
   const pdf = PdfDocument.load(route === "command" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!);
   assert.equal(pdf.pageCount, 1);
+  return pdf;
+}
+
+test("preserves HTML justification through the async wrapper", async () => {
+  const fixture = fixtures.find(fixture => fixture.name === "html-next-justify-styled")!;
+  const actual = await convert(fixture.html, "async"), expected = await convert(fixture.html, "sync");
+  assert.deepEqual(actual.getPage(0).evaluateDisplayList(), expected.getPage(0).evaluateDisplayList());
+});
+
+// Recorded LibreOffice WASM 24.8.8.0 PDFs; core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
+// Keep the left controls: their font advances and 0.1pt margin difference are
+// independent of justification. The remaining allowance is one Writer twip.
+for (const route of ["command", "sync"] as const) for (const fixture of fixtures) test(`HTML PDF preserves WASM glyph origins (${route}): ${fixture.name}`, async () => {
+  const pdf = await convert(fixture.html, route);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   const lines = new Map<number, (typeof glyphs)[number][]>();
   for (const glyph of glyphs) {

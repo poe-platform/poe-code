@@ -22,7 +22,19 @@ async function convert(input: Uint8Array, route: "command" | "file" | "async" | 
   return PdfDocument.load(route === "command" || route === "file" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!);
 }
 
-for (const route of ["command", "file", "async", "sync"] as const) {
+for (const [route, reference] of [["file", "command"], ["async", "sync"]] as const) {
+  test(`preserves HTML page margins through the ${route} wrapper`, async () => {
+    const input = new TextEncoder().encode(`<p style="font-family:Arial;font-size:12pt">${Array(47).fill("M").join("<br>")}</p>`);
+    const actual = await convert(input, route), expected = await convert(input, reference);
+    assert.equal(actual.pageCount, 2);
+    assert.equal(expected.pageCount, 2);
+    for (let page = 0; page < actual.pageCount; page++) {
+      assert.deepEqual(actual.getPage(page).evaluateDisplayList(), expected.getPage(page).evaluateDisplayList());
+    }
+  });
+}
+
+for (const route of ["command", "sync"] as const) {
   // Recorded LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2:
   // html-pagefit-45/46/47/48 and html-margin-stress-40 (60 lines).
   for (const [count, distribution] of [[45, [45]], [46, [46]], [47, [46, 1]], [48, [46, 2]], [60, [46, 14]]] as const) {

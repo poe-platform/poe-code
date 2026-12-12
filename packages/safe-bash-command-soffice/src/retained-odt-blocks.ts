@@ -344,15 +344,16 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
   };
   const frame = async (element: OfficeElement, continues = false, cellTextOffset?: number) => {
-    for await (const image of index.elements(element.open + 1, element.end, ["image"], true)) {
+    for await (const image of index.elements(element.open + 1, element.end, ["image", "text-box"], true)) {
+      if (await index.name(image.name) === "text-box") continue;
       const path = odtImagePath(await attribute(image, "href", 4096));
       const bytes = new TextEncoder().encode(path), position = await storage.append(bytes);
       const resource = await resources.get({position, size: bytes.length});
       if (!resource?.size) throw new Error("Missing referenced ODT image");
-      const placement = odtImagePlacement(await attribute(element, "width"), await attribute(element, "height"), await attribute(element, "anchor-type"), await attribute(element, "x"), await attribute(element, "y"));
+      const placement = odtImagePlacement(await attribute(element, "width"), await attribute(element, "height"), presentation ? "page" : await attribute(element, "anchor-type"), await attribute(element, "x"), await attribute(element, "y"));
       await blocks.addImage(resource, placement.width, placement.height, 0, false, false, undefined, placement.pagePosition, cellTextOffset, await margins(await attribute(element, "style-name", 4096)), continues);
       // ODF permits alternate representations in one frame. Use its first image.
-      break;
+      return true;
     }
   };
   let presentation = false;
@@ -404,6 +405,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             continue;
           }
           if (tag !== "frame") { yield element; continue; }
+          if (await frame(element)) continue;
           const width = await attribute(element, "width"), height = await attribute(element, "height");
           if (width !== undefined && height !== undefined) {
             const padding = await margins(await attribute(element, "style-name", 4096), "padding");

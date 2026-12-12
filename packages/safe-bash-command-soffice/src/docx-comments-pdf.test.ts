@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { PDFDocument, PDFDict, PDFName, PDFHexString, PDFString, PDFArray, PDFNumber } from "pdf-lib";
+import { PDFDocument, PDFRef, PDFDict, PDFName, PDFHexString, PDFString, PDFArray, PDFNumber } from "pdf-lib";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -32,6 +32,7 @@ it("exports ordinary DOCX comments at range ends, respecting ExportNotes without
       const annotations = page.node.Annots();
       assert.equal(annotations?.size() ?? 0, enabled === false ? 0 : 1);
       if (enabled === false) continue;
+      assert.ok(annotations!.get(0) instanceof PDFRef, "comments must be indirect objects for reader enumeration and editing");
       const annotation = annotations!.lookup(0, PDFDict);
       assert.equal(annotation.lookup(PDFName.of("Subtype"), PDFName).toString(), "/Text");
       assert.equal(annotation.lookup(PDFName.of("Contents"), PDFString, PDFHexString).decodeText(), index === 0 ? "COMMENT café 😀\nSecond line" : "Across pages");
@@ -65,6 +66,7 @@ it("preserves the reported DOCX comment through file conversion and page selecti
     const pdf = await PDFDocument.load(output), annotations = pdf.getPage(0).node.Annots();
     assert.equal(annotations?.size() ?? 0, enabled ? 1 : 0);
     if (enabled) {
+      assert.ok(annotations!.get(0) instanceof PDFRef, "comments must be indirect objects for reader enumeration and editing");
       const annotation = annotations!.lookup(0, PDFDict);
       assert.equal(annotation.lookup(PDFName.of("Contents"), PDFString, PDFHexString).decodeText(), "COMMENT MARKER");
       assert.equal(annotation.lookup(PDFName.of("T"), PDFString, PDFHexString).decodeText(), "Review Author");
@@ -104,4 +106,25 @@ it("anchors point comments after trimmed and wrapped Unicode text and shaped RTL
   const arabic = glyphs.filter(g => [...g.unicode].some(c => c.codePointAt(0)! >= 0x600));
   const rect = rtl.lookup(PDFName.of("Rect"), PDFArray);
   assert.ok(Math.abs(rect.lookup(0, PDFNumber).asNumber() - Math.min(...arabic.map(g => g.bbox[0]))) < 2);
+});
+
+for (const range of ["2", "2,1,2"]) it(`keeps independent comment objects on selected pages (${range})`, async () => {
+  const { runSofficeFileCli } = await import("./index.js");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.docx", document());
+  let stderr = "";
+  const filter = JSON.stringify({PageRange: range, UseTaggedPDF: true});
+  const result = await runSofficeFileCli(["--convert-to", `pdf:writer_pdf_Export:${filter}`, "/input.docx"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+  assert.equal(result.exitCode, 0, stderr);
+  const pdf = await PDFDocument.load(await readFuseFile(fs, "/input.pdf"));
+  const refs = new Set<string>();
+  for (const [index, page] of pdf.getPages().entries()) {
+    const notes = page.node.Annots()!;
+    assert.equal(notes.size(), 1);
+    assert.ok(notes.get(0) instanceof PDFRef);
+    refs.add(notes.get(0).toString());
+    assert.equal(notes.lookup(0, PDFDict).lookup(PDFName.of("Contents"), PDFString, PDFHexString).decodeText(), range.split(",")[index] === "2" ? "Across pages" : "COMMENT café 😀\nSecond line");
+  }
+  assert.equal(refs.size, pdf.getPageCount(), "repeated pages own separate editable comments");
+  assert.ok(pdf.catalog.lookup(PDFName.of("StructTreeRoot"), PDFDict));
 });

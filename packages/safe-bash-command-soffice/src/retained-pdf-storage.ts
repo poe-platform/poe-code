@@ -62,7 +62,9 @@ export class RetainedPdf {
   private readonly pageImages: IntegerTable;
   private readonly signal: AbortSignal;
   private page: ByteChain;
-  private annotations: ByteChain;
+  private readonly annotations: IntegerTable;
+  private annotationCount = 0;
+  private pageAnnotationFirst = 0;
   private readonly pageAnnotations: IntegerTable;
   private graphicsStates: ByteChain;
   private readonly pageGraphicsStates: IntegerTable;
@@ -84,7 +86,7 @@ export class RetainedPdf {
     this.shapedLines = new IntegerTable(storage);
     this.pages = new IntegerTable(storage); this.images = new IntegerTable(storage); this.pageImages = new IntegerTable(storage);
     this.page = new ByteChain(storage, this.signal);
-    this.annotations = new ByteChain(storage, this.signal);
+    this.annotations = new IntegerTable(storage);
     this.pageAnnotations = new IntegerTable(storage);
     this.graphicsStates = new ByteChain(storage, this.signal);
     this.pageGraphicsStates = new IntegerTable(storage);
@@ -202,24 +204,28 @@ export class RetainedPdf {
     return width;
   }
   async comment(comment: import("./retained-docx-comments.js").RetainedComment, x: number, y: number): Promise<void> {
-    await this.annotations.append(this.encoder.encode(`<< /Type /Annot /Subtype /Text /Rect [${[x, y, x + 16, y + 16].map(formatPdfNumber).join(" ")}] /Name /Comment`));
+    const annotation = new ByteChain(this.storage, this.signal);
+    await annotation.append(this.encoder.encode(`<< /Type /Annot /Subtype /Text /Rect [${[x, y, x + 16, y + 16].map(formatPdfNumber).join(" ")}] /Name /Comment`));
     for (const [key, span] of [["Contents", comment.contents], ["T", comment.author], ["M", comment.date]] as const) {
       if (!span.size && key === "M") continue;
-      await this.annotations.append(this.encoder.encode(` /${key} <FEFF`));
+      await annotation.append(this.encoder.encode(` /${key} <FEFF`));
       const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
       const append = async (value: string) => {
         let hex = "";
         for (let i = 0; i < value.length; i++) hex += value.charCodeAt(i).toString(16).padStart(4, "0");
-        await this.annotations.append(this.encoder.encode(hex));
+        await annotation.append(this.encoder.encode(hex));
       };
       for (let offset = 0; offset < span.size; offset += 4096) {
         this.signal.throwIfAborted();
         await append(decoder.decode(await this.storage.read(span.position + offset, Math.min(4096, span.size - offset)), {stream: true}));
       }
       await append(decoder.decode());
-      await this.annotations.append(this.encoder.encode(">"));
+      await annotation.append(this.encoder.encode(">"));
     }
-    await this.annotations.append(this.encoder.encode(" >>\n"));
+    await annotation.append(this.encoder.encode(" >>\n"));
+    await this.annotations.set(BigInt(this.annotationCount * 2), BigInt(annotation.first));
+    await this.annotations.set(BigInt(this.annotationCount * 2 + 1), BigInt(annotation.size));
+    this.annotationCount++;
   }
   async link(uri: {position: number; size: number}, rect: readonly number[]): Promise<void> {
     const values = [uri.position, uri.size, ...rect.map(value => Math.round(value * 1_000_000))];
@@ -262,8 +268,9 @@ export class RetainedPdf {
       await this.storage.write(pointer, bytes);
       await this.pageSizes.set(BigInt(this.pageCount), BigInt(pointer));
     }
-    await this.pageAnnotations.set(BigInt(this.pageCount), BigInt(this.annotations.first));
-    this.annotations = new ByteChain(this.storage, this.signal);
+    await this.pageAnnotations.set(BigInt(this.pageCount * 2), BigInt(this.pageAnnotationFirst));
+    await this.pageAnnotations.set(BigInt(this.pageCount * 2 + 1), BigInt(this.annotationCount));
+    this.pageAnnotationFirst = this.annotationCount;
     await this.pageGraphicsStates.set(BigInt(this.pageCount), BigInt(this.graphicsStates.first));
     this.graphicsStates = new ByteChain(this.storage, this.signal);
     await this.pageImages.set(BigInt(this.pageCount * 4), BigInt(this.pageImageFirst));
@@ -315,7 +322,7 @@ export class RetainedPdf {
   async save(options: {title?: string; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const pageSize = this.pageSize.bind(this);
     const {destinations, links, pageLinks} = this;
-    const {storage, context, signal, encoder, pages, shapedLines, shapedLineCount, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, pageGraphicsStates, standardFonts, embeddedFonts, outlines, tags} = this;
+    const {storage, context, signal, encoder, pages, shapedLines, shapedLineCount, images, pageImages, imageCount, pageCount, unicodeMappings, annotations, pageAnnotations, pageGraphicsStates, standardFonts, embeddedFonts, outlines, tags} = this;
     let {outlineCount} = this;
     const unicode = unicodeMappings.size > 0;
     const {title, creator, filterOptions, width = 612, height = 792} = options;
@@ -373,7 +380,16 @@ export class RetainedPdf {
   const archivalUnicode = archival && unicode ? pdfaCjkFont(fontObjects, unicodeDictionary) : undefined;
   fontObjects.objects.delete(lastFontObject);
   const outlineRoot = Math.max(lastFontObject, ...fontObjects.objects.keys()) + 1;
-  const structureRoot = outlineRoot + outlineCount + 1;
+  const firstAnnotation = outlineRoot + outlineCount + 1;
+  const outputAnnotations = new IntegerTable(storage);
+  let nextAnnotation = firstAnnotation;
+  for (let page = 0; page < outputPages; page++) {
+    signal.throwIfAborted();
+    const source = selectedPages?.[page] ?? page;
+    await outputAnnotations.set(BigInt(page), BigInt(nextAnnotation));
+    nextAnnotation += Number(await pageAnnotations.get(BigInt(source * 2 + 1))) - Number(await pageAnnotations.get(BigInt(source * 2)));
+  }
+  const structureRoot = nextAnnotation;
   const tree = new IntegerTable(storage), ancestors: {level: number; index: number}[] = [{level: 0, index: 0}];
   const getTree = async (index: number, field: number) => Number(await tree.get(BigInt(index * 7 + field)) ?? 0n);
   const setTree = async (index: number, field: number, value: number) => tree.set(BigInt(index * 7 + field), BigInt(value));
@@ -472,10 +488,13 @@ export class RetainedPdf {
         }
         yield encoder.encode(` >> /Contents ${7 + index * 2} 0 R`);
         if (tags) yield encoder.encode(` /StructParents ${index}`);
-        const annotations = Number(await pageAnnotations.get(BigInt(selectedPages?.[index] ?? index)));
-        if (annotations || await pageLinks.get(BigInt(page * 2 + 1)) !== await pageLinks.get(BigInt(page * 2))) {
+        const firstNote = Number(await pageAnnotations.get(BigInt(page * 2))), end = Number(await pageAnnotations.get(BigInt(page * 2 + 1)));
+        if (end > firstNote || await pageLinks.get(BigInt(page * 2 + 1)) !== await pageLinks.get(BigInt(page * 2))) {
           yield encoder.encode(" /Annots [");
-          if (annotations) yield* readChain(storage, annotations, signal);
+          for (let note = firstNote; note < end; note++) {
+            signal.throwIfAborted();
+            yield encoder.encode(`${Number(await outputAnnotations.get(BigInt(index))) + note - firstNote} 0 R `);
+          }
           yield* linkAnnotations(page);
           yield encoder.encode("]");
         }
@@ -527,6 +546,17 @@ export class RetainedPdf {
       let length = 0;
       for await (const bytes of outlineBody(index)) length += bytes.length;
       yield {objectNumber: outlineRoot + index, generationNumber: 0, body: {length, chunks: outlineBody(index)}};
+    }
+    for (let page = 0; page < outputPages; page++) {
+      const source = selectedPages?.[page] ?? page;
+      const first = Number(await pageAnnotations.get(BigInt(source * 2))), end = Number(await pageAnnotations.get(BigInt(source * 2 + 1)));
+      for (let note = first; note < end; note++) {
+        signal.throwIfAborted();
+        yield {objectNumber: Number(await outputAnnotations.get(BigInt(page))) + note - first, generationNumber: 0, body: {
+          length: Number(await annotations.get(BigInt(note * 2 + 1))),
+          chunks: readChain(storage, Number(await annotations.get(BigInt(note * 2))), signal)
+        }};
+      }
     }
     if (tags) yield* tags.objects(structureRoot, outputPages, selectedPages);
   }

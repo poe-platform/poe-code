@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { PDFDocument, PDFDict, PDFName, PDFString, PDFHexString } from "pdf-lib";
+import { PDFDocument, PDFRef, PDFDict, PDFName, PDFString, PDFHexString } from "pdf-lib";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -31,6 +31,7 @@ async function annotations(bytes: Uint8Array) {
   return pdf.getPages().flatMap((page, pageIndex) => {
     const values = page.node.Annots();
     return Array.from({length: values?.size() ?? 0}, (_, i) => {
+      assert.ok(values!.get(i) instanceof PDFRef, "comments must be indirect objects for reader enumeration and editing");
       const value = values!.lookup(i, PDFDict);
       const string = (key: string) => value.lookupMaybe(PDFName.of(key), PDFString, PDFHexString)?.decodeText();
       return {page: pageIndex, subtype: value.lookup(PDFName.of("Subtype"), PDFName).toString(), contents: string("Contents"), author: string("T"), date: string("M"), rect: value.lookup(PDFName.of("Rect"))!.toString()};

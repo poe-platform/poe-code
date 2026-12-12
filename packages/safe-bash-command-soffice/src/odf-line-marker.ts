@@ -1,3 +1,4 @@
+import { odfMarkerArc } from "./odf-marker-arc.js";
 import type { RetainedLineMarker } from "./retained-blocks.js";
 
 /** ODF markers use their own bounds, not the viewBox, for width and docking. */
@@ -33,7 +34,7 @@ export function odfLineMarker(path: string, width: number, centered: boolean, he
   while (at < path.length) {
     skip();
     if (at === path.length) break;
-    if ("MmLlHhVvCcSsQqZz".includes(path[at]!)) command = path[at++]!;
+    if ("MmLlHhVvCcSsQqAaZz".includes(path[at]!)) command = path[at++]!;
     else if (!command || !"0123456789.+-".includes(path[at]!)) throw new Error("Unsupported ODF marker path");
     const kind = command.toUpperCase(), relative = kind !== command;
     if (kind === "Z") { x = startX; y = startY; command = ""; closed = true; previousControl = undefined; continue; }
@@ -42,6 +43,23 @@ export function odfLineMarker(path: string, width: number, centered: boolean, he
       points.push({x, y, move: false}); coordinates++;
     }
     closed = false;
+    if (kind === "A") {
+      const rx = number(), ry = number(), rotation = number();
+      skip();
+      if (path[at] !== "0" && path[at] !== "1") throw new Error("Invalid ODF marker arc flag");
+      const large = path[at++] === "1";
+      skip();
+      if (path[at] !== "0" && path[at] !== "1") throw new Error("Invalid ODF marker arc flag");
+      const sweep = path[at++] === "1";
+      const endX = number() + (relative ? x : 0), endY = number() + (relative ? y : 0);
+      if (!Number.isFinite(endX) || !Number.isFinite(endY)) throw new Error("Invalid ODF marker coordinate");
+      const arc = odfMarkerArc(x, y, rx, ry, rotation, large, sweep, endX, endY);
+      coordinates += arc.reduce((count, point) => count + (point.controls ? 3 : 1), 0);
+      if (coordinates > 512) throw new Error("ODF marker point limit exceeded");
+      points.push(...arc);
+      x = endX; y = endY; previousControl = undefined;
+      continue;
+    }
     const previousX = x, previousY = y;
     const quadratic = kind === "Q" ? {x: number() + (relative ? x : 0), y: number() + (relative ? y : 0)} : undefined;
     let controls: RetainedLineMarker["points"][number]["controls"] = kind === "C" || kind === "S" ? [

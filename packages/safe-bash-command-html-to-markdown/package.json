@@ -79,11 +79,11 @@
   },
   "name": "safe-bash-command-html-to-markdown",
   "devDependencies": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz",
-    "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.5",
-    "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.2",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.7"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.11",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
+    "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.14",
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20"
   },
   "version": "0.0.2",
   "type": "module",

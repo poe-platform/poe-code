@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { collectPackageFiles } from "../packages/package-lint/dist/bundle-policy.js";
-import { finalizePublicPackage, publicBundledManifest } from "./finalize-public-package.mjs";
+import { bundledRuntimeNodes, finalizePublicPackage, publicBundledManifest } from "./finalize-public-package.mjs";
 
 function stagedTargets(target) {
   if (typeof target === "string") return "./dist/" + (target.startsWith("./") ? target.slice(2) : target);
@@ -28,6 +28,7 @@ export async function stageRootPackage(root, destination, dependencies) {
     }
     return bundled;
   });
+  dependencies = bundledRuntimeNodes(manifest, dependencies);
   const published = structuredClone(runtime);
   for (const field of ["main", "types", "bin", "exports", "imports"]) {
     if (published[field]) published[field] = stagedTargets(published[field]);

@@ -100,6 +100,29 @@ it("retains a nested pinned version when the public dependency cannot replace it
   expect(fs.existsSync("/stage/dist/node_modules/public")).toBe(false);
 });
 
+it.each([false, true])("copies an external package's dependency only when the embedded runtime also needs it: %s", async shared => {
+  const native = "node_modules/public-native";
+  vol.fromJSON({
+    ["/repo/" + native + "/package.json"]: JSON.stringify({ name: "public-native", version: "2.0.0" }),
+    ["/repo/" + native + "/binding.node"]: "native binary"
+  });
+  const { default: stagedFs } = await import("node:fs");
+  const copy = vi.spyOn(stagedFs, "cpSync");
+  try {
+    await stageRootPackage("/repo", "/stage", [
+      shared ? { ...dependencies[0], dependencies: { public: "2.0.0", "public-native": "2.0.0" },
+        to: [...dependencies[0].to, native] } : dependencies[0],
+      { ...dependencies[1], optionalDependencies: { "public-native": "2.0.0" }, to: [native] },
+      { location: native, path: "/repo/" + native, dependencies: {}, to: [] }
+    ]);
+    expect(copy.mock.calls.some(([source]) => String(source).startsWith("/repo/" + native + "/"))).toBe(shared);
+    expect(fs.existsSync("/stage/dist/" + native)).toBe(shared);
+    expect(fs.readFileSync("/repo/" + native + "/binding.node", "utf8")).toBe("native binary");
+  } finally {
+    copy.mockRestore();
+  }
+});
+
 it("does not overwrite an existing publication directory", async () => {
   fs.mkdirSync("/stage");
   fs.writeFileSync("/stage/owned", "existing");

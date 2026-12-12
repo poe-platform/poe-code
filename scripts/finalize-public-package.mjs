@@ -122,10 +122,7 @@ export function removeDevelopmentArtifacts(directory) {
   }
 }
 
-export function finalizePublicPackage(directory, dependencies) {
-  const root = path.resolve(directory);
-  const filename = path.join(root, "package.json");
-  const manifest = JSON.parse(fs.readFileSync(filename, "utf8"));
+export function bundledRuntimeNodes(manifest, dependencies) {
   const nodes = new Map(dependencies.map(node => [node.location, node]));
   const pending = (manifest.bundleDependencies ?? manifest.bundledDependencies ?? []).map(name => "node_modules/" + name);
   const selected = new Set();
@@ -141,10 +138,17 @@ export function finalizePublicPackage(directory, dependencies) {
       if (dependency) pending.push(dependency);
     }
   }
+  return [...selected].map(location => nodes.get(location));
+}
+
+export function finalizePublicPackage(directory, dependencies) {
+  const root = path.resolve(directory);
+  const filename = path.join(root, "package.json");
+  const manifest = JSON.parse(fs.readFileSync(filename, "utf8"));
+  const selected = bundledRuntimeNodes(manifest, dependencies);
   assert.ok(!fs.existsSync(path.join(root, "dist/node_modules")), "Bundled runtime destination already exists");
-  for (const location of selected) {
-    const node = nodes.get(location);
-    const destination = path.join(root, "dist", location);
+  for (const node of selected) {
+    const destination = path.join(root, "dist", node.location);
     fs.mkdirSync(destination, { recursive: true });
     // Nested dependencies are selected separately; their whole node_modules
     // directories can also contain peers which npm would not bundle.

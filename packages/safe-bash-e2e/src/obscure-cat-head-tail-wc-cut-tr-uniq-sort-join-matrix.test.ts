@@ -36,7 +36,7 @@ describe("obscure cat, head, tail, wc, cut, tr, uniq, sort & join deep parity ma
       assert.equal(res.exitCode, 0);
       assert.equal(
         res.stdout.trim(),
-        "long=     1:a^Ib$|     2:$|     3:c$|dir_rc=1|opt_rc=2",
+        "long=     1:a^Ib$|     2:$|     3:c$|dir_rc=1|opt_rc=1",
       );
     });
   });

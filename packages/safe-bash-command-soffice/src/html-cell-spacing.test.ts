@@ -45,59 +45,60 @@ for (const route of ["command", "file"] as const) {
       assert.equal(display.paths.length, 0);
     }
   });
-
-  test(`HTML cellspacing composes with padding and borders across three columns (${route})`, async () => {
-    for (const padding of [0, 8]) for (const border of ['border="0"', 'border="1"', ""]) {
-      const displays = [];
-      for (const [attribute] of cases) displays.push(await convert(
-        `<p ${style}>Before</p><table ${border} cellpadding="${padding}" ${attribute} ${style}><tr><td>AAAA</td><td>ZZ</td><td>Q</td></tr><tr><td>B</td><td>C</td><td>D</td></tr></table><table border="0" ${style}><tr><td>E</td><td>F</td></tr></table><p ${style}>After</p>`, route));
-      const zero = displays[0]!;
-      for (const [index, display] of displays.entries()) {
-        assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "BeforeAAAAZZQBCDEFAfter");
-        // Writer floors painted border clearance at 28 twips, so spacing
-        // first fills that existing clearance when authored padding is zero.
-        const delta = padding === 0 && border === 'border="1"' ? [0, 0.1, 4.6, 0.1][index]! : cases[index]![1];
-        for (const [column, positions] of [[0, [6, 13]], [1, [10, 14]], [2, [12, 15]]] as const) {
-          for (const position of positions) near(display.glyphs[position]!.matrix[4] - zero.glyphs[position]!.matrix[4], column * delta);
-        }
-        assert.deepEqual(display.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4), glyph.baselineY]),
-          zero.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4), glyph.baselineY]));
-        assert.deepEqual(display.glyphs.slice(0, 6), zero.glyphs.slice(0, 6));
-        assert.deepEqual(display.glyphs.slice(16), zero.glyphs.slice(16), "spacing stays local to its table");
-        assert.equal(display.paths.some(path => path.strokeColor), border === 'border="1"');
-        if (border === 'border="1"') {
-          const rows = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
-          const zeroRows = zero.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
-          assert.equal(rows.length, 2);
-          for (const [rowIndex, row] of rows.entries()) {
-            // Three columns have four spacing contributions, including the trailing edge.
-            near(row.width - zeroRows[rowIndex]!.width, 4 * delta);
-            near(row.height, zeroRows[rowIndex]!.height);
-          }
-        }
-      }
-    }
-  });
-
-  test(`HTML cellspacing participates in fixed-width constraints (${route})`, async () => {
-    for (const width of [1, 300]) {
-      const displays = [];
-      for (const [attribute] of cases) displays.push(await convert(
-        `<table border="1" width="${width}" cellpadding="0" ${attribute} ${style}><tr><td>AAAA</td><td>Z</td></tr><tr><td>B</td><td>Q</td></tr></table>`, route));
-      const zero = displays[0]!, zeroRow = zero.paths[0]!.segments[0]!;
-      assert.ok(zeroRow.kind === "rect");
-      for (const [index, display] of displays.entries()) {
-        const row = display.paths[0]!.segments[0]!;
-        assert.ok(row.kind === "rect");
-        near(row.width, width === 1 ? zeroRow.width + 3 * cases[index]![1] : 225);
-        near(display.glyphs[4]!.matrix[4], display.glyphs[6]!.matrix[4]);
-        near(display.glyphs[0]!.matrix[4], zero.glyphs[0]!.matrix[4]);
-        assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AAAAZBQ");
-        assert.ok(display.glyphs.every(glyph => glyph.bbox[2] <= row.x + row.width));
-        if (width === 1) near(display.glyphs[4]!.matrix[4] - zero.glyphs[4]!.matrix[4], cases[index]![1]);
-        else if (index === 2) assert.notEqual(display.glyphs[4]!.matrix[4], zero.glyphs[4]!.matrix[4], "fixed allocation uses the authored spacing");
-      }
-      assert.deepEqual(displays[1], displays[3], "omitted spacing keeps the 2px default");
-    }
-  });
 }
+
+// The command delegates to the file API; run the larger layout matrices once.
+test(`HTML cellspacing composes with padding and borders across three columns (file)`, async () => {
+  for (const padding of [0, 8]) for (const border of ['border="0"', 'border="1"', ""]) {
+    const displays = [];
+    for (const [attribute] of cases) displays.push(await convert(
+      `<p ${style}>Before</p><table ${border} cellpadding="${padding}" ${attribute} ${style}><tr><td>AAAA</td><td>ZZ</td><td>Q</td></tr><tr><td>B</td><td>C</td><td>D</td></tr></table><table border="0" ${style}><tr><td>E</td><td>F</td></tr></table><p ${style}>After</p>`, "file"));
+    const zero = displays[0]!;
+    for (const [index, display] of displays.entries()) {
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "BeforeAAAAZZQBCDEFAfter");
+      // Writer floors painted border clearance at 28 twips, so spacing
+      // first fills that existing clearance when authored padding is zero.
+      const delta = padding === 0 && border === 'border="1"' ? [0, 0.1, 4.6, 0.1][index]! : cases[index]![1];
+      for (const [column, positions] of [[0, [6, 13]], [1, [10, 14]], [2, [12, 15]]] as const) {
+        for (const position of positions) near(display.glyphs[position]!.matrix[4] - zero.glyphs[position]!.matrix[4], column * delta);
+      }
+      assert.deepEqual(display.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4), glyph.baselineY]),
+        zero.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4), glyph.baselineY]));
+      assert.deepEqual(display.glyphs.slice(0, 6), zero.glyphs.slice(0, 6));
+      assert.deepEqual(display.glyphs.slice(16), zero.glyphs.slice(16), "spacing stays local to its table");
+      assert.equal(display.paths.some(path => path.strokeColor), border === 'border="1"');
+      if (border === 'border="1"') {
+        const rows = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
+        const zeroRows = zero.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
+        assert.equal(rows.length, 2);
+        for (const [rowIndex, row] of rows.entries()) {
+          // Three columns have four spacing contributions, including the trailing edge.
+          near(row.width - zeroRows[rowIndex]!.width, 4 * delta);
+          near(row.height, zeroRows[rowIndex]!.height);
+        }
+      }
+    }
+  }
+});
+
+test(`HTML cellspacing participates in fixed-width constraints (file)`, async () => {
+  for (const width of [1, 300]) {
+    const displays = [];
+    for (const [attribute] of cases) displays.push(await convert(
+      `<table border="1" width="${width}" cellpadding="0" ${attribute} ${style}><tr><td>AAAA</td><td>Z</td></tr><tr><td>B</td><td>Q</td></tr></table>`, "file"));
+    const zero = displays[0]!, zeroRow = zero.paths[0]!.segments[0]!;
+    assert.ok(zeroRow.kind === "rect");
+    for (const [index, display] of displays.entries()) {
+      const row = display.paths[0]!.segments[0]!;
+      assert.ok(row.kind === "rect");
+      near(row.width, width === 1 ? zeroRow.width + 3 * cases[index]![1] : 225);
+      near(display.glyphs[4]!.matrix[4], display.glyphs[6]!.matrix[4]);
+      near(display.glyphs[0]!.matrix[4], zero.glyphs[0]!.matrix[4]);
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AAAAZBQ");
+      assert.ok(display.glyphs.every(glyph => glyph.bbox[2] <= row.x + row.width));
+      if (width === 1) near(display.glyphs[4]!.matrix[4] - zero.glyphs[4]!.matrix[4], cases[index]![1]);
+      else if (index === 2) assert.notEqual(display.glyphs[4]!.matrix[4], zero.glyphs[4]!.matrix[4], "fixed allocation uses the authored spacing");
+    }
+    assert.deepEqual(displays[1], displays[3], "omitted spacing keeps the 2px default");
+  }
+});

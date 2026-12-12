@@ -1,12 +1,9 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli, runPdftkCliSync } from "./index.js";
-
-// Exercise assembly against the current PDF library, independently of its published pin.
-vi.mock("@poe-code/pdf-ast", () => vi.importActual("../../pdf-ast/src/index.js"));
 
 function input(name: string, font: string, key: string, explicit: boolean, shared: boolean) {
   const doc = PdfDocument.create();

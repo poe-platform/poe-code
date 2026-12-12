@@ -28,9 +28,9 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.39",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.5",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.62",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
     "esbuild": "0.28.1"
   },
   "sideEffects": false,

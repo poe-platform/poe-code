@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli, runPdftkCliSync } from "./index.js";
-
-vi.mock("@poe-code/pdf-ast", () => vi.importActual("../../pdf-ast/src/index.js"));
 
 for (const backend of ["command", "async", "sync"] as const) it.each([
   { operation: "cat", ranges: [], pages: ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4"] },

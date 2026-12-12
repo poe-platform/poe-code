@@ -232,7 +232,7 @@ describe("soffice & libreoffice office document workflows e2e suite", () => {
           ].join("\n"),
         );
         assert.equal(res.exitCode, 0, res.stderr);
-        assert.equal(res.stdout, "col1;col2\nval1;val2\n");
+        assert.equal(res.stdout, '"col1";"col2"\n"val1";"val2"\n');
       },
     );
   });

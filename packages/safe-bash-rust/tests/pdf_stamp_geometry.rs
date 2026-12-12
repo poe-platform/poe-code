@@ -8,14 +8,18 @@ fn pdf(
     rotation: u16,
     origin: (f64, f64),
     user_unit: Option<f64>,
+    crop: Option<[f64; 4]>,
     paint: &str,
 ) -> Vec<u8> {
     let unit = user_unit.map_or(String::new(), |unit| format!("/UserUnit {unit}"));
+    let crop = crop.map_or(String::new(), |b| {
+        format!("/CropBox [{} {} {} {}]", b[0], b[1], b[2], b[3])
+    });
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>".into(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
         format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [{} {} {} {}] /Rotate {rotation} {unit} /Resources << >> /Contents 4 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [{} {} {} {}] /Rotate {rotation} {unit} {crop} /Resources << >> /Contents 4 0 R >>",
             origin.0,
             origin.1,
             origin.0 + w,
@@ -58,7 +62,7 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
             "-1 0 0 -1 150 200",
         ),
         (100., 100., 270, false, "0 -2 2 0 0 250", "0 -1 1 0 50 200"),
-        (100., 100., 0, true, "2 0 0 2 0 50", "1 0 0 1 40 100"),
+        (100., 100., 0, true, "2 0 0 2 -30 30", "1 0 0 1 40 100"),
     ] {
         for command in ["pdftk", "qpdf"] {
             for underlay in [false, true] {
@@ -71,6 +75,7 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
                         300.,
                         rotation,
                         if shifted { (10., 20.) } else { (0., 0.) },
+                        None,
                         None,
                         "",
                     ),
@@ -85,6 +90,7 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
                         h,
                         0,
                         if shifted { (20., 20.) } else { (0., 0.) },
+                        None,
                         None,
                         "1 0 0 rg 30 40 20 30 re f",
                     ),
@@ -107,6 +113,7 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
                         if underlay { "--underlay" } else { "--overlay" },
                         "/stamp.pdf",
                         "--",
+                        "--qdf",
                         "--stream-data=uncompress",
                     ]
                 }
@@ -125,7 +132,7 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
                 .unwrap();
                 assert_eq!(out.exit_code, 0, "{command}: {}", out.stderr);
                 // Pixel bounds qualified with native PDFtk/qpdf at 72 DPI. The
-                // shifted PDFtk case retains the existing SDK's size-only contract.
+                // shifted PDFtk case includes both page origins.
                 let args =
                     ["-png", "-r", "72", "-singlefile", "/out.pdf", "/page"].map(String::from);
                 let rendered = try_run_archive_command(
@@ -175,7 +182,7 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
                 }
                 let expected = if shifted {
                     if command == "pdftk" {
-                        (50, 130, 89, 189)
+                        (20, 150, 59, 209)
                     } else {
                         (60, 150, 79, 179)
                     }
@@ -234,13 +241,14 @@ fn qpdf_stamp_scales_relative_page_units_and_still_fits_the_destination() {
     ] {
         for layer in ["--overlay", "--underlay"] {
             let fs = MemoryVfs::new();
-            let target = pdf(400., 400., 0, (0., 0.), target_unit, "");
+            let target = pdf(400., 400., 0, (0., 0.), target_unit, None, "");
             let source = pdf(
                 100.,
                 100.,
                 0,
                 (0., 0.),
                 source_unit,
+                None,
                 "1 0 0 rg 10 10 20 20 re f",
             );
             run_fuse_future(write_fuse_file(
@@ -263,6 +271,7 @@ fn qpdf_stamp_scales_relative_page_units_and_still_fits_the_destination() {
                 "/stamp.pdf",
                 "--",
                 "/result.pdf",
+                "--qdf",
                 "--stream-data=uncompress",
             ]
             .map(String::from);
@@ -341,6 +350,94 @@ fn qpdf_stamp_scales_relative_page_units_and_still_fits_the_destination() {
                 .unwrap(),
                 source
             );
+        }
+    }
+}
+
+#[test]
+fn pdftk_stamp_origins_match_native_pdftk() {
+    use mcp_protocol_rust::json::{self, Value};
+    let Value::Array(cases) = json::parse(
+        include_bytes!("../../../tests/fixtures/media/pdftk-stamp-origins.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!("cases")
+    };
+    let number = |value: &Value| {
+        let Value::Number(n) = value else {
+            panic!("number")
+        };
+        n.to_string().parse::<f64>().unwrap()
+    };
+    let numbers = |value: &Value| {
+        let Value::Array(values) = value else {
+            panic!("array")
+        };
+        values.iter().map(number).collect::<Vec<_>>()
+    };
+    for case in cases {
+        for operation in ["stamp", "multistamp", "background", "multibackground"] {
+            let fs = MemoryVfs::new();
+            for (name, path) in [
+                ("target", b"/in".as_slice()),
+                ("source", b"/source".as_slice()),
+            ] {
+                let bounds: [f64; 4] = numbers(case.get(name).unwrap()).try_into().unwrap();
+                let crop = numbers(case.get(&format!("{name}Crop")).unwrap())
+                    .try_into()
+                    .unwrap();
+                let rotation = number(case.get(&format!("{name}Rotation")).unwrap()) as u16;
+                let bytes = pdf(
+                    bounds[2] - bounds[0],
+                    bounds[3] - bounds[1],
+                    rotation,
+                    (bounds[0], bounds[1]),
+                    None,
+                    Some(crop),
+                    "1 0 0 rg 30 40 20 30 re f",
+                );
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    path,
+                    &bytes,
+                    &Default::default(),
+                ))
+                .unwrap();
+            }
+            let args =
+                ["/in", operation, "/source", "output", "/out", "uncompress"].map(String::from);
+            let result = try_run_archive_command(
+                "pdftk",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            let bytes =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap();
+            let text = String::from_utf8_lossy(&bytes);
+            let matrix = text
+                .lines()
+                .find_map(|line| line.strip_suffix(" cm"))
+                .map(|line| {
+                    line.split_whitespace()
+                        .map(|n| n.parse::<f64>().unwrap())
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or(vec![1., 0., 0., 1., 0., 0.]);
+            let expected: Vec<f64> = numbers(case.get("matrix").unwrap());
+            for (actual, expected) in matrix.iter().zip(expected) {
+                assert!(
+                    (actual - expected).abs() < 0.011,
+                    "{:?} {operation}: {matrix:?}",
+                    case.get("name")
+                );
+            }
         }
     }
 }

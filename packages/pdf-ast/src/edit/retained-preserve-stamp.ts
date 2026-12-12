@@ -92,20 +92,26 @@ export async function preserveRetainedStamp(document: PdfRetainedDocument, sourc
   finally { const results = await Promise.allSettled([renames.close(), additions.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
 }
 
-// Match the PDFtk SDK: fit to the target, including enlargement, using page sizes.
-// Keep this separate from qpdf's origin-aware, shrink-only placement.
-function pdftkStampTransform(dst: { mediaBox: readonly [number, number, number, number]; rotation: number }, src: { mediaBox: readonly [number, number, number, number]; rotation: number }): string {
-  const dw = Math.abs(dst.mediaBox[2] - dst.mediaBox[0]), dh = Math.abs(dst.mediaBox[3] - dst.mediaBox[1]);
-  const sw = Math.abs(src.mediaBox[2] - src.mediaBox[0]), sh = Math.abs(src.mediaBox[3] - src.mediaBox[1]);
-  const rotation = ((dst.rotation - src.rotation) % 360 + 360) % 360;
-  if (sw === 0 || sh === 0 || (rotation === 0 && Math.abs(dw - sw) <= 0.5 && Math.abs(dh - sh) <= 0.5)) return "q\n";
-  const swapped = rotation === 90 || rotation === 270;
-  const width = swapped ? dh : dw, height = swapped ? dw : dh;
-  const scale = Math.min(width / sw, height / sh);
-  const x = (width - sw * scale) / 2, y = (height - sh * scale) / 2;
-  const matrix = rotation === 90 ? [0, scale, -scale, 0, dw - y, x]
-    : rotation === 180 ? [-scale, 0, 0, -scale, dw - x, dh - y]
-    : rotation === 270 ? [0, -scale, scale, 0, y, dh - x]
+// PDFtk fits rotated CropBoxes, then applies the target MediaBox rotation.
+// Rectangle.rotate() swaps axes without negating origins; retain that native
+// behavior rather than treating the rotation difference as a centered rotation.
+function pdftkStampTransform(dst: { mediaBox: readonly [number, number, number, number]; cropBox: readonly [number, number, number, number]; rotation: number }, src: { cropBox: readonly [number, number, number, number]; rotation: number }): string {
+  const dr = ((dst.rotation % 360) + 360) % 360, sr = ((src.rotation % 360) + 360) % 360;
+  const [dx0, dy0, dx1, dy1] = dr === 90 || dr === 270 ? [dst.cropBox[1], dst.cropBox[0], dst.cropBox[3], dst.cropBox[2]] : dst.cropBox;
+  const [sx0, sy0, sx1, sy1] = sr === 90 || sr === 270 ? [src.cropBox[1], src.cropBox[0], src.cropBox[3], src.cropBox[2]] : src.cropBox;
+  const sw = sx1 - sx0, sh = sy1 - sy0;
+  if (sw <= 0 || sh <= 0) return "q\n";
+  const scale = Math.min((dx1 - dx0) / sw, (dy1 - dy0) / sh);
+  const x = dx0 - sx0 * scale + (dx1 - dx0 - sw * scale) / 2;
+  const y = dy0 - sy0 * scale + (dy1 - dy0 - sh * scale) / 2;
+  const [a, b, c, d, e, f] = sr === 90 ? [0, -scale, scale, 0, x, y + sh * scale]
+    : sr === 180 ? [-scale, 0, 0, -scale, x + sw * scale, y + sh * scale]
+    : sr === 270 ? [0, scale, -scale, 0, x + sw * scale, y]
     : [scale, 0, 0, scale, x, y];
+  const matrix = dr === 90 ? [-b, a, -d, c, dst.mediaBox[2] - f, e]
+    : dr === 180 ? [-a, -b, -c, -d, dst.mediaBox[2] - e, dst.mediaBox[3] - f]
+    : dr === 270 ? [b, -a, d, -c, f, dst.mediaBox[3] - e]
+    : [a, b, c, d, e, f];
+  if (matrix.every((n, i) => n === [1, 0, 0, 1, 0, 0][i])) return "q\n";
   return `q\n${matrix.map((n, i) => Number(n.toFixed(i < 4 ? 6 : 4))).join(" ")} cm\n`;
 }

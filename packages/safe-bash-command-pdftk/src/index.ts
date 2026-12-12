@@ -1280,34 +1280,26 @@ function applyOverlayToDocument(
       return [c];
     };
     const dstList = toStreamList(dstContents);
-    const dstSize = dstPage.getSize();
-    const srcSize = srcPage.getSize();
-    const rotDiff = (((dstPage.getRotation() - srcPage.getRotation()) % 360) + 360) % 360;
+    // PDFtk fits rotated CropBoxes before applying the target MediaBox rotation.
+    const dst = dstPage.getCropBox(), src = srcPage.getCropBox(), media = dstPage.getMediaBox();
+    const dr = dstPage.getRotation(), sr = srcPage.getRotation();
+    const [dx0, dy0, dx1, dy1] = dr === 90 || dr === 270 ? [dst[1], dst[0], dst[3], dst[2]] : dst;
+    const [sx0, sy0, sx1, sy1] = sr === 90 || sr === 270 ? [src[1], src[0], src[3], src[2]] : src;
+    const sw = sx1 - sx0, sh = sy1 - sy0;
     let srcOpenCmd = "q\n";
-    if (srcSize.width > 0 && srcSize.height > 0) {
-      const fmt6 = (n: number) => Number(n.toFixed(6));
-      const fmt4 = (n: number) => Number(n.toFixed(4));
-      if (rotDiff === 90) {
-        const s = Math.min(dstSize.height / srcSize.width, dstSize.width / srcSize.height);
-        const ox = (dstSize.height - srcSize.width * s) / 2;
-        const oy = (dstSize.width - srcSize.height * s) / 2;
-        srcOpenCmd = `q\n0 ${fmt6(s)} ${fmt6(-s)} 0 ${fmt4(dstSize.width - oy)} ${fmt4(ox)} cm\n`;
-      } else if (rotDiff === 180) {
-        const s = Math.min(dstSize.width / srcSize.width, dstSize.height / srcSize.height);
-        const ox = (dstSize.width - srcSize.width * s) / 2;
-        const oy = (dstSize.height - srcSize.height * s) / 2;
-        srcOpenCmd = `q\n${fmt6(-s)} 0 0 ${fmt6(-s)} ${fmt4(dstSize.width - ox)} ${fmt4(dstSize.height - oy)} cm\n`;
-      } else if (rotDiff === 270) {
-        const s = Math.min(dstSize.height / srcSize.width, dstSize.width / srcSize.height);
-        const ox = (dstSize.height - srcSize.width * s) / 2;
-        const oy = (dstSize.width - srcSize.height * s) / 2;
-        srcOpenCmd = `q\n0 ${fmt6(-s)} ${fmt6(s)} 0 ${fmt4(oy)} ${fmt4(dstSize.height - ox)} cm\n`;
-      } else if (Math.abs(srcSize.width - dstSize.width) > 0.5 || Math.abs(srcSize.height - dstSize.height) > 0.5) {
-        const s = Math.min(dstSize.width / srcSize.width, dstSize.height / srcSize.height);
-        const tx = (dstSize.width - srcSize.width * s) / 2;
-        const ty = (dstSize.height - srcSize.height * s) / 2;
-        srcOpenCmd = `q\n${fmt6(s)} 0 0 ${fmt6(s)} ${fmt4(tx)} ${fmt4(ty)} cm\n`;
-      }
+    if (sw > 0 && sh > 0) {
+      const scale = Math.min((dx1 - dx0) / sw, (dy1 - dy0) / sh);
+      const x = dx0 - sx0 * scale + (dx1 - dx0 - sw * scale) / 2;
+      const y = dy0 - sy0 * scale + (dy1 - dy0 - sh * scale) / 2;
+      const [a, b, c, d, e, f] = sr === 90 ? [0, -scale, scale, 0, x, y + sh * scale]
+        : sr === 180 ? [-scale, 0, 0, -scale, x + sw * scale, y + sh * scale]
+        : sr === 270 ? [0, scale, -scale, 0, x + sw * scale, y]
+        : [scale, 0, 0, scale, x, y];
+      const matrix = dr === 90 ? [-b, a, -d, c, media[2] - f, e]
+        : dr === 180 ? [-a, -b, -c, -d, media[2] - e, media[3] - f]
+        : dr === 270 ? [b, -a, d, -c, f, media[3] - e]
+        : [a, b, c, d, e, f];
+      if (!matrix.every((n, i) => n === [1, 0, 0, 1, 0, 0][i])) srcOpenCmd += `${matrix.map((n, i) => Number(n.toFixed(i < 4 ? 6 : 4))).join(" ")} cm\n`;
     }
     const qOpenDst = targetDoc.cos.allocateObject(cosStream(new TextEncoder().encode("q\n"), { compress: false }));
     const qOpenSrc = targetDoc.cos.allocateObject(cosStream(new TextEncoder().encode(srcOpenCmd), { compress: false }));

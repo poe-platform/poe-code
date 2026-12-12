@@ -14,7 +14,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n2 0 0 2 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n2 0 0 2 -50 -60 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "0-background",
@@ -31,7 +31,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n2 0 0 2 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n2 0 0 2 -50 -60 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "1-stamp",
@@ -49,7 +49,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 -1 1 0 75 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 -1 1 0 45 90 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "1-background",
@@ -67,7 +67,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n0 -1 1 0 75 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n0 -1 1 0 45 90 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "2-stamp",
@@ -85,7 +85,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n-2 0 0 -2 200 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n-2 0 0 -2 150 40 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "2-background",
@@ -103,7 +103,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n-2 0 0 -2 200 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n-2 0 0 -2 150 40 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "3-stamp",
@@ -120,7 +120,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 1 -1 0 125 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 1 -1 0 95 -10 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "3-background",
@@ -137,7 +137,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n0 1 -1 0 125 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n0 1 -1 0 95 -10 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "4-stamp",
@@ -155,7 +155,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 1 -1 0 125 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 1 -1 0 165 -10 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "4-background",
@@ -173,7 +173,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n0 1 -1 0 125 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n0 1 -1 0 165 -10 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "5-stamp",
@@ -191,7 +191,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n2 0 0 2 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n2 0 0 2 60 -60 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "5-background",
@@ -209,7 +209,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n2 0 0 2 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n2 0 0 2 60 -60 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "6-stamp",
@@ -226,7 +226,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 -1 1 0 75 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 -1 1 0 115 90 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "6-background",
@@ -243,7 +243,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n0 -1 1 0 75 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n0 -1 1 0 115 90 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "7-stamp",
@@ -261,7 +261,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n-2 0 0 -2 200 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n-2 0 0 -2 260 40 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "7-background",
@@ -279,7 +279,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n-2 0 0 -2 200 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n-2 0 0 -2 260 40 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "8-stamp",
@@ -297,7 +297,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n-2 0 0 -2 200 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n-2 0 0 -2 260 180 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "8-background",
@@ -315,7 +315,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n-2 0 0 -2 200 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n-2 0 0 -2 260 180 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "9-stamp",
@@ -332,7 +332,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 1 -1 0 125 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 1 -1 0 165 30 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "9-background",
@@ -349,7 +349,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n0 1 -1 0 125 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n0 1 -1 0 165 30 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "10-stamp",
@@ -367,7 +367,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n2 0 0 2 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n2 0 0 2 60 80 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "10-background",
@@ -385,7 +385,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n2 0 0 2 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n2 0 0 2 60 80 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "11-stamp",
@@ -403,7 +403,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 -1 1 0 75 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 -1 1 0 115 130 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "11-background",
@@ -421,7 +421,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n0 -1 1 0 75 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n0 -1 1 0 115 130 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "12-stamp",
@@ -438,7 +438,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 -1 1 0 75 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 -1 1 0 45 130 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "12-background",
@@ -455,7 +455,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n0 -1 1 0 75 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n0 -1 1 0 45 130 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "13-stamp",
@@ -473,7 +473,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n-2 0 0 -2 200 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n-2 0 0 -2 150 180 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "13-background",
@@ -491,7 +491,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n-2 0 0 -2 200 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n-2 0 0 -2 150 180 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "14-stamp",
@@ -509,7 +509,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 1 -1 0 125 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0 1 -1 0 95 30 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "14-background",
@@ -527,7 +527,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n0 1 -1 0 125 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n0 1 -1 0 95 30 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "15-stamp",
@@ -544,7 +544,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n2 0 0 2 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n2 0 0 2 -50 80 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "15-background",
@@ -561,7 +561,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n2 0 0 2 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n2 0 0 2 -50 80 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "16-stamp",
@@ -579,7 +579,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0.5 0 0 0.5 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0.5 0 0 0.5 -5 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "16-background",
@@ -597,7 +597,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n0.5 0 0 0.5 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n0.5 0 0 0.5 -5 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "17-stamp",
@@ -615,7 +615,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n1.001001 0 0 1.001001 -20.03 -19.99 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "17-background",
@@ -633,7 +633,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n1.001001 0 0 1.001001 -20.03 -19.99 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "18-stamp",
@@ -650,7 +650,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n-2 0 0 -2 200 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n-2 0 0 -2 250 20 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "18-background",
@@ -667,7 +667,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n-2 0 0 -2 200 100 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n-2 0 0 -2 250 20 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "19-stamp",
@@ -685,7 +685,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n2 0 0 2 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n2 0 0 2 -40 -60 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "19-background",
@@ -703,7 +703,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n2 0 0 2 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n2 0 0 2 -40 -60 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "20-stamp",
@@ -721,7 +721,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n2 0 0 2 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n2 0 0 2 -50 -60 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "20-background",
@@ -739,7 +739,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n2 0 0 2 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n2 0 0 2 -50 -60 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "21-stamp",
@@ -756,7 +756,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0.166667 0 0 0.166667 16.6667 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0.166667 0 0 0.166667 21.6667 13.3333 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "21-background",
@@ -773,7 +773,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n0.166667 0 0 0.166667 16.6667 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n0.166667 0 0 0.166667 21.6667 13.3333 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "22-stamp",
@@ -791,7 +791,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0.0005 0 0 0.0005 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0.0005 0 0 0.0005 9.985 19.98 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "22-background",
@@ -809,7 +809,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n0.0005 0 0 0.0005 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n0.0005 0 0 0.0005 9.985 19.98 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "23-stamp",
@@ -827,7 +827,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0.000005 0 0 0.000005 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
+    "content": "q\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\nq\n0.000005 0 0 0.000005 9.9998 19.9998 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\n"
   },
   {
     "name": "23-background",
@@ -845,7 +845,7 @@
     "stdout": "",
     "stderr": "",
     "pages": 1,
-    "content": "q\n0.000005 0 0 0.000005 0 0 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
+    "content": "q\n0.000005 0 0 0.000005 9.9998 19.9998 cm\n\n0 0 1 rg -200 -200 1000 1000 re f 0 1 0 rg 40 50 20 10 re f\n\nQ\n\nq\n\n1 0 0 rg 80 60 30 20 re f\n\nQ\n\n"
   },
   {
     "name": "24-stamp",

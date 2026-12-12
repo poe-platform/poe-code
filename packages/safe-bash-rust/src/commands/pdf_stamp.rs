@@ -8,6 +8,7 @@ use super::super::{
 };
 use super::{
     ID, Matrix, ObjectId, Objects, PageSource, PageTree, Value, attribute, concat, geometry,
+    media_box,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -116,21 +117,44 @@ impl Stamp<'_> {
     }
 }
 
-fn pdftk_placement((dw, dh, dr): (f64, f64, f64), (sw, sh, sr): (f64, f64, f64)) -> String {
-    let r = (dr - sr).rem_euclid(360.);
-    if sw <= 0. || sh <= 0. || (r == 0. && (dw - sw).abs() <= 0.5 && (dh - sh).abs() <= 0.5) {
+fn pdftk_placement(
+    dst_media: [f64; 4],
+    mut dst: [f64; 4],
+    mut src: [f64; 4],
+    dr: f64,
+    sr: f64,
+) -> String {
+    // PDFtk's Rectangle.rotate swaps crop axes, preserving their origins.
+    if dr == 90. || dr == 270. {
+        dst = [dst[1], dst[0], dst[3], dst[2]];
+    }
+    if sr == 90. || sr == 270. {
+        src = [src[1], src[0], src[3], src[2]];
+    }
+    let (sw, sh) = (src[2] - src[0], src[3] - src[1]);
+    if sw <= 0. || sh <= 0. {
         return "q\n".into();
     }
-    let side = r == 90. || r == 270.;
-    let (w, h) = if side { (dh, dw) } else { (dw, dh) };
-    let s = (w / sw).min(h / sh);
-    let (x, y) = ((w - sw * s) / 2., (h - sh * s) / 2.);
-    let matrix = match r {
-        90. => [0., s, -s, 0., dw - y, x],
-        180. => [-s, 0., 0., -s, dw - x, dh - y],
-        270. => [0., -s, s, 0., y, dh - x],
+    let (dw, dh) = (dst[2] - dst[0], dst[3] - dst[1]);
+    let s = (dw / sw).min(dh / sh);
+    let x = dst[0] - src[0] * s + (dw - sw * s) / 2.;
+    let y = dst[1] - src[1] * s + (dh - sh * s) / 2.;
+    let source = match sr {
+        90. => [0., -s, s, 0., x, y + sh * s],
+        180. => [-s, 0., 0., -s, x + sw * s, y + sh * s],
+        270. => [0., s, -s, 0., x + sw * s, y],
         _ => [s, 0., 0., s, x, y],
     };
+    let target = match dr {
+        90. => [0., 1., -1., 0., dst_media[2], 0.],
+        180. => [-1., 0., 0., -1., dst_media[2], dst_media[3]],
+        270. => [0., -1., 1., 0., 0., dst_media[3]],
+        _ => ID,
+    };
+    let matrix = concat(source, target);
+    if matrix == ID {
+        return "q\n".into();
+    }
     let parts = matrix
         .into_iter()
         .enumerate()
@@ -665,7 +689,14 @@ impl PageSource<'_> {
                     y1 - y0,
                 )
             } else {
-                pdftk_placement(dst_size, src_size)
+                let dst_media = media_box(dst, tree, &page);
+                let src_media = media_box(src, &self.tree, &other);
+                let dst_crop = attribute(dst, tree, &page, b"CropBox", |o, v| numbers(o, &v))
+                    .unwrap_or(dst_media);
+                let src_crop =
+                    attribute(src, &self.tree, &other, b"CropBox", |o, v| numbers(o, &v))
+                        .unwrap_or(src_media);
+                pdftk_placement(dst_media, dst_crop, src_crop, dst_size.2, src_size.2)
             };
             let annotations = if qpdf {
                 match other.get(b"Annots").and_then(|v| src.lookup_value(v)) {

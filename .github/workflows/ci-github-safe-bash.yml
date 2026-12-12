@@ -45,6 +45,7 @@ on:
       - scripts/package-safe-bash-consumers.test.ts
       - scripts/workerd-safe-bash.test.ts
       - packages/safe-bash/scripts/*.test.mjs
+      - packages/safe-bash/scripts/run-sharded-unit-tests.mjs
       - packages/safe-bash/scripts/test-duration-weights.json
       - scripts/safe-bash-published.fixture.ts
       - scripts/package-export-target.mjs
@@ -108,6 +109,7 @@ on:
       - scripts/package-safe-bash-consumers.test.ts
       - scripts/workerd-safe-bash.test.ts
       - packages/safe-bash/scripts/*.test.mjs
+      - packages/safe-bash/scripts/run-sharded-unit-tests.mjs
       - packages/safe-bash/scripts/test-duration-weights.json
       - scripts/safe-bash-published.fixture.ts
       - scripts/package-export-target.mjs

@@ -207,7 +207,8 @@ export async function canonicalizeBundledFilesystem(directory, packages, bundled
           // The bundle already contains main's normalized published versions.
           for (const name of Object.keys(child[field] ?? {})) {
             const pin = manifest.dependencies[name] ?? manifest.devDependencies?.[name];
-            if (field === "peerDependenciesMeta" || typeof pin !== "string" || !pin.startsWith("npm:") || child[field][name] === pin) continue;
+            if (field === "peerDependenciesMeta" || typeof pin !== "string"
+              || !(pin.startsWith("npm:") || pin.startsWith("https://registry.npmjs.org/@poe-platform/")) || child[field][name] === pin) continue;
             child[field][name] = pin;
             changed = true;
           }

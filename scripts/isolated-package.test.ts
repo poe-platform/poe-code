@@ -635,14 +635,15 @@ describe("Safe Bash bundled dependency materialization", () => {
   });
 });
 
-it("records the normalized published pins in bundled manifests without changing runtime bytes", async () => {
+it.each(["alias", "tarball"])("records normalized %s pins in bundled manifests without changing runtime bytes", async kind => {
   vol.reset();
   const directory = "packages/safe-bash";
   const pin = (name: string, version: string) => `npm:@poe-platform/${name}@${version}`;
   const selected = { "safe-bash-contracts": pin("safe-bash-contracts", "0.0.3"),
     "safe-bash-byte-input-engine": pin("safe-bash-byte-input-engine", "0.0.3"),
     "safe-bash-checksum-engine": pin("safe-bash-checksum-engine", "0.0.3"),
-    "safe-bash-io-engine": pin("safe-bash-io-engine", "0.0.5") };
+    "safe-bash-io-engine": kind === "alias" ? pin("safe-bash-io-engine", "0.0.5")
+      : "https://registry.npmjs.org/@poe-platform/safe-bash-io-engine/-/safe-bash-io-engine-0.0.5.tgz" };
   const child = { name: "@poe-platform/safe-bash-command-md5sum", version: "0.0.2",
     dependencies: { "safe-bash-contracts": pin("safe-bash-contracts", "0.0.2"),
       "safe-bash-byte-input-engine": pin("safe-bash-byte-input-engine", "0.0.2"),
@@ -658,7 +659,8 @@ it("records the normalized published pins in bundled manifests without changing 
     [directory + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash",
       dependencies: { "@poe-platform/safe-fs": "1.0.1", "safe-bash-contracts": selected["safe-bash-contracts"] },
       devDependencies: { "safe-bash-byte-input-engine": selected["safe-bash-byte-input-engine"],
-        "safe-bash-checksum-engine": selected["safe-bash-checksum-engine"], "safe-bash-io-engine": selected["safe-bash-io-engine"] } }),
+        "safe-bash-checksum-engine": selected["safe-bash-checksum-engine"], "safe-bash-io-engine": selected["safe-bash-io-engine"],
+        ordinary: "https://registry.npmjs.org/ordinary/-/ordinary-2.0.0.tgz" } }),
     [directory + "/dist/index.js"]: "export {};",
     [filename]: JSON.stringify(child),
     [directory + "/node_modules/safe-bash-command-md5sum/dist/index.js"]: runtime,

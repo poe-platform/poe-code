@@ -183,6 +183,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const xml = await open(document);
   let blocks = 0;
   const html = markup?.format === "html";
+  const plainText = !documentBlocks && !markup && separator === "\n";
   const escaped = async (span: SofficeSnapshot): Promise<SofficeSnapshot> => {
     const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const escape = (text: string) => html ? escapeHtmlText(text) : text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -964,7 +965,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
     };
     async function* blocks() {
-      for await (const block of xml.elements(0, xml.count, ["p", "tbl"], !!documentBlocks)) {
+      for await (const block of xml.elements(0, xml.count, ["p", "tbl"], !!documentBlocks || plainText)) {
         if (documentBlocks) while (!currentSection.done && block.first > currentSection.value.end) {
           sectionIndex++;
           documentBlocks.stories = await documentBlocks.sectionStories(sectionIndex);
@@ -1267,7 +1268,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             await output.add(await inlineHtml(block));
           } else {
             await closeLists();
-            if (value.size || list) {
+            if (value.size || list || plainText) {
               const marked = list?.marker ? await retain((async function* () { yield encoder.encode(list.marker + " "); yield* read(value); })()) : value;
               if (documentBlocks) {
                 await documentBlocks.addFootnotes(segmentNotes);

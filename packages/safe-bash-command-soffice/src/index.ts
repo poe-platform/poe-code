@@ -1144,9 +1144,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (block.paragraphFill) {
           // Fill only this line's paragraph area, before painting any text.
           const x = Math.max(0, left() + (block.indent?.left ?? 0));
-          const top = Math.min(height, y + size), bottom = Math.max(layout.bottom, y + size - advance);
+          // Auto leading separates lines; it does not extend the final painted line.
+          const fillHeight = lineIndex === lines.length - 1 && spacingRule?.rule === "auto" ? Math.min(advance, docxLineAdvance(natural, undefined)) : advance;
+          const top = Math.min(height, y + size), bottom = Math.max(layout.bottom, y + size - fillHeight);
           const fill = block.paragraphFill;
-          page.drawRect({x, y: bottom, width: Math.max(0, Math.min(width, left() + layout.contentWidth) - x), height: Math.max(0, top - bottom),
+          page.drawRect({x, y: bottom, width: Math.max(0, Math.min(width, left() + layout.contentWidth - (block.indent?.right ?? 0)) - x), height: Math.max(0, top - bottom),
             fill: rgb(Number.parseInt(fill.slice(0, 2), 16) / 255, Number.parseInt(fill.slice(2, 4), 16) / 255, Number.parseInt(fill.slice(4, 6), 16) / 255)});
         }
         // Match retained layout: minimum leading is above the natural line,

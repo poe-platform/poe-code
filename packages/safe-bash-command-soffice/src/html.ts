@@ -79,7 +79,32 @@ function cssLength(value: CssNode | undefined): number | undefined {
   return Number.isSafeInteger(twips) && Math.abs(twips) <= 2147483647 ? twips / 20 : undefined;
 }
 
-function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
+function cssColor(value: CssNode | undefined): string | undefined {
+  if (value?.type === "Function" && ident.decode(value.name).toLowerCase() === "rgb") {
+    const parts = value.children.toArray();
+    if (parts.length !== 5 || !parts.every((part, index) => index % 2
+      ? part.type === "Operator" && part.value === ","
+      : (part.type === "Number" || part.type === "Percentage") && Number.isFinite(Number(part.value)))) return;
+    return parts.filter(part => part.type === "Number" || part.type === "Percentage").map(part => {
+      // Writer CSS1Expression::GetColor truncates percentages before scaling,
+      // but scales decimal channels by 255 and stores the resulting byte.
+      let channel = parseInt(part.value, 10) || 0;
+      if (channel < 0) channel = 0;
+      else if (part.type === "Percentage") channel = Math.trunc(Math.min(channel, 100) * 255 / 100);
+      else if (channel > 255) channel = 255;
+      else if (part.value.includes(".")) channel = Math.trunc(Number(part.value) * 255);
+      return (channel & 255).toString(16).padStart(2, "0");
+    }).join("");
+  } else if (value?.type === "Identifier") {
+    return htmlColors.get(ident.decode(value.name).toLowerCase());
+  } else {
+    if (value?.type !== "Hash" || ![3, 6].includes(value.value.length) ||
+      !Array.from(value.value).every(char => "0123456789abcdefABCDEF".includes(char))) return;
+    return value.value.length === 3 ? Array.from(value.value, char => char + char).join("") : value.value;
+  }
+}
+
+function inlineStyle(style: string, inherited: InlineStyle, tag: string): InlineStyle {
   const declarations = parseCss(style, { context: "declarationList" });
   const result = { ...inherited }, important = new Set<string>();
   if (declarations.type !== "DeclarationList") return result;
@@ -124,37 +149,16 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
       return;
     }
     if (values.length !== 1) return;
-    if (property === "color" || property === "background-color") {
+    if (property === "color" || property === "background-color" && tag !== "p") {
       const field = property === "color" ? "color" : "highlight";
       if (field === "highlight" && value?.type === "Identifier" && ident.decode(value.name).toLowerCase() === "transparent") {
         result.highlight = false;
         if (declaration.important) important.add(property);
         return;
       }
-      if (value?.type === "Function" && ident.decode(value.name).toLowerCase() === "rgb") {
-        const parts = value.children.toArray();
-        if (parts.length !== 5 || !parts.every((part, index) => index % 2
-          ? part.type === "Operator" && part.value === ","
-          : (part.type === "Number" || part.type === "Percentage") && Number.isFinite(Number(part.value)))) return;
-        result[field] = parts.filter(part => part.type === "Number" || part.type === "Percentage").map(part => {
-          // Writer CSS1Expression::GetColor truncates percentages before scaling,
-          // but scales decimal channels by 255 and stores the resulting byte.
-          let channel = parseInt(part.value, 10) || 0;
-          if (channel < 0) channel = 0;
-          else if (part.type === "Percentage") channel = Math.trunc(Math.min(channel, 100) * 255 / 100);
-          else if (channel > 255) channel = 255;
-          else if (part.value.includes(".")) channel = Math.trunc(Number(part.value) * 255);
-          return (channel & 255).toString(16).padStart(2, "0");
-        }).join("");
-      } else if (value?.type === "Identifier") {
-        const color = htmlColors.get(ident.decode(value.name).toLowerCase());
-        if (color === undefined) return;
-        result[field] = color;
-      } else {
-        if (value?.type !== "Hash" || ![3, 6].includes(value.value.length) ||
-          !Array.from(value.value).every(char => "0123456789abcdefABCDEF".includes(char))) return;
-        result[field] = value.value.length === 3 ? Array.from(value.value, char => char + char).join("") : value.value;
-      }
+      const color = cssColor(value);
+      if (color === undefined) return;
+      result[field] = color;
     } else if (property === "font-weight" || property === "font-style") {
       if (value?.type !== "Identifier") return;
       const name = ident.decode(value.name).toLowerCase();
@@ -186,9 +190,9 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
   return result;
 }
 
-function paragraphSpacing(style: string): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent"> & {pageBreakBefore?: boolean} {
+function paragraphStyle(style: string): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill"> & {pageBreakBefore?: boolean} {
   // Writer's HTML Text Body style: 115% leading and 5mm below, in twips.
-  const result: {spaceBefore: number; spaceAfter: number; lineSpacing: DocxLineSpacing; indent?: DocxIndent; pageBreakBefore?: boolean} = { spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: { line: 276, rule: "auto" } };
+  const result: {spaceBefore: number; spaceAfter: number; lineSpacing: DocxLineSpacing; indent?: DocxIndent; paragraphFill?: string; pageBreakBefore?: boolean} = { spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: { line: 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
   const important = new Set<string>();
   if (declarations.type !== "DeclarationList") return result;
@@ -205,7 +209,20 @@ function paragraphSpacing(style: string): Pick<DocBlock, "spaceBefore" | "spaceA
       if (declaration.important) important.add(property);
       return;
     }
-    if (!["margin", "margin-top", "margin-bottom", "margin-left", "line-height"].includes(property)) return;
+    if (property === "background-color") {
+      if (important.has(property) && !declaration.important) return;
+      const values = declaration.value.children.toArray(), value = values[0];
+      if (values.length !== 1) return;
+      if (value?.type === "Identifier" && ident.decode(value.name).toLowerCase() === "transparent") delete result.paragraphFill;
+      else {
+        const color = cssColor(value);
+        if (color === undefined) return;
+        result.paragraphFill = color;
+      }
+      if (declaration.important) important.add(property);
+      return;
+    }
+    if (!["margin", "margin-top", "margin-bottom", "margin-left", "margin-right", "line-height"].includes(property)) return;
     if (property === "line-height") {
       if (important.has(property) && !declaration.important) return;
       const values = declaration.value.children.toArray(), value = values[0];
@@ -237,8 +254,13 @@ function paragraphSpacing(style: string): Pick<DocBlock, "spaceBefore" | "spaceA
     }
     if ((property === "margin" || property === "margin-left") && (!important.has("margin-left") || declaration.important)) {
       const left = property === "margin" ? values[3] ?? values[1] ?? values[0]! : values[0]!;
-      result.indent = {left, firstLine: 0};
+      result.indent = {...result.indent, left, firstLine: 0};
       if (declaration.important) important.add("margin-left");
+    }
+    if ((property === "margin" || property === "margin-right") && (!important.has("margin-right") || declaration.important)) {
+      const right = property === "margin" ? values[1] ?? values[0]! : values[0]!;
+      result.indent = {left: 0, firstLine: 0, ...result.indent, right};
+      if (declaration.important) important.add("margin-right");
     }
     for (const [name, field, value] of [
       ["margin-top", "spaceBefore", values[0]],
@@ -263,7 +285,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   let alignment: DocBlock["alignment"];
   let firstLine: number | undefined;
   let leftMargin = 0;
-  let spacing: ReturnType<typeof paragraphSpacing> = {};
+  let spacing: ReturnType<typeof paragraphStyle> = {};
   let styles: NonNullable<DocBlock["styles"]> = [];
   const tables: { rows: string[][]; row: string[]; cell: string | undefined; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; top: number }[] = [];
   const flushCell = (table: typeof tables[number]) => {
@@ -280,7 +302,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };
       if (alignment) block.alignment = alignment;
       Object.assign(block, spacing);
-      if (leftMargin || firstLine !== undefined) block.indent = {left: leftMargin, firstLine: firstLine ?? 0};
+      if (leftMargin || firstLine !== undefined) block.indent = {...block.indent, left: leftMargin, firstLine: firstLine ?? 0};
       if (styles.length) {
         const normalized: NonNullable<DocBlock["styles"]> = [];
         let sourceOffset = 0, outputOffset = marker.length, styleIndex = 0;
@@ -341,14 +363,14 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     const tag = "tagName" in node ? node.tagName : "";
     if (hidden.has(tag)) continue;
     const attribute = !exit && "attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value : undefined;
-    const {pageBreakBefore, ...paragraph} = !exit && boundaries.has(tag) ? paragraphSpacing(attribute ?? "") : {};
+    const {pageBreakBefore, ...paragraph} = !exit && boundaries.has(tag) ? paragraphStyle(attribute ?? "") : {};
     const margin = left + (paragraph.indent?.left ?? 0);
     let style = inherited;
     if (!exit && (tag === "b" || tag === "strong")) style = { ...style, bold: true };
     if (!exit && (tag === "i" || tag === "em")) style = { ...style, italic: true };
     if (!exit && (tag === "s" || tag === "strike")) style = { ...style, strike: true };
     if (tag === "u" && !exit) style = { ...style, underline: 1 };
-    if (attribute !== undefined) style = inlineStyle(attribute, style);
+    if (attribute !== undefined) style = inlineStyle(attribute, style, tag);
     if (tag === "a" && !exit && "attrs" in node) {
       const uri = node.attrs.find(attr => attr.name === "href")?.value;
       if (uri) style = { ...style, uri };

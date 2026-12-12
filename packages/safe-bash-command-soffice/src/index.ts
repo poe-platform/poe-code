@@ -1561,6 +1561,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             page.drawText(value, {x, y, size, font, color: active?.color
               ? rgb(parseInt(active.color.slice(0, 2), 16) / 255, parseInt(active.color.slice(2, 4), 16) / 255, parseInt(active.color.slice(4, 6), 16) / 255) : rgb(0, 0, 0)});
             const advance = font.widthOfTextAtSize(value, size);
+            if (active?.uri) page.addLinkAnnotation({uri: active.uri,
+              rect: [x, y - size * 0.25, x + advance, y + docxParagraphAscent(size, active.bold, active.italic, active.fontFamily)]});
             if (active?.underline === 1) {
               const metrics = active.underlineOffset === undefined ? docxSingleUnderline(size, active.bold, active.italic, active.fontFamily) : undefined;
               const underlineY = y + (metrics ? -metrics.offset : size * active.underlineOffset!);

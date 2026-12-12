@@ -51,7 +51,7 @@ it(`stacks fraction operands with the requested rule (${mode}, ${sample})`, asyn
       assert.ok(Math.max(...math.map(glyph => glyph.bbox[2])) < glyphs.at(-14)!.bbox[0]);
       assert.ok(Math.min(...math.map(glyph => glyph.bbox[1])) > Math.max(...glyphs.slice(-9).map(glyph => glyph.bbox[3])), "the stack reserves space above the next line");
       assert.equal(glyphs[0]!.baselineY, glyphs.at(-14)!.baselineY);
-      if (sample === "bar") assert.ok(math.every(glyph => Math.abs(glyph.fontSize - 10.2) < 0.001), "ordinary fractions retain their scale");
+      if (sample === "bar") assert.ok(math.every(glyph => glyph.fontSize === 12), "ordinary fractions retain full-size operands");
     }
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);

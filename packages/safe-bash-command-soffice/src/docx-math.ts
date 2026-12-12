@@ -450,10 +450,11 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         place(visit({localName: "t", text: "/", children: [], attributes: []}, size), box.width + size * 0.075, 0);
         place(visit(children[1]!, size, normal), box.width + size * 0.075, 0);
       } else if (fraction) {
-        // LibreOffice's noBar stack keeps full-size operands and a 0.05-em gap.
+        // LibreOffice's ordinary stacks keep full-size operands at every depth.
+        // The noBar stack has a 0.05-em gap.
         // Reserve complete operand bounds, including nested math, in both layouts.
-        const noBar = fractionType === "noBar", operandSize = noBar ? size : size * 0.85;
-        const numerator = visit(children[0]!, operandSize), denominator = visit(children[1]!, operandSize);
+        const noBar = fractionType === "noBar";
+        const numerator = visit(children[0]!, size), denominator = visit(children[1]!, size);
         const width = Math.max(numerator.width, denominator.width) + (noBar ? 0 : size * 0.3), axis = size * 0.3;
         const gap = size * (noBar ? 0.025 : 0.15);
         place(numerator, (width - numerator.width) / 2, axis + gap + numerator.descent);

@@ -11,8 +11,11 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     // A crop enlarges the full source behind its clipping rectangle.
     const placedWidth = Math.abs(image.width) * 100000 / (100000 - (image.crop?.[0] ?? 0) - (image.crop?.[2] ?? 0));
     const placedHeight = Math.abs(image.height) * 100000 / (100000 - (image.crop?.[1] ?? 0) - (image.crop?.[3] ?? 0));
+    const targetWidth = placedWidth * maxResolution / 72, targetHeight = placedHeight * maxResolution / 72;
+    // The four-pixel tolerance controls whether to resize, not the final dimensions.
+    if (width <= targetWidth + 4 && height <= targetHeight + 4) return {width, height};
     const scale = maxResolution > 50 && placedWidth > 0 && placedHeight > 0
-      ? Math.min(1, placedWidth * maxResolution / (72 * width), placedHeight * maxResolution / (72 * height)) : 1;
+      ? Math.min(1, targetWidth / width, targetHeight / height) : 1;
     return {width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale))};
   };
   let decoded: Awaited<ReturnType<typeof decodePngToStorage>>;

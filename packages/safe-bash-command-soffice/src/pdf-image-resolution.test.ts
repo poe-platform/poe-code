@@ -186,3 +186,40 @@ for (const [width, height, placedWidth, placedHeight, expected] of [
     }
   } finally {await fs.destroy();}
 });
+
+// Recorded LibreOffice WASM 24.8.8 at 72 DPI and 144pt square placement:
+// allow four pixels of overage before proportional downsampling starts.
+for (const [width, height, expected] of [
+  [144, 144, [144, 144]], [145, 145, [145, 145]],
+  [148, 148, [148, 148]], [149, 149, [144, 144]],
+  [148, 144, [148, 144]], [149, 144, [144, 139]],
+  [144, 148, [144, 148]], [144, 149, [139, 144]]
+] as const) it(`allows four pixels of PDF reduction tolerance for ${width}x${height}`, async () => {
+  const {decodePngImage} = await import("@poe-code/image-ast");
+  const {readZipArchiveEntries} = await import("./index.js");
+  const input = document(width, height, 144, 144), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.docx", input);
+  try {
+    const result = await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":{"type":"boolean","value":"true"},"ReduceImageResolution":{"type":"boolean","value":"true"},"MaxImageResolution":{"type":"long","value":"72"}}', "/input.docx"]),
+      signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(new TextDecoder().decode(bytes));}}
+    });
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+    assert.equal(pdf.pageCount, 1);
+    assert.ok(pdf.extractText().includes("Before image"));
+    assert.ok(pdf.extractText().includes("After image"));
+    const images = pdf.getPage(0).evaluateDisplayList().images;
+    assert.equal(images.length, 1);
+    const image = images[0]!;
+    assert.deepEqual([image.width, image.height], expected);
+    assert.deepEqual([image.matrix[0], image.matrix[3]], [144, 144]);
+    if (expected[0] === width && expected[1] === height) {
+      const source = decodePngImage(readZipArchiveEntries(input).get("word/media/image.png")!);
+      assert.deepEqual(image.decodedRgba, source.data, "retain every source color and alpha sample");
+    }
+  } finally {await fs.destroy();}
+});

@@ -5,7 +5,7 @@ import {
   readFuseDirectory,
   writeFuseFile
 } from "@poe-platform/safe-fs/runtime-core";
-import { createFs as createMockFs, readText } from "../../../tests/helpers/config-filesystem.js";
+import { createFs as createMockFs, readText } from "../tests/filesystem.js";
 import { readFileIfExists } from "@poe-code/config-mutations";
 import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 

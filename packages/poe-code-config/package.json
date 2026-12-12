@@ -44,12 +44,11 @@
   ],
   "dependencies": {
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
-    "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.2",
-    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.3",
+    "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.13",
+    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.16",
     "@poe-code/providers": "npm:@poe-platform/providers@0.0.1",
     "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
-    "ts-morph": "^27.0.2",
-    "@poe-platform/safe-fs": "1.0.1"
+    "ts-morph": "^27.0.2"
   },
   "imports": {
     "#config-filesystem": {
@@ -59,5 +58,11 @@
       "worker": "./dist/default-filesystem.workerd.js",
       "default": "./dist/default-filesystem.js"
     }
+  },
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "1.0.43"
+  },
+  "devDependencies": {
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   }
 }

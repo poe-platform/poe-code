@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createFs, readText, readTree } from "../../../tests/helpers/config-filesystem.js";
+import { createFs, readText, readTree } from "../tests/filesystem.js";
 import { readMergedDocument, readMergedDocumentReadonly } from "./store.js";
 
 it("forwards cancellation into native config reads", async () => {

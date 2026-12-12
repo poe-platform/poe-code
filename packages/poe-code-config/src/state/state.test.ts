@@ -1,6 +1,6 @@
 import { mkdirFusePath, symlinkFusePath, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import path from "node:path";
-import { createFs as createMemFs, readText } from "../../../../tests/helpers/config-filesystem.js";
+import { createFs as createMemFs, readText } from "../../tests/filesystem.js";
 import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createJobRegistry, type JobEntry } from "./jobs.js";

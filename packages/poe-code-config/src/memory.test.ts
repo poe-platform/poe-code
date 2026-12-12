@@ -1,4 +1,4 @@
-import { createFs as createMockFs } from "../../../tests/helpers/config-filesystem.js";
+import { createFs as createMockFs } from "../tests/filesystem.js";
 
 import { describe, expect, it } from "vitest";
 import {

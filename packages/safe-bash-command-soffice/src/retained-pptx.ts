@@ -813,19 +813,22 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           let rowIndex=0,hasBorders=false;
           for await(const row of index.elements(table.open+1,table.end,['tr'])){
             // PDF cells own their text; flattened rows are only for text/markup exports.
-            const cells=presentation?undefined:new RetainedSpans(storage,signal);let cellCount=0;
+            const cells=presentation?undefined:new RetainedSpans(storage,signal);let cellCount=0,coveredColumns=0;
             for await(const cell of index.elements(row.open+1,row.end,['tc'])){
               const cellStyle=style?.(rowIndex,cellCount);
               if(cellCount++)await cells?.add(tab);
               if(presentation){
+                const spanAttribute=await index.attribute(cell,'gridSpan'),authoredSpan=spanAttribute?await numeric(index,spanAttribute):1;
+                const horizontalSpan=coveredColumns?0:Number.isSafeInteger(authoredSpan)&&authoredSpan!>0?authoredSpan!:1;
+                coveredColumns=coveredColumns?coveredColumns-1:horizontalSpan-1;
                 const first=presentation.cellParagraphs.count,values=new RetainedSpans(storage,signal);
                 const paragraphs=index.elements(cell.open+1,cell.end,['p']);
-                for await(const paragraph of paragraphs){
+                if(horizontalSpan)for await(const paragraph of paragraphs){
                   const firstRun=presentation.runs.count,value=await text(index,paragraph,cell,presentation,cellStyle?.bold);
                   await values.add(value);
                   await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,await textStyles?.defaultProperty('alignment',index,paragraph,cell)??0,-1]);
                 }
-                if(presentation.cellParagraphs.count===first){
+                if(horizontalSpan && presentation.cellParagraphs.count===first){
                   const firstRun=presentation.runs.count,value=await text(index,cell,undefined,presentation,cellStyle?.bold);
                   await values.add(value);
                   await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,0,-1]);
@@ -844,7 +847,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 hasBorders ||= borders.some(value=>!Number.isNaN(value));
                 await presentation.cellBorders.add(borders);
                 await presentation.cellFills.add([fill]);
-                await presentation.cellLayouts.add([first,presentation.cellParagraphs.count-first,...margins]);
+                await presentation.cellLayouts.add([first,presentation.cellParagraphs.count-first,...margins,horizontalSpan]);
                 await presentation.cells.cell(await values.finish());
               }else await cells?.add(await text(index,cell));
             }

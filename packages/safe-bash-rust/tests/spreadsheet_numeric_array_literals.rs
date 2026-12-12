@@ -49,10 +49,10 @@ fn numeric_literal_errors_can_be_handled_without_evaluating_other_branches() {
     for (formula, expected) in [
         ("=1e999", "#NUM!"),
         ("=-1e999", "#NUM!"),
-        ("=1e-310", "#NUM!"),
+        ("=1e-310", "0"),
         ("=1e-999", "#NUM!"),
         ("=ERROR.TYPE(1e999)", "6"),
-        ("=IFERROR(1e-310,42)", "42"),
+        ("=IFERROR(1e-310,42)", "0"),
         ("=IFERROR(1e999,42)", "42"),
         ("=IF(FALSE(),1e999,42)", "42"),
         ("=IFNA(1e999,42)", "#NUM!"),

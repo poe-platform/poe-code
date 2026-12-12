@@ -298,3 +298,56 @@ export function* docxWaveUnderline(left: number, right: number, baseline: number
     yield {kind: "cubic", x1: x, y1: y, x2: x + delta, y2: y + (index % 2 ? -delta : delta), x: x + 2 * delta, y};
   }
 }
+
+/** Writer reserves one quarter of the device font height for emphasis. */
+export function docxEmphasisMetrics(kind: number, size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica") {
+  const {font} = metrics(bold, italic, family), scale = Math.round(size * 120) / font.unitsPerEm;
+  const a = Math.round(font.ascent * scale), d = Math.round(-font.descent * scale);
+  const extra = kind ? Math.max(1, Math.trunc((a + d) / 4)) : 0;
+  const above = kind === 4 ? 0 : extra, below = kind === 4 ? extra : 0;
+  const leading = Math.round(Math.round(font.lineGap * scale) / 6);
+  const ascent = (Math.round((a + above) / 6) + leading) / 20;
+  const height = (Math.round((a + d + above + below) / 6) + leading) / 20;
+  return {ascent, descent: height - ascent, height};
+}
+
+/** PDFWriter's emphasis shapes use twips, but its placement offsets are on
+ * the 720 dpi drawing device. Preserve that mapping, including glyph ink centering. */
+export function docxEmphasisPath(character: string, kind: number, x: number, baseline: number, size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", horizontalScale = 1): PdfPathSegment[] {
+  if (!kind || !character.trim()) return [];
+  const {font} = metrics(bold, italic, family), scale = size * 10 / font.unitsPerEm;
+  const ascent = Math.round(font.ascent * scale), descent = Math.round(-font.descent * scale);
+  const height = Math.max(1, Math.trunc((ascent + descent) / 4)) * 2;
+  const dot = kind === 1 || kind === 4;
+  const diameter = Math.max(1, Math.trunc(height * (dot ? 0.55 : 0.8)));
+  const radius = Math.trunc(diameter / 2), border = Math.trunc(diameter * 0.15);
+  let offset = dot ? Math.trunc(Math.trunc(height / 4) / 2) : 0;
+  if (height - diameter >= 6) offset += 3;
+  if (kind !== 4) offset += diameter;
+  const glyph = font.glyphForCodePoint(character.codePointAt(0)!);
+  const left = x + (glyph.bbox.minX + glyph.bbox.maxX) / 2 * size / font.unitsPerEm * horizontalScale - diameter / 20;
+  const top = baseline + (kind === 4 ? -descent - offset : ascent + offset) / 10;
+  const point = (a: number, b: number) => ({x: left + a / 20, y: top - b / 20});
+  const path: PdfPathSegment[] = [];
+  if (kind === 3) {
+    // Accent outline coordinates from LibreOffice vcl/source/font/EmphasisMark.cxx.
+    const positions = [[78,0],[348,79],[599,235],[843,469],[938,574],[990,669],[990,773],[990,843],[964,895],[921,947],[886,982],[860,999],[825,999],[764,999],[721,964],[686,895],[625,791],[556,660],[469,504],[400,400],[261,252],[61,61],[0,27],[9,0]];
+    const p = (index: number) => point(Math.round(positions[index]![0]! * diameter / 1000), Math.round(positions[index]![1]! * diameter / 1000));
+    path.push({kind: "move", ...p(0)});
+    for (let i = 1; i < 19; i += 3) { const a = p(i), b = p(i + 1); path.push({kind: "cubic", x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...p(i + 2)}); }
+    path.push({kind: "line", ...p(19)});
+    const a = p(20), b = p(21); path.push({kind: "cubic", x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...p(22)});
+    path.push({kind: "line", ...p(23)}, {kind: "close"});
+  } else {
+    for (const r of kind === 2 && border > 1 ? [radius, radius - border] : [radius]) {
+      const k = r * 0.5522847498307936;
+      path.push({kind: "move", ...point(radius + r, radius)});
+      for (const [a,b,c,d,e,f] of [[r,k,k,r,0,r],[-k,r,-r,k,-r,0],[-r,-k,-k,-r,0,-r],[k,-r,r,-k,r,0]]) {
+        const p1 = point(radius + a!, radius + b!), p2 = point(radius + c!, radius + d!);
+        path.push({kind: "cubic", x1:p1.x,y1:p1.y,x2:p2.x,y2:p2.y,...point(radius + e!,radius + f!)});
+      }
+      path.push({kind: "close"});
+    }
+  }
+  return path;
+}

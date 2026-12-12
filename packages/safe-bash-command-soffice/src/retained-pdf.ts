@@ -6,7 +6,7 @@ import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { cosString, formatPdfNumber, serializeCosNodeBytes } from "@poe-code/pdf-ast";
-import { docxScript, docxPosition, odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
+import { docxEmphasisMetrics, docxEmphasisPath, docxScript, docxPosition, odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
 import { formatCounter } from "./retained-docx-numbering.js";
@@ -792,7 +792,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
       hasInlineImages ||= !!style.image;
       hasEscapement ||= style.escapementSize !== undefined;
-      if (style.horizontalScale || style.characterSpacing || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
+      if (style.emphasis || style.horizontalScale || style.characterSpacing || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
     }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
@@ -945,7 +945,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           // Impress paints list labels against the body line without enlarging it.
           if (!active?.presentationMarker) {
-            if (active?.position !== undefined && !math && !image) {
+            if (active?.emphasis && !math && !image) {
+              const bounds = docxEmphasisMetrics(active.emphasis, lineSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+              ascent = Math.max(ascent, bounds.ascent + ascentOffset);
+              descent = Math.max(descent, bounds.descent);
+              natural = Math.max(natural, bounds.height);
+            } else if (active?.position !== undefined && !math && !image) {
               const offset = docxPosition(active.position, runSize, active.bold ?? heading, !!active.italic, active.fontFamily);
               ascent = Math.max(ascent, offset.ascent + ascentOffset);
               descent = Math.max(descent, offset.descent);
@@ -1477,7 +1482,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     await highlight(width, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
                   }
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
-                  if (active && (tracking || active.autoKerning || kernEnabled)) {
+                  if (active && (active.emphasis || tracking || active.autoKerning || kernEnabled)) {
                     let run = "";
                     for (const character of part.text) {
                       const previousStyle = firstCharacter ? previousPaintedStyle : active;
@@ -1493,9 +1498,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         x += kern;
                         await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`); run = "";
                       }
+                      if (active.emphasis) {
+                        const segments = docxEmphasisPath(character, active.emphasis, x, y + rise, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, scale);
+                        if (segments.length) {
+                          let path = "";
+                          for (const segment of segments) {
+                            if (segment.kind === "move") path += `${segment.x} ${segment.y} m\n`;
+                            else if (segment.kind === "line") path += `${segment.x} ${segment.y} l\n`;
+                            else if (segment.kind === "cubic") path += `${segment.x1} ${segment.y1} ${segment.x2} ${segment.y2} ${segment.x} ${segment.y} c\n`;
+                            else if (segment.kind === "close") path += "h\n";
+                          }
+                          await pdf.append(`ET\nq\n${paint} rg\n${path}f*\nQ\nBT\n${scale} 0 0 1 ${x} ${y} Tm\n`);
+                        }
+                      }
                       run += character; paintedCharacter = character; paintedSize = part.size;
-                      if (tracking > 0) {
-                        x += (await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily)) * scale + tracking;
+                      if (tracking > 0 || active.emphasis) {
+                        x += (await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily)) * scale + Math.max(0, tracking);
                         await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`); run = "";
                       }
                     }

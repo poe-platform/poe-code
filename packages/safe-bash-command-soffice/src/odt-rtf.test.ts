@@ -58,7 +58,7 @@ for (const route of ["command", "file"] as const) for (const defaults of [false,
   const result = await runSofficeFileCli(["--convert-to", "pdf", "--outdir", "/output", "/output/input.rtf"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
   assert.equal(result.exitCode, 0);
   const glyphs = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
-  const runs = [["Red", [255, 0, 0], 24], ["Blue", [0, 0, 255], 24], ["Black", [0, 0, 0], 24], ["Blue", [0, 0, 255], 24], ["Red", [255, 0, 0], 24], ["Direct", [17, 34, 51], 11], ["Default", [0, defaults ? 255 : 0, 0], 11]] as const;
+  const runs = [["Red", [255, 0, 0], 24], ["Blue", [0, 0, 255], 24], ["Black", [0, 0, 0], 24], ["Blue", [0, 0, 255], 24], ["Red", [255, 0, 0], 24], ["Direct", [17, 34, 51], 12], ["Default", [0, defaults ? 255 : 0, 0], 12]] as const;
   assert.deepEqual(glyphs.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255)), g.fontSize]),
     runs.flatMap(([text, color, size]) => [...text].map(char => [char, color, size])));
 });
@@ -99,7 +99,7 @@ for (const route of ["command", "file"] as const) it(`preserves current-page fie
   for await (const bytes of renderRtf(toByteSource(output), {format: "text", signal: new AbortController().signal})) visible += new TextDecoder().decode(bytes);
   for await (const bytes of renderRtf(toByteSource(output), {format: "html", signal: new AbortController().signal})) html += new TextDecoder().decode(bytes);
   assert.equal(visible.trim(), "Before 1 between 1 after.");
-  assert.ok(html.includes('<strong><span style="font-family:&#39;Times New Roman&#39;;font-size:11pt">1</span></strong>'), html);
+  assert.ok(html.includes('<strong><span style="font-family:&#39;Times New Roman&#39;;font-size:12pt">1</span></strong>'), html);
   assert.ok(html.includes('<em><span style="font-family:&#39;Times New Roman&#39;;font-size:10.5pt">1</span></em>'), html);
   assert.ok(html.includes("font-size:10.5pt"), html);
 });

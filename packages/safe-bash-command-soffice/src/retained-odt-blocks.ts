@@ -18,7 +18,7 @@ import { odtLength } from "./odt-length.js";
 import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
 
 /** ODT PDF blocks retain text, frame order and packaged media in caller storage. */
-export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks, resources: SpanMap, stylesXml?: RetainedXml): Promise<void> {
+export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks, resources: SpanMap, stylesXml?: RetainedXml, bodyFontSize = 11): Promise<void> {
   const index = new OfficeXml(xml, storage, signal);
   await index.retain();
   const definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
@@ -207,7 +207,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const family = await families.get(BigInt(at));
         if (pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || color || family || uri) {
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
-          view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : 11) : 0));
+          view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
           bytes[90] = counted ? 2 : 0;
           bytes[91] = pageCount ? 2 : 0;

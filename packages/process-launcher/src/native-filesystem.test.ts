@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { createLogWriter, createStateStore, listManagedProcesses } from "./index.js";
 import type { ProcessState } from "./types.js";
 const state: ProcessState = {

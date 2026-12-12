@@ -1,7 +1,7 @@
 
 
 
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ProcessSpec } from "../types.js";
 import { createSimulation as createSimulationFromIndex } from "./index.js";

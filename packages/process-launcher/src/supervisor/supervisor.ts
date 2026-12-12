@@ -1,5 +1,5 @@
 import { spawn as spawnChildProcess } from "node:child_process";
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
 import os from "node:os";
 import path from "node:path";
 import {

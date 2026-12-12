@@ -1,6 +1,6 @@
 import { withLauncherFileSystem } from "../filesystem.js";
-import { statFusePath, removeFusePath, renameFusePath, readFuseDirectory, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { statFusePath, removeFusePath, renameFusePath, readFuseDirectory, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import path from "node:path";
 import { hasOwnErrorCode } from "../errors.js";
 import type { LogWriter } from "../types.js";

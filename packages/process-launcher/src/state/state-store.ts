@@ -1,7 +1,7 @@
-import { rmdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { rmdirFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { withLauncherFileSystem, writeManagedFile } from "../filesystem.js";
-import { statFusePath, readFuseDirectory, removeFusePath, readFuseFile, mkdirFusePath, renameFusePath } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { statFusePath, readFuseDirectory, removeFusePath, readFuseFile, mkdirFusePath, renameFusePath } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { ProcessState, StateStore } from "../types.js";

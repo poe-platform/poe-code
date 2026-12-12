@@ -1,9 +1,9 @@
-import { resolveFusePath, compareFuseInodes } from "@poe-code/safe-fs/runtime-core";
-import type { ResolvedFusePath } from "@poe-code/safe-fs/contracts";
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import { resolveFusePath, compareFuseInodes } from "@poe-platform/safe-fs/runtime-core";
+import type { ResolvedFusePath } from "@poe-platform/safe-fs/contracts";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
 import { withLauncherFileSystem, writeManagedFile } from "./filesystem.js";
-import { mkdirFusePath, writeFuseFile, readFuseFile, removeFusePath, statFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, writeFuseFile, readFuseFile, removeFusePath, statFusePath, readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { TextDecoder } from "node:util";

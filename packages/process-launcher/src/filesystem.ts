@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
-import { openFuseFile, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
-import { BytePath, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
+import { openFuseFile, resolveFuseParent } from "@poe-platform/safe-fs/runtime-core";
+import { BytePath, type FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { hasOwnErrorCode } from "./errors.js";
 
 export async function withLauncherFileSystem<T>(borrowed: FuseFileSystem | undefined, operation: (fs: FuseFileSystem) => Promise<T>): Promise<T> {

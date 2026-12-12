@@ -1,5 +1,5 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 
 import { describe, expect, it } from "vitest";
 import { assertPathHasNoSymbolicLinks } from "./path-safety.js";

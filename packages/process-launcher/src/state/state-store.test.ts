@@ -1,8 +1,8 @@
-import { symlinkFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { symlinkFusePath, statFusePath } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { onTestFinished } from "vitest";
-import { readFuseFile, mkdirFusePath, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, mkdirFusePath, writeFuseFile, readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 
 import path from "node:path";

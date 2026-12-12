@@ -1,7 +1,7 @@
 
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 
-import { readFuseFile, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, resolveFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { spawnSync } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";

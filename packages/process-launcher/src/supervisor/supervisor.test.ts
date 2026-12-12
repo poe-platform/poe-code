@@ -1,20 +1,20 @@
 import type { RunHandle } from "@poe-code/process-runner";
 import path from "node:path";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { onTestFinished } from "vitest";
-import { readFuseFile, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, mkdirFusePath } from "@poe-platform/safe-fs/runtime-core";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { createMockRunner } from "@poe-code/process-runner/testing";
 import type { ProcessSpec, ProcessState, SupervisorOptions, ReadyCheck } from "../types.js";
 const resolveWorkspaceMock = vi.hoisted(() => vi.fn());
 const spawnMock = vi.hoisted(() => vi.fn());
 const openWorkspaceFs = vi.hoisted(() => vi.fn());
-vi.mock("@poe-code/safe-fs/fs/real", () => ({ openRealFuseFileSystem: openWorkspaceFs }));
+vi.mock("@poe-platform/safe-fs/fs/real", () => ({ openRealFuseFileSystem: openWorkspaceFs }));
 beforeEach(() => {
     openWorkspaceFs.mockReset().mockImplementation(async () => createMemoryFuseFileSystem());
 });

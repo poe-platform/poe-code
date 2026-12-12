@@ -1,7 +1,7 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import path from "node:path";
 import { createMockRunner, type MockRunBehavior, type RunHandle, type Runner, type RunSpec } from "@poe-code/process-runner";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { createLogWriter } from "../logs/log-writer.js";
 import { createStateStore } from "../state/state-store.js";
 import { createSupervisor } from "../supervisor/supervisor.js";

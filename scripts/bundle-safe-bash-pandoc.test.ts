@@ -64,7 +64,7 @@ it("uses prepared Pandoc adapters in the standalone browser shell build", async 
   expect(filtered.blocks).toEqual([{ t: "Para", c: [{ t: "Str", c: "HELLO" }] }]);
 });
 
-it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc public bundles in workerd without Node compatibility (%s)", async tableScenario => {
+it("runs composed Sips, Shuf and streamed Pandoc public bundles in workerd without Node compatibility", async () => {
   const fsBuild = await build({
     entryPoints: [publishedEntry("@poe-platform/safe-fs", "./core", "workerd")],
     bundle: true, platform: "browser", format: "cjs", write: false,
@@ -265,65 +265,62 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
     `),
   });
   try {
-    if (tableScenario === "tables") {
-      const response = await runtime.dispatchFetch("https://pandoc.test");
-      expect(response.status, response.status === 200 ? undefined : await response.clone().text()).toBe(200);
-      expect(await response.json()).toEqual({ exitCode: 0, stdout: "<p><strong>portable</strong></p>\n", stderr: "" });
-      const numbers = await runtime.dispatchFetch("https://pandoc.test/json-numbers");
-      expect(numbers.status).toBe(200);
-      expect(await numbers.json()).toEqual({width: 0.1, rejected: {code: "E_AST", message: "Number exceeds exact integer range or is rounded"}});
-      const cancelled = await runtime.dispatchFetch("https://pandoc.test/cancel-lua");
-      const cancelledText = await cancelled.text();
-      expect(cancelled.status, cancelledText).toBe(200);
-      expect(JSON.parse(cancelledText)).toEqual([
-        {mode: "sdk", code: "E_CANCELLED", sourceClosed: true},
-        {mode: "command", aborted: true, name: "AbortError", stdout: "", stderr: "", sourceClosed: true}
-      ]);
-      for (const scenario of ["lua", "sdk", "ranges"]) {
-        const filtered = await runtime.dispatchFetch("https://pandoc.test/" + scenario);
-        expect(await filtered.json()).toEqual({exitCode: 0, stdout: "<p><strong>PORTABLE</strong></p>\n", stderr: ""});
+    const response = await runtime.dispatchFetch("https://pandoc.test");
+    expect(response.status, response.status === 200 ? undefined : await response.clone().text()).toBe(200);
+    expect(await response.json()).toEqual({ exitCode: 0, stdout: "<p><strong>portable</strong></p>\n", stderr: "" });
+    const numbers = await runtime.dispatchFetch("https://pandoc.test/json-numbers");
+    expect(numbers.status).toBe(200);
+    expect(await numbers.json()).toEqual({width: 0.1, rejected: {code: "E_AST", message: "Number exceeds exact integer range or is rounded"}});
+    const cancelled = await runtime.dispatchFetch("https://pandoc.test/cancel-lua");
+    const cancelledText = await cancelled.text();
+    expect(cancelled.status, cancelledText).toBe(200);
+    expect(JSON.parse(cancelledText)).toEqual([
+      {mode: "sdk", code: "E_CANCELLED", sourceClosed: true},
+      {mode: "command", aborted: true, name: "AbortError", stdout: "", stderr: "", sourceClosed: true}
+    ]);
+    for (const scenario of ["lua", "sdk", "ranges"]) {
+      const filtered = await runtime.dispatchFetch("https://pandoc.test/" + scenario);
+      expect(await filtered.json()).toEqual({exitCode: 0, stdout: "<p><strong>PORTABLE</strong></p>\n", stderr: ""});
+    }
+    for (const scenario of ["tables", "json-tables"]) {
+      const tablesResponse = await runtime.dispatchFetch("https://pandoc.test/" + scenario);
+      const tablesText = await tablesResponse.text();
+      expect(tablesResponse.status, tablesText).toBe(200);
+      const expectedTable = new TextEncoder().encode('<table>\n<thead>\n<tr>\n<th>header</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>' + "x".repeat(65536) + '</td>\n</tr>\n</tbody>\n</table>\n');
+      const attr = ["", [], []];
+      const row = (text: string) => [attr, [[attr, {t: "AlignDefault"}, 1, 1, [{t: "Plain", c: [{t: "Str", c: text}]}]]]];
+      const expectedJson = new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1, 23, 1, 2], meta: {}, blocks: [
+        {t: "Table", c: [attr, [null, []], [[{t: "AlignDefault"}, {t: "ColWidthDefault"}]], [attr, [row("header")]], [[attr, 0, [], [row("x".repeat(65536))]]], [attr, []]]}
+      ]}) + "\n");
+      const expectedBytes = scenario === "tables" ? expectedTable : expectedJson;
+      let expectedHash = 2166136261;
+      for (const byte of expectedBytes) expectedHash = Math.imul(expectedHash ^ byte, 16777619) >>> 0;
+      const tables = JSON.parse(tablesText) as {mode: string; opened: number; bytesWritten: number; largestWrite: number; hash: number; exitCode: number; stderr: string; remaining: unknown[]}[];
+      expect(tables.map(table => table.mode)).toEqual(["sdk", "command", "sdk-file", "command-file", "standalone-file"]);
+      for (const table of tables) {
+        expect(table).toMatchObject({bytesWritten: expectedBytes.length, hash: expectedHash, exitCode: 0, stderr: "", remaining: []});
+        // Only the explicitly small SDK caches must spill; command defaults can retain this input in memory.
+        if (table.mode !== "command" && table.mode !== "command-file") expect(table.opened).toBeGreaterThan(0);
+        expect(table.largestWrite).toBeLessThanOrEqual(16384);
       }
     }
-    const scenario = tableScenario;
-    const tablesResponse = await runtime.dispatchFetch("https://pandoc.test/" + scenario);
-    const tablesText = await tablesResponse.text();
-    expect(tablesResponse.status, tablesText).toBe(200);
-    const expectedTable = new TextEncoder().encode('<table>\n<thead>\n<tr>\n<th>header</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>' + "x".repeat(65536) + '</td>\n</tr>\n</tbody>\n</table>\n');
-    const attr = ["", [], []];
-    const row = (text: string) => [attr, [[attr, {t: "AlignDefault"}, 1, 1, [{t: "Plain", c: [{t: "Str", c: text}]}]]]];
-    const expectedJson = new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1, 23, 1, 2], meta: {}, blocks: [
-      {t: "Table", c: [attr, [null, []], [[{t: "AlignDefault"}, {t: "ColWidthDefault"}]], [attr, [row("header")]], [[attr, 0, [], [row("x".repeat(65536))]]], [attr, []]]}
-    ]}) + "\n");
-    const expectedBytes = scenario === "tables" ? expectedTable : expectedJson;
-    let expectedHash = 2166136261;
-    for (const byte of expectedBytes) expectedHash = Math.imul(expectedHash ^ byte, 16777619) >>> 0;
-    const tables = JSON.parse(tablesText) as {mode: string; opened: number; bytesWritten: number; largestWrite: number; hash: number; exitCode: number; stderr: string; remaining: unknown[]}[];
-    expect(tables.map(table => table.mode)).toEqual(["sdk", "command", "sdk-file", "command-file", "standalone-file"]);
-    for (const table of tables) {
-      expect(table).toMatchObject({bytesWritten: expectedBytes.length, hash: expectedHash, exitCode: 0, stderr: "", remaining: []});
-      // Only the explicitly small SDK caches must spill; command defaults can retain this input in memory.
-      if (table.mode !== "command" && table.mode !== "command-file") expect(table.opened).toBeGreaterThan(0);
-      expect(table.largestWrite).toBeLessThanOrEqual(16384);
-    }
-    if (tableScenario === "tables") {
-      const composedResponse = await runtime.dispatchFetch("https://pandoc.test/composed");
-      const composedText = await composedResponse.text();
-      expect(composedResponse.status, composedText).toBe(200);
-      const composed = JSON.parse(composedText) as {exitCode: number; stdout: string; stderr: string}[];
-      expect(composed.every(result => result.exitCode === 0 && result.stderr === "")).toBe(true);
-      expect(composed[1]!.stdout).toContain("description: shared-vfs");
-      expect(composed[3]!.stdout).toMatch(/^<p>(HELLO\nWORLD|WORLD\nHELLO)<\/p>\n$/);
-      for (const [scenario, code, status] of [["host", "E_AST", 4], ["syntax", "E_AST", 4], ["missing", "E_IO", 9], ["budget", "E_LIMIT", 7]]) {
-        const failed = await runtime.dispatchFetch("https://pandoc.test/" + scenario);
-        expect(await failed.json()).toEqual({exitCode: status, stdout: "", stderr: expect.stringContaining(code)});
-      }
+    const composedResponse = await runtime.dispatchFetch("https://pandoc.test/composed");
+    const composedText = await composedResponse.text();
+    expect(composedResponse.status, composedText).toBe(200);
+    const composed = JSON.parse(composedText) as {exitCode: number; stdout: string; stderr: string}[];
+    expect(composed.every(result => result.exitCode === 0 && result.stderr === "")).toBe(true);
+    expect(composed[1]!.stdout).toContain("description: shared-vfs");
+    expect(composed[3]!.stdout).toMatch(/^<p>(HELLO\nWORLD|WORLD\nHELLO)<\/p>\n$/);
+    for (const [scenario, code, status] of [["host", "E_AST", 4], ["syntax", "E_AST", 4], ["missing", "E_IO", 9], ["budget", "E_LIMIT", 7]]) {
+      const failed = await runtime.dispatchFetch("https://pandoc.test/" + scenario);
+      expect(await failed.json()).toEqual({exitCode: status, stdout: "", stderr: expect.stringContaining(code)});
     }
   } finally {
     await runtime.dispose();
   }
 }, 120_000);
 
-it.each([["csv", "html"], ["csv", "json"], ["json", "json"]])("uses caller-supplied R2 pages and cleans them on success, failure and cancellation (%s to %s)", async (from, target) => {
+it("uses caller-supplied R2 pages and cleans them on success, failure and cancellation", async () => {
   const fixture = await build({
     stdin: {resolveDir: root, contents: `export * from ${JSON.stringify(publishedEntry("@poe-platform/safe-fs", "./core", "workerd"))}; export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";`},
     bundle: true, platform: "browser", format: "cjs", write: false,
@@ -334,7 +331,10 @@ it.each([["csv", "html"], ["csv", "json"], ["json", "json"]])("uses caller-suppl
       const fixture = (() => {const module = {exports: {}}; ${fixture.outputFiles[0]!.text}; return module.exports;})();
       const pandoc = api;
       export default {async fetch(request, env) {
-        const mode = new URL(request.url).pathname.slice(1);
+        const [mode, from, target] = new URL(request.url).pathname.slice(1).split("/");
+        if (!["success", "failure", "cancel"].includes(mode)
+          || !(from === "csv" && (target === "html" || target === "json") || from === "json" && target === "json"))
+          throw new Error("Unknown R2 conversion scenario");
         const namespace = fixture.createMemoryFuseFileSystem();
         await fixture.mkdirFusePath(namespace, "/spill");
         const {fs, events} = fixture.createR2PagedFixture(namespace, env.PAGES);
@@ -342,13 +342,13 @@ it.each([["csv", "html"], ["csv", "json"], ["json", "json"]])("uses caller-suppl
         let length = 0, hash = 2166136261, largest = 0, closed = 0, aborted = 0, error;
         try {
           await pandoc.convertToOutput([{chunks: (async function* () {
-            const json = ${JSON.stringify(from)} === "json";
+            const json = from === "json";
             yield new TextEncoder().encode(json
               ? '{"blocks":[{"c":[{"c":"'
               : "header\\n");
             for (let index = 0; index < 8; index++) yield new Uint8Array(8192).fill(120);
             if (json) yield new TextEncoder().encode('","t":"Str"}],"t":"Para"}],"meta":{"10":{"t":"MetaBool","c":true},"2":{"t":"MetaString","c":"two"}},"pandoc-api-version":[1e0,23,1,2]}');
-          })()}], {from: ${JSON.stringify(from)}, to: ${JSON.stringify(target)}}, {
+          })()}], {from, to: target}, {
             signal: controller.signal, workingFiles: {fs, directory: "/spill", cacheBytes: 16384},
             output: {async write(bytes) {
               if (mode === "failure") throw new Error("destination unavailable");
@@ -364,38 +364,40 @@ it.each([["csv", "html"], ["csv", "json"], ["json", "json"]])("uses caller-suppl
     `),
   });
   try {
-    const attr = ["", [], []];
-    const row = (text: string) => [attr, [[attr, {t: "AlignDefault"}, 1, 1, [{t: "Plain", c: [{t: "Str", c: text}]}]]]];
-    const payload = "x".repeat(65536);
-    const expected = new TextEncoder().encode(from === "json"
-      ? JSON.stringify({"pandoc-api-version": [1, 23, 1, 2], meta: {"2": {t: "MetaString", c: "two"}, "10": {t: "MetaBool", c: true}}, blocks: [{c: [{c: payload, t: "Str"}], t: "Para"}]}) + "\n"
-      : target === "html"
-      ? '<table>\n<thead>\n<tr>\n<th>header</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>' + payload + '</td>\n</tr>\n</tbody>\n</table>\n'
-      : JSON.stringify({"pandoc-api-version": [1, 23, 1, 2], meta: {}, blocks: [
-        {t: "Table", c: [attr, [null, []], [[{t: "AlignDefault"}, {t: "ColWidthDefault"}]], [attr, [row("header")]], [[attr, 0, [], [row(payload)]]], [attr, []]]}
-      ]}) + "\n");
-    let hash = 2166136261;
-    for (const byte of expected) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
-    for (const mode of ["success", "failure", "cancel"]) {
-      const response = await runtime.dispatchFetch("https://pandoc.test/" + mode);
-      const text = await response.text();
-      expect(response.status, text).toBe(200);
-      const result = JSON.parse(text);
-      expect(result).toMatchObject({remaining: 0, namespace: [], events: {largestTransfer: 16384}});
-      expect(result.events.opened).toBeGreaterThan(0);
-      expect(result.events.closed).toBe(result.events.opened);
-      expect(result.events.reads).toBeGreaterThan(0);
-      expect(result.events.writes).toBeGreaterThan(0);
-      expect(result.largest).toBeLessThanOrEqual(16384);
-      if (mode === "success") {
-        expect(result.error).toBeUndefined();
-        expect(result).toMatchObject({length: expected.length, hash, closed: 1, aborted: 0});
-      }
-      else {
-        expect(result).toMatchObject({closed: 0, aborted: 1});
-        expect(result.length).toBeLessThan(expected.length);
-        if (mode === "cancel") expect(result.error).toMatchObject({code: "E_CANCELLED"});
-        else expect(result.error).toMatchObject({code: "E_IO", message: "Capability failed"});
+    for (const [from, target] of [["csv", "html"], ["csv", "json"], ["json", "json"]]) {
+      const attr = ["", [], []];
+      const row = (text: string) => [attr, [[attr, {t: "AlignDefault"}, 1, 1, [{t: "Plain", c: [{t: "Str", c: text}]}]]]];
+      const payload = "x".repeat(65536);
+      const expected = new TextEncoder().encode(from === "json"
+        ? JSON.stringify({"pandoc-api-version": [1, 23, 1, 2], meta: {"2": {t: "MetaString", c: "two"}, "10": {t: "MetaBool", c: true}}, blocks: [{c: [{c: payload, t: "Str"}], t: "Para"}]}) + "\n"
+        : target === "html"
+        ? '<table>\n<thead>\n<tr>\n<th>header</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>' + payload + '</td>\n</tr>\n</tbody>\n</table>\n'
+        : JSON.stringify({"pandoc-api-version": [1, 23, 1, 2], meta: {}, blocks: [
+          {t: "Table", c: [attr, [null, []], [[{t: "AlignDefault"}, {t: "ColWidthDefault"}]], [attr, [row("header")]], [[attr, 0, [], [row(payload)]]], [attr, []]]}
+        ]}) + "\n");
+      let hash = 2166136261;
+      for (const byte of expected) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
+      for (const mode of ["success", "failure", "cancel"]) {
+        const response = await runtime.dispatchFetch("https://pandoc.test/" + mode + "/" + from + "/" + target);
+        const text = await response.text();
+        expect(response.status, text).toBe(200);
+        const result = JSON.parse(text);
+        expect(result).toMatchObject({remaining: 0, namespace: [], events: {largestTransfer: 16384}});
+        expect(result.events.opened).toBeGreaterThan(0);
+        expect(result.events.closed).toBe(result.events.opened);
+        expect(result.events.reads).toBeGreaterThan(0);
+        expect(result.events.writes).toBeGreaterThan(0);
+        expect(result.largest).toBeLessThanOrEqual(16384);
+        if (mode === "success") {
+          expect(result.error).toBeUndefined();
+          expect(result).toMatchObject({length: expected.length, hash, closed: 1, aborted: 0});
+        }
+        else {
+          expect(result).toMatchObject({closed: 0, aborted: 1});
+          expect(result.length).toBeLessThan(expected.length);
+          if (mode === "cancel") expect(result.error).toMatchObject({code: "E_CANCELLED"});
+          else expect(result.error).toMatchObject({code: "E_IO", message: "Capability failed"});
+        }
       }
     }
   } finally {await runtime.dispose();}

@@ -562,7 +562,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash/tests/shell/getopts-independent-20260827/stage2/safejs-getopts-g2-correction-618d8967/evidence-v1/**",
   "packages/safe-bash/tests/shell/getopts/evidence/design-v1/**",
   "packages/safe-bash/tests/shell/getopts/evidence/phase1-author/**",
-  "packages/safe-bash/tests/shell/getopts/runtime/evidence-v1/**",
   "packages/safe-bash/tests/shell/getopts/stage2-design/**",
   "packages/safe-bash/tests/shell/indexed-arrays-design-20260828/addendum-v1/**",
   "packages/safe-bash/tests/shell/indexed-arrays-design-20260828/addendum-v3/**",

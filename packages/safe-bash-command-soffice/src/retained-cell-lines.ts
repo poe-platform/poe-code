@@ -7,14 +7,17 @@ import {docxRunWidth} from "./docx-run-size.js";
 
 /** Byte positions of line starts, kept in caller storage even for large cells. */
 export async function retainCellLines(storage: PagedStorage, text: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>> | undefined, width: number, signal: AbortSignal, impress = false) {
+  const widths = new IntegerTable(storage);
   const starts = new IntegerTable(storage), baselines = new IntegerTable(storage), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
   const iterator = styles?.[Symbol.asyncIterator]();
   let style = await iterator?.next(), position = 0, count = 0, used = 0, wordStart = 0, wordWidth = 0, space = true;
+  let inkWidth = 0, beforeWordWidth = 0;
   let size = 0, wordSize = 0, beforeWordSize = 0, baseline = 0, previousSize = 0;
   let descent = 0, wordDescent = 0, beforeWordDescent = 0, previousDescent = 0;
   // Impress measures on a 600dpi device, then retains hundredths of a millimetre.
   const deviceMetric = (points: number) => Math.round(Math.round(points * 600 / 72) * 2540 / 600) * 72 / 2540;
-  const finishLine = async (lineSize: number, lineDescent: number) => {
+  const finishLine = async (lineSize: number, lineDescent: number, lineWidth = inkWidth) => {
+    await widths.set(BigInt(count), BigInt(Math.round(lineWidth * 1_000_000)));
     if (!lineSize) {
       lineSize = impress ? deviceMetric(docxFontAscent(10)) : 10;
       lineDescent = impress ? deviceMetric(docxFontDescent(10)) : 0;
@@ -33,10 +36,10 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         await finishLine(size, descent);
         await starts.set(BigInt(count++), BigInt(position + bytes));
         size = wordSize = descent = wordDescent = 0;
-        used = 0; wordWidth = 0; space = true;
+        used = inkWidth = 0; wordWidth = 0; space = true;
       } else {
         const blank = character === " " || character === "\t";
-        if (!blank && space) { wordStart = position; wordWidth = 0; beforeWordSize = size; beforeWordDescent = descent; wordSize = wordDescent = 0; }
+        if (!blank && space) { wordStart = position; wordWidth = 0; beforeWordWidth = inkWidth; beforeWordSize = size; beforeWordDescent = descent; wordSize = wordDescent = 0; }
         const math = active?.math;
         const runSize = math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.size ?? 10;
         const ascent = impress ? deviceMetric(docxFontAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : runSize;
@@ -45,18 +48,18 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         if (math && advance > width) throw new Error("Unsupported DOCX equation: wider than the table cell");
         if (!blank && used && used + advance > width) {
           const moveWord = wordWidth > 0 && wordWidth + advance <= width && used > wordWidth;
-          await finishLine(moveWord ? beforeWordSize : size, moveWord ? beforeWordDescent : descent);
+          await finishLine(moveWord ? beforeWordSize : size, moveWord ? beforeWordDescent : descent, moveWord ? beforeWordWidth : inkWidth);
           await starts.set(BigInt(count++), BigInt(moveWord ? wordStart : position));
           size = moveWord ? wordSize : 0;
           descent = moveWord ? wordDescent : 0;
-          used = moveWord ? wordWidth : 0;
+          used = inkWidth = moveWord ? wordWidth : 0;
           if (!moveWord) { wordStart = position; wordWidth = 0; wordSize = wordDescent = 0; }
         }
         size = Math.max(size, ascent);
         descent = Math.max(descent, below);
         if (!blank) { wordSize = Math.max(wordSize, ascent); wordDescent = Math.max(wordDescent, below); }
         used += advance;
-        if (!blank) wordWidth += advance;
+        if (!blank) {wordWidth += advance; inkWidth = used;}
         space = blank;
       }
       position += bytes;
@@ -65,5 +68,5 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
   for await (const bytes of text) { signal.throwIfAborted(); await consume(decoder.decode(bytes, {stream: true})); await yieldTurn(signal); }
   await consume(decoder.decode());
   await finishLine(size, descent);
-  return {starts, count, baselines, height: baseline + (impress ? previousDescent + 72 / 2540 : Math.max(0, previousSize * 0.5 - 5))};
+  return {starts, count, baselines, widths, height: baseline + (impress ? previousDescent + 72 / 2540 : Math.max(0, previousSize * 0.5 - 5))};
 }

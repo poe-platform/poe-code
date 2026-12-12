@@ -285,8 +285,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   let tableFrame: typeof textFrame;
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
   let endnotesStarted = false;
-  const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false): Promise<SofficeSnapshot & {styles: SofficeSnapshot; trim: number; hasTabs: boolean; notes: FootnoteLine[]; bookmarks: SofficeSnapshot}> => {
+  const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false): Promise<SofficeSnapshot & {styles: SofficeSnapshot; trim: number; alignments?: SofficeSnapshot; hasTabs: boolean; notes: FootnoteLine[]; bookmarks: SofficeSnapshot}> => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal), bookmarks = new RetainedSpans(storage, signal);
+    const alignments = cell ? new RetainedSpans(storage, signal) : undefined;
     const notes: FootnoteLine[] = [];
     let {size, bold, italic, underline, strike, textPosition, hidden} = await font(element, "paragraph");
     if (presentation) size ??= 18;
@@ -445,6 +446,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           length++;
         }
         for await (const paragraph of index.elements(at, end, ["p", "h"], true, true)) {
+          if (alignments) {
+            const {alignment} = await paragraphProperties(paragraph);
+            const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
+            view.setFloat64(0, length);
+            view.setFloat64(8, alignment === "center" ? 0.5 : alignment === "right" ? 1 : 0);
+            await alignments.add({position: await storage.append(bytes), size: bytes.length});
+          }
           ({size, bold, italic, underline, strike, textPosition, hidden} = await font(paragraph, "paragraph"));
           if (presentation) size ??= 18;
           at = paragraph.open; break;
@@ -593,6 +601,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       await storage.write(marks.position + at, bytes);
     }
     return {position: joined.position + Math.max(0, trim), size: trim < 0 ? 0 : last - trim,
+      ...(alignments ? {alignments: await alignments.finish()} : {}),
       styles: await formats.finish(), trim: Math.max(0, trim), hasTabs, notes, bookmarks: marks};
   };
   const paragraph = async (first: number, end: number, heading: boolean, element: OdtListElement, properties: Awaited<ReturnType<typeof paragraphProperties>>) => {

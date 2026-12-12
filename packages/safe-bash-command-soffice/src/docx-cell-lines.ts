@@ -51,6 +51,9 @@ export class DocxCellLines {
     const space = character === ' ' || character === '\t';
     if (space) {
       if (this.end === this.position) {this.breakStart = this.position; this.beforeBreak = this.inkWidth; this.beforeBreakSize = this.size; this.beforeBreakDescent = this.descent; this.wordSize = this.wordDescent = 0;}
+      // A wrap trims the space from the painted span, but keeps its font metrics.
+      this.beforeBreakSize = Math.max(this.beforeBreakSize, ascent);
+      this.beforeBreakDescent = Math.max(this.beforeBreakDescent, descent);
       this.breakEnd = this.position + length;
       this.breakWidth = this.width + advance;
     } else if (this.end > this.start && this.width + advance > this.maximum) {

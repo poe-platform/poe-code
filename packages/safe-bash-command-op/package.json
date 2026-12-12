@@ -42,8 +42,8 @@
     "memfs": "4.56.10",
     "tsx": ">=4.21.0",
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.0.tgz",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
   }
 }

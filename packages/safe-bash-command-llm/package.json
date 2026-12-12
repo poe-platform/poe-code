@@ -111,14 +111,14 @@
     "generate:printable-ranges": "node scripts/generate-unicode-ranges.mjs"
   },
   "devDependencies": {
-    "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.2",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.5",
-    "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.1",
-    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
-    "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.8",
-    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.3",
-    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.3"
+    "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.13",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
+    "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.11",
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.17",
+    "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.14",
+    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.17",
+    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.16"
   },
   "peerDependencies": {
     "yaml": "2.9.0"

@@ -134,16 +134,19 @@ for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
       const black = new Jbig2Image().parseChunks(chunks);
       assert.ok(black.some(value => value !== 0), "fixture contains ink");
       const raw = Uint8Array.from(black, value => value ^ 255);
-      for (const inverted of [false, true]) for (const chained of [false, true]) {
-        await writeFuseFile(fs, "/in.pdf", document(entry.data, entry.globals, false, inverted, chained, entry.width, entry.height, entry.stencil));
+      for (const inverted of [false, true]) {
         await writeFuseFile(fs, "/raw.pdf", document(raw, undefined, true, inverted, false, entry.width, entry.height, entry.stencil));
         for (const command of ["pdftoppm -png -singlefile -r 72", "pdftocairo -png -singlefile -r 72", "pdfimages -png", "pdfimages"]) {
-          for (const input of ["in", "raw"]) {
-            const result = await shell.exec(`TMPDIR=/scratch ${command} /${input}.pdf /${input}`);
-            assert.equal(result.exitCode, 0, result.stderr);
-          }
+          const reference = await shell.exec(`TMPDIR=/scratch ${command} /raw.pdf /raw`);
+          assert.equal(reference.exitCode, 0, reference.stderr);
           const suffix = command === "pdfimages" ? "-000.pbm" : command.startsWith("pdfimages") ? "-000.png" : ".png";
-          assert.deepEqual(Buffer.from(await readFuseFile(fs, `/in${suffix}`)), Buffer.from(await readFuseFile(fs, `/raw${suffix}`)), `${command}, inverted=${inverted}, chained=${chained}`);
+          const expected = Buffer.from(await readFuseFile(fs, `/raw${suffix}`));
+          for (const chained of [false, true]) {
+            await writeFuseFile(fs, "/in.pdf", document(entry.data, entry.globals, false, inverted, chained, entry.width, entry.height, entry.stencil));
+            const result = await shell.exec(`TMPDIR=/scratch ${command} /in.pdf /in`);
+            assert.equal(result.exitCode, 0, result.stderr);
+            assert.deepEqual(Buffer.from(await readFuseFile(fs, `/in${suffix}`)), expected, `${command}, inverted=${inverted}, chained=${chained}`);
+          }
         }
       }
       if (entry.stencil) {

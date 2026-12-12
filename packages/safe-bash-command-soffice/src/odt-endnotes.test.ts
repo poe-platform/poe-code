@@ -37,7 +37,8 @@ for (const route of ["command", "file"] as const) test(`ODT endnotes follow the 
   assert.ok(marker.fontSize < body[0]!.fontSize);
   assert.ok(marker.baselineY > body[0]!.baselineY);
   assert.equal(body[7]!.baselineY, body[0]!.baselineY);
-  assert.ok(pdf.getPage(0).extractText().includes("1 FOOTNOTE"));
+  assert.ok(pdf.getPage(0).extractText().includes("FOOTNOTE"));
+  assert.equal(first.filter(g => g.baselineY < 100).map(g => g.unicode).join(""), "1FOOTNOTE");
   assert.ok(!pdf.getPage(0).extractText().includes("ENDNOTE"));
   const last = pdf.getPage(1).extractText();
   assert.ok(last.includes("iFIRST ENDNOTE"), last);

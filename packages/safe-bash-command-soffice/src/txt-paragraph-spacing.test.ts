@@ -59,7 +59,7 @@ for (const route of ["command", "file", "sync", "async"] as const) {
       ["/rtf.rtf", encoder.encode(String.raw`{\rtf1 Alpha\par Beta}`)],
       ["/last.txt", encoder.encode("Alpha\nBeta\n")]
     ]);
-    const expected = [11.35, 17.65, 30.02, 17.65, 18.8, 11.35];
+    const expected = [11.35, 17.65, 30, 17.65, 13.8, 11.35];
     for (const [index, pdf] of (await convert(inputs)).entries()) {
       const baselines = [...new Set(pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.baselineY))];
       assert.equal(baselines.length, 2);

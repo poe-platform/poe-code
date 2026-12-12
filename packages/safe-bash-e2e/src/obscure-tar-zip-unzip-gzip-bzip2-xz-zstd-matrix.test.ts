@@ -83,17 +83,18 @@ describe("obscure tar, zip, unzip, gzip, bzip2, xz, and zstd matrix", () => {
     assert.equal(await h.readText("/unpack/final/app.out"), "payload\n");
   });
 
-  it("5. tar --strip-components=N strips leading path components in both -t and -x while skipping shallow members", async () => {
+  it("5. tar --strip-components=N preserves raw names in -t and strips leading components in -x while skipping shallow members", async () => {
     const h = await SafeBashE2EHarness.create();
     await h.expectOk(
       "mkdir -p /tree/a/b/c && printf 'deep\\n' > /tree/a/b/c/file.txt && printf 'shallow\\n' > /tree/a/skip.txt"
     );
     await h.expectOk("tar -cf /strip.tar -C /tree a");
-    const strippedList = await h.expectOk("tar -tf /strip.tar --strip-components=2");
-    assert.equal(strippedList.stdout, "c/\nc/file.txt\n");
+    const listRes = await h.expectOk("tar -tf /strip.tar --strip-components=2");
+    assert.equal(listRes.stdout, "a/\na/b/\na/b/c/\na/b/c/file.txt\na/skip.txt\n");
 
     await h.expectOk("mkdir -p /out && tar -xf /strip.tar -C /out --strip-components=2");
     assert.equal(await h.readText("/out/c/file.txt"), "deep\n");
+    assert.equal(await h.exists("/out/skip.txt"), false);
   });
 
   it("6. tar supports --wildcards, --occurrence=N, -X (--exclude-from), and fails with exit code 2 on unmatched member", async () => {

@@ -95,7 +95,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let {contentWidth, left} = layout;
   let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
   let frameY = 0;
-  let imageAdvance = 0, imageLineHeight = 0;
+  let imageAdvance = 0, imageLineHeight = 0, imageParagraphTop = 0;
   const columnLeft = () => left + column * (contentWidth + (stories?.columnGap ?? 0));
   const storyImages = new Map<string, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
   const bodyBottom = () => layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0);
@@ -278,6 +278,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       y += previousAfter + previousLeading - endnoteSeparator;
       previousAfter = 0;
     }
+    const paragraphPaintTop = y + (layout.baselineInset || docxParagraphAscent(11)) + previousAfter + previousLeading;
     previousLeading = 0;
     const spacing = await text.paragraphSpacing?.(snapshot, block);
     const bottomBorder = await text.bottomBorder?.(snapshot, block);
@@ -294,6 +295,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (!retained) throw new Error("Invalid referenced DOCX image");
       if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
       const margins = image.margins;
+      if (!image.pagePosition && !imageAdvance) imageParagraphTop = paragraphPaintTop;
       const boxWidth = image.width + (margins?.left ?? 0) + (margins?.right ?? 0);
       // Writer adds proportional leading from the paragraph font's text height,
       // even when an inline picture supplies the entire line ascent.
@@ -304,19 +306,31 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const natural = docxFontHeight(font?.size ?? 11, font?.bold, font?.italic, docxRunFont(font?.sourceFontFamily));
         leading = docxLineAdvance(natural, lineSpacing) - Math.round(natural * 20) / 20;
       }
-      const boxHeight = image.height + (margins?.top ?? 0) + (margins?.bottom ?? 0) + leading;
+      const naturalHeight = image.height + (margins?.top ?? 0) + (margins?.bottom ?? 0);
+      const minimumLeading = lineSpacing?.rule === "atLeast" ? docxLineAdvance(naturalHeight, lineSpacing) - naturalHeight : 0;
+      const fixedHeight = lineSpacing?.rule === "exact" ? lineSpacing.line / 20 : undefined;
+      const boxHeight = fixedHeight ?? naturalHeight + leading + minimumLeading;
       if (!image.pagePosition) {
         if (imageAdvance && imageAdvance + boxWidth > contentWidth) {
           y -= imageLineHeight; imageAdvance = 0; imageLineHeight = 0;
         }
         if (y - (boxHeight + 12) < bodyBottom()) {
           await finishPage(); imageAdvance = 0; imageLineHeight = 0;
+          imageParagraphTop = y + (layout.baselineInset || docxParagraphAscent(11));
         }
       }
       // The cursor reserves the default text baseline even when the picture
-      // supplies the line height. Recover the line-box top before painting;
-      // changing the cursor advance would also move the following text.
-      const imageLeft = image.pagePosition?.x ?? left + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0);
+      // supplies the line height. Recover the line-box top before painting.
+      // Minimum spacing adds space above the picture, preserving its ascent
+      // while reserving the same enlarged line height for the next baseline.
+      // Writer's fixed line ascent is 80% in integral twips. Inline pictures
+      // sit above that baseline, including the paragraph's first line.
+      const fixedAscent = fixedHeight === undefined ? naturalHeight : Math.floor(lineSpacing!.line * 4 / 5) / 20;
+      const imageLeft = image.pagePosition?.x ?? left + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0) - minimumLeading + naturalHeight - fixedAscent;
+      // Fly pictures use the paragraph paint area, including its upper spacing,
+      // rather than text's per-line clip. Keep original pixels and transforms.
+      const clipImage = fixedHeight !== undefined && fixedAscent < naturalHeight;
+      if (clipImage) await pdf.append(`q\n${imageLeft} ${imageTop - image.height} ${image.width} ${Math.max(0, Math.min(imageTop, imageParagraphTop) - (imageTop - image.height))} re W n\n`);
       if (pdf.tags) await pdf.append(await pdf.tags.begin("Figure", image.alt));
       await pdf.image(retained, {
         x: imageLeft + (image.flipHorizontal ? image.width : 0),
@@ -325,6 +339,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         height: image.flipVertical ? -image.height : image.height,
         rotation: image.rotation ?? 0
       }, docxImagePdfCrop(image));
+      if (clipImage) await pdf.append("Q\n");
       if (pdf.tags) await pdf.append(pdf.tags.end());
       if (!image.pagePosition) {
         imageAdvance += boxWidth; imageLineHeight = Math.max(imageLineHeight, boxHeight);

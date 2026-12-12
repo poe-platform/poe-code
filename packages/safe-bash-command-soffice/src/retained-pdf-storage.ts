@@ -103,8 +103,9 @@ export class RetainedPdf {
       const rise = style?.baselineRise ?? (style?.verticalAlign === "superscript" ? size * 0.35 : style?.verticalAlign === "subscript" ? -size * 0.2 : 0);
       const left = x + glyph.x, bottom = y + glyph.y + rise;
       if (style?.highlight) {
+        const highlight = style.highlight;
         const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
-        await this.append(`ET\nq\n1 1 0 rg\n${left} ${bottom - descent} ${glyph.advance} ${ascent + descent} re f\nQ\nBT\n`);
+        await this.append(`ET\nq\n${typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${left} ${bottom - descent} ${glyph.advance} ${ascent + descent} re f\nQ\nBT\n`);
       }
       const color = style?.color ? [0, 2, 4].map(i => parseInt(style.color!.slice(i, i + 2), 16) / 255).join(" ") : "0.15 0.15 0.15";
       if (glyph.actualText !== undefined) {

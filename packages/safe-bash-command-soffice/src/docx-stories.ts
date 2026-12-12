@@ -10,6 +10,7 @@ import { resolvePath } from "@poe-code/safe-fs/core";
 import { DocxStoryTable } from "./docx-story-table.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
+import { nextDocxTab } from "./docx-tab-stops.js";
 
 export interface DocxStoryStyle { autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; color?: string | undefined; fontFamily?: DocxFontFamily | undefined }
 
@@ -195,14 +196,18 @@ export class DocxStoryLines<Image = never> {
     const font = style.fontFamily === "Arial" || style.fontFamily === "Caladea" || style.fontFamily === "Carlito" || style.fontFamily === "NotoSerif"
       ? docxEmbeddedFont(style.bold ? style.italic ? "BoldItalic" : "Bold" : style.italic ? "Italic" : "Regular", style.fontFamily) : docxFontName(style.fontFamily, !!style.bold, !!style.italic);
     const size = style.size ?? 11;
-    for (const character of text) {
-      if (character === "\n") {
+    for (const char of text) {
+      if (char === "\n") {
         if (!this.line && !this.runs.length) this.runs.push({...style, text: "", x: this.textX});
         this.endLine(); continue;
       }
-      const char = character === "\t" ? " " : character;
+      if (char === "\t") {
+        this.flushText();
+        this.width = nextDocxTab([], this.width, this.maximum); this.textX = this.width;
+        continue;
+      }
       const width = typeof font === "string" ? measureStandard14TextWidth(char, font, size) : font.measureTextWidth(char, size);
-      if (this.width + width > this.maximum && (this.line || this.runs.length)) {
+      if (this.width + width > this.maximum && (this.width > 0 || this.line || this.runs.length)) {
         const space = this.line.lastIndexOf(" ");
         if (space > 0) {
           const tail = this.line.slice(space + 1);

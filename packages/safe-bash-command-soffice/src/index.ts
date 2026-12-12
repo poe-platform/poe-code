@@ -291,7 +291,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       let styles: NonNullable<DocBlock["styles"]> = [];
       let noteLineSpacing: DocBlock["lineSpacing"];
       const flush = (empty = false) => {
-        if (text.trim() || empty) destination.push({kind: "paragraph", text: text.trimEnd(), styles, lineSpacing: noteLineSpacing});
+        if (text.trim() || empty) destination.push({kind: "paragraph", text: text.trimEnd(), styles, lineSpacing: noteLineSpacing,
+          ...(text.includes("\t") ? {tabStops: [{position: 36, alignment: "left"}]} : {})});
         text = ""; styles = [];
       };
       const lines = kind === "footnote" ? new DocxStoryLines(contentWidth, height) : undefined;
@@ -333,6 +334,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
                 text += "\n"; lines?.add("\n", {bold: inherited.bold, italic: inherited.italic, fontFamily, underline: !!underline, ...(size === undefined ? {} : {size})});
                 continue;
               }
+              if (node.localName === "tab") { text += "\t"; lines?.add("\t"); continue; }
               if (node.localName !== "t") continue;
               const space = [node, run, paragraph, note, part].map(element => element.attributes.find(attr => attr.name === "xml:space")?.value).find(value => value === "preserve" || value === "default");
               let start = 0, end = node.text.length;

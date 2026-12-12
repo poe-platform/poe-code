@@ -311,11 +311,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const note = (await endnotes.get(key))!, styles = await endnoteStyles.get(key);
       const paragraphs = (await endnoteParagraphs.get(key))!;
       let start = 0, offset = 0, paragraph = 0, first = documentBlocks!.snapshot().count;
+      let tabbed = false;
       for await (const bytes of read(note)) {
-        for (let i = 0; i < bytes.length; i++) if (bytes[i] === 11 || bytes[i] === 12 || bytes[i] === 30) {
+        for (let i = 0; i < bytes.length; i++) {
+          if (bytes[i] === 9) tabbed = true;
+          if (bytes[i] !== 11 && bytes[i] !== 12 && bytes[i] !== 30) continue;
           const end = offset + i;
           if (end > start || bytes[i] === 30 && documentBlocks!.snapshot().count === first)
-            await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start);
+            await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start,
+              undefined, undefined, tabbed ? [{position: 36, alignment: "left"}] : []);
+          tabbed = false;
           if (bytes[i] === 30) {
             const properties = await storage.read(paragraphs.position + paragraph++ * 32, 32), view = new DataView(properties.buffer, properties.byteOffset, 32);
             const before = view.getFloat64(0), after = view.getFloat64(8), line = view.getFloat64(16), rule = view.getFloat64(24);
@@ -954,6 +959,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (kind === "endnote" && (name === "endnoteRef" || name === "br" && setting === "page" || name === "pageBreakBefore" && [undefined, "1", "true", "on"].includes(setting))) {
                   await content.add(await literal(name === "endnoteRef" ? "\0" : name === "br" ? "\f" : "\v")); length++;
                 }
+                if (name === "tab") { await content.add(tab); length++; }
                 if (name === "r") { family = Number(await noteFonts?.get(BigInt(element.first * 3)) ?? 0n); underline = 0; }
                 if (name === "u") underline = docxRunUnderline(setting);
                 const properties = await noteRuns?.get(BigInt(element.name.start)) ?? 0n;

@@ -487,7 +487,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               if (pageField || part.localName === "t" && !fields.suppress) {
                 const value = pageField ? "1" : part.text;
                 if (pdf && (strike || emboss || shadow || emphasis || outline || color || horizontalScale || characterSpacing || fontFamily || bold || italic || pageField || highlight || verticalAlign || position !== undefined || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, bold, italic, outline, color, emphasis, shadow, emboss, strike, pageField, size, characterSpacing, horizontalScale, fontFamily, highlight, ...(position !== undefined ? {position, size: size ?? 10, baselineRise: docxPosition(position, size ?? 10, bold, italic, fontFamily).baselineRise}
-                  : verticalAlign === "superscript" || verticalAlign === "subscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, verticalAlign, bold, italic, fontFamily)} : {})});
+                  : verticalAlign === "superscript" || verticalAlign === "subscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, verticalAlign, bold, italic, fontFamily, emphasis)} : {})});
                 text += value;
                 return;
               }

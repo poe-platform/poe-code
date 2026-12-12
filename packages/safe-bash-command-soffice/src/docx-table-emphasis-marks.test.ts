@@ -6,6 +6,7 @@ import { createMemoryFuseFileSystem, readFuseFile, readFuseDirectory, writeFuseF
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import measurements from "./fixtures/docx-table-emphasis-marks/metrics.json" with {type: "json"};
+import scriptMeasurements from "./fixtures/docx-table-emphasis-marks/script-metrics.json" with {type: "json"};
 
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -45,7 +46,7 @@ function close(actual: number, expected: number, label: string, tolerance = 0.00
 }
 
 // Recorded LibreOffice WASM 24.8.8.0, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
+for (const route of ["command", "file", "async", "sync"] as const) for (const sample of [...measurements, ...scriptMeasurements])
 it(`retains DOCX table character emphasis ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-emphasis-marks/${sample.name}.docx`, import.meta.url)));
   const {glyphs, paths} = await convert(input, route);

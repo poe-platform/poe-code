@@ -1,0 +1,149 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { RetainedPdf } from "./retained-pdf-storage.js";
+import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+const prefix = String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}{\f1 Times New Roman;}{\f2 Courier New;}}\paperw12240\paperh15840\margl1440\margr1440\margt1440\margb1440\headery720\footery720\f0\fs24 `;
+const modes = ["command", "file", "sync", "async"] as const;
+async function convert(source: string, mode: typeof modes[number]) {
+  const input = new TextEncoder().encode(source), original = input.slice();
+  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.rtf"];
+  let output: Uint8Array;
+  if (mode === "command" || mode === "file") {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.rtf", input);
+    const result = mode === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}})
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+        ...createCommandArguments(args), signal: new AbortController().signal,
+        stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
+      });
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.rtf"), original);
+    output = await readFuseFile(fs, "/output/input.pdf");
+  } else {
+    const files = new Map([["/input.rtf", input]]);
+    const result = await (mode === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(files.get("/input.rtf"), original);
+    output = files.get("/output/input.pdf")!;
+  }
+  const pdf = PdfDocument.load(output);
+  assert.equal(pdf.pageCount, 1);
+  return pdf.getPage(0).evaluateDisplayList();
+}
+
+// Recorded LibreOffice WASM 24.8.8 (converter 2.7.2), Arial 12pt/24pt.
+for (const mode of modes)
+for (const kind of ["body", "header", "footer"] as const)
+for (const size of [12, 24])
+for (const scoped of [false, true]) it(`renders scoped RTF waves in ${kind}, ${size}pt, resets=${scoped} (${mode})`, async () => {
+  const source = (decorated: boolean) => {
+    const wave = decorated ? "\\ulwave" : "\\ulwave0", single = decorated ? "\\ul" : "\\ul0";
+    const content = `\\f0\\fs${size * 2} ` + (scoped
+      ? `A{${wave} B{\\ulwave0 C{${wave} D}E}F\\ulnone G${wave} H{\\plain I}J{${single} K}L}M`
+      : `Before {${wave} Two Words} After`);
+    return prefix + (kind === "body" ? `\\pard ${content}\\par` : `{\\${kind}\\pard ${content}\\par}\\pard Body\\par`) + "}";
+  };
+  const actual = await convert(source(true), mode), plain = await convert(source(false), mode);
+  const layout = (display: typeof actual) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
+  const single = await convert(source(true).replaceAll("\\ulwave", "\\ul"), mode);
+  assert.deepEqual(layout(actual), layout(single), "wave preserves single underline text positions and baselines");
+  assert.deepEqual(actual.glyphs.map(g => [g.unicode, g.fontSize, g.baselineY]), plain.glyphs.map(g => [g.unicode, g.fontSize, g.baselineY]));
+  assert.equal(plain.paths.length, 0);
+  const glyphs = actual.glyphs.filter(g => kind === "body" || (kind === "header" ? g.baselineY > 720 : g.baselineY < 72));
+  const waves = actual.paths.filter(path => path.segments.some(s => s.kind === "cubic"));
+  assert.equal(waves.length, scoped ? 6 : 1, "one continuous wave per selected run");
+  const starts = waves.map(path => path.segments[0]!).map(start => glyphs.findIndex(g => "x" in start && Math.abs(g.matrix[4] - start.x) < 0.1));
+  assert.deepEqual(starts, scoped ? [1, 3, 5, 7, 9, 11] : [7], "resets restore exactly the selected runs");
+  const straight = actual.paths.filter(path => path.segments[1]?.kind === "line");
+  assert.equal(straight.length, scoped ? 1 : 0, "nested single underline remains straight");
+  for (const path of waves) {
+    assert.equal(path.strokeWidth, 0.05);
+    const start = path.segments[0]!;
+    assert.equal(start.kind, "move");
+    if (start.kind !== "move") continue;
+    const glyph = glyphs.find(g => Math.abs(g.matrix[4] - start.x) < 0.1)!;
+    assert.ok(glyph);
+    const delta = size === 24 ? 2.6 : 1.3;
+    assert.ok(Math.abs(glyph.baselineY - start.y - delta) < 0.001);
+    const lastGlyph = scoped ? glyph : glyphs[15]!;
+    const right = lastGlyph.matrix[4] + lastGlyph.advanceWidth;
+    const last = path.segments.at(-1)!;
+    assert.ok("x" in last && last.x >= right - 0.1 && last.x < right + 2 * delta + 0.1, "finish only the final half-wave, matching WASM");
+    for (const [index, segment] of path.segments.slice(1).entries()) {
+      assert.equal(segment.kind, "cubic");
+      if (segment.kind !== "cubic") continue;
+      assert.ok(Math.abs(segment.x1 - (start.x + index * 2 * delta)) < 0.001);
+      assert.ok(Math.abs(segment.y1 - start.y) < 0.001);
+      assert.ok(Math.abs(segment.x2 - (start.x + (index * 2 + 1) * delta)) < 0.001);
+      assert.ok(Math.abs(segment.y2 - (start.y + (index % 2 ? -delta : delta))) < 0.001);
+      assert.ok(Math.abs(segment.x - (start.x + (index + 1) * 2 * delta)) < 0.001);
+      assert.ok(Math.abs(segment.y - start.y) < 0.001);
+    }
+  }
+});
+
+for (const mode of modes)
+for (const kind of ["body", "header", "footer"] as const)
+it(`restarts waves on wrapped ${kind} lines (${mode})`, async () => {
+  const content = String.raw`\f0\fs24 {\ulwave Wide Wide Wide Wide}\ulnone Plain`;
+  const source = prefix.replace("\\paperw12240", "\\paperw4320")
+    + (kind === "body" ? content : `{\\${kind} ${content}\\par}Body`) + "}";
+  const actual = await convert(source, mode), single = await convert(source.replaceAll("\\ulwave", "\\ul"), mode);
+  assert.deepEqual(actual.glyphs.map(g => g.matrix.map(n => Math.round(n * 1000))), single.glyphs.map(g => g.matrix.map(n => Math.round(n * 1000))));
+  const waves = actual.paths.filter(p => p.segments[1]?.kind === "cubic");
+  assert.ok(waves.length >= 2);
+  const baselines = new Set<number>();
+  for (const path of waves) {
+    const start = path.segments[0]!, end = path.segments.at(-1)!;
+    assert.ok(start.kind === "move" && end.kind === "cubic");
+    const baseline = start.y + 1.3;
+    assert.ok(!baselines.has(baseline), "one wave spans all selected words on a line");
+    baselines.add(baseline);
+    const glyphs = actual.glyphs.filter(g => Math.abs(g.baselineY - baseline) < 0.001);
+    assert.equal(glyphs[0]?.unicode, "W");
+    assert.ok(Math.abs(start.x - glyphs[0]!.matrix[4]) < 0.001);
+    const last = glyphs.findIndex(g => g.unicode === "P");
+    const selected = last < 0 ? glyphs : glyphs.slice(0, last).filter(g => g.unicode !== " ");
+    const right = selected.at(-1)!.matrix[4] + selected.at(-1)!.advanceWidth;
+    assert.ok(end.x >= right - 0.1 && end.x < right + 2.7);
+  }
+});
+
+for (const failure of ["output limit", "cancellation"] as const)
+it(`preserves wavy RTF source and existing output on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(prefix + String.raw`{\ulwave Two Words}}`), previous = Uint8Array.of(1, 2, 3);
+  await writeFuseFile(fs, "/input.rtf", input);
+  await writeFuseFile(fs, "/input.pdf", previous);
+  const controller = new AbortController();
+  if (failure === "cancellation") controller.abort();
+  const command = createSofficeCommand(failure === "output limit" ? {limits: {maxOutputBytes: 1}} : {});
+  await assert.rejects(async () => command.execute({command: command.name, cwd: "/", env: {}, fs,
+    ...createCommandArguments(["--convert-to", "pdf", "/input.rtf"]), signal: controller.signal,
+    stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
+  }), failure === "output limit" ? {message: "Output byte limit exceeded"} : {name: "AbortError"});
+  assert.deepEqual(await readFuseFile(fs, "/input.rtf"), input);
+  assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+});
+
+it("cancels during wave emission without publishing partial output", async t => {
+  const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(prefix + String.raw`{\ulwave Two Words}}`), previous = Uint8Array.of(1, 2, 3);
+  await writeFuseFile(fs, "/input.rtf", input);
+  await writeFuseFile(fs, "/input.pdf", previous);
+  const controller = new AbortController(), append = RetainedPdf.prototype.append;
+  let curves = 0;
+  t.mock.method(RetainedPdf.prototype, "append", async function (this: RetainedPdf, value: string | Uint8Array) {
+    if (typeof value === "string" && value.endsWith(" c\n") && ++curves === 1) controller.abort();
+    await append.call(this, value);
+  });
+  await assert.rejects(async () => createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+    ...createCommandArguments(["--convert-to", "pdf", "/input.rtf"]), signal: controller.signal,
+    stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
+  }), {name: "AbortError"});
+  assert.equal(curves, 1, "path generation stops at its cancellation checkpoint");
+  assert.deepEqual(await readFuseFile(fs, "/input.rtf"), input);
+  assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+});

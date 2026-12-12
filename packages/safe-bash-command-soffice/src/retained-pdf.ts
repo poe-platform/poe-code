@@ -1130,14 +1130,28 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const {ascent, descent} = docxHighlightMetrics(size, bold, italic, family);
         await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${x} ${y + rise - descent} ${width} ${ascent + descent} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
       };
+      let wave: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; rise: number; paint: string} | undefined;
+      const finishWave = async () => {
+        if (!wave) return;
+        const {active, left, right, rise, paint} = wave;
+        await pdf.append(`ET\nq\n${paint} RG\n`);
+        await pdf.waveUnderline(left, right, y + rise, (active.size ?? size) * (active.verticalAlign ? 0.65 : 1), active.bold ?? heading, !!active.italic, active.fontFamily);
+        await pdf.append(`Q\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+        wave = undefined;
+      };
       const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false) => {
+        if (active.underline === 4) {
+          if (wave && (wave.active !== active || wave.rise !== rise || wave.paint !== paint || Math.abs(wave.right - runLeft) > 0.001)) await finishWave();
+          if (wave) wave.right = runRight;
+          else wave = {active, left: runLeft, right: runRight, rise, paint};
+        }
         const runSize = active.size ?? size;
         const paintSize = active.verticalAlign ? runSize * 0.65 : runSize;
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const strike = active.fontStrike ? docxFontStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : active.strike === true ? docxSingleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
-        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : active.underline && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
+        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : active.underline && active.underline !== 4 && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
           const lineY = y + rise + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
           const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
           const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : paintSize * 0.05;
@@ -1333,6 +1347,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await decorate(active, x, x + width, 0, color);
         }
       }
+      await finishWave();
       if (end >= count) { await emitBookmarks(Infinity); await emitComments(Infinity); }
       await finishLink();
       if (first === end) await pdf.append("() Tj\n");
@@ -1439,7 +1454,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append(`q\n${rgb} rg\nBT\n1 0 0 1 ${finalLayout.left + run.x} ${baseline} Tm\n`);
             const advance = await pdf.text(run.text, !!run.bold, run.size ?? 11, run.italic, run.fontFamily);
             await pdf.append("ET\n");
-            if (run.underline) {
+            if (run.underline === 4) {
+              await pdf.append(`${rgb} RG\n`);
+              await pdf.waveUnderline(finalLayout.left + run.x, finalLayout.left + run.x + advance, baseline, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
+            } else if (run.underline) {
               const size = run.size ?? 11, left = finalLayout.left + run.x;
               const single = run.underline === 2 ? undefined : docxSingleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);

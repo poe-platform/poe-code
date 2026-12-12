@@ -1,4 +1,4 @@
-import type { ParsedTrueTypeFont } from "@poe-code/pdf-ast";
+import type { ParsedTrueTypeFont, PdfPathSegment } from "@poe-code/pdf-ast";
 import { pptxCarlitoFontData } from "./pptx-carlito-font-data.js";
 import fontkit from "@pdf-lib/fontkit";
 import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
@@ -242,4 +242,30 @@ export function docxDoubleUnderline(size: number, bold = false, italic = false, 
   }
   const center = Math.trunc(width / 2);
   return {width: width / 10, offsets: [-(first + center) / 10, -(second + center + width) / 10]};
+}
+
+/** Writer's ordinary wave: reference-device font metrics and alternating PDF v
+ * curves. Finish the last half-wave, as PDFPage::appendWaveLine does. Yield
+ * segments individually so retained output stays bounded and cancellable. */
+export function* docxWaveUnderline(left: number, right: number, baseline: number, size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont): Generator<Extract<PdfPathSegment, {kind: "move" | "cubic"}>> {
+  if (right <= left) return;
+  const {font} = metrics(bold, italic, family, resolved);
+  const scale = size * 10 / font.unitsPerEm;
+  let delta: number, offset: number;
+  if (["Liberation Sans", "Liberation Serif", "Liberation Mono"].includes(font.familyName ?? "")) {
+    const descent = Math.round(-font.descent * scale);
+    delta = descent < 6 ? descent === 1 || descent === 2 ? descent : 3 : Math.round(descent / 2);
+    offset = Math.trunc(descent / 2) + 1;
+  } else {
+    delta = Math.ceil(font.underlineThickness * scale * 2);
+    offset = Math.ceil((font.underlineThickness - font.underlinePosition) * scale);
+  }
+  delta = Math.max(0.05, delta / 10);
+  const y = baseline - offset / 10;
+  yield {kind: "move", x: left, y};
+  const count = Math.ceil((right - left) / (2 * delta));
+  for (let index = 0; index < count; index++) {
+    const x = left + index * 2 * delta;
+    yield {kind: "cubic", x1: x, y1: y, x2: x + delta, y2: y + (index % 2 ? -delta : delta), x: x + 2 * delta, y};
+  }
 }

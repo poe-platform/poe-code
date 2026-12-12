@@ -1,6 +1,6 @@
 import { PdfWatermark } from "./pdf-watermark.js";
 import { courierPdfFont } from "./courier-pdf-font.js";
-import { docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
+import { docxWaveUnderline, docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import type { DocxShapedGlyph } from "./docx-bidi.js";
 import { ParsedCosDocument, embedTrueTypeFontInCos, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
@@ -95,6 +95,14 @@ export class RetainedPdf {
     this.unicodeMappings = new ByteChain(storage, this.signal);
   }
   async append(value: string | Uint8Array): Promise<void> { await this.page.append(typeof value === "string" ? this.encoder.encode(value) : value); }
+  async waveUnderline(left: number, right: number, baseline: number, size: number, bold = false, italic = false, family?: DocxFontFamily, resolved?: ParsedTrueTypeFont): Promise<void> {
+    await this.append("0.05 w\n");
+    for (const segment of docxWaveUnderline(left, right, baseline, size, bold, italic, family, resolved)) {
+      await this.append(segment.kind === "move" ? `${segment.x} ${segment.y} m\n`
+        : `${segment.x1} ${segment.y1} ${segment.x2} ${segment.y2} ${segment.x} ${segment.y} c\n`);
+    }
+    await this.append("S\n");
+  }
   async fillOpacity(opacity: number): Promise<void> {
     const name = `Alpha${this.graphicsStates.size}`;
     await this.graphicsStates.append(this.encoder.encode(`/${name} << /ca ${formatPdfNumber(opacity)} >> `));
@@ -137,8 +145,9 @@ export class RetainedPdf {
         const underline = style.underline === 1 && style.underlineOffset === undefined ? docxSingleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
         const strike = style.fontStrike ? docxFontStrike(glyph.size, false, false, style.fontFamily, glyph.font) : style.strike === true ? docxSingleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
         await this.append(`ET\nq\n${color} RG\n`);
+        if (style.underline === 4) await this.waveUnderline(left, left + glyph.advance, bottom, glyph.size, false, false, style.fontFamily, glyph.font);
         const doubleUnderline = style.underline === 2 ? docxDoubleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
-        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : style.underline ? [underline ? -underline.offset : (style.underlineOffset ?? -0.1) * glyph.size] : []), ...(doubleStrike?.offsets ?? (style.strike ? [glyph.size * 0.3] : []))]) {
+        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : style.underline && style.underline !== 4 ? [underline ? -underline.offset : (style.underlineOffset ?? -0.1) * glyph.size] : []), ...(doubleStrike?.offsets ?? (style.strike ? [glyph.size * 0.3] : []))]) {
           const paint = offset < 0 && style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : color;
           const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : glyph.size * 0.05;
           const lineY = bottom + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);

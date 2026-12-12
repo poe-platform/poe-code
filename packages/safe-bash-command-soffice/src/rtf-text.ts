@@ -335,7 +335,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           else if (word === "nosupersub") script = 0;
           else if (word === "strike" || word === "striked") strike = hasParameter && parameter === 0 ? false : word === "striked" ? "double" : true;
           else if (word === "i") italic = !hasParameter || parameter !== 0;
-          else if (word === "ul" || word === "uldb" || word === "ulw") underline = hasParameter && parameter === 0 ? 0 : word === "ulw" ? 3 : word === "uldb" ? 2 : 1;
+          else if (word === "ul" || word === "uldb" || word === "ulw" || word === "ulwave") underline = hasParameter && parameter === 0 ? 0 : word === "ulwave" ? 4 : word === "ulw" ? 3 : word === "uldb" ? 2 : 1;
           else if (word === "ulnone") underline = 0;
           else if (word === "fs" && Number.isSafeInteger(parameter) && parameter > 0) fontSize = parameter;
           else if (word === "plain") { autoKerning = true; bold = false; italic = false; strike = false; underline = 0; script = 0; fontSize = 24; font = defaultFont; color = highlight = 0; }

@@ -121,12 +121,14 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.equal(strokes.length, 2, "underline and strike remain visible");
     const target = display.glyphs.filter(g => g.color.r === 1);
     assert.equal(target.map(g => g.unicode).join(""), "Target");
-    assert.ok(target.every(g => g.fontSize === 13 && g.fontName === "Helvetica-Bold"));
+    // Writer's 58% superscript size makes 20pt text 11.6pt; decoration uses that size.
+    assert.ok(target.every(g => g.fontSize === 11.6 && g.fontName === "Helvetica-Bold"));
     const rect = bounds(fills[0]!);
     assert.ok(Math.abs(rect[0]! - target[0]!.matrix[4]) < 0.00001);
     assert.ok(Math.abs(rect[2]! - display.glyphs[12]!.matrix[4]) < 0.00001, "highlight ends where the following unhighlighted run starts");
-    assert.ok(Math.abs(rect[1]! - (target[0]!.baselineY - 2.7)) < 0.00001);
-    assert.ok(Math.abs(rect[3]! - (target[0]!.baselineY + 12.2)) < 0.00001);
+    // Twip-rounded Liberation Sans Bold metrics at 11.6pt, including the highlight's final twip.
+    assert.ok(Math.abs(rect[1]! - (target[0]!.baselineY - 2.4)) < 0.00001);
+    assert.ok(Math.abs(rect[3]! - (target[0]!.baselineY + 10.9)) < 0.00001);
   });
 
   it(`paints the supplied table highlight at its rendered run (${mode})`, async () => {

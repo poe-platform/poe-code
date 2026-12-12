@@ -192,7 +192,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         throw new Error("Unsupported DOCX-to-RTF image format: expected PNG");
       const view = new DataView(header.buffer, header.byteOffset, header.byteLength), width = view.getUint32(16), height = view.getUint32(20);
       if (!width || !height) throw new Error("Invalid DOCX-to-RTF PNG dimensions");
-      await append(`{\\pard\\plain {\\pict\\pngblip\\picw${width}\\pich${height}\\picwgoal${Math.round(image.width * 20)}\\pichgoal${Math.round(image.height * 20)} `);
+      const spacing = await document.paragraphSpacing(snapshot, block);
+      await append(`{\\pard\\plain${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`} {\\pict\\pngblip\\picw${width}\\pich${height}\\picwgoal${Math.round(image.width * 20)}\\pichgoal${Math.round(image.height * 20)} `);
       for (let offset = 0; offset < image.size; offset += 4096) {
         signal.throwIfAborted();
         const bytes = await storage.read(image.position + offset, Math.min(4096, image.size - offset));

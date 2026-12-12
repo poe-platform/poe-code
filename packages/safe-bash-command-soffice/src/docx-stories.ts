@@ -28,6 +28,8 @@ export interface DocxStories<Image = Uint8Array> {
   footerPresent?: boolean;
   /** Authored ODT header minimum for the RTF body-top reservation. */
   headerMinHeight?: number;
+  /** Retained first-line ascent measured from the authored header top. */
+  headerAscent?: number;
   /** ODT print-area footer minimum; DOCX uses its separate footer offset. */
   footerMinHeight?: number;
   header: DocxStoryPart<Image>[];
@@ -236,7 +238,10 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   // Reserve the widest page number before placing body content.
   const headerHeight = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat).reduce((sum, line) => sum + line.height, 0);
   const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat).reduce((sum, line) => sum + line.height, 0);
-  const headerY = height - margins.header;
+  // Imported RTF headers retain their font ascent; Writer emits the PDF baseline in tenths.
+  const headerY = header.length && stories.headerAscent !== undefined
+    ? Math.round((height - margins.header - stories.headerAscent) * 10) / 10 + header[0]!.height - 4
+    : height - margins.header;
   const renderedFooterHeight = footer.reduce((sum, line) => sum + line.height, 0);
   let footerY = margins.footer - 1 + renderedFooterHeight;
   if (stories.footerMinHeight !== undefined && footer.length) {

@@ -45,7 +45,7 @@ import { docxImageFlip } from "./docx-image-flip.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
 import { footnoteLines, validateNoteElement } from "./docx-footnotes.js";
-import { parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
+import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { sameDocxPageSize, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
 import { decodeJpegImage } from "@poe-code/image-ast";
@@ -1576,8 +1576,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         for (const run of line.runs) {
           if ("text" in run) {
             const color = run.color ?? "000000";
-            page.drawText(run.text, {x: finalLayout.left + run.x, y: baseline, size: run.size ?? 11, font: runFont(run.fontFamily, !!run.bold, false, run.text),
-              color: {r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255}});
+            const font = runFont(run.fontFamily, !!run.bold, !!run.italic, run.text), size = run.size ?? 11;
+            const paint = {r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255};
+            const x = finalLayout.left + run.x, advance = font.widthOfTextAtSize(run.text, size);
+            page.drawText(run.text, {x, y: baseline, size, font, color: paint});
+            if (run.underline) {
+              const y = baseline - size * 13 / 120;
+              page.drawLine({x1: x, x2: x + advance, y1: y, y2: y, stroke: paint, strokeWidth: size * 0.05});
+            }
+            if (run.strike) {
+              const metrics = docxFontStrike(size, !!run.bold, !!run.italic, run.fontFamily), y = baseline + Math.round(metrics.offset * 20) / 20;
+              page.drawLine({x1: x, x2: x + advance, y1: y, y2: y, stroke: paint, strokeWidth: Math.round(metrics.width * 20) / 20});
+            }
           }
           else {
             const bytes = run.image;
@@ -1803,10 +1813,12 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false): DocBlock[] {
   return blocks.length > 0 ? blocks : [{ kind: "paragraph", text: stripTags(xml) }];
 }
 
-function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
+function parseRtfBlocks(rtfBytes: Uint8Array): {blocks: DocBlock[]; stories: DocxStories[]} {
   const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length), blocks: DocBlock[] = [];
-  const pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 0, footer: 0}};
+  const pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 0}};
+  const stories: DocxStories = {header: [], footer: [], margins: pageSize.margins};
+  let header: DocxStoryContent | undefined, headerFirstLine = true;
   let text = "", styles: NonNullable<DocBlock["styles"]> = [], centered = false;
   const paragraph = () => {
     const value = text.trimEnd();
@@ -1817,7 +1829,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
   let next = steps.next();
   while (!next.done) {
     const step = next.value;
-    if (step.kind === "text") centered = step.centered;
+    if (step.kind === "text" && !header) centered = step.centered;
     if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));
@@ -1826,6 +1838,18 @@ function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
       else if (step.kind === "margin") pageSize.margins[step.side] = step.value;
       else if (step.kind === "font-write") fonts.set(step.index, step.value);
       else if (step.kind === "color-write") colors.set(step.index, step.value);
+      else if (step.kind === "header") {
+        if (step.active) { header = new DocxStoryContent(612 - pageSize.margins.left - pageSize.margins.right, 792); headerFirstLine = true; delete stories.headerAscent; }
+        else if (header) { header.finish(); stories.header = header.parts; header = undefined; }
+      }
+      else if (header && step.kind === "text") {
+        if (step.value === "\n") { header.endLine(); headerFirstLine = false; }
+        else {
+          const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!;
+          if (headerFirstLine) stories.headerAscent = Math.max(stories.headerAscent ?? 0, docxParagraphAscent(step.size, step.bold, step.italic, fontFamily));
+          header.add(step.value, {size: step.size, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")});
+        }
+      }
       else if (step.kind === "page-break") { paragraph(); blocks.push({kind: "pageBreak", pageSize}); }
       else if (step.value === "\n") paragraph();
       else if (text.length || step.value.trim()) {
@@ -1841,7 +1865,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
     }
   }
   paragraph();
-  return blocks;
+  return {blocks, stories: [stories]};
 }
 
 function buildDocxFromBlocks(blocks: readonly DocBlock[]): Uint8Array {
@@ -2119,7 +2143,7 @@ function* runSofficeSteps(
         } else if (lower.endsWith(".html") || lower.endsWith(".htm")) {
           chunks.push(parseHtmlBlocks(new TextDecoder().decode(bytes)).map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
         } else if (lower.endsWith(".rtf")) {
-          chunks.push(parseRtfBlocks(bytes).map((b) => b.text ?? "").join("\n"));
+          chunks.push(parseRtfBlocks(bytes).blocks.map((b) => b.text ?? "").join("\n"));
         } else {
           chunks.push(new TextDecoder().decode(bytes));
         }
@@ -2207,15 +2231,10 @@ function* runSofficeSteps(
       if ((lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "ods" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
-        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf") : undefined;
-        const blocks = docx
-          ? docx.blocks
-          : [".odt", ".ods", ".odp"].some(ext => lowerIn.endsWith(ext))
-            ? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)))
-            : parseRtfBlocks(inputBytes);
+        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf") : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes) : undefined;
+        const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)));
         if (targetExt === "pdf") {
           outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx,
-            ...(lowerIn.endsWith(".rtf") && blocks[0]?.pageSize?.margins ? {stories: [{header: [], footer: [], margins: blocks[0].pageSize.margins}]} : {}),
             tagged: useTaggedPdf(filterOpts)});
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem);

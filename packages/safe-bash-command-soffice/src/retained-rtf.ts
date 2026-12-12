@@ -1,29 +1,34 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { docxFontFamilies } from "./docx-run-font.js";
-import { rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
+import { docxParagraphAscent, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
+import { DocxStoryContent, type DocxStories } from "./docx-stories.js";
 import { rtfTextSteps } from "./rtf-text.js";
 
 import type { RetainedTextSnapshot } from "./retained-blocks.js";
 
 /** One shared bounded metadata cache covers every input in an invocation. */
 export class RetainedRtfText {
-  readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 0, footer: 0}};
+  readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 0}};
   private readonly groups: IntegerTable;
   private readonly pages: IntegerTable;
   private readonly blocks: IntegerTable;
   private readonly runs: IntegerTable;
   private readonly margins: IntegerTable;
+  private readonly storySections: IntegerTable;
   private runCount = 0;
   private page = 0;
   private count = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.margins = new IntegerTable(storage);
+    this.storySections = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
   }
   async retain(position: number, size: number): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
     const margins = {...this.stories.margins};
+    const stories: DocxStories<never> = {header: [], footer: [], margins};
+    let header: DocxStoryContent | undefined, headerFirstLine = true;
     const fonts = new IntegerTable(storage), colors = new IntegerTable(storage);
     const firstPage = this.page, firstBlock = this.count;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
@@ -84,6 +89,20 @@ export class RetainedRtfText {
       }
       else if (step.kind === "color-write") { await colors.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "font-write") { await fonts.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
+      else if (step.kind === "header") {
+        if (step.active) { header = new DocxStoryContent(612 - margins.left - margins.right, 792); headerFirstLine = true; delete stories.headerAscent; }
+        else if (header) { header.finish(); stories.header = header.parts; header = undefined; }
+        next = steps.next();
+      }
+      else if (header && step.kind === "text") {
+        if (step.value === "\n") { header.endLine(); headerFirstLine = false; }
+        else {
+          const fontFamily = docxFontFamilies[Number(await fonts.get(BigInt(step.font)) ?? 0n)]!;
+          if (headerFirstLine) stories.headerAscent = Math.max(stories.headerAscent ?? 0, docxParagraphAscent(step.size, step.bold, step.italic, fontFamily));
+          header.add(step.value, {size: step.size, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")});
+        }
+        next = steps.next();
+      }
       else if (step.kind === "page-break") { await paragraph(); await paragraph(true); next = steps.next(); }
       else {
         centered = step.centered;
@@ -106,15 +125,24 @@ export class RetainedRtfText {
       }
     }
     await paragraph(); await flush();
-    for (const [index, side] of (["left", "right", "top", "bottom"] as const).entries()) await this.margins.set(BigInt(firstBlock * 4 + index), BigInt(Math.round(margins[side] * 20)));
+    for (const [index, side] of (["left", "right", "top", "bottom", "header"] as const).entries()) await this.margins.set(BigInt(firstBlock * 5 + index), BigInt(Math.round(margins[side] * 20)));
+    const storyBytes = encoder.encode(JSON.stringify(stories)), storyPosition = storage.allocate(storyBytes.length);
+    await storage.write(storyPosition, storyBytes);
+    await this.storySections.set(BigInt(firstBlock * 2), BigInt(storyPosition));
+    await this.storySections.set(BigInt(firstBlock * 2 + 1), BigInt(storyBytes.length));
     return { firstPage, firstBlock, count: this.count - firstBlock };
   }
+  async sectionStories(index: number): Promise<DocxStories<never>> {
+    const position = Number(await this.storySections.get(BigInt(index * 2)));
+    const size = Number(await this.storySections.get(BigInt(index * 2 + 1)));
+    return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
+  }
   async pageSizeAt(snapshot: RetainedTextSnapshot) {
-    const at = BigInt(snapshot.firstBlock * 4);
-    return {width: 612, height: 792, margins: {
+    const at = BigInt(snapshot.firstBlock * 5);
+    return {width: 612, height: 792, sectionIndex: snapshot.firstBlock, margins: {
       left: Number(await this.margins.get(at)) / 20, right: Number(await this.margins.get(at + 1n)) / 20,
       top: Number(await this.margins.get(at + 2n)) / 20, bottom: Number(await this.margins.get(at + 3n)) / 20,
-      header: 0, footer: 0
+      header: Number(await this.margins.get(at + 4n)) / 20, footer: 0
     }};
   }
   async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | undefined> {

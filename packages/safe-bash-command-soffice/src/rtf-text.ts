@@ -6,7 +6,8 @@ export type RtfTextStep =
   | { readonly kind: "group-read"; readonly index: number }
   | { readonly kind: "group-write"; readonly index: number; readonly value: number }
   | { readonly kind: "page-break" }
-  | { readonly kind: "margin"; readonly side: "left" | "right" | "top" | "bottom"; readonly value: number }
+  | { readonly kind: "header"; readonly active: boolean }
+  | { readonly kind: "margin"; readonly side: "left" | "right" | "top" | "bottom" | "header"; readonly value: number }
   | { readonly kind: "font-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
@@ -19,7 +20,7 @@ const hex = (byte: number | undefined): number => byte === undefined ? -1 : "012
 export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number | undefined> {
   let position = 0, depth = 0, hidden = false, bold = false, italic = false, strike = false, underline = false, script = 0, fontSize = 24, font = 0, defaultFont = 0, fontTableDepth = 0, fontName = "", fontClass = 0;
   let color = 0, colorTableDepth = 0, colorIndex = 0, red = 0, green = 0, blue = 0;
-  let unicodeFallback = 1, skip = 0, centered = false;
+  let unicodeFallback = 1, skip = 0, centered = false, headerDepth = 0;
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
   function* text(value: string): Generator<RtfTextStep, void, number | undefined> {
     const unit = value.charCodeAt(0);
@@ -54,6 +55,10 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
       depth++;
     } else if (byte === 125) {
       skip = 0;
+      if (depth === headerDepth) {
+        if (pending) { yield pending; pending = undefined; }
+        yield { kind: "header", active: false }; headerDepth = 0;
+      }
       if (depth === colorTableDepth) colorTableDepth = 0;
       if (depth === fontTableDepth) fontTableDepth = 0;
       if (depth) {
@@ -121,8 +126,12 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
         if (["fonttbl", "colortbl", "stylesheet", "info", "pict", "object"].includes(word)) hidden = true;
         if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
         else if (!hidden) {
-          if (["margl", "margr", "margt", "margb"].includes(word) && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {
-            const side = word === "margl" ? "left" : word === "margr" ? "right" : word === "margt" ? "top" : "bottom";
+          if (word === "header") {
+            if (pending) { yield pending; pending = undefined; }
+            headerDepth = depth; yield { kind: "header", active: true };
+          }
+          else if (["margl", "margr", "margt", "margb", "headery"].includes(word) && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {
+            const side = word === "headery" ? "header" : word === "margl" ? "left" : word === "margr" ? "right" : word === "margt" ? "top" : "bottom";
             yield {kind: "margin", side, value: parameter / 20};
           }
           else if (word === "cf") {

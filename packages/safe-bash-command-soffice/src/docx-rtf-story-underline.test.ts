@@ -22,7 +22,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 }
 function inspect(bytes: Uint8Array, expected: [string, string, boolean][]) {
   const parser = rtfTextSteps(bytes.length), groups = new Map<number, number>(), colors = new Map<number, number>();
-  const actual: [string, string, boolean][] = [];
+  const actual: [string, string, number][] = [];
   let story = "body", step = parser.next();
   while (!step.done) {
     const event = step.value;
@@ -39,7 +39,7 @@ function inspect(bytes: Uint8Array, expected: [string, string, boolean][]) {
     }
     step = parser.next(value);
   }
-  assert.deepEqual(actual, expected.flatMap(([kind, text, underline]) => [...text].filter(char => char.trim()).map(char => [kind, char, underline])));
+  assert.deepEqual(actual, expected.flatMap(([kind, text, underline]) => [...text].filter(char => char.trim()).map(char => [kind, char, Number(underline)])));
 }
 for (const route of ["command", "file"] as const) {
   for (const kind of ["header", "footer"] as const) for (const underline of [false, true]) {

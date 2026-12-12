@@ -1820,9 +1820,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const x = finalLayout.left + run.x, advance = font.widthOfTextAtSize(run.text, size);
             page.drawText(run.text, {x, y: baseline, size, font, color: paint});
             if (run.underline) {
-              const metrics = docxSingleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
-              const y = baseline - metrics.offset;
-              page.drawLine({x1: x, x2: x + advance, y1: y, y2: y, stroke: paint, strokeWidth: metrics.width});
+              const single = run.underline === 2 ? undefined : docxSingleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
+              const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
+              for (const offset of metrics.offsets) page.drawLine({x1: x, x2: x + advance, y1: baseline + offset, y2: baseline + offset, stroke: paint, strokeWidth: metrics.width});
             }
             if (run.strike) {
               const metrics = docxSingleStrike(size, !!run.bold, !!run.italic, run.fontFamily), y = baseline + metrics.offset;
@@ -2155,8 +2155,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
         const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = step.color.toString(16).padStart(6, "0");
         const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
         const previous = styles.at(-1), uri = uris.get(step.uri);
-        if (!previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === (step.underline ? 1 : 0) && previous.size === size && previous.fontFamily === fontFamily && previous.color === color) previous.end = text.length;
-        else styles.push({start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline ? 1 : 0, size, baselineRise, fontFamily, color, ...(uri ? {uri} : {})});
+        if (!previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.color === color) previous.end = text.length;
+        else styles.push({start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, color, ...(uri ? {uri} : {})});
       }
       next = steps.next();
     }

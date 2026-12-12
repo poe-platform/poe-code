@@ -63,7 +63,7 @@ export class RetainedRtfText {
     let before = 0, after = 0;
     let lineSpacing: DocxLineSpacing | undefined;
     let alignment: "center" | "right" | undefined;
-    let runAutoKerning = true, runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike = false, runUnderline = false, runFont = 0, runColor = 0, runHighlight = 0;
+    let runAutoKerning = true, runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0;
     let runField: "PAGE" | "NUMPAGES" | undefined;
     const finishRun = async () => {
       if (runStart === length) return;
@@ -74,7 +74,7 @@ export class RetainedRtfText {
       await runs.set(row + 5n, runItalic ? 1n : 0n);
       await runs.set(row + 6n, BigInt(runColor));
       await runs.set(row + 7n, runStrike ? 1n : 0n);
-      await runs.set(row + 8n, runUnderline ? 1n : 0n);
+      await runs.set(row + 8n, BigInt(runUnderline));
       await runs.set(row + 9n, BigInt(Math.round(Math.abs(runRise) * 20) * 2 + (runRise < 0 ? 1 : 0)));
       await runs.set(row + 10n, runField === "PAGE" ? 2n : runField === "NUMPAGES" ? 1n : 0n);
       await runs.set(row + 11n, BigInt(runUri));

@@ -68,8 +68,9 @@ for (const mode of ["sync", "async", "command"] as const) {
   });
 }
 
-for (const failure of ["output limit", "cancellation"] as const) it(`preserves underlined RTF source and existing PDF on ${failure}`, async () => {
-  const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(String.raw`{\rtf1 Plain {\ul Underlined} plain}`), previous = Uint8Array.of(1, 2, 3);
+for (const underline of ["ul", "uldb"])
+for (const failure of ["output limit", "cancellation"] as const) it(`preserves ${underline} RTF source and existing PDF on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(String.raw`{\rtf1 Plain {\${underline} Underlined} plain}`), previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/input.rtf", input); await writeFuseFile(fs, "/input.pdf", previous);
   const controller = new AbortController();
   if (failure === "cancellation") controller.abort();

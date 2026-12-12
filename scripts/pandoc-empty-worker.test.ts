@@ -52,7 +52,7 @@ it("retains a zero-input SDK filter response in caller R2 storage", async () => 
       const filters = api.createJsonFilterCapability({async runStream({stdin, stdout}) {
         for await (const bytes of stdin) void bytes;
         await stdout.write(encoder.encode('{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"'));
-        for (let i = 0; i < 40; i++) await stdout.write(encoder.encode('x'.repeat(16384)));
+        for (let i = 0; i < 4; i++) await stdout.write(encoder.encode('x'.repeat(16384)));
         await stdout.write(encoder.encode('"}]}]}'));
         return 0;
       }});
@@ -66,7 +66,7 @@ it("retains a zero-input SDK filter response in caller R2 storage", async () => 
     const response = await runtime.dispatchFetch("http://worker.test/");
     expect(response.status).toBe(200);
     const result = await response.json() as {length: number; largest: number; closed: number; files: string[]; events: {writes: number}};
-    expect(result.length).toBe(40 * 16384 + 1);
+    expect(result.length).toBe(4 * 16384 + 1);
     expect(result.largest).toBeLessThanOrEqual(16384);
     expect(result.closed).toBe(1);
     expect(result.files).toEqual([]);

@@ -39,7 +39,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-type DocxStoryPart<Image> = {alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing} | ({text: string} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
+type DocxStoryPart<Image> = {alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing} | ({text: string} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 /** Only pagination fields are interpreted; cached results never enter the story. */
@@ -91,11 +91,12 @@ export class DocxStoryContent<Image = never> {
     }
     if (word) words.push(word);
     const name = words[0]?.toUpperCase();
+    const numberFormat = name === "PAGE" && (words[2] === "ROMAN" || words[2] === "roman") ? words[2] : undefined;
     if ((name !== "PAGE" && name !== "NUMPAGES") || !(words.length === 1 ||
-      words.length === 3 && words[1] === "\\*" && words[2]?.toUpperCase() === "MERGEFORMAT"))
+      words.length === 3 && words[1] === "\\*" && (words[2]?.toUpperCase() === "MERGEFORMAT" || numberFormat)))
       throw new Error("Unsupported DOCX header/footer field instruction");
-    this.bounds.add("1", style);
-    this.parts.push({field: name, ...style});
+    this.bounds.add(numberFormat === "ROMAN" ? "I" : numberFormat === "roman" ? "i" : "1", style);
+    this.parts.push({field: name, ...(numberFormat ? {numberFormat} : {}), ...style});
   }
   marker(type: string | undefined, style: DocxStoryStyle = {}): void {
     if (type === "begin" && !this.field) this.field = {instruction: "", result: false, style: {...style}, styled: false};
@@ -126,7 +127,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
   for (const part of parts) {
     if ("alignment" in part) lines.alignment = part.alignment;
     else if ("text" in part) lines.add(part.text, part);
-    else if ("field" in part) lines.add(part.field === "PAGE" ? formatCounter(page, pageNumberFormat) : String(total), part);
+    else if ("field" in part) lines.add(part.field === "PAGE" ? formatCounter(page, part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : pageNumberFormat) : String(total), part);
     else if ("image" in part) lines.addImage(part.image, part.width, part.height);
     else {
       result.push(...lines.lines);

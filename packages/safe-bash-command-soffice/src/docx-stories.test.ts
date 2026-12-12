@@ -290,7 +290,7 @@ for (const mode of ["sync", "retained"] as const) for (const complex of [false, 
     assert.equal(pdf.pageCount, 12);
     for (let index = 0; index < 12; index++) assert.ok(pdf.getPage(index).extractText().includes(`Page ${index + 1} of 12 end`));
   });
-  for (const instruction of ["DATE", "PAGE \\* ROMAN", "PAGE malicious", ""]) it(`rejects unsupported field instruction atomically (${mode}, complex=${complex}, ${instruction})`, async () => {
+  for (const instruction of ["DATE", "PAGE \\* ALPHABETIC", "PAGE malicious", ""]) it(`rejects unsupported field instruction atomically (${mode}, complex=${complex}, ${instruction})`, async () => {
     const previous = Uint8Array.of(1, 2, 3);
     const {result, output} = await convert(mode, pageFields("header", complex, 3, instruction), previous);
     assert.equal(result.exitCode, 1);

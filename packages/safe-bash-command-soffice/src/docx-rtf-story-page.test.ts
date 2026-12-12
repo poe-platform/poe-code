@@ -6,12 +6,14 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
 import { rtfTextSteps, type RtfTextStep } from "./rtf-text.js";
 
+import { DocxStoryContent, renderDocxStory } from "./docx-stories.js";
+
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-function source(complex: boolean, cached = true) {
+function source(complex: boolean, cached = true, instruction = complex ? "PAGE \\* MERGEFORMAT" : "PAGE") {
   const properties = '<w:rFonts w:ascii="Courier New"/><w:sz w:val="32"/><w:b/><w:i/><w:color w:val="FF0000"/>';
   const result = cached ? run("99", properties) : "";
-  const field = complex ? `<w:r><w:rPr>${cached ? '<w:rFonts w:ascii="Arial"/><w:sz w:val="20"/>' : properties}</w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PA</w:instrText></w:r><w:r><w:instrText>GE \\* MERGEFORMAT </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${result}<w:r><w:fldChar w:fldCharType="end"/></w:r>` : `<w:fldSimple w:instr="PAGE">${result}</w:fldSimple>`;
+  const field = complex ? `<w:r><w:rPr>${cached ? '<w:rFonts w:ascii="Arial"/><w:sz w:val="20"/>' : properties}</w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> ${instruction.slice(0, 2)}</w:instrText></w:r><w:r><w:instrText>${instruction.slice(2)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${result}<w:r><w:fldChar w:fldCharType="end"/></w:r>` : `<w:fldSimple w:instr="${instruction}">${result}</w:fldSimple>`;
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive({
     "word/document.xml": encoder.encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p>${run("First page")}</w:p><w:p><w:r><w:br w:type="page"/></w:r>${run("Second page")}</w:p><w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),
@@ -102,8 +104,8 @@ for (const route of ["command", "file"] as const) {
   });
 }
 
-for (const failure of ["output limit", "cancel publication"] as const) it(`keeps source and existing output intact on story PAGE ${failure}`, async () => {
-  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), input = source(true), previous = encoder.encode("saved");
+for (const failure of ["output limit", "cancel publication", "unknown format"] as const) it(`keeps source and existing output intact on story PAGE ${failure}`, async () => {
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), input = source(true, true, failure === "unknown format" ? "PAGE \\* Roman" : "PAGE \\* ROMAN"), previous = encoder.encode("saved");
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
     if (failure === "cancel publication") controller.abort();
     return backing.publish!(...args);
@@ -120,3 +122,32 @@ for (const failure of ["output limit", "cancel publication"] as const) it(`keeps
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decoder.decode(entry.name)).sort(), ["input.docx", "input.rtf"]);
   } finally {await backing.destroy();}
 });
+
+for (const route of ["command", "file"] as const) for (const complex of [false, true]) for (const format of ["ROMAN", "roman"]) {
+  it(`preserves live ${format} story PAGE instructions (complex=${complex}, ${route})`, async () => {
+    const output = await convert(source(complex, true, `PAGE \\* ${format}`), route);
+    const rtf = decoder.decode(output);
+    assert.equal(rtf.split(`{\\field{\\*\\fldinst PAGE \\\\* ${format}}{\\fldrslt ${format === "ROMAN" ? "I" : "i"}}}`).length - 1, 2, rtf);
+    assert.ok(!rtf.includes("99"));
+    const result = inspect(output);
+    for (const kind of ["header", "footer"]) {
+      const runs = result.text.filter(run => run.story === kind);
+      assert.equal(runs.map(run => run.value).join("").trim(), `${kind.toUpperCase()}: ${format === "ROMAN" ? "I" : "i"} after`);
+      const field = runs.find(run => run.value === (format === "ROMAN" ? "I" : "i"))!;
+      assert.equal(field.size, 16);
+      assert.equal(field.bold, true);
+      assert.equal(field.italic, true);
+      assert.equal(field.color, 0xff0000);
+    }
+    assert.equal(result.pages, 2);
+  });
+}
+
+for (const [format, expected] of [["ROMAN", ["I", "II", "III"]], ["roman", ["i", "ii", "iii"]]] as const) {
+  it(`renders per-field ${format} independently of section numbering`, () => {
+    const content = new DocxStoryContent(400, 100);
+    content.simple(`PAGE \\* ${format}`);
+    content.endLine();
+    assert.deepEqual([1, 2, 3].map(page => renderDocxStory(content.parts, 400, 100, page, 3, "upperLetter")[0]!.runs.map(run => "text" in run ? run.text : "").join("")), expected);
+  });
+}

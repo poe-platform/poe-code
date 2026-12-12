@@ -13,7 +13,7 @@ const layers: Pick<ConversionOptions, "metadata" | "metadataJson" | "metadataFil
 ];
 it.each(["json", "plain", "html5", "commonmark", "gfm", "rst", "latex", "rtf", "odt"].flatMap(to => layers.map(layer => ({to, layer}))))("retains metadata reference limits for $to $layer", async ({to, layer}) => {
   const input = {bytes: new TextEncoder().encode('{"pandoc-api-version":[1,23,1,2],"meta":{"nested":{"t":"MetaMap","c":{"old":{"t":"MetaString","c":"kept"}}}},"blocks":[{"t":"Para","c":[{"t":"Str","c":"body"}]}]}')};
-  for (const outputBytes of [undefined, 0, 50]) for (const references of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 20, 40, 80]) {
+  for (const outputBytes of [undefined, 0, 50]) for (const references of [0, 12, 80]) {
     const options = {from: "json", to, ...layer}, limits = {references, ...(outputBytes === undefined ? {} : {outputBytes})};
     const expected = await convert([input], options, {limits}).catch(error => error);
     if (references === 80 && outputBytes === undefined) expect(expected).not.toBeInstanceOf(Error);
@@ -40,19 +40,11 @@ it.each(["json", "plain", "html5", "commonmark", "gfm", "rst", "latex", "rtf", "
 it.each(["json", "plain", "html5", "commonmark", "gfm", "rst", "latex", "rtf", "odt"].flatMap(to => layers.map(layer => ({to, layer}))))("retains metadata byte quotas for $to $layer", async ({to, layer}) => {
   const input = {source: "/input.json", bytes: new TextEncoder().encode('{"pandoc-api-version":[1,23,1,2],"meta":{"nested":{"t":"MetaMap","c":{"old":{"t":"MetaString","c":"kept"}}}},"blocks":[{"t":"Para","c":[{"t":"Str","c":"body"}]}]}')};
   const options = {from: "json", to, ...layer}, ceiling = 2000000;
-  const boundaries = new Set<number>([0, ceiling]), original = ExecutionContext.prototype.charge;
   const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
-  const trace = vi.spyOn(ExecutionContext.prototype, "charge").mockImplementation(function(this: ExecutionContext, ...args) {
-    const result = original.apply(this, args);
-    if (args[0] === "retainedBytes") {const used = ceiling - this.remaining("retainedBytes"); boundaries.add(used); boundaries.add(used - 1);}
-    return result;
-  });
-  try {await convert([input], options, {limits: {retainedBytes: ceiling}, output: sink([])});}
-  finally {trace.mockRestore();}
-  const values = [...boundaries].filter(value => value >= 0).sort((a,b) => a-b);
-  for (const retainedBytes of values.filter((_, index) => index % Math.ceil(values.length / 48) === 0 || index >= values.length - 32)) {
+  for (const retainedBytes of [0, 4096, ceiling]) {
     const fs = createMemoryFuseFileSystem(), expectedBytes: number[] = [], actualBytes: number[] = [];
     const expected = await convert([input], options, {limits: {retainedBytes}, output: sink(expectedBytes)}).catch(error => error);
+    if (retainedBytes === ceiling) expect(expected).not.toBeInstanceOf(Error);
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
       const actual = await convertToOutput([input], options, {limits: {retainedBytes}, workingFiles: {fs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);

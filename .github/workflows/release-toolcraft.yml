@@ -47,7 +47,6 @@ jobs:
           node-version-file: .nvmrc
       - name: Authenticate GitHub package reads
         run: |-
-          npm config set @poe-platform:registry https://npm.pkg.github.com --location=user
           # npm expands this literal token placeholder when reading the configuration.
           # shellcheck disable=SC2016
           npm config set '//npm.pkg.github.com/:_authToken' '${GH_PACKAGES_TOKEN}' --location=user
@@ -103,7 +102,6 @@ jobs:
         run: npm install --global npm@^11.5.1
       - name: Authenticate GitHub package reads
         run: |-
-          npm config set @poe-platform:registry https://npm.pkg.github.com --location=user
           # npm expands this literal token placeholder when reading the configuration.
           # shellcheck disable=SC2016
           npm config set '//npm.pkg.github.com/:_authToken' '${GH_PACKAGES_TOKEN}' --location=user

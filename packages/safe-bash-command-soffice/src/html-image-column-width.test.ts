@@ -56,12 +56,13 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  test(`HTML text still controls mixed cells and columns across rows (${route})`, async () => {
+  test(`HTML mixed cells reserve inline image width across rows (${route})`, async () => {
     const text = "AAAAAAAAAAAA";
     for (const first of [text, `${image(40)}${text}`, `${text}${image(40)}`]) {
       const display = await convert(`<table border="0" ${style}><tr><td>${first}</td><td>Z</td></tr><tr><td>${image(40)}</td><td>Z</td></tr></table>`, route);
       const neighbors = display.glyphs.filter(glyph => glyph.unicode === "Z");
-      near(neighbors[0]!.matrix[4] - display.glyphs[0]!.matrix[4], 101.35);
+      const origin = first === text ? display.glyphs[0]!.matrix[4] : Math.min(display.glyphs[0]!.matrix[4], display.images[0]!.matrix[4]);
+      near(neighbors[0]!.matrix[4] - origin, 101.35 + (first === text ? 0 : 30));
       near(neighbors[0]!.matrix[4], neighbors[1]!.matrix[4]);
     }
   });

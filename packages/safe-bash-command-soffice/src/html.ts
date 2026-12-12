@@ -74,7 +74,7 @@ function cssLength(value: CssNode | undefined): number | undefined {
   if (value?.type === "Number" && Number(value.value) === 0) return 0;
   if (value?.type !== "Dimension") return undefined;
   const unit = ident.decode(value.unit).toLowerCase();
-  const scale = unit === "pt" ? 1 : unit === "px" ? 0.75 : unit === "in" ? 72 : unit === "cm" ? 72 / 2.54 : unit === "mm" ? 72 / 25.4 : undefined;
+  const scale = unit === "pt" ? 1 : unit === "pc" ? 12 : unit === "px" ? 0.75 : unit === "in" ? 72 : unit === "cm" ? 72 / 2.54 : unit === "mm" ? 72 / 25.4 : undefined;
   const twips = Math.round(Number(value.value) * (scale ?? NaN) * 20);
   return Number.isSafeInteger(twips) && Math.abs(twips) <= 2147483647 ? twips / 20 : undefined;
 }
@@ -246,6 +246,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   let preformatted = false;
   let alignment: DocBlock["alignment"];
   let firstLine: number | undefined;
+  let leftMargin = 0;
   let spacing: ReturnType<typeof paragraphSpacing> = {};
   let styles: NonNullable<DocBlock["styles"]> = [];
   const tables: { rows: string[][]; row: string[]; cell: string | undefined; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; top: number }[] = [];
@@ -263,7 +264,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };
       if (alignment) block.alignment = alignment;
       Object.assign(block, spacing);
-      if (firstLine !== undefined) block.indent = {left: block.indent?.left ?? 0, firstLine};
+      if (leftMargin || firstLine !== undefined) block.indent = {left: leftMargin, firstLine: firstLine ?? 0};
       if (styles.length) {
         const normalized: NonNullable<DocBlock["styles"]> = [];
         let sourceOffset = 0, outputOffset = marker.length, styleIndex = 0;
@@ -314,9 +315,9 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       text += value;
     }
   };
-  const stack: { node: Node; exit?: boolean; style: InlineStyle }[] = [{ node: parse(source), style: {} }];
+  const stack: { node: Node; exit?: boolean; style: InlineStyle; left: number }[] = [{ node: parse(source), style: {}, left: 0 }];
   while (stack.length) {
-    const { node, exit, style: inherited } = stack.pop()!;
+    const { node, exit, style: inherited, left } = stack.pop()!;
     if ("value" in node && node.nodeName === "#text") {
       append(preformatted ? node.value : node.value.replace(/[\t\n\r\f ]+/g, " "), inherited);
       continue;
@@ -324,6 +325,8 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     const tag = "tagName" in node ? node.tagName : "";
     if (hidden.has(tag)) continue;
     const attribute = !exit && "attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value : undefined;
+    const paragraph = !exit && boundaries.has(tag) ? paragraphSpacing(attribute ?? "") : {};
+    const margin = left + (paragraph.indent?.left ?? 0);
     let style = inherited;
     if (!exit && (tag === "b" || tag === "strong")) style = { ...style, bold: true };
     if (!exit && (tag === "i" || tag === "em")) style = { ...style, italic: true };
@@ -375,6 +378,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     } else if (tag === "pre") {
       flush();
       spacing = {};
+      leftMargin = margin;
       alignment = style.alignment;
       firstLine = style.firstLine;
       preformatted = !exit;
@@ -383,7 +387,8 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (tag === "br" && !exit) append("\n", style);
     } else if (boundaries.has(tag) || tag === "body") {
       flush();
-      spacing = tag === "p" && !exit ? paragraphSpacing(attribute ?? "") : {};
+      spacing = tag === "p" && !exit ? paragraph : {};
+      leftMargin = margin;
       alignment = style.alignment;
       firstLine = style.firstLine;
       kind = !exit && headings.has(tag) ? "heading" : "paragraph";
@@ -405,8 +410,8 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       }
     } else if (tag === "br" && !exit) append("\n", style);
     if (!exit && "childNodes" in node) {
-      stack.push({ node, exit: true, style: inherited });
-      for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({ node: node.childNodes[i]!, style });
+      stack.push({ node, exit: true, style: inherited, left });
+      for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({ node: node.childNodes[i]!, style, left: margin });
     }
   }
   flush();

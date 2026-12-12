@@ -1067,7 +1067,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             whitespace = false;
             const next = math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
-            if ((columns || sized) && word && wordUnits + next > maximum) {
+            if ((columns || sized) && word && wordUnits + next > lineMaximum(lines.length === 0 && !line)) {diff --git a/packages/safe-bash-command-soffice/README.md b/packages/safe-bash-command-soffice/README.md
               finishWord(); lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0;
             }
             word += char; wordUnits += next;

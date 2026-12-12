@@ -30,6 +30,8 @@ text, including nested styles, spaces, and wrapped lines.
 HTML PDF paragraphs honor inline CSS `line-height`: absolute lengths set a minimum
 height that grows for taller text, while numbers and percentages scale the font's
 line metrics. Default paragraphs keep 115% spacing and their authored margins.
+HTML PDF block `margin-left` values in physical CSS units shift every line and reduce
+wrapping width. Nested block margins add; an explicit zero retains the parent margin.
 Asynchronous DOCX conversion preserves bullet and decimal list markers in TXT and PDF,
 and emits nested HTML lists with their starting numbers. DOCX HTML exports preserve
 inline bold and italic text in paragraphs, headings, lists, and tables.

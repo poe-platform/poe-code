@@ -4,7 +4,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
-import { Miniflare } from "miniflare";
 import { verifySafeBashPdf } from "./verify-safe-bash-pdf.mjs";
 
 export const rejectNodeImports = {
@@ -231,6 +230,7 @@ export default { async fetch() {
     }
     if (name === "multiplePdf") assert.equal(javascript.split(engineMarkers.pdf).length - 1, pdfDecoderMarkers, "one shared PDF decoder");
     if (smoke) {
+      const { Miniflare } = await import("miniflare");
       const entry = Object.entries(result.metafile.outputs).find(([, output]) => output.entryPoint && path.resolve(output.entryPoint) === path.resolve(consumer, "profile.mjs"))?.[0];
       assert.ok(entry, name + ": Worker ESM entry");
       const outputs = [...result.outputFiles].sort((left, right) => Number(right.path === path.resolve(entry ?? "")) - Number(left.path === path.resolve(entry ?? "")));
@@ -258,6 +258,7 @@ export default { async fetch() {
 }
 
 export async function verifySafeBashPortableCommands(consumer) {
+  const { Miniflare } = await import("miniflare");
   await verifySafeBashPdf(consumer);
   consumer = path.resolve(consumer);
   // Measure consent, token lifecycle and account lookup without the shell fixture.

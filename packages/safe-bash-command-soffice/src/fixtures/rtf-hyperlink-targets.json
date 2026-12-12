@@ -1,0 +1,56 @@
+[
+  {
+    "name": "rtf-content-plain",
+    "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fswiss Arial;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 \\pard Before link after\\par}",
+    "uris": []
+  },
+  {
+    "name": "rtf-content-hyperlink",
+    "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fswiss Arial;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 \\pard Before {\\field{\\*\\fldinst HYPERLINK \"https://example.test/report?id=7\"}{\\fldrslt link}} after\\par}",
+    "uris": [
+      "https://example.test/report?id=7"
+    ]
+  },
+  {
+    "name": "rtf-link-target-fragment",
+    "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fswiss Arial;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 \\pard Before {\\field{\\*\\fldinst HYPERLINK \"https://example.test/report?id=7&mode=full#anchor\"}{\\fldrslt link}} after\\par}",
+    "uris": [
+      "https://example.test/report?id=7&mode=full#anchor"
+    ]
+  },
+  {
+    "name": "rtf-link-target-escaped",
+    "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fswiss Arial;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 \\pard Before {\\field{\\*\\fldinst HYPERLINK \"https://example.test/a\\\\\"b\\\\\\\\c?q=7#anchor\"}{\\fldrslt link}} after\\par}",
+    "uris": [
+      "https://example.test/a%5C%22b%5C%5Cc?q=7#anchor"
+    ]
+  },
+  {
+    "name": "rtf-link-target-quote",
+    "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fswiss Arial;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 \\pard Before {\\field{\\*\\fldinst HYPERLINK \"https://example.test/a\\\\\"b?q=7\"}{\\fldrslt link}} after\\par}",
+    "uris": [
+      "https://example.test/a%5C%22b?q=7"
+    ]
+  },
+  {
+    "name": "rtf-link-target-backslash",
+    "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fswiss Arial;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 \\pard Before {\\field{\\*\\fldinst HYPERLINK \"https://example.test/a\\\\\\\\b?q=7\"}{\\fldrslt link}} after\\par}",
+    "uris": [
+      "https://example.test/a%5C%5Cb?q=7"
+    ]
+  },
+  {
+    "name": "rtf-link-target-percent",
+    "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fswiss Arial;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 \\pard Before {\\field{\\*\\fldinst HYPERLINK \"https://example.test/a%20b?q=7\"}{\\fldrslt link}} after\\par}",
+    "uris": [
+      "https://example.test/a%20b?q=7"
+    ]
+  },
+  {
+    "name": "rtf-link-target-space",
+    "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fswiss Arial;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 \\pard Before {\\field{\\*\\fldinst HYPERLINK \"https://example.test/a b?q=7\"}{\\fldrslt link}} after\\par}",
+    "uris": [
+      "https://example.test/a%20b?q=7"
+    ]
+  }
+]

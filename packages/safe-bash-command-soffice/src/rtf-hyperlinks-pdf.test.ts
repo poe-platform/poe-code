@@ -1,3 +1,4 @@
+import targets from "./fixtures/rtf-hyperlink-targets.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
@@ -59,7 +60,7 @@ for (const route of ["sync", "file"] as const) it(`decodes field quotes, backsla
   const source = String.raw`{\rtf1 Before {\field{\*\fldinst HYPERLINK "https://example.test/a\\"b\\\\c/\'e9/\u937?/\{x\}?q=&amp;"}{\fldrslt li{\b nk}}}{\field{\*\fldinst HYPERLINK https://example.test/second}{\fldrslt next}} after {\field{\*\fldinst DATE}{\fldrslt today}} {\field{\*\fldinst HYPERLINK ""}{\fldrslt empty}}}`;
   const display = PdfDocument.load(await convert(source, route)).getPage(0).evaluateDisplayList();
   assert.equal(display.glyphs.map(g => g.unicode).join(""), "Before linknext after today empty");
-  assert.deepEqual(display.annotations.map(a => a.uri), ['https://example.test/a"b\\c/é/Ω/{x}?q=&amp;', "https://example.test/second"]);
+  assert.deepEqual(display.annotations.map(a => a.uri), ['https://example.test/a%5C%22b%5C%5Cc/%C3%A9/%CE%A9/%7Bx%7D?q=&amp;', "https://example.test/second"]);
 });
 
 it("retains a long RTF URI across input and storage pages", async () => {
@@ -109,4 +110,11 @@ it("keeps field URI ownership separate across wrapped labels and input files", a
       assert.ok(!display.annotations.some(a => (x1 + x2) / 2 > a.rect[0] && (x1 + x2) / 2 < a.rect[2] && (y1 + y2) / 2 > a.rect[1] && (y1 + y2) / 2 < a.rect[3]));
     }
   }
+});
+
+// Recorded LibreOffice WASM 24.8.8 results; no reference runtime is needed.
+for (const fixture of targets) it(`matches WASM hyperlink destination: ${fixture.name}`, async () => {
+  const display = PdfDocument.load(await convert(fixture.source, "command")).getPage(0).evaluateDisplayList();
+  assert.equal(display.glyphs.map(g => g.unicode).join(""), "Before link after");
+  assert.deepEqual(display.annotations.map(a => a.uri), fixture.uris);
 });

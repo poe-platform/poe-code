@@ -53,21 +53,19 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       if (instructionState === "quoted") return;
     }
     if (instructionState !== "quoted" && instructionState !== "unquoted") return;
-    if (escaped) {
-      if (value !== '"' && value !== "\\") uriText += "\\";
-      escaped = false;
-    } else if (value === "\\") { escaped = true; return; }
-    else if (instructionState === "quoted" ? value === '"' : whitespace) { instructionState = "done"; return; }
+    // RTF decoding already removed the transport escapes. Field escapes only
+    // protect a quote from closing the target; their backslashes remain in it.
+    if (!escaped && (instructionState === "quoted" ? value === '"' : whitespace)) { instructionState = "done"; return; }
+    escaped = !escaped && value === "\\";
     uriText += value;
     const unit = value.charCodeAt(value.length - 1);
     if (uriText.length >= 1024) {
       const end = uriText.length - (unit >= 0xd800 && unit <= 0xdbff ? 1 : 0);
-      yield {kind: "uri-text", value: uriText.slice(0, end)}; uriText = uriText.slice(end);
+      yield {kind: "uri-text", value: encodeURI(uriText.slice(0, end)).replaceAll("%25", "%")}; uriText = uriText.slice(end);
     }
   }
   function* finishUri(): Generator<RtfTextStep, void, number | undefined> {
-    if (escaped && instructionState === "unquoted") uriText += "\\";
-    if (uriText) yield {kind: "uri-text", value: uriText};
+    if (uriText) yield {kind: "uri-text", value: encodeURI(uriText).replaceAll("%25", "%")};
     yield {kind: "uri-end", index: field, valid: instructionState === "done" || instructionState === "unquoted"};
   }
   let picture: {depth: number; png: boolean; position: number; end: number; binary: boolean; width: number; height: number} | undefined;

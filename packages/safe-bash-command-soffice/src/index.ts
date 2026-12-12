@@ -297,9 +297,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       let noteLineSpacing: DocBlock["lineSpacing"];
       let noteAlignment: DocBlock["alignment"];
       let noteIndent: DocBlock["indent"];
+      let noteTabStops: DocxTabStop[] = [];
       const flush = (empty = false) => {
         if (text.trim() || empty) destination.push({kind: "paragraph", text: text.trimEnd(), styles, lineSpacing: noteLineSpacing, alignment: noteAlignment, doNotExpandShiftReturn, indent: noteIndent,
-          ...(text.includes("\t") ? {tabStops: [{position: 36, alignment: "left"}]} : {})});
+          ...(text.includes("\t") ? {tabStops: noteTabStops.length ? noteTabStops : [{position: 36, alignment: "left"}]} : {})});
         if (text.length && noteIndent) noteIndent = {...noteIndent, firstLine: 0};
         text = ""; styles = [];
       };
@@ -307,7 +308,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       try {
         for (const paragraph of pptxElements(note, "p")) {
           const firstLine = lines?.lines.length ?? 0;
-          const {spacing, alignment, indent: indentation} = paragraphProperties(paragraph);
+          const {spacing, alignment, indent: indentation, tabStops} = paragraphProperties(paragraph);
+          noteTabStops = tabStops;
+          if (lines) lines.tabStops = tabStops;
           noteIndent = indentation ? docxIndent(indentation[0], indentation[1], indentation[2], indentation[3]) : undefined;
           lines?.setIndent(noteIndent);
           noteAlignment = alignment === "center" || alignment === "right" || alignment === "both" ? alignment : undefined;

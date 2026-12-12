@@ -179,6 +179,7 @@ export class DocxStoryLines<Image = never> {
   readonly lines: DocxStoryLine<Image>[] = [];
   alignment: "left" | "center" | "right" | "both" = "left";
   doNotExpandShiftReturn = false;
+  tabStops: readonly DocxTabStop[] = [];
   private hasTab = false;
   private runs: DocxStoryLine<Image>["runs"] = [];
   private line = "";
@@ -239,7 +240,7 @@ export class DocxStoryLines<Image = never> {
       if (char === "\t") {
         this.hasTab = true;
         this.flushText();
-        const next = nextDocxTab([], this.width, this.maximum);
+        const next = nextDocxTab(this.tabStops, this.width, this.maximum);
         if (next > this.width && style.underlineTab && (style.underline === true || style.underline === 1))
           this.runs.push({...style, text: "", x: this.width, tabWidth: next - this.width, strike: false, highlight: false});
         this.width = next; this.textX = this.width;

@@ -187,3 +187,13 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   }
   return {breaks, alignments, indents, spacing, directions, widows, tabStops};
 }
+
+/** Decode the bounded tab-stop record retained by paragraph style resolution. */
+export async function readDocxTabStops(storage: PagedStorage, position: number): Promise<DocxTabStop[]> {
+  if (position < 0) return [];
+  const count = (await storage.read(position, 1))[0]!;
+  const bytes = await storage.read(position + 1, count * 10), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return Array.from({length: count}, (_, index) => ({position: view.getFloat64(index * 10) / 20,
+    alignment: bytes[index * 10 + 8] === 1 ? "decimal" : bytes[index * 10 + 8] === 2 ? "right" : bytes[index * 10 + 8] === 3 ? "center" : "left",
+    leader: bytes[index * 10 + 9] === 1 ? "dot" : bytes[index * 10 + 9] === 2 ? "underscore" : undefined}));
+}

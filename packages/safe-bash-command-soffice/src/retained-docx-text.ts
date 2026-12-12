@@ -14,7 +14,7 @@ import type { DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
 import { retainDocxOutline } from "./retained-docx-outline.js";
-import { retainDocxParagraphProperties } from "./retained-docx-paragraph-properties.js";
+import { readDocxTabStops, retainDocxParagraphProperties } from "./retained-docx-paragraph-properties.js";
 import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
 import { addDocxTabStop, type DocxTabStop } from "./docx-tab-stops.js";
@@ -314,11 +314,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (bytes[i] === 9) tabbed = true;
           if (bytes[i] !== 11 && bytes[i] !== 12 && bytes[i] !== 30) continue;
           const end = offset + i;
-          const properties = await storage.read(paragraphs.position + paragraph * 64, 64), view = new DataView(properties.buffer, properties.byteOffset, 64);
+          const properties = await storage.read(paragraphs.position + paragraph * 72, 72), view = new DataView(properties.buffer, properties.byteOffset, 72);
           const alignment = view.getFloat64(32);
+          const tabStops = await readDocxTabStops(storage, view.getFloat64(64));
           if (end > start || bytes[i] === 30 && documentBlocks!.snapshot().count === first)
             await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start,
-              alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : undefined, {left: view.getFloat64(40), firstLine: firstLine ? view.getFloat64(48) : 0, right: view.getFloat64(56)}, tabbed ? [{position: 36, alignment: "left"}] : []);
+              alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : undefined, {left: view.getFloat64(40), firstLine: firstLine ? view.getFloat64(48) : 0, right: view.getFloat64(56)}, tabStops.length ? tabStops : tabbed ? [{position: 36, alignment: "left"}] : []);
           if (end > start) firstLine = false;
           tabbed = false;
           if (bytes[i] === 30) {
@@ -760,12 +761,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const before = await properties.spacing.get(spacingKey), after = await properties.spacing.get(spacingKey + 1n);
                   const line = await properties.spacing.get(spacingKey + 2n), rule = await properties.spacing.get(spacingKey + 3n);
                   const alignment = await properties.alignments.get(key);
-                  const tabPosition = await properties.tabStops.get(key), tabStops: DocxTabStop[] = [];
-                  if (tabPosition !== undefined) {
-                    const position = Number(tabPosition), count = (await storage.read(position, 1))[0]!;
-                    const bytes = await storage.read(position + 1, count * 10), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-                    for (let index = 0; index < count; index++) tabStops.push({position: view.getFloat64(index * 10) / 20, alignment: bytes[index * 10 + 8] === 1 ? "decimal" : bytes[index * 10 + 8] === 2 ? "right" : bytes[index * 10 + 8] === 3 ? "center" : "left", leader: bytes[index * 10 + 9] === 1 ? "dot" : bytes[index * 10 + 9] === 2 ? "underscore" : undefined});
-                  }
+                  const tabStops = await readDocxTabStops(storage, Number(await properties.tabStops.get(key) ?? -1n));
                   const paragraphRun = await storyRuns?.paragraphStyles.get(BigInt(token.range.start)) ?? 0n;
                   const fontPosition = Number(await storyFonts?.paragraphStyles.get(key * 3n + 1n) ?? 0n);
                   const fontLength = Number(await storyFonts?.paragraphStyles.get(key * 3n + 2n) ?? 0n);
@@ -971,16 +967,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(await literal("\x1e")); length++; }
               if (token.kind !== "start-name") continue;
               const name = await noteXml.name(token.range);
-              for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t")) {
+              for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t" && name !== "tabs")) {
                 const setting = await value(noteXml, element, name === "br" ? "type" : "val");
                 validateNoteElement(name, kind, setting);
+                if (name === "tabs") { index = element.end; break; }
                 if (kind === "footnote" && name === "spacing") for (let attribute = element.first + 1; attribute < element.open; attribute++) {
                   const token = await noteXml.token(attribute);
                   if (token.kind === "attribute-name" && !["before", "after", "line", "lineRule"].includes(await noteXml.name(token.range)))
                     validateNoteElement(`spacing:${await noteXml.name(token.range)}`, kind);
                 }
                 if (name === "p" && noteProperties) {
-                  const bytes = new Uint8Array(64), view = new DataView(bytes.buffer);
+                  const bytes = new Uint8Array(72), view = new DataView(bytes.buffer);
+                  view.setFloat64(64, Number(await noteProperties.tabStops.get(BigInt(element.first)) ?? -1n));
                   const indent = await noteProperties.indents.get(BigInt(element.first));
                   if (indent !== undefined) bytes.set(await storage.read(Number(indent), 24), 40);
                   view.setFloat64(32, Number(await noteProperties.alignments.get(BigInt(element.first)) ?? 0n));
@@ -1068,8 +1066,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           lines.doNotExpandShiftReturn = documentBlocks.doNotExpandShiftReturn ?? false;
           try {
             const paragraphs = (await noteParagraphs.get(key))!;
-            const alignmentBytes = await storage.read(paragraphs.position + 32, 32);
-            const indentView = new DataView(alignmentBytes.buffer, alignmentBytes.byteOffset, 32);
+            const alignmentBytes = await storage.read(paragraphs.position + 32, 40);
+            const indentView = new DataView(alignmentBytes.buffer, alignmentBytes.byteOffset, 40);
+            lines.tabStops = await readDocxTabStops(storage, indentView.getFloat64(32));
             lines.setIndent({left: indentView.getFloat64(8), firstLine: indentView.getFloat64(16), right: indentView.getFloat64(24)});
             const alignment = indentView.getFloat64(0);
             lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : "left";
@@ -1078,14 +1077,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             let cursor = 0, paragraph = 0, firstLine = 0;
             const finishParagraph = async () => {
               lines.endLine();
-              const bytes = await storage.read(paragraphs.position + paragraph++ * 64, 64), view = new DataView(bytes.buffer, bytes.byteOffset, 64);
+              const bytes = await storage.read(paragraphs.position + paragraph++ * 72, 72), view = new DataView(bytes.buffer, bytes.byteOffset, 72);
               const before = view.getFloat64(0), after = view.getFloat64(8), line = view.getFloat64(16), rule = view.getFloat64(24);
               segmentNotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine),
                 line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined,
                 before ? (before - 1) / 20 : 0, after ? (after - 1) / 20 : 0, noteSeparatorHeight));
-              if (paragraph * 64 < paragraphs.size) {
-                const bytes = await storage.read(paragraphs.position + paragraph * 64 + 32, 32);
-                const indentView = new DataView(bytes.buffer, bytes.byteOffset, 32);
+              if (paragraph * 72 < paragraphs.size) {
+                const bytes = await storage.read(paragraphs.position + paragraph * 72 + 32, 40);
+                const indentView = new DataView(bytes.buffer, bytes.byteOffset, 40);
+                lines.tabStops = await readDocxTabStops(storage, indentView.getFloat64(32));
                 lines.setIndent({left: indentView.getFloat64(8), firstLine: indentView.getFloat64(16), right: indentView.getFloat64(24)});
                 const alignment = indentView.getFloat64(0);
                 lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : "left";

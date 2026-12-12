@@ -1,7 +1,7 @@
 import { native } from "./native.js";
-import { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-code/safe-fs/node";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { createOverlayFuseFileSystem } from "@poe-code/safe-fs/fs/overlay";
+import { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-platform/safe-fs/node";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { createOverlayFuseFileSystem } from "@poe-platform/safe-fs/fs/overlay";
 import { findEvent } from "./state-machine.js";
 import { openTaskList } from "./open.js";
 import type { MoveResult, MoveTasksOptions, Task, TaskListOptions, Tasks } from "./types.js";

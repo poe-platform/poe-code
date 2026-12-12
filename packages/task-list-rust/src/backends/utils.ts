@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { native } from "../native.js";
-import type { FuseFileSystem, FuseStat } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem, FuseStat } from "@poe-platform/safe-fs/contracts";
 import {
   mkdirFusePath,
   removeFusePath,
@@ -8,7 +8,7 @@ import {
   rmdirFusePath,
   statFusePath,
   writeFuseFile
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { posix as path } from "node:path";
 import type { ListFilter, Task } from "../types.js";
 

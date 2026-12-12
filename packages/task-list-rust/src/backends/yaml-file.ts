@@ -1,5 +1,5 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { readFuseFile, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { posix as path } from "node:path";
 import { isMap, parseDocument, type Document, type YAMLMap } from "../yaml-document.js";
 import { STORE_SCHEMA_ID, TASK_SCHEMA_ID } from "../schema/ids.js";

@@ -1,5 +1,5 @@
 import { native } from "../native.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import {
   mkdirFusePath,
   readFuseDirectory,
@@ -7,7 +7,7 @@ import {
   removeFusePath,
   renameFusePath,
   statFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { posix as path } from "node:path";
 import { parseDocument, stringify } from "../yaml.js";
 import { TASK_SCHEMA_ID } from "../schema/ids.js";

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { parseDocument as reference } from "yaml";
 import { parseDocument as own } from "../dist/yaml-document.js";
 import { openTaskList } from "../dist/index.js";

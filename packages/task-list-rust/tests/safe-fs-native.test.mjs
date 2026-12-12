@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { moveTasks, openTaskList } from "../dist/index.js";
 
 for (const type of ["markdown-dir", "yaml-file"]) {

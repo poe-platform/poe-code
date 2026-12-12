@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { openTaskList } from "../dist/open.js";
 test("Native FUSE Markdown create/fire/reorder/archive preserves metadata and body", async (t) => {
   const fs = createMemoryFuseFileSystem();

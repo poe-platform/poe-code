@@ -520,10 +520,10 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
           if (missingRoot && type?.kind === "name" && type.decoded === "Catalog") root = cosRef(object.objectNumber, object.generationNumber);
           if (!crossReference.infoRef && ["Title", "Producer", "Author"].some(key => dictGet(object.value as PdfCosDict, key))) info = cosRef(object.objectNumber, object.generationNumber);
         }
-        if (options.xref?.xrefMode === "qpdf" && missingRoot && root !== crossReference.rootRef) dictSet(crossReference.trailer, "Root", root);
         crossReference = { ...crossReference, rootRef: root, ...(info ? { infoRef: info } : {}) };
       }
       if (crossReference.rootRef.objectNumber === 0) throw new PdfError("E_PARSE", "Unable to repair PDF: no /Type /Catalog object found");
+      dictSet(crossReference.trailer, "Root", crossReference.rootRef);
     }
     const ownedReader = reader;
     let closing: Promise<void> | undefined;

@@ -849,6 +849,8 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
     rootRef ??= fallback.rootRef;
     infoRef ??= fallback.infoRef;
     if (!rootRef) throw new PdfError("E_PARSE", "Unable to repair PDF: no /Type /Catalog object found");
+    repairedTrailer ??= { kind: "dict", entries: [] };
+    dictSet(repairedTrailer, "Root", rootRef);
   }
 
   const doc = new ParsedCosDocument({

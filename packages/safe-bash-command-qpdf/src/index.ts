@@ -1553,7 +1553,7 @@ function* executeQpdfCli(
 
   if (showObject && !(check && (rawStreamData || filteredStreamData)) && (showObject === "trailer" || showObject.objNum !== 0)) {
     const object = showObject === "trailer" ? undefined : baseDoc.cos.objects.get(showObject.objNum);
-    const node = showObject === "trailer" ? baseDoc.cos.revisions[0]?.trailer
+    const node = showObject === "trailer" ? baseDoc.cos.trailer
       : object?.generationNumber === showObject.genNum ? object.value : undefined;
     if (node?.kind === "stream" && (filteredStreamData || rawStreamData)) {
       const bytes = filteredStreamData ? baseDoc.cos.decodeStream(node) : node.rawBytes;

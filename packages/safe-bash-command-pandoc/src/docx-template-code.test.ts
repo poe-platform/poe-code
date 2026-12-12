@@ -1,13 +1,10 @@
 import { readFileSync } from "node:fs";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts/io";
 import { createPandocCommand } from "./command.js";
 import { convertToOutput, readDocument } from "./engine.js";
 import { validateDocument } from "safe-bash-docx-engine";
-
-// Exercise the shared engine change before the independently published consumer pin advances.
-vi.mock("safe-bash-docx-engine/pandoc-adapter", () => import("../../safe-bash-docx-engine/src/pandoc-adapter.js"));
 
 const input = new Uint8Array(readFileSync(new URL("./fixtures/mammoth-lists/simple-list.docx", import.meta.url)));
 const blocks = [{t: "BulletList", c: ["Apple", "Banana"].map(c => [{t: "Para", c: [{t: "Str", c}]}])}];

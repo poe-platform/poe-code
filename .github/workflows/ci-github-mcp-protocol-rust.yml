@@ -6,7 +6,6 @@ on:
     paths:
       - packages/mcp-protocol-rust/**
       - .github/workflows/ci-github-mcp-protocol-rust.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

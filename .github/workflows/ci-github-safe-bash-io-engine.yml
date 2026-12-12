@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-io-engine/**
       - .github/workflows/ci-github-safe-bash-io-engine.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

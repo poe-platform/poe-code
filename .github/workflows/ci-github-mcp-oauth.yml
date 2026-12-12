@@ -6,7 +6,6 @@ on:
     paths:
       - packages/mcp-oauth/**
       - .github/workflows/ci-github-mcp-oauth.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/workerd-mcp-oauth.test.ts

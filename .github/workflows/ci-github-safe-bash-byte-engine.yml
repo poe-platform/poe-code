@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-byte-engine/**
       - .github/workflows/ci-github-safe-bash-byte-engine.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

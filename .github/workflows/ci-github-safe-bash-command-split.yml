@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-split/**
       - .github/workflows/ci-github-safe-bash-command-split.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/split-ownership.test.ts

@@ -6,7 +6,6 @@ on:
     paths:
       - packages/spreadsheet-format-dbf/**
       - .github/workflows/ci-github-spreadsheet-format-dbf.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

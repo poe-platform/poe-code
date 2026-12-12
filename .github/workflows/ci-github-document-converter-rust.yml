@@ -6,7 +6,6 @@ on:
     paths:
       - packages/document-converter-rust/**
       - .github/workflows/ci-github-document-converter-rust.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/package-document-converter-notices.test.ts

@@ -6,7 +6,6 @@ on:
     paths:
       - packages/config-extends/**
       - .github/workflows/ci-github-config-extends.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

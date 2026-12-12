@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-soffice/**
       - .github/workflows/ci-github-safe-bash-command-soffice.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/soffice-conversion-worker.test.ts

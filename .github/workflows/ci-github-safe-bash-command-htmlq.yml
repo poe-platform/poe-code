@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-htmlq/**
       - .github/workflows/ci-github-safe-bash-command-htmlq.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/htmlq-cooperation.test.ts

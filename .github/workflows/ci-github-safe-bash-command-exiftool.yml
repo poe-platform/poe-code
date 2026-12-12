@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-exiftool/**
       - .github/workflows/ci-github-safe-bash-command-exiftool.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/exiftool-wasm.test.ts

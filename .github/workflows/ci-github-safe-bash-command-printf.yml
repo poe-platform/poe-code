@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-printf/**
       - .github/workflows/ci-github-safe-bash-command-printf.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/printf-wasm.test.ts

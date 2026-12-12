@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-tac/**
       - .github/workflows/ci-github-safe-bash-command-tac.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

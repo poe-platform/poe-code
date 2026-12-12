@@ -6,7 +6,6 @@ on:
     paths:
       - packages/ts-ast/**
       - .github/workflows/ci-github-ts-ast.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

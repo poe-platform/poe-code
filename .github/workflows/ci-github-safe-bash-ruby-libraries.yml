@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-ruby-libraries/**
       - .github/workflows/ci-github-safe-bash-ruby-libraries.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

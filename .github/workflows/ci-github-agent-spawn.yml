@@ -6,7 +6,6 @@ on:
     paths:
       - packages/agent-spawn/**
       - .github/workflows/ci-github-agent-spawn.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

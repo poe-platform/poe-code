@@ -6,7 +6,6 @@ on:
     paths:
       - packages/frontmatter/**
       - .github/workflows/ci-github-frontmatter.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

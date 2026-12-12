@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-python-libraries/**
       - .github/workflows/ci-github-safe-bash-python-libraries.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

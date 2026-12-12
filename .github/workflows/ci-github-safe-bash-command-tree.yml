@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-tree/**
       - .github/workflows/ci-github-safe-bash-command-tree.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/tree-ownership.test.ts

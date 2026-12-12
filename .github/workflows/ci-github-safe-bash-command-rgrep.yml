@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-rgrep/**
       - .github/workflows/ci-github-safe-bash-command-rgrep.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

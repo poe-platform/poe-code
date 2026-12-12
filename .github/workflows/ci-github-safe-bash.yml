@@ -64,7 +64,6 @@ on:
       - packages/safe-bash-presentation-engine/tests/fixtures/**
       - packages/safe-bash-checksum-engine/tests/fixtures/**
       - packages/mp4-ast/src/fixtures/**
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

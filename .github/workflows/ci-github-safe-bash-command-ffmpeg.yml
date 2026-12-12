@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-ffmpeg/**
       - .github/workflows/ci-github-safe-bash-command-ffmpeg.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/ffmpeg-morphology.test.ts

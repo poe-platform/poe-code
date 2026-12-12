@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-wget/**
       - .github/workflows/ci-github-safe-bash-command-wget.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

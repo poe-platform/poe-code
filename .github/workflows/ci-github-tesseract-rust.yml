@@ -6,7 +6,6 @@ on:
     paths:
       - packages/tesseract-rust/**
       - .github/workflows/ci-github-tesseract-rust.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/tesseract-private-binding.test.ts

@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-csvkit/**
       - .github/workflows/ci-github-safe-bash-command-csvkit.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/csvkit-cooperation.test.ts

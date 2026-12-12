@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-expand/**
       - .github/workflows/ci-github-safe-bash-command-expand.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

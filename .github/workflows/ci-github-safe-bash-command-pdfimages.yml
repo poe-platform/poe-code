@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-pdfimages/**
       - .github/workflows/ci-github-safe-bash-command-pdfimages.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/workerd-safe-bash-command-pdfimages.test.ts

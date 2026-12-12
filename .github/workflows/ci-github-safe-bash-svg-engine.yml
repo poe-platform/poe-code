@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-svg-engine/**
       - .github/workflows/ci-github-safe-bash-svg-engine.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

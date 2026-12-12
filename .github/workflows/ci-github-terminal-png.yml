@@ -6,7 +6,6 @@ on:
     paths:
       - packages/terminal-png/**
       - .github/workflows/ci-github-terminal-png.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

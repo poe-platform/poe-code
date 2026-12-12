@@ -6,7 +6,6 @@ on:
     paths:
       - packages/audio-ast/**
       - .github/workflows/ci-github-audio-ast.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/flac-audio-source-worker.test.ts

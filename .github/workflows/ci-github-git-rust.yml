@@ -6,7 +6,6 @@ on:
     paths:
       - packages/git-rust/**
       - .github/workflows/ci-github-git-rust.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

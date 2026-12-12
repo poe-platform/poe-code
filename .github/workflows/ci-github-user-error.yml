@@ -6,7 +6,6 @@ on:
     paths:
       - packages/user-error/**
       - .github/workflows/ci-github-user-error.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

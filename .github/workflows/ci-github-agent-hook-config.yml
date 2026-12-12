@@ -6,7 +6,6 @@ on:
     paths:
       - packages/agent-hook-config/**
       - .github/workflows/ci-github-agent-hook-config.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

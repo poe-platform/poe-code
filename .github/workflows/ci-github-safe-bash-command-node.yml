@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-node/**
       - .github/workflows/ci-github-safe-bash-command-node.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/node-crypto-wasm.test.ts

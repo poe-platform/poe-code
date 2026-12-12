@@ -6,7 +6,6 @@ on:
     paths:
       - packages/toolcraft-schema/**
       - .github/workflows/ci-github-toolcraft-schema.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-zcmp/**
       - .github/workflows/ci-github-safe-bash-command-zcmp.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
   pull_request:

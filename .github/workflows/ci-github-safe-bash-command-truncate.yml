@@ -6,7 +6,6 @@ on:
     paths:
       - packages/safe-bash-command-truncate/**
       - .github/workflows/ci-github-safe-bash-command-truncate.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/truncate-wasm.test.ts

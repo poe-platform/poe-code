@@ -69,17 +69,16 @@ for (const mode of ["command", "file", "async", "sync"] as const) {
   });
 
   it(`uses authored RTF geometry on explicit and automatic pages (${mode})`, async () => {
-    const pdf = (await convert(String.raw`\paperw4800\paperh6000`, "word ".repeat(100) + String.raw`\page Last page`))!;
+    const pdf = (await convert(String.raw`\paperw4800\paperh4200`, "word ".repeat(16) + String.raw`\page Last page`))!;
     assert.ok(pdf.pageCount > 2);
-    for (let index = 0; index < pdf.pageCount; index++) {
-      const page = pdf.extractPages()[index]!;
-      assert.deepEqual([page.width, page.height], [240, 300]);
+    for (const [index, page] of pdf.extractPages().entries()) {
+      assert.deepEqual([page.width, page.height], [240, 210]);
       const glyphs = pdf.getPage(index).evaluateDisplayList().glyphs;
       assert.ok(glyphs.every(glyph => glyph.matrix[4] >= 72 && glyph.matrix[4] < 168));
-      assert.ok(glyphs.every(glyph => glyph.matrix[5] >= 72 && glyph.matrix[5] < 228));
+      assert.ok(glyphs.every(glyph => glyph.matrix[5] >= 72 && glyph.matrix[5] < 138));
     }
     assert.equal(pdf.getPage(pdf.pageCount - 1).extractText().trim(), "Last page");
-    assert.equal(pdf.extractText().split("word").length - 1, 100);
+    assert.equal(pdf.extractText().split("word").length - 1, 16);
   });
 
   it(`preserves authored RTF paper on empty pages (${mode})`, async () => {

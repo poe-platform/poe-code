@@ -417,7 +417,16 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const paragraph = async (first: number, end: number, heading: boolean, element: OdtListElement, properties: Awaited<ReturnType<typeof paragraphProperties>>) => {
     const span = await formattedText(first, end, heading, element);
     const list = element.list;
-    if (span.size) {
+    // Only a complete paragraph owns an empty line; fragments around frames do not.
+    if (span.size || !presentation && first === element.open + 1 && end === element.end) {
+      if (!span.size) {
+        const {size, bold, italic} = await font(element, "paragraph");
+        const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
+        view.setFloat64(16, Number(bold ?? false));
+        view.setFloat64(24, Number(italic ?? false));
+        view.setFloat64(72, size ?? (heading || presentation ? 18 : bodyFontSize));
+        span.styles = {position: await storage.append(bytes), size: bytes.length};
+      }
       const stops = span.hasTabs ? await tabs.stops(element, textFrame?.width ?? blocks.pageSize.width) : [];
       for (const stop of list?.tabStops ?? []) {
         const existing = stops.findIndex(value => value.position === stop.position);

@@ -73,17 +73,22 @@ for (const route of ["sync", "file", "command"] as const) {
 const pages = createStoredZipArchive({"word/document.xml": encoder.encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
   '<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:pPr><w:r><w:t>Portrait body</w:t></w:r></w:p>' +
   '<w:p><w:r><w:t>Landscape body</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr></w:body></w:document>')});
-it("centers the fitted watermark on a landscape Letter page", async () => {
+for (const [text, size, y, origins] of [
+  ["DRAFT", 237, 217, [1, 172.114, 343.228, 501.070, 645.640]],
+  ["REVIEW", 200, 230, [1, 145.4, 278.6, 411.8, 467.2, 600.4]],
+  ["AVATAR", 213, 226, [1, 127.309, 253.618, 379.927, 494.308, 636.166]],
+  ["To To To", 214, 226, [1, 108, 226.984, 282.624, 389.624, 508.608, 564.248, 671.248]],
+  ["café ΩЖ", 206, 229, [0, 103, 217.536, 274.598, 389.134, 446.196, 600.078]]
+] as const) it(`matches fractional landscape glyph origins for ${text}`, async () => {
   const input = createStoredZipArchive({"word/document.xml": encoder.encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Landscape body</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/></w:sectPr></w:body></w:document>')});
-  const pdf = await convert(input, "REVIEW", "command"), page = pdf.getPage(0);
+  const pdf = await convert(input, text, "command"), page = pdf.getPage(0);
   assert.deepEqual([page.width, page.height], [792, 612]);
   const marks = page.evaluateDisplayList().glyphs.filter(g => g.color.g === 1);
-  assert.equal(marks.map(g => g.unicode).join(""), "REVIEW");
-  assert.equal(marks[0]!.fontSize, 200);
-  const origins = [1, 145.4, 278.6, 411.8, 467.2, 600.4];
+  assert.equal(marks.map(g => g.unicode).join(""), text);
+  assert.equal(marks[0]!.fontSize, size);
   for (const [index, mark] of marks.entries()) {
-    assert.equal(mark.matrix[5], 230);
-    assert.ok(Math.abs(mark.matrix[4] - origins[index]!) < 1);
+    assert.equal(mark.matrix[5], y);
+    assert.ok(Math.abs(mark.matrix[4] - origins[index]!) < 0.01, `${text} glyph ${index}: ${mark.matrix[4]} vs ${origins[index]}`);
     assert.ok(mark.matrix[0] > 0 && mark.matrix[1] === 0);
   }
 });

@@ -47,16 +47,21 @@ export class PdfWatermark {
     const x = portrait ? Math.floor((width - textHeight) / 2) + descent : Math.floor((width - textWidth) / 2);
     const y = portrait ? height - Math.floor((height - textWidth) / 2) : Math.floor((height - textHeight) / 2) + descent;
     yield `/Artifact << /Type /Pagination /Subtype /Watermark >> BDC\nq\n/WatermarkAlpha gs\n0 1 0 rg\nBT\n/WatermarkFont ${size} Tf\n${portrait ? "0 -1 1 0" : "1 0 0 1"} ${formatPdfNumber(x)} ${formatPdfNumber(y)} Tm\n`;
-    let chunk = "", advance = 0, position = 0, previous = "";
+    let chunk = "", advance = 0, position = 0, previous = "", previousWidth = 0;
     for (const character of this.text) {
       this.signal?.throwIfAborted();
-      advance += fontPairKerning(this.metrics, previous, character);
-      const next = Math.round(advance * size), id = this.font.getGlyphId(character.codePointAt(0)!);
-      // Match the reference's whole-point glyph origins, retaining exact
-      // advances between them so rounding does not accumulate along the text.
-      chunk += `${next - position} 0 Td <${id.toString(16).padStart(4, "0")}> Tj\n`;
+      const kerning = fontPairKerning(this.metrics, previous, character);
+      advance += kerning;
+      // Rotated text uses whole-point origins. Horizontal text uses PDF1's
+      // truncated 1000-unit widths and integer TJ adjustment, cumulatively.
+      const nativeWidth = Math.trunc(previousWidth * 1000);
+      const adjustment = Math.trunc(nativeWidth - (previousWidth + kerning) * 1000 + 0.5);
+      const next = portrait ? Math.round(advance * size) : position + (nativeWidth - adjustment) * size / 1000;
+      const id = this.font.getGlyphId(character.codePointAt(0)!);
+      chunk += `${formatPdfNumber(next - position)} 0 Td <${id.toString(16).padStart(4, "0")}> Tj\n`;
       position = next;
-      advance += this.font.getAdvanceWidthUnits(id) / this.font.unitsPerEm;
+      previousWidth = this.font.getAdvanceWidthUnits(id) / this.font.unitsPerEm;
+      advance += previousWidth;
       previous = character;
       if (chunk.length >= 4096) {yield chunk; chunk = "";}
     }

@@ -669,7 +669,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
         continue;
       }
       if (name === "form" && find("template") < 0) {
-        const node = form;
+        const node: HtmlNode | null = form;
         form = null;
         const index = node ? inScope(["form"]) : -1;
         if (index > 0 && stack[index] === node) stack.splice(index, 1);

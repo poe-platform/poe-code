@@ -10,7 +10,7 @@ import type {RetainedTextBlocks, RetainedTextSnapshot} from "./retained-blocks.j
 const bidi = (createBidi as unknown as () => Bidi)();
 type Style = ReturnType<NonNullable<RetainedTextBlocks["styles"]>> extends AsyncIterable<infer T> ? T : never;
 const metrics = new Map<ParsedTrueTypeFont, Font>();
-const arabic = (cp: number) => cp >= 0x600 && cp <= 0x6ff || cp >= 0x750 && cp <= 0x77f || cp >= 0x8a0 && cp <= 0x8ff;
+const isComplexScript = (cp: number) => cp >= 0x590 && cp <= 0x5ff || cp >= 0x600 && cp <= 0x6ff || cp >= 0x750 && cp <= 0x77f || cp >= 0x8a0 && cp <= 0x8ff;
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;
@@ -27,7 +27,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
     const decoder = new TextDecoder();
     for await (const bytes of blocks.streamBlock(snapshot, block)) {
       signal.throwIfAborted();
-      if ([...decoder.decode(bytes, {stream: true})].some(char => arabic(char.codePointAt(0)!) || control(char.codePointAt(0)!))) { needed = true; break; }
+      if ([...decoder.decode(bytes, {stream: true})].some(char => isComplexScript(char.codePointAt(0)!) || control(char.codePointAt(0)!))) { needed = true; break; }
       await yieldTurn(signal);
     }
   }
@@ -54,7 +54,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
 export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "characterSpacing" | "verticalAlign" | "fontFamily">>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   let needed = direction === "rtl";
-  for (const char of text) if (arabic(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
+  for (const char of text) if (isComplexScript(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
   if (text.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
@@ -62,7 +62,7 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
   const byteOffsets = new Uint32Array(text.length + 1), indices = new Map<number, number>();
   const selected: {font: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean}[] = [];
   let byte = 0, styleIndex = 0;
-  let previousArabic = false, previousStyle: T | undefined;
+  let previousComplex = false, previousStyle: T | undefined;
   for (let i = 0; i < text.length;) {
     signal.throwIfAborted();
     const cp = text.codePointAt(i)!, char = String.fromCodePoint(cp);
@@ -70,9 +70,9 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
     const style = styles[styleIndex] && styles[styleIndex]!.start <= byte ? styles[styleIndex] : undefined;
     // Keep the authored complex face on its trailing spaces; absent that
     // selection, preserve the existing fallback-space metrics.
-    const complex: boolean = arabic(cp) || char === " " && (style?.fontFamilyCs === "DejaVu Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11))) && previousArabic && style === previousStyle;
-    previousArabic = complex; previousStyle = style;
-    const complexScript: boolean = arabic(cp) || char === " " && !!selected[i - 1]?.complexScript && style === selected[i - 1]?.style;
+    const complex: boolean = isComplexScript(cp) || char === " " && (style?.fontFamilyCs === "DejaVu Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11))) && previousComplex && style === previousStyle;
+    previousComplex = complex; previousStyle = style;
+    const complexScript: boolean = isComplexScript(cp) || char === " " && !!selected[i - 1]?.complexScript && style === selected[i - 1]?.style;
     const bold = style?.bold ?? heading, italic = !!style?.italic;
     const simple = complex || control(cp) ? docxEmbeddedFont(style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(char, bold, italic, style?.fontFamily);
     const font = typeof simple !== "string" ? simple : simple === "standard"
@@ -148,7 +148,11 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
     fontAt(byte: number) { return selected[indices.get(byte)!]; },
     widthAt(byte: number) { return widths.get(byte) ?? 0; },
     line(startByte: number, endByte: number) {
-      const first = indices.get(startByte)!, end = indices.get(endByte)!;
+      const first = indices.get(startByte)!, logicalEnd = indices.get(endByte)!;
+      let end = logicalEnd;
+      // A wrapped RTL run carries its trailing space on the visual left.
+      // Keep that advance even though the line breaker omits separator text.
+      while (text[end] === " " && embedding.levels[end]! % 2) end++;
       const runs = shape(first, end), membership = new Map<number, typeof runs[number]>();
       for (const run of runs) for (let i = run.first; i < run.end; i++) membership.set(i, run);
       const seen = new Set<typeof runs[number]>(), glyphs: DocxShapedGlyph<T>[] = [];
@@ -161,7 +165,7 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
         const run = membership.get(index)!;
         if (seen.has(run)) continue;
         seen.add(run);
-        for (const glyph of run.glyphs) glyphs.push({...glyph, x: glyph.x + width});
+        for (const glyph of run.glyphs) if (glyph.index < logicalEnd) glyphs.push({...glyph, x: glyph.x + width});
         width += run.width;
       }
       // Paint in logical order at visual coordinates, also helping readers that
@@ -171,10 +175,10 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
       // glyph. Whole-line ActualText makes PDFium reorder logical Arabic again.
       for (let i = 0; i < glyphs.length; i++) {
         const glyph = glyphs[i]!;
-        const logical = text.slice(i ? glyph.index : first, glyphs[i + 1]?.index ?? end);
+        const logical = text.slice(i ? glyph.index : first, glyphs[i + 1]?.index ?? logicalEnd);
         if (logical !== glyph.unicode) glyph.actualText = logical;
       }
-      return {text: text.slice(first, end), glyphs, width,
+      return {text: text.slice(first, logicalEnd), glyphs, width,
         anchor(byte: number) {
           let previous: DocxShapedGlyph<T> | undefined;
           for (const glyph of glyphs) {

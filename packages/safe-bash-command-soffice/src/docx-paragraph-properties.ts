@@ -5,8 +5,8 @@ import type { DocxTabStop } from "./docx-tab-stops.js";
 export function docxParagraphProperties(root: XmlElement | undefined, document: XmlElement) {
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name && entry.namespace !== "http://www.w3.org/2000/xmlns/")?.value;
-  const property = (node: XmlElement | undefined): boolean | undefined => {
-    const before = child(child(node, "pPr"), "pageBreakBefore");
+  const property = (node: XmlElement | undefined, name = "pageBreakBefore"): boolean | undefined => {
+    const before = child(child(node, "pPr"), name);
     return before ? [undefined, "1", "true", "on"].includes(attribute(before, "val")) : undefined;
   };
   const justification = (node: XmlElement | undefined) => {
@@ -48,6 +48,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     if (["1", "true", "on"].includes(attribute(style, "default") ?? "")) defaultStyle = style;
   }
   const defaults = property(child(child(root, "docDefaults"), "pPrDefault"));
+  const defaultRtl = property(child(child(root, "docDefaults"), "pPrDefault"), "bidi");
   const defaultAlignment = justification(child(child(root, "docDefaults"), "pPrDefault"));
   const defaultIndent = indentation(child(child(root, "docDefaults"), "pPrDefault"));
   const defaultSpacing = spacing(child(child(root, "docDefaults"), "pPrDefault"));
@@ -64,10 +65,11 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     if (sectionStart && (type === undefined || type === "nextPage")) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
-  return (paragraph: XmlElement): {pageBreakBefore: boolean; alignment: "center" | "right" | "both" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {
+  return (paragraph: XmlElement): {pageBreakBefore: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {
     const stops = new Map<number, DocxTabStop | undefined>();
     inheritTabs(paragraph, stops);
     let enabled = property(paragraph);
+    let rtl = property(paragraph, "bidi");
     let alignment = justification(paragraph);
     const indent = indentation(paragraph);
     const spaces = spacing(paragraph);
@@ -76,6 +78,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       if (visited >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
       inheritTabs(style, stops);
       enabled ??= property(style);
+      rtl ??= property(style, "bidi");
       alignment ??= justification(style);
       const inherited = indentation(style);
       for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
@@ -85,9 +88,12 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     }
     inheritTabs(defaultTabs, stops);
     alignment ??= defaultAlignment;
+    rtl ??= defaultRtl;
+    if (rtl) alignment = alignment === "right" ? "left" : alignment === undefined || alignment === "left" ? "right" : alignment;
     for (let index = 0; index < indent.length; index++) indent[index] ??= defaultIndent[index];
     for (let index = 0; index < spaces.length; index++) spaces[index] ??= defaultSpacing[index];
     return {
+      direction: rtl ? "rtl" : "ltr",
       spacing: spaces,
       tabStops: [...stops.values()].filter((stop): stop is DocxTabStop => stop !== undefined).sort((a, b) => a.position - b.position),
       pageBreakBefore: sectionBreaks.has(paragraph) || (paragraph.localName === "p" && (enabled ?? defaults ?? false)),

@@ -591,7 +591,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (value) {
           // Resolve the legacy DOCX heading face before sharing the run renderer.
           if (kind === "heading") for (const style of styles) style.bold = true;
-          blocks.push({... (pdf && (styles.length || tabStops.length) ? {kind, text, styles} : {kind, text: value}), alignment, doNotExpandShiftReturn, indent, tabStops, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (pdf && (styles.length || tabStops.length) ? {kind, text, styles} : {kind, text: value}), alignment, direction: properties?.direction, doNotExpandShiftReturn, indent, tabStops, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
         text = ""; styles = []; pendingFootnotes = [];
@@ -1233,7 +1233,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         byte += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4; index += length;
       }
       byteOffsets[text.length] = byte;
-      const bidi = docxBidiText(text, styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})), heading, new AbortController().signal);
+      const bidi = docxBidiText(text, styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})), heading, new AbortController().signal, block.direction);
       const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);
       let textAscent = 0, textDescent = 0;
       if (styles.some(style => style.math)) for (const style of styles) {
@@ -1487,7 +1487,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // while exact line boxes use a four-fifths ascent.
         y -= extraAbove + baselineOffset;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
-        const lineLeft = left() + lineIndent(lineIndex === 0) + (alignment && alignment !== "both" ? (lineWidth(lineIndex === 0) - lineWidths[lineIndex]!) / (alignment === "center" ? 2 : 1) : 0);
+        const lineLeft = left() + lineIndent(lineIndex === 0) + (alignment && alignment !== "both" ? (lineWidth(lineIndex === 0) - (shaped?.width ?? lineWidths[lineIndex]!)) / (alignment === "center" ? 2 : 1) : 0);
         const contentStart = tags ? page.getContentAst().length : 0;
         const gaps = line.split(" ").length - 1;
         const wordSpacing = alignment === "both" && gaps && lineIndex < lines.length - 1 && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")

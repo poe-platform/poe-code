@@ -120,11 +120,11 @@ test(`DOCX invalid or exhausted right indentation preserves source and prior out
 });
 
 for (const alignment of [undefined, "left", "center", "right"])
-test(`DOCX RTL end indentation preserves physical ${alignment ?? "default"} alignment`, async () => {
+test(`DOCX RTL end indentation preserves logical ${alignment ?? "default"} alignment`, async () => {
   const properties = `<w:bidi/>${alignment ? `<w:jc w:val="${alignment}"/>` : ""}`;
   const before = await convert(fixture(properties, "", "Marker"), "soffice");
   const after = await convert(fixture(properties + '<w:ind w:right="1440"/>', "", "Marker"), "soffice");
-  const delta = alignment === "left" ? 72 : alignment === "center" ? 36 : 0;
+  const delta = alignment === "right" ? 72 : alignment === "center" ? 36 : 0;
   assert.ok(Math.abs(after[0]![0]!.matrix[4] - before[0]![0]!.matrix[4] - delta) < 0.002);
 });
 

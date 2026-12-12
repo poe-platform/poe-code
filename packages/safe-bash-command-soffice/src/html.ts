@@ -24,6 +24,7 @@ import { formatCounter } from "./retained-docx-numbering.js";
 type Node = DefaultTreeAdapterMap["node"];
 
 export interface DocBlock {
+  direction?: "ltr" | "rtl" | undefined;
   paragraphFont?: {size: number | undefined; bold: boolean; italic: boolean; fontFamily: DocxFontFamily | undefined};
   outline?: {level: number; title: string};
   pageSize?: DocxPageSize;

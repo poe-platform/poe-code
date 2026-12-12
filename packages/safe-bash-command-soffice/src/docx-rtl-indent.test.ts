@@ -59,7 +59,7 @@ test(`DOCX ${alignment} alignment is independent of ${rtl ? "RTL" : "LTR"} start
   const actual = await convert(fixture(properties + '<w:ind w:left="1440" w:firstLine="720"/>'));
   const before = control.getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode === "M");
   const after = actual.getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode === "M");
-  const factor = alignment === "center" ? 0.5 : alignment === "right" ? 0 : 1;
+  const factor = alignment === "center" ? 0.5 : (alignment === "right") !== rtl ? 0 : 1;
   for (let i = 0; i < 2; i++) {
     assert.ok(Math.abs(after[i]!.matrix[4] - before[i]!.matrix[4] - (i ? 72 : 108) * (factor - Number(rtl))) < 0.002);
     assert.equal(after[i]!.baselineY, before[i]!.baselineY);

@@ -149,7 +149,8 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     alignment ??= defaultAlignment;
     if (rtl ?? defaultRtl) {
       await directions.set(BigInt(paragraph.first), 1n);
-      alignment ??= "right";
+      // Writer reverses paragraph justification in an RTL context.
+      alignment = alignment === "right" ? "left" : alignment === undefined || alignment === "left" ? "right" : alignment;
     }
     for (let index = 0; index < indent.length; index++) indent[index] ??= defaultIndent[index];
     if (indent.some(value => value !== undefined)) {

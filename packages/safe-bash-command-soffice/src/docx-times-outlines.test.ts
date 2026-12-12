@@ -15,14 +15,14 @@ function outline(glyph: PdfPlacedGlyph) {
     [key, typeof value === "number" ? Math.round((value - (key.startsWith("x") ? glyph.matrix[4] : glyph.baselineY)) * 1000) : value])));
 }
 
-for (const style of ["regular", "bold", "italic", "bolditalic"]) for (const mode of ["command", "sync"]) for (const archival of [false, true]) {
+for (const style of ["regular", "bold", "italic", "bolditalic"]) for (const mode of ["command", "sync"]) for (const archival of [undefined, 1, 2]) {
   it(`embeds the actual WASM Times New Roman ${style} outlines (${mode}, PDF/A=${archival})`, async () => {
     const stem = `font-outline-times-${style}`;
     const input = new Uint8Array(readFileSync(new URL(`./fixtures/times-outlines/${stem}.docx`, import.meta.url)));
-    const reference = PdfDocument.load(new Uint8Array(readFileSync(new URL(`./fixtures/times-outlines/${stem}-${archival ? "before" : "wasm"}.pdf`, import.meta.url))));
+    const reference = PdfDocument.load(new Uint8Array(readFileSync(new URL(`./fixtures/times-outlines/${stem}-wasm.pdf`, import.meta.url))));
     const fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
     await writeFuseFile(fs, "/input.docx", input);
-    const args = ["--headless", "--convert-to", archival ? 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":"1"}}' : "pdf", "--outdir", "/", "/input.docx"];
+    const args = ["--headless", "--convert-to", archival ? `pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":"${archival}"}}` : "pdf", "--outdir", "/", "/input.docx"];
     let stderr = "";
     const result = mode === "sync" ? runSofficeCliSync(args, files) : await createSofficeCommand().execute({
       command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
@@ -34,8 +34,7 @@ for (const style of ["regular", "bold", "italic", "bolditalic"]) for (const mode
     assert.equal(pdf.extractText().trim(), "HiMm0123");
     assert.ok(glyphs.every(glyph => glyph.fontSize === 24));
     const resources = pdf.cos.resolveDict(dictGet(pdf.getPage(0).pageDict, "Resources"));
-    if (!archival) assert.equal([...resolvePageFonts(pdf.cos, resources).values()].filter(font => font.embeddedTrueType).length, 1);
-    else assert.ok(glyphs.every(glyph => glyph.fontName.startsWith("ChromSerif")));
+    assert.equal([...resolvePageFonts(pdf.cos, resources).values()].filter(font => font.embeddedTrueType).length, 1);
     assert.deepEqual(glyphs.map(outline), reference.getPage(0).evaluateDisplayList().glyphs.map(outline));
     assert.deepEqual(mode === "sync" ? files.get("/input.docx") : await readFuseFile(fs, "/input.docx"), input);
   });

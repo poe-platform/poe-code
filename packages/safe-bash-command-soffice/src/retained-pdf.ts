@@ -1,5 +1,4 @@
 import { runKerning } from "./pptx-kerning.js";
-import { usePdfa } from "./pdfa.js";
 import { footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
 import { OdpTableBorderLines } from "./odp-cell-borders.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
@@ -35,7 +34,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
  * output objects live in caller storage, including arbitrarily long words. */
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
   title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
-  const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions), usePdfa(filterOptions));
+  const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
   const retainGaps = !(text instanceof RetainedPlainText);
   let exportNotes = true, losslessImages = true, imageQuality = 90, maxImageResolution = 0;
   if (filterOptions?.trim().startsWith("{")) {

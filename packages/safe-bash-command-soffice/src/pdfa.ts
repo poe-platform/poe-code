@@ -42,12 +42,13 @@ export function pdfaCjkFont(cos: ParsedCosDocument, dictionary: PdfCosDict): Pdf
     Encoding: encoding, ToUnicode: dictGet(dictionary, "ToUnicode"), DescendantFonts: dictGet(embedded, "DescendantFonts")});
 }
 
-export function usePdfa(filterOptions?: string): boolean {
+export function pdfaPart(filterOptions?: string): 1 | 2 | undefined {
   try {
     const option = JSON.parse(filterOptions ?? "{}").SelectPdfVersion;
     const value = option && typeof option === "object" ? option.value : option;
-    return value === 1 || value === "1";
-  } catch { return false; }
+    if (value === 1 || value === "1") return 1;
+    if (value === 2 || value === "2") return 2;
+  } catch { /* Ignore invalid FilterData, matching ordinary PDF export. */ }
 }
 
 /** Embed the same CFF outlines and advances used by ordinary Standard 14 text. */
@@ -70,12 +71,12 @@ export function pdfaStandardFont(cos: ParsedCosDocument, name: Standard14FontNam
   return font;
 }
 
-export function pdfaMetadata(cos: ParsedCosDocument, info: PdfMetadataInfo) {
+export function pdfaMetadata(cos: ParsedCosDocument, info: PdfMetadataInfo, part: 1 | 2) {
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
   const xmp = `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
 <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/">
-<pdfaid:part>1</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance>
+<pdfaid:part>${part}</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance>
 ${info.title === undefined ? "" : `<dc:title><rdf:Alt><rdf:li xml:lang="x-default">${escape(info.title)}</rdf:li></rdf:Alt></dc:title>`}
 ${info.author === undefined ? "" : `<dc:creator><rdf:Seq><rdf:li>${escape(info.author)}</rdf:li></rdf:Seq></dc:creator>`}
 ${info.subject === undefined ? "" : `<dc:description><rdf:Alt><rdf:li xml:lang="x-default">${escape(info.subject)}</rdf:li></rdf:Alt></dc:description>`}
@@ -93,9 +94,9 @@ ${info.keywords === undefined ? "" : `<pdf:Keywords>${escape(info.keywords)}</pd
   return {Metadata: metadata, OutputIntents: cosArray([intent])};
 }
 
-export function writePdfa(pdf: PdfDocument): void {
+export function writePdfa(pdf: PdfDocument, part: 1 | 2): void {
   const cos = pdf.cos;
-  flattenPdfa(pdf);
+  if (part === 1) flattenPdfa(pdf);
   // Snapshot: allocating font programs while walking the live map would revisit them.
   for (const object of [...cos.objects.values()]) {
     pdfaDictionary(object.value);
@@ -109,6 +110,6 @@ export function writePdfa(pdf: PdfDocument): void {
     }
   }
   const catalog = cos.resolveDict(cos.rootRef)!;
-  for (const [key, value] of Object.entries(pdfaMetadata(cos, pdf.getMetadata()))) dictSet(catalog, key, value);
-  pdf.setVersion("1.4");
+  for (const [key, value] of Object.entries(pdfaMetadata(cos, pdf.getMetadata(), part))) dictSet(catalog, key, value);
+  pdf.setVersion(part === 1 ? "1.4" : "1.7");
 }

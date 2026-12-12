@@ -7,7 +7,7 @@ import { ParsedCosDocument, embedTrueTypeFontInCos, type ParsedTrueTypeFont } fr
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
 import { pdfOpeningDestination, pdfPageIndices, pdfPageLayout } from "./pdf-filter.js";
-import { pdfaCjkFont, pdfaMetadata, pdfaStandardFont, usePdfa } from "./pdfa.js";
+import { pdfaCjkFont, pdfaMetadata, pdfaStandardFont, pdfaPart } from "./pdfa.js";
 import { finalizeRetainedPdfa } from "./pdfa-flatten.js";
 import { SpanMap } from "./retained-office-xml.js";
 import { RetainedPdfTags } from "./retained-pdf-tags.js";
@@ -76,7 +76,7 @@ export class RetainedPdf {
   private imageCount = 0;
   private pageImageFirst = 0;
   pageCount = 0;
-  constructor(private readonly storage: PagedStorage, private readonly context: RetainedSofficeContext, tagged = false, private readonly archival = false) {
+  constructor(private readonly storage: PagedStorage, private readonly context: RetainedSofficeContext, tagged = false) {
     this.signal = context.signal;
     this.tags = tagged ? new RetainedPdfTags(storage, this.signal) : undefined;
     this.destinations = new SpanMap(storage, this.signal);
@@ -161,8 +161,6 @@ export class RetainedPdf {
     await this.append(`ET\n/ShapedLine${this.shapedLineCount++} Do\nBT\n`);
   }
   async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont): Promise<number> {
-    if (this.archival && family === "Arial") family = "Helvetica";
-    if (this.archival && family === "Times New Roman") family = "Times-Roman";
     // Preserve standard faces; embed supported Unicode and validate CJK coverage.
     const name = docxFontName(typeof family === "object" ? undefined : family, heading, italic);
     const font = family && family !== "Helvetica" ? name : italic ? heading ? "BoldItalic" : "Italic" : heading ? "Heading" : "Body";
@@ -374,8 +372,8 @@ export class RetainedPdf {
       else if (requestedVersion === 20 || requestedVersion === "20") version = "2.0";
     }
   }
-  const archival = usePdfa(filterOptions);
-  if (archival) version = "1.4";
+  const archival = pdfaPart(filterOptions);
+  if (archival === 1) version = "1.4";
   const object = (objectNumber: number, value: PdfRetainedOutputObject["value"]): PdfRetainedOutputObject => ({ objectNumber, generationNumber: 0, value });
   async function* kids() {
     yield encoder.encode(`<< /Type /Pages /Count ${outputPages} /Kids [`);
@@ -409,7 +407,7 @@ export class RetainedPdf {
     const font = courierPdfFont(fontObjects, name);
     if (font) archiveFonts.set(name, font);
   }
-  const metadata: Partial<ReturnType<typeof pdfaMetadata>> = archival ? pdfaMetadata(fontObjects, {producer: "@poe-code/pdf-ast", ...(!copied ? {title: typeof title === "object" ? "" : title, author: author ? "" : undefined, subject: subject ? "" : undefined, keywords: keywords ? "" : undefined, creator} : {})}) : {};
+  const metadata: Partial<ReturnType<typeof pdfaMetadata>> = archival ? pdfaMetadata(fontObjects, {producer: "@poe-code/pdf-ast", ...(!copied ? {title: typeof title === "object" ? "" : title, author: author ? "" : undefined, subject: subject ? "" : undefined, keywords: keywords ? "" : undefined, creator} : {})}, archival) : {};
   const unicodeDictionary = cosDict({Type: cosName("Font"), Subtype: cosName("Type0"), BaseFont: cosName("HeiseiMin-W3"), Encoding: cosName("UniJIS-UTF16-H"),
     DescendantFonts: cosArray([cosDict({Subtype: cosName("CIDFontType0"), BaseFont: cosName("HeiseiMin-W3"), CIDSystemInfo: cosDict({Registry: cosString("Adobe"), Ordering: cosString("Japan1"), Supplement: cosNumber(6)})})]), ToUnicode: cosRef(unicodeFont + 3)});
   const archivalUnicode = archival && unicode ? pdfaCjkFont(fontObjects, unicodeDictionary) : undefined;
@@ -679,7 +677,7 @@ export class RetainedPdf {
   for await (const bytes of serializeRetainedCosDocumentChunks({ objects: objects(), version, rootRef: cosRef(1), infoRef: cosRef(3), idArray: fontObjects.idArray, signal, chunkBytes: 16384 }, { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || context.cwd) })) await output.append(bytes);
   if (archival) {
     const final = new ByteChain(storage, signal);
-    for await (const bytes of finalizeRetainedPdfa(readChain(storage, output.first, signal), storage, context)) await final.append(bytes);
+    for await (const bytes of finalizeRetainedPdfa(readChain(storage, output.first, signal), storage, context, archival)) await final.append(bytes);
     return {size: final.size, read: () => readChain(storage, final.first, signal)};
   }
   return { size: output.size, read: () => readChain(storage, output.first, signal) };

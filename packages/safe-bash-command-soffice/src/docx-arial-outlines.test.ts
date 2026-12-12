@@ -15,14 +15,14 @@ function localOutline(glyph: PdfPlacedGlyph) {
 
 // Recorded LibreOffice WASM 24.8.8 output from @matbee/libreoffice-converter 2.7.2.
 // Compare local glyph geometry, independently of the known page-offset difference.
-for (const style of ["regular", "bold", "italic", "bolditalic"] as const) for (const mode of ["command", "sync"]) for (const archival of [false, true]) {
+for (const style of ["regular", "bold", "italic", "bolditalic"] as const) for (const mode of ["command", "sync"]) for (const archival of [undefined, 1, 2]) {
   it(`embeds Arial ${style} outlines and preserves PDF/A (${mode}, archival=${archival})`, async () => {
     const fixture = `./fixtures/arial-outlines/font-outline-arial-${style}`;
     const input = readFileSync(new URL(`${fixture}.docx`, import.meta.url));
     const standard = PdfDocument.create();
     standard.addPage().drawText("HiMm0123", {x: 0, y: 0, size: 24, font: ({regular: "Helvetica", bold: "Helvetica-Bold", italic: "Helvetica-Oblique", bolditalic: "Helvetica-BoldOblique"} as const)[style]});
-    const reference = archival ? standard.getPage(0).evaluateDisplayList().glyphs : PdfDocument.load(readFileSync(new URL(`${fixture}.pdf`, import.meta.url))).getPage(0).evaluateDisplayList().glyphs;
-    const args = ["--headless", "--convert-to", archival ? 'pdf:writer_pdf_Export:{"SelectPdfVersion":1}' : "pdf", "--outdir", "/", "/input.docx"];
+    const reference = PdfDocument.load(readFileSync(new URL(`${fixture}.pdf`, import.meta.url))).getPage(0).evaluateDisplayList().glyphs;
+    const args = ["--headless", "--convert-to", archival ? `pdf:writer_pdf_Export:{"SelectPdfVersion":${archival}}` : "pdf", "--outdir", "/", "/input.docx"];
     let output: Uint8Array;
     if (mode === "sync") {
       const files = new Map<string, Uint8Array>([["/input.docx", input]]);
@@ -52,7 +52,7 @@ for (const style of ["regular", "bold", "italic", "bolditalic"] as const) for (c
       const prior = standard.getPage(0).evaluateDisplayList().glyphs[index]!;
       assert.ok(Math.abs(glyph.advanceWidth - prior.advanceWidth) < 0.001);
       assert.ok(Math.abs(glyph.matrix[4] - glyphs[0]!.matrix[4] - prior.matrix[4]) < 0.001);
-      assert.equal(glyph.fontName.includes("LiberationSans"), !archival, glyph.fontName);
+      assert.equal(glyph.fontName.includes("LiberationSans"), true, glyph.fontName);
       assert.ok(glyph.outline?.segments.length);
       assert.deepEqual(localOutline(glyph), localOutline(reference[index]!));
     }

@@ -5,7 +5,7 @@ import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
 import { pptxTableCellBorders, pptxTableCellFill, pptxTableStyle } from "./pptx-table-style.js";
 import { pptxTextStyles } from "./pptx-text-styles.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
-import { usePdfa } from "./pdfa.js";
+import { pdfaPart } from "./pdfa.js";
 import { RetainedSlide, SlideRecords, renderRetainedSlide } from "./retained-slide.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { createZipCodec } from "@poe-code/office-package/zip";
@@ -23,7 +23,7 @@ import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.j
 export async function retainPptxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext,
   output?: {readonly format: string; readonly title: string; readonly filterOptions?: string | undefined}): Promise<SofficeSnapshot> {
   const {signal} = context, encoder = new TextEncoder(), records = new IntegerTable(storage), heap = new IntegerTable(storage), names = new SpanMap(storage,signal);
-  const pdf = output?.format === "pdf" ? new RetainedPdf(storage, context, usePdfa(output.filterOptions)) : undefined, resources = new SpanMap(storage, signal);
+  const pdf = output?.format === "pdf" ? new RetainedPdf(storage, context, pdfaPart(output.filterOptions) !== undefined) : undefined, resources = new SpanMap(storage, signal);
   let filter: Record<string, unknown> = {};
   if (pdf && output?.filterOptions?.trim().startsWith('{')) {
     try { const parsed = JSON.parse(output.filterOptions); if (parsed && typeof parsed === 'object') filter = parsed; }

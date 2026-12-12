@@ -1,7 +1,7 @@
 import { PdfWatermark } from "./pdf-watermark.js";
 import { courierPdfFont } from "./courier-pdf-font.js";
 import { PdfOutline } from "./pdf-outline.js";
-import { usePdfa, writePdfa } from "./pdfa.js";
+import { pdfaPart, writePdfa } from "./pdfa.js";
 import { useTaggedPdf, writePdfStructure } from "./pdf-tags.js";
 import { PdfDocument, dictGet, dictSet, dictDelete, cosName, cosDict, cosNumber, cosArray, embedTrueTypeFontInCos, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
 
@@ -124,10 +124,11 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8
     else if (verVal === 16 || verVal === "16") pdfDoc.setVersion("1.6");
     else if (verVal === 17 || verVal === "17") pdfDoc.setVersion("1.7");
     else if (verVal === 20 || verVal === "20") pdfDoc.setVersion("2.0");
-    if (usePdfa(filterOptions)) writePdfa(pdfDoc);
+    const archival = pdfaPart(filterOptions);
+    if (archival) writePdfa(pdfDoc, archival);
     changed = true;
   }
-  if (!usePdfa(filterOptions)) {
+  if (!pdfaPart(filterOptions)) {
     for (const object of [...pdfDoc.cos.objects.values()]) {
       if (object.value.kind !== "dict" || dictGet(object.value, "FontDescriptor")) continue;
       const name = dictGet(object.value, "BaseFont"), type = dictGet(object.value, "Type");

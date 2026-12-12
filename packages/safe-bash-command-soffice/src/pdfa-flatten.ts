@@ -56,7 +56,7 @@ export function flattenPdfa(pdf: PdfDocument): void {
 }
 
 /** Tile rasterization, source text, and replacement objects stay in caller storage. */
-export async function* finalizeRetainedPdfa(input: AsyncIterable<Uint8Array>, storage: PagedStorage, context: RetainedSofficeContext): AsyncGenerator<Uint8Array> {
+export async function* finalizeRetainedPdfa(input: AsyncIterable<Uint8Array>, storage: PagedStorage, context: RetainedSofficeContext, part: 1 | 2): AsyncGenerator<Uint8Array> {
   const {signal} = context, backing = {fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || context.cwd)};
   const source = await PdfFileSource.fromStream(backing.fs, backing.directory, input, {signal, chunkBytes: 16384});
   let document: PdfRetainedDocument | undefined;
@@ -66,7 +66,7 @@ export async function* finalizeRetainedPdfa(input: AsyncIterable<Uint8Array>, st
     let next = 1;
     for await (const entry of doc.crossReference.index.entries(signal)) next = Math.max(next, entry.objectNumber + 1);
     async function* objects(): AsyncGenerator<PdfRetainedOutputObject> {
-      for await (const page of doc.pages()) {
+      if (part === 1) for await (const page of doc.pages()) {
         signal.throwIfAborted();
         const attributes = await page.attributes();
         let flatten = needsPdfaFlattening(page.dict);
@@ -121,11 +121,11 @@ export async function* finalizeRetainedPdfa(input: AsyncIterable<Uint8Array>, st
       }
       for await (const object of retainedCosObjects(doc, backing, {signal})) {
         if (await replaced.get(BigInt(object.objectNumber))) continue;
-        pdfaDictionary(object.value, true);
+        pdfaDictionary(object.value, part === 1);
         yield object;
       }
     }
-    yield* serializeRetainedCosDocumentChunks({objects: objects(), objectOrder: "provided", version: "1.4", rootRef: doc.crossReference.rootRef,
+    yield* serializeRetainedCosDocumentChunks({objects: objects(), objectOrder: "provided", version: part === 1 ? "1.4" : "1.7", rootRef: doc.crossReference.rootRef,
       infoRef: doc.crossReference.infoRef, idArray: doc.crossReference.idArray, signal, chunkBytes: 16384}, backing);
   } finally {try {await document?.close();} finally {await source.close();}}
 }

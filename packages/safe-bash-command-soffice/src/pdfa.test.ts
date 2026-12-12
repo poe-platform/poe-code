@@ -20,7 +20,8 @@ const transparent = document(paragraph("Text behind image", '<w:shd w:val="clear
     "word/media/image.png": encodePng({width: 2, height: 1, data: Uint8Array.of(255, 0, 0, 128, 0, 0, 255, 255)})
   });
 
-for (const route of ["sync", "async", "retained", "command"] as const) {
+for (const part of [1, 2]) for (const route of ["sync", "async", "retained", "command"] as const) {
+  const archival = {SelectPdfVersion: {type: "long", value: String(part)}};
   async function convert(filter: Record<string, unknown>, input: Uint8Array = fixture) {
     const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input.docx", input);
@@ -39,13 +40,13 @@ for (const route of ["sync", "async", "retained", "command"] as const) {
     } finally {await fs.destroy();}
   }
 
-  it(`exports PDF/A-1b with embedded fonts and an RGB output intent (${route})`, async () => {
+  it(`exports PDF/A-${part}b with embedded fonts and an RGB output intent (${route})`, async () => {
     const bytes = await convert(archival), pdf = await PDFDocument.load(bytes);
-    assert.equal(new TextDecoder().decode(bytes.subarray(0, 8)), "%PDF-1.4");
+    assert.equal(new TextDecoder().decode(bytes.subarray(0, 8)), part === 1 ? "%PDF-1.4" : "%PDF-1.7");
     const metadata = pdf.catalog.lookup(PDFName.of("Metadata"));
     assert.ok(metadata instanceof PDFRawStream);
     const xmp = new TextDecoder().decode(decodePDFRawStream(metadata).decode());
-    assert.ok(xmp.includes('<pdfaid:part>1</pdfaid:part>'));
+    assert.ok(xmp.includes(`<pdfaid:part>${part}</pdfaid:part>`));
     assert.ok(xmp.includes('<pdfaid:conformance>B</pdfaid:conformance>'));
     const intent = pdf.catalog.lookup(PDFName.of("OutputIntents"), PDFArray).lookup(0, PDFDict);
     assert.equal(intent.lookup(PDFName.of("S"), PDFName).decodeText(), "GTS_PDFA1");
@@ -70,22 +71,30 @@ for (const route of ["sync", "async", "retained", "command"] as const) {
     assert.deepEqual(PdfDocument.load(bytes).getPage(0).renderToPng(), PdfDocument.load(plain).getPage(0).renderToPng());
   });
 
-  it(`PDF/A forces tagging and disables password encryption (${route})`, async () => {
+  it(`PDF/A-${part} forces tagging and disables password encryption (${route})`, async () => {
     const bytes = await convert({...archival, UseTaggedPDF: false, EncryptFile: true, DocumentOpenPassword: "ignored"});
     const pdf = await PDFDocument.load(bytes);
     assert.ok(pdf.catalog.has(PDFName.of("StructTreeRoot")));
     assert.equal(pdf.context.trailerInfo.Encrypt, undefined);
   });
 
-  it(`preserves selected pages and Unicode text (${route})`, async () => {
+  it(`PDF/A-${part} preserves selected pages and Unicode text (${route})`, async () => {
     const input = document(paragraph("First page") + paragraph("Łódź Отчёт Καλημέρα", "<w:pageBreakBefore/>"));
-    const bytes = await convert({SelectPdfVersion: 1, PageRange: "2,1,2"}, input);
+    const bytes = await convert({SelectPdfVersion: {type: "long", value: part}, PageRange: "2,1,2"}, input);
     const pdf = PdfDocument.load(bytes), ordinary = PdfDocument.load(await convert({}, input));
     assert.equal(pdf.pageCount, 3);
     for (const [index, source] of [1, 0, 1].entries()) assert.equal(pdf.getPage(index).extractText(), ordinary.getPage(source).extractText());
   });
 
-  it(`flattens transparency against actual page content and keeps searchable text (${route})`, async () => {
+  if (part === 2) it(`preserves transparency and searchable text in PDF/A-2 (${route})`, async () => {
+    const plain = PdfDocument.load(await convert({}, transparent));
+    const archived = PdfDocument.load(await convert(archival, transparent));
+    assert.equal(archived.extractText(), plain.extractText());
+    assert.ok([...archived.cos.objects.values()].some(object => object.value.kind === "stream" && dictGet(object.value.dict, "SMask")));
+    assert.deepEqual(archived.getPage(0).renderToPng({scale: 2}), plain.getPage(0).renderToPng({scale: 2}));
+  });
+
+  if (part === 1) it(`flattens transparency against actual page content and keeps searchable text (${route})`, async () => {
     const plain = PdfDocument.load(await convert({}, transparent));
     const archived = PdfDocument.load(await convert(archival, transparent));
     assert.equal(archived.extractText(), plain.extractText());

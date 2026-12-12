@@ -14,7 +14,7 @@ import { formatCounter } from "./retained-docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
 import { PdfOutline } from "./pdf-outline.js";
 import { PdfParagraphTags, useTaggedPdf } from "./pdf-tags.js";
-import { usePdfa } from "./pdfa.js";
+import { pdfaPart } from "./pdfa.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderLines, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTableBorderLines } from "./docx-table-borders.js";
@@ -946,13 +946,11 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, archival = false, twipSpacing = false}: {width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: DocxPageBorders | undefined; tagged?: boolean; archival?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, twipSpacing = false}: {width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: DocxPageBorders | undefined; tagged?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const embeddedFonts = new Map<Uint8Array, ReturnType<typeof doc.embedFont>>();
   let cjkFont: ReturnType<typeof doc.embedFont> | undefined;
   const runFont = (family?: DocxFontFamily | ReturnType<typeof docxEmbeddedFont>, bold = false, italic = false, text = "") => {
-    if (archival && family === "Arial") family = "Helvetica";
-    if (archival && family === "Times New Roman") family = "Times-Roman";
     let embedded = typeof family === "object" ? family : family === "Times New Roman" || family === "Arial" || family === "NotoSerif" || family === "Caladea" || family === "Carlito" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family) : undefined;
     for (const character of text) {
       if (encodeWinAnsiChar(character) !== 63 || character === "?") continue;
@@ -1721,7 +1719,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   finishNotes();
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && doc.pageCount > storyPageCount)
-    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, archival, twipSpacing}, doc.pageCount);
+    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, twipSpacing}, doc.pageCount);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let index = 0; stories && index < doc.pageCount; index++) {
     const page = doc.getPage(index), number = pageNumbers[index]!, pageNumberFormat = pageNumberFormats[index]!;
@@ -1729,7 +1727,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const before = docxStoryLayout(page.width, page.height, stories, index + 1, storyPageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     const after = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
-      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, archival, twipSpacing}, doc.pageCount);
+      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, twipSpacing}, doc.pageCount);
   }
   if (stories) for (let index = 0; index < doc.pageCount; index++) {
     yield;
@@ -2285,7 +2283,7 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
           return value && typeof value === "object" && "value" in value ? value.value : value;
         };
         const encrypt = unwrap("EncryptFile"), password = unwrap("DocumentOpenPassword");
-        if (!usePdfa(convertSpec.slice(optionsStart + 1)) && ((encrypt !== undefined && encrypt !== false && encrypt !== "false") ||
+        if (!pdfaPart(convertSpec.slice(optionsStart + 1)) && ((encrypt !== undefined && encrypt !== false && encrypt !== "false") ||
             (password !== undefined && password !== ""))) {
           return { exitCode: 1, stdout: "", stderr: "Error: PDF password encryption (EncryptFile/DocumentOpenPassword) is not supported; use a PDF encryption tool to protect the output.\n" };
         }
@@ -2461,7 +2459,7 @@ function* runSofficeSteps(
         const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)));
         if (targetExt === "pdf") {
           outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx,
-            tagged: useTaggedPdf(filterOpts), archival: usePdfa(filterOpts)});
+            tagged: useTaggedPdf(filterOpts)});
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem);
         } else if (targetExt === "docx") {
@@ -2514,7 +2512,7 @@ function* runSofficeSteps(
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml([{ kind: "table", rows }], stem);
         } else if (targetExt === "pdf") {
-          outBytes = yield* renderBlocksToPdf([{ kind: "table", rows }], stem, {tagged: useTaggedPdf(filterOpts), archival: usePdfa(filterOpts)});
+          outBytes = yield* renderBlocksToPdf([{ kind: "table", rows }], stem, {tagged: useTaggedPdf(filterOpts)});
         } else {
           outBytes = new TextEncoder().encode(rows.map(row => row.join("\t")).join("\n") + "\n");
         }
@@ -2598,7 +2596,7 @@ function* runSofficeSteps(
           const stories: DocxStories[] | undefined = isHtml ? [{header: [], footer: [],
             margins: {left: 1134 / 20, right: 567 / 20, top: 567 / 20, bottom: 567 / 20, header: 0, footer: 0}}] : preserveEmptyLines ? [plainTextStories] : undefined;
           if (!isHtml) for (const block of blocks) if (block.text?.includes("\t")) block.tabStops = plainTextTabStops(docxStoryLayout(612, 792, stories?.[0]).contentWidth);
-          outBytes = yield* renderBlocksToPdf(blocks, stem, {stories, tagged: useTaggedPdf(filterOpts), archival: usePdfa(filterOpts), twipSpacing: isHtml});
+          outBytes = yield* renderBlocksToPdf(blocks, stem, {stories, tagged: useTaggedPdf(filterOpts), twipSpacing: isHtml});
         }
         else if (targetExt === "docx") outBytes = buildDocxFromBlocks(blocks);
         else if (targetExt === "html") outBytes = renderBlocksToHtml(blocks, stem);

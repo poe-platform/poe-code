@@ -16,8 +16,8 @@ for (const placement of ["middle", "leading", "overflow", "trailing"] as const)
 it(`preserves empty DOCX paragraphs (${blank}, ${placement})`, async () => {
   const body = placement === "middle" ? paragraph("FIRST") + blank + paragraph("SECOND")
     : placement === "leading" ? blank + paragraph("SECOND")
-    : placement === "overflow" ? paragraph("Filler").repeat(35) + paragraph("FIRST") + blank + paragraph("SECOND")
-    : paragraph("Filler").repeat(36) + paragraph("FIRST") + blank;
+    : placement === "overflow" ? paragraph("Filler").repeat(36) + paragraph("FIRST") + blank + paragraph("SECOND")
+    : paragraph("Filler").repeat(37) + paragraph("FIRST") + blank;
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${body}</w:body></w:document>`)});
   let reference: PdfDocument | undefined;
   for (const mode of ["sync", "async", "command"] as const) {

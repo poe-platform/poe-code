@@ -303,9 +303,11 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     height = frame.height - (pie ? padding : fontSize * 1.8) - legendHeight - (title || automaticTitle ? fontSize * 2.6 : padding);
   const axisLabelInset = left - frame.x - padding;
   const layout = await child(plot, "layout"), manual = layout && await child(layout, "manualLayout");
-  if (manual && await property(manual, "layoutTarget") === "inner") {
+  let outerLayout = false;
+  const target = manual && (await property(manual, "layoutTarget") ?? "outer");
+  if (manual && (target === "inner" || (scatter && target === "outer"))) {
     // DrawingML positions are measured from the chart's top-left; PDF uses
-    // bottom-left. Apply the inner rectangle before mapping any axes or data.
+    // bottom-left. Outer rectangles reserve their label margins below.
     let x = left - frame.x, y = frame.height - (bottom - frame.y) - height;
     let manualWidth = width, manualHeight = height, factorPosition = false;
     for (const name of ["x", "y", "w", "h"] as const) {
@@ -325,6 +327,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     // LibreOffice ignores the entire manual rectangle for factor positions.
     // Validate authored numbers above even when falling back to automatic.
     if (!factorPosition) {
+      outerLayout = target === "outer";
       left = frame.x + x;
       bottom = frame.y + frame.height - y - manualHeight;
       width = manualWidth; height = manualHeight;
@@ -526,6 +529,10 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     const majorTickMark = valueAxis && await property(valueAxis, "majorTickMark");
     return { axis, low, high, step, first, logBase, intervals, crosses, crossesAt, majorTickMark };
   };
+  // Outer layout includes the labels and the 1.5mm ticks plus 1mm text gap.
+  const axisTextGap = 2.5 * 72 / 25.4;
+  const axisTextAscent = Math.round(docxFontAscent(fontSize, !!boldText, italic, family) * 96 / 72) * 72 / 96;
+  const axisTextWidth = (value: number) => docxRunWidth(axisLabel(value), fontSize, !!boldText, italic, family);
   const renderAxis = async ({ axis, high, step, first, logBase, intervals, crosses, crossesAt, majorTickMark }: Awaited<ReturnType<typeof mapAxis>>,
     across: boolean, perpendicular?: Awaited<ReturnType<typeof mapAxis>>) => {
     let crossing = across ? bottom : left, side = -1;
@@ -535,6 +542,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       crossing = other.toView(Math.max(low, Math.min(high, crossesAt ?? (crosses === "min" ? low : crosses === "max" ? high : 0))));
       side = (crossesAt === undefined && crosses === "max" ? 1 : -1) * (other.toView(low) > other.toView(high) ? -1 : 1);
     }
+    const labelStride = outerLayout ? Math.max(1, Math.ceil(lineHeight / ((across ? width : height) / Math.max(1, intervals)))) : 1;
     for (let tick = 0, count = Math.floor(intervals + Number.EPSILON * Math.max(1, Math.abs(intervals)) * 4); tick <= count; tick++) {
       await yieldTurn(signal);
       const increment = first + tick * step, value = Math.min(high, logBase === undefined ? increment : logBase ** increment), y = axis.toView(value);
@@ -548,11 +556,16 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       }
       if (across) {
         await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(y)} ${n(bottom)} m ${n(y)} ${n(bottom + height)} l S\n`);
-        await label(axisLabel(value), y, crossing + fontSize * (side < 0 ? -1.3 : 0.6), fontSize, true);
+        if (tick % labelStride === 0) await label(axisLabel(value), y, outerLayout
+          ? crossing + (side < 0 ? -axisTextGap - axisTextAscent : axisTextGap + lineHeight - axisTextAscent)
+          : crossing + fontSize * (side < 0 ? -1.3 : 0.6), fontSize, true);
         continue;
       }
       await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(left)} ${n(y)} m ${n(left + width)} ${n(y)} l S\n`);
-      await label(axisLabel(value), crossing + (side < 0 ? -axisLabelInset : fontSize * 0.4), y - fontSize * 0.3);
+      if (tick % labelStride === 0) await label(axisLabel(value), crossing + (outerLayout
+        ? side < 0 ? -axisTextGap - axisTextWidth(value) : axisTextGap
+        : side < 0 ? -axisLabelInset : fontSize * 0.4),
+      y + (outerLayout ? lineHeight / 2 - axisTextAscent : -fontSize * 0.3));
     }
     if (scatter) await pdf.append(across
       ? `0 0 0 RG\n0.5 w\n${n(left)} ${n(crossing)} m ${n(left + width)} ${n(crossing)} l S\n`
@@ -575,8 +588,24 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     }
     if (!xAxis || !valueAxis) throw new Error("Invalid PPTX scatter axes");
   }
-  const yScale = await mapAxis(valueAxis, minimum, maximum, positiveMinimum, horizontal);
-  const xScale = scatter ? await mapAxis(xAxis, xMinimum, xMaximum, xPositiveMinimum, true) : undefined;
+  let yScale = await mapAxis(valueAxis, minimum, maximum, positiveMinimum, horizontal);
+  let xScale = scatter ? await mapAxis(xAxis, xMinimum, xMaximum, xPositiveMinimum, true) : undefined;
+  if (outerLayout && xScale) {
+    let labelWidth = 0;
+    for (let tick = 0; tick <= Math.floor(yScale.intervals); tick++) {
+      const increment = yScale.first + tick * yScale.step;
+      labelWidth = Math.max(labelWidth, axisTextWidth(Math.min(yScale.high,
+        yScale.logBase === undefined ? increment : yScale.logBase ** increment)));
+      await yieldTurn(signal);
+    }
+    const leftInset = Math.max(labelWidth + axisTextGap, axisTextWidth(xScale.low) / 2);
+    const rightInset = axisTextWidth(xScale.high) / 2;
+    left += leftInset; width -= leftInset + rightInset;
+    bottom += lineHeight + axisTextGap; height -= lineHeight * 1.5 + axisTextGap;
+    if (width <= 0 || height <= 0) throw new Error("Invalid PPTX chart layout");
+    yScale = await mapAxis(valueAxis, minimum, maximum, positiveMinimum, horizontal);
+    xScale = await mapAxis(xAxis, xMinimum, xMaximum, xPositiveMinimum, true);
+  }
   // Crossing axes can place adjacent labels beyond the frame's old margins.
   // Keep the plot geometry and data clip unchanged while exposing those labels.
   if (scatter) await pdf.append("Q\nq\n");

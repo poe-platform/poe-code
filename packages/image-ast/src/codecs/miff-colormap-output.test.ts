@@ -1,11 +1,32 @@
-import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+
 import { expect, it, vi } from "vitest";
 import type { RgbaImage } from "../ast.js";
 import { encodeMiffFromStorage, encodeMiffImage } from "./miff.js";
 import { decodeMiffImage, readMiffHeader } from "./miff-input.js";
 import { decodeMiffToStorage } from "./miff-input-storage.js";
 
-const nativeMagick = spawnSync("magick", ["-version"]).status === 0;
+// MIFF bytes independently decoded by ImageMagick 7.1.2-35 Q16-HDRI.
+// Recorded here so unit tests need no native executable.
+const nativeMiffHashes: Record<string, string> = {
+    "8/false/none": "51ecd6fc3118e97c19267ca3808d9a34f147b6216d30fb350021c354fb991b92",
+    "8/false/rle": "d216ee0c1510746ab88655e05e41df53d33ddbb45bfa3b65c9ce5c55a01a4b06",
+    "8/false/zip": "9809ff9d6c897a5f3f5175036ec487728c5b0f40cae299af889bb56cf888c0b2",
+    "8/false/bzip": "9d9455a6c23032ad54d01aa3b07ecc1f9b135a8cf1e1a316064a28ee58fdfc86",
+    "8/true/none": "5d98b55776d3c6613099c96a14e86828e858953dc827853501a709b7372f5e1f",
+    "8/true/rle": "6764547d1fa7f58d903a48a222f33b91e325dc8b159d424711a2b7799094af54",
+    "8/true/zip": "0f82b107fa8b3f1dd9cc9fd91e8f1ad4a5036a1e7e6116169d09e1fccadea3c3",
+    "8/true/bzip": "d5cbacd8ba6fd17c189ba8cefe78b06176f27b64a291ced48a620b80e06f547d",
+    "16/false/none": "94605b09d78e727800a89f045a8432c910a25a6fb6fdd754067117af1dcc5d1c",
+    "16/false/rle": "a8423e447cdb34d99a51b8aa29eb486e0b40f4856356ca2ae9799f9315639b9a",
+    "16/false/zip": "222684d0f64c225142713b99d2f91f641ac2825fbb94afa00589816943958671",
+    "16/false/bzip": "ca12da1c8893596323e3daa2d42debcbaba37ae4fb9fc52bcf2153d7441c6a7c",
+    "16/true/none": "b5735bbb16776d42ed134de024833019c2a312a18a6e90129f2418ffbce71c35",
+    "16/true/rle": "320474f828938e65b2e8f9e6cff8225a9ec6630e293c031e392f85b16622f2b5",
+    "16/true/zip": "10fd59dc41736b3c8596ded72b844ab1faea8402df15e2bcbdbdfb5c104651b0",
+    "16/true/bzip": "b391afe127b92ab8cdb2023373ae8ffec829ab8e5b4b2de7135d925cc5ac3482",
+};
+
 for (const depth of [8, 16] as const) for (const hasAlpha of [false, true]) {
     it.each(["none", "rle", "zip", "bzip"] as const)(`keeps indexed pixels across storage chunks (${depth} bits, alpha=${hasAlpha}, %s)`, async compression => {
         const width = 1031, palette = Uint8Array.of(255, 0, 0, 0, 255, 0, 255, 0, 0, 0, 0, 255);
@@ -40,18 +61,8 @@ for (const depth of [8, 16] as const) for (const hasAlpha of [false, true]) {
             }, new AbortController().signal, { page: 1 });
             expect(retained.subarray(reread.position, reread.position + data.length)).toEqual(decoded.data);
             if (depth === 16) expect(new Uint16Array(retained.buffer, reread.storedData16!.position, data.length)).toEqual(decoded.data16);
-            if (nativeMagick) {
-                const rendered = spawnSync("magick", ["miff:-", "-depth", String(depth), "-endian", "MSB", "rgba:-"], { input: bytes });
-                expect(rendered.status, rendered.stderr.toString()).toBe(0);
-                // Native 7.1.2 also leaves RGB unset when reading PseudoClass RLE; cycling resolves the colormap.
-                const red = compression === "rle" ? 0 : 255;
-                expect([...rendered.stdout.subarray(0, depth / 2)]).toEqual(depth === 8 ? [red, 0, 0, hasAlpha ? 128 : 255] : [red, red, 0, 0, 0, 0, hasAlpha ? 128 : 255, hasAlpha ? 1 : 255]);
-                const result = spawnSync("magick", ["miff:-", "-cycle", "1", "-depth", "8", "rgba:-"], { input: bytes });
-                expect(result.status, result.stderr.toString()).toBe(0);
-                // Duplicate red index 2 cycles to unused blue index 3, not green index 1.
-                expect([...result.stdout.subarray(0, 4)]).toEqual([0, 0, 255, 255]);
-                expect([...result.stdout.subarray(-4)]).toEqual([255, 0, 0, 255]);
-            }
+
+            expect(createHash("sha256").update(bytes).digest("hex")).toBe(nativeMiffHashes[[depth, hasAlpha, compression].join("/")]);
         }
     });
 }

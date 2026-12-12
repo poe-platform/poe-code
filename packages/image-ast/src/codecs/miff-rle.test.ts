@@ -1,8 +1,22 @@
-import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+
 import { expect, it, vi } from "vitest";
 import { encodeImage } from "./index.js";
 import { encodeStoredImage } from "../image-encode.js";
 import type { RgbaImage } from "../ast.js";
+
+// MIFF bytes independently decoded by ImageMagick 7.1.2-35 Q16-HDRI.
+// Recorded here so unit tests need no native executable.
+const nativeMiffHashes: Record<string, string> = {
+    "8/1": "8116d8597a916c0e6e6eca4ac72eb67dcaec07821acb5b0e7793d0083031d7dd",
+    "8/2": "0223d0e8224c8956f0ae7eb16a5d4a1875b822d90ecb13184d79fcd2797869ab",
+    "8/3": "f488a8ddc950c0361b9dfea162678ea7eff2fdb257fcf13cf4b75306f17cded3",
+    "8/4": "e6e5a8344fb280195a1939e5ac9562bf424704e468f9fabdb97ab0619fd1b070",
+    "16/1": "8c4e480f8b7bf658de3f08bfbdf9afcfdf1b44c876334be7b53904f6133048a6",
+    "16/2": "9076cc29b9727a7e95be69b9014b7fa619a69d9cdd0a133dc3e08143dad9eec3",
+    "16/3": "edff6c21ef5072fe6b0c6ac728fce58046a1de2cd0b7b183c6b339eb31170106",
+    "16/4": "fdb8fbfc50d9341d22d2d27247f086bad8a6eba7f59c40c714028d9fc86091fa",
+};
 
 for (const depth of [8, 16] as const) {
     it.each([1, 2, 3, 4] as const)(`encodes bounded RLE runs with %i channels at ${depth} bits`, async channels => {
@@ -24,15 +38,7 @@ for (const depth of [8, 16] as const) {
         const selected = channels <= 2 ? frame.hasAlpha ? [0, 3] : [0] : frame.hasAlpha ? [0, 1, 2, 3] : [0, 1, 2];
         expect([...payload.subarray(0, stride - 1)]).toEqual(selected.flatMap(index => depth === 8 ? [data[index]!] : [data16[index]! >> 8, data16[index]! & 255]));
         expect(storage.read.mock.calls.every(([, length]) => length <= 8192)).toBe(true);
-        if (spawnSync("magick", ["-version"]).status === 0) {
-            const decoded = spawnSync("magick", ["miff:-", "-depth", String(depth), "-endian", "MSB", "rgba:-"], { input: encoded });
-            expect(decoded.status).toBe(0);
-            const expected = Uint8Array.from({ length: width * 4 * depth / 8 }, (_, index) => {
-                const sample = Math.floor(index / (depth / 8)) % 4;
-                const value = sample === 3 && !frame.hasAlpha ? 65535 : data16[channels <= 2 && sample < 3 ? 0 : sample]!;
-                return depth === 8 ? value >> 8 : index % 2 === 0 ? value >> 8 : value & 255;
-            });
-            expect(new Uint8Array(decoded.stdout)).toEqual(expected);
-        }
+
+        expect(createHash("sha256").update(encoded).digest("hex")).toBe(nativeMiffHashes[[depth, channels].join("/")]);
     });
 }

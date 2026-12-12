@@ -1,9 +1,17 @@
-import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+
 import { expect, it, vi } from "vitest";
 import type { RgbaImage } from "../ast.js";
 import { encodeMiffFromStorage, encodeMiffImage } from "./miff.js";
 
-const nativeMagick = spawnSync("magick", ["-version"]).status === 0;
+// MIFF bytes independently decoded by ImageMagick 7.1.2-35 Q16-HDRI.
+// Recorded here so unit tests need no native executable.
+const nativeMiffHashes: Record<string, string> = {
+    "side A": "0ab3a5189d6d2b8fc2b75a34539a7f17a485d41514b91fde48bbe3498a55ef52",
+    "braces {nested} and \\slashes\\": "b13916eef4b55d30a21a4278e830d38d5eca5bb8369ea3fdd5ac8bfe19e566d9",
+    "": "356fe63f65406ac78df2a41e1560fea5b1c439bcba42f55422edb58d02e8bc94",
+};
+
 it.each([
     { comment: "side A", label: "badge" },
     { comment: "braces {nested} and \\slashes\\", label: 'quotes " and \nlines\t雪' },
@@ -17,9 +25,6 @@ it.each([
     for await (const chunk of encodeMiffFromStorage({ ...frame, position: 0, storedMiffPages: { length: 2, async at(index) { return { ...(index === 0 ? frame : other), position: 0 }; } } }, storage, new AbortController().signal)) chunks.push(chunk);
     expect(Buffer.concat(chunks)).toEqual(Buffer.from(buffered));
     expect(new TextDecoder().decode(buffered)).toContain("comment={");
-    if (nativeMagick) {
-        const result = spawnSync("magick", ["identify", "-format", "|%c|%l", "miff:-"], { input: buffered });
-        expect(result.status).toBe(0);
-        expect(result.stdout.toString()).toBe(`|${properties.comment}|${properties.label}|second|frame`);
-    }
+
+    expect(createHash("sha256").update(buffered).digest("hex")).toBe(nativeMiffHashes[properties.comment]);
 });

@@ -1,0 +1,254 @@
+[
+  {
+    "name": "story-baseline-next-header-arial-8-zero",
+    "story": "header",
+    "font": "LiberationSans",
+    "size": 8.0,
+    "baseline": 748.5,
+    "x": [
+      0.0,
+      5.776,
+      11.552,
+      13.768,
+      19.544
+    ]
+  },
+  {
+    "name": "story-baseline-next-header-arial-12-zero",
+    "story": "header",
+    "font": "LiberationSans",
+    "size": 12.0,
+    "baseline": 744.75,
+    "x": [
+      0.0,
+      8.664,
+      17.328,
+      20.652,
+      29.316
+    ]
+  },
+  {
+    "name": "story-baseline-next-header-arial-24-zero",
+    "story": "header",
+    "font": "LiberationSans",
+    "size": 24.0,
+    "baseline": 733.45,
+    "x": [
+      0.0,
+      17.328,
+      34.656,
+      41.304,
+      58.632
+    ]
+  },
+  {
+    "name": "story-baseline-next-header-times-8-zero",
+    "story": "header",
+    "font": "LiberationSerif",
+    "size": 8.0,
+    "baseline": 748.5,
+    "x": [
+      0.0,
+      5.776,
+      11.552,
+      13.552,
+      19.328
+    ]
+  },
+  {
+    "name": "story-baseline-next-header-times-12-zero",
+    "story": "header",
+    "font": "LiberationSerif",
+    "size": 12.0,
+    "baseline": 744.8,
+    "x": [
+      0.0,
+      8.664,
+      17.328,
+      20.328,
+      28.992
+    ]
+  },
+  {
+    "name": "story-baseline-next-header-times-24-zero",
+    "story": "header",
+    "font": "LiberationSerif",
+    "size": 24.0,
+    "baseline": 733.6,
+    "x": [
+      0.0,
+      17.328,
+      34.656,
+      40.656,
+      57.984
+    ]
+  },
+  {
+    "name": "story-baseline-next-header-mono-8-zero",
+    "story": "header",
+    "font": "LiberationMono",
+    "size": 8.0,
+    "baseline": 749.35,
+    "x": [
+      0.0,
+      4.8,
+      9.6,
+      14.4,
+      19.2
+    ]
+  },
+  {
+    "name": "story-baseline-next-header-mono-12-zero",
+    "story": "header",
+    "font": "LiberationMono",
+    "size": 12.0,
+    "baseline": 746.0,
+    "x": [
+      0.0,
+      7.2,
+      14.4,
+      21.6,
+      28.8
+    ]
+  },
+  {
+    "name": "story-baseline-next-header-mono-24-zero",
+    "story": "header",
+    "font": "LiberationMono",
+    "size": 24.0,
+    "baseline": 736.0,
+    "x": [
+      0.0,
+      14.4,
+      28.8,
+      43.2,
+      57.6
+    ]
+  },
+  {
+    "name": "story-baseline-next-footer-arial-8-zero",
+    "story": "footer",
+    "font": "LiberationSans",
+    "size": 8.0,
+    "baseline": 39.75,
+    "x": [
+      0.0,
+      5.776,
+      11.552,
+      13.768,
+      19.544
+    ]
+  },
+  {
+    "name": "story-baseline-next-footer-arial-12-zero",
+    "story": "footer",
+    "font": "LiberationSans",
+    "size": 12.0,
+    "baseline": 40.6,
+    "x": [
+      0.0,
+      8.664,
+      17.328,
+      20.652,
+      29.316
+    ]
+  },
+  {
+    "name": "story-baseline-next-footer-arial-24-zero",
+    "story": "footer",
+    "font": "LiberationSans",
+    "size": 24.0,
+    "baseline": 43.1,
+    "x": [
+      0.0,
+      17.328,
+      34.656,
+      41.304,
+      58.632
+    ]
+  },
+  {
+    "name": "story-baseline-next-footer-times-8-zero",
+    "story": "footer",
+    "font": "LiberationSerif",
+    "size": 8.0,
+    "baseline": 39.75,
+    "x": [
+      0.0,
+      5.776,
+      11.552,
+      13.552,
+      19.328
+    ]
+  },
+  {
+    "name": "story-baseline-next-footer-times-12-zero",
+    "story": "footer",
+    "font": "LiberationSerif",
+    "size": 12.0,
+    "baseline": 40.65,
+    "x": [
+      0.0,
+      8.664,
+      17.328,
+      20.328,
+      28.992
+    ]
+  },
+  {
+    "name": "story-baseline-next-footer-times-24-zero",
+    "story": "footer",
+    "font": "LiberationSerif",
+    "size": 24.0,
+    "baseline": 43.25,
+    "x": [
+      0.0,
+      17.328,
+      34.656,
+      40.656,
+      57.984
+    ]
+  },
+  {
+    "name": "story-baseline-next-footer-mono-8-zero",
+    "story": "footer",
+    "font": "LiberationMono",
+    "size": 8.0,
+    "baseline": 40.45,
+    "x": [
+      0.0,
+      4.8,
+      9.6,
+      14.4,
+      19.2
+    ]
+  },
+  {
+    "name": "story-baseline-next-footer-mono-12-zero",
+    "story": "footer",
+    "font": "LiberationMono",
+    "size": 12.0,
+    "baseline": 41.65,
+    "x": [
+      0.0,
+      7.2,
+      14.4,
+      21.6,
+      28.8
+    ]
+  },
+  {
+    "name": "story-baseline-next-footer-mono-24-zero",
+    "story": "footer",
+    "font": "LiberationMono",
+    "size": 24.0,
+    "baseline": 45.25,
+    "x": [
+      0.0,
+      14.4,
+      28.8,
+      43.2,
+      57.6
+    ]
+  }
+]

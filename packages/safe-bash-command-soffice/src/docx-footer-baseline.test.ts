@@ -8,7 +8,8 @@ import { createSofficeCommand, runSofficeCliSync, runSofficeCli, runSofficeFileC
 import { docxStoryLayout, type DocxStories } from "./docx-stories.js";
 
 // Baselines recorded from LibreOffice WASM 24.8.8 / converter 2.7.2.
-// X and body baselines retain the existing output; unrelated parity is out of scope.
+// X uses recorded font advances anchored to the existing left margin;
+// body baselines retain the existing output. Unrelated parity is out of scope.
 const cases: {name: string; baseline: number; size: number; font: string; x: number[]; bodyBaselines: number[]}[] =
   JSON.parse(await readFile(new URL("./fixtures/docx-footer-baseline/expected.json", import.meta.url), "utf8"));
 const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.051, `${actual} != ${expected}`);

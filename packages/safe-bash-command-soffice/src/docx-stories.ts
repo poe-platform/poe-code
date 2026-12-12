@@ -712,7 +712,8 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
         if (element.localName === "pPr" || element.localName === "rPr") return;
         if (element.localName === "r") {
           const inherited = styleFonts(paragraph, element);
-          style = {sourceFontFamily: fonts.resolve(paragraph, element), bold: inherited.bold, italic: inherited.italic, ...(inherited.size === undefined ? {} : {size: inherited.size})};
+          const fontFamily = fonts.resolve(paragraph, element);
+          style = {fontFamily, sourceFontFamily: fontFamily, bold: inherited.bold, italic: inherited.italic, ...(inherited.size === undefined ? {} : {size: inherited.size})};
           for (const property of element.children.find(child => child.localName === "rPr")?.children ?? []) {
             if (property.localName === "position") style.position = docxRunPosition(attribute(property, "val") ?? "");
             if (property.localName === "sz") style.size = docxRunSize(attribute(property, "val") ?? "");
@@ -720,10 +721,8 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
             if (property.localName === "color") style.color = docxRunColor(attribute(property, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
           }
           if (style.position !== undefined) {
-            style.fontFamily = fonts.resolve(paragraph, element);
             style.baselineRise = docxPosition(style.position, style.size ?? 11, style.bold, style.italic, style.fontFamily).baselineRise;
           } else if (inherited.verticalAlign) {
-            style.fontFamily = fonts.resolve(paragraph, element);
             style.escapementSize = style.size ?? 11;
             Object.assign(style, docxScript(style.size ?? 11, inherited.verticalAlign, style.bold, style.italic, style.fontFamily));
           }
@@ -764,7 +763,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
         if (element.localName === "tab") { content.add("\t", style); return; }
         if (!table.open(element.localName, attribute(element, "w"), attribute(element, "type")) && !["hdr", "ftr", "p", "r", "bookmarkStart", "bookmarkEnd", "proofErr"].includes(element.localName))
           throw new Error(`Unsupported DOCX ${kind} content: ${element.localName}`);
-        for (const child of element.children) visit(child, child.localName === "tab" ? {...style, fontFamily: fonts.resolve(paragraph, element)} : style, paragraph);
+        for (const child of element.children) visit(child, style, paragraph);
         if (element.localName === "p") content.endLine();
         table.close(element.localName);
       };

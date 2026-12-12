@@ -774,8 +774,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (token.kind !== "start-name") continue;
                 const name = await story.name(token.range);
                 if (name === "r") {
-                  style = {};
                   fontFamily = docxFontFamilies[Number(await storyFonts?.runs.get(BigInt(index * 3))) - 1];
+                  style = {fontFamily};
                   const position = await storyFonts?.runs.get(BigInt(index * 3 + 1));
                   const size = await storyFonts?.runs.get(BigInt(index * 3 + 2));
                   if (position !== undefined && size !== undefined)

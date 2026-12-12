@@ -358,7 +358,8 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat);
   const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat);
   // Reserve the widest page number before placing body content.
-  const headerHeight = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat).reduce((sum, line) => sum + line.height, 0);
+  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat);
+  const headerHeight = reservedHeader.reduce((sum, line) => sum + line.height, 0);
   const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat).reduce((sum, line) => sum + line.height, 0);
   // Imported RTF headers retain their font ascent; Writer emits the PDF baseline in tenths.
   const headerY = header.length && stories.headerAscent !== undefined
@@ -385,7 +386,21 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     footerY = margins.footer + Math.max(stories.footerMinHeight, contentHeight) - ascent + first.height - 4;
   }
   const baselineInset = 11;
-  const top = Math.min(height - margins.top - baselineInset, headerHeight ? headerY - headerHeight - 16 : height - baselineInset);
+  let headerBottom = headerHeight ? headerY - headerHeight - 16 + baselineInset : height;
+  if (reservedHeader.length && stories.headerAscent !== undefined) {
+    const last = reservedHeader.at(-1)!;
+    let descent = 0;
+    for (const run of last.runs) if ("text" in run) {
+      const size = run.size ?? 11;
+      descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, run.fontFamily)
+        - docxParagraphAscent(size, run.bold, run.italic, run.fontFamily) - (run.baselineRise ?? 0));
+    }
+    // Reserve the unrounded text frame, independently of PDF baseline rounding.
+    // The body renderer adds its own resolved ascent below this occupied edge.
+    headerBottom = height - margins.header - stories.headerAscent
+      - headerHeight + reservedHeader[0]!.height - descent;
+  }
+  const top = Math.min(height - margins.top, headerBottom) - baselineInset;
   const bottom = Math.max(margins.bottom, footerHeight ? margins.footer + Math.max(footerHeight, stories.footerMinHeight ?? 0) + 8 : 3);
   if (top - bottom < 26 || header.length && headerY > height || footer.length && footerY > height)
     throw new Error("DOCX header/footer leaves no usable body area");

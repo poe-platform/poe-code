@@ -61,15 +61,17 @@ async function named(context: TestContext, kind: "Buffer" | "Uint8Array", events
   const input = await resolveFusePath(fs, "/input");
   context.after(() => input.forget());
   const open = native.open.bind(native), openSnapshot = native.openSnapshot!.bind(native), read = native.read.bind(native), release = native.release.bind(native);
-  const readers = new Map<FuseFileHandle, { iterator: AsyncIterator<Uint8Array>; pending: Uint8Array | undefined }>();
+  const readers = new Map<FuseFileHandle, Uint8Array>();
+  const backing = () => (kind === "Buffer" ? Buffer.alloc(11, 0x7e) : new Uint8Array(11).fill(0x7e));
+  context.after(() => assert.equal(readers.size, 0));
   native.open = async (ino, options) => {
     const handle = await open(ino, options);
-    if (ino === input.ino) readers.set(handle, { iterator: borrowed(kind, events)[Symbol.asyncIterator](), pending: undefined });
+    if (ino === input.ino) readers.set(handle, backing());
     return handle;
   };
   native.openSnapshot = async (ino, options) => {
     const handle = await openSnapshot(ino, options);
-    if (ino === input.ino) readers.set(handle, { iterator: borrowed(kind, events)[Symbol.asyncIterator](), pending: undefined });
+    if (ino === input.ino) readers.set(handle, backing());
     return handle;
   };
   native.read = async (ino, handle, offset, maximum, options) => {
@@ -77,19 +79,24 @@ async function named(context: TestContext, kind: "Buffer" | "Uint8Array", events
     if (!reader) return read(ino, handle, offset, maximum, options);
     assert.ok(options?.signal);
     options.signal.throwIfAborted();
-    if (!reader.pending) {
-      const item = await reader.iterator.next();
-      if (item.done) return new Uint8Array();
-      reader.pending = item.value;
-    }
-    const bytes = reader.pending.subarray(0, maximum);
-    reader.pending = bytes.length < reader.pending.length ? reader.pending.subarray(bytes.length) : undefined;
+    // Keep the memory file's positioned-read contract, including short reads.
+    const input = await read(ino, handle, offset, Math.min(maximum, 3), options);
+    const bytes = reader.subarray(4, 4 + input.length);
+    bytes.set(input);
+    events.push(`read:${offset}:${hex(bytes)}`);
     return bytes;
   };
   native.release = async (ino, handle) => {
     const reader = readers.get(handle);
     readers.delete(handle);
-    try { await reader?.iterator.return?.(); }
+    try {
+      if (reader) {
+        reader.subarray(4, 7).fill(0);
+        events.push("finally:zero");
+        assert.equal(reader[3], 0x7e);
+        assert.equal(reader[7], 0x7e);
+      }
+    }
     finally { await release(ino, handle); }
   };
   return fs;
@@ -126,17 +133,23 @@ for (const [id, kind, command, expected] of [
   test(`${id} public named VFS ${command} ${kind}`, timeout, async context => {
     const events: string[] = [];
     const result = await shellFor(context, (await named(context, kind, events))).exec(command);
-    assert.deepEqual(events, vectors.events);
+    assert.deepEqual(events, command === "tail -n 1 /input"
+      ? ["read:0:00ffc3", "read:3:a9410a", "read:0:00ffc3", "read:3:a9410a", "finally:zero"]
+      : ["read:2:c3a941", "read:5:0a", "finally:zero"]);
     report(id, resultBytes(result), success(expected), events);
   });
 }
 
-test("08 public stdin cursor owns borrowed Buffer windows", timeout, async context => {
-  const events: string[] = [];
-  const result = await shellFor(context).exec("tail -c 4", { stdin: borrowed("Buffer", events) });
-  assert.deepEqual(events, vectors.events);
-  report("08", resultBytes(result), success(vectors.tail4), events);
-});
+for (const kind of ["Buffer", "Uint8Array"] as const) {
+  for (const [command, expected] of [["tail -n 1", vectors.whole], ["tail -c 4", vectors.tail4]] as const) {
+    test(`08 public stdin ${command} owns borrowed ${kind} windows`, timeout, async context => {
+      const events: string[] = [];
+      const result = await shellFor(context).exec(command, { stdin: borrowed(kind, events) });
+      assert.deepEqual(events, vectors.events);
+      report("08", resultBytes(result), success(expected), events);
+    });
+  }
+}
 
 test("09 public stdout capture owns bytes after awaited write", timeout, async context => {
   const events: string[] = [];
@@ -195,14 +208,14 @@ test("10 byte pipe awaited write reuse with acceptance handshake", timeout, asyn
 test("11 public named cat consumes before next-read reuse", timeout, async context => {
   const events: string[] = [];
   const result = await shellFor(context, (await named(context, "Buffer", events))).exec("cat /input");
-  assert.deepEqual(events, vectors.events);
+  assert.deepEqual(events, ["read:0:00ffc3", "read:3:a9410a", "read:6:", "finally:zero"]);
   report("11", resultBytes(result), success(vectors.whole), events);
 });
 
 test("12 public named head captures before early finalizer zero", timeout, async context => {
   const events: string[] = [];
   const result = await shellFor(context, (await named(context, "Buffer", events))).exec("head -c 2 /input");
-  assert.deepEqual(events, ["yield:0:00ffc3", "finally:zero"]);
+  assert.deepEqual(events, ["read:0:00ff", "finally:zero"]);
   report("12", resultBytes(result), success(vectors.prefix2), events);
 });
 
@@ -210,16 +223,16 @@ test("13 public cat tee base64 pipeline preserves VFS bytes/effects", timeout, a
   const events: string[] = [];
   const fs = await named(context, "Buffer", events);
   const result = await shellFor(context, fs).exec("cat /input | tee /out | base64 -w 0");
-  assert.deepEqual(events, vectors.events);
+  assert.deepEqual(events, ["read:0:00ffc3", "read:3:a9410a", "read:6:", "finally:zero"]);
   const actual = { ...resultBytes(result), file: hex(await readFuseFile(fs, "/out")) };
   report("13", actual, { ...success(vectors.base64), file: vectors.whole }, events);
 });
 
-test("14 readonly named-stream copy isolates shared line collector", timeout, async context => {
+test("14 readonly positioned tail preserves borrowed bytes", timeout, async context => {
   const events: string[] = [];
   const fs = createReadOnlyFuseFileSystem(await named(context, "Buffer", events));
   const result = await shellFor(context, fs).exec("tail -n 1 /input");
-  assert.deepEqual(events, vectors.events);
+  assert.deepEqual(events, ["read:0:00ffc3", "read:3:a9410a", "read:0:00ffc3", "read:3:a9410a", "finally:zero"]);
   report("14", resultBytes(result), success(vectors.whole), events);
 });
 
@@ -345,10 +358,10 @@ test("20 public sink acceptance barrier and cancellation finalize named source",
   } } });
   const rejected = assert.rejects(execution, error => error === reason);
   await entered.promise;
-  assert.deepEqual(events, ["yield:0:00ffc3"]);
+  assert.deepEqual(events, ["read:0:00ffc3"]);
   controller.abort(reason);
   released.resolve();
   await rejected;
   await shell.dispose();
-  report("20", events, ["yield:0:00ffc3", "finally:zero"]);
+  report("20", events, ["read:0:00ffc3", "finally:zero"]);
 });

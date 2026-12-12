@@ -55,7 +55,7 @@ export interface RetainedTextBlocks {
   textFrame?(snapshot: RetainedTextSnapshot, index: number): Promise<{x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined} | undefined>;
   paragraphBox?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedParagraphBox | undefined>;
   paragraphFill?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
-  endnoteSeparator?(snapshot: RetainedTextSnapshot, index: number): Promise<number>;
+  endnoteSeparator?(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined>;
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   paragraphFont?(snapshot: RetainedTextSnapshot, index: number): Promise<{size: number | undefined; bold: boolean; italic: boolean; sourceFontFamily?: string | undefined}>;
   bottomBorder?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxParagraphBorder | undefined>;

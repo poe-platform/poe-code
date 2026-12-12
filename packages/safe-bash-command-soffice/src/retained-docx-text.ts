@@ -300,9 +300,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const endnoteParagraphs = new SpanMap(storage, signal);
   const emitEndnotes = async (sectionEnd: boolean) => {
     const count = sectionEnd ? sectionEndnoteCount : endnoteCount;
-    if (count) {
-      await documentBlocks!.setEndnoteSeparator(documentBlocks!.snapshot().count, noteSeparatorHeight);
-    }
+    if (!count) return;
+    const firstEndnote = documentBlocks!.snapshot().count;
     for (let index = 0; index < count; index++) {
       const key = await literal(`${sectionEnd ? sectionIndex : "document"}:${index}`);
       const note = (await endnotes.get(key))!, styles = await endnoteStyles.get(key);
@@ -321,6 +320,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (end > start || bytes[i] === 30 && firstBlock === first)
             await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start,
               alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : undefined, {left: view.getFloat64(40), firstLine: firstLine ? view.getFloat64(48) : 0, right: view.getFloat64(56)}, tabStops.length ? tabStops : tabbed ? [{position: 36, alignment: "left"}] : []);
+          if (documentBlocks!.snapshot().count > firstBlock) await documentBlocks!.setEndnoteSeparator(firstBlock, 0);
           await documentBlocks!.setParagraphFont(firstBlock, documentBlocks!.snapshot().count, view.getBigUint64(72),
             {position: view.getFloat64(88), size: view.getFloat64(96)});
           if (end > start) firstLine = false;
@@ -341,6 +341,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         offset += bytes.length;
       }
     }
+    await documentBlocks!.setEndnoteSeparator(firstEndnote, noteSeparatorHeight);
     if (sectionEnd) sectionEndnoteCount = 0;
   };
   const resolveNotes = new Map<string, (reference: OfficeElement) => Promise<SofficeSnapshot>>();

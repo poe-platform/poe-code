@@ -361,19 +361,40 @@ export class DocxStoryLines<Image = never> {
     if (!this.fontMetrics && this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     this.flushText();
     if (justify && this.alignment === "both" && !this.hasTab) {
+      // Boundary blanks do not belong to the stretched line, including blanks
+      // left in an earlier run when the next styled word is moved to a new line.
+      for (let index = this.runs.length - 1; index >= 0; index--) {
+        const run = this.runs[index]!;
+        if (!("text" in run) || run.tabWidth !== undefined) break;
+        let end = run.text.length;
+        while (end && run.text[end - 1] === " ") end--;
+        const text = run.text.slice(0, end);
+        if (text.length === run.text.length) break;
+        this.width = run.x + docxRunWidth(text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning);
+        run.text = text;
+        if (text) break;
+      }
       const gaps = this.runs.reduce((count, run) => count + ("text" in run ? run.text.split(" ").length - 1 : 0), 0);
       const spacing = gaps ? Math.max(0, this.maximum - this.right - this.width) / gaps : 0;
       if (spacing) {
         let offset = 0;
         this.runs = this.runs.flatMap((run): DocxStoryLine<Image>["runs"] => {
           if (!("text" in run)) return [{...run, x: run.x + offset}];
-          let x = run.x;
+          let x = run.x, loss = 0;
           return run.text.split(" ").map((word, index, words) => {
             const text = word + (index < words.length - 1 ? " " : "");
             if (index && run.autoKerning) x += runKerning(" ", word.slice(0, 1), !!run.bold, !!run.italic, run.fontFamily) * (run.size ?? 11);
-            const result = {...run, text, x: x + offset};
+            const result = {...run, text, x: x + offset - loss};
             x += docxRunWidth(text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning);
-            if (index < words.length - 1) offset += spacing;
+            if (index < words.length - 1) {
+              // Writer lays out in twips, then exports integer PDF adjustments.
+              // A space inside a run shares its expansion across both sides.
+              const twips = Math.floor(spacing * 20), size = run.size ?? 11;
+              const before = index || word ? index < words.length - 2 || words.at(-1) ? Math.floor(twips / 2) : twips : 0;
+              const painted = -(Math.trunc(-before / 20 / size * 1000 + 0.5) + Math.trunc(-(twips - before) / 20 / size * 1000 + 0.5)) * size / 1000;
+              offset += spacing;
+              loss += spacing - painted;
+            }
             return result;
           });
         });

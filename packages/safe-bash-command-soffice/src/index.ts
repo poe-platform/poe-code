@@ -308,7 +308,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       let noteIndent: DocBlock["indent"];
       let noteTabStops: DocxTabStop[] = [];
       const flush = (empty = false) => {
-        if (text.trim() || empty) destination.push({kind: "paragraph", text, styles, ...(paragraphFont ? {paragraphFont} : {}), lineSpacing: noteLineSpacing, alignment: noteAlignment, doNotExpandShiftReturn, indent: noteIndent,
+        if (text.trim() || empty) destination.push({kind: "paragraph", text, styles, endnoteSeparator: 0, ...(paragraphFont ? {paragraphFont} : {}), lineSpacing: noteLineSpacing, alignment: noteAlignment, doNotExpandShiftReturn, indent: noteIndent,
           ...(text.includes("\t") ? {tabStops: noteTabStops.length ? noteTabStops : [{position: 36, alignment: "left"}]} : {})});
         if (text.length && noteIndent) noteIndent = {...noteIndent, firstLine: 0};
         text = ""; styles = [];
@@ -1409,11 +1409,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               // Writer paints each styled portion at its layout origin. Within
               // a portion it uses whole-twip spacing and integer PDF adjustments.
               if (paintStyleIndex !== styleIndex) { x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex; }
-              const spacingTwips = twipSpacing ? Math.floor(wordSpacing * 20) : 0;
+              const spacingTwips = twipSpacing || block.endnoteSeparator !== undefined ? Math.floor(wordSpacing * 20) : 0;
               const beforeTwips = !active || active.start < offset
                 ? !active || active.end > text.indexOf(word, offset) ? Math.floor(spacingTwips / 2) : spacingTwips : 0;
               const beforeSpace = -Math.trunc(-beforeTwips / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000;
-              const afterSpace = twipSpacing ? -Math.trunc(-(spacingTwips - beforeTwips) / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000 : wordSpacing;
+              const afterSpace = twipSpacing || block.endnoteSeparator !== undefined ? -Math.trunc(-(spacingTwips - beforeTwips) / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000 : wordSpacing;
               const expansion = active?.spaceExpansion ?? 0;
               const advance = font.widthOfTextAtSize(" ", spaceSize) + expansion + beforeSpace + afterSpace;
               if (active?.highlight) {

@@ -1008,6 +1008,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (end > first && space) gaps++;
         units += (end > first ? space : 0) + next; end++;
       }
+      if (endnoteSeparator !== undefined && alignment === "both" && end > first) {
+        gaps = 0;
+        const start = Number(await words.get(BigInt(first * 9)));
+        const last = Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)));
+        for await (const bytes of text.streamBlock(snapshot, block, {start, length: last - start}))
+          for (const byte of bytes) if (byte === 32) gaps++;
+      }
       if (!frame && first === count && count > 0 && await words.get(BigInt((count - 1) * 9 + 1)) === 0n) {
         const font = await text.paragraphFont?.(snapshot, block);
         if (font) {
@@ -1157,6 +1164,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const manualBreak = end < count && await words.get(BigInt(end * 9 + 2)) === 0n;
       const wordSpacing = alignment === "both" && gaps && end < count && !hasTab && !shaped && !(manualBreak && text.doNotExpandShiftReturn)
         ? Math.max(0, lineWidth(firstLine) - units / unitScale) / gaps : 0;
+      let spacingLoss = 0;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       const emitBookmarks = async (offset: number) => {
         while (bookmark && !bookmark.done && bookmark.value.offset <= offset) {
@@ -1289,6 +1297,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               && !paintedStyle?.math && !paintedStyle?.image && !paintedStyle?.pageField
               && active?.verticalAlign === paintedStyle?.verticalAlign && active?.smallCaps === paintedStyle?.smallCaps;
             const previousPaintedStyle = paintedStyle;
+            if (endnoteSeparator !== undefined && paintedStyle !== active && spacingLoss) {
+              x += spacingLoss; spacingLoss = 0;
+              await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+            }
             paintedStyle = active;
             if (range.space) {
               const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
@@ -1298,10 +1310,29 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (!retainGaps) x += await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
               else {
                 const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+                let spaceOffset = offset;
                 for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                   const value = decoder.decode(bytes, {stream: true});
-                  if (active?.highlight) await highlight(docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily), paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight);
-                  if (active?.spaceExpansion) {
+                  if (active?.highlight && !(endnoteSeparator !== undefined && wordSpacing)) await highlight(docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily), paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight);
+                  if (endnoteSeparator !== undefined && wordSpacing) {
+                    for (const character of value) {
+                      const point = character.codePointAt(0)!;
+                      const length = point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+                      const spacing = character === " " ? wordSpacing : 0, twips = Math.floor(spacing * 20);
+                      const before = !active || active.start < spaceOffset
+                        ? !active || active.start + active.length > spaceOffset + length ? Math.floor(twips / 2) : twips : 0;
+                      const beforeSpace = -Math.trunc(-before / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
+                      const afterSpace = -Math.trunc(-(twips - before) / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
+                      if (active?.highlight) await highlight(docxRunWidth(character, paintSize, active.bold, !!active.italic, active.fontFamily) + beforeSpace + afterSpace, paintSize, active.bold, !!active.italic, active.fontFamily, active.highlight);
+                      x += beforeSpace;
+                      await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+                      x += await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
+                      x += afterSpace;
+                      spacingLoss += spacing - beforeSpace - afterSpace;
+                      await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+                      spaceOffset += length;
+                    }
+                  } else if (active?.spaceExpansion) {
                     for (const character of value) {
                       await pdf.append(`[${formatPdfNumber(-active.spaceExpansion / paintSize * 1000)}] TJ\n`);
                       x += active.spaceExpansion + await pdf.text(character, active.bold ?? heading, paintSize, active.italic, active.fontFamily);
@@ -1310,7 +1341,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
                 x += await pdf.text(decoder.decode(), active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
               }
-              if (end === limit && wordSpacing) {
+              if (end === limit && wordSpacing && endnoteSeparator === undefined) {
                 if (active?.highlight) await highlight(wordSpacing, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight);
                 x += wordSpacing;
               }

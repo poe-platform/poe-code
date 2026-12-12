@@ -203,10 +203,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     return value ? (value - 1n).toString(16).padStart(6, "0") : undefined;
   }
   async setEndnoteSeparator(index: number, height: number): Promise<void> {
-    await this.endnoteSeparators.set(BigInt(index), BigInt(Math.round(height * 20)));
+    // Zero-height entries identify following endnote paragraphs without a rule.
+    await this.endnoteSeparators.set(BigInt(index), BigInt(Math.round(height * 20)) + 1n);
   }
-  async endnoteSeparator(snapshot: RetainedTextSnapshot, index: number): Promise<number> {
-    return Number(await this.endnoteSeparators.get(BigInt(snapshot.firstBlock + index))) / 20;
+  async endnoteSeparator(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined> {
+    const value = await this.endnoteSeparators.get(BigInt(snapshot.firstBlock + index));
+    return value ? Number(value - 1n) / 20 : undefined;
   }
   async setParagraphSpacing(first: number, last: number, before: number | undefined, after: number | undefined): Promise<void> {
     // Zero is the absent entry; keep explicit zero distinct from the layout default.

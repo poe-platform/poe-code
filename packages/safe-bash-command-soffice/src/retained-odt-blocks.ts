@@ -421,6 +421,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           }
           if (tag !== "frame") { yield element; continue; }
           if (await frame(element)) continue;
+          await rectangle(element);
           const width = await attribute(element, "width"), height = await attribute(element, "height");
           if (width !== undefined && height !== undefined) {
             const padding = await margins(await attribute(element, "style-name", 4096), "padding");

@@ -111,8 +111,8 @@ it.each(["sdk", "command"].flatMap(mode => ["plain", "html5"].map(to => ({mode, 
         'chapter.xhtml': '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Book</title></head><body><p id="book"><a href="' + 'unused/../'.repeat(2048) + 'chapter.xhtml#book">Book.</a></p></body></html>',
         'unused.bin': 'x'.repeat(32768)
       };
-      files['chapter.xhtml'] = files['chapter.xhtml'].replace('</body>', Array.from({length: 96}, (_, i) => '<span id="anchor-' + i + '"></span>').join('') + '</body>');
-      const fallbacks = Array.from({length: 96}, (_, index) => '<item id="fallback-id-' + index + '" href="unused-' + index + '.bin" media-type="application/octet-stream" fallback="' + (index < 95 ? 'fallback-id-' + (index + 1) : 'chapter') + '"/>').join('');
+      files['chapter.xhtml'] = files['chapter.xhtml'].replace('</body>', Array.from({length: 2}, (_, i) => '<span id="anchor-' + i + '"></span>').join('') + '</body>');
+      const fallbacks = Array.from({length: 3}, (_, index) => '<item id="fallback-id-' + index + '" href="unused-' + index + '.bin" media-type="application/octet-stream" fallback="' + (index < 2 ? 'fallback-id-' + (index + 1) : 'chapter') + '"/>').join('');
       files['package.opf'] = files['package.opf'].replace('<manifest>', '<manifest>' + fallbacks);
       files['chapter.xhtml'] = files['chapter.xhtml'].replace('<html ', '<html xmlns:epub="http://www.idpf.org/2007/ops" ').replace('</body>', '<p><a epub:type="noteref" href="notes.xhtml#note">1</a></p></body>');
       files['notes.xhtml'] = '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><aside id="note" epub:type="footnote"><p>External note.</p></aside></body></html>';

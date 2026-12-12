@@ -6,7 +6,7 @@ import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { cosString, formatPdfNumber, serializeCosNodeBytes } from "@poe-code/pdf-ast";
-import { docxScript, odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
+import { docxScript, docxPosition, odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
 import { formatCounter } from "./retained-docx-numbering.js";
@@ -923,7 +923,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           // Impress paints list labels against the body line without enlarging it.
           if (!active?.presentationMarker) {
-            if (hasEscapement && !math && !image) {
+            if (active?.position !== undefined && !math && !image) {
+              const offset = docxPosition(active.position, runSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+              ascent = Math.max(ascent, offset.ascent + ascentOffset);
+              descent = Math.max(descent, offset.descent);
+              natural = Math.max(natural, offset.ascent + offset.descent);
+            } else if (hasEscapement && !math && !image) {
               const base = active?.escapementSize ?? lineSize;
               const bold = active?.bold ?? heading, italic = !!active?.italic, face = active?.fontFamily;
               const rise = active?.escapementSize === undefined ? 0 : active.baselineRise ?? 0;

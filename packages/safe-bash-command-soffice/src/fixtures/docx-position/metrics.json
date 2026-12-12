@@ -1,0 +1,407 @@
+[
+  {
+    "name": "docx-position-next-arial-8--12",
+    "size": 8.0,
+    "bodyY": 83.25,
+    "rise": -6.85,
+    "nextY": 116.05,
+    "advance": 8.674,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-8--6",
+    "size": 8.0,
+    "bodyY": 83.25,
+    "rise": -3.45,
+    "nextY": 112.1,
+    "advance": 8.674,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-8-0",
+    "size": 8.0,
+    "bodyY": 83.25,
+    "rise": 0.0,
+    "nextY": 109.1,
+    "advance": 8.674,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-8-6",
+    "size": 8.0,
+    "bodyY": 83.25,
+    "rise": 3.45,
+    "nextY": 109.1,
+    "advance": 8.674,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-8-12",
+    "size": 8.0,
+    "bodyY": 86.4,
+    "rise": 6.85,
+    "nextY": 112.7,
+    "advance": 8.674,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-12--12",
+    "size": 12.0,
+    "bodyY": 83.25,
+    "rise": -6.9,
+    "nextY": 117.05,
+    "advance": 11.324,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-12--6",
+    "size": 12.0,
+    "bodyY": 83.25,
+    "rise": -3.45,
+    "nextY": 113.05,
+    "advance": 11.324,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-12-0",
+    "size": 12.0,
+    "bodyY": 83.25,
+    "rise": 0.0,
+    "nextY": 109.1,
+    "advance": 11.316,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-12-6",
+    "size": 12.0,
+    "bodyY": 86.7,
+    "rise": 3.45,
+    "nextY": 113.05,
+    "advance": 11.324,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-12-12",
+    "size": 12.0,
+    "bodyY": 90.15,
+    "rise": 6.9,
+    "nextY": 117.05,
+    "advance": 11.324,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-24--12",
+    "size": 24.0,
+    "bodyY": 94.55,
+    "rise": -6.9,
+    "nextY": 132.9,
+    "advance": 19.324,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-24--6",
+    "size": 24.0,
+    "bodyY": 94.55,
+    "rise": -3.55,
+    "nextY": 129.05,
+    "advance": 19.324,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-24-0",
+    "size": 24.0,
+    "bodyY": 94.55,
+    "rise": 0.0,
+    "nextY": 124.95,
+    "advance": 19.324,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-24-6",
+    "size": 24.0,
+    "bodyY": 98.1,
+    "rise": 3.55,
+    "nextY": 129.05,
+    "advance": 19.324,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-arial-24-12",
+    "size": 24.0,
+    "bodyY": 101.45,
+    "rise": 6.9,
+    "nextY": 132.9,
+    "advance": 19.324,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "docx-position-next-times-8--12",
+    "size": 8.0,
+    "bodyY": 83.25,
+    "rise": -6.85,
+    "nextY": 116.05,
+    "advance": 9.124,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-8--6",
+    "size": 8.0,
+    "bodyY": 83.25,
+    "rise": -3.45,
+    "nextY": 112.1,
+    "advance": 9.124,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-8-0",
+    "size": 8.0,
+    "bodyY": 83.25,
+    "rise": 0.0,
+    "nextY": 109.1,
+    "advance": 9.124,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-8-6",
+    "size": 8.0,
+    "bodyY": 83.25,
+    "rise": 3.45,
+    "nextY": 109.1,
+    "advance": 9.124,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-8-12",
+    "size": 8.0,
+    "bodyY": 86.4,
+    "rise": 6.85,
+    "nextY": 112.7,
+    "advance": 9.124,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-12--12",
+    "size": 12.0,
+    "bodyY": 83.25,
+    "rise": -6.9,
+    "nextY": 117.1,
+    "advance": 11.974,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-12--6",
+    "size": 12.0,
+    "bodyY": 83.25,
+    "rise": -3.45,
+    "nextY": 113.1,
+    "advance": 11.974,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-12-0",
+    "size": 12.0,
+    "bodyY": 83.25,
+    "rise": 0.0,
+    "nextY": 109.15,
+    "advance": 11.974,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-12-6",
+    "size": 12.0,
+    "bodyY": 86.65,
+    "rise": 3.45,
+    "nextY": 113.05,
+    "advance": 11.974,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-12-12",
+    "size": 12.0,
+    "bodyY": 90.1,
+    "rise": 6.9,
+    "nextY": 117.05,
+    "advance": 11.974,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-24--12",
+    "size": 24.0,
+    "bodyY": 94.4,
+    "rise": -6.9,
+    "nextY": 132.9,
+    "advance": 20.674,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-24--6",
+    "size": 24.0,
+    "bodyY": 94.4,
+    "rise": -3.55,
+    "nextY": 129.05,
+    "advance": 20.674,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-24-0",
+    "size": 24.0,
+    "bodyY": 94.4,
+    "rise": 0.0,
+    "nextY": 124.95,
+    "advance": 20.674,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-24-6",
+    "size": 24.0,
+    "bodyY": 97.95,
+    "rise": 3.55,
+    "nextY": 129.05,
+    "advance": 20.674,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-times-24-12",
+    "size": 24.0,
+    "bodyY": 101.3,
+    "rise": 6.9,
+    "nextY": 132.9,
+    "advance": 20.674,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "docx-position-next-mono-8--12",
+    "size": 8.0,
+    "bodyY": 83.25,
+    "rise": -6.8,
+    "nextY": 116.7,
+    "advance": 8.124,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-8--6",
+    "size": 8.0,
+    "bodyY": 83.25,
+    "rise": -3.45,
+    "nextY": 112.85,
+    "advance": 8.124,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-8-0",
+    "size": 8.0,
+    "bodyY": 83.25,
+    "rise": 0.0,
+    "nextY": 109.1,
+    "advance": 8.124,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-8-6",
+    "size": 8.0,
+    "bodyY": 83.25,
+    "rise": 3.45,
+    "nextY": 109.1,
+    "advance": 8.124,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-8-12",
+    "size": 8.0,
+    "bodyY": 85.4,
+    "rise": 6.8,
+    "nextY": 111.55,
+    "advance": 8.124,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-12--12",
+    "size": 12.0,
+    "bodyY": 83.25,
+    "rise": -6.8,
+    "nextY": 118.1,
+    "advance": 10.524,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-12--6",
+    "size": 12.0,
+    "bodyY": 83.25,
+    "rise": -3.4,
+    "nextY": 114.2,
+    "advance": 10.524,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-12-0",
+    "size": 12.0,
+    "bodyY": 83.25,
+    "rise": 0.0,
+    "nextY": 110.3,
+    "advance": 10.524,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-12-6",
+    "size": 12.0,
+    "bodyY": 85.4,
+    "rise": 3.4,
+    "nextY": 112.8,
+    "advance": 10.524,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-12-12",
+    "size": 12.0,
+    "bodyY": 88.8,
+    "rise": 6.8,
+    "nextY": 116.7,
+    "advance": 10.524,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-24--12",
+    "size": 24.0,
+    "bodyY": 92.0,
+    "rise": -6.8,
+    "nextY": 132.35,
+    "advance": 17.724,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-24--6",
+    "size": 24.0,
+    "bodyY": 92.0,
+    "rise": -3.5,
+    "nextY": 128.55,
+    "advance": 17.724,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-24-0",
+    "size": 24.0,
+    "bodyY": 92.0,
+    "rise": 0.0,
+    "nextY": 124.5,
+    "advance": 17.724,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-24-6",
+    "size": 24.0,
+    "bodyY": 95.5,
+    "rise": 3.5,
+    "nextY": 128.55,
+    "advance": 17.724,
+    "font": "LiberationMono"
+  },
+  {
+    "name": "docx-position-next-mono-24-12",
+    "size": 24.0,
+    "bodyY": 98.8,
+    "rise": 6.8,
+    "nextY": 132.35,
+    "advance": 17.724,
+    "font": "LiberationMono"
+  }
+]

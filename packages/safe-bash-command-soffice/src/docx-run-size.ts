@@ -11,6 +11,15 @@ export function docxRunSize(value: string): number {
   return halfPoints / 2;
 }
 
+/** Direct Word baseline offsets are signed half points. */
+export function docxRunPosition(value: string): number {
+  const digits = value.startsWith("-") || value.startsWith("+") ? value.slice(1) : value;
+  const position = Number(value);
+  if (!digits || [...digits].some(char => char < "0" || char > "9") || !Number.isInteger(position) || Math.abs(position) > 2147483647)
+    throw new Error("Invalid DOCX run position");
+  return position;
+}
+
 /** Match the PDF writer's selected standard/Unicode font selection and advances. */
 export function docxRunWidth(character: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, autoKerning = false): number {
   if (!character) return 0;

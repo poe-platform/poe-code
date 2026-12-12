@@ -20,7 +20,7 @@ import { docxFontFamilies, docxRunFont, type DocxFontFamily } from "./docx-run-f
 import { addDocxTabStop, type DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
-import { docxRunSize } from "./docx-run-size.js";
+import { docxRunSize, docxRunPosition } from "./docx-run-size.js";
 import { docxFontHeight, docxScript } from "./docx-font-height.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
@@ -223,8 +223,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let color: string | undefined, underlineColor: string | undefined;
     let highlight = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
+    let position: number | undefined;
     for await (const properties of xml.elements(run.open + 1, run.end, ["rPr"])) {
-      for await (const property of xml.elements(properties.open + 1, properties.end, ["b", "i", "vertAlign", "sz", ...(documentBlocks ? ["highlight", "color", "u", "strike", "dstrike"] : [])], true)) {
+      for await (const property of xml.elements(properties.open + 1, properties.end, ["b", "i", "vertAlign", "sz", ...(documentBlocks ? ["highlight", "color", "u", "strike", "dstrike", "position"] : [])], true)) {
         const value = await xml.attribute(property, "val");
         if (await xml.name(property.name) === "u") {
           let setting: string | undefined;
@@ -266,6 +267,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           color = docxRunColor(setting, themed);
           continue;
         }
+        if (await xml.name(property.name) === "position") {
+          if (!value || value.length > 64) throw new Error("Invalid DOCX run position");
+          let raw = "";
+          for await (const bytes of xml.xml.value(value, true)) raw += new TextDecoder().decode(bytes);
+          position = docxRunPosition(raw); continue;
+        }
         if (await xml.name(property.name) === "sz") {
           if (!documentBlocks) continue;
           if (!value || value.length > 64) throw new Error("Invalid DOCX run size");
@@ -287,7 +294,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         else verticalAlign = setting === "superscript" || setting === "subscript" ? setting : undefined;
       }
     }
-    return {bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size};
+    return {bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position};
   };
   let outlineLevels: Awaited<ReturnType<typeof retainDocxOutline>> | undefined;
   let tableProperties: Awaited<ReturnType<typeof retainDocxTableProperties>> | undefined;
@@ -379,6 +386,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let color: string | undefined, underlineColor: string | undefined;
     let highlight = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
+    let position: number | undefined;
     let propertiesEnd = -1;
     let pageBreaks = 0;
     const fields = new DocxBodyFields();
@@ -450,11 +458,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         let current = owner && !owner.done && owner.value.first < run.first ? owner.value : undefined;
         if (name === "fldSimple") for await (const cached of xml.elements(run.open + 1, run.end, ["r"], true)) { current = cached; break; }
         if (math || (current?.first ?? -1) !== styledOwner) {
-          bold = false; italic = false; strike = false; underline = 0; underlineColor = undefined; color = undefined; highlight = false; verticalAlign = undefined; size = undefined; styledOwner = current?.first ?? -1;
+          bold = false; italic = false; strike = false; underline = 0; underlineColor = undefined; color = undefined; highlight = false; verticalAlign = undefined; size = undefined; position = undefined; styledOwner = current?.first ?? -1;
           fontFamily = (math || current) && fonts ? docxFontFamilies[Number(await fonts.runs.get(BigInt((math ? run : current!).first * 3))) - 1] : undefined;
           sourceFontPosition = current && fonts ? Number(await fonts.runs.get(BigInt(current.first * 3 + 1)) ?? 0n) : 0;
           sourceFontSize = current && fonts ? Number(await fonts.runs.get(BigInt(current.first * 3 + 2)) ?? 0n) : 0;
-          if (current) ({bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size} = await runStyle(current));
+          if (current) ({bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position} = await runStyle(current));
         }
         if (inherited & 8n) {
           bold = Boolean(inherited & 2n); italic = Boolean(inherited & 4n);
@@ -472,7 +480,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
         }
         const reference = resolveNotes.has(name);
-        if (inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold || heading), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
@@ -483,6 +491,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[88] = image ? 3 : Number(highlight);
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n) && !reference);
+          if (!table && !reference && !math && !image && position !== undefined) {
+            const runSize = size ?? (heading ? 18 : 11);
+            view.setFloat64(64, position);
+            view.setFloat64(72, runSize);
+            // Direct half-point offsets are distinct from automatic script alignment.
+            bytes[88] |= 64;
+          }
           // Table script runs retain their source size for row layout.
           if (table && !reference && !math && !image && verticalAlign) bytes[88] |= 32;
           // Strike uses the low bits; keep automatic kerning in the high bit.
@@ -500,7 +515,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (color) bytes.set(encoder.encode(color), 80);
           // Zero means text-color fallback; RGB+1 also preserves explicit black.
           if (underlineColor) view.setUint32(92, parseInt(underlineColor, 16) + 1);
-          const position = storage.allocate(112); await storage.write(position, bytes); await styles.add({position, size: 112});
+          const stylePosition = storage.allocate(112); await storage.write(stylePosition, bytes); await styles.add({position: stylePosition, size: 112});
         }
       }
       await runs.add(span); length += span.size;

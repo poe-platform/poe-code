@@ -158,6 +158,21 @@ export function rtfSubscript(size: number, bold: boolean, italic: boolean, famil
   return {size: reduced, baselineRise: (Math.round(reduced * descent * 10) - Math.round(size * descent * 10)) / 10};
 }
 
+/** Writer imports direct half-point positions as rounded percentages without
+ * shrinking the font. Layout uses MSO1 metrics; PDF1 paint metrics round ascent
+ * and descent to tenths and leading to twips before applying the percentage. */
+export function docxPosition(position: number, size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica") {
+  const percent = Math.sign(position) * Math.min(13999, Math.round(Math.abs(position) * 50 / size));
+  const font = metrics(bold, italic, family);
+  const paintHeight = 2 * (Math.round(size * font.ascent * 10) + Math.round(-size * font.font.descent / font.font.unitsPerEm * 10))
+    + Math.round(size * font.leading * 20);
+  const height = Math.round(docxFontHeight(size, bold, italic, family) * 20);
+  const rise = Math.trunc(height * percent / 100);
+  const ascent = Math.round(docxParagraphAscent(size, bold, italic, family) * 20);
+  return {baselineRise: Math.trunc(paintHeight * percent / 100) / 20,
+    ascent: (ascent + Math.max(0, rise)) / 20, descent: (height - ascent + Math.max(0, -rise)) / 20};
+}
+
 /** Ordinary Word scripts share one paint size across measurement, glyphs and decoration. */
 export function docxScript(size: number, alignment: "superscript" | "subscript" | undefined, bold = false, italic = false, family: DocxFontFamily = "Helvetica") {
   if (alignment === "subscript") return rtfSubscript(size, bold, italic, family);

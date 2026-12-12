@@ -1,4 +1,4 @@
-import { docxScript } from "./docx-font-height.js";
+import { docxScript, docxPosition } from "./docx-font-height.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { runKerning } from "./pptx-kerning.js";
 import { htmlTableWidths } from "./html-table-widths.js";
@@ -35,7 +35,7 @@ import { docxLineSpacing, docxLineAdvance } from "./docx-line-spacing.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxRunUnderline, docxRunUnderlineColor, waveUnderlineRanges, wordUnderlineRanges } from "./docx-underline.js";
 import { docxSmallCaps } from "./docx-small-caps.js";
-import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
+import { docxRunSize, docxRunWidth, docxRunPosition } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
 import { docxMathBox, docxMathFont, docxMathSize, docxMathRise } from "./docx-math.js";
 import { docxRunHighlight } from "./docx-highlight.js";
@@ -582,11 +582,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         text = ""; styles = []; pendingFootnotes = [];
       };
       const fields = new DocxBodyFields();
-      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, smallCaps: false, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, smallCaps: false, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false, position: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         let {run} = current;
-        let {bold, italic, smallCaps, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, uri} = current;
+        let {bold, italic, smallCaps, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, uri} = current;
         if (pdf && run.localName === "instrText") { fields.addInstruction(run.text); continue; }
         const pageField = pdf && (run.localName === "fldSimple" && docxPageField(attribute(run, "instr") ?? "") || run.localName === "fldChar" && fields.marker(attribute(run, "fldCharType")));
         if (pageField && run.localName === "fldSimple") run = [...pptxElements(run, "r")][0] ?? run;
@@ -609,6 +609,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             }
             if (pdf && property.localName === "highlight") highlight = docxRunHighlight(attribute(property, "val"));
             if (pdf && property.localName === "color") color = docxRunColor(attribute(property, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
+            if (pdf && property.localName === "position") position = docxRunPosition(attribute(property, "val") ?? "");
             if (pdf && property.localName === "sz") size = docxRunSize(attribute(property, "val") ?? "");
             if (property.localName === "vertAlign") {
               const value = attribute(property, "val");
@@ -616,8 +617,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             }
           }
         }
+        const offset = position === undefined ? {} : {
+          verticalAlign: undefined,
+          size: size ?? (kind === "heading" ? 18 : 11),
+          position,
+          baselineRise: docxPosition(position, size ?? (kind === "heading" ? 18 : 11), bold, italic, fontFamily).baselineRise
+        };
         if (pageField) {
-          styles.push({start: text.length, end: text.length + 1, bold, italic, smallCaps, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, uri, pageField});
+          styles.push({start: text.length, end: text.length + 1, bold, italic, smallCaps, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, uri, pageField, ...offset});
           text += "1";
           continue;
         }
@@ -630,7 +637,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         }
         else if (run.localName === "t" || run.localName === "tab") {
           const value = run.localName === "tab" ? "\t" : run.text;
-          if (pdf && (smallCaps || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri)) styles.push({start: text.length, end: text.length + value.length, bold, italic, smallCaps, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, uri});
+          if (pdf && (smallCaps || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri)) styles.push({start: text.length, end: text.length + value.length, bold, italic, smallCaps, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, uri, ...offset});
           text += value;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
@@ -684,7 +691,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           const alt = properties ? [attribute(properties, "title"), attribute(properties, "descr")].filter(Boolean).join(" - ") : "";
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, smallCaps, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, smallCaps, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, uri})));
       }
       flush();
       if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill});
@@ -1294,10 +1301,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             justificationWidth += Math.round(width * 20) / 20 - width;
           }
           covered = Math.max(covered, style.end);
+          const offset = style.position === undefined ? undefined : docxPosition(style.position, runSize, style.bold, !!style.italic, style.fontFamily);
           natural = Math.max(natural, docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily));
           ascent = Math.max(ascent, style.image ? style.image.height + (style.image.margins?.top ?? 0) + (style.image.margins?.bottom ?? 0) : style.math ? Math.max(textAscent + ascentOffset, style.math.ascent * runSize + docxMathRise(style.math, textAscent, textDescent))
-            : docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily) + ascentOffset);
-          descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, textAscent, textDescent)) : Math.round(docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily) * 20) / 20 - docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily));
+            : (offset?.ascent ?? docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily)) + ascentOffset);
+          descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, textAscent, textDescent)) : offset?.descent ?? Math.round(docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily) * 20) / 20 - docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily));
         }
         if (covered < end) {
           natural = Math.max(natural, docxFontHeight(size, heading));

@@ -9,7 +9,7 @@ import { parseHtmlBlocks } from "./html.js";
 for (const [label, html, font, size] of [
   ["default", "<p>Default text</p>", "Times-Roman", 12],
   ["author", '<body style="font-family:Arial;font-size:12pt"><p>Default text</p></body>', "LiberationSans", 12],
-  ["heading", "<h1>Default text</h1>", "Helvetica-Bold", 18],
+  ["heading", "<h1>Default text</h1>", "Helvetica-Bold", 24],
   ["pre", "<pre>Default text</pre>", "LiberationMono", 11],
   ["inherited", '<div style="font-family:Courier New;font-size:14pt"><p>Default text</p></div>', "LiberationMono", 14],
 ] as const) {

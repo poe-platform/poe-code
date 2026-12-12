@@ -73,7 +73,7 @@ export interface DocBlock {
 
 const hidden = new Set(["head", "script", "style", "template"]);
 const boundaries = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
-const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+const headings = new Map([["h1", 24], ["h2", 18], ["h3", 14], ["h4", 12], ["h5", 10], ["h6", 7]]);
 
 type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "highlight" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike" | "underline"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment" | "lineSpacing"> & { firstLine?: number };
 
@@ -440,6 +440,9 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     const {pageBreakBefore, ...paragraph} = !exit && boundaries.has(tag) ? paragraphStyle(attribute ?? "") : {};
     const margin = left + (paragraph.indent?.left ?? 0);
     let style = inherited;
+    // Resolve Writer's HTML heading size while the tag still carries its level.
+    // Authored inherited sizes and inline overrides retain their precedence.
+    if (!exit && style.size === undefined && headings.has(tag)) style = { ...style, size: headings.get(tag)! };
     if (!exit && (tag === "b" || tag === "strong")) style = { ...style, bold: true };
     if (!exit && (tag === "i" || tag === "em")) style = { ...style, italic: true };
     if (!exit && (tag === "s" || tag === "strike")) style = { ...style, strike: true };

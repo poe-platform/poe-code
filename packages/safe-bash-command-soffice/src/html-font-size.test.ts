@@ -24,7 +24,7 @@ for (const route of ["command", "async", "sync"] as const) {
     const pdf = PdfDocument.load(route === "command" ? await readFuseFile(fs, "/output/html-size.pdf") : files.get("/output/html-size.pdf")!);
     const glyphs = Array.from({ length: pdf.pageCount }, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs).flat().filter(g => g.unicode.trim());
     const expected = [["Size marker", 36], ["Default", 12], ["Large", 36], ["Small", 18.5], ["LargeAgain Inherited", 36],
-      ["Invalid", 12], ["Heading", 18], ["Override", 36], ["Reset", 18]] as const;
+      ["Invalid", 12], ["Heading", 24], ["Override", 36], ["Reset", 24]] as const;
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontSize]), expected.flatMap(([text, size]) => Array.from(text).filter(char => char.trim()).map(char => [char, size])));
     assert.deepEqual(await readFuseFile(fs, "/html-size.html"), input);
     assert.deepEqual(files.get("/html-size.html"), input);

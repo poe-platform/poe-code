@@ -36,3 +36,25 @@ for (const text of ['""', ',', '\r\n', 'a"b,c', '"a"tail,b', '"unterminated', 'a
   if (!result.exitCode) assert.deepEqual(await readFuseFile(fs, "/input.txt"), files.get("/input.txt"));
   else assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["input.csv"]);
 });
+
+for (const cell of ["first\nsecond", "first\n\nlast", "\nfirst\n", "wrapping words ".repeat(12), "abcdefghij".repeat(12)]) {
+  it(`lays out buffered and retained CSV PDF cells identically (${JSON.stringify(cell)})`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const bytes = new TextEncoder().encode(`"${cell}",neighbor\nafter,last`);
+    const args = ["--convert-to", "pdf", "/input.csv"];
+    const files = new Map([["/input.csv", bytes]]);
+    try {
+      await writeFuseFile(fs, "/input.csv", bytes);
+      assert.equal((await runSofficeCli(args, files)).exitCode, 0);
+      assert.equal((await runSofficeFileCli(args, {
+        filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}
+      })).exitCode, 0);
+      const buffered = PdfDocument.load(files.get("/input.pdf")!);
+      const retained = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+      assert.equal(buffered.pageCount, retained.pageCount);
+      assert.equal(buffered.extractText(), retained.extractText());
+      assert.ok(!buffered.extractText().includes("?"));
+      assert.deepEqual(buffered.getPage(0).renderToPng(), retained.getPage(0).renderToPng());
+    } finally { await fs.destroy(); }
+  });
+}

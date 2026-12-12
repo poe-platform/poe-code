@@ -99,8 +99,8 @@ for (const route of ["command", "file"] as const) it(`preserves current-page fie
   for await (const bytes of renderRtf(toByteSource(output), {format: "text", signal: new AbortController().signal})) visible += new TextDecoder().decode(bytes);
   for await (const bytes of renderRtf(toByteSource(output), {format: "html", signal: new AbortController().signal})) html += new TextDecoder().decode(bytes);
   assert.equal(visible.trim(), "Before 1 between 1 after.");
-  assert.ok(html.includes('<strong><span style="font-family:&#39;Arial&#39;;font-size:11pt">1</span></strong>'), html);
-  assert.ok(html.includes('<em><span style="font-family:&#39;Arial&#39;;font-size:10.5pt">1</span></em>'), html);
+  assert.ok(html.includes('<strong><span style="font-family:&#39;Times New Roman&#39;;font-size:11pt">1</span></strong>'), html);
+  assert.ok(html.includes('<em><span style="font-family:&#39;Times New Roman&#39;;font-size:10.5pt">1</span></em>'), html);
   assert.ok(html.includes("font-size:10.5pt"), html);
 });
 

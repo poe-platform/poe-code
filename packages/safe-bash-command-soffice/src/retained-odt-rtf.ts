@@ -101,7 +101,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       }
 
       if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt ");
-      await append(`{\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 11) * 2)}\\f${Math.max(0, bodyFonts.findIndex(font => font.family === run.fontFamily))} `);
+      await append(`{\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 11) * 2)}\\f${Math.max(0, bodyFonts.findIndex(font => font.family === (run.fontFamily ?? "Times-Roman")))} `);
       if (run.color) await append(`\\cf${await colors.get(BigInt(parseInt(run.color, 16)))} `);
       if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ");
       await text(end);
@@ -113,7 +113,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     await text(Infinity);
   };
   if (document.hasUnsupportedOdtTable) throw new Error("Unsupported ODT-to-RTF table structure");
-  await append("{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl");
+  await append("{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1{\\fonttbl");
   for (const [id, font] of bodyFonts.entries()) await append(`{\\f${id} ${font.name};}`);
   // Each source style/level has one editable RTF list. Definitions and lookups
   // remain in caller storage, independent of the document's number of items.
@@ -245,7 +245,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         }
         await append("\n");
         for (let column = 0; column < cells; column++) {
-          await append("{\\pard\\plain\\intbl\\f0\\fs22 ");
+          await append("{\\pard\\plain\\intbl\\f1\\fs22 ");
           await styledText(table.streamCell(row, column), table.styles!(row, column), 0, table.images!(row, column));
           await append("\\cell}\n");
         }
@@ -263,7 +263,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     const pageBreak = await document.pageBreak(snapshot, block);
     if (pageBreak) { await append("\\page\n"); continue; }
     const alignment = await document.alignment(snapshot, block);
-    await append(`{\\pard\\plain\\f0\\fs22\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : "ql"} `);
+    await append(`{\\pard\\plain\\f1\\fs22\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : "ql"} `);
     const list = await document.odtList(snapshot, block);
     if (list?.bullet || list?.numbering) {
       const key = list.bullet ? BigInt(list.bullet.style * 65 + list.bullet.level) * 2n : BigInt(list.numbering!.id) * 2n + 1n;

@@ -25,6 +25,7 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
     const contents = paragraphs?.[rowIndex]?.[column];
     for (const paragraph of contents?.length ? contents : [{text, styles: cellStyles[rowIndex]?.[column] ?? []}]) {
       let word = 0, minimum = 0, line = 0, maximum = 0, offset = 0, styleIndex = 0;
+      let previousImage = false;
       for (const character of paragraph.text) {
         while (paragraph.styles[styleIndex] && paragraph.styles[styleIndex]!.end <= offset) styleIndex++;
         const next = paragraph.styles[styleIndex], active = next && next.start <= offset ? next : undefined;
@@ -33,12 +34,15 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
         // font heights (VCL ImplNewFont / FreetypeFont). Keep PDF run sizes intact.
         const measuredSize = available === undefined ? size : Math.max(1, Math.round(size / 0.75)) * 0.75;
         const width = active?.image ? active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0) : docxRunWidth(character, measuredSize, !!active?.bold, !!active?.italic, active?.fontFamily);
-        // Adjacent images and text share one unbroken minimum until whitespace.
+        // Writer joins preceding text and consecutive images, but permits a
+        // new text word after an image without requiring whitespace.
+        if (previousImage && !active?.image) word = 0;
         if (" \t\r\n".includes(character)) word = 0;
         else word += width;
         line = "\r\n".includes(character) ? 0 : line + width;
         minimum = Math.max(minimum, word);
         maximum = Math.max(maximum, line);
+        previousImage = !!active?.image;
         offset += character.length;
       }
       // The 1pt text allowance belongs to measured text, never to images.

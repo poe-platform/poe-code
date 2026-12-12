@@ -1,0 +1,234 @@
+[
+  {
+    "name": "before-1-40",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\" width=\"40\"><tr><td>HH<img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"></td><td>Z</td></tr></table></body></html>",
+    "imageX": [
+      74.05
+    ],
+    "text": "HH",
+    "textX": [
+      56.8,
+      65.46
+    ],
+    "textLines": [
+      0,
+      0
+    ],
+    "neighborX": 91.65
+  },
+  {
+    "name": "before-1-240",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\" width=\"240\"><tr><td>HH<img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"></td><td>Z</td></tr></table></body></html>",
+    "imageX": [
+      74.05
+    ],
+    "text": "HH",
+    "textX": [
+      56.8,
+      65.46
+    ],
+    "textLines": [
+      0,
+      0
+    ],
+    "neighborX": 192.55
+  },
+  {
+    "name": "before-3-40",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\" width=\"40\"><tr><td>HH<img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"></td><td>Z</td></tr></table></body></html>",
+    "imageX": [
+      74.05,
+      89.05,
+      104.05
+    ],
+    "text": "HH",
+    "textX": [
+      56.8,
+      65.46
+    ],
+    "textLines": [
+      0,
+      0
+    ],
+    "neighborX": 121.65
+  },
+  {
+    "name": "before-3-240",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\" width=\"240\"><tr><td>HH<img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"></td><td>Z</td></tr></table></body></html>",
+    "imageX": [
+      74.05,
+      89.05,
+      104.05
+    ],
+    "text": "HH",
+    "textX": [
+      56.8,
+      65.46
+    ],
+    "textLines": [
+      0,
+      0
+    ],
+    "neighborX": 209.95
+  },
+  {
+    "name": "after-1-40",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\" width=\"40\"><tr><td><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\">HH</td><td>Z</td></tr></table></body></html>",
+    "imageX": [
+      56.7
+    ],
+    "text": "HH",
+    "textX": [
+      56.8,
+      65.46
+    ],
+    "textLines": [
+      1,
+      1
+    ],
+    "neighborX": 76.65
+  },
+  {
+    "name": "after-1-240",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\" width=\"240\"><tr><td><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\">HH</td><td>Z</td></tr></table></body></html>",
+    "imageX": [
+      56.7
+    ],
+    "text": "HH",
+    "textX": [
+      71.8,
+      80.46
+    ],
+    "textLines": [
+      0,
+      0
+    ],
+    "neighborX": 192.55
+  },
+  {
+    "name": "after-3-40",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\" width=\"40\"><tr><td><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\">HH</td><td>Z</td></tr></table></body></html>",
+    "imageX": [
+      56.7,
+      71.7,
+      86.7
+    ],
+    "text": "HH",
+    "textX": [
+      56.8,
+      65.46
+    ],
+    "textLines": [
+      1,
+      1
+    ],
+    "neighborX": 104.3
+  },
+  {
+    "name": "after-3-240",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\" width=\"240\"><tr><td><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\">HH</td><td>Z</td></tr></table></body></html>",
+    "imageX": [
+      56.7,
+      71.7,
+      86.7
+    ],
+    "text": "HH",
+    "textX": [
+      101.8,
+      110.46
+    ],
+    "textLines": [
+      0,
+      0
+    ],
+    "neighborX": 209.95
+  },
+  {
+    "name": "both-1-40",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\" width=\"40\"><tr><td>HH<img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\">HH</td><td>Z</td></tr></table></body></html>",
+    "imageX": [
+      74.05
+    ],
+    "text": "HHHH",
+    "textX": [
+      56.8,
+      65.46,
+      56.8,
+      65.46
+    ],
+    "textLines": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "neighborX": 91.65
+  },
+  {
+    "name": "both-1-240",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\" width=\"240\"><tr><td>HH<img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\">HH</td><td>Z</td></tr></table></body></html>",
+    "imageX": [
+      74.05
+    ],
+    "text": "HHHH",
+    "textX": [
+      56.8,
+      65.46,
+      89.15,
+      97.81
+    ],
+    "textLines": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "neighborX": 204.65
+  },
+  {
+    "name": "both-3-40",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\" width=\"40\"><tr><td>HH<img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\">HH</td><td>Z</td></tr></table></body></html>",
+    "imageX": [
+      74.05,
+      89.05,
+      104.05
+    ],
+    "text": "HHHH",
+    "textX": [
+      56.8,
+      65.46,
+      56.8,
+      65.46
+    ],
+    "textLines": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "neighborX": 121.65
+  },
+  {
+    "name": "both-3-240",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\" width=\"240\"><tr><td>HH<img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\">HH</td><td>Z</td></tr></table></body></html>",
+    "imageX": [
+      74.05,
+      89.05,
+      104.05
+    ],
+    "text": "HHHH",
+    "textX": [
+      56.8,
+      65.46,
+      119.15,
+      127.81
+    ],
+    "textLines": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "neighborX": 214.95
+  }
+]

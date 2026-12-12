@@ -15,6 +15,9 @@ import {parseHtmlBlocks} from "./html.js";
 const cases: {name: string; html: string; imageX: number[]; neighborX: number | null}[] = JSON.parse(
   readFileSync(new URL("./fixtures/html-joined-image-minimum.json", import.meta.url), "utf8"));
 
+const textCases: {name: string; html: string; imageX: number[]; text: string; textX: number[]; textLines: number[]; neighborX: number}[] = JSON.parse(
+  readFileSync(new URL("./fixtures/html-image-text-boundary.json", import.meta.url), "utf8"));
+
 async function convert(html: string, route: "command" | "file" | "sync") {
   const input = new TextEncoder().encode(html), fs = createMemoryFuseFileSystem(), files = new Map([["/doc.html", input]]);
   try {
@@ -54,16 +57,23 @@ for (const route of ["command", "file", "sync"] as const) {
     if (expected.neighborX !== null) assert.ok(Math.abs(glyphs.find(glyph => glyph.unicode === "Z")!.matrix[4] - expected.neighborX) < 0.12, `neighbor x: ${glyphs.find(glyph => glyph.unicode === "Z")!.matrix[4]} vs ${expected.neighborX}`);
   });
 
-  it(`includes text touching both ends of an image sequence in its minimum (${route})`, async () => {
-    const html = cases.find(value => value.name === "joined-width60-neighbor1")!.html
-      .replace("<td><img", "<td>A<img").replace("</td>", "B</td>");
-    const {images, glyphs} = await convert(html, route);
-    assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABZ");
-    const [before, after, neighbor] = glyphs;
-    assert.equal(before!.baselineY, after!.baselineY);
-    assert.ok(images.every(image => image.matrix[5] === before!.baselineY));
-    assert.ok(before!.matrix[4] < images[0]!.matrix[4]);
-    assert.equal(after!.matrix[4], images[2]!.matrix[4] + images[2]!.matrix[0]);
-    assert.ok(neighbor!.matrix[4] > after!.bbox[2]);
+  for (const expected of textCases) it(`breaks after images while retaining preceding text: ${expected.name} (${route})`, async () => {
+    const {images, glyphs} = await convert(expected.html, route);
+    const source = parseHtmlBlocks(expected.html, true)[0]!.cellParagraphs![0]![0]![0]!.styles.filter(style => style.image);
+    assert.equal(images.length, expected.imageX.length);
+    for (const [index, image] of images.entries()) {
+      assert.deepEqual([image.width, image.height], [40, 20]);
+      assert.deepEqual(image.matrix.slice(0, 4), [15, 0, 0, 22.5]);
+      assert.deepEqual(image.decodedRgba, decodePngImage(source[index]!.image!.bytes).data);
+      assert.ok(Math.abs(image.matrix[4] - expected.imageX[index]!) < 0.1);
+      assert.equal(image.matrix[5], images[0]!.matrix[5], "joined images share one line");
+    }
+    assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected.text + "Z");
+    for (const [index, glyph] of glyphs.slice(0, -1).entries()) {
+      assert.ok(Math.abs(glyph.matrix[4] - expected.textX[index]!) < 0.13, `text ${index} x: ${glyph.matrix[4]} vs ${expected.textX[index]}`);
+      assert.equal(glyph.baselineY < images[0]!.matrix[5] - 1 ? 1 : 0, expected.textLines[index], "text line relative to images");
+      if (index % 2) assert.equal(glyph.baselineY, glyphs[index - 1]!.baselineY, "the whole following word wraps");
+    }
+    assert.ok(Math.abs(glyphs.at(-1)!.matrix[4] - expected.neighborX) < 0.12, `neighbor x: ${glyphs.at(-1)!.matrix[4]} vs ${expected.neighborX}`);
   });
 }

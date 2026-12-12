@@ -16,6 +16,8 @@ mod pdf_widget;
 use super::Objects;
 #[path = "pdf_unicode.rs"]
 mod pdf_unicode;
+#[path = "pdf_type1c.rs"]
+mod pdf_type1c;
 #[cfg(test)]
 #[path = "pdf_font_cache_tests.rs"]
 mod font_cache_tests;
@@ -321,9 +323,16 @@ impl<'a> Resources<'a> {
                     }
                 }
                 let encoding = dict.get(b"Encoding").and_then(|v| objects.resolve(v));
-                let unicode = dict.get(b"ToUnicode").and_then(Value::reference)
+                let mut unicode = dict.get(b"ToUnicode").and_then(Value::reference)
                     .and_then(|id| objects.decoded_stream(id))
                     .and_then(|bytes| pdf_unicode::read(&bytes, &mut objects.tokens, &mut objects.remaining_bytes));
+                if dict.get(b"ToUnicode").is_none()
+                    && let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile3"))
+                    && objects.resolve(file)?.get(b"Subtype").and_then(Value::word) == Some(b"/Type1C")
+                {
+                    let bytes = objects.decoded_stream(file.reference()?)?.into_owned();
+                    unicode = Some(pdf_type1c::read(&bytes, encoding.as_ref(), objects)?);
+                }
                 let extractable = unicode.is_some() || dict.get(b"ToUnicode").is_none()
                     && encoding.as_ref().is_none_or(|v| v.word() == Some(b"/WinAnsiEncoding"))
                     && !matches!(family, b"Symbol" | b"ZapfDingbats");

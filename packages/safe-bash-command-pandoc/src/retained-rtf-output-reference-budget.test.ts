@@ -107,7 +107,8 @@ it.each(fixtures.map((blocks, index) => ({blocks, index})))("preserves RTF expan
   }
 });
 
-it.for(fixtures.flatMap((blocks, index) => [undefined, 0, 256].flatMap(outputBytes => ([{}, {standalone: true}, {eol: "crlf"}] as Partial<ConversionOptions>[]).map((writerOptions, profile) => ({blocks, index, outputBytes, writerOptions, profile})))))("retains RTF byte thresholds for fixture $index, profile $profile, output cap $outputBytes", ({blocks, outputBytes, writerOptions}, {signal, onTestFinished}) => {
+// RTF always emits a complete document; retain standalone budget checks on the multiline fixture.
+it.for(fixtures.flatMap((blocks, index) => [undefined, 0, 256].flatMap(outputBytes => ([{}, {standalone: true}, {eol: "crlf"}] as Partial<ConversionOptions>[]).map((writerOptions, profile) => ({blocks, index, outputBytes, writerOptions, profile})).filter(({writerOptions}) => !writerOptions.standalone || index === 7))))("retains RTF byte thresholds for fixture $index, profile $profile, output cap $outputBytes", ({blocks, outputBytes, writerOptions}, {signal, onTestFinished}) => {
   const pending = (async () => {
     const wire = await writeDocument({blocks, metadata: metadata(blocks), resources: []}, {to: "json"}, {signal});
     if (wire.kind !== "text") throw new Error("Expected JSON");

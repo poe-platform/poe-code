@@ -63,7 +63,8 @@ it.each(["json", "rtf", "csv", "tsv"].flatMap(from => [undefined, 0, 5, 20].map(
   const value = "one 😀 two\nthree";
   const source = from === "json" ? JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [{t: "Str", c: value}]}]})
     : from === "rtf" ? String.raw`{\rtf1 one two\par three}` : '"' + value + '"';
-  for (const eol of ["lf", "crlf"] as const) for (let references = 0; references < 100; references++) {
+  // ODT is binary; exercise the ignored CRLF option through one reader.
+  for (const eol of from === "json" ? ["lf", "crlf"] as const : ["lf"] as const) for (let references = 0; references < 100; references++) {
     const input = {bytes: new TextEncoder().encode(source), source: "/input"};
     const options: ConversionOptions = {from, to: "odt", eol};
     const limits = {references, ...(outputBytes === undefined ? {} : {outputBytes})};
@@ -102,11 +103,12 @@ it.each(fixtures.map((blocks, index) => ({blocks, index})))("preserves ODT expan
   }
 });
 
+// ODT ignores standalone and EOL; retain their full budget checks on the multiline fixture.
 it.each(fixtures.flatMap((blocks, index) => [undefined, 0, 256].flatMap(outputBytes => [
   {writer: "default", writerOptions: {}},
   {writer: "standalone", writerOptions: {standalone: true}},
   {writer: "crlf", writerOptions: {eol: "crlf"}}
-].map(({writer, writerOptions}) => ({blocks, index, outputBytes, writer, writerOptions: writerOptions as Partial<ConversionOptions>})))))
+].filter(({writer}) => writer === "default" || index === 7).map(({writer, writerOptions}) => ({blocks, index, outputBytes, writer, writerOptions: writerOptions as Partial<ConversionOptions>})))))
 ("retains ODT byte thresholds for fixture $index ($writer, outputBytes=$outputBytes)", async ({blocks, outputBytes, writerOptions}) => {
   const wire = await writeDocument({blocks, metadata: {...metadata(blocks), title: {t: "MetaString", c: "Title & 😀"}}, resources: []}, {to: "json"}, {});
   if (wire.kind !== "text") throw new Error("Expected JSON");

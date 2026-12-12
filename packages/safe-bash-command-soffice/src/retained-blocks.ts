@@ -138,6 +138,7 @@ export interface RetainedEllipse {
 }
 
 export interface RetainedRectangle {
+  readonly cap: number;
   readonly cornerRadius: number;
   readonly lineJoin: number;
   readonly dash: number[];

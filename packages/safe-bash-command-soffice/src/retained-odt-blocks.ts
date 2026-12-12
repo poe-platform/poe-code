@@ -317,7 +317,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     // LibreOffice starts rectangle dashes at the bottom midpoint, toward the left.
     if (dash.length) corners!.unshift({x: x + width / 2, y: y + height});
     if (corners && transform) odfDrawTransform(corners, transform);
-    await blocks.addRectangle({x, y, width, height, corners, cornerRadius, lineJoin: paint.strokeLinejoin === "miter" ? 0 : paint.strokeLinejoin === "bevel" ? 2 : 1, dash, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0, strokeOpacity});
+    await blocks.addRectangle({x, y, width, height, corners, cornerRadius, cap: paint.strokeLinecap === "round" ? 1 : paint.strokeLinecap === "square" ? 2 : 0, lineJoin: paint.strokeLinejoin === "miter" ? 0 : paint.strokeLinejoin === "bevel" ? 2 : 1, dash, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0, strokeOpacity});
     return color;
   };
   const tableProperties = async (element: OfficeElement, styles: SpanMap) => {

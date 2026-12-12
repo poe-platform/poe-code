@@ -105,26 +105,30 @@ for (const runtime of ["TypeScript", "Rust"]) {
       assert.match(ordinary.stdout, /BleedOutsideCropBox/);
     }
   );
-  test(
-    `${runtime} text geometry preserves page rotation and shifted CropBox`,
-    { skip: !WebAssembly.Suspending },
-    async () => {
-      // Poppler 24.02 reports word bounds after rotating the displayed page.
-      for (const [rotation, bounds] of [
-        [0, ["20.000000", "51.384000", "126.044000", "62.484000"]],
-        [90, ["57.516000", "20.000000", "68.616000", "126.044000"]],
-        [180, ["73.956000", "57.516000", "180.000000", "68.616000"]],
-        [270, ["51.384000", "73.956000", "62.484000", "180.000000"]]
-      ])
-        for (const flags of [
-          "-bbox -cropbox",
-          "-bbox-layout -cropbox",
-          "-tsv -cropbox",
-          "-raw -bbox -cropbox",
-          "-raw -tsv -cropbox"
-        ]) {
-          const pdf = input(rotation, true),
-            actual = await run(runtime, pdf, flags);
+}
+
+test(
+  "TypeScript and Rust text geometry preserve page rotation and shifted CropBox",
+  { skip: !WebAssembly.Suspending },
+  async () => {
+    // Poppler 24.02 reports word bounds after rotating the displayed page.
+    for (const [rotation, bounds] of [
+      [0, ["20.000000", "51.384000", "126.044000", "62.484000"]],
+      [90, ["57.516000", "20.000000", "68.616000", "126.044000"]],
+      [180, ["73.956000", "57.516000", "180.000000", "68.616000"]],
+      [270, ["51.384000", "73.956000", "62.484000", "180.000000"]]
+    ])
+      for (const flags of [
+        "-bbox -cropbox",
+        "-bbox-layout -cropbox",
+        "-tsv -cropbox",
+        "-raw -bbox -cropbox",
+        "-raw -tsv -cropbox"
+      ]) {
+        const pdf = input(rotation, true);
+        const expected = await run("TypeScript", pdf, flags);
+        for (const runtime of ["TypeScript", "Rust"]) {
+          const actual = runtime === "TypeScript" ? expected : await run(runtime, pdf, flags);
           assert.equal(actual.exitCode, 0, actual.stderr);
           if (flags.includes("bbox")) {
             const rows = boxes(actual.stdout),
@@ -136,16 +140,16 @@ for (const runtime of ["TypeScript", "Rust"]) {
               bounds
             );
             if (runtime === "Rust")
-              assert.deepEqual(rows, boxes((await run("TypeScript", pdf, flags)).stdout));
+              assert.deepEqual(rows, boxes(expected.stdout));
           } else {
             if (flags.includes("raw")) assert.ok(!actual.stdout.includes("###FLOW###"));
             if (runtime === "Rust")
-              assert.equal(actual.stdout, (await run("TypeScript", pdf, flags)).stdout);
+              assert.equal(actual.stdout, expected.stdout);
           }
         }
-    }
-  );
-}
+      }
+  }
+);
 
 function wordsPdf(kind) {
   const doc = PdfDocument.create();
@@ -183,34 +187,34 @@ function wordsPdf(kind) {
     page.setRawContentStream("BT /F1 12 Tf 20 130 Td (Alpha Beta) Tj 0 -16 Td (Gamma Delta) Tj ET");
   return doc.save();
 }
-for (const runtime of ["TypeScript", "Rust"])
-  for (const kind of [
-    "words",
-    "courier",
-    "descriptor",
-    "columns",
-    "spacing",
-    "inherited",
-    "diagonal"
-  ])
-    test(
-      `${runtime} text geometry retains ${kind} word and enclosing bounds`,
-      { skip: !WebAssembly.Suspending },
-      async () => {
-        const pdf = wordsPdf(kind);
-        for (const flags of [
-          "-bbox-layout",
-          "-tsv",
-          "-bbox -cropbox",
-          "-bbox-layout -x 0 -W 55",
-          "-tsv -r 144 -x 0 -W 110",
-          "-bbox -nodiag",
-          "-raw -bbox"
-        ]) {
-          const actual = await run(runtime, pdf, flags);
+for (const kind of [
+  "words",
+  "courier",
+  "descriptor",
+  "columns",
+  "spacing",
+  "inherited",
+  "diagonal"
+])
+  test(
+    `TypeScript and Rust text geometry retain ${kind} word and enclosing bounds`,
+    { skip: !WebAssembly.Suspending },
+    async () => {
+      const pdf = wordsPdf(kind);
+      for (const flags of [
+        "-bbox-layout",
+        "-tsv",
+        "-bbox -cropbox",
+        "-bbox-layout -x 0 -W 55",
+        "-tsv -r 144 -x 0 -W 110",
+        "-bbox -nodiag",
+        "-raw -bbox"
+      ]) {
+        const expected = await run("TypeScript", pdf, flags);
+        for (const runtime of ["TypeScript", "Rust"]) {
+          const actual = runtime === "TypeScript" ? expected : await run(runtime, pdf, flags);
           assert.equal(actual.exitCode, 0, actual.stderr);
           if (runtime === "Rust") {
-            const expected = await run("TypeScript", pdf, flags);
             assert.equal(actual.stderr, expected.stderr);
             if (flags.includes("bbox"))
               assert.deepEqual(boxes(actual.stdout), boxes(expected.stdout), `${kind}: ${flags}`);
@@ -230,7 +234,8 @@ for (const runtime of ["TypeScript", "Rust"])
           }
         }
       }
-    );
+    }
+  );
 
 for (const runtime of ["TypeScript", "Rust"])
   test(
@@ -319,25 +324,25 @@ for (const runtime of ["TypeScript", "Rust"])
     }
   );
 
-for (const runtime of ["TypeScript", "Rust"])
-  test(
-    `${runtime} cropped text preserves logical, raw and layout formatting`,
-    { skip: !WebAssembly.Suspending },
-    async () => {
-      for (const kind of ["words", "columns", "spacing", "diagonal"])
-        for (const flags of [
-          "-x 0 -W 55",
-          "-raw -x 0 -W 55",
-          "-layout -x 0 -W 55",
-          "-layout -x 0",
-          "-raw -layout -x 0",
-          "-x 0 -W 55 -htmlmeta -eol dos"
-        ]) {
-          const pdf = wordsPdf(kind),
-            actual = await run(runtime, pdf, flags);
+test(
+  "TypeScript and Rust cropped text preserve logical, raw and layout formatting",
+  { skip: !WebAssembly.Suspending },
+  async () => {
+    for (const kind of ["words", "columns", "spacing", "diagonal"])
+      for (const flags of [
+        "-x 0 -W 55",
+        "-raw -x 0 -W 55",
+        "-layout -x 0 -W 55",
+        "-layout -x 0",
+        "-raw -layout -x 0",
+        "-x 0 -W 55 -htmlmeta -eol dos"
+      ]) {
+        const pdf = wordsPdf(kind);
+        const expected = await run("TypeScript", pdf, flags);
+        for (const runtime of ["TypeScript", "Rust"]) {
+          const actual = runtime === "TypeScript" ? expected : await run(runtime, pdf, flags);
           assert.equal(actual.exitCode, 0, actual.stderr);
           if (runtime === "Rust") {
-            const expected = await run("TypeScript", pdf, flags);
             assert.equal(actual.stdout, expected.stdout, `${kind}: ${flags}`);
           }
           if (kind === "words" && flags.includes("-W")) {
@@ -345,8 +350,9 @@ for (const runtime of ["TypeScript", "Rust"])
             assert.ok(!actual.stdout.includes("Beta"));
           }
         }
-    }
-  );
+      }
+  }
+);
 
 for (const runtime of ["TypeScript", "Rust"])
   test(

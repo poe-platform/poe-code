@@ -389,8 +389,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash/tests/commands/which/evidence/**",
   "packages/safe-bash/tests/fixtures/**",
   "packages/safe-bash/tests/integration/pyodide-runtime/fixtures/**",
-  "packages/safe-bash/tests/integration/stream-five-public/evidence/**",
-  "packages/safe-bash/tests/integration/stream-five-public/frozen/**",
   "packages/safe-bash/tests/integration/stream-inspection-public-author/evidence/**",
   "packages/safe-bash/tests/plugins/filesystem-inspection-public/**",
   "packages/safe-bash/tests/plugins/fixtures/**",

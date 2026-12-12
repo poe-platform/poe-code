@@ -30,9 +30,3 @@ Only count/tail assertions and their titles change in stream inspection, split,
 and formatting author tests. The current-classified strict inspection consumer
 has the same mechanical delta for the qualified release runner. Hex byte
 expectations remain unchanged. Both TAP captures are retained here.
-
-The separately owned independent `tests/integration/stream-five-public`65-name
-holdout remains unchanged. It is a historical frozen consumer, not a current68
-gate; a different reviewer must qualify new public integration. No global search/
-replace of65, no waiver of service tests, and no change to the release inventory
-classification or native-data exclusions occurred.

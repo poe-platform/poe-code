@@ -324,7 +324,7 @@ describe("obscure tar, zip, unzip, gzip, bzip2, xz, and zstd matrix", () => {
     assert.match(pipeC.stdout, /^Archive: {2}\/u\.zip\n extracting: greet\.txt +\nhello\n\n$/);
   });
 
-  it("17. unzip reports unmatched filename patterns on stderr and returns exit code 11 across extract, -l, and -Z1", async () => {
+  it("17. unzip returns exit code 11 for unmatched patterns, warning in extract and -Z1 but keeping -l stderr empty", async () => {
     const h = await SafeBashE2EHarness.create({
       files: {
         "/u2/present.txt": "ok\n",
@@ -334,13 +334,24 @@ describe("obscure tar, zip, unzip, gzip, bzip2, xz, and zstd matrix", () => {
 
     for (const cmd of [
       "unzip -q /u2.zip missing.txt -d /u2/out",
-      "unzip -l /u2.zip missing.txt",
       "unzip -Z1 /u2.zip missing.txt",
     ]) {
       const res = await h.exec(cmd);
       assert.equal(res.exitCode, 11, `expected exit 11 for: ${cmd}`);
       assert.match(res.stderr, /caution: filename not matched:\s+missing\.txt/);
     }
+
+    const list = await h.exec("unzip -l /u2.zip missing.txt");
+    assert.equal(list.exitCode, 11);
+    assert.equal(list.stderr, "");
+    assert.equal(
+      list.stdout,
+      "Archive:  /u2.zip\n" +
+        "  Length      Date    Time    Name\n" +
+        "---------  ---------- -----   ----\n" +
+        "---------                     -------\n" +
+        "        0                     0 files\n"
+    );
   });
 
   it("18. gzip and gunzip map .tgz -> .tar, support custom -S suffix, resolve missing .gz on gunzip, and refuse to clobber without -f", async () => {

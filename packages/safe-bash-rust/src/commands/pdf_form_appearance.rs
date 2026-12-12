@@ -196,7 +196,7 @@ pub(super) fn appearance(
     };
     if flags & (1 << 24) != 0
         && let Some(n) = max_len.filter(|n| *n > 0.)
-        && !text.contains('\n')
+        && !text.contains(['\r', '\n'])
     {
         let cell = w / n;
         for (i, ch) in text.chars().take(n.floor() as usize).enumerate() {
@@ -246,15 +246,25 @@ pub(super) fn appearance(
             remaining = rest;
         }
     } else {
-        let mut lines = text.split('\n').peekable();
+        let mut remaining = Some(text);
+        let mut lines = std::iter::from_fn(|| {
+            let text = remaining.take()?;
+            if let Some(end) = text.find(['\r', '\n']) {
+                let separator = if text[end..].starts_with("\r\n") {
+                    2
+                } else {
+                    1
+                };
+                remaining = Some(&text[end + separator..]);
+                Some(&text[..end])
+            } else {
+                Some(text)
+            }
+        })
+        .peekable();
         let mut last = 0.;
         let mut first = true;
         while let Some(line) = lines.next() {
-            let line = if lines.peek().is_some() {
-                line.strip_suffix('\r').unwrap_or(line)
-            } else {
-                line
-            };
             let width = if automatic {
                 automatic_width * size
             } else {
@@ -506,6 +516,50 @@ mod tests {
             paint,
             "/Tx BMC q BT /F1 11 Tf 2 4 Td (Zo\\353 \\(\\200\\)) Tj ET Q EMC\n"
         );
+    }
+
+    #[test]
+    fn text_appearance_recognizes_all_pdf_line_separators() {
+        for (text, expected) in [
+            (
+                "First\rSecond\rThird",
+                "First) Tj 0 -13 Td (Second) Tj 0 -13 Td (Third",
+            ),
+            (
+                "\rFirst\r\rSecond\r",
+                ") Tj 0 -13 Td (First) Tj 0 -13 Td () Tj 0 -13 Td (Second) Tj 0 -13 Td (",
+            ),
+            (
+                "\nFirst\n\nSecond\n",
+                ") Tj 0 -13 Td (First) Tj 0 -13 Td () Tj 0 -13 Td (Second) Tj 0 -13 Td (",
+            ),
+            (
+                "\r\nFirst\r\n\r\nSecond\r\n",
+                ") Tj 0 -13 Td (First) Tj 0 -13 Td () Tj 0 -13 Td (Second) Tj 0 -13 Td (",
+            ),
+            (
+                "\rFirst\r\nSecond\n\rThird\r",
+                ") Tj 0 -13 Td (First) Tj 0 -13 Td (Second) Tj 0 -13 Td () Tj 0 -13 Td (Third) Tj 0 -13 Td (",
+            ),
+        ] {
+            let (_, paint) = appearance(
+                text,
+                200.,
+                100.,
+                "/Helvetica 14 Tf",
+                0.,
+                4096,
+                None,
+                None,
+                4096,
+            )
+            .unwrap();
+            assert_eq!(
+                paint,
+                format!("/Tx BMC q BT /F1 14 Tf 2 87 Td ({expected}) Tj ET Q EMC\n"),
+                "{text:?}"
+            );
+        }
     }
 
     #[test]

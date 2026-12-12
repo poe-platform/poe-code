@@ -72,7 +72,15 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
     }
     return width;
   }
-  const firstNewline = password ? -1 : text.indexOf("\n");
+  function nextNewline(start: number) {
+    if (password) return -1;
+    for (let at = start; at < text.length; at++) {
+      if ((at & 4095) === 0) options.signal?.throwIfAborted();
+      if (text[at] === "\r" || text[at] === "\n") return at;
+    }
+    return -1;
+  }
+  const firstNewline = nextNewline(0);
   let fontSize = options.fontSize ?? 11;
   let automaticWidth = 0;
   const automatic = fontSize === 0 && !options.multiline && !options.comb && firstNewline < 0;
@@ -108,15 +116,14 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
   } else {
     let start = 0, previousX = 0, first = true, newline = firstNewline;
     while (true) {
-      let end = newline < 0 ? text.length : newline;
-      if (newline >= 0 && end > start && text[end - 1] === "\r") end--;
+      const end = newline < 0 ? text.length : newline;
       const width = (automatic ? automaticWidth : options.alignment === 1 || options.alignment === 2 ? measure(start, end) : 0) * fontSize;
       const x = options.alignment === 1 ? Math.max(0, Number(((options.width - width) / 2).toFixed(2))) : options.alignment === 2 ? Math.max(0, Number((options.width - width - 2).toFixed(2))) : 2;
       if (!first) yield " ";
       yield `${first ? x : Number((x - previousX).toFixed(2))} ${first ? Math.round(startY) : -lineHeight} Td (`;
       yield* literal(text, start, end, password, options.encodeCharacter ?? encodeFormWinAnsi); yield ") Tj";
       if (newline < 0) break;
-      previousX = x; first = false; start = newline + 1; newline = text.indexOf("\n", start);
+      previousX = x; first = false; start = newline + (text[newline] === "\r" && text[newline + 1] === "\n" ? 2 : 1); newline = nextNewline(start);
     }
   }
   yield " ET Q EMC\n";

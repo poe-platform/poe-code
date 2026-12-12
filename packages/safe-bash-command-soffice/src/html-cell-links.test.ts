@@ -39,8 +39,8 @@ for (const route of ["command", "file"] as const) {
           assert.equal(display.glyphs.length, control.glyphs.length);
           for (const [index, glyph] of display.glyphs.entries()) {
             const plain: typeof glyph = control.glyphs[index]!;
-            assert.deepEqual([glyph.unicode, glyph.fontName, glyph.fontSize, glyph.color],
-              [plain.unicode, plain.fontName, plain.fontSize, plain.color]);
+            assert.deepEqual([glyph.unicode, glyph.fontName, glyph.fontSize],
+              [plain.unicode, plain.fontName, plain.fontSize]);
             assert.ok(glyph.bbox.every((value, axis) => Math.abs(value - plain.bbox[axis]!) < 0.001), "link metadata must not change layout");
           }
           assert.deepEqual(display.images, control.images);
@@ -56,6 +56,7 @@ for (const route of ["command", "file"] as const) {
         let offset = 0;
         for (const [text, uri] of runs) {
           for (const glyph of glyphs.slice(offset, offset + text.length)) {
+            assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b].map(channel => Math.round(channel * 255)), linked && uri ? [0, 0, 128] : [0, 0, 0]);
             const x = (glyph.bbox[0] + glyph.bbox[2]) / 2, y = (glyph.bbox[1] + glyph.bbox[3]) / 2;
             const hits = display.annotations.filter(annotation => x > annotation.rect[0] && x < annotation.rect[2] && y > annotation.rect[1] && y < annotation.rect[3]);
             assert.deepEqual(hits.map(annotation => annotation.uri), linked && uri ? [uri] : [], `hit area for ${text}: ${glyph.unicode}`);

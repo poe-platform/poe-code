@@ -439,7 +439,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     if (attribute !== undefined) style = inlineStyle(attribute, style, tag);
     if (tag === "a" && !exit && "attrs" in node) {
       const uri = node.attrs.find(attr => attr.name === "href")?.value;
-      if (uri) style = { ...style, uri };
+      if (uri) style = { ...style, uri, color: style.color ?? "000080" };
     }
     if ((tag === "sup" || tag === "sub") && !exit) style = { ...style, verticalAlign: tag === "sup" ? "superscript" : "subscript" };
     if (tag === "table") {

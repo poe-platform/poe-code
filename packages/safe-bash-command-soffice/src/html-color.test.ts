@@ -7,6 +7,19 @@ import { createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.
 import { parseHtmlBlocks } from "./html.js";
 
 const cases = [
+  ...([
+    ["", [0, 0, 128]],
+    ['style="text-decoration:underline"', [0, 0, 128]],
+    ['style="color:red"', [255, 0, 0]],
+    ['style="color:black;text-decoration:none"', [0, 0, 0]],
+    ['class="red"', [255, 0, 0]]
+  ] as const).map(([attributes, color]) => ({
+    name: `hyperlink color ${attributes || "default"}`,
+    html: `<style>.red {color:red}</style><p>Before <a href="https://example.com/retained?q=1#target" ${attributes}>Tar<span>get</span><span style="color:red">Red</span>Restored</a> Between <a href="https://example.com/second">Second</a> After</p>`,
+    runs: [["Before", [0, 0, 0]], ["Target", color],
+      ["Red", [255, 0, 0]], ["Restored", color],
+      ["Between", [0, 0, 0]], ["Second", [0, 0, 128]], ["After", [0, 0, 0]]] as const
+  })),
   {
     name: "reported red paragraph",
     html: '<!DOCTYPE html><html><body><p style="color:#ff0000">Color marker</p></body></html>',

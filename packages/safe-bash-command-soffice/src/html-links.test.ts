@@ -37,6 +37,7 @@ for (const route of ["command", "async", "sync"] as const) test(`HTML PDF retain
   let offset = 0;
   for (const [text, uri] of runs) {
     for (const glyph of glyphs.slice(offset, offset + text.length)) {
+      assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b].map(channel => Math.round(channel * 255)), uri ? [0, 0, 128] : [0, 0, 0]);
       const hits = display.annotations.filter(a => (glyph.bbox[0] + glyph.bbox[2]) / 2 > a.rect[0] &&
         (glyph.bbox[0] + glyph.bbox[2]) / 2 < a.rect[2] && (glyph.bbox[1] + glyph.bbox[3]) / 2 > a.rect[1] &&
         (glyph.bbox[1] + glyph.bbox[3]) / 2 < a.rect[3]);
@@ -64,5 +65,5 @@ test("HTML link ranges survive whitespace normalization, nested styles and list 
   const [block] = parseHtmlBlocks(`<ol><li> Before <a href="${target}">  R&amp;D <span style="color:#f00">Red</span><br> Again </a> After <a name="bookmark">Plain</a></li></ol>`);
   assert.equal(block!.text, "1. Before R&D Red\nAgain After Plain");
   assert.deepEqual(block!.styles!.map(style => [block!.text!.slice(style.start, style.end), style.uri, style.color]),
-    [["Before ", undefined, undefined], ["R&D ", target, undefined], ["Red", target, "ff0000"], ["\nAgain ", target, undefined], ["After Plain", undefined, undefined]]);
+    [["Before ", undefined, undefined], ["R&D ", target, "000080"], ["Red", target, "ff0000"], ["\nAgain ", target, "000080"], ["After Plain", undefined, undefined]]);
 });

@@ -1,0 +1,66 @@
+[
+  {
+    "name": "endnote-subscript-bolditalic",
+    "text": "Before X AfterSecond paragraph",
+    "size": 7,
+    "rise": -1,
+    "font": "LiberationSans-BoldItalic",
+    "afterAdvance": 7.974000000000018
+  },
+  {
+    "name": "endnote-subscript-inherited",
+    "text": "Before X AfterSecond paragraph",
+    "size": 7,
+    "rise": -1,
+    "font": "LiberationSans",
+    "afterAdvance": 7.974000000000018
+  },
+  {
+    "name": "endnote-subscript-reset",
+    "text": "Before X AfterSecond paragraph",
+    "size": 12,
+    "rise": 0,
+    "font": "LiberationSans",
+    "afterAdvance": 11.324000000000012
+  },
+  {
+    "name": "endnote-subscript-split",
+    "text": "Before XY AfterSecond paragraph",
+    "size": 7,
+    "rise": -1,
+    "font": "LiberationSans",
+    "afterAdvance": 12.574000000000012
+  },
+  {
+    "name": "footnote-subscript-bolditalic",
+    "text": "Before X AfterSecond paragraph",
+    "size": 7,
+    "rise": -1,
+    "font": "LiberationSans-BoldItalic",
+    "afterAdvance": 7.974000000000018
+  },
+  {
+    "name": "footnote-subscript-inherited",
+    "text": "Before X AfterSecond paragraph",
+    "size": 7,
+    "rise": -1,
+    "font": "LiberationSans",
+    "afterAdvance": 7.974000000000018
+  },
+  {
+    "name": "footnote-subscript-reset",
+    "text": "Before X AfterSecond paragraph",
+    "size": 12,
+    "rise": 0,
+    "font": "LiberationSans",
+    "afterAdvance": 11.324000000000012
+  },
+  {
+    "name": "footnote-subscript-split",
+    "text": "Before XY AfterSecond paragraph",
+    "size": 7,
+    "rise": -1,
+    "font": "LiberationSans",
+    "afterAdvance": 12.574000000000012
+  }
+]

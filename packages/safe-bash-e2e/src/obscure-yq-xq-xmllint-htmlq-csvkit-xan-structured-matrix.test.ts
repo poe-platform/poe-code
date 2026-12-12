@@ -19,7 +19,7 @@ service_b:
   retries: 5
   env: staging
 EOF
-        yq -o=json -c 'explode(.) | {a: .service_a, b: .service_b}' config.yaml
+        yq -o=json -c 'explode(.) | {"a": .service_a, "b": .service_b}' config.yaml
       `);
       assert.equal(res.exitCode, 0, res.stderr);
       assert.deepEqual(JSON.parse(res.stdout.trim()), {
@@ -452,7 +452,7 @@ EOF
         paste -d "," <(htmlq -a data-dept "#items li" -f page.html) <(htmlq -a data-cost "#items li" -f page.html) <(htmlq -t "#items li" -f page.html) | \
           sed "1i dept,cost,item" | \
           xan groupby dept "sum(cost) as total_cost, count() as items" | \
-          yq -p=csv -o=xml '{report: {row: .}}' | \
+          yq -p=csv -o=xml '{"report": {"row": .}}' | \
           xmllint --xpath "string(//row[dept='eng']/total_cost)" -
       `);
       assert.equal(res.exitCode, 0, res.stderr);

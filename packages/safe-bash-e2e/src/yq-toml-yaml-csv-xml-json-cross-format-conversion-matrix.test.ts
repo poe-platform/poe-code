@@ -58,7 +58,7 @@ describe("yq, TOML, YAML, XML, csvkit, and xan cross-format conversion matrix", 
       );
 
       const res = await h.exec(
-        "yq -p toml -o json -c '{pkg: .package.name, serde_features: .dependencies.serde.features, bins: [.bin[].name]}' /workspace/Cargo.toml"
+        "yq -p toml -o json -c '{\"pkg\": .package.name, \"serde_features\": .dependencies.serde.features, \"bins\": [.bin[].name]}' /workspace/Cargo.toml"
       );
       assert.equal(res.exitCode, 0);
       assert.deepEqual(JSON.parse(res.stdout), {
@@ -89,7 +89,7 @@ describe("yq, TOML, YAML, XML, csvkit, and xan cross-format conversion matrix", 
         ].join("\n")
       );
 
-      const res = await h.exec("yq -o json -c 'select(.kind == \"Deployment\") | {name: .metadata.name, replicas: .spec.replicas}' /workspace/k8s.yaml");
+      const res = await h.exec("yq -o json -c 'select(.kind == \"Deployment\") | {\"name\": .metadata.name, \"replicas\": .spec.replicas}' /workspace/k8s.yaml");
       assert.equal(res.exitCode, 0);
       assert.deepEqual(JSON.parse(res.stdout), {
         name: "app-deploy",
@@ -109,7 +109,7 @@ describe("yq, TOML, YAML, XML, csvkit, and xan cross-format conversion matrix", 
         ].join("\n")
       );
 
-      const res = await h.exec("yq -o json -c '{tags: [.matrix[].tags[]], env: .nested.env, flags: .nested.flags}' /workspace/flow.yaml");
+      const res = await h.exec("yq -o json -c '{\"tags\": [.matrix[].tags[]], \"env\": .nested.env, \"flags\": .nested.flags}' /workspace/flow.yaml");
       assert.equal(res.exitCode, 0);
       assert.deepEqual(JSON.parse(res.stdout), {
         tags: ["a", "b", "c"],

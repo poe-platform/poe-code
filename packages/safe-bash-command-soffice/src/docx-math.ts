@@ -546,7 +546,9 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       const [lower, upper, operand] = children;
       if (properties?.children.length || children.length !== 3 || lower?.localName !== "sub" ||
           upper?.localName !== "sup" || operand?.localName !== "e") unsupported("sPre properties or operands");
-      const base = visit(operand, size, normal), sub = visit(lower, size * 0.6, normal), sup = visit(upper, size * 0.6, normal);
+      // Left and right indices share Writer's base-size/3 shrinking threshold.
+      const scriptSize = size > 1 / 3 ? size * 0.6 : size;
+      const base = visit(operand, size, normal), sub = visit(lower, scriptSize, normal), sup = visit(upper, scriptSize, normal);
       // Select glyph heights on the same 720-DPI PDF device as right scripts,
       // after recursive scaling so rounded sizes never become scale inputs.
       for (const script of [sub, sup]) for (const run of script.runs)
@@ -559,7 +561,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       // SmSubSupNode keeps the complete lower script below its separation
       // line. Retain the scalar's rounded baseline and move taller boxes down
       // by their extra ascent; their descent then reserves the following line.
-      const scriptAscent = size * 0.6 * docxFontAscent(docxMathSize, false, false, docxMathFont) / docxMathSize;
+      const scriptAscent = scriptSize * docxFontAscent(docxMathSize, false, false, docxMathFont) / docxMathSize;
       place(sub, edge - subBounds.right, -size * 2.8 / 12 - Math.max(0, sub.ascent - scriptAscent));
       // SmSubSupNode top-aligns upper scripts, then keeps their complete
       // rectangle above the body's 40% delimiter, including nested fractions.

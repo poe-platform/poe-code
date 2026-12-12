@@ -8,20 +8,26 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 const run = (text: string) => `<m:r><m:t>${text}</m:t></m:r>`;
 
 // Recorded Matbee 2.7.2 / LibreOfficeDev 24.8.8.0.0 WASM left sPre
-// reductions: a=12, b/1=7.2, c/2=4.3, d/3=2.6pt. The lower case
-// reproduces those operands; upper/alternating exercise the other branches.
+// reductions: a=12, b/1=7.2, c/2=4.3, d/3 and all deeper indices=2.6pt.
+// Independently verified through depth 6 for lower, upper, alternating, and
+// mixed left/right chains. Stop scaling at base/3; do not clamp to 4pt.
 for (const mode of ["command", "async", "sync"])
-for (const kind of ["sub", "sup", "alternating"])
-for (const depth of [1, 2, 3])
+for (const kind of ["sub", "sup", "alternating", "mixed"])
+for (const depth of [1, 2, 3, 4, 6])
 for (const wordSize of [24, 48])
 it(`selects Writer's left-script PDF font sizes (${mode}, ${kind}, depth ${depth}, Word size ${wordSize})`, async () => {
-  let equation = run("abcd"[depth]!);
-  const sizes: Record<string, number> = {a: 12, b: 7.2, c: 4.3, d: 2.6, "1": 7.2, "2": 4.3, "3": 2.6};
+  let equation = run("abcdefg"[depth]!);
+  const sizes: Record<string, number> = {a: 12, b: 7.2, c: 4.3, d: 2.6, e: 2.6, f: 2.6, g: 2.6, "1": 7.2, "2": 4.3, "3": 2.6, "4": 2.6, "5": 2.6, "6": 2.6};
   for (let level = depth; level > 0; level--) {
-    const lower = kind === "sub" || kind === "alternating" && level % 2 === 1;
+    const lower = kind === "sub" || ["alternating", "mixed"].includes(kind) && level % 2 === 1;
     const sibling = run(String(level));
+    if (kind === "mixed" && level % 2 === 0) {
+      equation = `<m:sSubSup><m:e>${run("abcdefg"[level - 1]!)}</m:e>` +
+        `<m:sub>${lower ? equation : sibling}</m:sub><m:sup>${lower ? sibling : equation}</m:sup></m:sSubSup>`;
+      continue;
+    }
     equation = `<m:sPre><m:sub>${lower ? equation : sibling}</m:sub>` +
-      `<m:sup>${lower ? sibling : equation}</m:sup><m:e>${run("abcd"[level - 1]!)}</m:e></m:sPre>`;
+      `<m:sup>${lower ? sibling : equation}</m:sup><m:e>${run("abcdefg"[level - 1]!)}</m:e></m:sPre>`;
   }
   // A separate Word text size must neither change the 12pt math base nor be
   // rounded by math's PDF device selection. Standalone math stays 12pt too.
@@ -49,7 +55,7 @@ it(`selects Writer's left-script PDF font sizes (${mode}, ${kind}, depth ${depth
     const math = glyphs.slice(1, -1);
     assert.equal(math.length, depth * 2 + 1);
     assert.deepEqual(math.map(glyph => glyph.unicode).sort(),
-      [..."abcd".slice(0, depth + 1), ..."123".slice(0, depth)].sort());
+      [..."abcdefg".slice(0, depth + 1), ..."123456".slice(0, depth)].sort());
     // Remove only transform floating-point noise, never 4.32 → 4.3.
     assert.deepEqual(math.map(glyph => Number(glyph.fontSize.toFixed(9))), math.map(glyph => sizes[glyph.unicode]));
     assert.deepEqual(files.get("/input.docx"), original);

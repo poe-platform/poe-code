@@ -1,10 +1,10 @@
-import type { DocxStoryLine } from "./docx-stories.js";
+import type { DocxStoryLine, DocxStoryStyle } from "./docx-stories.js";
 import { docxFontDescent, docxFontHeight } from "./docx-font-height.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 
 export type FootnoteLine = string | (DocxStoryLine<never> & {fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
 
-export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], spacing: DocxLineSpacing | undefined, before: number, after: number, separatorHeight: number): FootnoteLine[] {
+export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], spacing: DocxLineSpacing | undefined, before: number, after: number, separatorHeight: number, paragraphFont: DocxStoryStyle): FootnoteLine[] {
   return lines.map((line, index) => {
     let natural = 0, descent = 0;
     // Tab spans only paint decoration; they do not change the note line box.
@@ -12,7 +12,12 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
       natural = Math.max(natural, docxFontHeight(run.size ?? 11, run.bold, run.italic, run.fontFamily));
       descent = Math.max(descent, docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily));
     }
-    if (!natural) { natural = docxFontHeight(11); descent = docxFontDescent(11); }
+    // A trailing break leaves an empty final line in the paragraph-mark font,
+    // independent of the preceding run's direct formatting.
+    if (!natural) {
+      natural = docxFontHeight(paragraphFont.size ?? 11, paragraphFont.bold, paragraphFont.italic, paragraphFont.fontFamily);
+      descent = docxFontDescent(paragraphFont.size ?? 11, paragraphFont.bold, paragraphFont.italic, paragraphFont.fontFamily);
+    }
     const height = docxLineAdvance(natural, spacing);
     const leading = spacing?.rule === "auto" ? height - docxLineAdvance(natural, undefined) : 0;
     // Auto leading sits below the font; exact spacing places the baseline at

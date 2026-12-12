@@ -81,6 +81,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     for await (const propertiesElement of xml.elements(paragraph.open + 1, paragraph.end, ["pPr"]))
       markFont = await properties(xml, propertiesElement) ?? paragraphFont;
     if (markFont) {
+      await fonts.set(BigInt(paragraph.first * 3), BigInt(docxFontFamilies.indexOf(markFont.family) + 1));
       await fonts.set(BigInt(paragraph.first * 3 + 1), BigInt(markFont.source.position));
       await fonts.set(BigInt(paragraph.first * 3 + 2), BigInt(markFont.source.size));
     }

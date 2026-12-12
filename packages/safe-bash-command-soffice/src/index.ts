@@ -299,7 +299,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       let noteIndent: DocBlock["indent"];
       let noteTabStops: DocxTabStop[] = [];
       const flush = (empty = false) => {
-        if (text.trim() || empty) destination.push({kind: "paragraph", text: text.trimEnd(), styles, lineSpacing: noteLineSpacing, alignment: noteAlignment, doNotExpandShiftReturn, indent: noteIndent,
+        if (text.trim() || empty) destination.push({kind: "paragraph", text, styles, lineSpacing: noteLineSpacing, alignment: noteAlignment, doNotExpandShiftReturn, indent: noteIndent,
           ...(text.includes("\t") ? {tabStops: noteTabStops.length ? noteTabStops : [{position: 36, alignment: "left"}]} : {})});
         if (text.length && noteIndent) noteIndent = {...noteIndent, firstLine: 0};
         text = ""; styles = [];
@@ -374,8 +374,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             }
           } else if (lines) {
             text += "\n"; lines.endLine();
+            const mark = paragraph.children.find(child => child.localName === "pPr") ?? paragraph;
+            const inherited = styleFonts(paragraph, mark);
+            const direct = mark.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
             pendingFootnotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine), noteLineSpacing,
-              docxParagraphSpacing(spacing?.[0]) ?? 0, docxParagraphSpacing(spacing?.[1]) ?? 0, noteSeparatorHeight));
+              docxParagraphSpacing(spacing?.[0]) ?? 0, docxParagraphSpacing(spacing?.[1]) ?? 0, noteSeparatorHeight,
+              {size: direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size ?? 11,
+                bold: inherited.bold, italic: inherited.italic, fontFamily: fonts?.resolve(paragraph, mark)}));
             if (footnoteHeight(pendingFootnotes) > height) throw new Error("DOCX footnotes do not fit on page");
           }
         }

@@ -30,7 +30,11 @@ function fixture(problem = "", pageBreak = false) {
   if (problem === "body-table") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:body>', '<w:body><w:tbl><w:tr><w:tc>').replace('<w:sectPr/>', '</w:tc></w:tr></w:tbl><w:sectPr/>');
   if (problem === "custom-marker") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:endnoteReference ', '<w:endnoteReference w:customMarkFollows="1" ');
   if (problem === "no-notes") entries["word/document.xml"] = entries["word/document.xml"]!.replace(ref(12), "").replace(ref(7), "");
-  if (problem === "long") entries["word/notes/endnotes1.xml"] = entries["word/notes/endnotes1.xml"]!.replace("Evidence verified by Ada.", "Long evidence. ".repeat(600) + "Final evidence.");
+  if (problem === "long") {
+    // Short pages exercise continuation without rendering thousands of glyphs.
+    entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:sectPr/>', '<w:sectPr><w:pgSz w:w="2880" w:h="2880"/><w:pgMar w:left="360" w:right="360" w:top="360" w:bottom="360"/></w:sectPr>');
+    entries["word/notes/endnotes1.xml"] = entries["word/notes/endnotes1.xml"]!.replace("Evidence verified by Ada.", "Long evidence. ".repeat(24) + "Final evidence.");
+  }
   return createStoredZipArchive(Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, new TextEncoder().encode(value)])));
 }
 const modes = ["sync", "async", "retained", "soffice", "libreoffice"] as const;
@@ -86,8 +90,9 @@ for (const mode of modes) {
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output);
     assert.ok(pdf.pageCount > 2);
-    const text = Array.from({length: pdf.pageCount - 1}, (_, i) => pdf.getPage(i + 1).extractText()).join(" ");
-    assert.ok(text.includes("Final evidence.") && text.includes("iiSecond evidence."));
+    const text = Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).extractText()).join(" ").replaceAll("\n", " ");
+    assert.equal(text.split("Long evidence.").length - 1, 24);
+    assert.ok(text.includes("Final evidence.") && text.includes("iiSecond evidence."), text);
   });
   for (const problem of ["dangling", "missing-part", "missing-rels", "table", "field", "format", "nested", "no-marker", "duplicate", "external", "custom", "columns", "body-table", "custom-marker"]) it(`rejects ${problem} endnotes atomically (${mode})`, async () => {
     const {result, diagnostic, output, previous} = await convert(mode, fixture(problem));

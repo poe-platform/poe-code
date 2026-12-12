@@ -41,6 +41,4 @@ export const currentSourceConsumerGroups = [
   { name: "atomic-webdav-independent-source", files: ["tests/integration/adapter-tools/atomic-webdav-profile-independent/hidden.ts"], route: "root-tsconfig-and-strict-build-first-consumer", qualification: "current public imports use built declarations; source fixture helpers remain explicit" },
   { name: "env-split-public-source", files: ["tests/shell-stress/env-split-consumer/packed-public-types.ts"], route: "root-tsconfig-and-strict-build-first-consumer", qualification: "current public declaration consumer; typing is not env-S runtime acceptance" },
 ];
-export const archiveTests = ["tests/commands/archive/native.test.ts", "tests/commands/archive-stress/pax-independent/controls.test.ts"];
-export const archiveInputs = [...archiveTests, "tests/commands/archive/helpers.ts", "tests/commands/archive-stress/pax-independent/fixtures.ts"];
 export const ownerPath = "tests/plugins/qualified-current-release";

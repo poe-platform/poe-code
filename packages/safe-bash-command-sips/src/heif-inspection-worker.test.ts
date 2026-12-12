@@ -1,3 +1,5 @@
+import { deepStrictEqual } from "node:assert";
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import { legacyHeifFixture } from "@poe-code/image-ast/legacy-heif-fixture";
 import { decodeImage } from "@poe-code/image-ast";
@@ -7,7 +9,7 @@ import { Miniflare } from "miniflare";
 import { fileURLToPath } from "node:url";
 import sharp from "@poe-code/image-ast";
 it.each([["png", "png"], ["heif", "png"], ["png", "pdf"]] as const)("mutates and inspects %s to %s above the cache size using external Worker storage and bounded allocations", async (format, outputFormat) => {
-    const options = { create: { width: 531, height: 513, channels: 4 as const, background: "red" } };
+    const options = { create: { width: 8192, height: Math.ceil(defaultStorageCacheBytes/(8192*4))+1, channels: 4 as const, background: "red" } };
     const input = format === "heif" ? legacyHeifFixture(decodeImage(undefined, options), { format }) : await sharp(options).toFormat(format).toBuffer();
     const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../../../", import.meta.url)), sourcefile: "sips-worker.ts", contents: `
  import {runSipsCli,runIdentifyCli} from 'safe-bash-command-sips';
@@ -22,7 +24,7 @@ it.each([["png", "png"], ["heif", "png"], ["png", "pdf"]] as const)("mutates and
    async release(ino){if(ino===input)sourceClosed++;else{closed++;await env.IO.fetch('https://io/scratch/'+ino.id,{method:'DELETE'});}},
    async publish(parent,name,source,options){if(parent!==root||new TextDecoder().decode(name)!=='out'||options.expected!==null)throw Error('publication receipt');let size=0n;for await(const bytes of source){if(bytes.length>16384)throw Error('large output');await env.IO.fetch('https://io/output',{method:'POST',body:bytes});size+=BigInt(bytes.length);}const ino={size};return {ino,attr:stat(ino)};}};
   const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.byteLength??value?.length??0;maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw new Error('large allocation');return Reflect.construct(target,args);}});
-  try{const inspection=await runIdentifyCli(['-verbose','in'],{filesystem:fs,cwd:'/'});if(inspection.exitCode!==0)throw new Error(inspection.stderr);const result=await runSipsCli(['-r','90','-s','format','${outputFormat}','in','-o','out'],{filesystem:fs,cwd:'/'});return Response.json({result,handles,closed,sourceClosed,writes,maxAllocation,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});}
+  try{const inspection=await runIdentifyCli(['-verbose','in'],{filesystem:fs,cwd:'/'});if(inspection.exitCode!==0)throw new Error(inspection.stderr);const result=await runSipsCli(['-f','horizontal','-s','format','${outputFormat}','in','-o','out'],{filesystem:fs,cwd:'/'});return Response.json({result,handles,closed,sourceClosed,writes,maxAllocation,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});}
   finally{globalThis.Uint8Array=Native;}
  }};` }, bundle: true, write: false, platform: "browser", conditions: ["workerd"], format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture", metafile: true, logLevel: "silent" });
     expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm")))).toEqual([]);
@@ -82,8 +84,8 @@ it.each([["png", "png"], ["heif", "png"], ["png", "pdf"]] as const)("mutates and
             bytes.set(chunk, offset);
             offset += chunk.length;
         }
-        expect(await sharp(bytes).metadata()).toMatchObject({ width: 513, height: 531 });
-        expect(await sharp(bytes).raw().toBuffer()).toEqual(await sharp(input).rotate(90).raw().toBuffer());
+        expect(await sharp(bytes).metadata()).toMatchObject({ width: options.create.width, height: options.create.height });
+        deepStrictEqual(await sharp(bytes).raw().toBuffer(), await sharp(input).flop().raw().toBuffer());
     }
     finally {
         await runtime.dispose();

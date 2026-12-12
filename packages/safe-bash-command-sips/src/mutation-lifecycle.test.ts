@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import {expect,it} from "vitest";
 import sharp from "@poe-code/image-ast";
 import { createMemoryFuseFileSystem, createOverlayFuseFileSystem, linkFusePath, readFuseDirectory, readFuseFile, resolveFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
@@ -5,13 +6,13 @@ import {FsError,type FuseFileHandle,type FuseInode} from "@poe-code/safe-fs/cont
 import {runSipsCli} from "./index.js";
 
 it("propagates pixel backing failures without publishing output",async()=>{
- const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:513,height:1024,channels:3,background:"blue"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);const failure=new Error("remote scratch unavailable");let published=0;
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:1024,height:Math.ceil(defaultStorageCacheBytes/(1024*3))+1,channels:3,background:"blue"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);const failure=new Error("remote scratch unavailable");let published=0;
  const filesystem=new Proxy(fs,{get(target,key){if(key==="createAnonymous")return async()=>{throw failure;};if(key==="publish")return async()=>{published++;};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  await expect(runSipsCli(["-f","horizontal","in","-o","out"],{filesystem,cwd:"/"})).rejects.toBe(failure);expect(published).toBe(0);await expect(statFusePath(fs, "/out")).rejects.toMatchObject({code:"ENOENT"});
 });
 
 for(const failureAt of [1,2])it(`does not publish when scratch ${failureAt} cannot close`,async()=>{
- const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:513,height:1024,channels:3,background:"blue"}}).bmp().toBuffer();await writeFuseFile(fs, "/in",bytes);const failure=new Error("scratch close failed");let opened=0,closed=0;
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:1024,height:Math.ceil(defaultStorageCacheBytes/(1024*3))+1,channels:3,background:"blue"}}).bmp().toBuffer();await writeFuseFile(fs, "/in",bytes);const failure=new Error("scratch close failed");let opened=0,closed=0;
  const scratch=new Map<FuseFileHandle,number>();
  const filesystem=new Proxy(fs,{get(target,key){
   if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof fs.createAnonymous>>)=>{const entry=await fs.createAnonymous!(...args);scratch.set(entry.fh,++opened);return entry;};

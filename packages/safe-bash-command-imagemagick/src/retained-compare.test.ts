@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory, symlinkFusePath, statFusePath } from "@poe-code/safe-fs/core";
 import { legacyHeifFixture } from "@poe-code/image-ast/legacy-heif-fixture";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
@@ -21,7 +22,7 @@ for (const format of ["png", "jpeg", "webp", "tiff", "gif", "bmp", "ppm", "heif"
         expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["a", "b", "out.png"]);
     });
 it("keeps the destination intact if retained stdin cleanup fails", async () => {
-    const bytes = await sharp({ create: { width: 601, height: 601, channels: 4, background: "red" } }).bmp().toBuffer(), fs = createMemoryFuseFileSystem();
+    const bytes = await sharp({ create: { width: 1024, height: Math.ceil(defaultStorageCacheBytes/(1024*3))+1, channels: 4, background: "red" } }).bmp().toBuffer(), fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
     const reason = new Error("stdin close failed");
     await writeFuseFile(fs, "/out.png", new TextEncoder().encode("original"));

@@ -1,3 +1,5 @@
+import { deepStrictEqual } from "node:assert";
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import {expect,it} from "vitest";
 import sharp,{decodeImage,readImageMetadata} from "@poe-code/image-ast";
@@ -7,8 +9,9 @@ import {fileURLToPath} from "node:url";
 import {runSipsCli} from "./index.js";
 
 for(const publication of ["direct","symlink"] as const)it(`mutates large images using external Worker input, scratch and ${publication} output`,async()=>{
- const bytes=await sharp({create:{width:513,height:1024,channels:3,background:"blue"}}).bmp().toBuffer();
- const args=["-f","horizontal","-p","1025","514","-s","format","png","-s","description","caller backed","/in","-o","/out"],files=new Map([["/in",bytes]]),expected=await runSipsCli(args,files),expectedBytes=files.get("/out")!;
+ const width=8192,height=Math.ceil(defaultStorageCacheBytes/(width*3))+1;
+ const bytes=await sharp({create:{width,height,channels:3,background:"blue"}}).bmp().toBuffer();
+ const args=["-f","horizontal","-p",String(height+1),String(width+1),"-s","format","png","-s","description","caller backed","/in","-o","/out"],files=new Map([["/in",bytes]]),expected=await runSipsCli(args,files),expectedBytes=files.get("/out")!;
  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../../../",import.meta.url)),sourcefile:"sips-mutation-worker.ts",contents:`
  import {createSipsCommand} from './packages/safe-bash-command-sips/src/index.ts';
  import {createCommandArguments} from 'safe-bash-contracts/command';
@@ -34,6 +37,6 @@ for(const publication of ["direct","symlink"] as const)it(`mutates large images 
  }});
  try{const response=await runtime.dispatchFetch("https://sips/",{method:"POST",body:JSON.stringify({args,size:bytes.length,publication})});if(response.status!==200)throw new Error(await response.text());const result=await response.json() as {guarded:number;exitCode:number;stdout:string;stderr:string;reads:number;sourceClosed:number;scratchOpened:number;scratchClosed:number;outputBytes:number;maxAllocation:number;nodeGlobals:boolean};
  expect({exitCode:result.exitCode,stdout:result.stdout,stderr:result.stderr}).toEqual(expected);expect(published).toBe(true);if(publication==="symlink")expect(result.guarded).toBeGreaterThanOrEqual(1);else expect(result.guarded).toBe(0);expect(result.reads).toBeGreaterThan(64);expect(result.sourceClosed).toBe(1);expect(result.scratchOpened).toBe(2);expect(result.scratchClosed).toBe(2);expect(scratch.size).toBe(0);expect(result.maxAllocation).toBeLessThanOrEqual(65536);expect(result.nodeGlobals).toBe(false);
- const actual=new Uint8Array(result.outputBytes);let position=0;for(const chunk of output){actual.set(chunk,position);position+=chunk.length;}expect(position).toBe(actual.length);expect(decodeImage(actual)).toEqual(decodeImage(expectedBytes));const {size:ignoredActual,...actualMetadata}=readImageMetadata(actual),{size:ignoredExpected,...expectedMetadata}=readImageMetadata(expectedBytes);expect(actualMetadata).toEqual(expectedMetadata);
+ const actual=new Uint8Array(result.outputBytes);let position=0;for(const chunk of output){actual.set(chunk,position);position+=chunk.length;}expect(position).toBe(actual.length);deepStrictEqual(decodeImage(actual),decodeImage(expectedBytes));const {size:ignoredActual,...actualMetadata}=readImageMetadata(actual),{size:ignoredExpected,...expectedMetadata}=readImageMetadata(expectedBytes);expect(actualMetadata).toEqual(expectedMetadata);
  }finally{await runtime.dispose();}
 },15000);

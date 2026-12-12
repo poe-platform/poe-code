@@ -28,11 +28,11 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.0.tgz",
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.7",
-    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
-    "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.64",
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.17",
+    "@poe-code/compression": "npm:@poe-platform/compression@0.0.11",
     "esbuild": "0.28.1",
     "miniflare": "4.20260708.1"
   },

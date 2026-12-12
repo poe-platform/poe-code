@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import { legacyHeifFixture } from "@poe-code/image-ast/legacy-heif-fixture";
 import { decodeImage } from "@poe-code/image-ast";
@@ -80,7 +81,7 @@ import {build} from "esbuild";
 import {Miniflare} from "miniflare";
 import {fileURLToPath} from "node:url";
 it.each(["bmp","heif"] as const)("runs %s queries with external source and backing in Workerd above the cache window",async format=>{
- const options={create:{width:1024,height:513,channels:3 as const,background:"blue"}};
+ const options={create:{width:1024,height:Math.ceil(defaultStorageCacheBytes/(1024*3))+1,channels:3 as const,background:"blue"}};
  let bytes=format==="heif"?legacyHeifFixture(decodeImage(undefined,options),{format}):await sharp(options).toFormat(format).toBuffer();
  if(format==="heif"){const oldSize=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0),size=1024*1024+20,expanded=new Uint8Array(size+bytes.length-oldSize);expanded.set(bytes.subarray(oldSize),size);new DataView(expanded.buffer).setUint32(0,size);expanded.set(new TextEncoder().encode("ftypzzzz"),4);expanded.set(new TextEncoder().encode("heif"),size-4);bytes=expanded;}
  const cases=[{command:"identify",args:["-format","%wx%h %[size]","/in"],scratch:0},{command:"identify",args:["-verbose","/in"],scratch:1},{command:"sips",args:["-g","allxml","/in"],scratch:0}];

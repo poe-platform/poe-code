@@ -29,12 +29,12 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
-    "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.1",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
+    "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.11",
     "yaml": "2.9.0",
     "picomatch": "^4.0.3",
     "@types/picomatch": "^4.0.2",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.0.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "sideEffects": false
 }

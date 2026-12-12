@@ -24,11 +24,11 @@
     "test:unit": "cd ../.. && vitest run packages/safe-bash-command-sox/"
   },
   "dependencies": {
-    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.17"
   },
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
-    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.2"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
+    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.12"
   },
   "sideEffects": false
 }

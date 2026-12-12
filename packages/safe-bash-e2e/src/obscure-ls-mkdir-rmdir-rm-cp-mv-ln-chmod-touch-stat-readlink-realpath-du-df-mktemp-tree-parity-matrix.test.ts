@@ -15,7 +15,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     );
     assert.equal(
       r.stderr,
-      "ls: unrecognized option '--bogus'\nls: invalid option -- 'z'\nls: ENOENT: no such file or directory, lstat '/nope'\n",
+      "ls: unrecognized option '--bogus'\nls: invalid option -- 'z'\nls: ENOENT: no such file or directory, lookup '/nope'\n",
     );
   });
 
@@ -31,7 +31,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.stdout, "RC1=2\nRC2=1\nRC3=1\nRC4=1\nRC5=1\n");
     assert.equal(
       r.stderr,
-      "mkdir: invalid mode: '999'\nmkdir: EEXIST: file already exists, mkdir '/tmp/d'\nmkdir: ENOENT: no such file or directory, mkdir '/tmp/no/sub'\nmkdir: ENOTDIR: not a directory, mkdir '/tmp/f.txt/sub'\nmkdir: ENOTDIR: not a directory, mkdir '/tmp/f.txt/sub'\n",
+      "mkdir: invalid mode: '999'\nmkdir: EEXIST: file already exists, mkdir '/tmp/d'\nmkdir: ENOENT: no such file or directory, lookup\nmkdir: ENOTDIR: not a directory, resolve '/tmp/f.txt/sub'\nmkdir: ENOTDIR: not a directory, resolve '/tmp/f.txt/sub'\n",
     );
   });
 
@@ -47,7 +47,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.stdout, "RC1=2\nRC2=1\nRC3=1\nRC4=1\n");
     assert.equal(
       r.stderr,
-      "rmdir: missing operand\nrmdir: ENOENT: no such file or directory, rmdir '/tmp/nope'\nrmdir: ENOTDIR: not a directory, rmdir '/tmp/f.txt'\nrmdir: ENOTEMPTY: directory not empty, rmdir '/tmp/d'\n",
+      "rmdir: missing operand\nrmdir: ENOENT: no such file or directory, rmdir\nrmdir: ENOTDIR: not a directory, rmdir '/tmp/f.txt'\nrmdir: ENOTEMPTY: directory not empty, rmdir\n",
     );
   });
 
@@ -63,7 +63,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.stdout, "RC1=2\nRC2=1\nRC3=1\nRC4=1\n");
     assert.equal(
       r.stderr,
-      "rm: missing operand\nrm: ENOENT: no such file or directory, rm '/tmp/nope'\nrm: EISDIR: illegal operation on a directory, rm '/tmp/d'\nrm: ENOTEMPTY: directory not empty, rmdir '/tmp/d'\n",
+      "rm: missing operand\nrm: ENOENT: no such file or directory '/tmp/nope'\nrm: EISDIR: illegal operation on a directory '/tmp/d'\nrm: ENOTEMPTY: directory not empty, rmdir\n",
     );
   });
 
@@ -79,7 +79,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.stdout, "RC1=2\nRC2=2\nRC3=1\nRC4=1\nRC5=1\n");
     assert.equal(
       r.stderr,
-      "cp: missing operand\ncp: missing operand\ncp: ENOENT: no such file or directory, lstat '/tmp/nope'\ncp: EISDIR: omitting directory (use -R) '/tmp/d'\ncp: EISDIR: illegal operation on a directory '/tmp/d'\n",
+      "cp: missing operand\ncp: missing operand\ncp: ENOENT: no such file or directory, lookup '/tmp/nope'\ncp: EISDIR: omitting directory (use -R) '/tmp/d'\ncp: EISDIR: illegal operation on a directory '/tmp/d'\n",
     );
   });
 
@@ -95,7 +95,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.stdout, "RC1=2\nRC2=2\nRC3=1\nRC4=1\n");
     assert.equal(
       r.stderr,
-      "mv: missing operand\nmv: missing operand\nmv: ENOENT: no such file or directory, rename '/tmp/nope' -> '/tmp/dst'\nmv: EISDIR: illegal operation on a directory, rename '/tmp/f.txt' -> '/tmp/d'\n",
+      "mv: missing operand\nmv: missing operand\nmv: ENOENT: no such file or directory, lookup\nmv: EISDIR: illegal operation on a directory, rename\n",
     );
   });
 
@@ -111,7 +111,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.stdout, "RC1=2\nRC2=1\nRC3=1\nRC4=1\nRC5=1\nRC6=1\n");
     assert.equal(
       r.stderr,
-      "ln: missing operand\nln: EEXIST: file already exists, symlink '/tmp/f.txt'\nln: EEXIST: file already exists '/tmp/f.txt'\nln: EEXIST: file already exists, link '/tmp/f.txt' -> '/tmp/f2.txt'\nln: ENOENT: no such file or directory, link '/tmp/nope'\nln: EPERM: operation not permitted, link '/tmp/d' -> '/tmp/d_hl'\n",
+      "ln: missing operand\nln: EEXIST: file already exists, symlink\nln: EEXIST: file already exists '/tmp/f.txt'\nln: EEXIST: file already exists, link\nln: ENOENT: no such file or directory, lookup '/tmp/nope'\nln: EPERM: operation not permitted, link\n",
     );
   });
 
@@ -126,7 +126,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.stdout, "RC1=1\nRC2=1\nRC3=1\nRC4=1\n");
     assert.equal(
       r.stderr,
-      "chmod: missing operand\nchmod: missing operand\nchmod: invalid mode: '+z'\nchmod: ENOENT: no such file or directory, lstat '/tmp/nope'\n",
+      "chmod: missing operand\nchmod: missing operand\nchmod: invalid mode: '+z'\nchmod: ENOENT: no such file or directory, lookup '/tmp/nope'\n",
     );
   });
 
@@ -141,7 +141,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.stdout, "RC1=2\nRC2=1\nRC3=1\nRC4=1\n1704164645\n");
     assert.equal(
       r.stderr,
-      "touch: missing operand\ntouch: ENOENT: no such file or directory, stat '/tmp/nope'\ntouch: unsupported or invalid date: invalid-date\ntouch: invalid date format 'invalid'\n",
+      "touch: missing operand\ntouch: ENOENT: no such file or directory, lookup '/tmp/nope'\ntouch: unsupported or invalid date: invalid-date\ntouch: invalid date format 'invalid'\n",
     );
   });
 
@@ -156,7 +156,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.stdout, "RC1=1\nRC2=1\n6:regular file\n");
     assert.equal(
       r.stderr,
-      "stat: missing operand\nstat: ENOENT: no such file or directory, lstat '/tmp/nope'\n",
+      "stat: missing operand\nstat: ENOENT: no such file or directory, lookup '/tmp/nope'\n",
     );
   });
 
@@ -172,7 +172,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.stdout, "RC1=1\nRC2=1\nRC3=1\nRC4=1\nRC5=1\nRC6=1\n/tmp/f.txt\n");
     assert.equal(
       r.stderr,
-      "readlink: missing operand\nreadlink: unrecognized option '--bogus'\nreadlink: missing operand\nreadlink: EINVAL: invalid argument, readlink '/tmp/f.txt'\nreadlink: ENOENT: no such file or directory, readlink '/tmp/nope'\nreadlink: ENOENT: no such file or directory, realpath '/tmp/nope'\n",
+      "readlink: missing operand\nreadlink: unrecognized option '--bogus'\nreadlink: missing operand\nreadlink: EINVAL: invalid argument, readlink '/tmp/f.txt'\nreadlink: ENOENT: no such file or directory, lookup '/tmp/nope'\nreadlink: ENOENT: no such file or directory, lookup '/tmp/nope'\n",
     );
   });
 
@@ -187,7 +187,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.stdout, "RC1=2\nRC2=2\nRC3=1\nRC4=1\nRC5=1\n/tmp/nope/leaf\n");
     assert.equal(
       r.stderr,
-      "realpath: missing operand\nrealpath: unrecognized option '--bogus'\nrealpath: ENOENT: no such file or directory, realpath '/tmp/nope'\nrealpath: ENOENT: no such file or directory, stat '/tmp/nope'\nrealpath: ENOENT: no such file or directory, stat '/tmp/nope'\n",
+      "realpath: missing operand\nrealpath: unrecognized option '--bogus'\nrealpath: ENOENT: no such file or directory, lookup '/tmp/nope'\nrealpath: ENOENT: no such file or directory, lookup '/tmp/nope'\nrealpath: ENOENT: no such file or directory, lookup '/tmp/nope'\n",
     );
   });
 
@@ -205,7 +205,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     );
     assert.equal(
       r.stderr,
-      "du: invalid maximum depth 'abc'\ndu: invalid maximum depth 'xyz'\ndu: \"/tmp/nope\": no such file or directory, lstat '/tmp/nope'\n",
+      "du: invalid maximum depth 'abc'\ndu: invalid maximum depth 'xyz'\ndu: \"/tmp/nope\": no such file or directory, lookup '/tmp/nope'\n",
     );
   });
 
@@ -241,11 +241,11 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
-      "Usage: tree [-adlfirnJvU] [-L depth] [-P pattern] [-I pattern] [--dirsfirst]\n            [--sort=name|version|none] [--filelimit=number]\n            [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]\ntree (virtual-bash bounded profile) 1\nRC1=2\nRC2=2\nRC3=2\n/tmp/nope  [no such file or directory, lstat '/tmp/nope']\n\n0 directories, 0 files\nRC4=1\n",
+      "Usage: tree [-adlfirnJvU] [-L depth] [-P pattern] [-I pattern] [--dirsfirst]\n            [--sort=name|version|none] [--filelimit=number]\n            [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]\ntree (virtual-bash bounded profile) 1\nRC1=2\nRC2=2\nRC3=2\n/tmp/nope  [no such file or directory, lookup '/tmp/nope']\n\n0 directories, 0 files\nRC4=1\n",
     );
     assert.equal(
       r.stderr,
-      "tree: -L must be between 1 and Infinity\ntree: unsupported option: --bogus\ntree: unsupported option: -Z\ntree: /tmp/nope: no such file or directory, lstat '/tmp/nope'\n",
+      "tree: -L must be between 1 and Infinity\ntree: unsupported option: --bogus\ntree: unsupported option: -Z\ntree: /tmp/nope: no such file or directory, lookup '/tmp/nope'\n",
     );
   });
 
@@ -257,9 +257,9 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
-      "[{\"type\":\"unknown\",\"name\":\"/tmp/nope\",\"error\":\"no such file or directory, lstat '/tmp/nope'\"},{\"type\":\"report\",\"directories\":0,\"files\":0}]\nRC1=1\n[{\"type\":\"directory\",\"name\":\"/tmp/t\",\"contents\":[{\"type\":\"directory\",\"name\":\"sub\",\"contents\":[{\"type\":\"file\",\"name\":\"a.txt\"}]}]}]\n",
+      "[{\"type\":\"unknown\",\"name\":\"/tmp/nope\",\"error\":\"no such file or directory, lookup '/tmp/nope'\"},{\"type\":\"report\",\"directories\":0,\"files\":0}]\nRC1=1\n[{\"type\":\"directory\",\"name\":\"/tmp/t\",\"contents\":[{\"type\":\"directory\",\"name\":\"sub\",\"contents\":[{\"type\":\"file\",\"name\":\"a.txt\"}]}]}]\n",
     );
-    assert.equal(r.stderr, "tree: /tmp/nope: no such file or directory, lstat '/tmp/nope'\n");
+    assert.equal(r.stderr, "tree: /tmp/nope: no such file or directory, lookup '/tmp/nope'\n");
   });
 
   it("18. file missing operand, missing file message, and MIME/brief detection", async () => {

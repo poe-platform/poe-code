@@ -217,7 +217,7 @@ export class RetainedRtfText {
           await storage.write(imagePosition + imageSize, decoded.bytes); imageSize += decoded.bytes.length;
         }
         if (nibble >= 0 || imageSize < 24) throw new Error("Truncated RTF PNG picture");
-        const {width, height} = rtfPictureSize(await storage.read(imagePosition, 24), step.width, step.height);
+        const {width, height} = rtfPictureSize(await storage.read(imagePosition, 24), step.width, step.height, step.scaleX, step.scaleY);
         const row = BigInt(this.count * 4);
         await this.images.set(row, BigInt(imagePosition)); await this.images.set(row + 1n, BigInt(imageSize));
         await this.images.set(row + 2n, BigInt(Math.round(width * 20))); await this.images.set(row + 3n, BigInt(Math.round(height * 20)));

@@ -9,7 +9,7 @@ export type RtfTextStep =
   | { readonly kind: "group-write"; readonly index: number; readonly value: number }
   | { readonly kind: "uri-text"; readonly value: string }
   | { readonly kind: "uri-end"; readonly index: number; readonly valid: boolean }
-  | { readonly kind: "picture"; readonly position: number; readonly length: number; readonly binary: boolean; readonly width: number; readonly height: number }
+  | { readonly kind: "picture"; readonly position: number; readonly length: number; readonly binary: boolean; readonly width: number; readonly height: number; readonly scaleX: number; readonly scaleY: number }
   | { readonly kind: "page-break" }
   | { readonly kind: "page-number-start"; readonly value: number }
   | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape" } }
@@ -73,7 +73,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
     if (uriText) yield {kind: "uri-text", value: encodeURI(uriText).replaceAll("%25", "%")};
     yield {kind: "uri-end", index: field, valid: instructionState === "done" || instructionState === "unquoted"};
   }
-  let picture: {depth: number; png: boolean; position: number; end: number; binary: boolean; width: number; height: number} | undefined;
+  let picture: {depth: number; png: boolean; position: number; end: number; binary: boolean; width: number; height: number; scaleX: number; scaleY: number} | undefined;
   let resultDepth = 0, resultEmitted = false;
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
   function* text(value: string, pageField?: "PAGE" | "NUMPAGES", paragraphEnd = false): Generator<RtfTextStep, void, number | undefined> {
@@ -128,7 +128,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       if (picture?.depth === depth) {
         if (picture.png) {
           if (pending) { yield pending; pending = undefined; }
-          yield {kind: "picture", position: picture.position, length: picture.end - picture.position, binary: picture.binary, width: picture.width, height: picture.height};
+          yield {kind: "picture", position: picture.position, length: picture.end - picture.position, binary: picture.binary, width: picture.width, height: picture.height, scaleX: picture.scaleX, scaleY: picture.scaleY};
         }
         picture = undefined;
       }
@@ -220,13 +220,18 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           if (field === 2) { resultDepth = depth; resultEmitted = false; }
           else if (field === 1) { yield* text("1", "NUMPAGES"); hidden = true; }
         }
-        if (word === "pict" && !hidden) picture = {depth, png: false, position: -1, end: -1, binary: false, width: 0, height: 0};
+        if (word === "pict" && !hidden) picture = {depth, png: false, position: -1, end: -1, binary: false, width: 0, height: 0, scaleX: 100, scaleY: 100};
         if (picture?.depth === depth) {
           if (word === "pngblip") picture.png = true;
           if (word === "picwgoal" || word === "pichgoal") {
             if (!hasParameter || !Number.isSafeInteger(parameter) || parameter <= 0) throw new Error("Invalid RTF picture dimensions");
             if (word === "picwgoal") picture.width = parameter;
             else picture.height = parameter;
+          }
+          if (word === "picscalex" || word === "picscaley") {
+            if (!hasParameter || !Number.isSafeInteger(parameter) || parameter <= 0) throw new Error("Invalid RTF picture scale");
+            if (word === "picscalex") picture.scaleX = parameter;
+            else picture.scaleY = parameter;
           }
           if (word === "bin") {
             if (!hasParameter || !Number.isSafeInteger(parameter) || parameter <= 0 || position + parameter > size || picture.position >= 0) throw new Error("Invalid RTF picture binary payload");

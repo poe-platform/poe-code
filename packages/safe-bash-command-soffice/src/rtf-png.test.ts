@@ -55,14 +55,28 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     ["split hexadecimal byte", encode(source.slice(0, payloadStart) + payload[0] + " ".repeat(4095) + payload.slice(1) + source.slice(payloadEnd)), 80, 40],
     ["authored size over pixel hints", encode(source.replace("\\picw80", "\\picw999").replace("\\picwgoal1600", "\\picwgoal3200").replace("\\pichgoal800", "\\pichgoal400")), 160, 20],
     ["PNG dimensions without goals", encode(source.replace("\\picwgoal1600\\pichgoal800", "")), 60, 30],
+    ["half-size goals", encode(source.replace("\\picwgoal1600\\pichgoal800", "\\picwgoal800\\pichgoal400")), 40, 20],
+    ["half-size percentages", encode(source.replace("\\pichgoal800", "\\pichgoal800\\picscalex50\\picscaley50")), 40, 20],
+    ["X percentage", encode(source.replace("\\pichgoal800", "\\pichgoal800\\picscalex50\\picscaley100")), 40, 40],
+    ["Y percentage", encode(source.replace("\\pichgoal800", "\\pichgoal800\\picscalex100\\picscaley200")), 80, 80],
+    ["default Y percentage", encode(source.replace("\\pichgoal800", "\\pichgoal800\\picscalex50")), 40, 40],
+    ["default X percentage", encode(source.replace("\\pichgoal800", "\\pichgoal800\\picscaley200")), 80, 80],
+    ["percentages before goals", encode(source.replace("\\picwgoal1600", "\\picscalex50\\picscaley50\\picwgoal1600")), 40, 20],
+    ["percentages without goals", encode(source.replace("\\picwgoal1600\\pichgoal800", "\\picscalex50\\picscaley200")), 30, 60],
     ["nested picture metadata", encode(source.replace("89504e47", "{\\*\\blipuid 1234}89504e47")), 80, 40],
     ["binary PNG", new Uint8Array(Buffer.concat([Buffer.from(source.slice(0, payloadStart) + `\\bin${payload.length / 2} `), Buffer.from(payload, "hex"), Buffer.from(source.slice(payloadEnd))])), 80, 40]
   ] as const) it(`retains ${name} (${route})`, async () => {
     const {result, stderr, output} = await convert(bytes);
     assert.equal(result.exitCode, 0, stderr);
-    const image = PdfDocument.load(output).getPage(0).evaluateDisplayList().images[0]!;
+    const page = PdfDocument.load(output).getPage(0), display = page.evaluateDisplayList(), image = display.images[0]!;
     assert.ok(image);
     assert.equal(image.matrix[0], width); assert.equal(Math.abs(image.matrix[3]), height);
+    assert.equal(image.matrix[4], 72);
+    assert.ok(Math.abs(page.height - image.matrix[5] - image.matrix[3] - 85.75) < 0.1);
+    assert.equal(image.decodedRgba!.length, 80 * 40 * 4);
+    // Recorded WASM baselines: 117.05, 137.05 and 177.05 pt for heights 20, 40 and 80.
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "BeforeAfter");
+    assert.ok(Math.abs(page.height - display.glyphs[6]!.baselineY - (97.05 + height)) < 0.1);
     assert.equal(createHash("sha256").update(image.decodedRgba!.filter((_, index) => index % 4 !== 3)).digest("hex"), "0c1137f9b39d2e51597206946cd094e83843c54df16d058828a6e3112ced5df5");
   });
 
@@ -72,6 +86,9 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     ["truncated PNG", source.slice(0, source.indexOf("89504e47") + 64) + "}\\par After}"],
     ["missing PNG end", source.slice(0, payloadEnd - 24) + source.slice(payloadEnd)],
     ["invalid goal", source.replace("\\picwgoal1600", "\\picwgoal-1")],
+    ["zero X percentage", source.replace("\\pichgoal800", "\\pichgoal800\\picscalex0")],
+    ["negative Y percentage", source.replace("\\pichgoal800", "\\pichgoal800\\picscaley-50")],
+    ["missing percentage", source.replace("\\pichgoal800", "\\pichgoal800\\picscalex")],
     ["unclosed picture", source.slice(0, source.indexOf("}\\par After"))]
   ]) it(`rejects ${name} without replacing output (${route})`, async () => {
     const {result, stderr} = await convert(encode(text!));

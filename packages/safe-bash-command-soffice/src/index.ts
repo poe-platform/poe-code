@@ -2015,7 +2015,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
         const decoded = step.binary ? {bytes: payload, nibble: -1} : rtfPictureHex(payload, -1);
         if (decoded.nibble >= 0) throw new Error("Truncated RTF PNG picture");
         decodePngImage(decoded.bytes);
-        const dimensions = rtfPictureSize(decoded.bytes, step.width, step.height);
+        const dimensions = rtfPictureSize(decoded.bytes, step.width, step.height, step.scaleX, step.scaleY);
         const previous = blocks.at(-1);
         if (previous?.kind === "paragraph") previous.spaceAfter = 0;
         blocks.push({kind: "image", pageSize, imageBytes: decoded.bytes, ...dimensions,

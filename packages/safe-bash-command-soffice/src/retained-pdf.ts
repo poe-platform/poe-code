@@ -20,6 +20,7 @@ import { docxBidiParagraph } from "./docx-bidi.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
 import { docxStoryLayout, type DocxStoryStyle } from "./docx-stories.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
+import { RetainedPlainText } from "./retained-plain.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { useTaggedPdf } from "./pdf-tags.js";
 import { retainPdfImage } from "./retained-pdf-image.js";
@@ -33,6 +34,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
   title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
+  const retainGaps = !(text instanceof RetainedPlainText);
   let exportNotes = true, losslessImages = true, imageQuality = 90, maxImageResolution = 0;
   if (filterOptions?.trim().startsWith("{")) {
     try {
@@ -706,10 +708,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await words.set(BigInt(count * 9 + field), BigInt(value));
             count++; gapUnits = 0; whitespace = true; position += bytes; continue;
           }
-          if (!whitespace || hasInlineImages) {
-            if (!whitespace) { gapPosition = position; gapUnits = 0; }
-            gapUnits += sized ? Math.ceil((bidi ? bidi.widthAt(position) : docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily)) * unitScale) : space;
-          }
+          if (!whitespace) { gapPosition = position; gapUnits = 0; }
+          if (!whitespace || retainGaps) gapUnits += sized ? Math.ceil((bidi ? bidi.widthAt(position) : docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily)) * unitScale) : space;
           whitespace = true;
           if (character === "\n") {
             await finishTab();
@@ -754,7 +754,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let lines = 1, units = 0, mathHeight = 0;
       for (let word = 0; word < count; word++) {
         const next = Number(await words.get(BigInt(word * 9 + 2)));
-        const space = sized ? Number(await words.get(BigInt(word * 9 + 5))) : columns ? docxColumnTextWidth(" ", heading) : 1;
+        const space = Number(await words.get(BigInt(word * 9 + 5)));
         if (next) mathHeight += Math.max(0, Number(await words.get(BigInt(word * 9 + 3))) / 1000 - size) + Math.max(0, Number(await words.get(BigInt(word * 9 + 4))) / 1000 - size * 0.25);
         if (await words.get(BigInt(word * 9 + 7))) {
           units = (await tabPosition(word, lineIndent(lines === 1) + units / unitScale) - lineIndent(lines === 1)) * unitScale;
@@ -787,7 +787,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           end++; continue;
         }
         const next = Number(await words.get(BigInt(end * 9 + 2)));
-        const space = sized ? Number(await words.get(BigInt(end * 9 + 5))) : columns ? docxColumnTextWidth(" ", heading) : 1;
+        const space = Number(await words.get(BigInt(end * 9 + 5)));
         if (next === 0 && !Number(await words.get(BigInt(end * 9 + 1)))) {
           if (!natural) natural = Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000;
           break;
@@ -970,7 +970,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           continue;
         }
         const ranges = [{ start: Number(await words.get(BigInt(word * 9))), length: Number(await words.get(BigInt(word * 9 + 1))), space: false }];
-        if (word > first && Number(await words.get(BigInt(word * 9 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 9 + 6))), length: hasInlineImages ? ranges[0]!.start - Number(await words.get(BigInt(word * 9 + 6))) : 1, space: true});
+        if (word > first && Number(await words.get(BigInt(word * 9 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 9 + 6))), length: retainGaps ? ranges[0]!.start - Number(await words.get(BigInt(word * 9 + 6))) : 1, space: true});
         for (const range of ranges) {
           let offset = range.start;
           const limit = range.start + range.length;
@@ -992,13 +992,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             if (range.space) {
               const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
-              if (active?.highlight) await highlight(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) + wordSpacing, paintSize, heading || !!active.bold, !!active.italic, active.fontFamily, active.highlight);
-              if (hasInlineImages) {
+              if (!retainGaps) x += await pdf.text(" ", heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily);
+              else {
                 const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-                for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset}))
-                  x += await pdf.text(decoder.decode(bytes, {stream: true}), heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily);
-                x += await pdf.text(decoder.decode(), heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily) + wordSpacing;
-              } else x += await pdf.text(" ", heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily) + wordSpacing;
+                for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
+                  const value = decoder.decode(bytes, {stream: true});
+                  if (active?.highlight) await highlight(docxRunWidth(value, paintSize, heading || !!active.bold, !!active.italic, active.fontFamily), paintSize, heading || !!active.bold, !!active.italic, active.fontFamily, active.highlight);
+                  x += await pdf.text(value, heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily);
+                }
+                x += await pdf.text(decoder.decode(), heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily);
+              }
+              if (end === limit && wordSpacing) {
+                if (active?.highlight) await highlight(wordSpacing, paintSize, heading || !!active.bold, !!active.italic, active.fontFamily, active.highlight);
+                x += wordSpacing;
+              }
               if (wordSpacing) await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
             }
             else if (active?.image) {

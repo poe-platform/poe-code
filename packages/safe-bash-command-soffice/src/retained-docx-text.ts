@@ -494,7 +494,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           view.setUint16(116, horizontalScale);
           bytes[118] = Number(outline);
           if (shadow) bytes[118] |= 4;
-          bytes[119] = emphasis;
+          // Keep emphasis separate from the independent low-bit run effects.
+          bytes[118] |= emphasis << 4;
           view.setFloat64(96, sourceFontPosition); view.setFloat64(104, sourceFontSize);
           bytes[91] = pageField === "NUMPAGES" ? 2 : Number(!!pageField);
           bytes[86] = strike === "double" ? 2 : Number(strike);

@@ -40,7 +40,8 @@
   "devDependencies": {
     "@types/shell-quote": "^1.7.5",
     "@types/turndown": "^5.0.6",
-    "tiny-stdio-mcp-test-server": "npm:@poe-platform/tiny-stdio-mcp-test-server@0.1.0"
+    "tiny-stdio-mcp-test-server": "npm:@poe-platform/tiny-stdio-mcp-test-server@0.1.0",
+    "miniflare": "https://registry.npmjs.org/miniflare/-/miniflare-4.20260708.1.tgz"
   },
   "files": [
     "dist"

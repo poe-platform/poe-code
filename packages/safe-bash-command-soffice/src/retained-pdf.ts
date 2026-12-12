@@ -1,3 +1,5 @@
+import { docxFitWidth } from "./docx-pdf-font.js";
+import { docxFitSpacing } from "./docx-run-size.js";
 import { packRunBorder, unpackRunBorder, sameRunBorder, runBorderLines } from "./docx-run-border.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTextShadow } from "./docx-shadow.js";
@@ -41,7 +43,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
  * output objects live in caller storage, including arbitrarily long words. */
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
   title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
-  const { signal } = context, wordBorders = new IntegerTable(storage), words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
+  const { signal } = context, wordBorders = new IntegerTable(storage), paintAdjustments = new IntegerTable(storage), words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
   const retainGaps = !(text instanceof RetainedPlainText);
   let exportNotes = true, losslessImages = true, imageQuality = 90, maxImageResolution = 0;
   if (filterOptions?.trim().startsWith("{")) {
@@ -795,7 +797,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const heading = await text.isHeading(snapshot, block), columns = stories?.columnGap !== undefined;
     const bidi = await docxBidiParagraph(text, snapshot, block, heading, signal);
     const outline = await text.outline?.(snapshot, block);
-    const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
+    const bodyFit = !frame && endnoteSeparator === undefined;
+    const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
+    const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
+    const alignment = await text.alignment?.(snapshot, block), unitScale = bodyFit || alignment ? 1_000_000 : 1000;
     const tabStops = await text.tabStops?.(snapshot, block, contentWidth) ?? [];
     let hasInlineImages = false, hasEscapement = false, hasRunBorders = false;
     let sized = !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
@@ -851,13 +856,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for await (const style of text.styles(snapshot, block)) if (!style.presentationMarker) { paragraphStyle = style; break; }
     }
     let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = 0, descent = 0, natural = 0, hasImage = false;
+    let wordPaintAdjustment = 0, gapPaintAdjustment = 0;
     let gapUnits = 0, gapPosition = 0, whitespace = false;
     let tab = -1, spanUnits = 0, decimalUnits: number | undefined, wordDecimal: number | undefined;
     const finishTab = async () => {
       if (tab < 0) return;
       // Tab records reuse the otherwise unused ascent/descent slots for span metrics.
-      await words.set(BigInt(tab * 9 + 3), BigInt(spanUnits));
-      await words.set(BigInt(tab * 9 + 4), BigInt(decimalUnits ?? spanUnits));
+      await words.set(BigInt(tab * 9 + 3), BigInt(Math.round(spanUnits)));
+      await words.set(BigInt(tab * 9 + 4), BigInt(Math.round(decimalUnits ?? spanUnits)));
       tab = -1; spanUnits = 0; decimalUnits = undefined;
     };
     const tabPosition = async (word: number, position: number) => {
@@ -880,11 +886,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       wordBorder = undefined; firstBorder = undefined;
       await words.set(BigInt(count * 9), BigInt(start)); await words.set(BigInt(count * 9 + 1), BigInt(wordBytes));
-      await words.set(BigInt(count * 9 + 2), BigInt(wordUnits));
+      // Paint keeps its existing PDF advances after fitting with the original font.
+      if (bodyFit && alignment) for (const [field, value] of [wordPaintAdjustment, gapPaintAdjustment].entries()) {
+        const rounded = Math.round(value);
+        await paintAdjustments.set(BigInt(count * 2 + field), BigInt(rounded < 0 ? -rounded * 2 - 1 : rounded * 2));
+      }
+      wordPaintAdjustment = 0;
+      // Quantize only completed words for the bounded integer table, at micro-point precision.
+      await words.set(BigInt(count * 9 + 2), BigInt(Math.round(wordUnits)));
       await words.set(BigInt(count * 9 + 3), BigInt(Math.ceil(ascent * 1000)));
       await words.set(BigInt(count * 9 + 4), BigInt(Math.ceil(descent * 1000)));
       // Condensation can make the gap negative; zigzag keeps the integer table unsigned.
-      await words.set(BigInt(count * 9 + 5), gapUnits < 0 ? BigInt(-gapUnits) * 2n - 1n : BigInt(gapUnits) * 2n);
+      await words.set(BigInt(count * 9 + 5), Math.round(gapUnits) < 0 ? BigInt(-Math.round(gapUnits)) * 2n - 1n : BigInt(Math.round(gapUnits)) * 2n);
       await words.set(BigInt(count * 9 + 6), BigInt(gapPosition));
       // Record kind: ordinary word (0), tab (1), or inline image (2).
       await words.set(BigInt(count * 9 + 7), hasImage ? 2n : 0n);
@@ -917,12 +930,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           && !previousStyle?.math && !previousStyle?.image && !previousStyle?.pageField
           && active.verticalAlign === previousStyle?.verticalAlign && active.smallCaps === previousStyle?.smallCaps && !bidi
           ? runKerning(previousCharacter, display, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousPaintSize * (previousStyle?.horizontalScale ?? 100) / 100 : 0;
-        const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
+        const tracking = measureSpacing(active?.characterSpacing, paintSize);
         // Spacing belongs between glyphs. A line's final positive tracking must
         // not force the last word to wrap; the next gap owns that advance.
-        const trackingAdvance = previousCharacter ? Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
+        const trackingAdvance = previousCharacter ? Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousPaintSize))
           + (tracking < 0 && previousStyle?.characterSpacing === active?.characterSpacing ? tracking : 0) : 0;
-        const kernUnits = Math.round((kern + trackingAdvance) * unitScale);
+        const kernUnits = bodyFit ? (kern + trackingAdvance) * unitScale : Math.round((kern + trackingAdvance) * unitScale);
+        const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
+        const trackingAdjustment = bodyFit && alignment && previousCharacter ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
+          + (paintTracking < 0 && previousStyle?.characterSpacing === active?.characterSpacing ? paintTracking : 0) - trackingAdvance) * unitScale : 0;
+        const glyphAdjustment = bodyFit && alignment && !bidi && !active?.image && !active?.math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
+          - measureFit(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
         previousStyle = active;
         previousPaintSize = paintSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
@@ -932,11 +950,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await finishTab(); tab = count;
             for (const [field, value] of [position, 1, 0, size * 1000, size * 250, 0, position, 1].entries())
               await words.set(BigInt(count * 9 + field), BigInt(value));
-            count++; gapUnits = 0; whitespace = true; position += bytes; continue;
+            count++; gapUnits = 0; gapPaintAdjustment = 0; whitespace = true; position += bytes; continue;
           }
-          if (!whitespace) { gapPosition = position; gapUnits = 0; gapBorder = packRunBorder(active?.border); }
+          if (!whitespace) { gapPosition = position; gapUnits = 0; gapPaintAdjustment = 0; gapBorder = packRunBorder(active?.border); }
           else if (gapBorder !== packRunBorder(active?.border)) gapBorder = 0n;
-          if (!whitespace || retainGaps) gapUnits += sized ? Math.ceil((bidi ? bidi.widthAt(position) : docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100) * unitScale) : space;
+          if (!whitespace || retainGaps) {
+            const advance = sized ? (bidi ? bidi.widthAt(position) : measureFit(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100)) * unitScale : space;
+            gapUnits += bodyFit ? advance : Math.ceil(advance);
+            gapPaintAdjustment += glyphAdjustment;
+          }
+          gapPaintAdjustment += trackingAdjustment;
           gapUnits += kernUnits + Math.round((active?.spaceExpansion ?? 0) * unitScale);
           whitespace = true;
           if (character === "\n") {
@@ -951,18 +974,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         else {
           const afterSpace = whitespace;
-          if (afterSpace) gapUnits += kernUnits;
+          if (afterSpace) { gapUnits += kernUnits; gapPaintAdjustment += trackingAdjustment; }
           whitespace = false;
           const math = active?.start === position ? active.math : undefined;
           const image = active?.start === position ? active.image : undefined;
-          if (image && wordBytes) { await finishWord(); gapUnits = 0; gapPosition = position; }
-          let units = image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100 * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          if (image && wordBytes) { await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position; }
+          let units = image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? (measureFit(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          if (!bodyFit) units = Math.ceil(units);
           if (!afterSpace) units += kernUnits;
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
           const clearance = active?.border ? active.border.width + active.border.space : 0;
           const transition = sameRunBorder(wordBorder, active?.border) ? 0 : (wordBorder ? wordBorder.width + wordBorder.space : 0) + clearance;
           if ((columns || sized) && wordBytes && wordUnits + units + (transition + clearance) * unitScale > maximum) {
-            await finishWord(); gapUnits = 0; gapPosition = position;
+            await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
             if (!afterSpace) units -= kernUnits;
           }
           if (!wordBytes) firstBorder = active?.border;
@@ -1012,7 +1036,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (!wordBytes) start = position;
           if (character === "." && wordDecimal === undefined) wordDecimal = wordUnits;
           wordBytes += bytes; wordUnits += units;
-          if (image) { hasImage = true; await finishWord(); gapUnits = 0; gapPosition = position + bytes; }
+          wordPaintAdjustment += glyphAdjustment + (afterSpace ? 0 : trackingAdjustment);
+          if (image) { hasImage = true; await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position + bytes; }
         }
         position += bytes;
       }
@@ -1053,11 +1078,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const nextNeeded = measuring && (!nextSize || sameDocxPageSize(nextSize, currentSize)) ? Number(await keeps.get(BigInt(block + 1))) / 1_000_000 : 0;
     const measuredLines = !!text.pageSize || !!text.pageSizeAt || !!spacingRule || !!frame || columns;
     const measureLine = async (first: number, firstLine: boolean) => {
-      let end = first;
+      let end = first, paintAdjustment = 0;
       let units = 0, ascent = 0, descent = 0, natural = 0, gaps = 0, hasTab = false;
       while (end < count) {
         if (await words.get(BigInt(end * 9 + 7)) === 1n) {
-          hasTab = true;
+          hasTab = true; paintAdjustment = 0;
           units = (await tabPosition(end, lineIndent(firstLine) + units / unitScale) - lineIndent(firstLine)) * unitScale;
           // Tabs reuse the natural-height slot for their measured line-relative position.
           await words.set(BigInt(end * 9 + 8), BigInt(Math.round(units)));
@@ -1080,9 +1105,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         ascent = Math.max(ascent, Number(await words.get(BigInt(end * 9 + 3))) / 1000);
         descent = Math.max(descent, Number(await words.get(BigInt(end * 9 + 4))) / 1000);
         if (end > first && space) gaps++;
+        if (bodyFit && alignment) for (let field = 0; field < (end > first ? 2 : 1); field++) {
+          const value = Number(await paintAdjustments.get(BigInt(end * 2 + field)) ?? 0n);
+          paintAdjustment += value % 2 ? -(value + 1) / 2 : value / 2;
+        }
         units += (end > first ? space : 0) + next; end++;
       }
-      let justificationWidth = units / unitScale;
+      const paintWidth = (units + paintAdjustment) / unitScale;
+      let justificationWidth = paintWidth;
       if (endnoteSeparator !== undefined && alignment === "both" && end > first) {
         gaps = 0;
         const start = Number(await words.get(BigInt(first * 9)));
@@ -1145,13 +1175,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (paragraphBox && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported ODT paragraph box: does not fit on page with its line");
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
       const next = end < count && await words.get(BigInt(end * 9 + 2)) === 0n ? end + 1 : end;
-      return {end, next, units, justificationWidth, ascent, descent, natural, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
+      return {end, next, paintWidth, justificationWidth, ascent, descent, natural, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
     };
     const widowControl = !frame && await text.widowControl?.(snapshot, block);
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     let currentLine: Awaited<ReturnType<typeof measureLine>> | undefined = await measureLine(first, firstLine);
     while (currentLine) {
-      const {end, units, justificationWidth, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
+      const {end, paintWidth, justificationWidth, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
       const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false) : undefined;
       const leading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
       // Subsequent lines take proportional leading from their own font height.
@@ -1252,7 +1282,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)))) : undefined;
       let hasRevision = !!shaped?.glyphs.some(glyph => glyph.style?.revision);
       // DOCX start/end indentation follows paragraph direction; justification stays physical.
-      const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + (alignment && alignment !== "both" ? (lineWidth(firstLine) - (shaped?.width ?? units / unitScale)) / (alignment === "center" ? 2 : 1) : 0);
+      const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + (alignment && alignment !== "both" ? (lineWidth(firstLine) - (shaped?.width ?? paintWidth)) / (alignment === "center" ? 2 : 1) : 0);
       if (pdf.tags && !hasInlineImages) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft} ${y} Tm\n`);
       const manualBreak = end < count && await words.get(BigInt(end * 9 + 2)) === 0n;

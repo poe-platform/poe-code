@@ -11,6 +11,7 @@ import { docxMonoUnicodeFontData } from "./docx-mono-unicode-font-data.js";
 
 // Bundled faces bound decoding and metrics independently of document size.
 const fonts = new Map<string, ParsedTrueTypeFont>();
+const layoutFonts = new WeakMap<ParsedTrueTypeFont, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
 export function docxEmbeddedFont(style: keyof typeof calcFontData, family?: DocxFontFamily): ParsedTrueTypeFont {
@@ -33,6 +34,7 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData, family?: Docx
         getAdvanceWidth1000(cp) {return widths.get(parsed.getGlyphId(cp)) ?? parsed.getAdvanceWidth1000(cp);},
         getAdvanceWidthUnits(gid) {return widths.has(gid) ? widths.get(gid)! * parsed.unitsPerEm / 1000 : parsed.getAdvanceWidthUnits(gid);}
       };
+      layoutFonts.set(font, parsed);
     }
     fonts.set(key, font);
   }
@@ -71,4 +73,19 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
     if (japanese.encodingCMap?.lookup(code)) return "cjk";
   }
   return unsupported();
+}
+
+/** Fit body text with the selected face's original hmtx advances, before PDF rounding. */
+export function docxFitWidth(text: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily): number {
+  let width = 0;
+  for (const character of text) {
+    const selected = docxPdfFont(character, bold, italic, family);
+    if (selected === "standard") width += measureStandard14TextWidth(character, docxFontName(family, bold, italic), size);
+    else if (selected === "cjk") width += size;
+    else {
+      const font = layoutFonts.get(selected) ?? selected;
+      width += font.getAdvanceWidthUnits(font.getGlyphId(character.codePointAt(0)!)) * size / font.unitsPerEm;
+    }
+  }
+  return width;
 }

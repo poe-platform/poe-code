@@ -1,3 +1,5 @@
+import { docxFitWidth } from "./docx-pdf-font.js";
+import { docxFitSpacing } from "./docx-run-size.js";
 import { sameRunBorder, runBorderLines } from "./docx-run-border.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTextShadow } from "./docx-shadow.js";
@@ -1203,7 +1205,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         textAscent = Math.max(textAscent, a);
         textDescent = Math.max(textDescent, docxFontHeight(surroundingSize, style.bold, !!style.italic, style.fontFamily) - a);
       }
-      const alignment = block.alignment, unitScale = alignment ? 1_000_000 : 1000;
+      const bodyFit = block.endnoteSeparator === undefined && !block.pagePosition;
+      const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
+      const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
+      const alignment = block.alignment, unitScale = bodyFit || alignment ? 1_000_000 : 1000;
       const tabStops = block.tabStops?.length ? block.tabStops : undefined;
       const columns = stories?.columnGap !== undefined, sized = !!tabStops || !!stories || alignment !== undefined || styles.some(style => style.border || style.emphasis || style.horizontalScale || style.characterSpacing || style.preserveSpace || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined);
       const maximum = columns || sized ? Math.floor(layout.contentWidth * unitScale) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
@@ -1219,12 +1224,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? char.toUpperCase() : char;
           const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           if (!char.trim() && !active?.preserveSpace) {
-            if (width && !whitespace) gap = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
+            if (width && !whitespace) gap = measureFit(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
             whitespace = true;
           } else {
             width += gap; gap = 0; whitespace = false;
             if (char === "." && decimal === undefined) decimal = width;
-            width += active?.image ? active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0) : active?.start === offset && active.math ? active.math.width * runSize : docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
+            width += active?.image ? active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0) : active?.start === offset && active.math ? active.math.width * runSize : measureFit(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
           }
           offset += char.length;
         }
@@ -1243,6 +1248,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         lines = [];
         let line = "", word = "", units = 0, wordUnits = 0, offset = 0, styleIndex = 0;
         let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false, gap = " ";
+        let paintAdjustment = 0, wordPaintAdjustment = 0, gapPaintAdjustment = 0;
         let previousSpacing: number | undefined, previousPaintSize = size;
         let wordBorder: DocxParagraphBorder | undefined, firstBorder: DocxParagraphBorder | undefined, lastBorder: DocxParagraphBorder | undefined, gapBorder: DocxParagraphBorder | undefined;
         const finishWord = () => {
@@ -1251,10 +1257,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const join = firstBorder && sameRunBorder(firstBorder, lastBorder) && sameRunBorder(firstBorder, gapBorder)
             ? 2 * (firstBorder.width + firstBorder.space) * unitScale : 0;
           const gapUnits = space - join;
-          if (line && units + gapUnits + wordUnits > lineMaximum(lines.length === 0)) { lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
+          if (line && units + gapUnits + wordUnits > lineMaximum(lines.length === 0)) { lines.push(line); lineWidths.push((units + paintAdjustment) / unitScale); line = ""; units = 0; paintAdjustment = 0; }
+          paintAdjustment += (line ? gapPaintAdjustment : 0) + wordPaintAdjustment;
           units += (line ? gapUnits : 0) + wordUnits;
           lastBorder = wordBorder; wordBorder = undefined; firstBorder = undefined;
-          line += (line ? gap : "") + word; word = ""; wordUnits = 0;
+          line += (line ? gap : "") + word; word = ""; wordUnits = 0; wordPaintAdjustment = 0;
         };
         for (const char of text) {
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
@@ -1262,9 +1269,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const math = active?.start === offset ? active.math : undefined, runSize = active?.math ? docxMathSize : active?.size ?? size;
           const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? char.toUpperCase() : char;
           const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
-          const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
-          const trackingAdvance = Math.max(0, docxCharacterSpacing(previousSpacing, previousPaintSize))
+          const tracking = measureSpacing(active?.characterSpacing, paintSize);
+          const trackingAdvance = Math.max(0, measureSpacing(previousSpacing, previousPaintSize))
             + (tracking < 0 && previousSpacing === active?.characterSpacing ? tracking : 0);
+          const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
+          const trackingAdjustment = bodyFit && alignment ? (Math.max(0, docxCharacterSpacing(previousSpacing, previousPaintSize))
+            + (paintTracking < 0 && previousSpacing === active?.characterSpacing ? paintTracking : 0) - trackingAdvance) * unitScale : 0;
+          const glyphAdjustment = bodyFit && alignment && !active?.image && !math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
+            - measureFit(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
           previousPaintSize = paintSize;
           previousSpacing = char === "\n" || char === "\t" ? undefined : active?.characterSpacing;
           if (char !== "\u00a0" && !char.trim()) {
@@ -1274,35 +1286,39 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               units = (nextDocxTab(tabStops, lineIndent(lines.length === 0) + units / unitScale, layout.contentWidth, span.width, span.decimal) - lineIndent(lines.length === 0)) * unitScale;
               tabPositions.set(offset, units / unitScale);
               line += (line ? " " : "") + "\t";
-              space = 0; whitespace = true; offset += char.length; continue;
+              space = 0; gapPaintAdjustment = 0; paintAdjustment = 0; whitespace = true; offset += char.length; continue;
             }
-            if (!whitespace) { space = 0; gap = ""; gapBorder = active?.border; }
+            if (!whitespace) { gapPaintAdjustment = 0; space = 0; gap = ""; gapBorder = active?.border; }
             else if (!sameRunBorder(gapBorder, active?.border)) gapBorder = undefined;
             if (!whitespace || active?.preserveSpace) {
-              space += sized ? Math.ceil((docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100 + trackingAdvance + (active?.spaceExpansion ?? 0)) * unitScale) : columns ? docxColumnTextWidth(" ", heading) : 1;
+              const advance = sized ? (measureFit(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + (active?.spaceExpansion ?? 0)) * unitScale : columns ? docxColumnTextWidth(" ", heading) : 1;
+              space += bodyFit ? advance : Math.ceil(advance);
+              gapPaintAdjustment += glyphAdjustment + trackingAdjustment;
               gap += " ";
             }
             whitespace = true;
-            if (char === "\n") { manualBreaks.add(lines.length); lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
+            if (char === "\n") { manualBreaks.add(lines.length); lines.push(line); lineWidths.push((units + paintAdjustment) / unitScale); line = ""; units = 0; paintAdjustment = 0; }
           } else {
             const afterSpace = whitespace;
-            if (afterSpace) space += trackingAdvance * unitScale;
+            if (afterSpace) { space += trackingAdvance * unitScale; gapPaintAdjustment += trackingAdjustment; }
             whitespace = false;
-            const next = active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? Math.ceil((docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100 + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            let next = active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? ((measureFit(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            if (!bodyFit) next = Math.ceil(next);
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
             const clearance = active?.border ? active.border.width + active.border.space : 0;
             const transition = sameRunBorder(wordBorder, active?.border) ? 0 : (wordBorder ? wordBorder.width + wordBorder.space : 0) + clearance;
             if ((columns || sized) && word && wordUnits + next + (transition + clearance) * unitScale > lineMaximum(lines.length === 0 && !line)) {
-              finishWord(); lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0;
+              finishWord(); lines.push(line); lineWidths.push((units + paintAdjustment) / unitScale); line = ""; units = 0; paintAdjustment = 0;
             }
             if (!word) firstBorder = active?.border;
             if (!sameRunBorder(wordBorder, active?.border)) wordUnits += ((wordBorder ? wordBorder.width + wordBorder.space : 0) + (active?.border ? active.border.width + active.border.space : 0)) * unitScale;
             wordBorder = active?.border;
             word += char; wordUnits += next;
+            wordPaintAdjustment += glyphAdjustment + (afterSpace ? 0 : trackingAdjustment);
           }
           offset += char.length;
         }
-        finishWord(); lines.push(line); lineWidths.push(units / unitScale);
+        finishWord(); lines.push(line); lineWidths.push((units + paintAdjustment) / unitScale);
       } else lines = text.split("\n").flatMap(line => block.preformatted ? [line] : columns ? wrapDocxColumnText(line, layout.contentWidth, heading) : wrapTextLines(line, maximum));
       if (!measuring && (block.keepNext || block.keepLines)) {
         const needed = keeps.get(blockIndex) ?? 0;

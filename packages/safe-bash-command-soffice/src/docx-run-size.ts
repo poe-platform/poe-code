@@ -35,9 +35,13 @@ export function docxRunScale(value: string): number {
   return Number.isInteger(percent) && percent >= 1 && percent <= 600 ? percent : 100;
 }
 
-export function docxCharacterSpacing(twips: number | undefined, size: number): number {
+export function docxFitSpacing(twips: number | undefined, size: number): number {
   // Writer clamps contraction to one sixth of the font height in integer twips.
-  const points = Math.max(twips ?? 0, -Math.trunc(size * 20 / 6)) / 20;
+  return Math.max(twips ?? 0, -Math.trunc(size * 20 / 6)) / 20;
+}
+
+export function docxCharacterSpacing(twips: number | undefined, size: number): number {
+  const points = docxFitSpacing(twips, size);
   // Writer emits integer PDF text adjustments in thousandths of the font size.
   return Math.trunc(points * 1000 / size) * size / 1000;
 }

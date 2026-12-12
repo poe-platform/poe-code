@@ -42,7 +42,7 @@ vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
   } };
 });
 
-const fixtures = JSON.parse(readFileSync(new URL("./fixtures/pandoc-lua-filters.json", import.meta.url), "utf8")) as {id: string; flags: string[]; script: string | number[]; path?: string; cwd?: string; status: number; bufferedStatus?: number; stdout?: string; bufferedStdout?: string; stderr?: string; bufferedStderr?: string}[];
+const fixtures = JSON.parse(readFileSync(new URL("./fixtures/pandoc-lua-filters.json", import.meta.url), "utf8")) as {id: string; flags: string[]; script: string | number[]; path?: string; cwd?: string; status: number; stdout?: string; stderr?: string}[];
 
 it.for(fixtures)("preserves TypeScript Lua behavior: $id", async (fixture, {signal, onTestFinished}) => {
   let expectedStdout = fixture.stdout ?? "A\n";

@@ -47,7 +47,7 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
       position += length;
     }
     const reduced = dimensions(width, height);
-    if (reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
+    if (lossless && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
     decoded = await decodeJpegToStorage(source, storage, signal);
   } else return undefined;
   const reduced = dimensions(decoded.width, decoded.height);

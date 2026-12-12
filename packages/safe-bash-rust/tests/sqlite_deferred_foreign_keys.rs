@@ -290,7 +290,10 @@ fn sqlite_deferred_foreign_key_does_not_defer_restrict_action() {
         },
     ).unwrap();
     assert_eq!(result.exit_code, 1, "{result:?}");
-    assert_eq!(result.stderr, "Error: FOREIGN KEY constraint failed\n");
+    assert_eq!(
+        result.stderr,
+        "Runtime error near line 1: FOREIGN KEY constraint failed (19)\n"
+    );
 }
 
 #[test]
@@ -310,7 +313,10 @@ fn sqlite_foreign_key_deferral_is_explicit_and_transaction_scoped() {
             },
         ).unwrap();
         assert_eq!(result.exit_code, 1, "{clause}, {begin}: {result:?}");
-        assert_eq!(result.stderr, "Error: FOREIGN KEY constraint failed\n");
+        assert_eq!(
+            result.stderr,
+            "Runtime error near line 1: FOREIGN KEY constraint failed (19)\n"
+        );
     }
 }
 

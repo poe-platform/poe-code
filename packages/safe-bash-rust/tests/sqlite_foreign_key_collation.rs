@@ -57,7 +57,7 @@ fn sqlite_foreign_keys_use_parent_collation_after_reopening() {
             if valid {
                 ""
             } else {
-                "Error: FOREIGN KEY constraint failed\n"
+                "Runtime error near line 1: FOREIGN KEY constraint failed (19)\n"
             }
         );
         assert_eq!((persisted.exit_code, persisted.stderr.as_str()), (0, ""));

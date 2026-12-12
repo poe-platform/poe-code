@@ -59,8 +59,8 @@ it("uses the caller-backed index for unordered CSV cells and closes it after exp
   const fs = createMemoryFuseFileSystem();
   const engine = createEngine({ formats: [csvFormat], workingFiles: { fs, directory: "/", cacheBytes: 16384 } });
   const operation = { signal: new AbortController().signal };
-  const cells = Array.from({ length: 3000 }, (_, index) => ({ row: 2999 - index, column: 0,
-    value: { kind: "string" as const, value: String(2999 - index) } }));
+  const cells = Array.from({ length: 4097 }, (_, index) => ({ row: 4096 - index, column: 0,
+    value: { kind: "string" as const, value: String(4096 - index) } }));
   const book = await engine.adoptWorkbook({ sheets: [{ id: "s", name: "Data", cells }] }, operation);
   const create = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs);
   let opens = 0, closes = 0;
@@ -69,7 +69,7 @@ it("uses the caller-backed index for unordered CSV cells and closes it after exp
   let text = "";
   await engine.writeWorkbook(book, { kind: "stream", sink: { async write(bytes) { text += new TextDecoder().decode(bytes); } } },
     { exportType: "Gnumeric_stf:stf_csv" }, operation);
-  expect(text).toBe(Array.from({ length: 3000 }, (_, row) => `${row}\n`).join(""));
+  expect(text).toBe(Array.from({ length: 4097 }, (_, row) => `${row}\n`).join(""));
   expect(opens).toBe(1); expect(closes).toBe(1);
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
   await engine.dispose();

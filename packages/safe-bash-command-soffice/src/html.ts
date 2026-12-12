@@ -522,7 +522,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         }
         const tableCss = parseCss("attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value ?? "" : "", {context: "declarationList"});
         const cssWidth = tableCss.type === "DeclarationList" && tableCss.children.some(declaration => declaration.type === "Declaration" && ident.decode(declaration.property).toLowerCase() === "width");
-        const columnWidths = htmlTableWidths("attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value : undefined, table.rows, table.cellStyles, table.padding, undefined, table.paragraphs, border === undefined || Number.parseInt(border, 10) === 0 ? 0 : 0.75, spacing);
+        const columnWidths = htmlTableWidths("attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value : undefined, table.rows, table.cellStyles, table.padding, undefined, table.paragraphs, borderWidth, spacing);
         if (tables.length) append(table.rows.map(row => row.join(" ")).join(" "));
         else blocks.splice(table.blockIndex, 0, { kind: "table", rows: table.rows, htmlCellPadding: table.padding, htmlCellSpacing: spacing, cellVerticals: table.cellVerticals,
           ...(border === undefined ? {} : {htmlLayoutBorder: borderWidth}),

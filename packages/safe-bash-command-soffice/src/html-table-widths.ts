@@ -14,11 +14,13 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
     const layoutBorder = border ?? (available === undefined ? 0 : 0.75);
     let left = cellPadding + spacing + (column === 0 ? layoutBorder : 0);
     let right = cellPadding + (column === columns - 1 ? layoutBorder + spacing : 0);
-    if (available !== undefined && border !== undefined && border > 0) {
+    if (border !== undefined && border > 0) {
       // Writer GetLeft/RightCellSpace also enforces clearance from painted
       // outer borders and internal hairlines, including the opposite edge.
       const clearance = Math.max(cellPadding, 28 / 20);
-      left = Math.max(left, (column === 0 ? border : 0) + clearance);
+      // Fixed allocation also includes Writer's single/double internal hairline.
+      const innerBorder = available === undefined ? (spacing === 0 ? 1 : 3) / 20 : 0;
+      left = Math.max(left, (column === 0 ? border : innerBorder) + clearance);
       right = Math.max(right, (column === columns - 1 ? border : 0) + clearance);
     }
     const padding = left + right;
@@ -69,7 +71,17 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
   if (requested <= minimum) return minimums;
   const maximum = maximums.reduce((sum, width) => sum + width, 0);
   // Beyond natural line widths, preserve the columns' content proportions.
-  if (requested >= maximum) return maximums.map(width => maximum ? width * requested / maximum : requested / maximums.length);
-  // While cells still wrap, distribute space according to their room to grow.
-  return minimums.map((width, column) => width + (maximums[column]! - width) * (requested - minimum) / (maximum - minimum));
+  const widths = requested >= maximum
+    ? maximums.map(width => maximum ? width * requested / maximum : requested / maximums.length)
+    // While cells still wrap, distribute space according to their room to grow.
+    : minimums.map((width, column) => width + (maximums[column]! - width) * (requested - minimum) / (maximum - minimum));
+  if (border !== undefined && border > 0) {
+    // Writer allocates integer twips. Keep the authored total in the last column.
+    let remaining = requested;
+    for (let column = 0; column < widths.length; column++) {
+      widths[column] = column === widths.length - 1 ? remaining : Math.floor(widths[column]! * 20) / 20;
+      remaining -= widths[column]!;
+    }
+  }
+  return widths;
 }

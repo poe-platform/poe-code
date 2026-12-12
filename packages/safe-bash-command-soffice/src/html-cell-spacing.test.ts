@@ -100,12 +100,14 @@ test(`HTML cellspacing participates in fixed-width constraints (file)`, async ()
     const zero = displays[0]!, zeroRow = zero.rows[0]!;
     for (const [index, display] of displays.entries()) {
       const row = display.rows[0]!;
-      near(row.width, width === 1 ? zeroRow.width + 3 * cases[index]![1] : 225);
+      // Recorded WASM minimum widths grow by .3/13.8pt for 2/8px spacing:
+      // spacing first fills the visible border's existing clearance.
+      near(row.width, width === 1 ? zeroRow.width + [0, 0.3, 13.8, 0.3][index]! : 225);
       near(display.glyphs[4]!.matrix[4], display.glyphs[6]!.matrix[4]);
       near(display.glyphs[0]!.matrix[4], zero.glyphs[0]!.matrix[4]);
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AAAAZBQ");
       assert.ok(display.glyphs.every(glyph => glyph.bbox[2] <= row.x + row.width));
-      if (width === 1) near(display.glyphs[4]!.matrix[4] - zero.glyphs[4]!.matrix[4], cases[index]![1]);
+      if (width === 1) near(display.glyphs[4]!.matrix[4] - zero.glyphs[4]!.matrix[4], [0, 0.1, 4.6, 0.1][index]!);
       else if (index === 2) assert.notEqual(display.glyphs[4]!.matrix[4], zero.glyphs[4]!.matrix[4], "fixed allocation uses the authored spacing");
     }
     assert.deepEqual(displays[1], displays[3], "omitted spacing keeps the 2px default");

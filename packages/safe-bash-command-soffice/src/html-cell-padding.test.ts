@@ -69,8 +69,8 @@ for (const route of ["command", "file"] as const) {
     }
     const zero = displays[1]!;
     for (const {display, rows, padding} of displays) {
-      // Zero-padding natural cells already reserve 1.4pt opposite a painted border.
-      const borderClearance = !width && padding > 0 ? 1.4 : 0;
+      // Zero-padding cells already reserve 1.4pt opposite a painted border.
+      const borderClearance = padding > 0 ? 1.4 : 0;
       near(rows[0]!.width - zero.rows[0]!.width, 4 * padding - borderClearance);
       near(rows[0]!.height - zero.rows[0]!.height, 2 * (Math.max(padding, 1.4) - 1.4));
       near(display.glyphs[4]!.matrix[4] - display.glyphs[0]!.matrix[4] -
@@ -99,7 +99,7 @@ for (const route of ["command", "file"] as const) {
       assert.ok(display.glyphs[7]!.bbox[3] < row.y);
       displays.push({width: row.width, padding});
     }
-    for (const {width, padding} of displays) near(width - displays[1]!.width, 4 * padding);
+    for (const {width, padding} of displays) near(width - displays[1]!.width, 4 * padding - (padding > 0 ? 1.4 : 0));
   });
 }
 

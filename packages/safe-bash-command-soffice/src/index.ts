@@ -2193,7 +2193,7 @@ function* runSofficeSteps(
           outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks);
         } else {
           outBytes = renderBlocksToText(blocks, isWordPackage(lowerIn) && targetExt === "txt" ? "\n" : "\n\n");
-          if (isWordPackage(lowerIn) && targetExt === "txt") {
+          if ((isWordPackage(lowerIn) || (!filterNameRaw && lowerIn.endsWith(".odt"))) && targetExt === "txt") {
             const encoded = new Uint8Array(outBytes.length + 3);
             encoded.set([0xef, 0xbb, 0xbf]);
             encoded.set(outBytes, 3);

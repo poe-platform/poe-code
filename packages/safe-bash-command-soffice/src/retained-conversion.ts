@@ -172,7 +172,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           output = { position, size: archive.size };
         } else if (format === "html" || format === "pdf") output = text;
         else {
-          const prefix = isWordPackage(input) && format === "txt" ? Uint8Array.of(0xef, 0xbb, 0xbf) : new Uint8Array();
+          const prefix = (isWordPackage(input) || (!explicitFilter && input.toLowerCase().endsWith(".odt"))) && format === "txt" ? Uint8Array.of(0xef, 0xbb, 0xbf) : new Uint8Array();
           const position = storage.allocate(prefix.length + text.size + 1);
           await storage.write(position, prefix);
           for (let offset = 0; offset < text.size; offset += 16384) {

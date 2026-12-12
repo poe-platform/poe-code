@@ -19,11 +19,11 @@ const sources = {
   odt: createStoredZipArchive({ "content.xml": encode('<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><text:p>Typography</text:p></office:text></office:body></office:document-content>') })
 };
 
-for (const api of ["sync", "async", "command"]) {
+for (const api of ["sync", "async", "command"]) for (const filter of ["txt", "txt:Text"]) {
   for (const [extension, bytes] of [...Object.entries(sources), ["txt", encode("\uFEFFTypography\n")] as const]) {
-    it(`${api} ${extension} Text filter emits the UTF-8 signature`, async () => {
+    it(`${api} ${extension} ${filter} preserves the selected UTF-8 signature`, async () => {
       const input = `/input.${extension}`;
-      const args = ["--headless", "--convert-to", "txt:Text", "--outdir", "/out", input];
+      const args = ["--headless", "--convert-to", filter, "--outdir", "/out", input];
       let output: Uint8Array;
       if (api === "command") {
         const fs = createMemoryFuseFileSystem();
@@ -42,7 +42,8 @@ for (const api of ["sync", "async", "command"]) {
         assert.equal(result.exitCode, 0, result.stderr);
         output = files.get("/out/input.txt")!;
       }
-      assert.deepEqual(output, encode("\uFEFFTypography\n"));
+      const signature = filter === "txt:Text" || extension === "odt" || extension === "docx" || bytes[0] === 0xef;
+      assert.deepEqual(output, encode(`${signature ? "\uFEFF" : ""}Typography\n`));
     });
   }
 }

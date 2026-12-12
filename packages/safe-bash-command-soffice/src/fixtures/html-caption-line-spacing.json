@@ -1,0 +1,196 @@
+[
+  {
+    "name": "caption-metrics-reduced-top-plain",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"top\">FIRST<br>SECOND<br>THIRD</caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 39.55,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      15.85,
+      31.7
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-top-paragraph",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"top\"><p>FIRST<br>SECOND<br>THIRD</p></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 39.55,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      15.85,
+      31.7
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-top-span8",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"top\"><span style=\"font-size:8pt\">FIRST<br>SECOND<br>THIRD</span></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 35.85,
+    "size": 8.0,
+    "advances": [
+      0.0,
+      10.55,
+      21.1
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-top-span24",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"top\"><span style=\"font-size:24pt\">FIRST<br>SECOND<br>THIRD</span></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 50.75,
+    "size": 24.0,
+    "advances": [
+      0.0,
+      31.7,
+      63.4
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-top-paragraph18",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"top\"><p style=\"line-height:18pt\">FIRST<br>SECOND<br>THIRD</p></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 43.75,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      18.0,
+      36.0
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-top-paragraph150",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"top\"><p style=\"line-height:150%\">FIRST<br>SECOND<br>THIRD</p></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 39.55,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      20.7,
+      41.4
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-top-spanArial",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"top\"><span style=\"font-family:Arial\">FIRST<br>SECOND<br>THIRD</span></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 39.6,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      15.85,
+      31.7
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-top-blank",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"top\">FIRST<br><br>THIRD</caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 39.55,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      31.7
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-top-paragraphblank",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"top\"><p>FIRST<br><br>THIRD</p></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 39.55,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      31.7
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-bottom-plain",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"bottom\">FIRST<br>SECOND<br>THIRD</caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 56.15,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      15.85,
+      31.7
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-bottom-paragraph",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"bottom\"><p>FIRST<br>SECOND<br>THIRD</p></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 56.15,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      15.85,
+      31.7
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-bottom-span8",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"bottom\"><span style=\"font-size:8pt\">FIRST<br>SECOND<br>THIRD</span></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 52.45,
+    "size": 8.0,
+    "advances": [
+      0.0,
+      10.55,
+      21.1
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-bottom-span24",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"bottom\"><span style=\"font-size:24pt\">FIRST<br>SECOND<br>THIRD</span></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 67.35,
+    "size": 24.0,
+    "advances": [
+      0.0,
+      31.7,
+      63.4
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-bottom-paragraph18",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"bottom\"><p style=\"line-height:18pt\">FIRST<br>SECOND<br>THIRD</p></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 60.35,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      18.0,
+      36.0
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-bottom-paragraph150",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"bottom\"><p style=\"line-height:150%\">FIRST<br>SECOND<br>THIRD</p></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 56.15,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      20.7,
+      41.4
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-bottom-spanArial",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"bottom\"><span style=\"font-family:Arial\">FIRST<br>SECOND<br>THIRD</span></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 56.2,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      15.85,
+      31.7
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-bottom-blank",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"bottom\">FIRST<br><br>THIRD</caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 56.15,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      31.7
+    ]
+  },
+  {
+    "name": "caption-metrics-reduced-bottom-paragraphblank",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><table border=\"0\"><caption align=\"bottom\"><p>FIRST<br><br>THIRD</p></caption><tr><td>A1</td></tr></table><p>After</p></body></html>",
+    "firstBaseline": 56.15,
+    "size": 12.0,
+    "advances": [
+      0.0,
+      31.7
+    ]
+  }
+]

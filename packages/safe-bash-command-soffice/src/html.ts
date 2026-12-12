@@ -592,6 +592,8 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (!exit && headings.has(tag) && previous?.kind === "paragraph" && previous.spaceAfter === 0) previous.spaceAfter = 283 / 20;
       paragraphCss = (tag === "p" || headings.has(tag)) && !exit ? attribute ?? "" : "";
       spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
+      // Writer captions use Text Body leading without the nested paragraph's lower margin.
+      if (tag === "caption" && !exit) spacing = {...paragraph, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing};
       leftMargin = margin;
       if (tag === "p" && pageBreakBefore) blocks.push({kind: "pageBreakBefore"});
       alignment = style.alignment;

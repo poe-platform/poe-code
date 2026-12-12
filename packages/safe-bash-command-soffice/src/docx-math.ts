@@ -533,7 +533,11 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       // LibreOffice's left scripts use 60% size and share their right edge.
       // Reserve the wider script before the base; keep its baseline independent.
       place(base, width + size * 0.025, 0);
-      place(sub, width - sub.width, -size * 2.8 / 12);
+      // SmSubSupNode keeps the complete lower script below its separation
+      // line. Retain the scalar's rounded baseline and move taller boxes down
+      // by their extra ascent; their descent then reserves the following line.
+      const scriptAscent = size * 0.6 * docxFontAscent(docxMathSize, false, false, docxMathFont) / docxMathSize;
+      place(sub, width - sub.width, -size * 2.8 / 12 - Math.max(0, sub.ascent - scriptAscent));
       place(sup, width - sup.width, size * 0.5);
     } else if (["sSup", "sSub", "sSubSup", "f"].includes(node.localName)) {
       const fraction = node.localName === "f";

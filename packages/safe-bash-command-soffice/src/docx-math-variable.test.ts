@@ -30,13 +30,14 @@ it(`preserves variable and upright math faces (${mode}, ${property || "default"}
         stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!);
-    assert.equal(pdf.extractText("raw").trim(), `Beforea${expression}bAfter`);
+    assert.equal(pdf.extractText("raw").trim().replaceAll(" ", ""), `Beforea${expression}bAfter`);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.ok(glyphs.slice(0, 6).every(g => g.fontName === "Courier" && g.fontSize === 24));
     let x = glyphs[6]!.matrix[4];
     for (const [index, char] of [...`a${expression}b`].entries()) {
       const glyph = glyphs[index + 6]!, font = "ab".includes(char) || !normal && "xy".includes(char) ? "Times-Italic" : "Times-Roman";
       const operator = !normal && "+/".includes(char);
+      if (index === 1 || index === expression.length + 1) x += 1.2;
       if (operator) x += char === "/" ? 0.9 : 0.65;
       assert.equal(glyph.fontName, operator ? "OpenSymbol" : font);
       assert.equal(glyph.fontSize, 12);

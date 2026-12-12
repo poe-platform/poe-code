@@ -100,7 +100,16 @@ export function docxMathBox(root: MathElement): DocxMathBox {
     };
     const sequence = (children: readonly MathElement[]) => {
       for (const child of children) {
+        const followsOperand = context.operand;
         const part = visit(child, size, normal, context);
+        const first = part.runs[0];
+        // Separate OMML operands retain SmExpressionNode's horizontal distance
+        // (1.2pt at 12pt). Text fragments within a run remain one lexical token;
+        // operators already supply their own binary/unary spacing.
+        if (node.localName !== "r" && box.width && followsOperand && first &&
+            !first.symbol && !"+-=−)]},;*/<>≤≥≠×÷".includes(first.text[0]!) && first.text[0]!.trim()) {
+          box.width += size * 0.1;
+        }
         place(part, box.width, 0);
         // Runs share lexical context; structured operands have their own inner
         // expressions but count as one operand in the enclosing expression.

@@ -45,7 +45,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     const result = await convert(["--convert-to", "pdf", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(files.get("/input.pdf")!);
-    assert.equal(pdf.extractText("raw").trim(), "Before" + "x2+".repeat(settings.length) + "After");
+    assert.equal(pdf.extractText("raw").trim().replaceAll(" ", ""), "Before" + "x2+".repeat(settings.length) + "After");
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     const math = glyphs.slice(6, -5);
     assert.ok(math.every(glyph => glyph.fontSize === 12));
@@ -65,7 +65,8 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     const result = await convert(["--convert-to", "pdf", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(files.get("/input.pdf")!), display = pdf.getPage(0).evaluateDisplayList();
-    assert.equal(pdf.extractText("raw").trim(), `Before${text}zAfter`);
+    assert.ok(pdf.extractText("raw").includes(text));
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), `Before${text}zAfter`);
     assert.equal(display.paths.length, 0, "literal operators do not create equation structures");
     const math = display.glyphs.slice(6, -5);
     assert.ok(math.slice(0, -1).every(glyph => glyph.fontName === "Times-Roman" && glyph.fontSize === 12));

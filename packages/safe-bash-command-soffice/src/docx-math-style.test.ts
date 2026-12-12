@@ -27,7 +27,7 @@ it(`accepts math run style metadata without losing text or normal/literal semant
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/output/input.pdf") : files.get("/output/input.pdf")!);
     assert.equal(pdf.pageCount, 1);
-    assert.equal(pdf.extractText("raw").trim(), "BeforexxnlyAfter");
+    assert.equal(pdf.extractText("raw").trim().replaceAll(" ", ""), "BeforexxnlyAfter");
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     // The pinned WASM accepts all four styles with the default variable face.
     // Keep the existing nor/lit behavior and ensure it stays local to its run.

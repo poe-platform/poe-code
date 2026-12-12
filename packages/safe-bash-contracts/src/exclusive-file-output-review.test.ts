@@ -1,9 +1,9 @@
 import { readFuseDirectory, readFuseFile, setattrFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type InvocationCleanup } from "../../src/contracts/index.js";
-import { openFileOutput, type FileOutputOpenOptions } from "../../src/contracts/filesystem-output.js";
-import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { FsError, type InvocationCleanup } from "./index.js";
+import { openFileOutput, type FileOutputOpenOptions } from "./filesystem-output.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 
 function deferred() {
   let resolve!: () => void;

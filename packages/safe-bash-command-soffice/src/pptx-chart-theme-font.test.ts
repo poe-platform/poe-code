@@ -13,8 +13,8 @@ const original = readFileSync(new URL("./fixtures/chart-font-calibri.pptx", impo
 // Liberation Sans and Liberation Serif). Layout and tick selection are separate.
 const controls = [
   {minor: "Calibri", face: "Carlito-Regular", widths: [10.404, 9.774, 31.698, 53.190]},
-  {minor: "Arial", face: "Helvetica", widths: [11.988, 11.988, 34.938, 61.020]},
-  {minor: "Times New Roman", face: "Times-Roman", widths: [12.996, 11.988, 32.976, 52.938]},
+  {minor: "Arial", face: "LiberationSans", widths: [11.988, 11.988, 34.938, 61.020]},
+  {minor: "Times New Roman", face: "LiberationSerif", widths: [12.996, 11.988, 32.976, 52.938]},
   {minor: "Times New Roman", direct: "Calibri", face: "Carlito-Regular", widths: [10.404, 9.774, 31.698, 53.190]},
   {minor: "Calibri", direct: "+mn-lt", face: "Carlito-Regular", widths: [10.404, 9.774, 31.698, 53.190]},
   {minor: "", face: "Helvetica", widths: [11.988, 11.988, 34.938, 61.020]}

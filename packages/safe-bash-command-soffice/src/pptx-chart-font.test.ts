@@ -29,7 +29,7 @@ for (const family of ["Calibri", "Arial"]) for (const [properties, suffix] of [[
       const glyphs = display.glyphs;
       const text = glyphs.map(g => g.unicode).join("");
       for (const label of ["A", "B", "First", "Second", "10", "20"]) assert.ok(text.includes(label), text);
-      const expected = family === "Calibri" ? `Carlito-${suffix}` : suffix === "Regular" ? "Helvetica" : `Helvetica-${suffix!.replace("Italic", "Oblique")}`;
+      const expected = family === "Calibri" ? `Carlito-${suffix}` : suffix === "Regular" ? "LiberationSans" : `LiberationSans-${suffix}`;
       assert.ok(glyphs.every(g => g.fontName?.split("+").at(-1) === expected), glyphs.map(g => g.fontName).join(","));
       assert.ok(glyphs.every(g => Math.abs(g.fontSize - 18) < 0.001));
       // Categories are centered at their column-group centers, using the drawn face's advance.

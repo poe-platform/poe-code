@@ -102,7 +102,7 @@ for (const [fontSize, keySize, baselineOffset] of [[12, 7.2, 0.511], [18, 10.8, 
       assert.ok(Math.abs(key.y - label.matrix[5] - baselineOffset) < 0.5, "key aligns to its text line");
       assert.ok(Math.abs(label.matrix[4] - key.x - key.width - fontSize / 2) < 0.001, "text follows the actual key width");
       assert.equal(label.fontSize, fontSize);
-      assert.equal(label.fontName, "Helvetica");
+      assert.equal(label.fontName, "LiberationSans");
     }
     if (position === "r") {
       assert.equal(swatches[0]!.x, swatches[1]!.x);

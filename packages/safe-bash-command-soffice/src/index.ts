@@ -1469,7 +1469,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             return [{...paragraph, top, image}];
           }
           if (!paragraph.margins) return [paragraph];
-          const available = Math.max(1, (columnWidths?.[column] ?? colWidth) - (paragraph.margins[0] + paragraph.margins[1] + (block.htmlAutoWidth ? 2.5 : 0)));
+          const available = Math.max(1, (columnWidths?.[column] ?? colWidth) - (paragraph.margins[0] + paragraph.margins[1]));
           const lines = new DocxCellLines(available, paragraph.lineSpacing), spans: ReturnType<DocxCellLines["finish"]>[] = [];
           let position = 0, styleIndex = 0;
           for (const character of paragraph.text) {

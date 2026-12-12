@@ -153,6 +153,40 @@ for (const route of ["command", "file"] as const) {
       assert.equal(display.paths.length, 0);
     });
   }
+  // Recorded @matbee/libreoffice-converter@2.7.2 WASM column-origin differences
+  // for WWWW at 8, 8.25, 9, 10, 10.5, 11 and 12pt. Compare against the 12pt
+  // control to cancel the independent cellspacing/origin/padding differences.
+  for (const [family, expected] of [
+    ["Arial", [32.15, 32.15, 35, 37.8, 40.65, 43.45, 46.3]],
+    ["Courier New", [20.8, 20.8, 22.6, 24.4, 26.2, 28, 29.8]]
+  ] as const) test(`HTML natural ${family} columns use device metrics and retain authored sizes (${route})`, async () => {
+    const widths: number[] = [];
+    for (const size of [8, 8.25, 9, 10, 10.5, 11, 12]) {
+      const display = await convert(`<table border="0" cellpadding="0" cellspacing="0"><tr><td style="font-family:${family};font-size:${size}pt">WWWW</td><td style="font-family:Arial;font-size:12pt">Z</td></tr></table>`, route);
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "WWWWZ");
+      assert.ok(display.glyphs.slice(0, 4).every(glyph => glyph.fontSize === size));
+      assert.equal(new Set(display.glyphs.slice(0, 4).map(glyph => glyph.baselineY)).size, 1, "the recorded word fits on one line");
+      widths.push(display.glyphs[4]!.matrix[4] - display.glyphs[0]!.matrix[4]);
+      assert.equal(display.paths.length, 0);
+    }
+    for (const [index, width] of widths.entries()) {
+      const delta = width - widths.at(-1)!;
+      assert.ok(Math.abs(delta - (expected[index]! - expected.at(-1)!)) < 0.1, `${family} control ${index}: ${delta}`);
+    }
+    assert.equal(widths[0], widths[1], "8pt and 8.25pt share the same device font height");
+  });
+  test(`HTML natural columns measure each effective run across rows (${route})`, async () => {
+    const widths: number[] = [];
+    for (const size of [8, 8.25]) {
+      const display = await convert(`<table border="1"><tr><td>A</td><td>Z</td></tr><tr><td style="font-family:Arial;font-size:${size}pt">WW<span style="font-family:Courier New;font-size:10pt">WW</span><b>WW</b></td><td>Z</td></tr></table>`, route);
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AZWWWWWWZ");
+      const neighbors = display.glyphs.filter(glyph => glyph.unicode === "Z");
+      assert.equal(neighbors[0]!.matrix[4], neighbors[1]!.matrix[4]);
+      assert.deepEqual(display.glyphs.slice(2, 8).map(glyph => glyph.fontSize), [size, size, 10, 10, size, size]);
+      widths.push(neighbors[0]!.matrix[4] - display.glyphs[0]!.matrix[4]);
+    }
+    assert.equal(widths[0], widths[1]);
+  });
   test(`HTML natural columns use widest row and effective styles (${route})`, async () => {
     const display = await convert('<table border="1" style="font-family:Arial;font-size:12pt"><tr><td>A</td><td>Z</td></tr><tr><td>WWWWWWWWWWWW</td><td>Z</td></tr></table>', route);
     const neighbors = display.glyphs.filter(glyph => glyph.unicode === "Z");

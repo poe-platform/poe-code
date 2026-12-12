@@ -19,7 +19,11 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
       for (const character of paragraph.text) {
         while (paragraph.styles[styleIndex] && paragraph.styles[styleIndex]!.end <= offset) styleIndex++;
         const next = paragraph.styles[styleIndex], active = next && next.start <= offset ? next : undefined;
-        const width = docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily);
+        const size = active?.size ?? 10;
+        // Writer's HTML auto-layout measures on a 96dpi device with integer pixel
+        // font heights (VCL ImplNewFont / FreetypeFont). Keep PDF run sizes intact.
+        const measuredSize = available === undefined ? size : Math.max(1, Math.round(size / 0.75)) * 0.75;
+        const width = docxRunWidth(character, measuredSize, !!active?.bold, !!active?.italic, active?.fontFamily);
         if (" \t\r\n".includes(character)) word = 0;
         else word += width;
         line = "\r\n".includes(character) ? 0 : line + width;

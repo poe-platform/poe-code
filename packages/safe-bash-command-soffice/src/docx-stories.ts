@@ -16,7 +16,7 @@ import { docxFontDescent, docxFontHeight, docxParagraphAscent, docxScript } from
 import { nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 import { PdfError } from "@poe-code/pdf-ast";
 
-export interface DocxStoryStyle { spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
+export interface DocxStoryStyle { escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export interface DocxStoryLine<Image> {
   height: number;
@@ -240,7 +240,7 @@ export class DocxStoryLines<Image = never> {
   }
   add(text: string, style: DocxStoryStyle = {}): void {
     let previousStyle = this.style;
-    if (this.style.sourceFontFamily !== style.sourceFontFamily || this.style.spaceExpansion !== style.spaceExpansion || this.style.autoKerning !== style.autoKerning || this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
+    if (this.style.escapementSize !== style.escapementSize || this.style.sourceFontFamily !== style.sourceFontFamily || this.style.spaceExpansion !== style.spaceExpansion || this.style.autoKerning !== style.autoKerning || this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
       this.flushText(); this.textX = this.width; this.style = style;
     }
     const size = style.size ?? 11;
@@ -322,7 +322,7 @@ export class DocxStoryLines<Image = never> {
       this.previousCharacter = expansion ? "" : char;
       // The new paint run starts after the preceding run's contextual advance.
       if (!this.line) this.textX += kern;
-      this.lineHeight = Math.max(this.lineHeight, style.size === undefined ? 15 : docxFontHeight(size, style.bold, style.italic, style.fontFamily));
+      this.lineHeight = Math.max(this.lineHeight, style.size === undefined ? 15 : docxFontHeight(style.escapementSize ?? size, style.bold, style.italic, style.fontFamily));
       if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
       if (expansion) {
         this.flushText(); this.textX = this.width + expansion;
@@ -354,7 +354,7 @@ export class DocxStoryLines<Image = never> {
       }
       this.width = run.x + measure(run.text);
       this.lineHeight = this.runs.reduce((height, part) => Math.max(height,
-        "text" in part ? part.size === undefined ? 15 : docxFontHeight(part.size, part.bold, part.italic, part.fontFamily) : Math.max(15, part.height + 4)), 0);
+        "text" in part ? part.size === undefined ? 15 : docxFontHeight(part.escapementSize ?? part.size, part.bold, part.italic, part.fontFamily) : Math.max(15, part.height + 4)), 0);
       this.endLine(undefined, true);
       // Replay just the displaced word with its original styles. The normal
       // character loop also bounds words wider than an otherwise empty line.
@@ -364,7 +364,7 @@ export class DocxStoryLines<Image = never> {
     this.endLine(undefined, true);
   }
   private flushText(): void {
-    if (this.line) this.runs.push({...(this.style.autoKerning === undefined ? {} : {autoKerning: this.style.autoKerning}), ...(this.style.baselineRise === undefined ? {} : {baselineRise: this.style.baselineRise}), text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: this.style.underline ?? false, strike: this.style.strike ?? false, color: this.style.color, highlight: this.style.highlight, fontFamily: this.style.fontFamily, ...(this.style.sourceFontFamily === undefined ? {} : {sourceFontFamily: this.style.sourceFontFamily})});
+    if (this.line) this.runs.push({...(this.style.escapementSize === undefined ? {} : {escapementSize: this.style.escapementSize}), ...(this.style.autoKerning === undefined ? {} : {autoKerning: this.style.autoKerning}), ...(this.style.baselineRise === undefined ? {} : {baselineRise: this.style.baselineRise}), text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: this.style.underline ?? false, strike: this.style.strike ?? false, color: this.style.color, highlight: this.style.highlight, fontFamily: this.style.fontFamily, ...(this.style.sourceFontFamily === undefined ? {} : {sourceFontFamily: this.style.sourceFontFamily})});
     this.line = "";
   }
   addField(text: string, style: DocxStoryStyle): void {

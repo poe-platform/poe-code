@@ -52,3 +52,17 @@ for (const route of ["command", "file", "sync"]) for (const note of ["footnote",
     }
   });
 }
+
+for (const route of ["command", "file", "sync"]) for (const note of ["footnote", "endnote"]) for (const face of ["arial-24", "times-24", "mono-12", "mono-24"]) for (const alignment of ["baseline", "superscript"]) {
+  it(`preserves source-size note layout (${route}, ${note}, ${face}, ${alignment})`, async () => {
+    const name = `${note}-${face}-${alignment}`;
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-superscript/${name}.docx`, import.meta.url)));
+    const actual = (await convert(input, route)).glyphs.filter(g => g.unicode.trim());
+    const expected = PdfDocument.load(new Uint8Array(await readFile(new URL(`./fixtures/docx-note-superscript/${name}-wasm.pdf`, import.meta.url)))).getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim());
+    assert.equal(actual.map(g => g.unicode).join(""), expected.map(g => g.unicode).join(""));
+    for (let i = 0; i < expected.length; i++) {
+      assert.equal(actual[i]!.fontSize, expected[i]!.fontSize);
+      assert.ok(Math.abs(actual[i]!.baselineY - expected[i]!.baselineY) < 0.1, `${i}: ${actual[i]!.unicode} baseline ${actual[i]!.baselineY} vs ${expected[i]!.baselineY}`);
+    }
+  });
+}

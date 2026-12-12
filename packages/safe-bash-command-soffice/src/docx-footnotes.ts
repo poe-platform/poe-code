@@ -9,8 +9,8 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
     let ascent = 0, descent = 0;
     // Tab spans only paint decoration; they do not change the note line box.
     for (const run of line.runs) if ("text" in run && run.tabWidth === undefined) {
-      const height = docxFontHeight(run.size ?? 11, run.bold, run.italic, run.fontFamily);
-      const below = Math.round(docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily) * 20) / 20;
+      const height = docxFontHeight(run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily);
+      const below = Math.round(docxFontDescent(run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily) * 20) / 20;
       ascent = Math.max(ascent, height - below);
       descent = Math.max(descent, below);
     }

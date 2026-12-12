@@ -351,7 +351,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
             const inherited = styleFonts(paragraph, run);
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
-            const script = inherited.verticalAlign ? docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily) : {};
+            const script = inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily)} : {};
             const underline = inherited.underline;
             const highlight = inherited.highlight;
             for (const node of run.children) {
@@ -1281,7 +1281,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (style.end <= start) continue;
           if (style.math && style.start >= start) equations.push(style.math);
           hasImage ||= !!style.image;
-          const runSize = style.math ? docxMathSize : style.citationSize ?? style.size ?? size;
+          const runSize = style.math ? docxMathSize : style.citationSize ?? style.escapementSize ?? style.size ?? size;
           if (style.start > covered) {
             natural = Math.max(natural, docxFontHeight(size, heading));
             ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
@@ -1289,7 +1289,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           // Note justification uses integer-twip portion widths, not PDF advances.
           if (alignment === "both" && block.endnoteSeparator !== undefined) {
-            const paintSize = docxScript(runSize, style.verticalAlign, style.bold, !!style.italic, style.fontFamily).size;
+            const paintSize = docxScript(style.size ?? runSize, style.verticalAlign, style.bold, !!style.italic, style.fontFamily).size;
             const width = docxRunWidth(text.slice(Math.max(start, style.start), Math.min(end, style.end)), paintSize, style.bold, !!style.italic, style.fontFamily);
             justificationWidth += Math.round(width * 20) / 20 - width;
           }

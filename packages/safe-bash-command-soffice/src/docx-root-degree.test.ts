@@ -11,8 +11,8 @@ const fraction = `<m:f><m:num>${run("x")}</m:num><m:den>${run("y")}</m:den></m:f
 function document(degree: string, operand: string, properties = '<m:radPr><m:degHide m:val="0"/></m:radPr>') {
   return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body><w:p>' +
-    `<w:r><w:t>Before </w:t></w:r><m:oMath><m:rad>${properties}<m:deg>${run(degree)}</m:deg><m:e>${operand}</m:e></m:rad></m:oMath>` +
-    '<w:r><w:t> after</w:t></w:r></w:p></w:body></w:document>')});
+    `<w:r><w:t xml:space="preserve">Before </w:t></w:r><m:oMath><m:rad>${properties}<m:deg>${run(degree)}</m:deg><m:e>${operand}</m:e></m:rad></m:oMath>` +
+    '<w:r><w:t xml:space="preserve"> after</w:t></w:r></w:p></w:body></w:document>')});
 }
 
 for (const mode of ["command", "async", "sync"] as const)

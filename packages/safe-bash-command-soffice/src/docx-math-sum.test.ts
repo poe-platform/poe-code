@@ -11,7 +11,7 @@ const properties = '<m:chr m:val="∑"/><m:limLoc m:val="undOvr"/>';
 const sum = (settings = properties, operand = run("i")) => `<m:nary><m:naryPr>${settings}</m:naryPr><m:sub>${run("i=1")}</m:sub><m:sup>${run("3")}</m:sup><m:e>${operand}</m:e></m:nary>`;
 const document = (equation: string, prose = false) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
   '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body><w:p>' +
-  `${prose ? '<w:r><w:t>Before </w:t></w:r>' : ""}<m:oMath>${equation}</m:oMath>${prose ? '<w:r><w:t> after</w:t></w:r>' : ""}</w:p></w:body></w:document>`)});
+  `${prose ? '<w:r><w:t xml:space="preserve">Before </w:t></w:r>' : ""}<m:oMath>${equation}</m:oMath>${prose ? '<w:r><w:t xml:space="preserve"> after</w:t></w:r>' : ""}</w:p></w:body></w:document>`)});
 
 for (const mode of ["command", "async", "sync"] as const)
 for (const sample of ["reference", "hidden", "lower hidden", "upper hidden", "nested"] as const)

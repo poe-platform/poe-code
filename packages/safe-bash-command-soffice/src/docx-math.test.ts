@@ -47,7 +47,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
   });
 
   for (const operand of ["9", "12345"]) it(`renders a square root without overlapping prose (${convert.name}, ${operand})`, async () => {
-    const input = archive(`<w:p><w:r><w:t>Before </w:t></w:r><m:oMath>${root(operand)}</m:oMath><w:r><w:t> after</w:t></w:r></w:p>`);
+    const input = archive(`<w:p><w:r><w:t xml:space="preserve">Before </w:t></w:r><m:oMath>${root(operand)}</m:oMath><w:r><w:t xml:space="preserve"> after</w:t></w:r></w:p>`);
     const files = new Map([["/input.docx", input]]);
     const result = await convert(["--convert-to", "pdf", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -125,7 +125,7 @@ for (const archival of [false, true])
 for (const repeated of [false, true])
 it(`retains searchable square roots in reading order (${mode}, PDF/A=${archival}, repeated=${repeated})`, async () => {
   const equation = root("9") + (repeated ? run("+") + root("9") : "");
-  const input = archive(`<w:p><w:r><w:t>Before </w:t></w:r><m:oMath>${equation}</m:oMath><w:r><w:t> after</w:t></w:r></w:p>`);
+  const input = archive(`<w:p><w:r><w:t xml:space="preserve">Before </w:t></w:r><m:oMath>${equation}</m:oMath><w:r><w:t xml:space="preserve"> after</w:t></w:r></w:p>`);
   const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
   const format = archival ? 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":"1"}}' : "pdf";
   const args = ["--headless", "--convert-to", format, "/input.docx"];

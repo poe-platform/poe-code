@@ -11,7 +11,7 @@ const integral = (settings = '<m:chr m:val="∫"/>', operand = run("i")) =>
   `<m:nary><m:naryPr>${settings}</m:naryPr><m:sub>${run("i=1")}</m:sub><m:sup>${run("3")}</m:sup><m:e>${operand}</m:e></m:nary>`;
 const document = (equation: string, prose = false) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
   '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body><w:p>' +
-  `${prose ? '<w:r><w:t>Before </w:t></w:r>' : ""}<m:oMath>${equation}</m:oMath>${prose ? '<w:r><w:t> after</w:t></w:r>' : ""}</w:p></w:body></w:document>`)});
+  `${prose ? '<w:r><w:t xml:space="preserve">Before </w:t></w:r>' : ""}<m:oMath>${equation}</m:oMath>${prose ? '<w:r><w:t xml:space="preserve"> after</w:t></w:r>' : ""}</w:p></w:body></w:document>`)});
 
 // The measured WASM integral ignores grow; compare complete glyph geometry.
 for (const hideLower of [false, true]) for (const hideUpper of [false, true])

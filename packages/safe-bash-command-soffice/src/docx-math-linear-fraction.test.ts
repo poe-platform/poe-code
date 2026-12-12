@@ -11,7 +11,7 @@ const fraction = (numerator: string, type: string) =>
   `<m:f><m:fPr><m:type m:val="${type}"/></m:fPr><m:num>${run(numerator)}</m:num><m:den>${run("2")}</m:den></m:f>`;
 const document = (equation: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
   '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body>' +
-  `<w:p><w:r><w:t>Before </w:t></w:r><m:oMath>${equation}</m:oMath><w:r><w:t> after</w:t></w:r></w:p>` +
+  `<w:p><w:r><w:t xml:space="preserve">Before </w:t></w:r><m:oMath>${equation}</m:oMath><w:r><w:t xml:space="preserve"> after</w:t></w:r></w:p>` +
   '</w:body></w:document>')});
 
 for (const mode of ["command", "async", "sync"] as const)

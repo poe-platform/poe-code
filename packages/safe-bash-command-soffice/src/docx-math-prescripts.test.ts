@@ -11,7 +11,7 @@ const prescripts = (lower = "6", upper = "14", properties = "") =>
   `<m:sPre>${properties}<m:sub>${run(lower)}</m:sub><m:sup>${run(upper)}</m:sup><m:e>${run("C")}</m:e></m:sPre>`;
 const document = (equation: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
   '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body>' +
-  `<w:p><w:r><w:t>Before </w:t></w:r><m:oMath>${equation}</m:oMath><w:r><w:t> after</w:t></w:r></w:p>` +
+  `<w:p><w:r><w:t xml:space="preserve">Before </w:t></w:r><m:oMath>${equation}</m:oMath><w:r><w:t xml:space="preserve"> after</w:t></w:r></w:p>` +
   '<w:p><w:r><w:t>Next line</w:t></w:r></w:p></w:body></w:document>')});
 
 for (const mode of ["command", "async", "sync"] as const)

@@ -225,14 +225,14 @@ describe("obscure env, umask, builtin, command, shopt, readonly, cd, and timeout
       assert.equal(r1.exitCode, 1);
       assert.match(
         r1.stderr,
-        /shopt: bogus_opt: unsupported shell option name \(supported: dotglob, expand_aliases, extglob, failglob, globstar, inherit_errexit, lastpipe, nocaseglob, nocasematch, nullglob, xpg_echo, extdebug\)\n$/,
+        /shopt: bogus_opt: unsupported shell option name \(supported: cdable_vars, checkhash, dotglob, expand_aliases, extglob, failglob, globskipdots, globstar, inherit_errexit, lastpipe, nocaseglob, nocasematch, nullglob, patsub_replacement, shift_verbose, sourcepath, varredir_close, xpg_echo, extdebug\)\n$/,
       );
 
       const r2 = await h.exec("shopt -o bogus_set_opt");
       assert.equal(r2.exitCode, 1);
       assert.match(
         r2.stderr,
-        /shopt: bogus_set_opt: unsupported shell option name \(supported: allexport, braceexpand, errexit, noclobber, noexec, noglob, nounset, pipefail, errtrace, functrace\)\n$/,
+        /shopt: bogus_set_opt: unsupported shell option name \(supported: allexport, braceexpand, emacs, errexit, hashall, histexpand, history, ignoreeof, interactive-comments, keyword, monitor, noclobber, noexec, noglob, nolog, notify, nounset, onecmd, physical, pipefail, posix, privileged, verbose, vi, xtrace, errtrace, functrace\)\n$/,
       );
     });
   });
@@ -247,16 +247,23 @@ describe("obscure env, umask, builtin, command, shopt, readonly, cd, and timeout
           .split("\n")
           .map((l) => l.split(/\s+/)[0]),
         [
+          "cdable_vars",
+          "checkhash",
           "dotglob",
           "expand_aliases",
           "extglob",
           "failglob",
+          "globskipdots",
           "globstar",
           "inherit_errexit",
           "lastpipe",
           "nocaseglob",
           "nocasematch",
           "nullglob",
+          "patsub_replacement",
+          "shift_verbose",
+          "sourcepath",
+          "varredir_close",
           "xpg_echo",
           "extdebug",
         ],
@@ -272,12 +279,29 @@ describe("obscure env, umask, builtin, command, shopt, readonly, cd, and timeout
         [
           "allexport",
           "braceexpand",
+          "emacs",
           "errexit",
+          "hashall",
+          "histexpand",
+          "history",
+          "ignoreeof",
+          "interactive-comments",
+          "keyword",
+          "monitor",
           "noclobber",
           "noexec",
           "noglob",
+          "nolog",
+          "notify",
           "nounset",
+          "onecmd",
+          "physical",
           "pipefail",
+          "posix",
+          "privileged",
+          "verbose",
+          "vi",
+          "xtrace",
           "errtrace",
           "functrace",
         ],

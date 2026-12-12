@@ -132,7 +132,7 @@ await environment.close();
 Runtime resolution merges user and workspace policies, applies per-call overrides,
 and rejects unsupported detach or workspace-transfer requests. Host
 policies come from the owned Rust packages; Node performs filesystem and process
-effects. The package ships one addon and local hosts, with no npm runtime dependency.
+effects. The package ships one addon and local hosts, using SafeFS for filesystem operations.
 
 ```typescript
 import { bridgeResourcesForRun, cleanupResourcesForRun } from '@poe-code/agent-spawn-rust';

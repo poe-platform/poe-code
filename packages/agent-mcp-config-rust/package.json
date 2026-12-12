@@ -2,7 +2,7 @@
   "name": "@poe-code/agent-mcp-config-rust",
   "version": "0.1.0",
   "private": true,
-  "description": "Additive Rust MCP agent configuration with zero npm runtime dependencies",
+  "description": "Additive Rust MCP agent configuration with native Node bindings",
   "type": "module",
   "license": "MIT",
   "main": "dist/index.js",
@@ -45,5 +45,9 @@
     "type": "git",
     "url": "git+https://github.com/poe-platform/poe-code.git",
     "directory": "packages/agent-mcp-config-rust"
+  },
+  "dependencies": {
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   }
 }

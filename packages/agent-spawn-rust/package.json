@@ -59,5 +59,9 @@
   },
   "imports": {
     "#config-extends-filesystem": "./dist/harness/config/extends/default-filesystem.js"
+  },
+  "dependencies": {
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   }
 }

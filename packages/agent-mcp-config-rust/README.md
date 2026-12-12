@@ -31,8 +31,8 @@ Use `dryRun: true` to preview through mutation observers. HTTP servers accept an
 paths, shapes and disabled-server behavior are selected automatically.
 
 This is a private, additive implementation: existing integrations still use
-their original packages. It ships one native addon and no npm runtime
-dependencies. The Rust core uses the standard library and own path crates;
+their original packages. It ships one native addon and uses SafeFS for filesystem
+operations. The Rust core uses the standard library and own path crates;
 napi-rs powers the Node binding. Node built-ins handle filesystem operations,
 URL parsing and JavaScript object behavior. Foreign server values retain their
 references, getter order and thrown errors.

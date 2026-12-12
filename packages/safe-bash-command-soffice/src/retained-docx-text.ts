@@ -786,7 +786,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   }
                 } else if (["pPr", "rPr", "t", "fldSimple", "fldChar", "instrText"].includes(name)) {
                   for await (const element of story.elements(index, story.count, [name], true)) {
-                    if (name === "rPr") for await (const property of story.elements(element.open + 1, element.end, ["b", "i", "u", "color", "sz", "rFonts", "rPrChange"], true, true)) {
+                    if (name === "rPr") for await (const property of story.elements(element.open + 1, element.end, ["b", "i", "u", "strike", "color", "sz", "rFonts", "rPrChange"], true, true)) {
                       const propertyName = await story.name(property.name);
                       // Revision history follows the current run properties.
                       if (propertyName === "rPrChange") break;
@@ -797,6 +797,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       }
                       if (propertyName === "b") style.bold = !["0", "false", "off"].includes(await value(story, property, "val") ?? "");
                       else if (propertyName === "i") style.italic = !["0", "false", "off"].includes(await value(story, property, "val") ?? "");
+                      else if (propertyName === "strike") style.strike = !["0", "false", "off"].includes(await value(story, property, "val") ?? "");
                       else if (propertyName === "u") {
                         const underline = await value(story, property, "val");
                         style.underline = underline === undefined || underline === "single";

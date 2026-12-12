@@ -66,6 +66,9 @@ export function publicBundledManifest(manifest) {
   // npm's publish-time normalization recreates '*' dependency requests from this list.
   delete result.bundleDependencies;
   delete result.bundledDependencies;
+  delete result.poeCode;
+  delete result.scripts;
+  delete result.devDependencies;
   return result;
 }
 

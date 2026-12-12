@@ -56,11 +56,12 @@ describe("standalone public npm artifacts", () => {
   it("stages the npm runtime closure before packing without unrelated peers", () => {
     const root = "/package";
     const manifest = { dependencies: { command: "1.0.0", "@poe-platform/safe-fs": "1.0.24" }, bundleDependencies: ["command"] };
+    const commandManifest = { name: "@poe-platform/command", version: "1.0.0", poeCode: { safeLibraryExports: { "safe-bash": { "./command": "." } } }, scripts: { build: "tsc" }, devDependencies: { typescript: "6.0.2" } };
     vol.reset();
     vol.fromJSON({
       [root + "/package.json"]: JSON.stringify(manifest),
       [root + "/dist/index.js"]: 'export { value } from "command";',
-      [root + "/node_modules/command/package.json"]: JSON.stringify({ name: "@poe-platform/command", version: "1.0.0" }),
+      [root + "/node_modules/command/package.json"]: JSON.stringify(commandManifest),
       [root + "/node_modules/command/index.js"]: 'export { value } from "@fixture/nested";',
       [root + "/node_modules/command/node_modules/@fixture/nested/package.json"]: JSON.stringify({ name: "@fixture/nested", version: "1.0.0" }),
       [root + "/node_modules/command/node_modules/@fixture/nested/index.js"]: "export const value = 42;",
@@ -74,6 +75,7 @@ describe("standalone public npm artifacts", () => {
     ];
     const memory = fs;
     finalizePublicPackage(root, tree);
+    expect(memory.readFileSync(root + "/dist/node_modules/command/package.json", "utf8")).toBe(JSON.stringify(commandManifest));
     expect(memory.readFileSync(root + "/dist/node_modules/command/index.js", "utf8")).toBe('export { value } from "@fixture/nested";');
     expect(memory.readFileSync(root + "/dist/node_modules/command/node_modules/@fixture/nested/index.js", "utf8")).toBe("export const value = 42;");
     expect(memory.existsSync(root + "/dist/node_modules/peer")).toBe(false);
@@ -142,8 +144,23 @@ describe("standalone public npm artifacts", () => {
     for (const filename of omitted) expect(fs.existsSync(root + "/" + filename)).toBe(false);
   });
 
-  it("does not ask installers to resolve bundled private aliases", () => {
+  it("omits source build metadata and bundled private aliases while retaining the public package contract", () => {
+    const retained = {
+      name: "@poe-platform/safe-js", version: "1.0.15", type: "module",
+      main: "./dist/index.js", types: "./dist/index.d.ts", bin: { safejs: "./dist/cli.js" },
+      exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } },
+      imports: { "#platform": "./dist/platform.js" }, sideEffects: ["./dist/register.js"],
+      files: ["dist"], engines: { node: ">=22" }, license: "MIT",
+      repository: { type: "git", url: "https://github.com/poe-platform/poe-code.git" },
+      gitHead: "0123456789abcdef0123456789abcdef01234567",
+      publishConfig: { registry: "https://registry.npmjs.org", access: "public" },
+      peerDependencies: { yaml: "2.9.0" }, peerDependenciesMeta: { yaml: { optional: true } }
+    };
     const manifest = {
+      ...retained,
+      poeCode: { scriptTests: ["scripts/build.test.ts"] },
+      scripts: { build: "tsc", test: "vitest run" },
+      devDependencies: { typescript: "6.0.2" },
       dependencies: {
         "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1",
         saxes: "6.0.0",
@@ -151,10 +168,10 @@ describe("standalone public npm artifacts", () => {
       },
       bundleDependencies: ["@poe-code/xml-ast", "saxes"]
     };
+    const original = structuredClone(manifest);
     const result = publicBundledManifest(manifest);
-    expect(result.dependencies).toEqual({ "@poe-platform/safe-fs": "1.0.15" });
-    expect(result.bundleDependencies).toBeUndefined();
-    expect(manifest.dependencies["@poe-code/xml-ast"]).toBe("npm:@poe-platform/xml-ast@0.0.1");
+    expect(result).toEqual({ ...retained, dependencies: { "@poe-platform/safe-fs": "1.0.15" } });
+    expect(manifest).toEqual(original);
   });
 
   it("also removes bundled optional requests while preserving public peers", () => {

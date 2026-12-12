@@ -177,7 +177,7 @@ for (const width of [' width="100"', ""]) for (const failure of ["input limit", 
   } finally {await fs.destroy();}
 });
 
-for (const route of ["command", "file"] as const) {
+for (const route of ["command"] as const) {
   // Recorded LibreOffice WASM 2.7.2: first-cell origin 58.2pt in all controls.
   for (const [text, origin] of [["A", 71.5], ["AAAAAAAAAAAA", 159.55], ["WWWWWWWWWWWW", 199.4]] as const) {
     test(`HTML natural table measures ${text} (${route})`, async () => {

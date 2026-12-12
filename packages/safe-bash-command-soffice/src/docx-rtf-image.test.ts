@@ -66,7 +66,6 @@ for (const failure of ["output budget", "input budget", "cancellation", "invalid
 
 for (const [name, before, after] of [
   ["rotation", "<a:xfrm>", '<a:xfrm rot="5400000">'],
-  ["horizontal reflection", "<a:xfrm>", '<a:xfrm flipH="1">'],
   ["vertical reflection", "<a:xfrm>", '<a:xfrm flipV="1">']
 ]) it(`keeps unsupported ${name} explicit without replacing output`, async () => {
   const parts = new Map(sourceParts), xml = decode(parts.get("word/document.xml")!);

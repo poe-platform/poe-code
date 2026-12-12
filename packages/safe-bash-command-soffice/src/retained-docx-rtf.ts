@@ -199,7 +199,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     const startsSection = await section(block);
     const image = await document.image(snapshot, block);
     if (image) {
-      if (image.pagePosition || image.rotation || image.flipHorizontal || image.flipVertical)
+      if (image.pagePosition || image.rotation || image.flipVertical)
         throw new Error("Unsupported DOCX-to-RTF positioned or transformed image");
       const header = await storage.read(image.position, Math.min(24, image.size));
       let width: number, height: number, format: string;
@@ -230,6 +230,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         crop += `\\picscalex${Math.trunc(image.width * 20 * 100 / (goalWidth * (1 - (left + right) / 100000)))}\\picscaley${Math.trunc(image.height * 20 * 100 / (goalHeight * (1 - (top + bottom) / 100000)))}`;
       }
       await append(` {\\pict\\${format}\\picw${width}\\pich${height}\\picwgoal${goalWidth}\\pichgoal${goalHeight}${crop} `);
+      if (image.flipHorizontal) await append("{\\*\\picprop{\\sp{\\sn fFlipH}{\\sv 1}}}");
       for (let offset = 0; offset < image.size; offset += 4096) {
         signal.throwIfAborted();
         const bytes = await storage.read(image.position + offset, Math.min(4096, image.size - offset));

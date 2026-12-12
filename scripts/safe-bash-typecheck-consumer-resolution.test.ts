@@ -5,10 +5,6 @@ import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { afterEach, test, vi } from "vitest";
 
-vi.mock("./package-safe.mjs", async () => ({
-  ...await import("./module-specifiers.mjs"),
-  packageSafeLibraries() { throw new Error("Legacy package publication is outside this binding fixture"); }
-}));
 afterEach(() => { vi.restoreAllMocks(); syncBuiltinESMExports(); });
 import { createFsFromVolume, Volume } from "memfs";
 import ts from "typescript";
@@ -361,6 +357,49 @@ test("consumer dependency staging uses generated publication artifacts without a
   assert.equal(f.memory.readFileSync(join(staged.directory,"node_modules/shape-types/index.d.ts"),"utf8"),'export interface Shape { readonly label: string; }');
   f.memory.writeFileSync(join(artifact,"package.json"),JSON.stringify({name:"@poe-platform/safe-js",version:"2.0.0",types:"dist/index.d.ts"}));
   assert.throws(() => f.stage([artifact]),/dependency version does not satisfy/);
+});
+
+test.each([
+  "npm:@poe-platform/renderer@1.2.3",
+  "https://registry.npmjs.org/@poe-platform/renderer/-/renderer-1.2.3.tgz",
+])("consumer declarations retain exact published alias identity: %s", specifier => {
+  const f = dependencyFixture();
+  const metadata = JSON.parse(f.memory.readFileSync(join(f.candidate, "package.json"), "utf8") as string);
+  metadata.dependencies.renderer = specifier;
+  f.memory.writeFileSync(join(f.candidate, "package.json"), JSON.stringify(metadata));
+  const artifact = "/publication/node_modules/renderer";
+  f.memory.mkdirSync(artifact, { recursive: true });
+  f.memory.writeFileSync(join(artifact, "package.json"), JSON.stringify({ name: "@poe-platform/renderer", version: "1.2.3", types: "index.d.ts" }));
+  f.memory.writeFileSync(join(artifact, "index.d.ts"), "export interface Renderer {}");
+  const staged = f.stage([artifact]).find(entry => entry.name === "renderer")!;
+  assert.equal(f.memory.readFileSync(join(staged.directory, "index.d.ts"), "utf8"), "export interface Renderer {}");
+  f.memory.writeFileSync(join(artifact, "package.json"), JSON.stringify({ name: "unexpected", version: "1.2.3", types: "index.d.ts" }));
+  assert.throws(() => f.stage([artifact]), /dependency identity changed/);
+});
+
+test("published artifacts retain their own nested declaration dependencies", () => {
+  const f = dependencyFixture();
+  const artifact = "/publication/node_modules/pdf-lib";
+  f.memory.mkdirSync(join(artifact, "node_modules/shape-types"), { recursive: true });
+  f.memory.writeFileSync(join(artifact, "package.json"), JSON.stringify({ name: "pdf-lib", version: "1.17.1", types: "index.d.ts", dependencies: { "shape-types": "1.2.0" } }));
+  f.memory.writeFileSync(join(artifact, "index.d.ts"), "export {};");
+  f.memory.writeFileSync(join(artifact, "node_modules/shape-types/package.json"), JSON.stringify({ name: "shape-types", version: "1.2.0", types: "index.d.ts" }));
+  f.memory.writeFileSync(join(artifact, "node_modules/shape-types/index.d.ts"), "export interface Shape { readonly bundled: true; }");
+  const dependencies = f.stage([artifact]);
+  const nested = dependencies.find(entry => entry.directory === "/consumer/node_modules/pdf-lib/node_modules/shape-types")!;
+  assert.equal(f.memory.readFileSync(join(nested.directory, "index.d.ts"), "utf8"), "export interface Shape { readonly bundled: true; }");
+});
+
+test("published dependencies shared by commands remain hoisted once", () => {
+  const f = dependencyFixture();
+  const artifacts = ["/publication/node_modules/pdf-lib", "/publication/node_modules/shape-types"];
+  for (const directory of artifacts) f.memory.mkdirSync(directory, { recursive: true });
+  f.memory.writeFileSync(join(artifacts[0]!, "package.json"), JSON.stringify({ name: "pdf-lib", version: "1.17.1", types: "index.d.ts", dependencies: { "shape-types": "2.0.0" } }));
+  f.memory.writeFileSync(join(artifacts[0]!, "index.d.ts"), "export {};");
+  f.memory.writeFileSync(join(artifacts[1]!, "package.json"), JSON.stringify({ name: "shape-types", version: "2.0.0", types: "index.d.ts" }));
+  f.memory.writeFileSync(join(artifacts[1]!, "index.d.ts"), "export interface Shape {}");
+  const dependencies = f.stage(artifacts);
+  assert.deepEqual(dependencies.map(entry => entry.directory).sort(), ["/consumer/node_modules/pdf-lib", "/consumer/node_modules/shape-types"]);
 });
 
 test("packed sibling declarations resolve through the same installed filesystem", () => {

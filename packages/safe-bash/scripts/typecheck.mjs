@@ -11,8 +11,8 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const { build, consumersOnly, compilerTimeout, reportPath } = parseTypecheckArguments(process.argv.slice(2));
 if (reportPath) { assert.equal(existsSync(reportPath), false, "typecheck report output must not exist"); mkdirSync(reportPath, { recursive: true }); }
 const report = { startedAt: new Date().toISOString(), node: process.version, buildRequested: build, consumersOnly, compilerTimeoutMs: compilerTimeout, builds: 0, phases: [], runtimeExecutions: 0 };
-mkdirSync(join(root, "out"), { recursive: true });
-const temporary = mkdtempSync(join(root, "out", "typecheck-"));
+mkdirSync(join(root, "../../out"), { recursive: true });
+const temporary = mkdtempSync(join(root, "../../out", "typecheck-"));
 const compiler = join(dirname(createRequire(import.meta.url).resolve("@typescript/native/package.json")), "bin/tsc");
 const compile = (label, compilerArgs) => {
   const args = label === "build" ? compilerArgs : [compiler, ...compilerArgs];
@@ -56,8 +56,10 @@ try {
   requireBuiltPackage(root);
   const binding = createBuiltPackageBinding(root);
   report.candidateBinding = { metadataSha256: binding.metadataSha256, declarations: [...binding.declarations].map(([path, sha256]) => ({ path, sha256 })) };
-  const global = consumersOnly ? null : compile("source-and-tests", ["--noEmit"]);
   const standalone = await stageStandaloneConsumerPackage(root, temporary);
+  const sourceConfig = join(temporary, "source-and-tests.json");
+  writeFileSync(sourceConfig, JSON.stringify({ extends: join(root, "tsconfig.json"), compilerOptions: { paths: standalone.paths } }));
+  const global = consumersOnly ? null : compile("source-and-tests", ["--noEmit", "-p", sourceConfig]);
   report.standaloneBinding = { qualification: standalone.qualification, metadataSha256: standalone.binding.metadataSha256,
     declarations: [...standalone.binding.declarations], filesystem: { metadataSha256: standalone.binding.filesystem.metadataSha256,
       declarations: [...standalone.binding.filesystem.declarations] } };

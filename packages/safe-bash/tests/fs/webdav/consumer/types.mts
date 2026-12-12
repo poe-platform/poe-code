@@ -12,7 +12,7 @@ export type PublicComparisonTypeAssertions = [
   Assert<"compareEntry" extends keyof FuseFileSystem ? false : true>,
   Assert<Equal<Parameters<Resolver>, [ino: FuseInode, options: FsOptions]>>,
   Assert<Equal<Awaited<ReturnType<Resolver>>, Awaited<ReturnType<typeof resolveFuseIdentity>>>>,
-  Assert<Equal<Parameters<Comparison>, [ino: FuseInode, other: FuseInode, options?: FsOptions]>>,
+  Assert<Equal<Parameters<Comparison>, [ino: FuseInode, other: FuseInode, options?: FsOptions | undefined]>>,
   Assert<Equal<ReturnType<Comparison>, Promise<boolean | undefined>>>,
   Assert<string extends FuseInode ? false : true>
 ];

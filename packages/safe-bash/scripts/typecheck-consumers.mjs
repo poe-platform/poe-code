@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createRequire } from "node:module";
 import semver from "semver";
-import { packageSafeLibraries, rewriteModuleSpecifiers } from "../../../scripts/package-safe.mjs";
+import { rewriteModuleSpecifiers } from "../../../scripts/module-specifiers.mjs";
+import { publishedSpec } from "./build.mjs";
 import { consumerGroups, currentSourceConsumerGroups, negativeGroups, ownerPath } from "../tests/plugins/qualified-current-release/consumers.mjs";
 
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -91,11 +93,16 @@ export function stageConsumerDependencies(root, temporary, packageRoots, artifac
   for (const directory of artifactRoots) {
     const manifest = metadataFor(directory);
     assert.equal(typeof manifest.name, "string", "artifact dependency name must be declared");
-    assert.equal(artifacts.has(manifest.name), false, "duplicate artifact dependency name");
-    artifacts.set(manifest.name, realpathSync(directory));
+    const name = basename(dirname(directory)).startsWith("@") ? basename(dirname(directory)) + "/" + basename(directory) : basename(directory);
+    assert.equal(artifacts.has(name), false, "duplicate artifact dependency name");
+    artifacts.set(name, realpathSync(directory));
+    if (!artifacts.has(manifest.name)) artifacts.set(manifest.name, realpathSync(directory));
   }
   const staged = new Map();
   const stage = (name, range, origin, parent, ancestors) => {
+    const specifier = publishedSpec(range);
+    const identity = specifier.startsWith("npm:") ? specifier.slice(4, specifier.lastIndexOf("@")) : name;
+    range = specifier.startsWith("npm:") ? specifier.slice(specifier.lastIndexOf("@") + 1) : specifier;
     const parts = name.split("/");
     assert.ok((parts.length === 1 || parts.length === 2 && parts[0].startsWith("@"))
       && parts.every(part => part && part !== "." && part !== "..") && !name.includes("\\"), "invalid declaration dependency name");
@@ -104,21 +111,27 @@ export function stageConsumerDependencies(root, temporary, packageRoots, artifac
       return;
     }
     const artifact = artifacts.get(name);
-    let source = artifact;
-    if (!source) {
-      let search = origin;
-      while (!existsSync(join(search, "node_modules", name, "package.json"))) {
+    let source = origin === repository ? artifact : undefined;
+    for (const base of new Set([origin, repository])) {
+      if (source) break;
+      let search = base;
+      while (true) {
+        if (existsSync(join(search, "node_modules", name, "package.json"))) {
+          source = realpathSync(join(search, "node_modules", name));
+          break;
+        }
         const next = dirname(search);
-        assert.notEqual(next, search, `declared consumer dependency is not installed: ${name}`);
+        if (next === search) break;
         search = next;
       }
-      source = realpathSync(join(search, "node_modules", name));
+      source ??= artifact;
     }
+    assert.ok(source, `declared consumer dependency is not installed: ${name}`);
     const manifest = metadataFor(source);
-    assert.equal(manifest.name, name, "installed declaration dependency identity changed");
+    assert.equal(manifest.name, identity, "installed declaration dependency identity changed");
     assert.ok(semver.satisfies(manifest.version, range), `installed dependency version does not satisfy ${name}@${range}`);
     if (ancestors.get(name) === source) return;
-    const directory = join(parent, "node_modules", name);
+    const directory = join(source === artifact ? temporary : parent, "node_modules", name);
     const previous = staged.get(directory);
     if (previous) {
       assert.equal(previous.source, source, `conflicting declaration dependency: ${name}`);
@@ -142,7 +155,7 @@ export function stageConsumerDependencies(root, temporary, packageRoots, artifac
     copyDeclarations("");
     staged.set(directory, { name, directory, source, files });
     const nextAncestors = new Map(ancestors).set(name, source);
-    for (const [dependency, requested] of Object.entries(manifest.dependencies ?? {})) stage(dependency, requested, artifact ? repository : source, directory, nextAncestors);
+    for (const [dependency, requested] of Object.entries(manifest.dependencies ?? {})) stage(dependency, requested, source, directory, nextAncestors);
   };
   for (const manifest of supplied.values()) {
     for (const [name, range] of Object.entries(manifest.dependencies ?? {})) stage(name, range, repository, temporary, new Map());
@@ -168,36 +181,45 @@ export function copyConsumerDependencies(dependencies, sourceRoot, destinationRo
   });
 }
 
-export function privateWorkspaceDeclarationPaths(root, candidate, privateAliases) {
-  const paths = {};
-  for (const name of privateAliases) {
-    const directory = name.startsWith("@") ? name.split("/")[1] : name;
-    const metadata = JSON.parse(readFileSync(resolve(root, "..", directory, "package.json"), "utf8"));
-    for (const [route, entry] of Object.entries(metadata.exports ?? {})) {
-      const target = nodeTypeTarget(entry.types);
-      if (!target?.startsWith("./dist/")) continue;
-      const declaration = join("dist", directory, target.slice("./dist/".length));
-      // Packaging retains the declaration dependency closure. Unused exports need
-      // no artifact entry; every actual helper resolution is authenticated below.
-      paths[name + (route === "." ? "" : route.slice(1))] = [join(candidate, declaration)];
-    }
-  }
-  return paths;
-}
-
 export async function stageStandaloneConsumerPackage(root, temporary) {
   const input = createBuiltPackageBinding(root);
-  const source = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-  const artifacts = join(temporary, "standalone-artifacts");
-  await packageSafeLibraries({ rootDir: resolve(root, "../.."), outDir: artifacts, version: source.version });
-  const candidate = join(artifacts, "safe-bash"), filesystemRoot = join(artifacts, "safe-fs");
+  const repository = resolve(root, "../..");
+  const artifacts = join(temporary, "publication");
+  const candidate = join(artifacts, "packages/safe-bash");
+  mkdirSync(candidate, { recursive: true });
+  // Exercise the owning publication route on copies of this build. The retired
+  // workspace bundler cannot package the selected published dependencies.
+  writeFileSync(join(artifacts, "package.json"), JSON.stringify({ private: true, type: "module", workspaces: ["packages/safe-bash"] }));
+  for (const directory of readdirSync(join(repository, "packages"))) {
+    const metadata = join(repository, "packages", directory, "package.json");
+    if (!existsSync(metadata)) continue;
+    mkdirSync(join(artifacts, "packages", directory), { recursive: true });
+    cpSync(metadata, join(artifacts, "packages", directory, "package.json"));
+  }
+  cpSync(join(root, "dist"), join(candidate, "dist"), { recursive: true });
+  cpSync(join(repository, "scripts"), join(artifacts, "scripts"), { recursive: true, filter: filename => lstatSync(filename).isDirectory() || filename.endsWith(".mjs") });
+  cpSync(join(root, "scripts"), join(candidate, "scripts"), { recursive: true, filter: filename => lstatSync(filename).isDirectory() || filename.endsWith(".mjs") });
+  const dependencies = realpathSync(existsSync(join(root, "node_modules")) ? join(root, "node_modules") : join(repository, "node_modules"));
+  cpSync(dependencies, join(artifacts, "node_modules"), { recursive: true, filter: filename => {
+    if (filename === join(dependencies, "@poe-platform/safe-bash")) return false;
+    return lstatSync(filename).isDirectory() || [".json", ".js", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"].some(extension => filename.endsWith(extension));
+  } });
+  mkdirSync(join(artifacts, "node_modules/@poe-platform"), { recursive: true });
+  if (!existsSync(join(artifacts, "node_modules/@poe-platform/safe-bash"))) {
+    symlinkSync("../../packages/safe-bash", join(artifacts, "node_modules/@poe-platform/safe-bash"), "dir");
+  }
+  execFileSync(process.execPath, ["scripts/isolated-package.mjs", "shared-runtime", "safe-bash"], { cwd: artifacts, stdio: "pipe" });
+  execFileSync(process.execPath, ["scripts/package-public.mjs", "safe-bash"], { cwd: artifacts, stdio: "pipe" });
+  const filesystemRoot = join(artifacts, "node_modules/@poe-platform/safe-fs");
   const binding = createBuiltPackageBinding(candidate);
   const filesystem = createBuiltPackageBinding(filesystemRoot);
   const candidateManifest = JSON.parse(readFileSync(join(candidate, "package.json"), "utf8"));
   const filesystemManifest = JSON.parse(readFileSync(join(filesystemRoot, "package.json"), "utf8"));
   assert.equal(candidateManifest.dependencies[filesystem.name], filesystemManifest.version, "standalone filesystem dependency must match its artifact");
-  const dependencyArtifacts = readdirSync(artifacts).map(name => join(artifacts, name))
-    .filter(directory => existsSync(join(directory, "package.json")));
+  const dependencyArtifacts = readdirSync(join(candidate, "node_modules")).flatMap(name => {
+    const directory = join(candidate, "node_modules", name);
+    return name.startsWith("@") ? readdirSync(directory).map(child => join(directory, child)) : [directory];
+  }).filter(directory => existsSync(join(directory, "package.json")));
   binding.dependencies = stageConsumerDependencies(root, temporary, [candidate, filesystemRoot], dependencyArtifacts);
   binding.publicAliases = ["virtual-bash"];
   binding.filesystem = { ...filesystem, directory: filesystemRoot, version: filesystemManifest.version,
@@ -213,18 +235,30 @@ export async function stageStandaloneConsumerPackage(root, temporary) {
       paths[specifier] = [resolve(filesystemRoot, target)];
     }
   }
-  for (const [specifier, entry] of Object.entries(filesystemManifest.imports ?? {})) {
-    const target = nodeTypeTarget(entry.types);
+  const filesystemScope = existsSync(join(filesystemRoot, "dist/package.json")) ? join(filesystemRoot, "dist") : filesystemRoot;
+  const filesystemPolicy = JSON.parse(readFileSync(join(filesystemScope, "package.json"), "utf8"));
+  for (const [specifier, entry] of Object.entries(filesystemPolicy.imports ?? {})) {
+    let target = nodeTypeTarget(entry);
     assert.equal(typeof target, "string", `filesystem private type mapping is missing: ${specifier}`);
-    assert.ok(filesystem.declarations.has(target.slice(2)), `filesystem private mapping is outside the authenticated declarations: ${specifier}`);
-    binding.filesystem.privateEntries.set(specifier, target.slice(2));
+    for (const [runtime, declaration] of [[".js", ".d.ts"], [".mjs", ".d.mts"], [".cjs", ".d.cts"]]) {
+      if (target.endsWith(runtime)) target = target.slice(0, -runtime.length) + declaration;
+    }
+    const declaration = relative(filesystemRoot, resolve(filesystemScope, target));
+    assert.ok(filesystem.declarations.has(declaration), `filesystem private mapping is outside the authenticated declarations: ${specifier}`);
+    binding.filesystem.privateEntries.set(specifier, declaration);
   }
-  binding.privateAliases = Object.keys(source.poeCode.integration.privateWorkspaces);
-  Object.assign(paths, privateWorkspaceDeclarationPaths(root, candidate, binding.privateAliases));
+  for (const dependency of binding.dependencies) {
+    if (dependency.directory !== join(temporary, "node_modules", dependency.name)) continue;
+    const metadata = JSON.parse(readFileSync(join(dependency.directory, "package.json"), "utf8"));
+    for (const [route, entry] of Object.entries(metadata.exports ?? {})) {
+      const target = nodeTypeTarget(entry);
+      if (target) paths[dependency.name + (route === "." ? "" : route.slice(1))] = [resolve(dependency.directory, target)];
+    }
+  }
   const current = createBuiltPackageBinding(root);
   assert.equal(current.metadataSha256, input.metadataSha256, "workspace metadata changed during artifact qualification");
   assert.deepEqual(current.declarations, input.declarations, "workspace declarations changed during artifact qualification");
-  return { candidate, binding, paths, input, qualification: "Maintained standalone packaging route; authenticated candidate and canonical filesystem declarations, not raw private-workspace isolation or runtime acceptance." };
+  return { candidate, binding, paths, input, qualification: "Owning public packaging route applied to the current build and selected published dependencies; declaration checks only." };
 }
 
 function installedPeer(packageRoot, binding) {
@@ -270,7 +304,19 @@ function assertCandidateResolutions(stdout, installed, binding, filesystemRoot) 
   const dependency = binding.filesystem;
   const peerRoot = dependency && (filesystemRoot ?? installedPeer(packageRoot, dependency));
   if (peerRoot) assert.equal(sha256(readFileSync(join(peerRoot, "package.json"))), dependency.metadataSha256, "peer metadata changed");
-  const externals = [...binding.dependencies ?? []].sort((left, right) => right.directory.length - left.directory.length);
+  const externals = binding.dependencies ?? [];
+  const dependencyDirectories = new Map(externals.map(entry => [entry.directory, entry]));
+  const dependencyNames = new Set(externals.map(entry => entry.name));
+  const dependencyFor = filename => {
+    let directory = dirname(resolve(filename));
+    while (true) {
+      const dependency = dependencyDirectories.get(directory);
+      if (dependency) return dependency;
+      const parent = dirname(directory);
+      if (parent === directory) return undefined;
+      directory = parent;
+    }
+  };
   for (const external of externals) {
     assert.equal(sha256(readFileSync(join(external.directory, "package.json"))), external.files.get("package.json"), "dependency metadata changed");
   }
@@ -288,9 +334,9 @@ function assertCandidateResolutions(stdout, installed, binding, filesystemRoot) 
     const privateImport = binding.privateAliases?.some(name => specifier === name || specifier.startsWith(`${name}/`));
     const localLeaf = (specifier.startsWith("node_modules/@poe-platform/safe-bash/") || specifier.includes("/node_modules/@poe-platform/safe-bash/"));
     const relativeDeclaration = /^\.\.?\//u.test(specifier) && importer && existsSync(importer) && within(dist, realpathSync(importer));
-    const external = externals.find(entry => within(entry.directory, physicalTarget));
-    const fromExternal = importer && externals.some(entry => within(entry.directory, importer));
-    const externalImport = importer && within(dist, importer) && externals.some(entry => specifier === entry.name || specifier.startsWith(entry.name + "/"));
+    const external = dependencyFor(physicalTarget);
+    const fromExternal = importer && dependencyFor(importer);
+    const externalImport = importer && within(dist, importer) && dependencyNames.has(specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/"));
     const hostImport = publicImport || dependency && [dependency.name, ...dependency.publicAliases ?? []]
       .some(name => specifier === name || specifier.startsWith(name + "/"));
     if (external || (fromExternal || externalImport) && !hostImport) {
@@ -367,6 +413,10 @@ export function checkCurrentConsumerTypes(root, temporary, compile, binding = cr
     const peer = join(consumer, "node_modules", dependency.name);
     mkdirSync(peer, { recursive: true });
     cpSync(join(dependency.directory, "package.json"), join(peer, "package.json"));
+    if (existsSync(join(dependency.directory, "dist/package.json"))) {
+      mkdirSync(join(peer, "dist"), { recursive: true });
+      cpSync(join(dependency.directory, "dist/package.json"), join(peer, "dist/package.json"));
+    }
     for (const [path, expected] of dependency.declarations) {
       const source = join(dependency.directory, path);
       assert.equal(sha256(readFileSync(source)), expected, `peer changed before admission: ${path}`);
@@ -412,7 +462,7 @@ export function checkCurrentConsumerTypes(root, temporary, compile, binding = cr
       const config = JSON.parse(readFileSync(join(workspace, "tsconfig.json"))); config.files = [input];
       const filename = join(workspace, "negative.json"); writeFileSync(filename, JSON.stringify(config));
       const checked = compile(`negative-${group.name}`, ["-p", filename]);
-      assert.equal(checked.status, 2); assert.equal(checked.stderr, "");
+      assert.equal(checked.status, 1); assert.equal(checked.stderr, "");
       const diagnosticName = basename(group.path).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
       const normalized = checked.stdout.replaceAll(new RegExp(`^.*?(${diagnosticName}\\()`, "gmu"), "$1");
       assert.equal(normalized, readFileSync(join(root, group.expected), "utf8"), "exact negative diagnostics changed");

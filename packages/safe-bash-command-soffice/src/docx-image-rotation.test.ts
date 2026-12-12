@@ -27,6 +27,9 @@ for (const mode of ["sync", "async", "retained", "soffice", "libreoffice"] as co
   it(`preserves clockwise picture rotation, center, media and size controls (${mode})`, async () => {
     let control: readonly number[] | undefined;
     for (const [rotation, scale, degrees] of [[undefined, 1, 0], ["0", 1, 0], ["21600000", 1, 0], [undefined, 0.5, 0], ["5400000", 1, 90], ["5400000", 0.5, 90], ["-5400000", 1, -90], ["2700000", 1, 45], ["10800000", 1, 180], [" +&#53;400000 ", 1, 90]] as const) {
+      // Both renderers cover every transform; wrappers retain the baseline and scaled rotation.
+      if (mode !== "sync" && mode !== "soffice" &&
+          !(rotation === undefined && scale === 1 || rotation === "5400000" && scale === 0.5)) continue;
       const input = document(rotation, scale), original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
       const entries = readZipArchiveEntries(input);
       assert.deepEqual(entries.get("word/media/image.png"), media);

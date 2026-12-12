@@ -270,7 +270,7 @@ fi
         [
           'declare -- plain="hello"',
           'declare -ix count="15"',
-          'declare -lr const_low="abc"',
+          'declare -rl const_low="abc"',
           "declare -i uninit_var",
           "missing_rc=1 err=not_found",
         ].join("\n") + "\n",
@@ -464,7 +464,7 @@ readonly -p | grep -E 'RO_(ONE|TWO)='
           "before_child=<billing> attr=x",
           "after_n_val=billing after_child=<> attr=",
           'declare -r RO_ONE="alpha"',
-          'declare -r RO_TWO="77"',
+          'declare -ir RO_TWO="77"',
         ].join("\n") + "\n",
       );
     });

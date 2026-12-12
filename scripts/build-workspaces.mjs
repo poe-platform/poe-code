@@ -724,7 +724,7 @@ export async function testWorkspaces(rootDirectory, options = {}) {
     buildStages = [];
   }
   let buildCache;
-  if (caching && buildStages.some(stage => stage.manifest.scripts.build.split(" ").includes("tsc"))) {
+  if (caching && buildStages.some(stage => stage.manifest.scripts.build.split(" ").includes("tsc") || stage.manifest.scripts.build.includes("cargo.mjs build"))) {
     const { prepareBuildCache } = await import("./check-cache.mjs");
     buildCache = prepareBuildCache(plan, buildStages, { cacheStore, cacheFiles, environment: childEnvironment, fileSystem });
   }

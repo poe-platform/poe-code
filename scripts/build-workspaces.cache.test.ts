@@ -2,11 +2,10 @@ import { EventEmitter } from "node:events";
 import { readFileSync, readdirSync } from "node:fs";
 import { createFsFromVolume, Volume } from "memfs";
 import { describe, expect, it, vi } from "vitest";
-import { buildWorkspaces, parseWorkspaceArguments } from "./build-workspaces.mjs";
+import { buildWorkspaces, parseWorkspaceArguments, testWorkspaces } from "./build-workspaces.mjs";
 import { createCheckCache } from "./check-cache.mjs";
 
-function fixture() {
-  const root = "/repo";
+function fixture(root = "/repo") {
   const files = {
     "package.json": JSON.stringify({ name: "root", workspaces: ["packages/*"] }),
     "turbo.json": JSON.stringify({ tasks: { build: { dependsOn: ["^build"], outputs: ["dist/**"] } } }),
@@ -29,6 +28,54 @@ function fixture() {
 }
 
 describe("workspace build caching", () => {
+  it("reuses eligible Rust unit build prerequisites and invalidates Cargo dependencies", async () => {
+    const state = fixture(process.cwd());
+    const manifest = {name: "native-rust", scripts: {
+      build: "node ../mcp-protocol-rust/scripts/cargo.mjs build",
+      "test:unit": "node ../mcp-protocol-rust/scripts/cargo.mjs test"
+    }};
+    state.fileSystem.writeFileSync(state.root + "/package.json", JSON.stringify({
+      name: "root", workspaces: ["packages/native-rust"], scripts: {"test:unit": "node root-unit.mjs"}
+    }));
+    state.fileSystem.writeFileSync(state.root + "/turbo.json", JSON.stringify({tasks: {
+      build: {dependsOn: ["^build"], outputs: ["dist/**"]}, "native-rust#test:unit": {dependsOn: ["build"]}
+    }}));
+    const files = {
+      "packages/native-rust/package.json": JSON.stringify(manifest),
+      "packages/native-rust/Cargo.toml": '[dependencies]\ncodec = { path = "../shared-codec" }',
+      "packages/native-rust/bindings/Cargo.toml": '[dependencies]\ncore = { path = ".." }',
+      "packages/shared-codec/Cargo.toml": '[package]\nname = "shared-codec"',
+      "packages/shared-codec/src/lib.rs": "pub const VALUE: u8 = 1;"
+    };
+    for (const [file, value] of Object.entries(files)) {
+      state.fileSystem.mkdirSync(state.root + "/" + file.slice(0, file.lastIndexOf("/")), {recursive: true});
+      state.fileSystem.writeFileSync(state.root + "/" + file, value);
+      state.cacheFiles.push(file);
+    }
+    const options = {...state, workspaces: ["native-rust"]};
+    await testWorkspaces(state.root, options);
+    expect(state.spawn.mock.calls.map(call => call[1][4])).toEqual(["build", "test:unit"]);
+    state.spawn.mockClear();
+    state.fileSystem.rmSync(state.root + "/packages/native-rust/dist", {recursive: true});
+    expect(await testWorkspaces(state.root, options)).toMatchObject({cacheHits: 1, unitCacheHits: 1});
+    expect(state.spawn).not.toHaveBeenCalled();
+    expect(state.fileSystem.readFileSync(state.root + "/packages/native-rust/dist/index.js", "utf8")).toBe("built packages/native-rust");
+
+    state.fileSystem.writeFileSync(state.root + "/packages/shared-codec/src/lib.rs", "pub const VALUE: u8 = 2;");
+    expect(await testWorkspaces(state.root, options)).toMatchObject({cacheMisses: 1, unitCacheMisses: 1});
+    expect(state.spawn.mock.calls.map(call => call[1][4])).toEqual(["build", "test:unit"]);
+    state.spawn.mockClear();
+    expect(await testWorkspaces(state.root, {...options, cache: false})).toMatchObject({cache: "UNCACHED"});
+    expect(state.spawn.mock.calls.map(call => call[1][4])).toEqual(["build", "test:unit"]);
+
+    state.spawn.mockClear();
+    manifest.scripts.build += " && node arbitrary.mjs";
+    state.fileSystem.writeFileSync(state.root + "/packages/native-rust/package.json", JSON.stringify(manifest));
+    await testWorkspaces(state.root, options);
+    expect(await testWorkspaces(state.root, options)).toMatchObject({cacheHits: 0, cacheMisses: 0, unitCacheHits: 1});
+    expect(state.spawn.mock.calls.map(call => call[1][4])).toEqual(["build", "test:unit", "build"]);
+  });
+
   it("restores every generated Playwright source module from a warm build", async () => {
     const state = fixture();
     const manifestPath = "/repo/packages/alpha/package.json";

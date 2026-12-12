@@ -169,7 +169,7 @@ export class RetainedRtfText {
             footerLineDescent = Math.max(footerLineDescent, Math.round(docxFontDescent(step.size, step.bold, step.italic, fontFamily) * 20) / 20);
             stories.footerDescent = footerLineDescent;
           }
-          const metrics = step.script === 1 ? rtfSuperscript(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
+          const metrics = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
           const style = {...metrics, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
           if (step.pageField) story.simple(step.pageField, style);
           else story.add(step.value, style);

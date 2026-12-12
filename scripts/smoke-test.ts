@@ -302,7 +302,7 @@ function runFuseConsumerSmoke(sdkProjectDir: string): boolean {
   }));
   for (const [label, args] of [
     ["FUSE consumer types", [path.join(sdkProjectDir, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json"]],
-    ["FUSE consumer runtime", [path.join(sdkProjectDir, "root-fuse-consumer.mjs")]]
+    ["FUSE consumer runtime", ["--permission", "--allow-fs-read=" + sdkProjectDir, path.join(sdkProjectDir, "root-fuse-consumer.mjs")]]
   ] as const) {
     const result = spawnSync(process.execPath, args, {
       cwd: sdkProjectDir, encoding: "utf8", timeout: 30_000

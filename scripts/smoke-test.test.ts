@@ -140,7 +140,7 @@ describe("packed smoke build selection", () => {
   it.each(["node_modules/typescript/bin/tsc", "root-fuse-consumer.mjs"])(
     "rejects an installed consumer when %s fails", async target => {
       spawnSync.mockImplementation((_binary: string, args: string[]) => ({
-        status: args[0]?.endsWith(target) ? 1 : 0, stdout: "", stderr: ""
+        status: args.some(argument => argument.endsWith(target)) ? 1 : 0, stdout: "", stderr: ""
       }));
       await import("./smoke-test.js");
       expect(process.exitCode).toBe(1);
@@ -152,6 +152,16 @@ describe("packed smoke build selection", () => {
       const { rmSync } = await import("node:fs");
       for (const directory of ["pack", "sdk"]) expect(rmSync).toHaveBeenCalledWith("/smoke-owned/" + directory, { recursive: true, force: true });
     });
+
+  it("confines FUSE runtime checks to each installed consumer", async () => {
+    await import("./smoke-test.js");
+    for (const installer of ["npm", "bun"]) {
+      const directory = `/smoke-owned/sdk/${installer}`;
+      expect(spawnSync).toHaveBeenCalledWith(process.execPath,
+        ["--permission", "--allow-fs-read=" + directory, directory + "/root-fuse-consumer.mjs"],
+        expect.objectContaining({ cwd: directory }));
+    }
+  });
 
   it.each([false, true])("stages the publication and builds only when prebuilt=%s is false", async prebuilt => {
     const stop = new Error("packing observed");

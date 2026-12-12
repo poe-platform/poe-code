@@ -33,9 +33,9 @@
   "devDependencies": {
     "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
-    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.16",
+    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.17",
     "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.14",
-    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.14",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.16",
     "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.13",
     "toolcraft": "*",
     "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",

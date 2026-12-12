@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.16",
+    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.17",
     "@poe-code/agent-defs-rust": "*",
     "toolcraft-design-rust": "*",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",

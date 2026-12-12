@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "@poe-code/agent-hook-config": "npm:@poe-platform/agent-hook-config@0.0.2",
+    "@poe-code/agent-hook-config": "npm:@poe-platform/agent-hook-config@0.0.13",
     "@poe-code/agent-defs-rust": "*",
     "@poe-code/config-mutations-rust": "*",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",

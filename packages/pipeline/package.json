@@ -24,7 +24,7 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.16",
+    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.17",
     "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.13",
     "@poe-code/terminal-name": "*",
     "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",

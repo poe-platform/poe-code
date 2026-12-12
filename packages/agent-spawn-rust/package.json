@@ -29,7 +29,7 @@
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
     "@poe-code/agent-defs-rust": "*",
-    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.14",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.16",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "vitest": "4.1.11",

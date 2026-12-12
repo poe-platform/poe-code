@@ -20,7 +20,7 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.14",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.16",
     "@poe-code/agent-mcp-config": "*",
     "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.14",
     "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.16",

@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.14",
-    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.14",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.16",
     "@poe-code/poe-acp-client": "npm:@poe-platform/poe-acp-client@0.0.1",
     "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
     "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.43.tgz",

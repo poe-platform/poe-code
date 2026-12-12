@@ -40,6 +40,60 @@ function pixel(raster: ReturnType<typeof decodePngImage>, x: number, y: number) 
   return Array.from(raster.data.subarray(offset, offset + 4));
 }
 
+// Colors and top-origin bounds recorded from LibreOffice WASM 24.8.8.0.0.
+for (const [name, rgb] of [
+  ["shadow-none", [255, 0, 0]],
+  ["shape-fill-theme-black", [0, 0, 0]],
+  ["shape-fill-theme-accent", [79, 129, 189]],
+  ["shape-fill-theme-custom", [160, 48, 192]],
+  ["shape-fill-theme-direct-custom", [160, 48, 192]]
+] as const) it(`paints the explicit shape fill at its authored bounds: ${name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/pptx-${name}.pptx`, import.meta.url)));
+  const pdf = await convert(input), page = pdf.getPage(0), paths = page.evaluateDisplayList().paths;
+  assert.equal(pdf.pageCount, 1);
+  assert.equal(paths.length, 1, "the rectangle must remain visible");
+  const fill = paths[0]!;
+  assert.ok(fill.fillColor);
+  for (const [channel, expected] of [["r", rgb[0]], ["g", rgb[1]], ["b", rgb[2]]] as const)
+    assert.ok(Math.abs(fill.fillColor[channel] * 255 - expected) < 0.001);
+  assert.deepEqual(fill.segments, [{kind:"rect",x:72,y:396,width:144,height:72}]);
+  const rect = fill.segments[0]!;
+  assert.ok(rect.kind === "rect");
+  const bounds = [rect.x, page.height - rect.y - rect.height, rect.x + rect.width, page.height - rect.y];
+  for (const [i, recorded] of [71.972, 71.972, 215.943, 143.943].entries())
+    assert.ok(Math.abs(bounds[i]! - recorded) < 0.06, "matches WASM bounds within coordinate rounding");
+  assert.deepEqual(pixel(decodePngImage(page.renderToPng({scale:1})), 100, 100), [...rgb, 255]);
+});
+
+for (const [name, fill, expected] of [
+  ["opaque", '<a:solidFill><a:schemeClr val="tx1"/></a:solidFill>', [160, 48, 192, 255]],
+  ["half opacity", '<a:solidFill><a:schemeClr val="tx1"><a:alpha val="50000"/></a:schemeClr></a:solidFill>', [80, 24, 224, 255]],
+  ["transparent", '<a:solidFill><a:schemeClr val="tx1"><a:alpha val="0"/></a:schemeClr></a:solidFill>', [0, 0, 255, 255]],
+  ["no fill", '<a:noFill/>', [0, 0, 255, 255]]
+] as const) it(`keeps mapped theme shape fills behind text and in source order: ${name}`, async () => {
+  const entries = readZipArchiveEntries(deck(""));
+  entries.set("ppt/_rels/presentation.xml.rels", encode('<Relationships><Relationship Id="theme" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/selected.xml"/></Relationships>'));
+  entries.set("ppt/theme/selected.xml", encode('<a:theme xmlns:a="a"><a:themeElements><a:clrScheme><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:accent1><a:srgbClr val="A030C0"/></a:accent1></a:clrScheme></a:themeElements></a:theme>'));
+  // A slide override must select the custom accent instead of the default tx1 black.
+  entries.set("ppt/slides/slide1.xml", encode(`<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree>${
+    shape(solid("0000FF"), "COVERED") + shape(fill, "VISIBLE") + shape(solid("00FF00"), "LAST", 400)
+  }</p:spTree></p:cSld><p:clrMapOvr><a:overrideClrMapping tx1="accent1"/></p:clrMapOvr></p:sld>`));
+  const pdf = await convert(createStoredZipArchive(Object.fromEntries(entries))), page = pdf.getPage(0);
+  const display = page.evaluateDisplayList(), painted = name === "opaque" || name === "half opacity";
+  assert.equal(display.paths.length, painted ? 3 : 2);
+  const raster = decodePngImage(page.renderToPng({scale:1}));
+  const blended = pixel(raster, 100, 220);
+  for (const [i, channel] of expected.entries())
+    assert.ok(Math.abs(blended[i]! - channel) <= (name === "half opacity" ? 1 : 0), "retains fill opacity within raster rounding");
+  assert.deepEqual(pixel(raster, 450, 220), [0, 255, 0, 255]);
+  assert.ok(pdf.extractText().includes("VISIBLE"));
+  const kinds = display.operations!.map(operation => operation.kind);
+  const fills = kinds.flatMap((kind, index) => kind === "path" ? [index] : []);
+  for (let i = 0; i < fills.length; i++)
+    assert.ok(kinds.slice(fills[i]! + 1, fills[i + 1]).includes("glyph"), "each fill precedes its text and the next fill");
+  assert.ok(display.glyphs.every(glyph => glyph.color.r === 0 && glyph.color.g === 0 && glyph.color.b === 0));
+});
+
 it("paints the attached green rectangle at its source bounds behind its text", async () => {
   const pdf = await convert(original), page = pdf.getPage(0);
   assert.ok(pdf.extractText().includes("SHAPE marker"));

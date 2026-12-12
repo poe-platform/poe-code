@@ -727,13 +727,10 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               const kind = await index.name(solid.name);
               if (kind === 'noFill') break;
               if (kind !== 'solidFill') continue;
-              for await (const color of index.elements(solid.open+1,solid.end,['srgbClr'],true)) {
-                const range = await index.attribute(color,'val');
-                if (!range || range.length > 64) throw new Error('Invalid PPTX shape color');
-                const rgb = await attributeText(index,color,'val');
-                if (rgb?.length !== 6 || !Array.from(rgb).every(char => '0123456789abcdefABCDEF'.includes(char)))
-                  throw new Error('Invalid PPTX shape color');
-                fill = parseInt(rgb,16);
+              for await (const color of index.elements(solid.open+1,solid.end,['srgbClr','schemeClr'],true)) {
+                const paint = await textStyles!.paintColor(index,color);
+                if (paint === undefined) continue;
+                fill = paint;
                 for await (const alpha of index.elements(color.open+1,color.end,['alpha'],true,true)) {
                   const range = await index.attribute(alpha,'val'), amount = range ? await numeric(index,range) : undefined;
                   if (amount === undefined || amount < 0 || amount > 100000) throw new Error('Invalid PPTX shape alpha');

@@ -26,7 +26,7 @@ export class RetainedRtfText {
     this.storySections = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
   }
-  async retain(position: number, size: number): Promise<RetainedTextSnapshot> {
+  async retain(position: number, size: number, pdf = false): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
     const margins = {...this.stories.margins};
     const stories: DocxStories<never> = {header: [], footer: [], margins};
@@ -38,9 +38,10 @@ export class RetainedRtfText {
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount, centered = false;
     let runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike = false, runUnderline = false, runFont = 0, runColor = 0;
+    let runField: "NUMPAGES" | undefined;
     const finishRun = async () => {
       if (runStart === length) return;
-      const row = BigInt(this.runCount++ * 10);
+      const row = BigInt(this.runCount++ * 11);
       await runs.set(row, BigInt(runStart)); await runs.set(row + 1n, BigInt(length));
       await runs.set(row + 2n, BigInt(Math.round(runSize * 20))); await runs.set(row + 3n, runBold ? 1n : 0n);
       await runs.set(row + 4n, BigInt(runFont));
@@ -49,6 +50,7 @@ export class RetainedRtfText {
       await runs.set(row + 7n, runStrike ? 1n : 0n);
       await runs.set(row + 8n, runUnderline ? 1n : 0n);
       await runs.set(row + 9n, BigInt(Math.round(Math.abs(runRise) * 20) * 2 + (runRise < 0 ? 1 : 0)));
+      await runs.set(row + 10n, runField ? 1n : 0n);
       runStart = length;
     };
     const flush = async () => {
@@ -69,7 +71,7 @@ export class RetainedRtfText {
       await blocks.set(row + 5n, centered ? 1n : 0n);
       firstRun = this.runCount; start = undefined;
     };
-    const steps = rtfTextSteps(size);
+    const steps = rtfTextSteps(size, pdf);
     let next = steps.next();
     while (!next.done) {
       signal.throwIfAborted();
@@ -114,7 +116,8 @@ export class RetainedRtfText {
             footerLineDescent = Math.max(footerLineDescent, Math.round(docxFontDescent(step.size, step.bold, step.italic, fontFamily) * 20) / 20);
             stories.footerDescent = footerLineDescent;
           }
-          story.add(step.value, {size: step.size, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")});
+          if (step.pageField) story.simple(step.pageField);
+          else story.add(step.value, {size: step.size, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")});
         }
         next = steps.next();
       }
@@ -128,8 +131,8 @@ export class RetainedRtfText {
             start ??= length;
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
             const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, docxFontFamilies[font]!) : {size: step.size, baselineRise: step.baselineRise};
-            if (runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== step.color) {
-              await finishRun(); runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = step.color;
+            if (step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== step.color) {
+              await finishRun(); runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = step.color;
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
@@ -178,10 +181,10 @@ export class RetainedRtfText {
     for (let run = first; run < last; run++) {
       this.signal.throwIfAborted();
       if ((run - first) % 256 === 255) await yieldTurn(this.signal);
-      const at = BigInt(run * 10), from = Number(await this.runs.get(at));
+      const at = BigInt(run * 11), from = Number(await this.runs.get(at));
       const to = Math.min(end, Number(await this.runs.get(at + 1n)));
       const rise = Number(await this.runs.get(at + 9n));
-      if (to > from) yield {start: from - start, length: to - from,
+      if (to > from) yield {pageField: await this.runs.get(at + 10n) ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
         baselineRise: Math.floor(rise / 2) / 20 * (rise % 2 ? -1 : 1),
         strike: !!(await this.runs.get(at + 7n)),
         underline: Number(await this.runs.get(at + 8n)),

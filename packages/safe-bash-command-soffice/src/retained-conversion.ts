@@ -227,7 +227,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         const text = rich ? rtf : writerText ? txt : plain, parsed = rich ? parsedRtf : parsedPlain;
         let retained = parsed.get(source);
         try {
-          if (!retained) { retained = await text.retain(source.position, source.size, writerText, input.toLowerCase().endsWith(".md")); parsed.set(source, retained); }
+          if (!retained) { retained = await text.retain(source.position, source.size, writerText || rich && format === "pdf", input.toLowerCase().endsWith(".md")); parsed.set(source, retained); }
         } catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;

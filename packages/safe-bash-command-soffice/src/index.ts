@@ -280,6 +280,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       let markers = 0;
       const visit = (element: XmlElement) => {
         validateNoteElement(element.localName, kind, attribute(element, element.localName === "br" ? "type" : "val"));
+        if (kind === "footnote" && element.localName === "spacing") for (const attr of element.attributes)
+          if (!["before", "after"].includes(attr.localName) && attr.namespace !== "http://www.w3.org/2000/xmlns/") validateNoteElement(`spacing:${attr.localName}`, kind);
         if (element.localName === `${kind}Ref`) markers++;
         for (const child of element.children) visit(child);
       };

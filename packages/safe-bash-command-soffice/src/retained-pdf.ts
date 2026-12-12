@@ -21,6 +21,7 @@ import { docxColumnTextWidth } from "./docx-columns.js";
 import { docxStoryLayout, type DocxStoryStyle } from "./docx-stories.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { RetainedPlainText } from "./retained-plain.js";
+import { RetainedRtfText } from "./retained-rtf.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { useTaggedPdf } from "./pdf-tags.js";
 import { retainPdfImage } from "./retained-pdf-image.js";
@@ -600,7 +601,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await drawRow(row, row === 0 || newPage && !headerRows, row === table.rows - 1 || !frame && y - await rowHeight(row) - await neededHeight(row + 1) < bodyBottom());
       }
       if (frame) { y = flowY; left = flowLeft; }
-      else y -= 14;
+      // RTF resumes paragraph flow at the row bottom; only authored paragraph
+      // spacing may separate the table from its following text.
+      else if (!(text instanceof RetainedRtfText)) y -= 14;
       continue;
     }
     const flowY = y;

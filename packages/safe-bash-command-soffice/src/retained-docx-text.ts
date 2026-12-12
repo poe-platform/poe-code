@@ -908,6 +908,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         if (inherited !== undefined) {
                           style.emboss = Boolean(inherited & (1n << 63n));
                           style.outline = Boolean(inherited & (1n << 62n));
+                          style.caps = Boolean(inherited & 1n);
+                          style.smallCaps = Boolean(inherited & 16n) && !style.caps;
                           style.bold = Boolean(inherited & 2n);
                           style.italic = Boolean(inherited & 4n);
                           const rgb = (inherited >> 17n) & 33554431n;

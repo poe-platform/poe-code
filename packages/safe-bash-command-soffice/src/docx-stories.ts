@@ -20,7 +20,7 @@ import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxParagraphAsce
 import { docxTabLeader, nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 import { PdfError } from "@poe-code/pdf-ast";
 
-export interface DocxStoryStyle { smallCaps?: boolean; border?: DocxParagraphBorder | undefined; emphasis?: number | undefined; imprint?: boolean; emboss?: boolean; shadow?: boolean; outline?: boolean; horizontalScale?: number | undefined; characterSpacing?: number | undefined; position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
+export interface DocxStoryStyle { caps?: boolean; smallCaps?: boolean; border?: DocxParagraphBorder | undefined; emphasis?: number | undefined; imprint?: boolean; emboss?: boolean; shadow?: boolean; outline?: boolean; horizontalScale?: number | undefined; characterSpacing?: number | undefined; position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export interface DocxStoryLine<Image> {
   height: number;
@@ -108,7 +108,7 @@ export class DocxStoryContent<Image = never> {
     if (!text) return;
     this.bounds.add(text, style);
     const last = this.parts.at(-1);
-    if (last && "text" in last && sameRunBorder(last.border, style.border) && last.emphasis === style.emphasis && last.emboss === style.emboss && last.imprint === style.imprint && last.shadow === style.shadow && last.outline === style.outline && last.horizontalScale === style.horizontalScale && last.characterSpacing === style.characterSpacing && last.position === style.position && last.escapementSize === style.escapementSize && last.spaceExpansion === style.spaceExpansion && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
+    if (last && "text" in last && last.caps === style.caps && last.smallCaps === style.smallCaps && sameRunBorder(last.border, style.border) && last.emphasis === style.emphasis && last.emboss === style.emboss && last.imprint === style.imprint && last.shadow === style.shadow && last.outline === style.outline && last.horizontalScale === style.horizontalScale && last.characterSpacing === style.characterSpacing && last.position === style.position && last.escapementSize === style.escapementSize && last.spaceExpansion === style.spaceExpansion && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
   simple(instruction: string, style: DocxStoryStyle = {}): void {
@@ -156,6 +156,18 @@ export class DocxStoryContent<Image = never> {
   }
 }
 
+/** Keep source text intact; layout and tab lookahead share the painted glyphs. */
+function* storyDisplayText(text: string, style: DocxStoryStyle): Generator<{text: string; style: DocxStoryStyle}> {
+  if (style.caps) yield {text: text.toUpperCase(), style: {...style, caps: false, smallCaps: false}};
+  else if (style.smallCaps) {
+    const size = style.size ?? 11;
+    for (const segment of docxSmallCaps(text, size)) yield {
+      text: segment.text,
+      style: {...style, smallCaps: false, size: segment.size, escapementSize: style.escapementSize ?? size}
+    };
+  } else yield {text, style};
+}
+
 export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth, paragraphSpacing = false): DocxStoryLine<Image>[] {
   const result: DocxStoryLine<Image>[] = [];
   let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics, measure), usedHeight = 0;
@@ -182,15 +194,16 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       if ("image" in part) { advance += Math.min(part.width, width); previous = ""; previousStyle = undefined; continue; }
       const text = "text" in part ? part.text.slice(offset) : fieldText(part);
       if ("field" in part) { previous = ""; previousStyle = undefined; }
-      for (const char of text) {
+      for (const segment of storyDisplayText(text, part)) for (const char of segment.text) {
+        const style = segment.style;
         if (char === "\t" || char === "\n") return [advance, decimal ?? advance];
-        if (continuesRunKerning(previousStyle, part)) advance += runKerning(previous, char, !!previousStyle!.bold, !!previousStyle!.italic, previousStyle!.fontFamily) * (previousStyle!.size ?? 11) * (previousStyle!.horizontalScale ?? 100) / 100;
+        if (continuesRunKerning(previousStyle, style)) advance += runKerning(previous, char, !!previousStyle!.bold, !!previousStyle!.italic, previousStyle!.fontFamily) * (previousStyle!.size ?? 11) * (previousStyle!.horizontalScale ?? 100) / 100;
         if (char === ".") decimal ??= advance;
-        const tracking = docxCharacterSpacing(part.characterSpacing, part.size ?? 11);
-        advance += measure(char, part.size ?? 11, !!part.bold, !!part.italic, part.fontFamily) * (part.horizontalScale ?? 100) / 100
-          + (tracking >= 0 || previous && previousStyle?.characterSpacing === part.characterSpacing ? tracking : 0)
-          + (char === " " ? part.spaceExpansion ?? 0 : 0);
-        previous = char; previousStyle = part;
+        const tracking = docxCharacterSpacing(style.characterSpacing, style.size ?? 11);
+        advance += measure(char, style.size ?? 11, !!style.bold, !!style.italic, style.fontFamily) * (style.horizontalScale ?? 100) / 100
+          + (tracking >= 0 || previous && previousStyle?.characterSpacing === style.characterSpacing ? tracking : 0)
+          + (char === " " ? style.spaceExpansion ?? 0 : 0);
+        previous = char; previousStyle = style;
       }
       if ("field" in part) { previous = ""; previousStyle = undefined; }
     }
@@ -310,9 +323,8 @@ export class DocxStoryLines<Image = never> {
   }
   add(text: string, style: DocxStoryStyle = {}): void {
     if (!text) return;
-    if (style.smallCaps) {
-      for (const part of docxSmallCaps(text, style.size ?? 11))
-        this.add(part.text, {...style, smallCaps: false, size: part.size, escapementSize: style.escapementSize ?? style.size ?? 11});
+    if (style.caps || style.smallCaps) {
+      for (const segment of storyDisplayText(text, style)) this.add(segment.text, segment.style);
       return;
     }
     let previousStyle = this.style;
@@ -534,7 +546,7 @@ export class DocxStoryLines<Image = never> {
     if (this.fontMetrics || this.runs.some(run => "text" in run && (run.border || run.emphasis || run.position !== undefined))) {
       // Adjacent baselines span this line's descent and the next line's ascent.
       // Resolve both from the complete line, including raised text and images.
-      // Automatic DOCX scripts keep the original bounds regardless of paint rounding.
+      // Scripts and small caps retain the original bounds at reduced paint sizes.
       ascent = 0;
       let descent = 0;
       for (const run of this.runs) {
@@ -776,7 +788,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
         if (element.localName === "r") {
           const inherited = styleFonts(paragraph, element);
           const fontFamily = fonts.resolve(paragraph, element);
-          style = {border: inherited.border, strike: inherited.strike, emphasis: inherited.emphasis, highlight: inherited.highlight || inherited.shading, emboss: inherited.emboss, imprint: inherited.imprint, shadow: inherited.shadow, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, fontFamily, sourceFontFamily: fontFamily, bold: inherited.bold, italic: inherited.italic, ...(inherited.size === undefined ? {} : {size: inherited.size})};
+          style = {caps: inherited.caps, smallCaps: inherited.smallCaps, border: inherited.border, strike: inherited.strike, emphasis: inherited.emphasis, highlight: inherited.highlight || inherited.shading, emboss: inherited.emboss, imprint: inherited.imprint, shadow: inherited.shadow, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, fontFamily, sourceFontFamily: fontFamily, bold: inherited.bold, italic: inherited.italic, ...(inherited.size === undefined ? {} : {size: inherited.size})};
           for (const property of element.children.find(child => child.localName === "rPr")?.children ?? []) {
             if (property.localName === "position") style.position = docxRunPosition(attribute(property, "val") ?? "");
             if (property.localName === "sz") style.size = docxRunSize(attribute(property, "val") ?? "");

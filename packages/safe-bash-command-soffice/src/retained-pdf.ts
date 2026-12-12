@@ -240,7 +240,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await finishPage(); imageAdvance = 0; imageLineHeight = 0;
         }
       }
-      const imageLeft = image.pagePosition?.x ?? left + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y - (margins?.top ?? 0);
+      // The cursor reserves the default text baseline even when the picture
+      // supplies the line height. Recover the line-box top before painting;
+      // changing the cursor advance would also move the following text.
+      const imageLeft = image.pagePosition?.x ?? left + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0);
       if (pdf.tags) await pdf.append(await pdf.tags.begin("Figure", image.alt));
       await pdf.image(retained, {
         x: imageLeft + (image.flipHorizontal ? image.width : 0),

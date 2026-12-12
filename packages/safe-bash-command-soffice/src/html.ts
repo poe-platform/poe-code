@@ -463,6 +463,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     const {pageBreakBefore, ...paragraph} = !exit && boundaries.has(tag) ? paragraphStyle(attribute ?? "", tag) : {};
     const margin = left + (paragraph.indent?.left ?? 0);
     let style = inherited;
+    if (!exit && tag === "caption") style = { ...style, alignment: "center" };
     // Resolve Writer's HTML heading size while the tag still carries its level.
     // Authored inherited sizes and inline overrides retain their precedence.
     if (!exit && style.size === undefined && headings.has(tag)) style = { ...style, size: headings.get(tag)!.size };

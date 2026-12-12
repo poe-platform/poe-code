@@ -8430,9 +8430,12 @@ test("unzip reads LZMA method 14 properties and validates the complete member be
       }
       for(const view of [fs,rust.fs]){await writeFuseFile(view, "/work.zip",bytes);await writeFuseFile(view, "/item",Uint8Array.of(7));}
       const cmd="unzip -oq work.zip",ref=await js.exec(cmd),actual=await rust.exec(cmd);
-      const valid=change==="none" || change==="no-eos";assert.equal(ref.exitCode===0,valid,change+" "+ref.stderr);
+      const valid=change==="none" || change==="no-eos" || change==="version";assert.equal(ref.exitCode===0,valid,change+" "+ref.stderr);
       assert.deepEqual([actual.exitCode,actual.stderr],[ref.exitCode,ref.stderr],change);
-      assert.deepEqual(await readFuseFile(rust.fs, "/item"),valid?body:Uint8Array.of(7));
+      for(const view of [fs,rust.fs]){
+        assert.deepEqual(await readFuseFile(view, "/item"),valid?body:Uint8Array.of(7),change);
+        assert.deepEqual(await readFuseFile(view, "/work.zip"),bytes,change);
+      }
     }
   }finally{await js.dispose();await rust.dispose();}
 });

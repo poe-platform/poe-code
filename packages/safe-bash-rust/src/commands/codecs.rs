@@ -3777,8 +3777,8 @@ impl ZipMember {
             12 => Cow::Owned(bzip2_decompress(&payload)?),
             14 => {
                 let header = payload.get(..9).ok_or("ZIP truncated LZMA properties")?;
-                if header[..4] != [9, 4, 5, 0] {
-                    return Err("ZIP unsupported LZMA version or property length".into());
+                if header[2..4] != [5, 0] {
+                    return Err("ZIP unsupported LZMA property length".into());
                 }
                 if !valid_lzma_properties(header[4]) {
                     return Err("invalid LZMA properties or dictionary limit exceeded".into());

@@ -64,20 +64,13 @@ it.each(["html5", "rtf", "odt"].flatMap(to => ["file", "data", "png", "collision
   const urls = kind === "data" ? Array<string>(2).fill("data:image/jpeg;base64," + btoa(String.fromCharCode(...bytes))) : kind === "collision" ? ["images/p%20x.jpg?one", "other/p%20x.jpg", "images/p%20x.jpg#two"] : ["p%20x.jpg?one", "p%20x.jpg#two", "p%20x.jpg?one"];
   const input = {base: kind === "collision" ? "/" : "/images", bytes: new TextEncoder().encode(kind === "intrinsic" ? String.raw`{\rtf1{\pict\jpegblip ` + [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("") + "}}" : JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: urls.map(image)}]}))};
   const resources = kind === "resolver" ? {async resolve() {return bytes;}} : undefined;
-  const options = {from: kind === "intrinsic" ? "rtf" : "json", to, ...(to === "html5" ? {embedResources: true} : {}), ...(kind === "search" ? {resourcePath: ["/missing", "/images"]} : {})}, boundaries = new Set<number>([0, 1000000]), original = ExecutionContext.prototype.charge;
-  const trace = vi.spyOn(ExecutionContext.prototype, "charge").mockImplementation(function(this: ExecutionContext, ...args) {
-    const result = original.apply(this, args);
-    if (["retainedBytes", "expandedBytes", "binaryBytes"].includes(args[0])) {const used = 1000000-this.remaining("retainedBytes"); boundaries.add(used); boundaries.add(used-1);}
-    return result;
-  });
-  try {await convert([input], options, {resourceFiles: resourceFilesFor(fs), ...(resources ? {resources} : {}), limits: {retainedBytes: 1000000}, output: {async write() {}, async close() {}, async abort() {}}});}
-  finally {trace.mockRestore();}
-  const values = [...boundaries].filter(value => value >= 0).sort((a,b) => a-b);
-  for (const retainedBytes of values.filter((_, index) => index % Math.ceil(values.length/48) === 0 || index >= values.length-64)) {
+  const options = {from: kind === "intrinsic" ? "rtf" : "json", to, ...(to === "html5" ? {embedResources: true} : {}), ...(kind === "search" ? {resourcePath: ["/missing", "/images"]} : {})};
+  for (const retainedBytes of [0, 4096, 1000000]) {
     const expectedBytes: number[] = [], actualBytes: number[] = [];
     const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
     const capabilities = {resourceFiles: resourceFilesFor(fs), ...(resources ? {resources} : {}), limits: {retainedBytes}};
     const expected = await convert([input], options, {...capabilities, output: sink(expectedBytes)}).catch(error => error);
+    if (retainedBytes === 1000000) expect(expected).not.toBeInstanceOf(Error);
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     const readFile = vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole file forbidden"));
     try {

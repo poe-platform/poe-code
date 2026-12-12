@@ -1,7 +1,10 @@
 #[path = "support/xlsx_cells.rs"]
 mod xlsx_cells;
 
-use safe_bash_rust::commands::{codecs::parse_zip_archive, spreadsheet::Spreadsheet};
+use safe_bash_rust::commands::{
+    codecs::parse_zip_archive,
+    spreadsheet::{Spreadsheet, Value},
+};
 
 const LIMIT: usize = 50_000_000;
 
@@ -30,17 +33,18 @@ fn fraction_order_quantity_survives_xlsx_save() {
 #[test]
 fn fraction_masks_handle_mixed_improper_fixed_and_rounded_values() {
     let mut book = Spreadsheet::new();
+    // Recorded Gnumeric 1.12.62 TEXT results, including denominator right padding.
     for (value, mask, expected) in [
         (0.125, "?/?", "1/8"),
         (1.25, "?/?", "5/4"),
         (-0.125, "?/?", "-1/8"),
         (0.2, "?/?", "1/5"),
-        (0.1, "?/?", "0/1"),
-        (0.3, "?/?", "2/7"),
-        (0.9, "?/?", "8/9"),
-        (0.3333333333333333, "??/??", " 1/ 3"),
+        (0.1, "?/?", "1/9"),
+        (0.3, "?/?", "1/3"),
+        (0.9, "?/?", "1/1"),
+        (0.3333333333333333, "??/??", " 1/3 "),
         (2.125, "# ?/?", "2 1/8"),
-        (0.125, "# ?/?", " 1/8"),
+        (0.125, "# ?/?", "1/8"),
         (2.999, "# ?/?", "3    "),
         (0.25, "?/8", "2/8"),
         (1.25, "# ?/8", "1 2/8"),
@@ -53,6 +57,7 @@ fn fraction_masks_handle_mixed_improper_fixed_and_rounded_values() {
         (80., "0", "80"),
         (0.125, "0.000", "0.125"),
         (0.125, "0.0%", "12.5%"),
+        (0.125, "?/???????????????", "1/8              "),
     ] {
         let formula = format!("=TEXT({value},\"{}\")", mask.replace('"', "\"\""));
         book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
@@ -63,7 +68,7 @@ fn fraction_masks_handle_mixed_improper_fixed_and_rounded_values() {
 #[test]
 fn builtin_fraction_cell_formats_survive_import_and_save() {
     use safe_bash_rust::commands::codecs::serialize_zip_archive;
-    for (id, expected) in [(12, " 1/8"), (13, "  1/ 8")] {
+    for (id, expected) in [(12, "1/8"), (13, " 1/8 ")] {
         let mut entries =
             parse_zip_archive(include_bytes!("fixtures/fraction-carton-order.xlsx")).unwrap();
         let styles = entries
@@ -83,6 +88,25 @@ fn builtin_fraction_cell_formats_survive_import_and_save() {
 }
 
 #[test]
+fn rounded_fraction_displays_preserve_stored_numbers() {
+    for (value, mask, expected) in [(0.3, "?/?", "1/3"), (2.999, "# ?/?", "3    ")] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, &value.to_string())], LIMIT).unwrap();
+        let mut cell = book.cell(0, 0, 0).unwrap().into_owned();
+        cell.format = Some(mask.into());
+        book.replace_cells(vec![(0, 0, 0, Some(cell))], LIMIT)
+            .unwrap();
+        let reopened = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        for book in [&book, &reopened] {
+            assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected);
+            assert!(
+                matches!(book.cell(0, 0, 0).unwrap().value, Some(Value::Number(n)) if n == value)
+            );
+        }
+    }
+}
+
+#[test]
 fn fraction_formats_keep_work_bounded_and_failed_edits_atomic() {
     let mut book = Spreadsheet::new();
     book.edit(&[(0, 0, 0, "kept")], LIMIT).unwrap();
@@ -92,8 +116,5 @@ fn fraction_formats_keep_work_bounded_and_failed_edits_atomic() {
     assert_eq!(book.to_json(), original);
     book.edit(&[(0, 0, 0, "=TEXT(0.125,\"?/???????????????\")")], LIMIT)
         .unwrap();
-    assert_eq!(
-        book.display(0, 0, 0, LIMIT).unwrap().trim(),
-        "1/              8"
-    );
+    assert_eq!(book.display(0, 0, 0, LIMIT).unwrap().trim(), "1/8");
 }

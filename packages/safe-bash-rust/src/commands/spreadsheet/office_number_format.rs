@@ -622,13 +622,15 @@ fn fraction_text(
     for _ in 0..commas {
         value /= 1000.;
     }
-    let absolute = value.abs();
-    let decimal = if integer_end.is_some() {
-        absolute.fract()
+    let absolute = if value.fract() == 0. {
+        value.abs()
     } else {
-        absolute
+        // GOffice nudges non-integers up before selecting a convergent.
+        value.abs().next_up()
     };
-    let (num, den) = if let Some(den) = fixed_denominator {
+    let mut whole = absolute.trunc();
+    let decimal = absolute.fract();
+    let (mut num, den) = if let Some(den) = fixed_denominator {
         let product = decimal * den;
         if !product.is_finite() {
             return None;
@@ -637,6 +639,17 @@ fn fraction_text(
     } else {
         fraction_parts(decimal, denominator_mask.len(), work)?
     };
+    if integer_end.is_some() {
+        if num == den {
+            whole += 1.;
+            num = 0.;
+        }
+    } else {
+        num += den * whole;
+        if !num.is_finite() {
+            return None;
+        }
+    }
     let show = forced || num != 0. || integer_end.is_none();
     let numerator = if show && (num != 0. || integer_end.is_none()) {
         fixed(num, 0)
@@ -653,15 +666,15 @@ fn fraction_text(
     if let Some(end) = integer_end {
         let start = parts[..end].iter().position(placeholder)?;
         result.push_str(&literal(&parts[..start]));
-        let whole = if absolute.trunc() != 0. || !show {
-            fixed(absolute.trunc(), 0)
+        let whole = if whole != 0. || !show || parts[start..end].contains(&('0', false)) {
+            fixed(whole, 0)
         } else {
             String::new()
         };
         result.push_str(&integer_mask(&whole, &parts[start..end]));
         if show && !whole.is_empty() {
             result.push_str(&literal(&parts[end..num_start]));
-        } else if den_padding && (!whole.is_empty() || num_padding) {
+        } else if !show && den_padding && (!whole.is_empty() || num_padding) {
             result.extend(std::iter::repeat_n(' ', num_start - end));
         }
     } else {
@@ -695,29 +708,35 @@ fn fraction_text(
     Some(result)
 }
 
-// Continued fractions, matching Univer/numfmt's denominator digit limit and
-// tolerance. Bound every iteration and avoid overflowing on imported masks.
+// GOffice's bounded convergent selection, shared with the TypeScript formatter.
+// Bound every iteration and keep numerator/denominator arithmetic within i32.
 fn fraction_parts(value: f64, digits: usize, work: &mut usize) -> Option<(f64, f64)> {
     if value.fract() == 0. {
         return Some((value, 1.));
     }
-    let limit = 10f64.powi(digits.min(308) as i32);
-    let mut z = value;
-    let mut previous_den = 0.;
-    let mut den = 1.;
-    let mut num = 0.;
+    let limit = (10f64.powi(digits.min(10) as i32) - 1.).min(i32::MAX as f64);
+    let (mut previous_num, mut previous_den) = (0., 1.);
+    let (mut num, mut den) = (1., 0.);
+    let (mut x, mut y) = (value, 1.);
     for _ in 0..128 {
         *work = work.checked_sub(64)?;
-        z = 1. / z.fract();
-        let next_den = den * z.floor() + previous_den;
-        let next_num = (value * next_den + 0.5).floor();
-        if next_den >= limit || !next_den.is_finite() || !next_num.is_finite() {
-            return Some((num, den));
+        let quotient = (x / y).floor();
+        if num != 0. && quotient > (i32::MAX as f64 - previous_num) / num
+            || den != 0. && quotient > (i32::MAX as f64 - previous_den) / den
+            || quotient * den + previous_den > limit
+        {
+            break;
         }
+        let remainder = x - quotient * y;
+        let next_num = quotient * num + previous_num;
+        let next_den = quotient * den + previous_den;
+        x = y;
+        y = remainder;
+        previous_num = num;
         previous_den = den;
-        den = next_den;
         num = next_num;
-        if (value - num / den).abs() < 1e-13 || z.fract() == 0. {
+        den = next_den;
+        if y <= 1e-10 {
             break;
         }
     }

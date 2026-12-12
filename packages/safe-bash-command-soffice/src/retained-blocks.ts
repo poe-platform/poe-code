@@ -73,6 +73,7 @@ export interface RetainedTable {
   exactRowHeight?(row: number): Promise<number | undefined>;
   isText?(row: number, column: number): Promise<boolean>;
   isNumeric?(row: number, column: number): Promise<boolean>;
+  comments?(row: number, column: number): AsyncIterable<import("./retained-docx-comments.js").RetainedComment>;
   styles?(row: number, column: number): ReturnType<NonNullable<RetainedTextBlocks["styles"]>>;
   streamCell(row: number, column: number): AsyncIterable<Uint8Array>;
 }

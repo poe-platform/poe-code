@@ -364,6 +364,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           let baseline = cellLines ? Number(await cellLines.baselines.get(0n)) / 1000 : 10;
           let nextLine = paragraph.top === undefined && cellLines?.count ? Number(await cellLines.starts.get(0n)) : Infinity;
           let runX = 0, runY = 0;
+          const comments = exportNotes ? table.comments?.(row, cell)[Symbol.asyncIterator]() : undefined;
+          let comment = await comments?.next();
+          const emitComments = async (offset: number, size: number) => {
+            while (comment && !comment.done && comment.value.offset <= offset) {
+              const [a, b, c, d, e, f] = transform;
+              await pdf.comment(comment.value, a! * runX + c! * (runY + size) + e!, b! * runX + d! * (runY + size) + f! - 16);
+              comment = await comments!.next();
+            }
+          };
           const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox) => {
             let chunk = "";
             const flush = async () => {
@@ -385,6 +394,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 baseline = nextBaseline;
                 nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
               }
+              if (comment && !comment.done && comment.value.offset <= characterPosition) {
+                await flush(); await emitComments(characterPosition, size);
+              }
               if (math) {
                 await flush();
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
@@ -397,9 +409,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             await flush();
           };
-          const matrix = paragraph.top !== undefined ? `1 0 0 1 ${x + (paragraph.inset ?? 6 + paragraph.left * (cellWidth - 12))} ${top - 16 - paragraph.top - offsetY}` : direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${top - 6}`
-            : direction === "btLr" ? `0 1 -1 0 ${x + 16} ${bottom + 6}`
-            : `1 0 0 1 ${x + (vertical?.left ?? 6)} ${textY}`;
+          const transform = paragraph.top !== undefined ? [1, 0, 0, 1, x + (paragraph.inset ?? 6 + paragraph.left * (cellWidth - 12)), top - 16 - paragraph.top - offsetY] : direction === "tbRl" ? [0, -1, 1, 0, x + cellWidth - 16, top - 6]
+            : direction === "btLr" ? [0, 1, -1, 0, x + 16, bottom + 6]
+            : [1, 0, 0, 1, x + (vertical?.left ?? 6), textY];
+          const matrix = transform.join(" ");
           await pdf.append(`q\n${exactHeight === undefined && !direction ? "" : `${x} ${bottom} ${cellWidth} ${height} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
           const styles = paragraph.styles?.[Symbol.asyncIterator]();
@@ -428,6 +441,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           const tail = decoder.decode();
           if (tail) await paint(tail, false);
+          await emitComments(Infinity, 10);
           await pdf.append("ET\nQ\n");
           }
           if (pdf.tags) await pdf.append(pdf.tags.end());

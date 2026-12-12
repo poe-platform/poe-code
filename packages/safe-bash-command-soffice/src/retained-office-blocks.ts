@@ -30,6 +30,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   pageBorders?: DocxPageBorders;
   doNotExpandShiftReturn = false;
   hasUnsupportedOdtTable = false;
+  hasComments = false;
   pageBackground?: string | undefined;
   slideBackground: string | undefined;
   private readonly slideBackgrounds: IntegerTable;
@@ -334,10 +335,28 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     }
     yield* this.readStyles(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16));
   }
+  async *odtComments(snapshot: RetainedTextSnapshot, index: number) {
+    if (!this.hasComments) return;
+    const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));
+    if (!pointer) return;
+    const bytes = await this.storage.read(pointer, 24), view = new DataView(bytes.buffer, bytes.byteOffset, 24);
+    yield* this.readComments(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16));
+  }
+  private async *readComments(position: number, size: number, shift: number) {
+    if (!this.hasComments) return;
+    for (let offset = 0; offset < size; offset += 112) {
+      this.signal.throwIfAborted();
+      const bytes = await this.storage.read(position + offset, 112), view = new DataView(bytes.buffer, bytes.byteOffset, 112);
+      if (!(bytes[90]! & 128)) continue;
+      yield {offset: Math.max(0, view.getFloat64(0) + shift), author: {position: view.getFloat64(32), size: view.getFloat64(40)},
+        date: {position: view.getFloat64(48), size: view.getFloat64(56)}, contents: {position: view.getFloat64(96), size: view.getFloat64(104)}};
+    }
+  }
   private async *readStyles(position: number, size: number, shift: number) {
     for (let offset = 0; offset < size; offset += 112) {
       this.signal.throwIfAborted();
       const bytes = await this.storage.read(position + offset, 112), view = new DataView(bytes.buffer, bytes.byteOffset, 112);
+      if (bytes[90]! & 128) continue;
       const math: DocxMathBox | undefined = view.getFloat64(56) ? JSON.parse(new TextDecoder().decode(await this.storage.read(view.getFloat64(48), view.getFloat64(56)))) : undefined;
       const color = bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined;
       const underlineColor = view.getUint32(92) ? (view.getUint32(92) - 1).toString(16).padStart(6, "0") : undefined;
@@ -531,7 +550,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (await this.blocks.get(BigInt(block)) !== 2n) return undefined;
     const first = Number(await this.blocks.get(BigInt(block + 1))), rows = Number(await this.blocks.get(BigInt(block + 2))), columns = Number(await this.blocks.get(BigInt(block + 3)));
     const minimumRowHeights = this.minimumRowHeights;
-    const rowTable = this.rows, cellTable = this.cells, read = this.read.bind(this), readStyles = this.readStyles.bind(this);
+    const rowTable = this.rows, cellTable = this.cells, read = this.read.bind(this), readStyles = this.readStyles.bind(this), readComments = this.readComments.bind(this);
     let headerRows = 0;
     while (headerRows < rows && await rowTable.get(BigInt((first + headerRows) * 4 + 2)) === 1n) {
       this.signal.throwIfAborted(); headerRows++;
@@ -639,6 +658,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async isNumeric(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         return await cellTable.get(BigInt(cell * 8 + 2)) === 1n;
+      },
+      async *comments(row, column) {
+        const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
+        yield* readComments(Number(await cellTable.get(BigInt(cell * 8 + 3))), Number(await cellTable.get(BigInt(cell * 8 + 4))), -Number(await cellTable.get(BigInt(cell * 8 + 5))));
       },
       async *styles(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;

@@ -1,4 +1,5 @@
 import { DocxStoryLines } from "./docx-stories.js";
+import { retainOdtComment } from "./retained-odt-comments.js";
 import { docxFontDescent, rtfSuperscript } from "./docx-font-height.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { odpCellBorders, type OdpCellBorders } from "./odp-cell-borders.js";
@@ -299,6 +300,15 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         }
         continue;
       }
+      if (token.kind === "start-name" && await index.name(token.range) === "annotation") {
+        for await (const comment of index.elements(at, end, ["annotation"], true)) {
+          await formats.add(await retainOdtComment(index, comment, storage, signal, length));
+          blocks.hasComments = true;
+          blocks.comments ??= blocks.odtComments.bind(blocks);
+          at = comment.end; break;
+        }
+        continue;
+      }
       if (cell && token.kind === "start-name" && await index.name(token.range) === "frame") {
         for await (const image of index.elements(at, end, ["frame"], true)) {
           await frame(image, false, trim < 0 ? 0 : length - trim);
@@ -514,7 +524,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         view.setFloat64(16, Number(bold ?? false));
         view.setFloat64(24, Number(italic ?? false));
         view.setFloat64(72, size ?? (heading || presentation ? 18 : bodyFontSize));
-        span.styles = {position: await storage.append(bytes), size: bytes.length};
+        const formats = new RetainedSpans(storage, signal);
+        await formats.add(span.styles);
+        await formats.add({position: await storage.append(bytes), size: bytes.length});
+        span.styles = await formats.finish();
       }
       const stops = span.hasTabs ? await tabs.stops(element, textFrame?.width ?? blocks.pageSize.width) : [];
       for (const stop of list?.tabStops ?? []) {
@@ -764,7 +777,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (!presentation && properties.breakBefore && blocks.snapshot().count) await blocks.addPageBreak(true);
     firstParagraph = lastParagraph = undefined;
     let first = element.open + 1;
-    const images = index.elements(first, element.end, ["frame"], true)[Symbol.asyncIterator]();
+    const images = (async function* () {
+      for await (const child of index.elements(first, element.end, ["frame", "annotation"], true))
+        if (await index.name(child.name) === "frame") yield child;
+    })()[Symbol.asyncIterator]();
     let current = await images.next();
     while (!current.done) {
       const image = current.value, next = await images.next();

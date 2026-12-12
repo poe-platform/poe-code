@@ -1,3 +1,4 @@
+import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { docxFontFamilies } from "./docx-run-font.js";
@@ -13,6 +14,7 @@ import type { RetainedTable, RetainedTextSnapshot } from "./retained-blocks.js";
 export class RetainedRtfText {
   readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
   private readonly spacing: IntegerTable;
+  private readonly lineSpacings: IntegerTable;
   private readonly groups: IntegerTable;
   private readonly pages: IntegerTable;
   private readonly blocks: IntegerTable;
@@ -32,6 +34,7 @@ export class RetainedRtfText {
   private count = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.spacing = new IntegerTable(storage);
+    this.lineSpacings = new IntegerTable(storage);
     this.indents = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
     this.cells = new IntegerTable(storage); this.cellWidths = new IntegerTable(storage);
@@ -56,6 +59,7 @@ export class RetainedRtfText {
     let leftIndent = 0, firstLineIndent = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
     let before = 0, after = 0;
+    let lineSpacing: DocxLineSpacing | undefined;
     let alignment: "center" | "right" | undefined;
     let runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike = false, runUnderline = false, runFont = 0, runColor = 0, runHighlight = 0;
     let runField: "PAGE" | "NUMPAGES" | undefined;
@@ -93,6 +97,7 @@ export class RetainedRtfText {
       }
       const target = inRow ? this.cells : blocks;
       if (!inRow) {
+        await this.lineSpacings.set(BigInt(this.count), lineSpacing ? BigInt(lineSpacing.line) * 4n + (lineSpacing.rule === "exact" ? 1n : lineSpacing.rule === "atLeast" ? 2n : 0n) : 0n);
         await this.spacing.set(BigInt(this.count * 2), BigInt(before));
         await this.spacing.set(BigInt(this.count * 2 + 1), BigInt(after));
       }
@@ -220,7 +225,8 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "text") {
-        alignment = step.alignment; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; before = step.before; after = step.after;
+        lineSpacing = step.lineSpacing;
+        alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent;
         if (!inRow) tableBlock = undefined;
         if (step.value === "\n" && !inRow && (!pdf || step.paragraphEnd)) await paragraph();
         else {
@@ -307,6 +313,10 @@ export class RetainedRtfText {
   async paragraphSpacing(snapshot: RetainedTextSnapshot, index: number) {
     const row = BigInt((snapshot.firstBlock + index) * 2);
     return {before: Number(await this.spacing.get(row) ?? 0n) / 20, after: Number(await this.spacing.get(row + 1n) ?? 0n) / 20};
+  }
+  async lineSpacing(snapshot: RetainedTextSnapshot, index: number): Promise<DocxLineSpacing | undefined> {
+    const value = Number(await this.lineSpacings.get(BigInt(snapshot.firstBlock + index)) ?? 0n);
+    return value ? {line: Math.floor(value / 4), rule: value % 4 === 1 ? "exact" : value % 4 === 2 ? "atLeast" : "auto"} : undefined;
   }
   async isHeading(): Promise<boolean> { return false; }
   async *styles(snapshot: RetainedTextSnapshot, index: number) {

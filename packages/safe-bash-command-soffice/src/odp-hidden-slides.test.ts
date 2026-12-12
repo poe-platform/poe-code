@@ -85,8 +85,8 @@ for (const file of [false, true]) for (const include of [false, true]) {
 for (const include of [false, true]) for (const onlyNotes of [false, true]) for (const range of [undefined, "2,1,2"]) {
   it(`selects notes by their slide visibility, not the notes style (hidden=${include}, only=${onlyNotes}, range=${range})`, async () => {
     const visible = include ? pages.map(page => page.name) : ["First", "Reset", "Plain", "DirectVisible"];
-    const sequence = [...(onlyNotes ? [] : visible), ...visible.map(name => `NOTE ${name}`)];
-    const names = range ? range.split(",").map(page => sequence[Number(page) - 1]!) : sequence;
+    const selected = range ? range.split(",").map(page => visible[Number(page) - 1]!) : visible;
+    const names = [...(onlyNotes ? [] : selected), ...selected.map(name => `NOTE ${name}`)];
     const filter = {ExportNotesPages: true, ExportOnlyNotesPages: onlyNotes, ExportHiddenSlides: include, ...(range ? {PageRange: range} : {})};
     const pdf = PdfDocument.load(await convert(inherited, JSON.stringify(filter), false));
     assert.deepEqual(pdf.getPages().map(page => page.evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("")), names);

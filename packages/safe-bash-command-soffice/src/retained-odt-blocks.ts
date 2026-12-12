@@ -267,7 +267,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false): Promise<SofficeSnapshot & {styles: SofficeSnapshot; trim: number; hasTabs: boolean; notes: string[]}> => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
     const notes: string[] = [];
-    let {size, bold, italic, underline, strike, textPosition} = await font(element, "paragraph");
+    let {size, bold, italic, underline, strike, textPosition, hidden} = await font(element, "paragraph");
     if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
     let uri: SofficeSnapshot | undefined;
@@ -277,10 +277,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       await runs.add({position: await storage.append(bytes), size: bytes.length});
       length = last = bytes.length; trim = 0; hasTabs = list.label.includes("\t");
     }
-    let resume: {at: number; first: number; end: number; size: typeof size; bold: typeof bold; italic: typeof italic; underline: typeof underline; strike: typeof strike; textPosition: typeof textPosition} | undefined;
+    let resume: {at: number; first: number; end: number; size: typeof size; bold: typeof bold; italic: typeof italic; underline: typeof underline; strike: typeof strike; textPosition: typeof textPosition; hidden: typeof hidden} | undefined;
     for (let at = first; at < end || resume; at++) {
       if (at >= end && resume) {
-        ({at, end, size, bold, italic, underline, strike, textPosition} = resume);
+        ({at, end, size, bold, italic, underline, strike, textPosition, hidden} = resume);
         resume = undefined;
         if (at >= end) break;
       }
@@ -292,7 +292,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const deletion = name && await deletions.get(name);
           if (deletion?.size) {
             await deletions.set(name!, {position: 0, size: 0});
-            resume = {at: anchor.end + 1, first: deletion.position, end, size, bold, italic, underline, strike, textPosition};
+            resume = {at: anchor.end + 1, first: deletion.position, end, size, bold, italic, underline, strike, textPosition, hidden};
             at = deletion.position - 1; end = deletion.position + deletion.size;
           }
           break;
@@ -362,7 +362,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           length++;
         }
         for await (const paragraph of index.elements(at, end, ["p", "h"], true, true)) {
-          ({size, bold, italic, underline, strike, textPosition} = await font(paragraph, "paragraph"));
+          ({size, bold, italic, underline, strike, textPosition, hidden} = await font(paragraph, "paragraph"));
           if (presentation) size ??= 18;
           at = paragraph.open; break;
         }
@@ -389,22 +389,24 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             const bytes = new Uint8Array(41), view = new DataView(bytes.buffer);
             view.setFloat64(0, stack); view.setFloat64(8, size ?? 0); view.setFloat64(16, Number(italic ?? false)); view.setFloat64(24, bold === undefined ? NaN : Number(bold));
             view.setFloat64(33, textPosition ?? NaN);
-            bytes[32] = (underline ? 1 : 0) | (strike ? 2 : 0);
+            bytes[32] = (underline ? 1 : 0) | (strike ? 2 : 0) | (hidden ? 4 : 0);
             stack = storage.allocate(41); await storage.write(stack, bytes);
-            ({size, bold, italic, underline, strike, textPosition} = await font(span, "text", {size, bold, italic, underline, strike, textPosition}));
+            ({size, bold, italic, underline, strike, textPosition, hidden} = await font(span, "text", {size, bold, italic, underline, strike, textPosition, hidden}));
           }
           at = span.open; break;
         }
       } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
         const bytes = await storage.read(stack, 41), view = new DataView(bytes.buffer, bytes.byteOffset, 41);
         textPosition = Number.isNaN(view.getFloat64(33)) ? undefined : view.getFloat64(33);
-        stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = !!(bytes[32]! & 1); strike = !!(bytes[32]! & 2);
+        stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = !!(bytes[32]! & 1); strike = !!(bytes[32]! & 2); hidden = !!(bytes[32]! & 4);
       } else if (token.kind === "start-name" && await index.name(token.range) === "tab") {
+        if (hidden) continue;
         const position = await storage.append(new Uint8Array([9]));
         await runs.add({position, size: 1});
         if (trim < 0) trim = length;
         last = ++length; hasTabs = true;
       } else if (citation || pageField || token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
+        if (hidden) { at = Math.max(at, noteEnd, fieldEnd); continue; }
         const counted = token.kind === "start-name" && !citation && !lineBreak && !pageCount && !pageField;
         let run;
         if (citation) run = citation;

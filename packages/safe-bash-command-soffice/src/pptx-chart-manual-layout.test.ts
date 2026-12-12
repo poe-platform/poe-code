@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
+import { escapeXlsx } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
+import { createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
+
+const original = new Uint8Array(readFileSync(new URL("./fixtures/scatter-manual-layout.pptx", import.meta.url)));
+const encoder = new TextEncoder(), decoder = new TextDecoder();
+function deck(settings: Record<string, string> | undefined) {
+  const entries = readZipArchiveEntries(original), path = "ppt/charts/chart1.xml";
+  function write(node: XmlElement, parent = ""): string {
+    if (node.localName === "manualLayout" && !settings) return "";
+    const attributes = node.attributes.map(a => ` ${a.name}="${escapeXlsx(parent === "manualLayout" && a.name === "val" ? settings?.[node.localName] ?? a.value : a.value)}"`).join("");
+    return `<${node.name}${attributes}>${escapeXlsx(node.text)}${node.children.map(child => write(child, node.localName)).join("")}</${node.name}>`;
+  }
+  entries.set(path, encoder.encode(write(parseXml(decoder.decode(entries.get(path))))));
+  return createStoredZipArchive(Object.fromEntries(entries));
+}
+
+// LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2) reference
+// rectangles in slide coordinates: base (115.2,129.572)..(417.543,273.543),
+// shifted left 180, narrowed right 288. Differences below 0.06pt are rounding.
+for (const { name, settings, bounds } of [
+  { name: "base", settings: {}, bounds: [115.2, 266.457, 417.543, 410.428] },
+  { name: "shift", settings: { x: "0.25" }, bounds: [180, 266.457, 482.343, 410.428] },
+  { name: "narrow", settings: { w: "0.4" }, bounds: [115.2, 266.457, 288, 410.428] },
+  { name: "edge extents", settings: { wMode: "edge", hMode: "edge", w: "0.8", h: "0.7" }, bounds: [115.2, 266.4, 417.6, 410.4] },
+  { name: "factor offsets", settings: { xMode: "factor", yMode: "factor", x: "0", y: "0" }, bounds: [108, 313.2, 410.4, 457.2] },
+  { name: "automatic", settings: undefined, bounds: [108, 212.4, 493.2, 457.2] }
+]) it(`honors PPTX inner plot layout: ${name}`, async () => {
+  const input = deck(settings), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/deck.pptx", input);
+  let stderr = "";
+  try {
+    const result = await runSofficeFileCli(["--convert-to", "pdf", "/deck.pptx"], {
+      filesystem: fs, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/deck.pdf"));
+    const paths = pdf.getPage(0).evaluateDisplayList().paths;
+    const grid = paths.filter(path => path.strokeColor?.r === 0.8)
+      .flatMap(path => path.segments.filter(segment => segment.kind === "move" || segment.kind === "line"));
+    const actual = [Math.min(...grid.map(p => p.x)), Math.min(...grid.map(p => p.y)), Math.max(...grid.map(p => p.x)), Math.max(...grid.map(p => p.y))];
+    actual.forEach((value, i) => assert.ok(Math.abs(value - bounds[i]!) < 0.06, `${name} bound ${i}: ${value}, expected ${bounds[i]}`));
+    const markers = paths.filter(path => path.fillColor && path.fillColor.b > path.fillColor.r)
+      .flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
+    assert.equal(markers.length, 3);
+    for (const [i, marker] of markers.entries()) {
+      assert.ok(Math.abs((marker.x + marker.width / 2 - actual[0]!) / (actual[2]! - actual[0]!) - [0.1, 0.3, 0.8][i]!) < 0.00001);
+      assert.ok(Math.abs((marker.y + marker.height / 2 - actual[1]!) / (actual[3]! - actual[1]!) - [0.25, 0.875, 0.5][i]!) < 0.00001);
+    }
+    assert.deepEqual(pdf.extractText().split("\n").map(s => s.trim()).filter(Boolean).map(Number).sort((a, b) => a - b),
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 2, 4, 6, 8, 10].sort((a, b) => a - b));
+    assert.deepEqual(await readFuseFile(fs, "/deck.pptx"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decoder.decode(entry.name)).sort(), ["deck.pdf", "deck.pptx"]);
+  } finally { await fs.destroy(); }
+});
+
+for (const settings of [{ x: "NaN" }, { y: "Infinity" }, { w: "0" }, { h: "-1" }, { x: "" }, { xMode: "bad" }, { w: "1e308" }])
+  it(`rejects invalid manual plot layout atomically: ${JSON.stringify(settings)}`, async () => {
+    const input = deck(settings), fs = createMemoryFuseFileSystem(), previous = encoder.encode("previous PDF");
+    await writeFuseFile(fs, "/deck.pptx", input); await writeFuseFile(fs, "/deck.pdf", previous);
+    let stderr = "";
+    try {
+      const result = await runSofficeFileCli(["--convert-to", "pdf", "/deck.pptx"], {
+        filesystem: fs, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
+      });
+      assert.equal(result.exitCode, 1);
+      assert.ok(stderr.includes("Invalid PPTX chart layout"), stderr);
+      assert.deepEqual(await readFuseFile(fs, "/deck.pdf"), previous);
+      assert.deepEqual(await readFuseFile(fs, "/deck.pptx"), input);
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decoder.decode(entry.name)).sort(), ["deck.pdf", "deck.pptx"]);
+    } finally { await fs.destroy(); }
+  });
+
+for (const mode of ["budget", "cancel"] as const) it(`preserves manual-layout source and output on ${mode}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = encoder.encode("previous PDF");
+  await writeFuseFile(fs, "/deck.pptx", original); await writeFuseFile(fs, "/deck.pdf", previous);
+  const failure = new Error("cancel manual-layout export");
+  const filesystem = new Proxy(fs, { get(target, key) {
+    if (key === "publish" && mode === "cancel") return async (...args: Parameters<NonNullable<typeof target.publish>>) => {
+      controller.abort(failure); return target.publish!(...args);
+    };
+    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+  }});
+  try {
+    await assert.rejects(runSofficeFileCli(["--convert-to", "pdf", "/deck.pptx"], {
+      filesystem, signal: controller.signal, limits: mode === "budget" ? { maxOutputBytes: 10 } : {},
+      stdout: { async write() {} }, stderr: { async write() {} }
+    }), error => mode === "cancel" ? error === failure : error instanceof RangeError);
+    assert.deepEqual(await readFuseFile(fs, "/deck.pdf"), previous);
+    assert.deepEqual(await readFuseFile(fs, "/deck.pptx"), original);
+  } finally { await fs.destroy(); }
+});

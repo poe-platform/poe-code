@@ -298,9 +298,31 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   }
   const legendExtent = legendCount ? rowTop + rowHeight + rowGap : 0;
   const legendHeight = legendRight ? 0 : legendExtent;
-  const left = frame.x + (pie ? padding : fontSize * 2), bottom = frame.y + (pie ? padding : fontSize * 1.8) + legendHeight;
-  const width = frame.width - (pie ? padding : fontSize * 2) - padding - (legendRight ? legendWidth + padding : 0),
+  let left = frame.x + (pie ? padding : fontSize * 2), bottom = frame.y + (pie ? padding : fontSize * 1.8) + legendHeight;
+  let width = frame.width - (pie ? padding : fontSize * 2) - padding - (legendRight ? legendWidth + padding : 0),
     height = frame.height - (pie ? padding : fontSize * 1.8) - legendHeight - (title || automaticTitle ? fontSize * 2.6 : padding);
+  const axisLabelInset = left - frame.x - padding;
+  const layout = await child(plot, "layout"), manual = layout && await child(layout, "manualLayout");
+  if (manual && await property(manual, "layoutTarget") === "inner") {
+    // DrawingML positions are measured from the chart's top-left; PDF uses
+    // bottom-left. Apply the inner rectangle before mapping any axes or data.
+    let x = left - frame.x, y = frame.height - (bottom - frame.y) - height;
+    for (const name of ["x", "y", "w", "h"] as const) {
+      const authored = await property(manual, name);
+      if (authored === undefined) continue;
+      const value = Number(authored), mode = await property(manual, `${name}Mode`) ?? "factor";
+      if (!authored.trim() || !Number.isFinite(value) || !["edge", "factor"].includes(mode))
+        throw new Error("Invalid PPTX chart layout");
+      const extent = value * (name === "x" || name === "w" ? frame.width : frame.height);
+      if (name === "x") x = extent + (mode === "factor" ? x : 0);
+      else if (name === "y") y = extent + (mode === "factor" ? y : 0);
+      else if (name === "w") width = extent - (mode === "edge" ? x : 0);
+      else height = extent - (mode === "edge" ? y : 0);
+    }
+    left = frame.x + x;
+    bottom = frame.y + frame.height - y - height;
+    if (![left, bottom, width, height].every(Number.isFinite)) throw new Error("Invalid PPTX chart layout");
+  }
   const legendPoint = async (entry: number) => {
     const [x, top] = await legendEntries.get(entry);
     return legendRight
@@ -522,7 +544,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
         continue;
       }
       await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(left)} ${n(y)} m ${n(left + width)} ${n(y)} l S\n`);
-      await label(axisLabel(value), crossing + (side < 0 ? -(left - frame.x - padding) : fontSize * 0.4), y - fontSize * 0.3);
+      await label(axisLabel(value), crossing + (side < 0 ? -axisLabelInset : fontSize * 0.4), y - fontSize * 0.3);
     }
     if (scatter) await pdf.append(across
       ? `0 0 0 RG\n0.5 w\n${n(left)} ${n(crossing)} m ${n(left + width)} ${n(crossing)} l S\n`

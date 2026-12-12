@@ -84,7 +84,8 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.ok(chars.slice(a + 1, -1).every(g => g.unicode === "."));
     assert.equal(chars[a]!.matrix[4], 198);
     assert.equal(chars.at(-1)!.matrix[4], 126);
-    assert.equal(chars.at(-1)!.baselineY, chars[a]!.baselineY - 15);
+    // Recorded LibreOffice WASM single spacing for the default Arial 11pt run.
+    assert.equal(chars.at(-1)!.baselineY, chars[a]!.baselineY - 12.65);
   });
 
   it(`clips an out-of-page leader and preserves following text wrapping (${mode})`, async () => {
@@ -94,7 +95,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.ok(dots.length > 50);
     assert.ok(dots.every(g => g.matrix[4] >= 54 && g.matrix[4] + g.advanceWidth <= 558.001));
     assert.deepEqual(dotted.filter(g => g.unicode !== ".").map(g => [g.unicode, ...g.matrix]), plain.map(g => [g.unicode, ...g.matrix]));
-    assert.equal(dotted.at(-1)!.baselineY, dotted[0]!.baselineY - 15);
+    assert.equal(dotted.at(-1)!.baselineY, dotted[0]!.baselineY - 12.65);
   });
 
 }

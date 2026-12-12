@@ -1,11 +1,11 @@
-import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem, FuseInode } from "@poe-platform/safe-fs/contracts";
 import {
   mkdirFusePath,
   readFuseDirectory,
   readFuseFile,
   statFusePath,
   symlinkFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ import { openTaskList } from "../open.js";
 import { MalformedTaskError } from "../types.js";
 import { markdownDirBackend } from "./markdown-dir.js";
 import { createDeferred, waitForCondition } from "./test-helpers.js";
-import { createFs, entryPath } from "../../../../tests/helpers/fuse-filesystem.js";
+import { createFs, entryPath } from "../../tests/filesystem.js";
 
 const PIPELINE_SCHEMA_ID =
   "https://poe-platform.github.io/poe-code/schemas/plans/pipeline.schema.json";

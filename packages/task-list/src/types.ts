@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import type { StateMachineDef } from "./state-machine.js";
 
 export type TaskState = "draft" | "planned" | "in-progress" | "done" | "archived";

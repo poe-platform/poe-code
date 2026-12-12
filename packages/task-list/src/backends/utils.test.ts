@@ -4,10 +4,10 @@ import {
   statFusePath,
   symlinkFusePath,
   writeFuseFile
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { createFs, entryPath } from "../../../../tests/helpers/fuse-filesystem.js";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { createFs, entryPath } from "../../tests/filesystem.js";
 import {
   applyOrder,
   compareCreated,

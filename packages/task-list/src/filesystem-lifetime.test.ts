@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
-import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
+import { readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
+import { createFs } from "../tests/filesystem.js";
 import { openTaskList } from "./open.js";
 import { moveTasks } from "./move.js";
 

@@ -29,8 +29,7 @@
   "dependencies": {
     "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.2",
     "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
-    "yaml": "*",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+    "yaml": "*"
   },
   "imports": {
     "#task-list-host": {
@@ -40,5 +39,11 @@
       "worker": "./dist/default-host.workerd.js",
       "default": "./dist/default-host.js"
     }
+  },
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "1.0.43"
+  },
+  "devDependencies": {
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   }
 }

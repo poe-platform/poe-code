@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { expect, it, onTestFinished } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 
 it.each(["yaml-file", "markdown-dir"])("manages %s tasks without Node globals", async (type) => {
   const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));

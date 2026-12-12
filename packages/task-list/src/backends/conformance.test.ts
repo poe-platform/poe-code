@@ -1,5 +1,5 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stringify } from "yaml";
 import { openTaskList } from "../index.js";
@@ -19,7 +19,7 @@ import {
 } from "../types.js";
 import { markdownDirBackend } from "./markdown-dir.js";
 import { yamlFileBackend } from "./yaml-file.js";
-import { createFs } from "../../../../tests/helpers/fuse-filesystem.js";
+import { createFs } from "../../tests/filesystem.js";
 
 type BackendFactoryUnderTest = (deps: BackendDeps) => Promise<Omit<TaskList, "close">>;
 type BackendPaths = {

@@ -1,11 +1,11 @@
-import { mkdirFusePath, readFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openTaskList } from "../open.js";
 import { MalformedTaskError, TaskNotFoundError } from "../types.js";
 import { yamlFileBackend } from "./yaml-file.js";
-import { createFs } from "../../../../tests/helpers/fuse-filesystem.js";
+import { createFs } from "../../tests/filesystem.js";
 
 function parseYaml(content: string): Record<string, unknown> {
   const document = parseDocument(content);

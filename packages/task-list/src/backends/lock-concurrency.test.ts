@@ -8,11 +8,11 @@ import {
   statFusePath,
   symlinkFusePath,
   writeFuseFile
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { createDeferred } from "./test-helpers.js";
-import { createFs, entryPath } from "../../../../tests/helpers/fuse-filesystem.js";
+import { createFs, entryPath } from "../../tests/filesystem.js";
 import { withFileLock } from "./utils.js";
 
 const lockPath = "/repo/tasks.yaml.lock";

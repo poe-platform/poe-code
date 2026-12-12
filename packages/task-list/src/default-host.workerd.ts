@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import type { Runner } from "@poe-code/process-runner";
 export async function openDefaultFileSystem(_root: string): Promise<FuseFileSystem> {
   throw new Error("Task lists require an injected filesystem in this runtime.");

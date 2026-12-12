@@ -1,4 +1,4 @@
-import type { FuseFileSystem, FuseStat } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem, FuseStat } from "@poe-platform/safe-fs/contracts";
 import {
   mkdirFusePath,
   removeFusePath,
@@ -6,7 +6,7 @@ import {
   rmdirFusePath,
   statFusePath,
   writeFuseFile
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { path } from "../paths.js";
 import type { ListFilter, Task } from "../types.js";
 

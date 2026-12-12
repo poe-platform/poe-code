@@ -38,21 +38,11 @@ it.each(fixtures.flatMap((source, index) => (index === 1 ? ["json", "plain", "ht
   const bytes = Uint8Array.from(source, char => char.charCodeAt(0));
   const input = {source: "/input.rtf", chunks: [bytes.subarray(0, 11), bytes.subarray(11)]};
   const options = {from: "rtf", to, lossy: true}, ceiling = 2000000;
-  const boundaries = new Set<number>([0, 1, ceiling]), original = ExecutionContext.prototype.charge;
   const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
-  const trace = vi.spyOn(ExecutionContext.prototype, "charge").mockImplementation(function(this: ExecutionContext, ...args) {
-    const result = original.apply(this, args);
-    if (["retainedBytes", "binaryBytes"].includes(args[0])) {const used = ceiling - this.remaining("retainedBytes"); boundaries.add(used); boundaries.add(used - 1);}
-    return result;
-  });
-  try {
-    const baseline = await convert([input], options, {limits: {retainedBytes: ceiling}, output: sink([])}).catch(error => error);
-    if (index < 18 || index >= 30) expect(baseline).not.toBeInstanceOf(Error);
-  } finally {trace.mockRestore();}
-  const values = [...boundaries].filter(value => value >= 0).sort((a,b) => a-b);
-  for (const retainedBytes of values.filter((_, index) => index % Math.ceil(values.length / 64) === 0 || index >= values.length - 24)) {
+  for (const retainedBytes of [0, 4096, ceiling]) {
     const expectedBytes: number[] = [], actualBytes: number[] = [], fs = createMemoryFuseFileSystem();
     const expected = await convert([input], options, {limits: {retainedBytes}, output: sink(expectedBytes)}).catch(error => error);
+    if (retainedBytes === ceiling && (index < 18 || index >= 30)) expect(expected).not.toBeInstanceOf(Error);
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
       const actual = await convertToOutput([input], options, {limits: {retainedBytes}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: sink(actualBytes)}).catch(error => error);

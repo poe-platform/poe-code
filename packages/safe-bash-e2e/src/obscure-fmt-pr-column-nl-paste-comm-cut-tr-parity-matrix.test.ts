@@ -351,7 +351,7 @@ describe("obscure fmt, pr, column, nl, paste, comm, cut, and tr parity matrix", 
         "ab:c",
         "xy:z",
         "rc_err=1",
-        "paste: EINVAL: delimiter list ends in an unescaped backslash",
+        "paste: delimiter list ends with an unescaped backslash: abc\\",
         ""
       ].join("\n")
     );
@@ -373,7 +373,7 @@ describe("obscure fmt, pr, column, nl, paste, comm, cut, and tr parity matrix", 
         "a:b:c",
         "a\tb\tc",
         "rc=1",
-        "paste: ENOENT: no such file or directory, stat '/work/no_such_file'",
+        "paste: /work/no_such_file: No such file or directory",
         ""
       ].join("\n")
     );

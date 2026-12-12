@@ -94,19 +94,28 @@ if (key === "release") return async (...args: Parameters<FuseFileSystem["release
   if (mode === "input-limit") assert.equal(reads, 0); assert.equal(published, 0); assert.equal(writes, mode === "sink" ? 1 : 0); assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.json")), "original"); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });
 
-for (const count of [64, 256]) it(`bounds outstanding JSON writes for ${count} pages`, async () => {
-  const doc = PdfDocument.create(); for (let i = 0; i < count; i++) doc.addPage().drawText(`page ${i}`, { x: 10, y: 20 });
-  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", doc.save()); let outstanding = 0, peak = 0, output = 0;
+it("bounds outstanding JSON writes across inline stream chunks", async () => {
+  const content = new Uint8Array(65537).fill(32);
+  const doc = PdfDocument.create(); doc.addPage().setRawContentStream(content, false);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", doc.save()); let outstanding = 0, peak = 0, writingOutput = false;
+  const stdout: Uint8Array[] = [];
 
   const guarded = new Proxy(fs, { get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole JSON I/O"); };
     if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3]; assert.equal(outstanding, 0); outstanding += bytes.length; peak = Math.max(peak, bytes.buffer.byteLength); assert.ok(peak <= 65536); try { await Promise.resolve(); return await fs.write!(...nativeArgs); } finally { outstanding -= bytes.length; } };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
-  const args = ["in.pdf", "--json=2", "--json-key=pages", "--json-stream-data=inline"], carrier = createCommandArguments(args);
+  const args = ["in.pdf", "--json=2", "--json-key=pages", "--json-key=qpdf", "--json-stream-data=inline"], carrier = createCommandArguments(args);
   const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
-    stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { assert.ok(bytes.buffer.byteLength <= 65536); output += bytes.length; await Promise.resolve(); } }, stderr: { async write() {} } });
-  assert.equal(result.exitCode, 0); assert.ok(output > count * 50); assert.ok(peak > 0); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+    stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) {
+      assert.ok(bytes.buffer.byteLength <= 65536); assert.equal(writingOutput, false); writingOutput = true;
+      try { stdout.push(bytes.slice()); await Promise.resolve(); } finally { writingOutput = false; }
+    } }, stderr: { async write() {} } });
+  assert.equal(result.exitCode, 0); assert.ok(peak > 0); assert.equal(outstanding, 0); assert.equal(writingOutput, false);
+  const bytes = Buffer.concat(stdout); assert.ok(bytes.length > 65536); assert.ok(stdout.length > 1);
+  const json = JSON.parse(bytes.toString()); assert.equal(json.pages.length, 1); assert.equal(json.pages[0].contents.length, 1);
+  assert.deepEqual(Buffer.from(json.qpdf[1][`obj:${json.pages[0].contents[0]}`].stream.data, "base64"), Buffer.from(content));
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []); await fs.destroy();
 });
 
 for (const title of ["chapter", "", "decode-first"]) it(`matches buffered JSON for non-page outline destinations for ${JSON.stringify(title)}`, async () => {

@@ -105,6 +105,8 @@ Any tests that takes longer shouldn't exist. Either mock slow dependencies or re
 
 Reference-tool comparisons use compact recorded results; do not run native reference commands in tests or CI.
 
+Run behavior matrices once for command aliases that share an implementation. Keep a small alias success/failure check and separate coverage for distinct renderers.
+
 ### Unit Testing - file changes
 
 - Tests must not create files - use `memfs` library to test changes in memory.

@@ -227,6 +227,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     for (const part of footer) {
       await yieldTurn(signal);
       if (!("text" in part)) continue;
+      await append(`\\i${Number(!!part.italic)} `);
       await append(`\\b${Number(Boolean(part.bold))} `);
       const lines = part.text.split("\n");
       for (let index = 0; index < lines.length; index++) {

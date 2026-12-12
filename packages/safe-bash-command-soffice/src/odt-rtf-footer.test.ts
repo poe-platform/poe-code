@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
+import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { renderRtf } from "safe-bash-command-unrtf";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -8,10 +9,10 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from 
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
-function document(footer: string, body = '<text:p>BODY marker</text:p>', header = "") {
+function document(footer: string, body = '<text:p>BODY marker</text:p>', header = "", styles = "") {
   return createStoredZipArchive({
     "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="Next" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style></office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`),
-    "styles.xml": encode(`<office:document-styles ${ns}><office:automatic-styles><style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="0.75in"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Layout">${header}${footer}</style:master-page></office:master-styles></office:document-styles>`)
+    "styles.xml": encode(`<office:document-styles ${ns}><office:styles>${styles}</office:styles><office:automatic-styles><style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="0.75in"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Layout">${header}${footer}</style:master-page></office:master-styles></office:document-styles>`)
   });
 }
 async function visible(rtf: string) {
@@ -19,7 +20,7 @@ async function visible(rtf: string) {
   for await (const bytes of renderRtf(toByteSource(rtf), {format: "text", signal: new AbortController().signal})) text += new TextDecoder().decode(bytes);
   return text.split("\n").map(line => line.trim()).filter(Boolean);
 }
-async function inspect(output: Uint8Array, body: string[], footer?: string[]) {
+async function inspect(output: Uint8Array, body: string[], footer?: string[], footerHtml?: string) {
   const rtf = new TextDecoder().decode(output);
   assert.deepEqual(await visible(rtf), body, "footer must not enter the body");
   const start = rtf.indexOf("{\\footer");
@@ -33,6 +34,21 @@ async function inspect(output: Uint8Array, body: string[], footer?: string[]) {
   }
   assert.equal(depth, 0);
   assert.deepEqual(await visible("{\\rtf1\\uc1{\\fonttbl{\\f0 Arial;}} " + rtf.slice(start + "{\\footer".length, end) + "}"), footer);
+  if (footerHtml !== undefined) {
+    let html = "";
+    for await (const bytes of renderRtf(toByteSource("{\\rtf1\\uc1{\\fonttbl{\\f0 Arial;}}" + rtf.slice(start + "{\\footer".length, end) + "}"), {format: "html", signal: new AbortController().signal})) html += new TextDecoder().decode(bytes);
+    const posture = (source: string) => {
+      const result: [string, boolean][] = [];
+      const visit = (node: DefaultTreeAdapterTypes.Node, italic = false) => {
+        if ("tagName" in node && node.tagName === "em") italic = true;
+        if ("value" in node) for (const character of node.value) result.push([character, italic]);
+        if ("childNodes" in node) for (const child of node.childNodes) visit(child, italic);
+      };
+      visit(parseFragment(source));
+      return result;
+    };
+    assert.deepEqual(posture(html), posture(footerHtml));
+  }
   assert.equal(rtf.indexOf("{\\footer", end), -1, "one repeating footer story");
 }
 async function convert(input: Uint8Array, route: "command" | "file") {
@@ -49,6 +65,15 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   return readFuseFile(fs, "/output/input.rtf");
 }
 for (const route of ["command", "file"] as const) {
+  for (const italic of [false, true]) it(`retains supplied footer posture (italic=${italic}, ${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-${italic ? "italic" : "arial11"}.odt`, import.meta.url)));
+    await inspect(await convert(input, route), ["BODY marker"], ["FOOTER marker"], italic ? "<p><em>FOOTER marker</em></p>" : "<p>FOOTER marker</p>");
+  });
+  it(`restores upright footer runs and keeps inherited italic out of the body (${route})`, async () => {
+    const input = document('<style:footer><text:p text:style-name="Italic">Italic<text:span text:style-name="Upright">Upright</text:span>Italic</text:p><text:p>Plain</text:p></style:footer>', undefined, undefined,
+      '<style:style style:name="Italic" style:family="paragraph"><style:text-properties fo:font-style="italic"/></style:style><style:style style:name="Upright" style:family="text"><style:text-properties fo:font-style="normal"/></style:style>');
+    await inspect(await convert(input, route), ["BODY marker"], ["ItalicUprightItalic", "Plain"], "<p><em>Italic</em>Upright<em>Italic</em></p><p>Plain</p>");
+  });
   it(`preserves the supplied ODT footer as a separate RTF story (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-docx-footer.odt", import.meta.url)));
     await inspect(await convert(input, route), ["BODY marker"], ["FOOTER marker"]);

@@ -6,8 +6,8 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const prefix = String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}{\f1 Times New Roman;}{\f2 Courier New;}}\paperw12240\paperh15840\margl1440\margr1440\margt1440\margb1440\headery720\footery720\f0\fs24 `;
-const modes = ["command", "file", "sync", "async"] as const;
-async function convert(source: string, mode: typeof modes[number]) {
+const modes = ["command", "sync"] as const;
+async function convert(source: string, mode: typeof modes[number] | "file" | "async") {
   const input = new TextEncoder().encode(source), original = input.slice();
   const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.rtf"];
   let output: Uint8Array;
@@ -33,6 +33,12 @@ async function convert(source: string, mode: typeof modes[number]) {
   assert.equal(pdf.pageCount, 1);
   return pdf.getPage(0).evaluateDisplayList();
 }
+
+for (const [mode, reference] of [["file", "command"], ["async", "sync"]] as const)
+it(`preserves RTF underline through the ${mode} wrapper`, async () => {
+  const source = prefix + String.raw`{\header\pard {\ul Header words}\par}{\footer\pard {\ul Footer words}\par}\pard {\ul Body words}\par}`;
+  assert.deepEqual(await convert(source, mode), await convert(source, reference));
+});
 
 // Recorded LibreOffice WASM 24.8.8.0.0, @matbee/libreoffice-converter 2.7.2:
 // baseline-relative stroke center and width in points, rounded to its 720dpi grid.

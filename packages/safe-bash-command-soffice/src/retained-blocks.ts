@@ -121,7 +121,7 @@ export interface RetainedEllipse {
   /** Optional sector center, then arc start and cubic Bézier segments in page coordinates. */
   readonly points: readonly {x: number; y: number}[];
   readonly fill?: number | undefined;
-  readonly stroke?: {color: number; width: number; opacity: number; dash: number[]} | undefined;
+  readonly stroke?: {color: number; width: number; opacity: number; dash: number[]; lineJoin: number} | undefined;
   readonly opacity: number;
 }
 

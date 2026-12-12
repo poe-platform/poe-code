@@ -234,7 +234,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (ellipse.opacity < 1) await pdf.fillOpacity(ellipse.opacity);
         }
         if (stroke) {
-          await pdf.append(`${[16, 8, 0].map(shift => (stroke.color >> shift & 255) / 255).join(" ")} RG\n${stroke.width} w\n`);
+          await pdf.append(`${[16, 8, 0].map(shift => (stroke.color >> shift & 255) / 255).join(" ")} RG\n${stroke.width} w\n${stroke.lineJoin} j\n`);
           await pdf.append(`[${stroke.dash.join(" ")}] 0 d\n`);
           if (stroke.opacity < 1) await pdf.strokeOpacity(stroke.opacity);
         }

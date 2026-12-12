@@ -834,7 +834,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               const strokeAlpha = paint.strokeOpacity;
               const strokeOpacity = strokeAlpha === undefined ? 1 : strokeAlpha.endsWith("%") ? Number(strokeAlpha.slice(0, -1)) / 100 : NaN;
               if (outline && (!Number.isFinite(strokeOpacity) || strokeOpacity < 0 || strokeOpacity > 1)) throw new Error("Invalid ODP ellipse stroke opacity");
-              const ellipseStroke = outline && strokeOpacity > 0 ? {...outline, opacity: strokeOpacity, dash: await strokeDash(paint, outline.width)} : undefined;
+              const ellipseStroke = outline && strokeOpacity > 0 ? {...outline, opacity: strokeOpacity, dash: await strokeDash(paint, outline.width), lineJoin: kind !== "section" || paint.strokeLinejoin === "miter" ? 0 : paint.strokeLinejoin === "bevel" ? 2 : 1} : undefined;
               const color = paint.fillColor, alpha = paint.opacity;
               let fillColor = !open && paint.fill === "solid" && color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? parseInt(color.slice(1), 16) : undefined;
               let opacity = 1;

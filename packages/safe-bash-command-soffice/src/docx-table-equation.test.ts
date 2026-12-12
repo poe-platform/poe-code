@@ -17,7 +17,7 @@ for (const place of ["cell", "body"]) for (const size of [12, 24]) it(`aligns in
   const rise = digit.baselineY - glyphs[0]!.baselineY;
   assert.ok(Math.abs(rise - expected) < 0.05, `${rise} versus ${expected}`);
   assert.equal(digit.fontSize, 12);
-  assert.equal(digit.fontName, "Times-Roman");
+  assert.equal(digit.fontName, "LiberationSerif");
   assert.ok(glyphs.find(g => g.unicode === "+")!.fontName.includes("OpenSymbol"));
 });
 function document(math: string, prefix = "Before ", aligned = false) {
@@ -47,8 +47,8 @@ it("renders the reported inline cell equation through SafeFS", async () => {
   assert.ok(pdf.extractText().includes("Before"));
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   assert.equal(glyphs.map(g => g.unicode).join("").split(" ").join(""), "Before1+2afterCellcontrolAftertable");
-  assert.equal(glyphs.find(g => g.unicode === "1")!.fontName, "Times-Roman");
-  assert.equal(glyphs.find(g => g.unicode === "2")!.fontName, "Times-Roman");
+  assert.equal(glyphs.find(g => g.unicode === "1")!.fontName, "LiberationSerif");
+  assert.equal(glyphs.find(g => g.unicode === "2")!.fontName, "LiberationSerif");
   assert.ok(glyphs.find(g => g.unicode === "+")!.fontName.includes("OpenSymbol"));
 });
 for (const aligned of [false, true]) for (const wrap of [false, true]) it(`retains cell fraction geometry and control text (wrap=${wrap}, aligned=${aligned})`, async () => {

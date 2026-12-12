@@ -73,7 +73,7 @@ for (const route of ["command", "file"] as const) {
     const png = Buffer.from(encodePng({width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255)})).toString("base64");
     const displays = [];
     for (const [attribute, padding] of cases.slice(0, 5)) {
-      const display = await convert(`<p ${style}>Body</p><table border="1" width="1" ${attribute}><tr><td style="font-family:Arial;font-size:36pt">Big</td><td><img src="data:image/png;base64,${png}" width="80" height="40"></td></tr><tr><td ${style}>Next</td><td>Peer</td></tr></table><table border="0"><tr><td ${style}>Default</td></tr></table><p ${style}>After</p>`, route);
+      const display = await convert(`<p ${style}>Body</p><table border="1" width="1" valign="top" ${attribute}><tr><td style="font-family:Arial;font-size:36pt">Big</td><td><img src="data:image/png;base64,${png}" width="80" height="40"></td></tr><tr><td ${style}>Next</td><td>Peer</td></tr></table><table border="0"><tr><td ${style}>Default</td></tr></table><p ${style}>After</p>`, route);
       const row = display.paths[0]!.segments[0]!;
       assert.ok(row.kind === "rect");
       const big = display.glyphs.slice(4, 7), picture = display.images[0]!;

@@ -47,7 +47,7 @@ for (const route of ["command", "file"] as const) {
   });
 
   test(`HTML cells keep three styled paragraphs, adjacent cells and following rows apart (${route})`, async () => {
-    const display = await convert("<table><tr><td><p><b>First</b></p><p><i>Second</i><br>Continued</p><p>Third</p></td><td><p>Neighbor</p><p>Beside</p></td></tr><tr><td>Next</td><td>Row</td></tr></table><p>Body</p>", route);
+    const display = await convert('<table valign="top"><tr><td><p><b>First</b></p><p><i>Second</i><br>Continued</p><p>Third</p></td><td><p>Neighbor</p><p>Beside</p></td></tr><tr><td>Next</td><td>Row</td></tr></table><p>Body</p>', route);
     const text = display.glyphs.map(glyph => glyph.unicode).join("");
     assert.equal(text, "FirstSecondContinuedThirdNeighborBesideNextRowBody");
     const glyph = (word: string) => display.glyphs[text.indexOf(word)]!;
@@ -68,7 +68,7 @@ for (const route of ["command", "file"] as const) {
   test(`HTML cell preserves a picture between paragraphs (${route})`, async () => {
     const pixels = Uint8Array.of(255, 0, 0, 255);
     const png = Buffer.from(encodePng({width: 1, height: 1, data: pixels.slice()})).toString("base64");
-    const display = await convert(`<table><tr><td><p>First</p><img width="40" height="40" src="data:image/png;base64,${png}"><p>Second</p><p>Third</p></td><td>Neighbor</td></tr><tr><td>Next</td></tr></table>`, route);
+    const display = await convert(`<table valign="top"><tr><td><p>First</p><img width="40" height="40" src="data:image/png;base64,${png}"><p>Second</p><p>Third</p></td><td>Neighbor</td></tr><tr><td>Next</td></tr></table>`, route);
     const text = display.glyphs.map(glyph => glyph.unicode).join("");
     assert.equal(text, "FirstSecondThirdNeighborNext");
     const glyph = (word: string) => display.glyphs[text.indexOf(word)]!;

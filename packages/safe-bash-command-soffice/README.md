@@ -25,7 +25,9 @@ HTML PDF headings `h1` through `h6` default to 24, 18, 14, 12, 10, and 7pt;
 authored inherited and inline font sizes override these defaults.
 HTML PDF table cells preserve separate `<p>` paragraphs with a gap between them;
 `<br>` stays a line break within the paragraph. Rows grow to fit paragraphs,
-wrapped text, and embedded pictures in their original order.
+wrapped text, and embedded pictures in their original order. Cells default to middle
+vertical alignment; `valign="top"`, `"middle"`, or `"bottom"` on a cell overrides
+the row and table defaults, moving text and pictures together within the row.
 Numeric HTML table `width` attributes set the PDF table width in pixels (96 DPI).
 Columns share that width according to their text sizes across all rows, keeping room
 for unbreakable words and wrapping longer text inside each cell.

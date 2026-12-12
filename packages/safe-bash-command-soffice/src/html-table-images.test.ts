@@ -10,7 +10,7 @@ import { createSofficeCommand, runSofficeFileCli } from "./index.js";
 const png = "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAV0lEQVR4nO3YwQ0AMAjDQNL9d6ZjRDK+BSKLH9npSGn4dWZ7DKYzmM5gOoPpDKYzmM5gOoPpDKbLTOe5tJvK7rkLG0xnMJ3BdAbTGUxnMJ3BdAbTGUz3AQ05BUysAyVDAAAAAElFTkSuQmCC";
 const image = `<img width="80" height="40" src="data:image/png;base64,${png}">`;
 const contents = (picture: string) => `<p>Before</p>${picture}<p>After</p>`;
-const table = (cell: string) => `<table><tr><td>${cell}</td><td>Beside</td></tr></table>`;
+const table = (cell: string) => `<table valign="top"><tr><td>${cell}</td><td>Beside</td></tr></table>`;
 const encode = (text: string) => new TextEncoder().encode(text);
 const previous = encode("previous PDF");
 async function convert(body: string, valid = true) {

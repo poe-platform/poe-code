@@ -66,7 +66,7 @@ it(`renders RTF word-only underline in ${kind}, face ${family}, ${scenario} (${m
         && start.y < glyph.baselineY && start.y > glyph.baselineY - glyph.fontSize / 2;
     });
     const marked = scenario === "scopes"
-      ? glyph.unicode.trim() ? "BCFGJKNOPQRS".includes(glyph.unicode) : glyphs[index - 1]?.unicode === "P"
+      ? glyph.unicode.trim() ? "BCFGJKNOPQRSTU".includes(glyph.unicode) : glyphs[index - 1]?.unicode === "P"
       : Boolean(glyph.unicode.trim()) && visible >= 6 && visible < expected.length - 5;
     assert.equal(lines.length, Number(marked), `${glyph.unicode} at ${index}`);
     if (glyph.unicode.trim()) visible++;
@@ -84,6 +84,27 @@ it(`renders RTF word-only underline in ${kind}, face ${family}, ${scenario} (${m
     if (scenario === "scopes" && covered.every(g => "P Q".includes(g.unicode))) continue;
     assert.ok(Math.abs(start.x - covered[0]!.matrix[4]) < 0.001, `stroke ${start.x} starts at ${covered[0]!.matrix[4]} for ${covered.map(g => g.unicode).join("")}`);
     assert.ok(Math.abs(end.x - covered.at(-1)!.matrix[4] - covered.at(-1)!.advanceWidth) < 0.001);
+  }
+});
+
+// Recorded LibreOffice WASM: ULW is a flag, including with a zero parameter.
+for (const mode of modes)
+for (const kind of ["body", "header", "footer"] as const)
+for (const control of ["ulw0", "ulnone", "plain"] as const)
+it(`preserves word-underline flag and nested ${control} in ${kind} (${mode})`, async () => {
+  const content = `\\f0\\fs48 A{\\ulw B{\\${control} C}D}E`;
+  const source = prefix + (kind === "body" ? `\\pard ${content}\\par` : `{\\${kind}\\pard ${content}\\par}\\pard body\\par`) + "}";
+  const display = await convert(source, mode);
+  const glyphs = display.glyphs.filter(g => "ABCDE".includes(g.unicode));
+  assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDE");
+  for (const glyph of glyphs) {
+    const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+    const lines = display.paths.filter(path => {
+      const [start, end] = path.segments;
+      return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle
+        && Math.abs(start.y - (glyph.baselineY - 2.6)) < 0.001;
+    });
+    assert.equal(lines.length, Number((control === "ulw0" ? "BCD" : "BD").includes(glyph.unicode)), glyph.unicode);
   }
 });
 

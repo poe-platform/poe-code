@@ -216,27 +216,28 @@ function compareCompositionPackages(left, right) {
 
 export function createBundledCompositionManifest(
   packageDir,
+  bundledDirs,
   fileSystem = { existsSync, readFileSync, readdirSync },
   resolvePackageIdentity = resolveWorkspaceCompositionPackage
 ) {
   const packages = new Map();
 
-  function visit(currentPackageDir) {
+  function visit(currentPackageDir, dependencyDirs) {
     const entry = readCompositionPackage(
       currentPackageDir,
       fileSystem,
       resolvePackageIdentity
     );
     packages.set(`${entry.name}\0${entry.version}\0${entry.license}`, entry);
-    for (const dependencyDir of listInstalledPackageDirs(
-      path.join(currentPackageDir, "node_modules"),
-      fileSystem
-    )) {
-      visit(dependencyDir);
+    for (const dependencyDir of dependencyDirs) {
+      visit(dependencyDir, listInstalledPackageDirs(
+        path.join(dependencyDir, "node_modules"),
+        fileSystem
+      ));
     }
   }
 
-  visit(packageDir);
+  visit(packageDir, bundledDirs);
 
   return {
     schemaVersion: 1,
@@ -492,7 +493,7 @@ function prepare(packageDir, dependencyNames, localSpecifiers = false) {
   }
   assertSafeBundledPath(packageDir, stampPath);
   const compositionContent = `${JSON.stringify(
-    createBundledCompositionManifest(packageDir),
+    createBundledCompositionManifest(packageDir, bundledDirs),
     null,
     2
   )}\n`;

@@ -112,6 +112,52 @@ describe("collectInstalledDependencyTree", () => {
 });
 
 describe("createBundledCompositionManifest", () => {
+  it.each(["runtime", "runtime/node_modules/nested"])(
+    "requires license metadata for bundled %s",
+    (dependency) => {
+      const volume = Volume.fromJSON({
+        "/repo/pkg/package.json": JSON.stringify({
+          name: "toolcraft", version: "1.0.0", license: "MIT"
+        }),
+        "/repo/pkg/node_modules/runtime/package.json": JSON.stringify({
+          name: "runtime", version: "1.0.0", license: "MIT"
+        }),
+        [`/repo/pkg/node_modules/${dependency}/package.json`]: JSON.stringify({
+          name: "unlicensed", version: "1.0.0"
+        })
+      });
+
+      expect(() => createBundledCompositionManifest(
+        "/repo/pkg", ["/repo/pkg/node_modules/runtime"], createFsFromVolume(volume)
+      )).toThrow(`Bundled package /repo/pkg/node_modules/${dependency} must declare a non-empty license.`);
+    }
+  );
+
+  it("ignores installed development dependencies outside the prepared bundle", () => {
+    const volume = Volume.fromJSON({
+      "/repo/pkg/package.json": JSON.stringify({
+        name: "toolcraft", version: "1.0.0", license: "MIT",
+        devDependencies: { "@poe-platform/safe-bash": "1.0.43" }
+      }),
+      "/repo/pkg/node_modules/runtime/package.json": JSON.stringify({
+        name: "runtime", version: "1.0.0", license: "MIT"
+      }),
+      "/repo/pkg/node_modules/@poe-platform/safe-bash/package.json": JSON.stringify({
+        name: "@poe-platform/safe-bash", version: "1.0.43"
+      })
+    });
+
+    expect(createBundledCompositionManifest(
+      "/repo/pkg", ["/repo/pkg/node_modules/runtime"], createFsFromVolume(volume)
+    )).toEqual({
+      schemaVersion: 1,
+      packages: [
+        { name: "runtime", version: "1.0.0", license: "MIT" },
+        { name: "toolcraft", version: "1.0.0", license: "MIT" }
+      ]
+    });
+  });
+
   it("lists root, scoped, and nested bundled packages with exact licenses and versions", () => {
     const volume = Volume.fromJSON({
       "/repo/pkg/package.json": JSON.stringify({
@@ -138,7 +184,10 @@ describe("createBundledCompositionManifest", () => {
     });
     const fs = createFsFromVolume(volume);
 
-    expect(createBundledCompositionManifest("/repo/pkg", fs)).toEqual({
+    expect(createBundledCompositionManifest("/repo/pkg", [
+      "/repo/pkg/node_modules/@poe-code/frontmatter",
+      "/repo/pkg/node_modules/toolcraft-design"
+    ], fs)).toEqual({
       schemaVersion: 1,
       packages: [
         { name: "@poe-code/frontmatter", version: "2.0.0", license: "MIT" },
@@ -167,7 +216,9 @@ describe("createBundledCompositionManifest", () => {
     const fs = createFsFromVolume(volume);
 
     expect(
-      createBundledCompositionManifest("/repo/pkg", fs, (name) =>
+      createBundledCompositionManifest("/repo/pkg", [
+        "/repo/pkg/node_modules/tiny-http-mcp-server"
+      ], fs, (name) =>
         name === "auth-store" ? { name, version: "0.1.0", license: "MIT" } : undefined
       )
     ).toEqual({

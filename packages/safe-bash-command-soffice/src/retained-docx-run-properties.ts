@@ -41,7 +41,7 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
 export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false): Promise<IntegerTable | undefined> {
   let found = false;
   for (const source of [xml, styles]) {
-    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "sz", ...(pdf ? ["color"] : [])], true, true)) { found = true; break; }
+    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "sz", ...(pdf ? ["color", "kern"] : [])], true, true)) { found = true; break; }
   }
   if (!found) return undefined;
   const open = (source: OfficeXml) => openRetainedXmlDocument(source.xml.read({start: 0, length: source.xml.byteLength}), {
@@ -63,12 +63,22 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const value = await attribute(owner, property, "val");
       return BigInt(docxRunSize(value ? await small(owner.text(value)) : "") * 2);
     };
-    // Low five bits hold flags, the next eleven hold half-point size, and upper bits hold RGB + 1.
+    const kerning = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
+      const property = pdf && await child(owner, properties, "kern");
+      if (!property) return undefined;
+      const value = await attribute(owner, property, "val"), text = value ? await small(owner.text(value)) : "";
+      const threshold = Number(text);
+      if (!text.trim() || !Number.isInteger(threshold) || threshold < 0) throw new Error("Invalid DOCX kerning threshold");
+      // Writer imports Word's threshold as automatic kerning, regardless of size.
+      return threshold !== 0;
+    };
+    // Low five bits hold flags, the next eleven hold half-point size, bit 16
+    // holds automatic kerning, and upper bits hold RGB + 1.
     const paint = async (owner: RetainedXmlDocument, property: RetainedXmlNode, active: bigint) => {
       const value = await attribute(owner, property, "val");
       const themed = !!(await attribute(owner, property, "themeColor") || await attribute(owner, property, "themeTint") || await attribute(owner, property, "themeShade"));
       const color = docxRunColor(value ? await small(owner.text(value)) : undefined, themed);
-      return (active & 65535n) | (color === undefined ? 0n : BigInt(parseInt(color, 16) + 1) << 16n);
+      return (active & 131071n) | (color === undefined ? 0n : BigInt(parseInt(color, 16) + 1) << 17n);
     };
     let defaults = 0n, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
     if (definitions) {
@@ -79,6 +89,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const value = await child(definitions, properties, name);
         if (value && await enabled(definitions, value)) defaults |= bit;
       }
+      if (await kerning(definitions, properties)) defaults |= 65536n;
       const color = pdf && await child(definitions, properties, "color");
       if (color) defaults = await paint(definitions, color, defaults);
       for await (const style of definitions.children(definitions.root)) {
@@ -96,12 +107,13 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     };
     const inherit = async (style: RetainedXmlNode | undefined, active: bigint) => {
       let inheritedSize: bigint | undefined;
-      let colored = false;
+      let colored = false, inheritedKerning: boolean | undefined;
       for (let visited = 0; style && definitions; visited++) {
         if (visited % 64 === 0) await yieldTurn(context.signal);
         if (visited >= styleCount) throw new Error("Invalid DOCX style inheritance cycle");
         const properties = await child(definitions, style, "rPr");
         inheritedSize ??= await size(definitions, properties);
+        inheritedKerning ??= await kerning(definitions, properties);
         // Word run properties in styles toggle the inherited value; direct
         // formatting below assigns it, including an explicit false reset.
         for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n]] as const) {
@@ -112,6 +124,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (color) { active = await paint(definitions, color, active); colored = true; }
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
+      if (inheritedKerning !== undefined) active = inheritedKerning ? active | 65536n : active & ~65536n;
       return inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n);
     };
     // Source element names start after byte zero; reserve zero for the default paragraph font.
@@ -128,6 +141,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       } else if (await word(document, node, "r")) {
         const properties = await child(document, node, "rPr");
         active = await inherit(await lookup(document, await child(document, properties, "rStyle")), active);
+        const directKerning = await kerning(document, properties);
+        if (directKerning !== undefined) active = directKerning ? active | 65536n : active & ~65536n;
         const directSize = await size(document, properties);
         if (directSize !== undefined) active = (active & ~(2047n << 5n)) | (directSize << 5n);
         for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n]] as const) {

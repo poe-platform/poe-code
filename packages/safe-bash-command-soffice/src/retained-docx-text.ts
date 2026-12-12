@@ -448,7 +448,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (inherited & 8n) {
           bold = Boolean(inherited & 2n); italic = Boolean(inherited & 4n);
-          color = inherited >> 16n ? (Number(inherited >> 16n) - 1).toString(16).padStart(6, "0") : undefined;
+          color = inherited >> 17n ? (Number(inherited >> 17n) - 1).toString(16).padStart(6, "0") : undefined;
         }
         if ((inherited >> 5n) & 2047n) size ??= Number((inherited >> 5n) & 2047n) / 2;
         while (link && !link.done && link.value.end < run.first) link = await links.next();
@@ -459,7 +459,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
         }
         const reference = resolveNotes.has(name) ? rtfSuperscript(size ?? 11, bold, italic, fontFamily ?? "Helvetica") : undefined;
-        if (inherited & 16n || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
@@ -470,6 +470,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[88] = image ? 3 : Number(highlight);
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n) && !reference);
+          // Strike uses the low bits; keep automatic kerning in the high bit.
+          if (inherited & 65536n) bytes[86] |= 128;
           if (reference) {
             bytes[90] |= 64;
             view.setFloat64(64, reference.baselineRise);

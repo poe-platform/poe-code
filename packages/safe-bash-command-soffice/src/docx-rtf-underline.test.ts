@@ -27,5 +27,5 @@ for (const route of ["command", "file"] as const) it(`preserves editable double 
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   const rtf = new TextDecoder().decode(await readFuseFile(fs, "/output/input.rtf"));
   // Each group's closing brace restores plain formatting before the next run.
-  assert.ok(rtf.includes(String.raw`Plain{\cf0\uldb Double}Reset{\cf0\ul Single}Plain`), rtf);
+  assert.ok(rtf.includes(String.raw`Plain{\cf0\kerning0\uldb Double}Reset{\cf0\kerning0\ul Single}Plain`), rtf);
 });

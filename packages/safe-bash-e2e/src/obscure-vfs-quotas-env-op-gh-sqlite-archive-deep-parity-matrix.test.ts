@@ -12,7 +12,7 @@ describe("obscure vfs quotas, env, op/gh, sqlite3, archive, and timing deep pari
           WITH RECURSIVE seq(n) AS (
             SELECT 1
             UNION ALL
-            SELECT n + 1 FROM seq WHERE n < 140
+            SELECT n + 1 FROM seq WHERE n < 1400
           )
           INSERT INTO entries(id, bucket, amount)
           SELECT n, CASE WHEN n % 2 = 0 THEN 'even' ELSE 'odd' END, n * 5 FROM seq;
@@ -25,7 +25,7 @@ describe("obscure vfs quotas, env, op/gh, sqlite3, archive, and timing deep pari
         "
       `);
       assert.equal(res.exitCode, 0, res.stderr);
-      assert.equal(res.stdout, "even|70|24850|1\nodd|70|24500|2\n");
+      assert.equal(res.stdout, "even|700|2453500|1\nodd|700|2450000|2\n");
 
       const dbBytes = await h.readBytes("/workspace/ledger.db");
       assert.equal(new TextDecoder().decode(dbBytes.slice(0, 16)), "SQLite format 3\0");

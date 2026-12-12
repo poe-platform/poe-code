@@ -7,14 +7,14 @@ import {PdfDocument,cosArray,cosDict,cosName,cosString,cosStream,cosNumber,dictG
 import sharp,{decodeImage} from "./index.js";
 
 // Exercise page traversal, structural depth, content-list length and resource
-// width separately. Each axis still crosses the same storage bounds without
-// multiplying repeated pages by growing per-page dictionaries and streams.
+// width separately above the 64-entry storage bounds, keeping the other axes
+// small instead of repeating each Worker run at another size.
 it.each([
- ...[32,128].flatMap(count=>["metadata","pixels"].map(mode=>({count,mode,traversalCount:1,contentCount:1,resourceCount:0,filterCount:0}))),
- ...[32,128].flatMap(traversalCount=>["metadata","pixels"].map(mode=>({count:1,mode,traversalCount,contentCount:1,resourceCount:0,filterCount:0}))),
- ...[32,128].map(contentCount=>({count:1,mode:"pixels",traversalCount:1,contentCount,resourceCount:0,filterCount:0})),
- ...[32,128].map(resourceCount=>({count:1,mode:"pixels",traversalCount:1,contentCount:1,resourceCount,filterCount:0})),
- ...[32,128].map(filterCount=>({count:1,mode:"pixels",traversalCount:1,contentCount:1,resourceCount:0,filterCount})),
+ ...["metadata","pixels"].map(mode=>({count:128,mode,traversalCount:1,contentCount:1,resourceCount:0,filterCount:0})),
+ ...["metadata","pixels"].map(mode=>({count:1,mode,traversalCount:128,contentCount:1,resourceCount:0,filterCount:0})),
+ {count:1,mode:"pixels",traversalCount:1,contentCount:128,resourceCount:0,filterCount:0},
+ {count:1,mode:"pixels",traversalCount:1,contentCount:1,resourceCount:128,filterCount:0},
+ {count:1,mode:"pixels",traversalCount:1,contentCount:1,resourceCount:0,filterCount:128},
 ])("validates $mode with $count backed PDF references, $traversalCount page branches, $contentCount content references, $resourceCount resources and $filterCount filter references in Workerd",async ({count,mode,traversalCount,contentCount,resourceCount,filterCount})=>{
  // Keep the complete RGBA plane above 64 KiB while requiring only five raster tiles.
  const pixels=new Uint8Array(257*64*4);let state=1234567;for(let i=0;i<pixels.length;i++){state^=state<<13;state^=state>>>17;state^=state<<5;pixels[i]=state&255;}

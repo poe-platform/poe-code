@@ -1079,7 +1079,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 }
                 if (name === "position") runPosition = docxRunPosition(setting ?? "");
                 const properties = await noteRuns?.runs.get(BigInt(element.name.start)) ?? 0n;
-                const highlight = Object.values(docxNoteHighlightColors)[Number((properties >> 43n) & 31n) - 1];
+                const shading = await noteRuns?.shading.get(BigInt(element.name.start)) ?? 0n;
+                const highlight = Object.values(docxNoteHighlightColors)[Number((properties >> 43n) & 31n) - 1]
+                  ?? (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
                 const halfPoints = Number((properties >> 5n) & 2047n);
                 if (name === `${kind}Ref`) { markers++; labelRun = properties; labelFamily = family; }
                 if (name === "t" || name === "tab" || name === "cr" || name === "br" && setting !== "page") {

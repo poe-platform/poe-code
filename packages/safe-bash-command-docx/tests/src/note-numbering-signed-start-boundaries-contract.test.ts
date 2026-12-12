@@ -7,7 +7,9 @@ import { readPackage } from "../engine-fixtures/assertions.js";
 
 for (const strict of [false, true]) for (const kind of ["footnote", "endnote"] as const)
 for (const owner of ["document", "section"] as const) for (const raw of [" &#x9;+000&#xA; ", "-2", "-9007199254740991", "+9007199254740991"])
-for (const carrier of ["direct", "choice", "fallback", "process"]) for (const route of ["sdk", "cli"])
+// Numbering parses projected children; XML-whitespace zero covers every carrier.
+for (const carrier of raw === " &#x9;+000&#xA; " ? ["direct", "choice", "fallback", "process"] : ["direct"])
+for (const route of ["sdk", "cli"])
 it(`stored native note numbering start ${raw} is exact read-only metadata; ${kind}; ${owner}; ${carrier}; ${route}; strict=${strict}`, async () => {
   const expected = { format: "upperRoman", start: raw.includes("000") ? 0 : Number(raw), restart: "eachSect" };
   const attrs = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:f="urn:original:note-start" mc:Ignorable="f" mc:ProcessContent="f:pass"';

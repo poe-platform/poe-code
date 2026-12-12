@@ -203,7 +203,8 @@
     "test:kernel-fuse": "node scripts/test-kernel-fuse.mjs",
     "test:fuse-native": "node --import tsx --test tests/integration/fuse-real.test.mjs tests/integration/native-pending-memory.test.mjs",
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts",
-    "test:release": "cd ../.. && vitest run packages/safe-fs/tests/public-imports.test.ts packages/safe-fs/tests/retained-native-seek-real.test.ts packages/safe-fs/tests/fuse-memory-snapshot.test.ts packages/safe-fs/tests/fuse-quota-lazy-publication.test.ts && vitest run --config vitest.package-scripts.config.ts"
+    "test:release": "cd ../.. && vitest run packages/safe-fs/tests/public-imports.test.ts packages/safe-fs/tests/retained-native-seek-real.test.ts packages/safe-fs/tests/fuse-memory-snapshot.test.ts packages/safe-fs/tests/fuse-quota-lazy-publication.test.ts && vitest run --config vitest.package-scripts.config.ts",
+    "lint": "eslint src scripts --ignore-pattern '**/*.test.ts' --ignore-pattern '**/*.test.mjs'"
   },
   "repository": {
     "type": "git",

@@ -285,6 +285,8 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         else { table.row = []; table.paragraphs.push([]); }
       } else if (tag === "td" || tag === "th") {
         if (exit) {
+          const paragraphs = table.paragraphs.at(-1)!.at(-1)!;
+          if (paragraphs.length) flushCell(table);
           table.row.push((table.cell ?? "").replace(/[\t\n\r\f ]+/g, " ").trim());
           table.cell = undefined;
         } else {
@@ -301,8 +303,6 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         }
       } else if (boundaries.has(tag) || tag === "br") append(" ");
     } else if (tag === "img" && !exit && images && "attrs" in node) {
-          const paragraphs = table.paragraphs.at(-1)!.at(-1)!;
-          if (paragraphs.length) flushCell(table);
       const image = htmlPngImage(node.attrs);
       if (image) { flush(); blocks.push(image); }
     } else if (tag === "pre") {

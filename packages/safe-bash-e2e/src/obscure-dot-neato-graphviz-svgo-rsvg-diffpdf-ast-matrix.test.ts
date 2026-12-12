@@ -556,7 +556,7 @@ DOT
       set -euo pipefail
       d_count=$(printf 'strict digraph D { a -> b [color=red]; a -> b [label=ab]; b -> a [color=blue]; }' | dot -Tjson | jq '.edges | length')
       u_count=$(printf 'strict graph U { a -- b [color=red]; b -- a [label=ab]; }' | dot -Tjson | jq '.edges | length')
-      u_attrs=$(printf 'strict graph U { a -- b [color=red]; b -- a [label=ab]; }' | dot -Tjson | jq -c '.edges[0].attributes')
+      u_attrs=$(printf 'strict graph U { a -- b [color=red]; b -- a [label=ab]; }' | dot -Tjson | jq -c '.edges[0].attributes | {color,label}')
       echo "$d_count $u_count $u_attrs"
     `);
     assert.equal(res.exitCode, 0, res.stderr);

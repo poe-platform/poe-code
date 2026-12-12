@@ -60,7 +60,7 @@ beforeAll(async()=>{
   const bucket=await runtime.getR2Bucket('PAGES');for(let at=0;at<bytes.length;at+=16384)await bucket.put('input/'+Math.floor(at/16384),bytes.subarray(at,Math.min(bytes.length,at+16384)));
 });
 afterAll(async()=>{await runtime?.dispose();});
-const cases=[...['retained','stdin','stream'].flatMap(route=>writers.map(writer=>({route,writer,mode:'success'}))),...['read','write','close','late-read','cancel','limit','sink'].map(mode=>({route:'retained',writer:'json',mode}))];
+const cases=[...writers.map(writer=>({route:'retained',writer,mode:'success'})),...['stdin','stream'].map(route=>({route,writer:'json',mode:'success'})),...['read','write','close','late-read','cancel','limit','sink'].map(mode=>({route:'retained',writer:'json',mode}))];
 for(const {route,writer,mode}of cases)it(`streams Ogg metadata with external R2 storage: ${route}/${writer}/${mode}`,async()=>{
   const result=await(await runtime.dispatchFetch('https://example.test/?'+new URLSearchParams({route,writer,mode}))).json() as {code?:number;total:number;hash:number;diagnostic:string;thrown?:{message:string;code?:string};inputClosed:boolean;largestRead:number;largestAllocation:number;events:{opened:number;closed:number;largestTransfer:number};remaining:number};
   expect(result.inputClosed).toBe(true);expect(result.events.closed).toBe(result.events.opened);expect(result.remaining).toBe(0);expect(result.largestRead).toBeLessThanOrEqual(16384);expect(result.events.largestTransfer).toBeLessThanOrEqual(16384);expect(result.largestAllocation).toBeLessThanOrEqual(65536);

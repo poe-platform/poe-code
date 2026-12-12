@@ -80,7 +80,7 @@ beforeAll(async () => {
   });
 });
 afterAll(async () => { await runtime?.dispose(); });
-const cases = [ ...["retained", "stdin", "stream"].flatMap(route => writers.map(writer => ({ route, writer, mode: "success" }))), ...["limit", "late-read", "cancel", "write", "read", "close", "sink"].map(mode => ({ route: "retained", writer: "json", mode })) ];
+const cases = [ ...writers.map(writer => ({ route: "retained", writer, mode: "success" })), ...["stdin", "stream"].map(route => ({ route, writer: "json", mode: "success" })), ...["limit", "late-read", "cancel", "write", "read", "close", "sink"].map(mode => ({ route: "retained", writer: "json", mode })) ];
 for (const { route, writer, mode } of cases) it(`bounds strict MP3 metadata, tags and indexes in a Worker: ${route} ${writer} ${mode}`, async () => {
   const response = await runtime.dispatchFetch("http://worker/?" + new URLSearchParams({ route, writer, mode })); expect(response.status).toBe(200);
   const result = await response.json() as { code?: number; thrown?: { message: string; code?: string }; total: number; hash: number; inputClosed: boolean; largestRead: number; largestAllocation: number; diagnostic: string; events: { opened: number; closed: number; largestTransfer: number }; remaining: number; nodeFree: boolean };

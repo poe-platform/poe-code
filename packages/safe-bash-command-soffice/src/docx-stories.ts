@@ -2,15 +2,16 @@ import type { DocxIndent } from "./docx-indent.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
-import type { DocxFontFamily } from "./docx-run-font.js";
+import { DocxRunFonts, type DocxFontFamily } from "./docx-run-font.js";
+import { docxStyleFonts } from "./docx-style-fonts.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { docxImageDimension } from "./docx-image-size.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { DocxStoryTable } from "./docx-story-table.js";
-import { docxRunWidth } from "./docx-run-size.js";
+import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxRunColor } from "./docx-color.js";
-import { docxFontDescent, docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
+import { docxFontDescent, docxFontHeight, docxParagraphAscent, docxScript } from "./docx-font-height.js";
 import { nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 import { PdfError } from "@poe-code/pdf-ast";
 
@@ -558,6 +559,9 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   const even = settings && [...elements(parseXml(new TextDecoder().decode(settings)))].some(element => element.localName === "evenAndOddHeaders" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""));
   const relBytes = entries.get("word/_rels/document.xml.rels");
   const relationships = relBytes ? [...elements(parseXml(new TextDecoder().decode(relBytes)))].filter(element => element.localName === "Relationship") : [];
+  const styleBytes = entries.get("word/styles.xml"), themeBytes = entries.get("word/theme/theme1.xml");
+  const styleFonts = docxStyleFonts(styleBytes, true);
+  const fonts = new DocxRunFonts(styleBytes ? parseXml(new TextDecoder().decode(styleBytes)) : undefined, themeBytes ? parseXml(new TextDecoder().decode(themeBytes)) : undefined);
   const result: DocxStories[] = [];
   for (const section of sections) {
     const previous = result.at(-1);
@@ -596,14 +600,21 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       if (story.localName !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
       const lines = new DocxStoryContent<Uint8Array>(width - stories.margins.left - stories.margins.right, height);
       const table = new DocxStoryTable(lines, width - stories.margins.left - stories.margins.right, height);
-      const visit = (element: XmlElement, style: DocxStoryStyle = {}) => {
+      const visit = (element: XmlElement, style: DocxStoryStyle = {}, paragraph = story) => {
+        if (element.localName === "p") paragraph = element;
         const content = table.cell ?? lines;
         if (element.localName === "pPr" || element.localName === "rPr") return;
         if (element.localName === "r") {
-          style = {};
+          const inherited = styleFonts(paragraph, element);
+          style = {bold: inherited.bold, italic: inherited.italic, ...(inherited.size === undefined ? {} : {size: inherited.size})};
           for (const property of element.children.find(child => child.localName === "rPr")?.children ?? []) {
+            if (property.localName === "sz") style.size = docxRunSize(attribute(property, "val") ?? "");
             if (property.localName === "b") style.bold = !["0", "false", "off"].includes(attribute(property, "val") ?? "");
             if (property.localName === "color") style.color = docxRunColor(attribute(property, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
+          }
+          if (inherited.verticalAlign === "superscript") {
+            style.fontFamily = fonts.resolve(paragraph, element);
+            Object.assign(style, docxScript(style.size ?? 11, "superscript", style.bold, style.italic, style.fontFamily));
           }
         }
         if (element.localName === "drawing") {
@@ -629,7 +640,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
           content.marker("begin", style);
           content.instruction(attribute(element, "instr") ?? "");
           content.marker("separate");
-          for (const child of element.children) visit(child, style);
+          for (const child of element.children) visit(child, style, paragraph);
           content.marker("end");
           return;
         }
@@ -642,7 +653,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
         if (element.localName === "tab") { content.add("\t", style); return; }
         if (!table.open(element.localName, attribute(element, "w"), attribute(element, "type")) && !["hdr", "ftr", "p", "r", "bookmarkStart", "bookmarkEnd", "proofErr"].includes(element.localName))
           throw new Error(`Unsupported DOCX ${kind} content: ${element.localName}`);
-        for (const child of element.children) visit(child, style);
+        for (const child of element.children) visit(child, style, paragraph);
         if (element.localName === "p") content.endLine();
         table.close(element.localName);
       };

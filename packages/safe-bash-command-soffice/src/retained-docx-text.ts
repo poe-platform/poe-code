@@ -742,6 +742,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               finally { await styleXml?.xml.close(); }
               let style: DocxStoryStyle = {};
+              let fontFamily: DocxFontFamily | undefined;
               let root = false;
               for (let index = 0; index < story.count; index++) {
                 signal.throwIfAborted();
@@ -759,6 +760,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const name = await story.name(token.range);
                 if (name === "r") {
                   style = {};
+                  fontFamily = docxFontFamilies[Number(await storyFonts?.runs.get(BigInt(index * 3))) - 1];
                   const position = await storyFonts?.runs.get(BigInt(index * 3 + 1));
                   const size = await storyFonts?.runs.get(BigInt(index * 3 + 2));
                   if (position !== undefined && size !== undefined)
@@ -856,6 +858,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     }
                     if (name === "fldChar") content.marker(await value(story, element, "fldCharType"), style);
                     if (name === "t" || name === "instrText") {
+                      let painted = style;
                       if (name === "t") {
                         const inherited = await storyRuns?.runs.get(BigInt(element.name.start));
                         if (inherited !== undefined) {
@@ -867,8 +870,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         const size = Number(((inherited ?? 0n) >> 5n) & 2047n) / 2;
                         if (size) style.size = size;
                         style.autoKerning = Boolean((inherited ?? 0n) & 65536n);
+                        const alignment = (inherited ?? 0n) >> 50n & 3n;
+                        const verticalAlign = alignment === 1n ? "superscript" : undefined;
+                        if (verticalAlign) painted = {...style, fontFamily, ...docxScript(style.size ?? 11, verticalAlign, style.bold, style.italic, fontFamily)};
                       }
-                      const add = (text: string) => name === "t" ? content.add(text, style) : content.instruction(text);
+                      const add = (text: string) => name === "t" ? content.add(text, painted) : content.instruction(text);
                       const span = name === "t" ? await runText(story, element) : await retainXmlText(storage, story.xml.read(element.body), signal, false);
                       const decoder = new TextDecoder();
                       for await (const bytes of read(span)) add(decoder.decode(bytes, {stream: true}));
@@ -1447,7 +1453,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };
-              const layout = await retainDocxCell(xml, cell, storage, signal, [vertical.left!, vertical.right!], paragraphProperties?.alignments, retainParagraph);
+              const layout = await retainDocxCell(xml, cell, storage, signal, vertical, paragraphProperties?.alignments, retainParagraph);
               if (!layout) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) await retainParagraph(paragraph);
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
               const cellText = await text(cell, true, cell, false, true);

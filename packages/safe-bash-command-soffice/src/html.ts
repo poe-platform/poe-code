@@ -9,7 +9,7 @@ import type { DocxIndent } from "./docx-indent.js";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { htmlPngImage } from "./html-image.js";
 import { htmlColors } from "./html-colors.js";
-import { parse as parseCss, ident } from "css-tree";
+import { parse as parseCss, ident, type CssNode } from "css-tree";
 import type { RetainedImage } from "./retained-blocks.js";
 import type { DocxMathBox } from "./docx-math.js";
 import { docxFontHeight } from "./docx-font-height.js";
@@ -68,7 +68,16 @@ const hidden = new Set(["head", "script", "style", "template"]);
 const boundaries = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
 const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
-type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike" | "underline"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment">;
+type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike" | "underline"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment"> & { firstLine?: number };
+
+function cssLength(value: CssNode | undefined): number | undefined {
+  if (value?.type === "Number" && Number(value.value) === 0) return 0;
+  if (value?.type !== "Dimension") return undefined;
+  const unit = ident.decode(value.unit).toLowerCase();
+  const scale = unit === "pt" ? 1 : unit === "px" ? 0.75 : unit === "in" ? 72 : unit === "cm" ? 72 / 2.54 : unit === "mm" ? 72 / 25.4 : undefined;
+  const twips = Math.round(Number(value.value) * (scale ?? NaN) * 20);
+  return Number.isSafeInteger(twips) && Math.abs(twips) <= 2147483647 ? twips / 20 : undefined;
+}
 
 function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
   const declarations = parseCss(style, { context: "declarationList" });
@@ -156,6 +165,10 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
       // zero heights and values outside its signed-integer guard are ignored.
       if (unit === "px" && (size < 1 || size >= 0x7fffffff / 2)) return;
       result.size = unit === "px" ? Math.trunc(size) * 0.75 : size;
+    } else if (property === "text-indent") {
+      const length = cssLength(value);
+      if (length === undefined) return;
+      result.firstLine = length;
     } else if (property === "text-align") {
       if (value?.type !== "Identifier") return;
       const alignment = ident.decode(value.name).toLowerCase();
@@ -167,16 +180,16 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
   return result;
 }
 
-function paragraphSpacing(style: string): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing"> {
+function paragraphSpacing(style: string): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent"> {
   // Writer's HTML Text Body style: 115% leading and 5mm below, in twips.
-  const result: {spaceBefore: number; spaceAfter: number; lineSpacing: DocxLineSpacing} = { spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: { line: 276, rule: "auto" } };
+  const result: {spaceBefore: number; spaceAfter: number; lineSpacing: DocxLineSpacing; indent?: DocxIndent} = { spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: { line: 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
   const important = new Set<string>();
   if (declarations.type !== "DeclarationList") return result;
   declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
-    if (!["margin", "margin-top", "margin-bottom", "line-height"].includes(property)) return;
+    if (!["margin", "margin-top", "margin-bottom", "margin-left", "line-height"].includes(property)) return;
     if (property === "line-height") {
       if (important.has(property) && !declaration.important) return;
       const values = declaration.value.children.toArray(), value = values[0];
@@ -194,12 +207,8 @@ function paragraphSpacing(style: string): Pick<DocBlock, "spaceBefore" | "spaceA
       }
     }
     const values = declaration.value.children.toArray().map(value => {
-      if (value.type === "Number" && Number(value.value) === 0) return 0;
-      if (value.type !== "Dimension") return undefined;
-      const unit = ident.decode(value.unit).toLowerCase();
-      const scale = unit === "pt" ? 1 : unit === "px" ? 0.75 : unit === "in" ? 72 : unit === "cm" ? 72 / 2.54 : unit === "mm" ? 72 / 25.4 : undefined;
-      const number = Number(value.value);
-      return scale !== undefined && Number.isFinite(number) && number >= 0 ? Math.round(number * scale * 20) / 20 : undefined;
+      const length = cssLength(value);
+      return length !== undefined && length >= 0 ? length : undefined;
     });
     if (!values.length || values.length > (property === "margin" ? 4 : 1) || values.some(value => value === undefined)) return;
     if (property === "line-height") {
@@ -209,6 +218,11 @@ function paragraphSpacing(style: string): Pick<DocBlock, "spaceBefore" | "spaceA
       result.lineSpacing = {line, rule: "atLeast"};
       if (declaration.important) important.add(property);
       return;
+    }
+    if ((property === "margin" || property === "margin-left") && (!important.has("margin-left") || declaration.important)) {
+      const left = property === "margin" ? values[3] ?? values[1] ?? values[0]! : values[0]!;
+      result.indent = {left, firstLine: 0};
+      if (declaration.important) important.add("margin-left");
     }
     for (const [name, field, value] of [
       ["margin-top", "spaceBefore", values[0]],
@@ -231,6 +245,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   let marker = "";
   let preformatted = false;
   let alignment: DocBlock["alignment"];
+  let firstLine: number | undefined;
   let spacing: ReturnType<typeof paragraphSpacing> = {};
   let styles: NonNullable<DocBlock["styles"]> = [];
   const tables: { rows: string[][]; row: string[]; cell: string | undefined; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; top: number }[] = [];
@@ -248,6 +263,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };
       if (alignment) block.alignment = alignment;
       Object.assign(block, spacing);
+      if (firstLine !== undefined) block.indent = {left: block.indent?.left ?? 0, firstLine};
       if (styles.length) {
         const normalized: NonNullable<DocBlock["styles"]> = [];
         let sourceOffset = 0, outputOffset = marker.length, styleIndex = 0;
@@ -286,7 +302,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     } else {
       if (kind === "paragraph" && !preformatted) style = { size: 12, fontFamily: "Times-Roman", ...style };
       if ((style.bold !== undefined || style.italic !== undefined || style.fontFamily || style.color || style.size !== undefined || style.verticalAlign || style.uri || style.strike || style.underline) && value) {
-        const { verticalAlign, ...run } = style;
+        const { verticalAlign, firstLine: ignoredFirstLine, ...run } = style;
         const size = style.size ?? (kind === "heading" ? 18 : 11);
         // Writer HTML uses HTML_ESC_PROP=80, HTML_ESC_SUPER=33 and HTML_ESC_SUB=-8, in twips.
         styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...run, ...(style.strike ? { fontStrike: true } : {}),
@@ -360,6 +376,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       flush();
       spacing = {};
       alignment = style.alignment;
+      firstLine = style.firstLine;
       preformatted = !exit;
       kind = "paragraph";
     } else if (preformatted) {
@@ -368,6 +385,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       flush();
       spacing = tag === "p" && !exit ? paragraphSpacing(attribute ?? "") : {};
       alignment = style.alignment;
+      firstLine = style.firstLine;
       kind = !exit && headings.has(tag) ? "heading" : "paragraph";
       if (tag === "ul" || tag === "ol") {
         if (exit) lists.pop();

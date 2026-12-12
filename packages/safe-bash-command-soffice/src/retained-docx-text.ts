@@ -448,10 +448,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (plainText && name === "br" && await fieldValue(await xml.attribute(run, "type")) === "page") pageBreaks++;
       const inherited = (name === "t" || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
       if (inherited & 1n && !resolveNotes.has(name)) {
+        const locale = await runProperties?.turkishCase.get(BigInt(run.name.start)) ? "tr" : "en";
         const source = span, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
         span = await retain((async function* () {
-          for await (const bytes of read(source)) yield encoder.encode(decoder.decode(bytes, {stream: true}).toUpperCase());
-          yield encoder.encode(decoder.decode().toUpperCase());
+          for await (const bytes of read(source)) yield encoder.encode(decoder.decode(bytes, {stream: true}).toLocaleUpperCase(locale));
+          yield encoder.encode(decoder.decode().toLocaleUpperCase(locale));
         })());
       }
       if (preserveStyles) {

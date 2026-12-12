@@ -448,7 +448,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash/tests/integration/stream-five-public/evidence/**",
   "packages/safe-bash/tests/integration/stream-five-public/frozen/**",
   "packages/safe-bash/tests/integration/stream-inspection-public-author/evidence/**",
-  "packages/safe-bash/tests/integration/stream-inspection-public/evidence/**",
   "packages/safe-bash/tests/plugins/filesystem-inspection-public/**",
   "packages/safe-bash/tests/plugins/filesystem-inspection-public-independent/evidence/**",
   "packages/safe-bash/tests/plugins/fixtures/**",

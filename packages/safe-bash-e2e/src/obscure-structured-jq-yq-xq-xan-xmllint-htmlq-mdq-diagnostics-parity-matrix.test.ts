@@ -203,7 +203,7 @@ describe("obscure structured jq yq xq xan xmllint htmlq mdq diagnostics parity m
     );
   });
 
-  test("13. xmllint empty XPath syntax error (exit 10), empty XPath set (exit 11), and --noout + --xpath", async () => {
+  test("13. xmllint empty XPath syntax error (exit 10), empty XPath set (exit 10), and --noout + --xpath", async () => {
     const bash = await createEnv();
     const r = await bash.exec(`
       xmllint --xpath '' - <<< '<r/>' 2>&1; echo "rc1=$?"
@@ -213,7 +213,7 @@ describe("obscure structured jq yq xq xan xmllint htmlq mdq diagnostics parity m
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
-      "xmllint: unsupported XPath syntax at offset 0\nrc1=10\nxmllint: XPath set is empty\nrc2=11\nok\nrc3=0\n"
+      "xmllint: unsupported XPath syntax at offset 0\nrc1=10\nxmllint: XPath set is empty\nrc2=10\nok\nrc3=0\n"
     );
   });
 

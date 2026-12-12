@@ -57,7 +57,7 @@ describe("obscure coreutils, chmod, install, ln, stat, file, split, csplit, join
           "=== MIME ===",
           "image/bmp",
           "image/vnd.microsoft.icon",
-          "application/x-rar",
+          "application/vnd.rar",
           "application/x-sharedlib",
           "application/vnd.microsoft.portable-executable",
           "application/x-dosexec",

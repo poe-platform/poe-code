@@ -34,16 +34,17 @@ for (const lossless of [true, false]) for (const alpha of [false, true]) {
     const stream = streams.find(value => dictGet(value.dict, "ColorSpace")?.kind === "name" && (dictGet(value.dict, "ColorSpace") as {decoded: string}).decoded === "DeviceRGB")!;
     assert.ok(stream);
     const filterName = dictGet(stream.dict, "Filter");
-    assert.equal(filterName?.kind === "name" ? filterName.decoded : undefined, lossless || alpha ? "FlateDecode" : "DCTDecode");
+    assert.equal(filterName?.kind === "name" ? filterName.decoded : undefined, lossless ? "FlateDecode" : "DCTDecode");
     const widthNode = dictGet(stream.dict, "Width");
     assert.equal(widthNode?.kind === "number" ? widthNode.value : undefined, width);
     const heightNode = dictGet(stream.dict, "Height");
     assert.equal(heightNode?.kind === "number" ? heightNode.value : undefined, height);
-    if (lossless || alpha) assert.deepEqual(new Uint8Array(inflateSync(stream.rawBytes)), pixels.filter((_, i) => i % 4 !== 3));
+    if (lossless) assert.deepEqual(new Uint8Array(inflateSync(stream.rawBytes)), pixels.filter((_, i) => i % 4 !== 3));
     const image = pdf.getPage(0).evaluateDisplayList().images[0]!;
     assert.equal(image.matrix[0], 144);
     assert.equal(Math.abs(image.matrix[3]), 72);
-    if (lossless || alpha) assert.deepEqual(image.decodedRgba, pixels);
+    assert.deepEqual(image.decodedRgba!.filter((_, i) => i % 4 === 3), pixels.filter((_, i) => i % 4 === 3));
+    if (lossless) assert.deepEqual(image.decodedRgba, pixels);
     else {
       assert.ok(stream.rawBytes.length < width * height * 3);
       let error = 0;

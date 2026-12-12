@@ -24,11 +24,11 @@ for (const mode of ['read', 'write', 'allocate', 'cancel'] as const) it(`preserv
   finally {await storage.close();}
 });
 
-for (const lossless of [true, false]) for (const mode of ['write', 'cancel'] as const) {
-  it(`propagates ${mode} during ${lossless ? 'lossless' : 'JPEG'} encoding`, async () => {
+for (const lossless of [true, false]) for (const alpha of [255, 128]) for (const mode of ['write', 'cancel'] as const) {
+  it(`propagates ${mode} during ${lossless ? 'lossless' : 'JPEG'} encoding (alpha=${alpha})`, async () => {
     const fs = createMemoryFuseFileSystem(), controller = new AbortController();
     const storage = new PagedStorage({fs, cwd: '/', env: {}, signal: controller.signal});
-    const png = encodePng({width: 8, height: 8, data: new Uint8Array(8 * 8 * 4).fill(255)});
+    const png = encodePng({width: 8, height: 8, data: Uint8Array.from({length: 8 * 8 * 4}, (_, i) => i % 4 === 3 ? alpha : 255)});
     const position = await storage.append(png), failure = new Error('encoding interrupted');
     const backing = new Proxy(storage, {get(target, key) {
       if (key === 'append') return async (bytes: Uint8Array) => {

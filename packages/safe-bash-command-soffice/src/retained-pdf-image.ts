@@ -61,10 +61,13 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     for (let pixel = 0; pixel < length; pixel++) {
       colors.set(bytes.subarray(pixel * 4, pixel * 4 + 3), pixel * 3); mask[pixel] = bytes[pixel * 4 + 3]!;
       transparent ||= mask[pixel]! < 255;
+      // JPEG composites RGBA onto white; its color input must exclude the saved alpha.
+      if (!lossless) bytes[pixel * 4 + 3] = 255;
     }
+    if (!lossless) await storage.write(decoded.position + first * 4, bytes);
     await storage.write(rgb + first * 3, colors); await storage.write(alpha + first, mask); await yieldTurn(signal);
   }
-  const jpeg = !lossless && !transparent;
+  const jpeg = !lossless;
   async function* compressedRgb() {
     let offset = 0;
     const stream = new ReadableStream<BufferSource>({

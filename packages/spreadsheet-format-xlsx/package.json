@@ -28,8 +28,8 @@
     "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.19",
-    "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.13"
+    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.34",
+    "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.27"
   },
   "poeCode": {
     "safeLibraryExports": {
@@ -44,7 +44,7 @@
     }
   },
   "devDependencies": {
-    "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.9",
-    "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.3"
+    "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.20",
+    "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.14"
   }
 }

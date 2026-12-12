@@ -65,9 +65,17 @@ for (const alpha of [100000, 50000]) for (const pattern of ["solid","dash"]) for
     const paths=PdfDocument.load(await readFuseFile(fs,"/input.pdf")).getPage(0).evaluateDisplayList().paths;
     const outline=paths.find(path=>path.strokeColor?.b===1)!;
     assert.ok(outline);
-    assert.deepEqual(outline.fillColor,{r:1,g:0,b:0});
+    const fill=paths.find(path=>path.fillColor?.r===1)!;
+    assert.deepEqual(fill.fillColor,{r:1,g:0,b:0});
+    assert.deepEqual(fill.segments,outline.segments);
+    if(alpha<100000){
+      assert.notEqual(fill,outline,"translucent outline composites over the previously painted fill");
+      assert.equal(fill.strokeColor,undefined);
+      assert.equal(outline.fillColor,undefined);
+      assert.ok(paths.indexOf(fill)<paths.indexOf(outline));
+    }
     assert.deepEqual(outline.dashArray ?? [],pattern === "dash" ? [8,6] : []);
-    assert.equal(outline.fillAlpha,1);
+    assert.equal(fill.fillAlpha,1);
     assert.equal(outline.strokeAlpha,alpha/100000);
     assert.equal(outline.strokeWidth,2,"group scale does not inflate authored line width");
     assert.equal(outline.segments.at(-1)?.kind,"close");

@@ -36,6 +36,16 @@ it(`composites outline alpha ${alpha} independently of fill=${filled} (${route})
       assert.equal(outlines[0]!.strokeWidth, 2);
       assert.deepEqual(outlines[0]!.segments, [{kind: "rect", x: 72, y: 396, width: 144, height: 72}]);
     }
+    if (filled && alpha !== undefined && alpha > 0 && alpha < 100000) {
+      const fill = paths.find(path => path.fillColor?.r === 1)!;
+      assert.ok(fill);
+      assert.notEqual(fill, outlines[0], "PDF must paint the fill before the translucent stroke as separate objects");
+      assert.equal(fill.strokeColor, undefined);
+      assert.equal(outlines[0]!.fillColor, undefined);
+      assert.deepEqual(fill.segments, outlines[0]!.segments);
+      assert.ok(paths.indexOf(fill) < paths.indexOf(outlines[0]!));
+      assert.equal(fill.fillAlpha, 1);
+    }
     const raster = decodePngImage(page.renderToPng({scale: 2}));
     const pixel = (x: number, y: number) => [...raster.data.subarray((y * raster.width + x) * 4, (y * raster.width + x) * 4 + 3)];
     const opacity = (alpha ?? 100000) / 100000;
@@ -59,9 +69,13 @@ it("keeps half-opacity outline and opaque fill together through group rotation",
     const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0);
     const page = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0);
-    const path = page.evaluateDisplayList().paths[0]!;
+    const paths = page.evaluateDisplayList().paths;
+    const path = paths.find(path => path.strokeColor)!;
     assert.equal(path.strokeAlpha, 0.5);
-    assert.equal(path.fillAlpha, 1);
+    assert.equal(paths[0]!.fillAlpha, 1);
+    assert.equal(paths[0]!.strokeColor, undefined);
+    assert.equal(path.fillColor, undefined);
+    assert.deepEqual(paths[0]!.segments, path.segments);
     assert.equal(path.strokeWidth, 2);
     assert.deepEqual(path.segments, [{kind: "move", x: 486, y: 558}, {kind: "line", x: 486, y: 414}, {kind: "line", x: 558, y: 414}, {kind: "line", x: 558, y: 558}, {kind: "close"}]);
   } finally { await fs.destroy(); }

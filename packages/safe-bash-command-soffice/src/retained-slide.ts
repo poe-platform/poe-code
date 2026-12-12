@@ -264,39 +264,42 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         if (opacity! < 1) await pdf.fillOpacity(opacity!);
         await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((fill! >> shift & 255)/255)).join(' ')} rg\n`);
         const hasFill = fill! >= 0 && opacity! > 0, hasStroke = stroke! >= 0 && strokeWidth! > 0 && strokeOpacity! > 0;
-        const paint = hasFill ? (hasStroke ? 'B' : 'f') : 'S';
         if (hasStroke && strokeOpacity! < 1) await pdf.strokeOpacity(strokeOpacity!);
         if (hasStroke) await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((stroke! >> shift & 255)/255)).join(' ')} RG\n${formatPdfNumber(strokeWidth!)} w\n`);
         if (hasStroke && strokePattern! > 0) {
           const dash = pptxOutlinePatterns[strokePattern!]!.lengths.map(length => formatPdfNumber(length * strokeWidth!));
           await pdf.append(`[${dash.join(' ')}] 0 d\n`);
         }
-        if (geometryKind === 1) {
-          // Four cubic Bezier arcs on a unit circle, scaled to the authored bounds.
-          const k = 4 * (Math.sqrt(2) - 1) / 3;
-          await pdf.append(`${formatPdfNumber(cx+width!/2)} ${formatPdfNumber(cy)} m\n`);
-          for (const arc of [[1,k,k,1,0,1],[-k,1,-1,k,-1,0],[-1,-k,-k,-1,0,-1],[k,-1,1,-k,1,0]])
-            await pdf.append(`${arc.map((value, index) => formatPdfNumber(index%2 ? cy+value*height!/2 : cx+value*width!/2)).join(' ')} c\n`);
-          await pdf.append(`h ${paint}\n`);
-        } else if (geometryKind === 3) {
-          // DrawingML's default roundRect radius is one sixth of the shorter side.
-          const radius = Math.min(width!, height!) / 6, k = radius * 4 * (Math.sqrt(2) - 1) / 3;
-          const l = x!, r = x! + width!, t = topY!, b = topY! - height!;
-          await pdf.append(`${[l + radius,b].map(formatPdfNumber).join(' ')} m\n`);
-          for (const [line, arc] of [
-            [[r-radius,b], [r-radius+k,b,r,b+radius-k,r,b+radius]],
-            [[r,t-radius], [r,t-radius+k,r-radius+k,t,r-radius,t]],
-            [[l+radius,t], [l+radius-k,t,l,t-radius+k,l,t-radius]],
-            [[l,b+radius], [l,b+radius-k,l+radius-k,b,l+radius,b]]
-          ]) {
-            await pdf.append(`${line!.map(formatPdfNumber).join(' ')} l\n${arc!.map(formatPdfNumber).join(' ')} c\n`);
-          }
-          await pdf.append(`h ${paint}\n`);
-        } else if (geometryKind === 4) {
-          await pdf.append(`${[x!,cy].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,cy].map(formatPdfNumber).join(' ')} l\n${[cx,topY!-height!].map(formatPdfNumber).join(' ')} l\nh ${paint}\n`);
-        } else if (geometryKind === 2) {
-          await pdf.append(`${[x!,topY!-height!].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,topY!-height!].map(formatPdfNumber).join(' ')} l\nh ${paint}\n`);
-        } else await pdf.append(`${[x!,topY!-height!,width!,height!].map(formatPdfNumber).join(' ')} re ${paint}\n`);
+        // PDF combined fill/stroke painting knocks the fill out beneath a translucent
+        // stroke. Paint separately so the outline composites over the authored fill.
+        for (const paint of hasFill && hasStroke && strokeOpacity! < 1 ? ['f', 'S'] : [hasFill ? (hasStroke ? 'B' : 'f') : 'S']) {
+          if (geometryKind === 1) {
+            // Four cubic Bezier arcs on a unit circle, scaled to the authored bounds.
+            const k = 4 * (Math.sqrt(2) - 1) / 3;
+            await pdf.append(`${formatPdfNumber(cx+width!/2)} ${formatPdfNumber(cy)} m\n`);
+            for (const arc of [[1,k,k,1,0,1],[-k,1,-1,k,-1,0],[-1,-k,-k,-1,0,-1],[k,-1,1,-k,1,0]])
+              await pdf.append(`${arc.map((value, index) => formatPdfNumber(index%2 ? cy+value*height!/2 : cx+value*width!/2)).join(' ')} c\n`);
+            await pdf.append(`h ${paint}\n`);
+          } else if (geometryKind === 3) {
+            // DrawingML's default roundRect radius is one sixth of the shorter side.
+            const radius = Math.min(width!, height!) / 6, k = radius * 4 * (Math.sqrt(2) - 1) / 3;
+            const l = x!, r = x! + width!, t = topY!, b = topY! - height!;
+            await pdf.append(`${[l + radius,b].map(formatPdfNumber).join(' ')} m\n`);
+            for (const [line, arc] of [
+              [[r-radius,b], [r-radius+k,b,r,b+radius-k,r,b+radius]],
+              [[r,t-radius], [r,t-radius+k,r-radius+k,t,r-radius,t]],
+              [[l+radius,t], [l+radius-k,t,l,t-radius+k,l,t-radius]],
+              [[l,b+radius], [l,b+radius-k,l+radius-k,b,l+radius,b]]
+            ]) {
+              await pdf.append(`${line!.map(formatPdfNumber).join(' ')} l\n${arc!.map(formatPdfNumber).join(' ')} c\n`);
+            }
+            await pdf.append(`h ${paint}\n`);
+          } else if (geometryKind === 4) {
+            await pdf.append(`${[x!,cy].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,cy].map(formatPdfNumber).join(' ')} l\n${[cx,topY!-height!].map(formatPdfNumber).join(' ')} l\nh ${paint}\n`);
+          } else if (geometryKind === 2) {
+            await pdf.append(`${[x!,topY!-height!].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,topY!-height!].map(formatPdfNumber).join(' ')} l\nh ${paint}\n`);
+          } else await pdf.append(`${[x!,topY!-height!,width!,height!].map(formatPdfNumber).join(' ')} re ${paint}\n`);
+        }
         await pdf.append('Q\n');
       }
       let y=topY!-topInset!,left=x!+leftInset!,previousSize=0;

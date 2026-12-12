@@ -59,7 +59,7 @@ for (const [filter, expected] of [
     assert.equal(audio.sampleRate, 8000);
     assert.equal(audio.channelData.length, 2);
     for (const [c, channel] of audio.channelData.entries()) {
-      assert.equal(channel.length, 8000);
+      assert.equal(channel.length, input.length);
       for (let i = 0; i < channel.length; i++) {
         assert.equal(Math.round(channel[i]! * 32768), expected[(i + c * 8) % input.length]);
       }
@@ -138,7 +138,8 @@ for (const [filter, hash] of [
   ["asoftclip=0:0.5:0.5:2:3", "ef21994ffddf2058755218fc1fedb67add944b0d7343a7d4ab092b70025e3d27"]
 ] as const) {
   it(`${filter} preserves stereo state across frames`, async () => {
-    const { fs, result, stderr } = await run(filter);
+    const { fs, result, stderr } = await run(filter, false,
+      [0, 8].map(offset => Float64Array.from({ length: 8000 }, (_, i) => input[(i + offset) % input.length]! / 32768)));
     assert.equal(result.exitCode, 0, stderr);
     const audio = parseWav(fs.readFileSync("/out.wav") as Buffer).tracks[0]!.decodedAudio!;
     assert.equal(audio.sampleRate, 8000);
@@ -164,7 +165,7 @@ for (const filter of ["asoftclip=threshold=0", "asoftclip=threshold=1.1", "asoft
 }
 
 async function run(filter: string, graph = false,
-  channels = [0, 8].map(offset => Float64Array.from({ length: 8000 }, (_, i) => input[(i + offset) % input.length]! / 32768)),
+  channels = [0, 8].map(offset => Float64Array.from({ length: input.length }, (_, i) => input[(i + offset) % input.length]! / 32768)),
   raw?: "s16le" | "s32le"
 ) {
   const fs = Volume.fromJSON({ "/out.wav": "keep" });

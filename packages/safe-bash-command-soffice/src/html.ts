@@ -53,6 +53,7 @@ export interface DocBlock {
   headerRows?: number;
   borders?: DocxTableBorders | undefined;
   columnWidths?: number[] | undefined;
+  htmlAutoWidth?: boolean;
   tableIndent?: number | undefined;
   exactRowHeights?: (number | undefined)[];
   minimumRowHeights?: (number | undefined)[];
@@ -454,6 +455,8 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (exit) {
         const table = tables.pop()!;
         const border = "attrs" in node ? node.attrs.find(attr => attr.name === "border")?.value : undefined;
+        const tableCss = parseCss("attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value ?? "" : "", {context: "declarationList"});
+        const cssWidth = tableCss.type === "DeclarationList" && tableCss.children.some(declaration => declaration.type === "Declaration" && ident.decode(declaration.property).toLowerCase() === "width");
         const columnWidths = htmlTableWidths("attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value : undefined, table.rows, table.cellStyles);
         if (columnWidths) for (const [rowIndex, row] of table.rows.entries()) for (const [column, text] of row.entries()) {
           const paragraphs = table.paragraphs[rowIndex]![column]!;
@@ -462,6 +465,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         if (tables.length) append(table.rows.map(row => row.join(" ")).join(" "));
         else blocks.push({ kind: "table", rows: table.rows,
           ...(columnWidths ? {columnWidths} : {}),
+          htmlAutoWidth: !cssWidth && !("attrs" in node && node.attrs.some(attr => attr.name === "width")),
           borders: border === undefined || Number.parseInt(border, 10) === 0 ? {} : undefined,
           ...(table.cellStyles.some(row => row.some(styles => styles.length)) ? {cellStyles: table.cellStyles} : {}),
           ...(table.paragraphs.some(row => row.some(cell => cell.length)) ? {cellParagraphs: table.paragraphs} : {}) });

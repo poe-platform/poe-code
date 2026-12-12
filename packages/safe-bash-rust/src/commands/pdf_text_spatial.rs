@@ -714,7 +714,8 @@ impl TextPage {
         raw: bool,
         layout: bool,
         rejoin: &str,
-    ) -> String {
+        limit: usize,
+    ) -> Option<String> {
         if layout && !raw {
             let mut lines: Vec<_> = self.blocks.iter().flat_map(|b| &b.lines).collect();
             lines.sort_by(|a, b| {
@@ -778,22 +779,26 @@ impl TextPage {
                         12.
                     };
                     let blanks = ((previous.baseline - lines[row[0]].baseline) / size).trunc() - 1.;
-                    out.push_str(&"\n".repeat(1 + blanks.clamp(0., 4.) as usize));
+                    let newlines = 1 + blanks.clamp(0., 4.) as usize;
+                    if out.len().checked_add(newlines)? > limit { return None; }
+                    out.push_str(&"\n".repeat(newlines));
                 }
                 let mut text = String::new();
                 let mut length = 0;
                 for &segment in row {
                     let spaces = columns[segment]
                         .saturating_sub(length)
-                        .max(usize::from(length > 0))
-                        .min(40);
+                        .max(usize::from(length > 0));
+                    if out.len().checked_add(text.len())?.checked_add(spaces)?.checked_add(texts[segment].len())? > limit {
+                        return None;
+                    }
                     text.push_str(&" ".repeat(spaces));
                     text.push_str(&texts[segment]);
                     length += spaces + lengths[segment];
                 }
                 out.push_str(text.trim_end());
             }
-            return out;
+            return Some(out);
         }
         let mut out = String::new();
         for (b, block) in self.blocks.iter().enumerate() {
@@ -826,7 +831,7 @@ impl TextPage {
                 }
             }
         }
-        out
+        (out.len() <= limit).then_some(out)
     }
 }
 
@@ -867,6 +872,25 @@ mod tests {
     }
 
     #[test]
+    fn layout_preserves_gaps_longer_than_forty_characters() {
+        let line = |text: String, x: f64, y: f64| Line {
+            bounds: [x, y, x + text.len() as f64, y + 12.],
+            words: vec![Word { text, bounds: [0.; 4] }],
+            baseline: y, size: 12.,
+        };
+        let page = TextPage {
+            width: 200., height: 200., display_height: 200., logical: false,
+            transform: [1., 0., 0., 1.],
+            blocks: vec![Block {
+                lines: vec![line("A".repeat(50), 0., 100.), line("x".into(), 0., 88.), line("y".into(), 60., 88.)],
+                bounds: [0.; 4],
+            }],
+        };
+        let expected = format!("{}\nx{}y", "A".repeat(50), " ".repeat(52));
+        assert_eq!(page.plain(false, true, "none", expected.len()).unwrap(), expected);
+        assert!(page.plain(false, true, "none", expected.len() - 1).is_none());
+    }
+    #[test]
     fn logical_order_handles_long_prose_and_bounds_dense_geometry() {
         let line = |index: usize, x: f64, y: f64| Line {
             words: vec![Word { text: format!("line {index}"), bounds: [x, y, x + 20., y + 10.] }],
@@ -904,11 +928,11 @@ mod tests {
         for colspacing in [0.7, 10.] {
             options.colspacing = colspacing;
             let page = extract(content, attributes, &options);
-            assert_eq!(page.plain(false, false, "all"), "Heading\nmultiword\n\nother column\n\ncolumn two\ncolumn two end\n\nseparate\nparagraph");
-            assert_eq!(page.plain(false, false, "none"), "Heading\nmulti-\nword\n\nother column\n\ncolumn two\ncolumn two end\n\nseparate\nparagraph");
+            assert_eq!(page.plain(false, false, "all", 1 << 20).unwrap(), "Heading\nmultiword\n\nother column\n\ncolumn two\ncolumn two end\n\nseparate\nparagraph");
+            assert_eq!(page.plain(false, false, "none", 1 << 20).unwrap(), "Heading\nmulti-\nword\n\nother column\n\ncolumn two\ncolumn two end\n\nseparate\nparagraph");
         }
         options.raw = true;
-        assert_eq!(extract(content, attributes, &options).plain(true, false, "none"), "column two\ncolumn two end\nparagraph\nword\nmulti-\nHeading\nother column\nseparate");
+        assert_eq!(extract(content, attributes, &options).plain(true, false, "none", 1 << 20).unwrap(), "column two\ncolumn two end\nparagraph\nword\nmulti-\nHeading\nother column\nseparate");
     }
 
     #[test]
@@ -932,7 +956,7 @@ mod tests {
                         options.resolution = resolution;
                         let page = extract(&content, &attributes, &options);
                         assert_eq!((page.width, page.height), (200., 120.));
-                        assert_eq!(page.plain(raw, false, "none"), "BodyInsideCropBox");
+                        assert_eq!(page.plain(raw, false, "none", 1 << 20).unwrap(), "BodyInsideCropBox");
                         let scale = resolution / 72.;
                         let [left, top, right, bottom] = bounds.map(|v| v * scale);
                         let coordinates = format!("xMin=\"{left:.6}\" yMin=\"{top:.6}\" xMax=\"{right:.6}\" yMax=\"{bottom:.6}\"");
@@ -949,7 +973,7 @@ mod tests {
                         }
                         // Crop flags use displayed coordinates, at the selected DPI.
                         options.crop = [Some(left), Some(top), Some(right - left), Some(bottom - top)];
-                        assert_eq!(extract(&content, &attributes, &options).plain(raw, false, "none"), "BodyInsideCropBox");
+                        assert_eq!(extract(&content, &attributes, &options).plain(raw, false, "none", 1 << 20).unwrap(), "BodyInsideCropBox");
                         options.crop = [Some(0.), Some(0.), Some(1.), Some(1.)];
                         assert!(extract(&content, &attributes, &options).empty());
                     }
@@ -967,7 +991,7 @@ mod tests {
                 options.raw = raw;
                 options.layout = layout;
                 let page = extract(content, "/MediaBox [0 0 200 200]", &options);
-                assert_eq!(page.plain(raw, layout, "none"), if raw { "A B C" } else { "ABC" });
+                assert_eq!(page.plain(raw, layout, "none", 1 << 20).unwrap(), if raw { "A B C" } else { "ABC" });
                 let words = &page.blocks[0].lines[0].words;
                 assert_eq!(words.len(), if raw { 3 } else { 1 });
                 assert!((words.last().unwrap().bounds[2] - 52.672).abs() < 1e-9);
@@ -975,9 +999,9 @@ mod tests {
         }
         // Existing adjacent characters prevent a wider gap from joining words.
         let mixed = "BT /F1 12 Tf 20 130 Td [(AB) -333.3333333333333 (C)] TJ ET";
-        assert_eq!(extract(mixed, "/MediaBox [0 0 200 200]", &options()).plain(false, false, "none"), "AB C");
+        assert_eq!(extract(mixed, "/MediaBox [0 0 200 200]", &options()).plain(false, false, "none", 1 << 20).unwrap(), "AB C");
         let wide = "BT /F1 12 Tf 20 130 Td 6 Tc (ABC) Tj ET";
-        assert_eq!(extract(wide, "/MediaBox [0 0 200 200]", &options()).plain(false, false, "none"), "A B C");
+        assert_eq!(extract(wide, "/MediaBox [0 0 200 200]", &options()).plain(false, false, "none", 1 << 20).unwrap(), "A B C");
     }
 
     #[test]
@@ -1014,7 +1038,7 @@ mod tests {
                 assert!(bbox.contains(&format!("<word xMin=\"{left:.6}\" yMin=\"{top:.6}\" xMax=\"{right:.6}\" yMax=\"{bottom:.6}\">{text}</word>")), "{raw} {bbox}");
             }
             options.nodiag = true;
-            assert_eq!(extract(content, "/MediaBox [0 0 200 200]", &options).plain(raw, false, "none"), "Axis");
+            assert_eq!(extract(content, "/MediaBox [0 0 200 200]", &options).plain(raw, false, "none", 1 << 20).unwrap(), "Axis");
         }
     }
 
@@ -1040,7 +1064,7 @@ mod tests {
                         let joined = !separate_blocks && next == "ation" && (mode == "all" || (mode == "soft" && hyphen == "\u{ad}"));
                         let expected = if joined { "hyphenation".to_owned() }
                             else { format!("hyphen{hyphen}{}{next}", if separate_blocks { "\n\n" } else { "\n" }) };
-                        assert_eq!(page.plain(false, false, mode), expected, "{hyphen:?} {mode} {next} blocks={separate_blocks}");
+                        assert_eq!(page.plain(false, false, mode, 1 << 20).unwrap(), expected, "{hyphen:?} {mode} {next} blocks={separate_blocks}");
                     }
                 }
             }

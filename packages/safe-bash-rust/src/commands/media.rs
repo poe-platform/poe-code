@@ -10980,7 +10980,11 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                         1,
                     );
                 };
-                page.plain(raw, layout, if raw { "none" } else { rejoin })
+                let Some(text) = page.plain(raw, layout, if raw { "none" } else { rejoin },
+                    budget.limits.max_output_bytes.saturating_sub(plain.len())) else {
+                    return err_out(if quiet { "" } else { "PDF text output limit exceeded\n" }, 1);
+                };
+                text
             } else {
                 pg.text.clone()
             };

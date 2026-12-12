@@ -432,7 +432,7 @@ fn default_four_column_reading_order_matches_the_public_javascript_reader() {
             .exit_code,
         0
     );
-    let expected = "Case\n\nFamily\n\nLight\n\nDark\n\ndiagram-003-flowchart flowchart\n\nApproved\n\nApproved\n\ndiagram-004-flowchart flowchart\n\nApproved\n\nApproved\n\n\x0c";
+    let expected = "Case\n\nFamily\n\nLight\n\nDark\n\ndiagram-003-flowchart\n\nflowchart\n\nApproved\n\nApproved\n\ndiagram-004-flowchart\n\nflowchart\n\nApproved\n\nApproved\n\n\x0c";
     assert_eq!(sh.exec("pdftotext /table.pdf -").unwrap().stdout, expected);
 }
 
@@ -447,14 +447,14 @@ fn layout_preserves_table_columns_like_the_public_javascript_reader() {
         0
     );
     // Exact public extractPdfToTextBytes(bytes, ['-layout']) reference.
-    let expected = "Name                          Trigger      Description\n\ngithub-pull-request-synchroni PR updated   Re-reviews the PR after new\nzed                                        commits are pushed\n\x0c";
+    let expected = "Name                            Trigger      Description\n\ngithub-pull-request-synchroni   PR updated   Re-reviews the PR after new\nzed                                          commits are pushed\n\x0c";
     let result = sh.exec("pdftotext -layout /table.pdf -").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(result.stdout, expected);
     let normal = sh.exec("pdftotext /table.pdf -").unwrap();
     assert_eq!(
         normal.stdout,
-        "Name\n\nTrigger\n\ngithub-pull-request-synchroni PR updated\nzed\n\nDescription\n\nRe-reviews the PR after new\ncommits are pushed\n\n\x0c"
+        "Name\ngithub-pull-request-synchroni\nzed\n\nTrigger\nPR updated\n\nDescription\nRe-reviews the PR after new\ncommits are pushed\n\n\x0c"
     );
     assert_eq!(
         sh.exec("pdftotext -raw /table.pdf -").unwrap().stdout,

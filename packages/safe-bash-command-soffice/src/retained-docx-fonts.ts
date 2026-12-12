@@ -69,6 +69,8 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     }
     return family;
   };
+  const defaultFont = await inherit(paragraphStyle) ?? defaults;
+  if (defaultFont) await fonts.set(0n, BigInt(docxFontFamilies.indexOf(defaultFont.family) + 1));
   for await (const paragraph of xml.elements(0, xml.count, ["p"])) {
     const paragraphFont = await inherit(await lookup(xml, paragraph, "pStyle") ?? paragraphStyle) ?? defaults;
     for await (const run of xml.elements(paragraph.open + 1, paragraph.end, ["r", "oMath", "oMathPara"])) {

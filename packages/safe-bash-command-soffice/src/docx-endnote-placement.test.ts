@@ -10,12 +10,13 @@ const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const paragraph = (text: string, properties = "") => `<w:p><w:pPr>${properties}</w:pPr><w:r>${text}</w:r></w:p>`;
 const reference = (id: number) => `<w:t>Body ${id}.</w:t><w:endnoteReference w:id="${id}"/>`;
 const position = (value: string) => `<w:endnotePr><w:pos w:val="${value}"/></w:endnotePr>`;
-function document(body: string, notes: string, settings = "") {
+function document(body: string, notes: string, settings = "", styles = "") {
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${body}</w:body></w:document>`,
     "word/_rels/document.xml.rels": '<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes" Target="endnotes.xml"/></Relationships>',
     "word/endnotes.xml": `<w:endnotes xmlns:w="${w}">${notes}</w:endnotes>`,
-    "word/settings.xml": `<w:settings xmlns:w="${w}">${settings}</w:settings>`
+    "word/settings.xml": `<w:settings xmlns:w="${w}">${settings}</w:settings>`,
+    ...(styles ? {"word/styles.xml": `<w:styles xmlns:w="${w}">${styles}</w:styles>`} : {})
   }).map(([name, value]) => [name, new TextEncoder().encode(value)])));
 }
 const note = (id: number, text = `<w:endnoteRef/><w:t>Note ${id}.</w:t>`, properties = "") => `<w:endnote w:id="${id}">${paragraph(text, properties)}</w:endnote>`;
@@ -48,6 +49,48 @@ for (const mode of ["sync", "command"] as const) {
     const baselines = [...new Set(page.evaluateDisplayList().glyphs.filter(glyph => glyph.fontSize >= 10).map(glyph => glyph.baselineY))];
     assert.equal(baselines.length, 3);
     assert.ok(baselines[0]! > baselines[1]! && baselines[1]! > baselines[2]!);
+  });
+
+  // Recorded LibreOffice WASM baselines, in points from the top of the page.
+  for (const [fixture, baselines] of [
+    ["", [136.70]], ["-after0", [136.70]], ["-after24", [136.70]],
+    ["-two", [162.55, 188.40]], ["-note9", [136.70]], ["-note18", [142.35]],
+    ["-body-break", [110.85]]
+  ] as const) it(`matches the supplied endnote area placement${fixture} (${mode})`, async () => {
+    const pdf = await convert(readFileSync(new URL(`./fixtures/endnote-placement${fixture}.docx`, import.meta.url)));
+    assert.equal(pdf.pageCount, fixture === "-body-break" ? 2 : 1);
+    const page = pdf.getPage(pdf.pageCount - 1), glyphs = page.evaluateDisplayList().glyphs;
+    const text = glyphs.map(glyph => glyph.unicode).join("");
+    for (const [index, label] of ["ENDNOTE MARKER", "SECOND NOTE"].slice(0, baselines.length).entries()) {
+      const start = text.indexOf(label);
+      assert.ok(start >= 0, text);
+      const actual = page.height - glyphs[start]!.baselineY;
+      assert.ok(Math.abs(actual - baselines[index]!) < 0.06, `${label}: ${actual} vs ${baselines[index]}`);
+    }
+  });
+
+  for (const [size, expected] of [[12, 110.85], [18, 117.75]] as const) it(`uses the ${size}pt default paragraph font for endnote separation (${mode})`, async () => {
+    const styles = `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="${size * 2}"/></w:rPr></w:style>`;
+    const properties = '<w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr>';
+    const pdf = await convert(document(paragraph(properties + reference(1), '<w:spacing w:after="0"/>') + '<w:sectPr><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr>', note(1, properties + '<w:endnoteRef/><w:t>Note 1.</w:t>'), "", styles));
+    const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
+    const noteStart = glyphs.find(glyph => glyph.unicode === "N")!;
+    assert.equal(pdf.pageCount, 1);
+    assert.ok(Math.abs(page.height - noteStart.baselineY - expected) < 0.06, `${page.height - noteStart.baselineY} vs ${expected}`);
+  });
+
+  it(`retains spacing between paragraphs within a note and between notes (${mode})`, async () => {
+    const first = `<w:endnote w:id="1">${paragraph('<w:endnoteRef/><w:t>First paragraph.</w:t>', '<w:spacing w:after="120" w:line="480"/>')}${paragraph('<w:t>Continuation.</w:t>', '<w:spacing w:before="240" w:after="80"/>')}</w:endnote>`;
+    const pdf = await convert(document(paragraph(reference(1) + reference(2)) + "<w:sectPr/>", first + note(2)));
+    const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs, text = glyphs.map(glyph => glyph.unicode).join("");
+    const y = (label: string) => {
+      const offset = text.indexOf(label);
+      assert.ok(offset >= 0, text);
+      return glyphs[offset]!.baselineY;
+    };
+    assert.equal(pdf.pageCount, 1);
+    assert.ok(Math.abs(y("First paragraph.") - y("Continuation.") - 37.3) < 0.06);
+    assert.ok(Math.abs(y("Continuation.") - y("Note 2.") - 16.65) < 0.06);
   });
 
   for (const placement of ["docEnd", "sectEnd"]) for (const owner of ["settings", "section"]) {

@@ -88,7 +88,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let hasPageFields = false;
   let page = 1, layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat);
   let {contentWidth, left} = layout;
-  let y = layout.top, column = 0, previousAfter = 0, pageNotes: FootnoteLine[] = [];
+  let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
   let frameY = 0;
   let imageAdvance = 0, imageLineHeight = 0;
   const columnLeft = () => left + column * (contentWidth + (stories?.columnGap ?? 0));
@@ -129,10 +129,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await sectionPages.set(BigInt(page), BigInt(page + 1 - sectionStart));
     await pdf.finishPage({width, height});
     layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat);
-    y = layout.top; column = 0; previousAfter = 0;
+    y = layout.top; column = 0; previousAfter = 0; previousLeading = 0;
   };
   const nextColumn = async () => {
-    if (column + 1 < (stories?.columnCount ?? 1)) { column++; y = layout.top; previousAfter = 0; }
+    if (column + 1 < (stories?.columnCount ?? 1)) { column++; y = layout.top; previousAfter = 0; previousLeading = 0; }
     else await finishPage();
   };
   // Reverse measurement accumulates each chain once in caller storage. Oversized
@@ -163,7 +163,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       ({width, height} = dimensions);
       layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat);
       ({contentWidth, left} = layout);
-      y = layout.top; column = 0; previousAfter = 0;
+      y = layout.top; column = 0; previousAfter = 0; previousLeading = 0;
     }
     const pageBreak = await text.pageBreak?.(snapshot, block);
     if (pageBreak && !measuring) {
@@ -223,6 +223,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       continue;
     }
+    const endnoteSeparator = await text.endnoteSeparator?.(snapshot, block);
+    if (!measuring && endnoteSeparator) {
+      // Endnotes start a new story: discard the final body's paragraph space and
+      // auto leading, then reserve the default-font separator line.
+      y += previousAfter + previousLeading - endnoteSeparator;
+      previousAfter = 0;
+    }
+    previousLeading = 0;
     const spacing = await text.paragraphSpacing?.(snapshot, block);
     const bottomBorder = await text.bottomBorder?.(snapshot, block);
     const image = await text.image?.(snapshot, block);
@@ -802,7 +810,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (paragraphBox && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported ODT paragraph box: does not fit on page with its line");
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
       const next = end < count && await words.get(BigInt(end * 9 + 2)) === 0n ? end + 1 : end;
-      return {end, next, units, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
+      return {end, next, units, ascent, descent, natural, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
     };
     const widowControl = !frame && await text.widowControl?.(snapshot, block);
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
@@ -1045,6 +1053,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const borderY = y - descent - border.space - border.width / 2;
         await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${columnLeft() + contentWidth} ${borderY} l\nS\nQ\n`);
       }
+      previousLeading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
       y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset; first = currentLine.next;
       currentLine = following;
       firstLine = false;

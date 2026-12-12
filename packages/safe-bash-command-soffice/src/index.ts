@@ -287,8 +287,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const placement = endnotePosition(sections[sectionIndex]) ?? defaultEndnotePosition;
       const destination = placement && attribute(placement, "val") === "sectEnd" ? sectionEndnotes : endnotes;
       let styles: NonNullable<DocBlock["styles"]> = [];
-      const flush = () => {
-        if (text.trim()) destination.push({kind: "paragraph", text: text.trimEnd(), styles});
+      let noteLineSpacing: DocBlock["lineSpacing"];
+      const flush = (empty = false) => {
+        if (text.trim() || empty) destination.push({kind: "paragraph", text: text.trimEnd(), styles, lineSpacing: noteLineSpacing});
         text = ""; styles = [];
       };
       const lines = kind === "footnote" ? new DocxStoryLines(contentWidth, height) : undefined;
@@ -303,10 +304,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           }
         }
         for (const paragraph of pptxElements(note, "p")) {
+          const spacing = paragraphProperties(paragraph).spacing;
+          noteLineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
           const before = paragraph.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pageBreakBefore");
           if (kind === "endnote" && before && [undefined, "1", "true", "on"].includes(attribute(before, "val"))) {
             flush(); destination.push({kind: "pageBreakBefore"});
           }
+          const first = destination.length;
           for (const run of pptxElements(paragraph, "r")) {
             const fontFamily = fonts?.resolve(paragraph, run);
             const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
@@ -322,7 +326,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               text += node.text; lines?.add(node.text, {fontFamily, ...(size === undefined ? {} : {size})});
             }
           }
-          text += "\n"; lines?.endLine();
+          if (kind === "endnote") {
+            flush(destination.length === first);
+            if (destination.length > first) {
+              destination[first]!.spaceBefore = docxParagraphSpacing(spacing?.[0]) ?? 0;
+              destination.at(-1)!.spaceAfter = docxParagraphSpacing(spacing?.[1]) ?? 0;
+            }
+          } else { text += "\n"; lines?.endLine(); }
         }
       } catch (error) {
         if (kind === "endnote") throw error;
@@ -335,13 +345,19 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   }
   const blocks: DocBlock[] = [];
   let previousPageSize: {width: number; height: number} | undefined;
+  const appendEndnotes = (notes: DocBlock[]) => {
+    if (!notes.length) return;
+    const font = styleFonts(root, root);
+    const separator = docxLineAdvance(docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(root, root)), undefined);
+    for (const [index, note] of notes.entries()) blocks.push({...note, ...(index === 0 ? {endnoteSeparator: separator} : {}), ...(previousPageSize ? {pageSize: previousPageSize} : {})});
+    notes.length = 0;
+  };
   const pending = [...root.children].reverse();
   while (pending.length) {
     const element = pending.pop()!;
     const pageSize = pageSizes.get(element);
     if (pageSize && (pageSize.sectionIndex ?? 0) !== sectionIndex) {
-      for (const note of sectionEndnotes) blocks.push({...note, ...(previousPageSize ? {pageSize: previousPageSize} : {})});
-      sectionEndnotes.length = 0;
+      appendEndnotes(sectionEndnotes);
       sectionIndex = pageSize.sectionIndex ?? 0;
     }
     const first = blocks.length;
@@ -645,7 +661,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
     }
   }
   if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
-  for (const note of [...sectionEndnotes, ...endnotes]) blocks.push({...note, ...(previousPageSize ? {pageSize: previousPageSize} : {})});
+  appendEndnotes(sectionEndnotes);
+  appendEndnotes(endnotes);
   return { blocks, width, height, pageBackground, stories, pageBorders };
 }
 
@@ -979,7 +996,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     return page;
   };
   let page = addPage();
-  let y = layout.top, column = 0, previousAfter = 0, pageNotes: FootnoteLine[] = [];
+  let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
   const left = () => layout.left + column * (layout.contentWidth + (stories?.columnGap ?? 0));
   const finishNotes = () => {
     const baselines = footnoteBaselines(pageNotes, layout.bottom);
@@ -995,7 +1012,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (y - needed < layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0)) {
       if (column + 1 < (stories?.columnCount ?? 1)) column++;
       else { finishNotes(); page = addPage(); column = 0; }
-      y = layout.top; previousAfter = 0;
+      y = layout.top; previousAfter = 0; previousLeading = 0;
     }
   };
 
@@ -1022,19 +1039,19 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       currentSize = size;
       ({width, height} = size);
       if (measuring) layout = docxStoryLayout(width, height, stories, 1, storyPageCount, 1, currentSize.margins, 1, pageNumberFormat);
-      else { page = addPage(); y = layout.top; column = 0; previousAfter = 0; }
+      else { page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; }
     }
 
     if (block.kind === "columnBreak") {
       if (!measuring) {
         if (column + 1 < (stories?.columnCount ?? 1)) column++;
         else { finishNotes(); page = addPage(); column = 0; }
-        y = layout.top; previousAfter = 0;
+        y = layout.top; previousAfter = 0; previousLeading = 0;
       }
       continue;
     }
     if (block.kind === "pageBreak" || block.kind === "pageBreakBefore") {
-      if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); page = addPage(); y = layout.top; column = 0; previousAfter = 0; }
+      if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; }
     }
     if (size && (size.sectionIndex ?? 0) !== sectionIndex) {
       const atTop = y === layout.top;
@@ -1057,6 +1074,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (atTop) y = layout.top;
     }
     if (block.kind === "pageBreak" || block.kind === "pageBreakBefore") continue;
+    if (!measuring && block.endnoteSeparator) {
+      y += previousAfter + previousLeading - block.endnoteSeparator;
+      previousAfter = 0;
+    }
+    previousLeading = 0;
     if (!measuring && !block.pagePosition) {
       y -= Math.max(0, (block.spaceBefore ?? 0) - previousAfter);
       previousAfter = 0;
@@ -1368,6 +1390,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: left() + layout.contentWidth, y1: borderY, y2: borderY, strokeWidth: border.width,
             stroke: rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255)});
         }
+        previousLeading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;
         y -= advance - extraAbove - baselineOffset + borderHeight;
       }
       if (measuring) {

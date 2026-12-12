@@ -114,6 +114,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       }
       return inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n);
     };
+    // Source element names start after byte zero; reserve zero for the default paragraph font.
+    await runProperties.set(0n, await inherit(defaultStyle, defaults));
     let count = 0;
     for await (const {node, depth} of document.nodes()) {
       context.signal.throwIfAborted();

@@ -30,6 +30,7 @@ export interface DocBlock {
   paragraphFill?: string | undefined;
   spaceBefore?: number;
   spaceAfter?: number;
+  endnoteSeparator?: number;
   bottomBorder?: DocxParagraphBorder;
   footnotes?: FootnoteLine[];
   lineSpacing?: DocxLineSpacing | undefined;

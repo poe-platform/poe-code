@@ -61,6 +61,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly textFrames: IntegerTable;
   private readonly fills: IntegerTable;
   private readonly spacing: IntegerTable;
+  private readonly endnoteSeparators: IntegerTable;
   private readonly paragraphBoxes: IntegerTable;
   private readonly paragraphBorders: IntegerTable;
   private readonly tableWidths: IntegerTable;
@@ -115,6 +116,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.keptLines = new IntegerTable(storage);
     this.keeps = new IntegerTable(storage);
     this.spacing = new IntegerTable(storage);
+    this.endnoteSeparators = new IntegerTable(storage);
     this.fills = new IntegerTable(storage);
     this.paragraphBoxes = new IntegerTable(storage);
     this.paragraphBorders = new IntegerTable(storage);
@@ -188,6 +190,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   async paragraphFill(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined> {
     const value = await this.fills.get(BigInt(snapshot.firstBlock + index));
     return value ? (value - 1n).toString(16).padStart(6, "0") : undefined;
+  }
+  async setEndnoteSeparator(index: number, height: number): Promise<void> {
+    await this.endnoteSeparators.set(BigInt(index), BigInt(Math.round(height * 20)));
+  }
+  async endnoteSeparator(snapshot: RetainedTextSnapshot, index: number): Promise<number> {
+    return Number(await this.endnoteSeparators.get(BigInt(snapshot.firstBlock + index))) / 20;
   }
   async setParagraphSpacing(first: number, last: number, before: number | undefined, after: number | undefined): Promise<void> {
     // Zero is the absent entry; keep explicit zero distinct from the layout default.

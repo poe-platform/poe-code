@@ -5,7 +5,7 @@ export type FootnoteLine = string | (DocxStoryLine<never> & {descent?: number});
 /** Reject structures whose visible content we cannot lay out. */
 export function validateNoteElement(name: string, kind: "footnote" | "endnote", value?: string): void {
   if ([kind, "p", "r", "t", `${kind}Ref`, "pPr", "rPr", "pStyle", "rStyle", "rFonts", "sz"].includes(name)) return;
-  if (kind === "endnote" && (name === "br" && value === "page" ||
+  if (kind === "endnote" && (name === "spacing" || name === "br" && value === "page" ||
       name === "pageBreakBefore" && [undefined, "0", "1", "false", "true", "off", "on"].includes(value))) return;
   throw new Error(`Unsupported DOCX ${kind} content: ${name}`);
 }

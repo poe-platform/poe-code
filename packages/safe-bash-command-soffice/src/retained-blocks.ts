@@ -40,6 +40,7 @@ export interface RetainedTextBlocks {
   textFrame?(snapshot: RetainedTextSnapshot, index: number): Promise<{x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined} | undefined>;
   paragraphBox?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedParagraphBox | undefined>;
   paragraphFill?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
+  endnoteSeparator?(snapshot: RetainedTextSnapshot, index: number): Promise<number>;
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   bottomBorder?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxParagraphBorder | undefined>;
   tabStops?(snapshot: RetainedTextSnapshot, index: number, width: number): Promise<DocxTabStop[]>;

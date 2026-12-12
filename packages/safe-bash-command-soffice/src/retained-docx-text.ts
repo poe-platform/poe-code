@@ -5,7 +5,7 @@ import { retainTextPdf } from "./retained-pdf.js";
 import { retainDocxTableProperties } from "./retained-docx-table-properties.js";
 import {docxCellMargin} from "./docx-cell-lines.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
-import type { DocxLineSpacing } from "./docx-line-spacing.js";
+import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { retainDocxCell } from "./retained-docx-cell.js";
 import { DocxBodyFields, docxPageField } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
@@ -21,7 +21,7 @@ import { addDocxTabStop, type DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
-import { rtfSuperscript } from "./docx-font-height.js";
+import { docxFontHeight, rtfSuperscript } from "./docx-font-height.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
@@ -297,22 +297,40 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let segmentNotes: FootnoteLine[] = [], remainingNotes = 0, endnoteCount = 0, sectionEndnoteCount = 0;
   let defaultEndnotePosition = "docEnd";
   const endnotes = new SpanMap(storage, signal), endnoteStyles = new SpanMap(storage, signal);
+  const endnoteParagraphs = new SpanMap(storage, signal);
   const emitEndnotes = async (sectionEnd: boolean) => {
     const count = sectionEnd ? sectionEndnoteCount : endnoteCount;
+    if (count) {
+      const font = await runProperties?.get(0n) ?? 0n, family = Number(await fonts?.get(0n) ?? 0n);
+      const size = Number((font >> 5n) & 2047n) / 2 || 11;
+      await documentBlocks!.setEndnoteSeparator(documentBlocks!.snapshot().count,
+        docxLineAdvance(docxFontHeight(size, !!(font & 2n), !!(font & 4n), docxFontFamilies[family - 1]), undefined));
+    }
     for (let index = 0; index < count; index++) {
       const key = await literal(`${sectionEnd ? sectionIndex : "document"}:${index}`);
       const note = (await endnotes.get(key))!, styles = await endnoteStyles.get(key);
-      let start = 0, offset = 0;
+      const paragraphs = (await endnoteParagraphs.get(key))!;
+      let start = 0, offset = 0, paragraph = 0, first = documentBlocks!.snapshot().count;
       for await (const bytes of read(note)) {
-        for (let i = 0; i < bytes.length; i++) if (bytes[i] === 11 || bytes[i] === 12) {
+        for (let i = 0; i < bytes.length; i++) if (bytes[i] === 11 || bytes[i] === 12 || bytes[i] === 30) {
           const end = offset + i;
-          if (end > start) await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start);
-          await documentBlocks!.addPageBreak(bytes[i] === 11);
+          if (end > start || bytes[i] === 30 && documentBlocks!.snapshot().count === first)
+            await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start);
+          if (bytes[i] === 30) {
+            const properties = await storage.read(paragraphs.position + paragraph++ * 32, 32), view = new DataView(properties.buffer, properties.byteOffset, 32);
+            const before = view.getFloat64(0), after = view.getFloat64(8), line = view.getFloat64(16), rule = view.getFloat64(24);
+            const end = documentBlocks!.snapshot().count;
+            await documentBlocks!.setParagraphSpacing(first, end - 1, before ? (before - 1) / 20 : 0, after ? (after - 1) / 20 : 0);
+            if (line) await documentBlocks!.setLineSpacing(first, end, {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"});
+            first = end;
+          } else {
+            await documentBlocks!.addPageBreak(bytes[i] === 11);
+            if (documentBlocks!.snapshot().count === first + 1) first++;
+          }
           start = end + 1;
         }
         offset += bytes.length;
       }
-      if (start < note.size) await documentBlocks!.paragraph({position: note.position + start, size: note.size - start}, false, styles, -start);
     }
     if (sectionEnd) sectionEndnoteCount = 0;
   };
@@ -847,9 +865,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         } finally { await owner.xml.close(); }
         const part = path ? await names.get(await literal(path)) : undefined;
         if (!part) throw new Error(`Missing referenced DOCX ${kind}s part`);
+        const noteParagraphs = new SpanMap(storage, signal);
         const notes = new SpanMap(storage, signal), noteStyles = new SpanMap(storage, signal), used = new SpanMap(storage, signal), noteXml = await open(part, true);
         let noteFonts: Awaited<ReturnType<typeof retainDocxFonts>>, noteSizes: Awaited<ReturnType<typeof retainDocxRunProperties>>;
         const labelSizes = new IntegerTable(storage);
+        let noteProperties: Awaited<ReturnType<typeof retainDocxParagraphProperties>> | undefined;
         try {
           const styleXml = styles ? await open(styles) : undefined;
           try {
@@ -857,6 +877,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             try {
               noteFonts = await retainDocxFonts(noteXml, styleXml, storage, context, themeXml);
               noteSizes = await retainDocxRunProperties(noteXml, styleXml, storage, context);
+              if (kind === "endnote") noteProperties = await retainDocxParagraphProperties(noteXml, styleXml, storage, context);
             }
             finally { await themeXml?.xml.close(); }
           } finally { await styleXml?.xml.close(); }
@@ -867,16 +888,21 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (["separator", "continuationSeparator", "continuationNotice"].includes(await value(noteXml, note, "type") ?? "")) continue;
             const id = await value(noteXml, note, "id"), key = await literal(id ?? "");
             if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
-            const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal);
+            const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), paragraphs = new RetainedSpans(storage, signal);
             let markers = 0, length = 0, family = 0, labelSize = 0;
             for (let index = note.open + 1; index < note.end; index++) {
               const token = await noteXml.token(index);
-              if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(newline); length += newline.size; }
+              if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(kind === "endnote" ? await literal("\x1e") : newline); length++; }
               if (token.kind !== "start-name") continue;
               const name = await noteXml.name(token.range);
               for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t")) {
                 const setting = await value(noteXml, element, name === "br" ? "type" : "val");
                 validateNoteElement(name, kind, setting);
+                if (name === "p" && noteProperties) {
+                  const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
+                  for (let field = 0; field < 4; field++) view.setFloat64(field * 8, Number(await noteProperties.spacing.get(BigInt(element.first * 4 + field))));
+                  await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
+                }
                 // XML cannot contain these control bytes: retain authored breaks and the marker in bounded storage.
                 if (kind === "endnote" && (name === "endnoteRef" || name === "br" || name === "pageBreakBefore" && [undefined, "1", "true", "on"].includes(setting))) {
                   await content.add(await literal(name === "endnoteRef" ? "\0" : name === "br" ? "\f" : "\v")); length++;
@@ -898,6 +924,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const span = await content.finish();
             await notes.set(key, span); await labelSizes.set(BigInt(span.position), BigInt(labelSize));
             await noteStyles.set(key, await styles.finish());
+            if (kind === "endnote") await noteParagraphs.set(key, await paragraphs.finish());
           }
         } finally { await noteXml.xml.close(); }
         const layout = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins);
@@ -938,6 +965,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               await shifted.add({position: await storage.append(bytes), size: 112});
             }
             await endnotes.set(key, content); await endnoteStyles.set(key, await shifted.finish());
+            await endnoteParagraphs.set(key, (await noteParagraphs.get(await literal(id)))!);
             return markerSpan;
           }
           const lines = new DocxStoryLines(layout.contentWidth, documentBlocks.pageSize.height);

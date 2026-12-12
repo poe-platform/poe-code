@@ -21,7 +21,7 @@ export interface DocxMathBox {
   ascent: number;
   descent: number;
   display: boolean;
-  runs: { text: string; italic: boolean; symbol?: boolean; actualText?: string; x: number; y: number; size: number; scaleX?: number }[];
+  runs: { text: string; italic: boolean; symbol?: boolean; actualText?: string; boundsText?: string; x: number; y: number; size: number; scaleX?: number }[];
   bars: { x: number; y: number; width: number; rise?: number; thickness?: number }[];
 }
 
@@ -61,8 +61,9 @@ function mathBounds(box: DocxMathBox) {
   if (!box.runs.length) return {left: 0, right: box.width};
   let left = Infinity, right = -Infinity;
   for (const run of box.runs) {
+    if (run.boundsText === "") continue;
     const ink = run.symbol || run.scaleX !== undefined ? mathInk({...box, runs: [run], bars: []}) : undefined;
-    const text = ink ?? docxMathTextBounds(run.text, run.size * docxMathSize, run.italic);
+    const text = ink ?? docxMathTextBounds(run.boundsText ?? run.text, run.size * docxMathSize, run.italic);
     left = Math.min(left, ink ? ink.left : run.x + text.left / docxMathSize);
     right = Math.max(right, ink ? ink.right : run.x + text.right / docxMathSize);
   }
@@ -128,8 +129,10 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           if (layout.width === text.length * size / 2) {
             box.runs.push({text, italic: false, x: box.width, y: 0, size});
           } else {
+            // Layout measures the whole shaped token. PDF drawing positions its
+            // digits separately, including DrawStretchText's last-origin shift.
             for (let digit = 0; digit < text.length; digit++) box.runs.push({
-              text: text[digit]!, italic: false, x: box.width + layout.origins[digit]!, y: 0, size
+              text: text[digit]!, boundsText: digit === 0 ? text : "", italic: false, x: box.width + layout.origins[digit]!, y: 0, size
             });
           }
           box.width += layout.width;

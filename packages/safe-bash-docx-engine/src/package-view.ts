@@ -278,14 +278,14 @@ export class PackageView {
         const id = edge?.rId ?? graph.allocateRelationshipId(metadata.partname);
         const fragment = prepare?.(id, retained);
         if (!edge) owner.load_rel(reltype, candidate, id);
-        return Object.freeze([id, retained, fragment]);
+        return Object.freeze<[string, Image, XmlElementView | undefined]>([id, retained, fragment]);
       }
       const name = graph.allocatePartName(metadata.partname.slice(0, metadata.partname.lastIndexOf("/") + 1) + "media/image", `.${image.ext}`);
       const id = graph.allocateRelationshipId(metadata.partname);
       const fragment = prepare?.(id, image);
       this[packageAdmitPart](name, image.content_type, bytes, { owner, reltype, rId: id });
       this.#images.set(name, image);
-      return Object.freeze([id, image, fragment]);
+      return Object.freeze<[string, Image, XmlElementView | undefined]>([id, image, fragment]);
     } catch (error) {
       restore();
       throw error;

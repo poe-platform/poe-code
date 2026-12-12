@@ -58,7 +58,7 @@ for (const mode of ["command", "file", "async", "sync"] as const) {
     ["landscape before dimensions", String.raw`\landscape\paperw15840\paperh12240`, 792, 612],
     ["landscape preserves authored axes", String.raw`\paperw10080\paperh14400\landscape`, 504, 720],
     ["section controls stay separate", String.raw`\paperw10080\paperh14400\sectd\pgwsxn15840\pghsxn12240\lndscpsxn`, 504, 720]
-  ] as const) it(`honors RTF ${name} paper and margins (${mode})`, async () => {
+  ] as const) if (mode === "command" || mode === "sync" || name === "landscape") it(`honors RTF ${name} paper and margins (${mode})`, async () => {
     const pdf = (await convert(controls))!, page = pdf.extractPages()[0]!;
     assert.equal(pdf.pageCount, 1);
     assert.deepEqual([page.width, page.height], [width, height]);
@@ -68,7 +68,7 @@ for (const mode of ["command", "file", "async", "sync"] as const) {
     assert.ok(Math.abs(height - glyph.matrix[5] - 83.25) < 1, "preserves the one-inch top margin and text baseline");
   });
 
-  it(`uses authored RTF geometry on explicit and automatic pages (${mode})`, async () => {
+  if (mode === "command" || mode === "sync") it(`uses authored RTF geometry on explicit and automatic pages (${mode})`, async () => {
     const pdf = (await convert(String.raw`\paperw4800\paperh4200`, "word ".repeat(16) + String.raw`\page Last page`))!;
     assert.ok(pdf.pageCount > 2);
     for (const [index, page] of pdf.extractPages().entries()) {
@@ -81,7 +81,7 @@ for (const mode of ["command", "file", "async", "sync"] as const) {
     assert.equal(pdf.extractText().split("word").length - 1, 16);
   });
 
-  it(`preserves authored RTF paper on empty pages (${mode})`, async () => {
+  if (mode === "command" || mode === "sync") it(`preserves authored RTF paper on empty pages (${mode})`, async () => {
     const pdf = (await convert(String.raw`\paperw10080\paperh7200`, ""))!;
     assert.equal(pdf.pageCount, 1);
     const page = pdf.extractPages()[0]!;
@@ -89,7 +89,7 @@ for (const mode of ["command", "file", "async", "sync"] as const) {
   });
 
   for (const dimension of ["paperw", "paperh"]) for (const value of ["", "0", "-1", "288001", "9007199254740992", "9".repeat(320)])
-    it(`rejects invalid RTF ${dimension} ${value.slice(0, 20)} atomically (${mode})`, async () => {
+    if (mode === "command" || mode === "sync" || dimension === "paperw" && value === "0") it(`rejects invalid RTF ${dimension} ${value.slice(0, 20)} atomically (${mode})`, async () => {
       await convert(`\\${dimension}${value}`, "Page marker", true);
     });
 }

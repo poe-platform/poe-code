@@ -115,6 +115,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await pdf.append(`q\n0 g 0 G 0.1 w\n${rule.x} ${rule.y} ${rule.width} ${rule.height} re B\nQ\n`);
     }
     const baselines = footnoteBaselines(pageNotes, layout.bottom);
+    for (const [index, line] of pageNotes.entries()) if (typeof line !== "string")
+      for (const border of docxStoryBorderLines(line, left, baselines[index]!)) {
+        signal.throwIfAborted();
+        await pdf.append(`q\n${border.stroke.r} ${border.stroke.g} ${border.stroke.b} RG\n${border.strokeWidth} w\n${border.x1} ${border.y1} m ${border.x2} ${border.y2} l S\nQ\n`);
+      }
     for (const [index, line] of pageNotes.entries()) {
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;

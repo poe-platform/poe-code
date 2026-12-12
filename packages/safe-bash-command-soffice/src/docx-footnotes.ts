@@ -13,8 +13,9 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
       const below = Math.round(docxFontDescent(run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily) * 20) / 20;
       const offset = run.position ? docxPosition(run.position, run.size ?? 11, run.bold, run.italic, run.fontFamily) : undefined;
       const emphasis = run.emphasis ? docxEmphasisMetrics(run.emphasis, run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily) : undefined;
-      ascent = Math.max(ascent, offset?.ascent ?? emphasis?.ascent ?? height - below);
-      descent = Math.max(descent, offset?.descent ?? emphasis?.descent ?? below);
+      const clearance = run.border ? run.border.width + run.border.space : 0;
+      ascent = Math.max(ascent, (offset?.ascent ?? emphasis?.ascent ?? height - below) + clearance);
+      descent = Math.max(descent, (offset?.descent ?? emphasis?.descent ?? below) + clearance);
     }
     // Different runs can supply the tallest ascent and deepest descent.
     let natural = ascent + descent;
@@ -38,6 +39,7 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
 /** Reject structures whose visible content we cannot lay out. */
 export function validateNoteElement(name: string, kind: "footnote" | "endnote", value?: string): void {
   if ([kind, "p", "r", "t", "tab", "tabs", `${kind}Ref`, "pPr", "ind", "spacing", "rPr", "pStyle", "rStyle", "rFonts", "sz", "w", "position", "b", "i", "color", "strike", "dstrike", "highlight", "shd", "outline", "shadow", "emboss", "imprint", "em"].includes(name)) return;
+  if (name === "bdr" && ["single", "none", "nil"].includes(value ?? "")) return;
   if (name === "vertAlign" && ["superscript", "subscript", "baseline"].includes(value ?? "")) return;
   if (name === "jc" && ["left", "center", "right", "both"].includes(value ?? "")) return;
   if (name === "u" && [undefined, "single", "none"].includes(value)) return;

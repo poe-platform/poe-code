@@ -1461,7 +1461,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (active.escapementSize !== undefined || active.verticalAlign) rise = 0;
         const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
         const color = active.highlight;
-        await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${x} ${y + rise - descent} ${width} ${ascent + descent} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+        await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${x} ${y + rise - descent} ${width} ${ascent + descent} re\nf\nQ\nBT\n${(active.horizontalScale ?? 100) / 100} 0 0 1 ${x} ${y} Tm\n`);
       };
       let wave: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; rise: number; paint: string} | undefined;
       const finishWave = async () => {

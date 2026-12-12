@@ -19,7 +19,7 @@ it.each(["2006", "2008"] as const)("preserves Calc STYLE formulas and caches whe
   const bytes = await createXlsxWriter(edition)(book, [], context);
   const xml = new TextDecoder().decode(readZipArchiveEntries(bytes).get("xl/worksheets/sheet1.xml"));
   expect(xml).toContain("T(_xlfn.ORG.OPENOFFICE.STYLE(B1))");
-  expect(xml).toContain("ROW(INDEX(C1:C2,1,1))");
+  expect(xml).toContain("ROW(_xlfngnumeric.INDEX(C1:C2,1,1))");
   const reopened = await readXlsx(bytes, context);
   expect(reopened.sheets[0]!.cells.map(cell => cell.value)).toEqual(book.sheets[0]!.cells.map(cell => cell.value));
   const roundTrip = await createXlsxWriter(edition)(reopened, [], context);

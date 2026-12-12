@@ -100,7 +100,7 @@ test("grep -F and fgrep match literal regex metacharacters with -e and -f patter
   );
 });
 
-test("grep -P supports Perl shorthand classes (\\d, \\w, \\s, non-capturing (?:...)) and rejects lookaround with exit code 2", async () => {
+test("grep -P supports Perl shorthand classes (\\d, \\w, \\s, non-capturing (?:...)) and positive lookahead", async () => {
   const items = [
     "user_101=active",
     "user_102=revoked",
@@ -113,7 +113,7 @@ test("grep -P supports Perl shorthand classes (\\d, \\w, \\s, non-capturing (?:.
     const script = [
       "grep -P '^(?:user)_\\d+=active$' /workspace/users.txt",
       "echo '---'",
-      "grep -P '^user_\\d+(?==active$)' /workspace/users.txt 2>/dev/null || echo \"lookaround_rc:$?\"",
+      "grep -P '^user_\\d+(?==active$)' /workspace/users.txt",
     ].join("\n");
 
     await h.expectOk(
@@ -122,7 +122,8 @@ test("grep -P supports Perl shorthand classes (\\d, \\w, \\s, non-capturing (?:.
         "user_101=active",
         "user_103=active",
         "---",
-        "lookaround_rc:2",
+        "user_101=active",
+        "user_103=active",
         "",
       ].join("\n"),
     );

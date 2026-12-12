@@ -61,7 +61,7 @@ for (const route of ["command", "sync"] as const) {
       assert.equal(pdf.getPage(1).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join(""), (border === 4 ? "A" : "") + "After");
       for (let index = 0; index < pdf.pageCount; index++) {
         const paths = pdf.getPage(index).evaluateDisplayList().paths;
-        assert.ok(paths.length > 0);
+        assert.equal(paths.length > 0, index === 0 || border === 4, "only pages containing table rows paint borders");
         for (const path of paths) for (const segment of path.segments) {
           if (segment.kind === "rect" || segment.kind === "move" || segment.kind === "line")
             assert.ok(segment.y >= 28.35, "the whole row fits above the page margin");

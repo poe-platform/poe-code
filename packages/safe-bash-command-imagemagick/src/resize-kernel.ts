@@ -256,17 +256,22 @@ function* resizeSamples(image: ResizeImage, width: number, height: number, thumb
     const blur = Math.max(1e-12, (settings.blur ?? 1) * (kernel === "lanczos2sharp" ? 0.9549963639785485
         : kernel === "lanczossharp" ? 0.9812505644269356 : 1));
     const thumbnailFactor = thumbnail ? Math.floor(Math.min(image.width / width, image.height / height)) : 0;
-    for (let left = 0; left < width; left += 256) {
-        const count = Math.min(256, width - left), horizontal = Array.from({ length: count }, (_, x) => axis === "vertical" ? { first: left + x, weights: [1] } : resizeContributions(left + x, image.width, width, blur, scale, kernel, thumbnailFactor, settings));
-        const rows = new Map<number, Float64Array>();
-        for (let y = 0; y < height; y++) {
+    // Finish output rows before advancing, so evicted byte/HDRI pages are never
+    // revisited by another full-height strip. Share the bounded filtered-block
+    // cache across columns (at most 64 * 256 * 5 Float64 samples for CMYK).
+    const rows = new Map<number, Float64Array>();
+    for (let y = 0; y < height; y++) {
+        const vertical = axis === "horizontal" ? { first: y, weights: [1] } : resizeContributions(y, image.height, height, blur, scale, kernel, thumbnailFactor, settings);
+        for (let left = 0; left < width; left += 256) {
             yield;
-            const vertical = axis === "horizontal" ? { first: y, weights: [1] } : resizeContributions(y, image.height, height, blur, scale, kernel, thumbnailFactor, settings), sums = new Float64Array(count * stride);
+            const count = Math.min(256, width - left), sums = new Float64Array(count * stride);
+            let horizontal: { first: number; weights: ArrayLike<number> }[] | undefined;
             for (let k = 0; k < vertical.weights.length; k++) {
-                const sy = vertical.first + k;
-                let row = rows.get(sy);
+                const sy = vertical.first + k, key = sy * width + left;
+                let row = rows.get(key);
                 if (!row) {
                     yield;
+                    horizontal ??= Array.from({ length: count }, (_, x) => axis === "vertical" ? { first: left + x, weights: [1] } : resizeContributions(left + x, image.width, width, blur, scale, kernel, thumbnailFactor, settings));
                     row = new Float64Array(count * stride);
                     const first = horizontal[0]!.first, last = horizontal[count - 1]!;
                     const end = last.first + last.weights.length;
@@ -323,7 +328,7 @@ function* resizeSamples(image: ResizeImage, width: number, height: number, thumb
                         }
                     }
                     if (rows.size === 64) rows.delete(rows.keys().next().value!);
-                    rows.set(sy, row);
+                    rows.set(key, row);
                 }
                 for (let i = 0; i < sums.length; i++) sums[i]! += row[i]! * vertical.weights[k]!;
             }

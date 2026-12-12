@@ -1,0 +1,15 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`preserves exact byte and HDRI samples across strip boundaries, highDepth=false 1`] = `
+[
+  "00d38813f6bad726a2c1edb56cbffbab298ffc0024961a3f32fcaf37f80b4c7d",
+  "db0975b8e183cc46bd8a8d46a4c7cff6112c9fbeb80f9a98db59ffb29730c230",
+]
+`;
+
+exports[`preserves exact byte and HDRI samples across strip boundaries, highDepth=true 1`] = `
+[
+  "32738218e57fc6993b80f4030317b3f8e4b671a6365ed7abb2c8fe29494a8c25",
+  "db0975b8e183cc46bd8a8d46a4c7cff6112c9fbeb80f9a98db59ffb29730c230",
+]
+`;

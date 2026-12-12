@@ -301,7 +301,7 @@ pub(in super::super) fn rewrite(
                         layer.overlay,
                         first_new,
                         &mut changed,
-                        None,
+                        edits.compress_streams,
                         edit_limit,
                     )
                     .map_err(|e| {
@@ -327,7 +327,9 @@ pub(in super::super) fn rewrite(
         if let Some(mode)=edits.flatten_annotations {state.flatten_annotations(&mut objects,pages,tree,&mut changed,&mut first_new,&mut edit_limit,mode)?;}
         if let Some((minimum,compress))=edits.inline_images {state.externalize_images(&mut objects,pages,tree,&mut changed,&mut first_new,&mut edit_limit,minimum,compress)?;}
         if edits.prune_resources {state.prune_resources(&mut objects,pages,tree,&changed)?;}
-        if edits.normalize_content {state.normalize(&mut objects,&mut changed,&mut edit_limit)?;}
+        // Later layer edits can synthesize compressed content too. Apply the
+        // requested stream policy before emitting their changed bodies.
+        if edits.normalize_content || edits.compress_streams == Some(false) {state.normalize(&mut objects,&mut changed,&mut edit_limit)?;}
         state.finish(&mut changed, edit_limit)?;
     }
     let mut next_edit = first_new

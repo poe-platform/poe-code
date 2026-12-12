@@ -71,9 +71,13 @@ impl Stamp<'_> {
                     && let Some((mut v, mut c)) = obj.object(source)
                 {
                     c.skip();
+                    let mut mode = self.mode;
                     let data = if c.0.starts_with(b"stream") {
                         let raw = obj.raw_stream(source, &mut v, c).ok_or(BAD)?;
-                        Some(if self.mode.is_some() {
+                        if self.qpdf && !obj.generalized_filters(&v).ok_or(BAD)? {
+                            mode = None;
+                        }
+                        Some(if mode.is_some() {
                             obj.decode(&v, raw).ok_or(BAD)?
                         } else {
                             raw
@@ -83,7 +87,7 @@ impl Stamp<'_> {
                     };
                     let cloned = self.copy(obj, v, depth + 1)?;
                     if let Some(data) = data {
-                        write_stream(&mut body, cloned, &data, self.mode, self.left)?;
+                        write_stream(&mut body, cloned, &data, mode, self.left)?;
                     } else {
                         encode(&cloned, &mut body)?;
                     }
@@ -850,7 +854,7 @@ impl PageSource<'_> {
                     edit.bodies,
                     &mut edit.next,
                     &mut edit.left,
-                    true,
+                    mode.unwrap_or(true),
                 )?;
             } else if let Some(content) = other.get(b"Contents") {
                 let nodes = match src.lookup_value(content) {

@@ -1164,6 +1164,16 @@ fn strict_index(bytes: &[u8], qpdf: bool) -> Option<(Objects<'_>, Value<'_>)> {
             _ => return None,
         }
     }
+    let trailer = Value::Dict(latest);
+    // Include free entries: /Size describes the xref extent, not live objects.
+    let highest = rows.last_key_value().map_or(0, |(&number, _)| number);
+    if let Some(size) = trailer.get(b"Size").and_then(Value::word).and_then(uint)
+        && highest.checked_add(1) != Some(size)
+    {
+        objects.recovery_diagnostics.push((String::new(), format!(
+            "reported number of objects ({size}) is not one plus the highest object number ({highest})"
+        )));
+    }
     objects.xref = rows
         .into_iter()
         .filter_map(|(id, (_, order, location))| {
@@ -1175,7 +1185,7 @@ fn strict_index(bytes: &[u8], qpdf: bool) -> Option<(Objects<'_>, Value<'_>)> {
             *offset = offset.checked_add(header)?;
         }
     }
-    Some((objects, Value::Dict(latest)))
+    Some((objects, trailer))
 }
 
 #[path = "pdf_metadata.rs"]

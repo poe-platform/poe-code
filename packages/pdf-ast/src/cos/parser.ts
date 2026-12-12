@@ -771,7 +771,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
   const declaredSize = revisions[0] && dictGet(revisions[0].trailer, "Size");
   let highestObject = 0;
   for (const number of mergedXref.keys()) highestObject = Math.max(highestObject, number);
-  if (!useRepair && declaredSize?.kind === "number" && declaredSize.value <= highestObject) options.onWarning?.("Reported number of objects does not match cross-reference table");
+  if (!useRepair && declaredSize?.kind === "number" && declaredSize.value !== highestObject + 1) options.onWarning?.(`reported number of objects (${declaredSize.value}) is not one plus the highest object number (${highestObject})`);
 
   let objects = new Map<number, PdfIndirectObject>();
   if (!useRepair && rootRef) {

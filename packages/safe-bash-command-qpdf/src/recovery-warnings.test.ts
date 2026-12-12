@@ -23,7 +23,7 @@ for (const name of fixtures) for (const check of [false, true]) for (const warni
         assert.ok(result.stderr.endsWith("qpdf: operation succeeded with warnings\n"));
         if (name.startsWith("pdfbox")) assert.equal(result.stderr, "WARNING: in.pdf: xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications\nqpdf: operation succeeded with warnings\n");
         if (name === "pdfjs-issue11549_reduced.pdf") {
-          assert.ok(result.stderr.includes("Reported number of objects"));
+          assert.ok(result.stderr.includes("reported number of objects"));
           assert.ok(result.stderr.includes("dictionary key"));
         }
         if (name === "pdfjs-xobject-image.pdf") assert.ok(result.stderr.includes("Recovered stream length"));

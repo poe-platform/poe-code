@@ -176,7 +176,7 @@ export async function openPdfCrossReference(source: PdfFileSource, storage: PdfI
     if (!rootRef || !newest) throw new PdfError("E_PARSE", "PDF trailer missing /Root reference");
     if (options.onWarning) {
       const size = dictGet(newest, "Size");
-      if (size?.kind === "number" && size.value <= highestObject) options.onWarning("Reported number of objects does not match cross-reference table");
+      if (size?.kind === "number" && size.value !== highestObject + 1) options.onWarning(`reported number of objects (${size.value}) is not one plus the highest object number (${highestObject})`);
     }
     return {
       version, xrefOffset, revisionCount, trailer: newest, rootRef, index,

@@ -711,68 +711,83 @@
     "corpus": "strict-catalogs",
     "name": "size",
     "flags": "--show-npages",
-    "status": 0,
+    "status": 3,
     "stdout": "MAo=",
-    "stderr": ""
+    "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "size",
     "flags": "--show-object=1",
-    "status": 0,
+    "status": 3,
     "stdout": "PDwgL1BhZ2VzIDIgMCBSIC9UeXBlIC9DYXRhbG9nID4+Cg==",
-    "stderr": ""
+    "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "size",
     "flags": "--show-object=trailer",
-    "status": 0,
+    "status": 3,
     "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgMTIgPj4K",
-    "stderr": ""
+    "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "size",
     "flags": "--json --json-key=qpdf",
-    "status": 0,
+    "status": 3,
     "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvQ291bnQiOiAwCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9Sb290IjogIjEgMCBSIiwKICAgICAgICAgICIvU2l6ZSI6IDQKICAgICAgICB9CiAgICAgIH0KICAgIH0KICBdCn0K",
-    "stderr": "",
+    "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n",
     "buffered": {
-      "status": 0,
+      "status": 3,
       "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvQ291bnQiOiAwCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9TaXplIjogMTIsCiAgICAgICAgICAiL1Jvb3QiOiAiMSAwIFIiCiAgICAgICAgfQogICAgICB9CiAgICB9CiAgXQp9Cg==",
-      "stderr": ""
+      "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n"
     },
     "retained": {
-      "status": 0,
+      "status": 3,
       "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvQ291bnQiOiAwCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9TaXplIjogMTIsCiAgICAgICAgICAiL1Jvb3QiOiAiMSAwIFIiCiAgICAgICAgfQogICAgICB9CiAgICB9CiAgXQp9Cg==",
-      "stderr": ""
+      "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
     "corpus": "strict-catalogs",
     "name": "size",
     "flags": "--check",
-    "status": 0,
-    "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-    "stderr": ""
+    "status": 3,
+    "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkK",
+    "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 2,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nERROR: file does not contain any pages\nqpdf: errors detected\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
     "name": "size",
     "flags": "out.pdf",
     "outputPages": 0,
-    "status": 0,
+    "status": 3,
     "stdout": "",
-    "stderr": ""
+    "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
     "name": "size",
     "flags": "--split-pages out.pdf",
-    "status": 0,
+    "status": 3,
     "stdout": "",
-    "stderr": ""
+    "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -780,7 +795,7 @@
     "flags": "--show-npages --warning-exit-0",
     "status": 0,
     "stdout": "MAo=",
-    "stderr": ""
+    "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n"
   },
   {
     "corpus": "strict-catalogs",
@@ -788,7 +803,7 @@
     "flags": "--show-object=1 --warning-exit-0",
     "status": 0,
     "stdout": "PDwgL1BhZ2VzIDIgMCBSIC9UeXBlIC9DYXRhbG9nID4+Cg==",
-    "stderr": ""
+    "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n"
   },
   {
     "corpus": "strict-catalogs",
@@ -796,15 +811,20 @@
     "flags": "--show-object=trailer --warning-exit-0",
     "status": 0,
     "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgMTIgPj4K",
-    "stderr": ""
+    "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "size",
     "flags": "--check --warning-exit-0",
     "status": 0,
-    "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-    "stderr": ""
+    "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkK",
+    "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 2,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nERROR: file does not contain any pages\nqpdf: errors detected\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -3675,7 +3695,12 @@
     "buffered": {
       "status": 3,
       "stdout": "Mgo=",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -3688,7 +3713,12 @@
     "buffered": {
       "status": 3,
       "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -3701,7 +3731,12 @@
     "buffered": {
       "status": 3,
       "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogWwogICAgICAgICI0IDAgUiIKICAgICAgXSwKICAgICAgImltYWdlcyI6IFtdLAogICAgICAibGFiZWwiOiBudWxsLAogICAgICAib2JqZWN0IjogIjUgMCBSIiwKICAgICAgIm91dGxpbmVzIjogW10sCiAgICAgICJwYWdlcG9zZnJvbTEiOiAxCiAgICB9LAogICAgewogICAgICAiY29udGVudHMiOiBbCiAgICAgICAgIjcgMCBSIgogICAgICBdLAogICAgICAiaW1hZ2VzIjogW10sCiAgICAgICJsYWJlbCI6IG51bGwsCiAgICAgICJvYmplY3QiOiAiOCAwIFIiLAogICAgICAib3V0bGluZXMiOiBbXSwKICAgICAgInBhZ2Vwb3Nmcm9tMSI6IDIKICAgIH0KICBdCn0K",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -3714,7 +3749,12 @@
     "buffered": {
       "status": 3,
       "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjIvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA3MAozLzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMTM2CjQvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAyNDIKNS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDM2OAo2LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gNDk3CjcvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA1OTUKOC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDY3NAo5LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gNzkzCjg4LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMTE4OQo=",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -3727,7 +3767,12 @@
     "buffered": {
       "status": 3,
       "stdout": "cGFnZSAxOiA1IDAgUgogIGNvbnRlbnQ6CiAgICA0IDAgUgpwYWdlIDI6IDggMCBSCiAgY29udGVudDoKICAgIDcgMCBSCg==",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -3740,7 +3785,12 @@
     "buffered": {
       "status": 3,
       "stdout": "bnVsbAo=",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -3753,8 +3803,13 @@
     "buffered": {
       "status": 3,
       "stdout": "",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
       "outputPages": 2
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -3767,8 +3822,13 @@
     "buffered": {
       "status": 3,
       "stdout": "",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
       "outputPages": 2
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -3781,7 +3841,12 @@
     "buffered": {
       "status": 0,
       "stdout": "Mgo=",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -3794,7 +3859,12 @@
     "buffered": {
       "status": 0,
       "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -3807,7 +3877,12 @@
     "buffered": {
       "status": 0,
       "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjIvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA3MAozLzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMTM2CjQvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAyNDIKNS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDM2OAo2LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gNDk3CjcvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA1OTUKOC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDY3NAo5LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gNzkzCjg4LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMTE4OQo=",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -3820,7 +3895,12 @@
     "buffered": {
       "status": 0,
       "stdout": "cGFnZSAxOiA1IDAgUgogIGNvbnRlbnQ6CiAgICA0IDAgUgpwYWdlIDI6IDggMCBSCiAgY29udGVudDoKICAgIDcgMCBSCg==",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -3833,7 +3913,12 @@
     "buffered": {
       "status": 0,
       "stdout": "bnVsbAo=",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {

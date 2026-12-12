@@ -32,9 +32,9 @@
     "corpus": "strict-catalogs",
     "name": "size",
     "flags": "--show-object=trailer",
-    "status": 0,
+    "status": 3,
     "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgMTIgPj4K",
-    "stderr": ""
+    "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n"
   },
   {
     "corpus": "strict-catalogs",
@@ -234,7 +234,12 @@
     "buffered": {
       "status": 3,
       "stdout": "bnVsbAo=",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {

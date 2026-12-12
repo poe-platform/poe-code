@@ -7075,6 +7075,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     let mut replace_input = false;
     let mut check_mode = false;
     let mut warning_exit_zero = false;
+    let mut no_warn = false;
     let mut show_npages = false;
     let mut show_enc = false;
     let mut is_enc = false;
@@ -7634,6 +7635,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         }
         match a {
             "--warning-exit-0" => warning_exit_zero = true,
+            "--no-warn" => no_warn = true,
             "--remove-page-labels" => edits.page_labels = true,
             "--remove-info" => edits.info = true,
             "--remove-metadata" => edits.metadata = true,
@@ -7749,7 +7751,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             Err(error) => err_out(&format!("qpdf: {f}: {error}\n"), 2),
         };
         let warnings = pdf_reader::recovery_warnings(&bytes, password.as_deref().unwrap_or(""), f, pdf_reader::RecoveryInspection::Index);
-        outcome.stderr.insert_str(0, &warnings);
+        if !no_warn { outcome.stderr.insert_str(0, &warnings); }
         return outcome;
     }
     let inspection = if check_mode || show_lin || check_lin {
@@ -7799,7 +7801,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     let backup_notice = if replace_input && warning_status {
         format!("qpdf: there are warnings; original file kept in {}.~qpdf-orig\n", primary_arg.as_deref().unwrap_or("empty"))
     } else { String::new() };
-    warning_output_bytes.set(warnings.len() + if warning_status { summary.len() + backup_notice.len() } else { 0 });
+    warning_output_bytes.set(if no_warn { 0 } else { warnings.len() + if warning_status { summary.len() + backup_notice.len() } else { 0 } });
     if warning_output_bytes.get() > budget.remaining_output_bytes() {
         return err_out("qpdf: output byte limit exceeded\n", 2);
     }
@@ -8316,7 +8318,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 for warning in stream_warnings {
                     warnings.push_str(&warning);
                 }
-                warning_output_bytes.set(warnings.len() + if warnings.is_empty() { 0 } else { summary.len() });
+                warning_output_bytes.set(if no_warn { 0 } else { warnings.len() + if warnings.is_empty() { 0 } else { summary.len() } });
                 let destination = out_file.as_deref().filter(|of| *of != "-");
                 let output_bytes = files.iter().filter(|(name, _)| destination != Some(name.as_str()))
                     .fold(json.len().saturating_add(warning_output_bytes.get()), |total, (_, data)| total.saturating_add(data.len()));
@@ -9043,12 +9045,14 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     })();
     warning_status |= warnings.len() != initial_warnings_len;
     if !warnings.is_empty() {
-        warnings.push_str(&result.stderr);
-        if backup_kept { warnings.push_str(&backup_notice); }
-        if result.exit_code != 2 && warning_status && !public_encryption_report {
-            warnings.push_str(summary);
+        if !no_warn {
+            warnings.push_str(&result.stderr);
+            if backup_kept { warnings.push_str(&backup_notice); }
+            if result.exit_code != 2 && warning_status && !public_encryption_report {
+                warnings.push_str(summary);
+            }
+            result.stderr = warnings;
         }
-        result.stderr = warnings;
         if result.exit_code == 0 && !warning_exit_zero && warning_status && !public_encryption_report {
             result.exit_code = 3;
         }

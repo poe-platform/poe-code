@@ -2,8 +2,8 @@ import { expect, it } from "vitest";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import type { Workbook } from "../workbook.js";
 import { createOdfWriter, readOdf } from "./odf.js";
-import { content, context, fixture } from "./odf.test.js";
-import { unpackOdf } from "./odf-write.test.js";
+import { content, context, fixture } from "./odf.fixture.js";
+import { unpackOdf } from "./odf-write.fixture.js";
 
 const styles = '<style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>' +
   '<style:style style:name="Reset" style:family="text" style:parent-style-name="Bold"><style:text-properties fo:font-weight="normal" fo:font-style="italic"/></style:style>';

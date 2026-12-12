@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { analyze } from "./moments.test.js";
+import { analyze } from "./moments.fixture.js";
 import type { CapabilityContext } from "../contracts.js";
 import type { Workbook } from "../workbook.js";
 import { prepareToolTest } from "./protocol.js";

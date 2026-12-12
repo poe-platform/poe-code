@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { createZipCodec } from "@poe-code/office-package";
 import { parseXmlSteps, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createXlsxWriter, readXlsx } from "./xlsx.js";
-import { context, fixture, parts, ss } from "./xlsx.test.js";
+import { context, fixture, parts, ss } from "./xlsx.fixture.js";
 import { metadataNode, type MetadataNode } from "./xlsx-write-support.js";
 import type { ImportedValue, Workbook } from "../workbook.js";
 

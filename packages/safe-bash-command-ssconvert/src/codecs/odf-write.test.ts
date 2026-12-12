@@ -1,3 +1,4 @@
+import { context, limits, unpackOdf } from "./odf-write.fixture.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createZipCodec } from "@poe-code/office-package";
@@ -7,7 +8,6 @@ import { createRegistry } from "./registry.js";
 import type { Workbook } from "../workbook.js";
 import { readGnumeric } from "./gnumeric.js";
 import { readOdf, createOdfWriter } from "./odf.js";
-import type { CapabilityContext } from "../contracts.js";
 import { odfAttributes, odfChildren, odfObject } from "./odf-write-support.js";
 import { odfNamespaces } from "./odf-write-support.js";
 
@@ -18,24 +18,6 @@ it("does not let foreign attributes replace ODF attribute identities", () => {
   ] };
   expect(odfAttributes(node, odfNamespaces.style).name).toBe("original");
 });
-
-export const context: CapabilityContext = { signal: new AbortController().signal, own() {},
-  environment: { env: {}, locale: "C", timezone: "UTC" },
-  limits: { inputBytes: 100000, outputBytes: 100000, cells: 1000, sheets: 3, operations: 1000 } };
-
-const limits = { maxArchiveBytes: 100000, maxEntryBytes: 100000, maxTotalBytes: 100000,
-  maxMembers: 100, maxPathBytes: 1024, maxDepth: 32, maxPaxBytes: 10000, maxTextBytes: 100000, chunkSize: 4096 };
-export async function unpackOdf(bytes: Uint8Array) {
-  const zip = createZipCodec();
-  const archive = await zip.readZipArchive(bytes, limits, context.signal);
-  const parts = new Map<string, string>();
-  for (const entry of archive.entries) {
-    const chunks: Uint8Array[] = [];
-    for await (const chunk of zip.decodeZipEntry(entry, limits, context.signal)) chunks.push(chunk);
-    parts.set(entry.name, Buffer.concat(chunks).toString("utf8"));
-  }
-  return { parts, archive };
-}
 
 const book: Workbook = { dateSystem: "1904", names: [{ name: "Total", expression: "=S!$B$1" }],
   iteration: { enabled: true, maximum: 23, tolerance: 0.002 }, sheets: [{ id: "s", name: "S", cells: [

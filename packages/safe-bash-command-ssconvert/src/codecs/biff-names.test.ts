@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { readBiff } from "./biff.js";
 import { readGnumeric, writeGnumeric } from "./gnumeric.js";
-import { biffContext, concat, record } from "./biff.test.js";
+import { biffContext, concat, record } from "./biff.fixture.js";
 
 const permanentNames = [
   { name: "Sheet_Title", expression: '="Worksheet"', sheet: "Worksheet" },

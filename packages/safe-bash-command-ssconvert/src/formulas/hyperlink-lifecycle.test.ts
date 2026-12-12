@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { readGnumeric } from "../codecs/gnumeric.js";
 import { createOdfWriter, readOdf } from "../codecs/odf.js";
-import { context, unpackOdf } from "../codecs/odf-write.test.js";
+import { context, unpackOdf } from "../codecs/odf-write.fixture.js";
 import { odfAttributes, odfChildren, odfObject, odfNamespaces } from "../codecs/odf-write-support.js";
 import { renameWorkbookSheet, remapWorkbookSheets } from "./workbook.js";
 import type { ImportedValue, Workbook } from "../workbook.js";

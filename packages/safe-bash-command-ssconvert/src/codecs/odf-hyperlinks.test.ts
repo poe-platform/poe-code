@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { readGnumeric } from "./gnumeric.js";
 import { createOdfWriter, readOdf } from "./odf.js";
-import { context, unpackOdf } from "./odf-write.test.js";
+import { context, unpackOdf } from "./odf-write.fixture.js";
 import { odfAttributes, odfChildren, odfObject } from "./odf-write-support.js";
 
 // Calc's ScXMLCellFieldURLContext collects character data, but has no child

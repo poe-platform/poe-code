@@ -1,4 +1,8 @@
-import { expect, it, vi } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
+
+// Keep this file's module mocks independent of the shared import cache.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => vi.resetModules());
 
 vi.mock("./providers.generated.js", () => ({ sourceProviders: [{ id: "Original", source: "original fixture", services: [
   { id: "format", direction: "read", description: "Original opener", extensions: ["fixture"],

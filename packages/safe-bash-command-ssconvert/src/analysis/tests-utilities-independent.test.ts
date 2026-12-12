@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { analyze } from "./moments.test.js";
+import { analyze } from "./moments.fixture.js";
 
 it.each(["t-test-paired", "t-test-equal-variances", "t-test-unequal-variances", "f-test"])("%s uses the source label axis for a wide multirow range", async tool => {
   const output = await analyze(tool, ["x:A1:C2", "y:A3:C4", "labels:yes"], [["first", 1, 3], ["unused", 5, 7], ["second", 2, 4], ["unused", 6, 8]]);

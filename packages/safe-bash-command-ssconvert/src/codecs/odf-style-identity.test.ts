@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createOdfWriter, readOdf } from "./odf.js";
-import { content, context, fixture, office } from "./odf.test.js";
-import { unpackOdf } from "./odf-write.test.js";
+import { content, context, fixture, office } from "./odf.fixture.js";
+import { unpackOdf } from "./odf-write.fixture.js";
 import type { Workbook } from "../workbook.js";
 
 const style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";

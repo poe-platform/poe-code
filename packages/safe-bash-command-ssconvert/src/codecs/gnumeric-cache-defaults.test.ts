@@ -1,4 +1,8 @@
-import { expect, it, vi } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
+
+// Keep this file's module mocks independent of the shared import cache.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => vi.resetModules());
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { PagedStorage, PagedStorageCache } from '@poe-code/safe-fs/storage';
 import { defaultSsconvertLimits, type CapabilityContext } from '@poe-code/spreadsheet-engine';

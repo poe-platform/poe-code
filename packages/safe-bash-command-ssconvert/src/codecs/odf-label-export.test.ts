@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createOdfWriter, readOdf } from "./odf.js";
-import { context, unpackOdf } from "./odf-write.test.js";
+import { context, unpackOdf } from "./odf-write.fixture.js";
 import { recalculateWorkbook } from "../formulas/evaluator.js";
 import type { Workbook } from "../workbook.js";
 import { parseExpression } from "../formulas/parser.js";

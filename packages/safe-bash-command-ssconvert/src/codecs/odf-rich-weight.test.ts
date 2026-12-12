@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import type { Workbook } from "../workbook.js";
 import { createOdfWriter, readOdf } from "./odf.js";
-import { content, context, fixture } from "./odf.test.js";
-import { unpackOdf } from "./odf-write.test.js";
+import { content, context, fixture } from "./odf.fixture.js";
+import { unpackOdf } from "./odf-write.fixture.js";
 import { metadataNode } from "./xlsx-write-support.js";
 
 // LibreOffice weighhdl.cxx maps normal/bold to 400/700 and accepts 100..900.

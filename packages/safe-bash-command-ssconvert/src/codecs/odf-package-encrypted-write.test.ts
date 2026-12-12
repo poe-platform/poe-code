@@ -1,6 +1,10 @@
 import { createDecipheriv, createHash } from "node:crypto";
+
+// Keep this file's module mocks independent of the shared import cache.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => vi.resetModules());
 import { inflateRawSync } from "node:zlib";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { argon2idAsync } from "@noble/hashes/argon2.js";
 import { createZipCodec } from "@poe-code/office-package";
 import { parseXml } from "@poe-code/safe-fs/xml";

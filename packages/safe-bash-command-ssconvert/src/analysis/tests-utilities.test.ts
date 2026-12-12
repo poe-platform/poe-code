@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { analyze } from "./moments.test.js";
+import { analyze } from "./moments.fixture.js";
 
 it.each([
   ["wilcoxon-signed-rank-test", ["data:A1:A4"], "B9", "This p-value is calculated by a normal approximation.\nIt is only valid if the sample size is at least 12."],

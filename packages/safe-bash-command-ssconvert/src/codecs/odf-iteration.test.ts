@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import { content, context, fixture } from "./odf.test.js";
+import { content, context, fixture } from "./odf.fixture.js";
 import { createOdfWriter, readOdf } from "./odf.js";
-import { unpackOdf } from "./odf-write.test.js";
+import { unpackOdf } from "./odf-write.fixture.js";
 
 async function input(attributes: string) {
   return fixture({ mimetype: "application/vnd.oasis.opendocument.spreadsheet",

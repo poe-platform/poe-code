@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { readOdf } from "./odf.js";
-import { context, content, fixture } from "./odf.test.js";
+import { context, content, fixture } from "./odf.fixture.js";
 import { recalculateWorkbook } from "../formulas/evaluator.js";
 
 const declaration = '<table:label-ranges><table:label-range table:label-cell-range-address="$Data.$A$1" table:data-cell-range-address="$Data.$A$2:.$A$5" table:orientation="column"/></table:label-ranges>';

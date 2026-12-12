@@ -7,7 +7,7 @@ import { recalculateWorkbook } from "../formulas/evaluator.js";
 import { createOdfWriter, readOdf } from "./odf.js";
 import { writeGnumeric, readGnumeric } from "./gnumeric.js";
 import { createXlsxWriter, readXlsx } from "./xlsx.js";
-import { context, fixture, content } from "./odf.test.js";
+import { context, fixture, content } from "./odf.fixture.js";
 
 it("retains source-authored ODF sheet relativity through import, copy and export", async () => {
   const imported = await readOdf(await fixture({ mimetype: "application/vnd.oasis.opendocument.spreadsheet", "content.xml": content(

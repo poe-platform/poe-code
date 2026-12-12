@@ -1,4 +1,8 @@
-import { expect, it, vi } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
+
+// Keep this file's module mocks independent of the shared import cache.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => vi.resetModules());
 import { createEngine, type Codec, type Cleanup } from "./index.js";
 
 const limits = { inputBytes: 10000, outputBytes: 10000, cells: 10, sheets: 10, operations: 20 };

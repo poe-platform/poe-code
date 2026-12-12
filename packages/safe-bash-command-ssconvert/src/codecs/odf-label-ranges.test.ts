@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { readOdf, createOdfWriter } from "./odf.js";
-import { context, content, fixture } from "./odf.test.js";
-import { unpackOdf } from "./odf-write.test.js";
+import { context, content, fixture } from "./odf.fixture.js";
+import { unpackOdf } from "./odf-write.fixture.js";
 import { snapshotWorkbook, type Workbook } from "../workbook.js";
 import { createEngine } from "../engine.js";
 import { recalculateWorkbook } from "../formulas/evaluator.js";

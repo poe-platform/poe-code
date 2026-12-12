@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { createZipCodec } from "@poe-code/office-package";
 import type { CapabilityContext } from "../contracts.js";
 import { createOdfWriter, readOdf } from "./odf.js";
-import { unpackOdf } from "./odf-write.test.js";
+import { unpackOdf } from "./odf-write.fixture.js";
 
 const context: CapabilityContext = { signal: new AbortController().signal, own() {},
   environment: { env: {}, locale: "C", timezone: "UTC" },

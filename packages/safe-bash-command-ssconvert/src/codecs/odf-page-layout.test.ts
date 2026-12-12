@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import { content, context, fixture, office } from "./odf.test.js";
+import { content, context, fixture, office } from "./odf.fixture.js";
 import { readOdf, createOdfWriter } from "./odf.js";
-import { unpackOdf } from "./odf-write.test.js";
+import { unpackOdf } from "./odf-write.fixture.js";
 import { odfAttributes, odfChildren, odfObject } from "./odf-write-support.js";
 import type { Workbook } from "../workbook.js";
 

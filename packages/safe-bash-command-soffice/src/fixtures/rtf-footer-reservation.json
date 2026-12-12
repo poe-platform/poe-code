@@ -1,0 +1,1136 @@
+[
+  {
+    "name": "size12-lines0-foot18-body12-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery360 \\pard\\f0\\fs24 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "Line01",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line02",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line03",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line04",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line05",
+          "baseline": 102.45
+        },
+        {
+          "text": "Line06",
+          "baseline": 116.25
+        },
+        {
+          "text": "Line07",
+          "baseline": 130.05
+        },
+        {
+          "text": "Line08",
+          "baseline": 143.85
+        },
+        {
+          "text": "Line09",
+          "baseline": 157.65
+        },
+        {
+          "text": "Line10",
+          "baseline": 171.45
+        },
+        {
+          "text": "Line11",
+          "baseline": 185.25
+        },
+        {
+          "text": "Line12",
+          "baseline": 199.05
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size12-lines0-foot36-body12-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery720 \\pard\\f0\\fs24 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "Line01",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line02",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line03",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line04",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line05",
+          "baseline": 102.45
+        },
+        {
+          "text": "Line06",
+          "baseline": 116.25
+        },
+        {
+          "text": "Line07",
+          "baseline": 130.05
+        },
+        {
+          "text": "Line08",
+          "baseline": 143.85
+        },
+        {
+          "text": "Line09",
+          "baseline": 157.65
+        },
+        {
+          "text": "Line10",
+          "baseline": 171.45
+        },
+        {
+          "text": "Line11",
+          "baseline": 185.25
+        },
+        {
+          "text": "Line12",
+          "baseline": 199.05
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size12-lines1-foot18-body12-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery360 {\\footer \\pard\\f0\\fs24 FIRST\\par}\\pard\\f0\\fs24 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "FIRST",
+          "baseline": 219.45
+        },
+        {
+          "text": "Line01",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line02",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line03",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line04",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line05",
+          "baseline": 102.45
+        },
+        {
+          "text": "Line06",
+          "baseline": 116.25
+        },
+        {
+          "text": "Line07",
+          "baseline": 130.05
+        },
+        {
+          "text": "Line08",
+          "baseline": 143.85
+        },
+        {
+          "text": "Line09",
+          "baseline": 157.65
+        },
+        {
+          "text": "Line10",
+          "baseline": 171.45
+        },
+        {
+          "text": "Line11",
+          "baseline": 185.25
+        },
+        {
+          "text": "Line12",
+          "baseline": 199.05
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size12-lines1-foot36-body12-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery720 {\\footer \\pard\\f0\\fs24 FIRST\\par}\\pard\\f0\\fs24 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "FIRST",
+          "baseline": 201.45
+        },
+        {
+          "text": "Line01",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line02",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line03",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line04",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line05",
+          "baseline": 102.45
+        },
+        {
+          "text": "Line06",
+          "baseline": 116.25
+        },
+        {
+          "text": "Line07",
+          "baseline": 130.05
+        },
+        {
+          "text": "Line08",
+          "baseline": 143.85
+        },
+        {
+          "text": "Line09",
+          "baseline": 157.65
+        },
+        {
+          "text": "Line10",
+          "baseline": 171.45
+        },
+        {
+          "text": "Line11",
+          "baseline": 185.25
+        }
+      ],
+      [
+        {
+          "text": "FIRST",
+          "baseline": 201.45
+        },
+        {
+          "text": "Line12",
+          "baseline": 47.25
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size12-lines3-foot18-body12-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery360 {\\footer \\pard\\f0\\fs24 FIRST\\line SECOND\\line THIRD\\par}\\pard\\f0\\fs24 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "FIRST",
+          "baseline": 191.85
+        },
+        {
+          "text": "SECOND",
+          "baseline": 205.65
+        },
+        {
+          "text": "THIRD",
+          "baseline": 219.45
+        },
+        {
+          "text": "Line01",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line02",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line03",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line04",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line05",
+          "baseline": 102.45
+        },
+        {
+          "text": "Line06",
+          "baseline": 116.25
+        },
+        {
+          "text": "Line07",
+          "baseline": 130.05
+        },
+        {
+          "text": "Line08",
+          "baseline": 143.85
+        },
+        {
+          "text": "Line09",
+          "baseline": 157.65
+        },
+        {
+          "text": "Line10",
+          "baseline": 171.45
+        }
+      ],
+      [
+        {
+          "text": "FIRST",
+          "baseline": 191.85
+        },
+        {
+          "text": "SECOND",
+          "baseline": 205.65
+        },
+        {
+          "text": "THIRD",
+          "baseline": 219.45
+        },
+        {
+          "text": "Line11",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line12",
+          "baseline": 61.05
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size12-lines3-foot36-body12-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery720 {\\footer \\pard\\f0\\fs24 FIRST\\line SECOND\\line THIRD\\par}\\pard\\f0\\fs24 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "FIRST",
+          "baseline": 173.85
+        },
+        {
+          "text": "SECOND",
+          "baseline": 187.65
+        },
+        {
+          "text": "THIRD",
+          "baseline": 201.45
+        },
+        {
+          "text": "Line01",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line02",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line03",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line04",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line05",
+          "baseline": 102.45
+        },
+        {
+          "text": "Line06",
+          "baseline": 116.25
+        },
+        {
+          "text": "Line07",
+          "baseline": 130.05
+        },
+        {
+          "text": "Line08",
+          "baseline": 143.85
+        },
+        {
+          "text": "Line09",
+          "baseline": 157.65
+        }
+      ],
+      [
+        {
+          "text": "FIRST",
+          "baseline": 173.85
+        },
+        {
+          "text": "SECOND",
+          "baseline": 187.65
+        },
+        {
+          "text": "THIRD",
+          "baseline": 201.45
+        },
+        {
+          "text": "Line10",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line11",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line12",
+          "baseline": 74.85
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size24-lines0-foot18-body12-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery360 \\pard\\f0\\fs24 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "Line01",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line02",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line03",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line04",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line05",
+          "baseline": 102.45
+        },
+        {
+          "text": "Line06",
+          "baseline": 116.25
+        },
+        {
+          "text": "Line07",
+          "baseline": 130.05
+        },
+        {
+          "text": "Line08",
+          "baseline": 143.85
+        },
+        {
+          "text": "Line09",
+          "baseline": 157.65
+        },
+        {
+          "text": "Line10",
+          "baseline": 171.45
+        },
+        {
+          "text": "Line11",
+          "baseline": 185.25
+        },
+        {
+          "text": "Line12",
+          "baseline": 199.05
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size24-lines0-foot36-body12-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery720 \\pard\\f0\\fs24 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "Line01",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line02",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line03",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line04",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line05",
+          "baseline": 102.45
+        },
+        {
+          "text": "Line06",
+          "baseline": 116.25
+        },
+        {
+          "text": "Line07",
+          "baseline": 130.05
+        },
+        {
+          "text": "Line08",
+          "baseline": 143.85
+        },
+        {
+          "text": "Line09",
+          "baseline": 157.65
+        },
+        {
+          "text": "Line10",
+          "baseline": 171.45
+        },
+        {
+          "text": "Line11",
+          "baseline": 185.25
+        },
+        {
+          "text": "Line12",
+          "baseline": 199.05
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size24-lines1-foot18-body12-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery360 {\\footer \\pard\\f0\\fs48 FIRST\\par}\\pard\\f0\\fs24 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "FIRST",
+          "baseline": 216.95
+        },
+        {
+          "text": "Line01",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line02",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line03",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line04",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line05",
+          "baseline": 102.45
+        },
+        {
+          "text": "Line06",
+          "baseline": 116.25
+        },
+        {
+          "text": "Line07",
+          "baseline": 130.05
+        },
+        {
+          "text": "Line08",
+          "baseline": 143.85
+        },
+        {
+          "text": "Line09",
+          "baseline": 157.65
+        },
+        {
+          "text": "Line10",
+          "baseline": 171.45
+        },
+        {
+          "text": "Line11",
+          "baseline": 185.25
+        }
+      ],
+      [
+        {
+          "text": "FIRST",
+          "baseline": 216.95
+        },
+        {
+          "text": "Line12",
+          "baseline": 47.25
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size24-lines1-foot36-body12-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery720 {\\footer \\pard\\f0\\fs48 FIRST\\par}\\pard\\f0\\fs24 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "FIRST",
+          "baseline": 198.95
+        },
+        {
+          "text": "Line01",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line02",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line03",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line04",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line05",
+          "baseline": 102.45
+        },
+        {
+          "text": "Line06",
+          "baseline": 116.25
+        },
+        {
+          "text": "Line07",
+          "baseline": 130.05
+        },
+        {
+          "text": "Line08",
+          "baseline": 143.85
+        },
+        {
+          "text": "Line09",
+          "baseline": 157.65
+        },
+        {
+          "text": "Line10",
+          "baseline": 171.45
+        }
+      ],
+      [
+        {
+          "text": "FIRST",
+          "baseline": 198.95
+        },
+        {
+          "text": "Line11",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line12",
+          "baseline": 61.05
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size24-lines3-foot18-body12-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery360 {\\footer \\pard\\f0\\fs48 FIRST\\line SECOND\\line THIRD\\par}\\pard\\f0\\fs24 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "FIRST",
+          "baseline": 161.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 189.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 216.95
+        },
+        {
+          "text": "Line01",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line02",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line03",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line04",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line05",
+          "baseline": 102.45
+        },
+        {
+          "text": "Line06",
+          "baseline": 116.25
+        },
+        {
+          "text": "Line07",
+          "baseline": 130.05
+        }
+      ],
+      [
+        {
+          "text": "FIRST",
+          "baseline": 161.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 189.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 216.95
+        },
+        {
+          "text": "Line08",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line09",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line10",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line11",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line12",
+          "baseline": 102.45
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size24-lines3-foot18-body18-count8",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery360 {\\footer \\pard\\f0\\fs48 FIRST\\line SECOND\\line THIRD\\par}\\pard\\f0\\fs36 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par}",
+    "pages": [
+      [
+        {
+          "text": "FIRST",
+          "baseline": 161.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 189.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 216.95
+        },
+        {
+          "text": "Line01",
+          "baseline": 52.9
+        },
+        {
+          "text": "Line02",
+          "baseline": 73.6
+        },
+        {
+          "text": "Line03",
+          "baseline": 94.3
+        },
+        {
+          "text": "Line04",
+          "baseline": 115.0
+        }
+      ],
+      [
+        {
+          "text": "FIRST",
+          "baseline": 161.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 189.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 216.95
+        },
+        {
+          "text": "Line05",
+          "baseline": 52.9
+        },
+        {
+          "text": "Line06",
+          "baseline": 73.6
+        },
+        {
+          "text": "Line07",
+          "baseline": 94.3
+        },
+        {
+          "text": "Line08",
+          "baseline": 115.0
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size24-lines3-foot18-body18-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery360 {\\footer \\pard\\f0\\fs48 FIRST\\line SECOND\\line THIRD\\par}\\pard\\f0\\fs36 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "FIRST",
+          "baseline": 161.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 189.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 216.95
+        },
+        {
+          "text": "Line01",
+          "baseline": 52.9
+        },
+        {
+          "text": "Line02",
+          "baseline": 73.6
+        },
+        {
+          "text": "Line03",
+          "baseline": 94.3
+        },
+        {
+          "text": "Line04",
+          "baseline": 115.0
+        }
+      ],
+      [
+        {
+          "text": "FIRST",
+          "baseline": 161.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 189.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 216.95
+        },
+        {
+          "text": "Line05",
+          "baseline": 52.9
+        },
+        {
+          "text": "Line06",
+          "baseline": 73.6
+        },
+        {
+          "text": "Line07",
+          "baseline": 94.3
+        },
+        {
+          "text": "Line08",
+          "baseline": 115.0
+        }
+      ],
+      [
+        {
+          "text": "FIRST",
+          "baseline": 161.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 189.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 216.95
+        },
+        {
+          "text": "Line09",
+          "baseline": 52.9
+        },
+        {
+          "text": "Line10",
+          "baseline": 73.6
+        },
+        {
+          "text": "Line11",
+          "baseline": 94.3
+        },
+        {
+          "text": "Line12",
+          "baseline": 115.0
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size24-lines3-foot36-body12-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery720 {\\footer \\pard\\f0\\fs48 FIRST\\line SECOND\\line THIRD\\par}\\pard\\f0\\fs24 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "FIRST",
+          "baseline": 143.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 171.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 198.95
+        },
+        {
+          "text": "Line01",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line02",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line03",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line04",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line05",
+          "baseline": 102.45
+        },
+        {
+          "text": "Line06",
+          "baseline": 116.25
+        }
+      ],
+      [
+        {
+          "text": "FIRST",
+          "baseline": 143.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 171.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 198.95
+        },
+        {
+          "text": "Line07",
+          "baseline": 47.25
+        },
+        {
+          "text": "Line08",
+          "baseline": 61.05
+        },
+        {
+          "text": "Line09",
+          "baseline": 74.85
+        },
+        {
+          "text": "Line10",
+          "baseline": 88.65
+        },
+        {
+          "text": "Line11",
+          "baseline": 102.45
+        },
+        {
+          "text": "Line12",
+          "baseline": 116.25
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size24-lines3-foot36-body18-count8",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery720 {\\footer \\pard\\f0\\fs48 FIRST\\line SECOND\\line THIRD\\par}\\pard\\f0\\fs36 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par}",
+    "pages": [
+      [
+        {
+          "text": "FIRST",
+          "baseline": 143.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 171.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 198.95
+        },
+        {
+          "text": "Line01",
+          "baseline": 52.9
+        },
+        {
+          "text": "Line02",
+          "baseline": 73.6
+        },
+        {
+          "text": "Line03",
+          "baseline": 94.3
+        },
+        {
+          "text": "Line04",
+          "baseline": 115.0
+        }
+      ],
+      [
+        {
+          "text": "FIRST",
+          "baseline": 143.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 171.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 198.95
+        },
+        {
+          "text": "Line05",
+          "baseline": 52.9
+        },
+        {
+          "text": "Line06",
+          "baseline": 73.6
+        },
+        {
+          "text": "Line07",
+          "baseline": 94.3
+        },
+        {
+          "text": "Line08",
+          "baseline": 115.0
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size24-lines3-foot36-body18-count12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw8640\\paperh4800\\margl720\\margr720\\margt720\\margb720\\headery360\\footery720 {\\footer \\pard\\f0\\fs48 FIRST\\line SECOND\\line THIRD\\par}\\pard\\f0\\fs36 Line01\\par Line02\\par Line03\\par Line04\\par Line05\\par Line06\\par Line07\\par Line08\\par Line09\\par Line10\\par Line11\\par Line12\\par}",
+    "pages": [
+      [
+        {
+          "text": "FIRST",
+          "baseline": 143.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 171.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 198.95
+        },
+        {
+          "text": "Line01",
+          "baseline": 52.9
+        },
+        {
+          "text": "Line02",
+          "baseline": 73.6
+        },
+        {
+          "text": "Line03",
+          "baseline": 94.3
+        },
+        {
+          "text": "Line04",
+          "baseline": 115.0
+        }
+      ],
+      [
+        {
+          "text": "FIRST",
+          "baseline": 143.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 171.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 198.95
+        },
+        {
+          "text": "Line05",
+          "baseline": 52.9
+        },
+        {
+          "text": "Line06",
+          "baseline": 73.6
+        },
+        {
+          "text": "Line07",
+          "baseline": 94.3
+        },
+        {
+          "text": "Line08",
+          "baseline": 115.0
+        }
+      ],
+      [
+        {
+          "text": "FIRST",
+          "baseline": 143.75
+        },
+        {
+          "text": "SECOND",
+          "baseline": 171.35
+        },
+        {
+          "text": "THIRD",
+          "baseline": 198.95
+        },
+        {
+          "text": "Line09",
+          "baseline": 52.9
+        },
+        {
+          "text": "Line10",
+          "baseline": 73.6
+        },
+        {
+          "text": "Line11",
+          "baseline": 94.3
+        },
+        {
+          "text": "Line12",
+          "baseline": 115.0
+        }
+      ]
+    ]
+  }
+]

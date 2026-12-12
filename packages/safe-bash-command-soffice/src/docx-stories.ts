@@ -411,7 +411,11 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
       - headerHeight + reservedHeader[0]!.height - descent;
   }
   const top = Math.min(height - margins.top, headerBottom) - baselineInset;
-  const bottom = Math.max(margins.bottom, footerHeight ? margins.footer + Math.max(footerHeight, stories.footerMinHeight ?? 0) + 8 : 3);
+  // RTF footers consume the authored bottom-margin spacing as they grow.
+  // Their occupied line boxes plus the edge distance bound the body; adding
+  // the DOCX story gap reserves that spacing twice and breaks pages early.
+  const bottom = Math.max(margins.bottom, footerHeight ? margins.footer + Math.max(footerHeight, stories.footerMinHeight ?? 0)
+    + (stories.footerDescent === undefined ? 8 : 0) : 3);
   if (top - bottom < 26 || header.length && headerY > height || footer.length && footerY > height)
     throw new Error("DOCX header/footer leaves no usable body area");
   return {left: margins.left, contentWidth, top, baselineInset, bottom, headerY, footerY, header, footer};

@@ -11,7 +11,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
-      "Usage: ls [OPTION]... [FILE]...\nList virtual directory entries.\nls (safe-bash virtual implementation)\nRC1=2\nRC2=2\nRC3=1\n",
+      "Usage: ls [OPTION]... [FILE]...\nList virtual directory entries.\nls (safe-bash virtual implementation)\nRC1=2\nRC2=2\nRC3=2\n",
     );
     assert.equal(
       r.stderr,

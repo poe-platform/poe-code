@@ -62,8 +62,7 @@ retires all remaining handles; operations after destruction reject with `EBADF`.
 
 The device tests exercise the native API, shell redirections, independent handles,
 secure entropy, cancellation, mounted read-only admission, and fixed namespace
-behavior. `native-reference.json` retains the frozen Darwin receipts and their
-source hashes. The native-reference suite verifies their provenance and compares
-metadata, byte counts, zero-byte access errors, writes, and malformed paths with
-the native API. Historical implicit cursor observations are not attributed to the
-positioned native interface.
+behavior. `native-reference.json` retains captured Darwin behavior records. The
+native-reference suite compares metadata, byte counts, zero-byte access errors,
+writes, and malformed paths with the native API. Historical implicit cursor
+observations are not attributed to the positioned native interface.

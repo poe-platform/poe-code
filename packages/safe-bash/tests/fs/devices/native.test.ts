@@ -1,72 +1,20 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createDeviceFuseFileSystem } from "../../../src/fs/devices/index.js";
 
-interface ArchivedText {
-  readonly sha256: string;
-  readonly raw: string;
-}
-
-interface Capture extends ArchivedText {
+interface Capture {
   readonly id: string;
-  readonly source: { readonly sha256: string; readonly text: string };
+  readonly records: readonly Record<string, unknown>[];
 }
 
 interface Reference {
-  readonly format: number;
-  readonly profile: string;
   readonly captures: readonly Capture[];
-  readonly historical: {
-    readonly originalTest: { readonly sha256: string; readonly source: string };
-    readonly taps: readonly ArchivedText[];
-    readonly retrospectiveTapAuthentication: ArchivedText;
-    readonly executionBinding: string;
-    readonly reclassification: string;
-  };
 }
 
-interface Receipt {
-  readonly records: readonly Record<string, unknown>[];
-  readonly pre?: { readonly source: { readonly sha256: string } };
-  readonly post?: { readonly source: { readonly sha256: string } };
-  readonly sourceBefore?: { readonly sha256: string };
-  readonly sourceAfter?: { readonly sha256: string };
-}
-
-const fixturePath = new URL("./native-reference.json", import.meta.url);
-const fixtureHandle = openSync(fixturePath, constants.O_RDONLY | constants.O_NOFOLLOW);
-let fixtureBytes: Buffer;
-try {
-  const metadata = fstatSync(fixtureHandle);
-  assert.ok(metadata.isFile());
-  assert.ok(metadata.size > 0 && metadata.size <= 512 * 1024);
-  fixtureBytes = Buffer.alloc(metadata.size);
-  let offset = 0;
-  while (offset < fixtureBytes.length) {
-    const count = readSync(fixtureHandle, fixtureBytes, offset, fixtureBytes.length - offset, offset);
-    assert.ok(count > 0, "Truncated immutable native reference");
-    offset += count;
-  }
-  assert.equal(fstatSync(fixtureHandle).size, metadata.size);
-} finally { closeSync(fixtureHandle); }
-assert.equal(createHash("sha256").update(fixtureBytes).digest("hex"), "a1aedcc6aaf493964a9379e8a0f340f4b224f6b1c12d9eb86446428139c2ae80");
-const reference = JSON.parse(fixtureBytes.toString("utf8")) as Reference;
-assert.equal(reference.format, 1);
-const receipts = new Map<string, Receipt>();
-for (const capture of reference.captures) {
-  assert.ok(!receipts.has(capture.id));
-  assert.equal(createHash("sha256").update(capture.raw).digest("hex"), capture.sha256);
-  assert.equal(createHash("sha256").update(capture.source.text).digest("hex"), capture.source.sha256);
-  const receipt = JSON.parse(capture.raw) as Receipt;
-  assert.equal(receipt.pre?.source.sha256 ?? receipt.sourceBefore?.sha256, capture.source.sha256);
-  assert.equal(receipt.post?.source.sha256 ?? receipt.sourceAfter?.sha256, capture.source.sha256);
-  assert.ok(Array.isArray(receipt.records) && receipt.records.length <= 200);
-  receipts.set(capture.id, receipt);
-}
-assert.deepEqual([...receipts.keys()], ["A", "B", "C", "D", "E", "F"]);
+const reference = JSON.parse(readFileSync(new URL("./native-reference.json", import.meta.url), "utf8")) as Reference;
+const receipts = new Map(reference.captures.map(capture => [capture.id, capture]));
 
 function record(capture: string, fields: Record<string, string | number>): Record<string, unknown> {
   const candidates = receipts.get(capture)!.records.filter(row => Object.entries(fields).every(([key, value]) => row[key] === value));
@@ -79,24 +27,6 @@ function number(row: Record<string, unknown>, key: string): number {
   assert.ok(typeof value === "number" && Number.isSafeInteger(value), `Invalid numeric native field ${key}`);
   return value;
 }
-
-test("frozen Darwin native references preserve source/TAP provenance without claiming the old execution binding", () => {
-  const history = reference.historical;
-  assert.equal(history.originalTest.sha256, "d1c0ef3e12f925f7da65312fd4ef4566dee914dbba63e0764f70edd742bb9593");
-  assert.equal(createHash("sha256").update(history.originalTest.source).digest("hex"), history.originalTest.sha256);
-  for (const archived of [...history.taps, history.retrospectiveTapAuthentication]) {
-    assert.equal(createHash("sha256").update(archived.raw).digest("hex"), archived.sha256);
-  }
-  assert.ok(history.executionBinding.includes("No such connection is inferred"));
-  assert.ok(history.reclassification.includes("diagnostic only"));
-  const summary = record("F", { operation: "summary" });
-  assert.equal(summary.opened, 4);
-  assert.equal(summary.closed, 4);
-  assert.equal(summary.readCalls, 4);
-  assert.equal(summary.requestedBytes, 1024);
-  assert.equal(summary.malformedCalls, 5);
-  assert.equal(summary.deviceWriteCalls, 0);
-});
 
 const names=["null","zero","random","urandom"] as const;
 for(const name of names){

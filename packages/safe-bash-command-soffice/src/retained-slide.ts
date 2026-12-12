@@ -56,7 +56,7 @@ export class RetainedSlide {
     this.cellParagraphs = new SlideRecords(storage, 6);
     this.cellLayouts = new SlideRecords(storage, 9);
     this.cellFills = new SlideRecords(storage, 1);
-    this.cellBorders = new SlideRecords(storage, 8);
+    this.cellBorders = new SlideRecords(storage, 12);
     this.cellSpans = new SlideRecords(storage, 1);
     this.cells = new RetainedOfficeBlocks(storage, signal);
   }
@@ -474,7 +474,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       cellParagraph+=count;rowTop=bottom;await yieldTurn(signal);
     }
     if(borderRows){
-      const borderEdges=new SlideRecords(storage,11);
+      const borderEdges=new SlideRecords(storage,12);
       const horizontalJunctions=new IntegerTable(storage),verticalJunctions=new IntegerTable(storage);
       const junction=(row:number,column:number)=>(BigInt(row)<<32n)|BigInt(column);
       for(let record=0;record<borderRows.count;record++){
@@ -494,20 +494,20 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
           }
           const borders=await slide.cellBorders.get(first!+cell);
           const edge=async(side:number,neighbor:number|undefined,opposite:number,x1:number,y1:number,x2:number,y2:number)=>{
-            let color=borders[side*2]!,weight=borders[side*2+1]!;
+            let color=borders[side*3]!,weight=borders[side*3+1]!,pattern=borders[side*3+2]!;
             if(neighbor!==undefined){
-              const adjacent=await slide.cellBorders.get(neighbor),paint=adjacent[opposite*2]!,size=adjacent[opposite*2+1]!;
-              const authored=!Number.isNaN(color)||!Number.isNaN(weight),other=!Number.isNaN(paint)||!Number.isNaN(size);
+              const adjacent=await slide.cellBorders.get(neighbor),paint=adjacent[opposite*3]!,size=adjacent[opposite*3+1]!,dash=adjacent[opposite*3+2]!;
+              const authored=!Number.isNaN(color)||!Number.isNaN(weight)||!Number.isNaN(pattern),other=!Number.isNaN(paint)||!Number.isNaN(size)||!Number.isNaN(dash);
               // An authored edge supersedes the fallback. Visible neighboring edges
               // survive noFill; competing visible edges use the greater width.
-              if(other&&(!authored||(color<0&&paint>=0)||(paint>=0&&color>=0&&size>weight))){color=paint;weight=size;}
+              if(other&&(!authored||(color<0&&paint>=0)||(paint>=0&&color>=0&&size>weight))){color=paint;weight=size;pattern=dash;}
             }
             if(color<0||weight===0)return;
             const header=row===0&&(side!==0||cell===0);
             if(Number.isNaN(weight))weight=header?0.75:0.5;
             const startRow=side===2?row!:row!+verticalSpan!,endRow=side===3?row!+verticalSpan!:row!;
             const startColumn=side===1?cell+span:cell,endColumn=side===0?cell:cell+span;
-            await borderEdges.add([x1,y1,x2,y2,color,weight,Number(header),startRow,startColumn,endRow,endColumn]);
+            await borderEdges.add([x1,y1,x2,y2,color,weight,Number(header),startRow,startColumn,endRow,endColumn,pattern]);
             const junctions=side<2?verticalJunctions:horizontalJunctions;
             for(let offset=0;offset<=(side<2?verticalSpan!:span);offset++){
               const key=side<2?junction(row!+offset,startColumn):junction(startRow,cell+offset);
@@ -528,14 +528,16 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       for(let edge=0;edge<borderEdges.count;edge++){
         const values=await borderEdges.get(edge);
         let [x1,y1,x2,y2]=values;
-        const [, , , ,color,weight,header,startRow,startColumn,endRow,endColumn]=values;
+        const [, , , ,color,weight,header,startRow,startColumn,endRow,endColumn,pattern]=values;
         const horizontal=y1===y2,junctions=horizontal?verticalJunctions:horizontalJunctions;
         const start=Number(await junctions.get(junction(startRow!,startColumn!))),end=Number(await junctions.get(junction(endRow!,endColumn!)));
         const before=start?(await borderEdges.get(start-1))[5]!/2:0,after=end?(await borderEdges.get(end-1))[5]!/2:0;
         if(horizontal){x1!-=before;x2!+=after;}else{y1!-=before;y2!+=after;}
         const fallback=header?"0.5 0.55 0.62":"0.7 0.72 0.75";
         const rgb=Number.isNaN(color)?fallback:[16,8,0].map(shift=>formatPdfNumber((color!>>shift&255)/255)).join(' ');
-        await pdf.append(`q\n${rgb} RG\n${formatPdfNumber(weight!)} w\n${formatPdfNumber(x1!)} ${formatPdfNumber(y1!)} m\n${formatPdfNumber(x2!)} ${formatPdfNumber(y2!)} l\nS\nQ\n`);
+        // Impress table dashes use fixed point lengths, independent of line width.
+        const dash=pattern===1?"8 2.5":pattern===2?"0.5 1":pattern===3?"8 2.5 2.5 2.5":pattern===4?"8 2.5 2.5 2.5 2.5 2.5":"";
+        await pdf.append(`q\n[${dash}] 0 d\n${rgb} RG\n${formatPdfNumber(weight!)} w\n${formatPdfNumber(x1!)} ${formatPdfNumber(y1!)} m\n${formatPdfNumber(x2!)} ${formatPdfNumber(y2!)} l\nS\nQ\n`);
         await yieldTurn(signal);
       }
     }

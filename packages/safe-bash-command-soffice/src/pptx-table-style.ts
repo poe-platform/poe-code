@@ -24,14 +24,20 @@ export async function pptxTableCellFill(index: OfficeXml, properties: OfficeElem
   return undefined;
 }
 
-/** Color/width pairs for left, right, top, bottom. NaN inherits; -1 is explicit noFill. */
+/** Color/width/pattern triples for left, right, top, bottom. NaN inherits; -1 is explicit noFill. */
 export async function pptxTableCellBorders(index: OfficeXml, properties: OfficeElement,
   colors: Awaited<ReturnType<typeof pptxTextStyles>>, borders: number[]) {
   const edges = ["lnL", "lnR", "lnT", "lnB"];
   for await (const line of index.elements(properties.open + 1, properties.end, edges, true)) {
-    const edge = edges.indexOf(await index.name(line.name)) * 2;
+    const edge = edges.indexOf(await index.name(line.name)) * 3;
     const paint = await pptxTableCellFill(index, line, colors);
     if (paint !== undefined) borders[edge] = paint;
+    for await (const dash of index.elements(line.open + 1, line.end, ["prstDash"], true)) {
+      const preset = await attribute(index, dash, "val");
+      borders[edge + 2] = preset === "solid" ? 0 : ["dot", "sysDot"].includes(preset ?? "") ? 2
+        : ["dashDot", "lgDashDot", "sysDashDot"].includes(preset ?? "") ? 3
+        : ["lgDashDotDot", "sysDashDotDot"].includes(preset ?? "") ? 4 : 1;
+    }
     const value = await attribute(index, line, "w");
     if (value !== undefined) {
       const emu = Number(value);

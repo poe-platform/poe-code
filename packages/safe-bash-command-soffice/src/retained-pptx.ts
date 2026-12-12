@@ -874,7 +874,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                   await values.add(value);
                   await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,0,-1]);
                 }
-                const margins=[7.2,7.2,3.6,3.6],borders=Array<number>(8).fill(NaN);let fill=cellStyle!.fill,anchor=0,direction=0;
+                const margins=[7.2,7.2,3.6,3.6],borders=Array<number>(12).fill(NaN);let fill=cellStyle!.fill,anchor=0,direction=0;
                 for await(const properties of index.elements(cell.open+1,cell.end,['tcPr'],true)){
                   const range=await index.attribute(properties,'anchor');
                   if(range&&range.length>64)throw new Error('Invalid PPTX table cell anchor');

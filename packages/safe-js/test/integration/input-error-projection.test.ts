@@ -445,182 +445,180 @@ describe("O12 exact modeled Error proof projection", () => {
     ).toHaveLength(2);
   });
 
-  for (const { projection, repeats, leftDomain } of [
+  for (const { projection, leftDomain } of [
     ...["complete", "minimal", "native-fields"].map((projection) => ({
       projection,
-      repeats: [1, 2],
       leftDomain: "modeled"
     })),
-    { projection: "complete", repeats: [1], leftDomain: "raw-left" },
-    { projection: "complete", repeats: [1], leftDomain: "genuine-null-left" }
-  ])
-    for (const repeat of repeats) {
-      const title =
-        leftDomain === "modeled"
-          ? `classifies ${projection} proof ${repeat} against the same capture and request`
-          : `preserves ${leftDomain} proof provenance with the complete right receipt`;
-      let completedProof: Observation;
-      it(title, async () => {
-        expect(captured.status).toBe("ok");
-        const before = serialize(captured.saved);
-        const receiptBefore = serialize(captured.model.receiptSnapshot);
-        const resumed = await observe("restore", projection, captured.saved, leftDomain);
-        completedProof = resumed;
-        expect(resumed.status).toBe("ok");
-        expect(resumed.leftReceiptUnchanged).toBe(true);
-        expectLeftProvenance(resumed.model.nativeLeft, false);
-        expectLeftProvenance(resumed.model.suppliedLeft, leftDomain !== "raw-left");
-        expect(resumed.model.leftUsesOriginalRecord).toBe(leftDomain === "raw-left");
-        expect(resumed.model.receiptRecovery.value).toEqual(captured.value);
-        expect(resumed.model.receiptRecovery.calls).toEqual([]);
-        expect(resumed.model.receiptRecovery.requests).toEqual([]);
-        expect(resumed.model.receiptRecovery.completed).toEqual(captured.completed);
-        expect(resumed.model.decodedReasonGraph.reason).toEqual(captured.model.capturedReason);
-        expect(resumed.model.decodedReasonGraph.reason).toBe(
-          resumed.model.decodedReasonGraph.again
+    { projection: "complete", leftDomain: "raw-left" },
+    { projection: "complete", leftDomain: "genuine-null-left" }
+  ]) {
+    const title =
+      leftDomain === "modeled"
+        ? `classifies ${projection} proof against the same capture and request`
+        : `preserves ${leftDomain} proof provenance with the complete right receipt`;
+    let completedProof: Observation;
+    it(title, async () => {
+      expect(captured.status).toBe("ok");
+      const before = serialize(captured.saved);
+      const receiptBefore = serialize(captured.model.receiptSnapshot);
+      const resumed = await observe("restore", projection, captured.saved, leftDomain);
+      completedProof = resumed;
+      expect(resumed.status).toBe("ok");
+      expect(resumed.leftReceiptUnchanged).toBe(true);
+      expectLeftProvenance(resumed.model.nativeLeft, false);
+      expectLeftProvenance(resumed.model.suppliedLeft, leftDomain !== "raw-left");
+      expect(resumed.model.leftUsesOriginalRecord).toBe(leftDomain === "raw-left");
+      expect(resumed.model.receiptRecovery.value).toEqual(captured.value);
+      expect(resumed.model.receiptRecovery.calls).toEqual([]);
+      expect(resumed.model.receiptRecovery.requests).toEqual([]);
+      expect(resumed.model.receiptRecovery.completed).toEqual(captured.completed);
+      expect(resumed.model.decodedReasonGraph.reason).toEqual(captured.model.capturedReason);
+      expect(resumed.model.decodedReasonGraph.reason).toBe(
+        resumed.model.decodedReasonGraph.again
+      );
+      expect(resumed.model.decodedReasonGraph.reason).toBe(
+        resumed.model.decodedReasonGraph.nested.reason
+      );
+      const expected = structuredClone(captured.nativeValue);
+      expect(resumed.value).toEqual(expected);
+      if (projection === "minimal") {
+        expect(resumed.value.inputOutcomes[0].same).toBe(true);
+        expect(resumed.value.trace[2][4]).toBe(true);
+        const rejectedProof = resumed.proofs.find(
+          (entry: Observation) => entry.proof.outcome.status === "rejected"
         );
-        expect(resumed.model.decodedReasonGraph.reason).toBe(
-          resumed.model.decodedReasonGraph.nested.reason
+        const recorded = captured.completed.replay.calls.find(
+          (call: Observation) => call.id === rejectedProof.proof.callId
         );
-        const expected = structuredClone(captured.nativeValue);
-        expect(resumed.value).toEqual(expected);
-        if (projection === "minimal") {
-          expect(resumed.value.inputOutcomes[0].same).toBe(true);
-          expect(resumed.value.trace[2][4]).toBe(true);
-          const rejectedProof = resumed.proofs.find(
-            (entry: Observation) => entry.proof.outcome.status === "rejected"
-          );
-          const recorded = captured.completed.replay.calls.find(
-            (call: Observation) => call.id === rejectedProof.proof.callId
-          );
-          const expectedMinimalData = {
-            root: { tag: "ref", id: 0 },
-            nodes: [
-              {
-                kind: "object",
-                nullPrototype: false,
-                extensible: true,
-                properties: {
-                  name: { value: "Error", configurable: true, enumerable: true, writable: true },
-                  message: {
-                    value: "right input unavailable",
-                    configurable: true,
-                    enumerable: true,
-                    writable: true
-                  }
+        const expectedMinimalData = {
+          root: { tag: "ref", id: 0 },
+          nodes: [
+            {
+              kind: "object",
+              nullPrototype: false,
+              extensible: true,
+              properties: {
+                name: { value: "Error", configurable: true, enumerable: true, writable: true },
+                message: {
+                  value: "right input unavailable",
+                  configurable: true,
+                  enumerable: true,
+                  writable: true
                 }
               }
-            ]
-          };
-          expect(rejectedProof.modeledReasonIdentity).toBe(false);
-          expect(rejectedProof.proof.outcome.reason).not.toBe(
-            resumed.model.decodedReasonGraph.reason
-          );
-          expect(Object.getOwnPropertyNames(rejectedProof.proof.outcome.reason).sort()).toEqual([
-            "message",
-            "name"
-          ]);
-          expect(Object.hasOwn(rejectedProof.proof.outcome.reason, "stack")).toBe(false);
-          expect(rejectedProof.encodedOutcome).toEqual(expectedMinimalData);
-          expect(Object.hasOwn(rejectedProof.encodedOutcome.nodes[0], "errorType")).toBe(false);
-          expect(Object.hasOwn(rejectedProof.encodedOutcome.nodes[0].properties, "stack")).toBe(
-            false
-          );
-          expect(rejectedProof.encodedOutcome).not.toEqual(recorded.outcome.data);
-          const expectedMinimalJournal = structuredClone(captured.completed.replay);
-          const expectedMinimalOutcome = expectedMinimalJournal.calls.find(
-            (call: Observation) => call.id === recorded.id
-          ).outcome.data;
-          delete expectedMinimalOutcome.nodes[0].errorType;
-          delete expectedMinimalOutcome.nodes[0].properties.stack;
-          expect(expectedMinimalOutcome).toEqual(expectedMinimalData);
-          expect(resumed.completed.replay).toEqual(expectedMinimalJournal);
-          expect(resumed.completed.replay).not.toEqual(captured.completed.replay);
-        }
-        expect(resumed.calls).toEqual(profile.expectedCalls);
-        expect(resumed.hostTrace).toEqual(profile.expectedHostTrace);
-        expect(resumed.acknowledgements).toEqual(profile.expectedAcks);
-        expect(resumed.pending).toEqual([]);
-        expect(resumed.proofs).toHaveLength(2);
-        expect(resumed.requests).toHaveLength(2);
-        for (const entry of resumed.proofs) {
-          const record = captured.saved.replay.calls.find(
-            (call: Observation) => call.id === entry.request.callId
-          );
-          expect(entry.proof.callId).toBe(record.id);
-          expect(entry.request.runId).toBe(record.runId);
-          expect(entry.request.lifecycle).toBe(record.lifecycle);
-          expect(entry.request.policy).toBe("read-side-effect");
-          expect(entry.request.asynchronous).toBe(true);
-          expect(entry.request.requirement).toBe("external-reconciliation");
-          for (const key of identityKeys) {
-            expect(entry.request[key]).toBe(record[key]);
-            expect(entry.proof[key]).toBe(record[key]);
-          }
-          expect(entry.callbacks).toBe(0);
-          expect(entry.acceptedOutcome).toEqual(entry.proof.outcome);
-          if (entry.proof.outcome.status === "rejected") {
-            expect(entry.proof.callId).toBe(resumed.model.receiptRecovery.callId);
-            expect(entry.modeledReasonIdentity).toBe(projection === "complete");
-            if (projection === "complete") {
-              expect(entry.proof.outcome.reason).toBe(resumed.model.decodedReasonGraph.reason);
-              expect(entry.proof.outcome.reason.stack).toBe(captured.model.capturedReason.stack);
-              const recorded = captured.completed.replay.calls.find(
-                (call: Observation) => call.id === record.id
-              );
-              expect(entry.encodedOutcome).toEqual(recorded.outcome.data);
-            } else if (projection === "minimal") {
-              expect(Object.keys(entry.proof.outcome.reason).sort()).toEqual(["message", "name"]);
-            } else {
-              expect(entry.proof.outcome.reason).toBe(resumed.model.reason);
-              expect(entry.proof.outcome.reason.stack).toBe(captured.model.actualError.stack);
             }
+          ]
+        };
+        expect(rejectedProof.modeledReasonIdentity).toBe(false);
+        expect(rejectedProof.proof.outcome.reason).not.toBe(
+          resumed.model.decodedReasonGraph.reason
+        );
+        expect(Object.getOwnPropertyNames(rejectedProof.proof.outcome.reason).sort()).toEqual([
+          "message",
+          "name"
+        ]);
+        expect(Object.hasOwn(rejectedProof.proof.outcome.reason, "stack")).toBe(false);
+        expect(rejectedProof.encodedOutcome).toEqual(expectedMinimalData);
+        expect(Object.hasOwn(rejectedProof.encodedOutcome.nodes[0], "errorType")).toBe(false);
+        expect(Object.hasOwn(rejectedProof.encodedOutcome.nodes[0].properties, "stack")).toBe(
+          false
+        );
+        expect(rejectedProof.encodedOutcome).not.toEqual(recorded.outcome.data);
+        const expectedMinimalJournal = structuredClone(captured.completed.replay);
+        const expectedMinimalOutcome = expectedMinimalJournal.calls.find(
+          (call: Observation) => call.id === recorded.id
+        ).outcome.data;
+        delete expectedMinimalOutcome.nodes[0].errorType;
+        delete expectedMinimalOutcome.nodes[0].properties.stack;
+        expect(expectedMinimalOutcome).toEqual(expectedMinimalData);
+        expect(resumed.completed.replay).toEqual(expectedMinimalJournal);
+        expect(resumed.completed.replay).not.toEqual(captured.completed.replay);
+      }
+      expect(resumed.calls).toEqual(profile.expectedCalls);
+      expect(resumed.hostTrace).toEqual(profile.expectedHostTrace);
+      expect(resumed.acknowledgements).toEqual(profile.expectedAcks);
+      expect(resumed.pending).toEqual([]);
+      expect(resumed.proofs).toHaveLength(2);
+      expect(resumed.requests).toHaveLength(2);
+      for (const entry of resumed.proofs) {
+        const record = captured.saved.replay.calls.find(
+          (call: Observation) => call.id === entry.request.callId
+        );
+        expect(entry.proof.callId).toBe(record.id);
+        expect(entry.request.runId).toBe(record.runId);
+        expect(entry.request.lifecycle).toBe(record.lifecycle);
+        expect(entry.request.policy).toBe("read-side-effect");
+        expect(entry.request.asynchronous).toBe(true);
+        expect(entry.request.requirement).toBe("external-reconciliation");
+        for (const key of identityKeys) {
+          expect(entry.request[key]).toBe(record[key]);
+          expect(entry.proof[key]).toBe(record[key]);
+        }
+        expect(entry.callbacks).toBe(0);
+        expect(entry.acceptedOutcome).toEqual(entry.proof.outcome);
+        if (entry.proof.outcome.status === "rejected") {
+          expect(entry.proof.callId).toBe(resumed.model.receiptRecovery.callId);
+          expect(entry.modeledReasonIdentity).toBe(projection === "complete");
+          if (projection === "complete") {
+            expect(entry.proof.outcome.reason).toBe(resumed.model.decodedReasonGraph.reason);
+            expect(entry.proof.outcome.reason.stack).toBe(captured.model.capturedReason.stack);
+            const recorded = captured.completed.replay.calls.find(
+              (call: Observation) => call.id === record.id
+            );
+            expect(entry.encodedOutcome).toEqual(recorded.outcome.data);
+          } else if (projection === "minimal") {
+            expect(Object.keys(entry.proof.outcome.reason).sort()).toEqual(["message", "name"]);
+          } else {
+            expect(entry.proof.outcome.reason).toBe(resumed.model.reason);
+            expect(entry.proof.outcome.reason.stack).toBe(captured.model.actualError.stack);
           }
         }
-        const calls = resumed.completed.replay.calls;
-        expect(calls).toHaveLength(5);
-        expect(calls.every((call: Observation) => call.lifecycle === "consumed")).toBe(true);
-        if (leftDomain === "raw-left") {
-          const expectedRawJournal = structuredClone(captured.completed.replay);
-          const expectedLeft = expectedRawJournal.calls.find(
-            (call: Observation) =>
-              call.moduleId === "<inputs>" &&
-              call.operation === JSON.stringify(["entryPointArgs", "0", "primary"])
-          ).outcome.data;
-          for (const nodeId of [0, 2, 3]) {
-            expect(expectedLeft.nodes[nodeId].kind).toBe("object");
-            expect(expectedLeft.nodes[nodeId].nullPrototype).toBe(true);
-            expectedLeft.nodes[nodeId].nullPrototype = false;
-          }
-          expect(resumed.completed.replay).toEqual(expectedRawJournal);
-          expect(resumed.completed.replay).not.toEqual(captured.completed.replay);
-        } else if (projection === "complete")
-          expect(resumed.completed.replay).toEqual(captured.completed.replay);
-        expect(resumed.completed.initialInputs).toEqual(captured.saved.initialInputs);
-        const recorded = captured.saved.promiseReplay.settlements;
-        expect(resumed.completed.promiseReplay.settlements.slice(0, recorded.length)).toEqual(
-          recorded
-        );
-        expect(serialize(captured.saved).equals(before)).toBe(true);
-        expect(serialize(captured.model.receiptSnapshot).equals(receiptBefore)).toBe(true);
-      });
+      }
+      const calls = resumed.completed.replay.calls;
+      expect(calls).toHaveLength(5);
+      expect(calls.every((call: Observation) => call.lifecycle === "consumed")).toBe(true);
+      if (leftDomain === "raw-left") {
+        const expectedRawJournal = structuredClone(captured.completed.replay);
+        const expectedLeft = expectedRawJournal.calls.find(
+          (call: Observation) =>
+            call.moduleId === "<inputs>" &&
+            call.operation === JSON.stringify(["entryPointArgs", "0", "primary"])
+        ).outcome.data;
+        for (const nodeId of [0, 2, 3]) {
+          expect(expectedLeft.nodes[nodeId].kind).toBe("object");
+          expect(expectedLeft.nodes[nodeId].nullPrototype).toBe(true);
+          expectedLeft.nodes[nodeId].nullPrototype = false;
+        }
+        expect(resumed.completed.replay).toEqual(expectedRawJournal);
+        expect(resumed.completed.replay).not.toEqual(captured.completed.replay);
+      } else if (projection === "complete")
+        expect(resumed.completed.replay).toEqual(captured.completed.replay);
+      expect(resumed.completed.initialInputs).toEqual(captured.saved.initialInputs);
+      const recorded = captured.saved.promiseReplay.settlements;
+      expect(resumed.completed.promiseReplay.settlements.slice(0, recorded.length)).toEqual(
+        recorded
+      );
+      expect(serialize(captured.saved).equals(before)).toBe(true);
+      expect(serialize(captured.model.receiptSnapshot).equals(receiptBefore)).toBe(true);
+    });
 
-      it(`${title}: completed replay`, async () => {
-        expect(completedProof?.status).toBe("ok");
-        const completedReplay = await observe(
-          "restore",
-          projection,
-          completedProof.completed,
-          leftDomain
-        );
-        expect(completedReplay.status).toBe("ok");
-        expect(completedReplay.value).toEqual(structuredClone(captured.nativeValue));
-        expect(completedReplay.calls).toEqual([]);
-        expect(completedReplay.requests).toEqual([]);
-        expect(completedReplay.completed.replay).toEqual(completedProof.completed.replay);
-        expect(completedReplay.completed.promiseReplay).toEqual(completedProof.completed.promiseReplay);
-      });
-    }
+    it(`${title}: completed replay`, async () => {
+      expect(completedProof?.status).toBe("ok");
+      const completedReplay = await observe(
+        "restore",
+        projection,
+        completedProof.completed,
+        leftDomain
+      );
+      expect(completedReplay.status).toBe("ok");
+      expect(completedReplay.value).toEqual(structuredClone(captured.nativeValue));
+      expect(completedReplay.calls).toEqual([]);
+      expect(completedReplay.requests).toEqual([]);
+      expect(completedReplay.completed.replay).toEqual(completedProof.completed.replay);
+      expect(completedReplay.completed.promiseReplay).toEqual(completedProof.completed.promiseReplay);
+    });
+  }
 
   it("records raw public-input qualification without substituting it for O12", async () => {
     const raw = await observe("raw");

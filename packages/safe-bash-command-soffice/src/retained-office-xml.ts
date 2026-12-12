@@ -15,8 +15,25 @@ export class OfficeXml {
   constructor(readonly xml: RetainedXml, private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.index = new IntegerTable(storage); }
   async retain(tokens: AsyncIterable<XmlLexicalToken> = this.xml.tokens()): Promise<void> {
     const bytes = new Uint8Array(tokenBytes), view = new DataView(bytes.buffer);
+    const spaces = new IntegerTable(this.storage);
+    let depth = 0, preserveSpace = false, spaceAttribute = false;
     for await (const token of tokens) {
       this.signal.throwIfAborted();
+      if (token.kind === "start-name") {
+        await spaces.set(BigInt(depth++), BigInt(Number(preserveSpace)));
+      } else if (token.kind === "attribute-name") {
+        let name = "";
+        if (token.range.length === 9) for await (const chunk of this.xml.read(token.range)) name += new TextDecoder().decode(chunk);
+        spaceAttribute = name === "xml:space";
+      } else if (token.kind === "attribute-value" && spaceAttribute) {
+        let value = "";
+        if (token.range.length <= 64) for await (const chunk of this.xml.value(token.range, true)) value += new TextDecoder().decode(chunk);
+        if (value === "preserve" || value === "default") preserveSpace = value === "preserve";
+        spaceAttribute = false;
+      }
+      bytes[2] = Number(preserveSpace);
+      if ((token.kind === "end-name" || token.kind === "start-end" && token.empty) && depth)
+        preserveSpace = await spaces.get(BigInt(--depth)) === 1n;
       const block = BigInt(Math.floor(this.count / tokensPerBlock));
       if (this.count % tokensPerBlock === 0)
         await this.index.set(block, BigInt(this.storage.allocate(tokenBytes * tokensPerBlock)));
@@ -34,7 +51,7 @@ export class OfficeXml {
     const block = Number(await this.index.get(BigInt(Math.floor(index / tokensPerBlock))));
     const bytes = await this.storage.read(block + index % tokensPerBlock * tokenBytes, tokenBytes);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    return {kind: kinds[bytes[0]!], range: {start: view.getFloat64(8), length: view.getFloat64(16)}, empty: bytes[1] === 1};
+    return {kind: kinds[bytes[0]!], range: {start: view.getFloat64(8), length: view.getFloat64(16)}, empty: bytes[1] === 1, preserveSpace: bytes[2] === 1};
   }
   async name(range: XmlRange): Promise<string> {
     let local = "", colon = false;

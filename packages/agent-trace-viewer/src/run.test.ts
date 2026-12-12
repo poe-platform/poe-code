@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFs, readText } from "../../../tests/helpers/config-filesystem.js";
 import { stripAnsi } from "toolcraft-design";
 import type { ActionContext, ExplorerConfig } from "toolcraft-design";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import type { NormalizedTrace, TraceReader, TraceReference } from "@poe-code/agent-traces";
 
 const mocks = vi.hoisted(() => ({

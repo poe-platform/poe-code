@@ -1,4 +1,4 @@
-import { statFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import path from "node:path";
 import {
   openTraceIndex,

@@ -1,5 +1,5 @@
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import os from "node:os";
 import path from "node:path";
 

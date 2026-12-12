@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 export interface RalphHooks {
   from: string;
   strategy?: "auto" | "symlink" | "transform";

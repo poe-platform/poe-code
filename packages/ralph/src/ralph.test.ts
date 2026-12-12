@@ -1,7 +1,7 @@
 import path from "node:path";
 import { describe, expect, it, vi, onTestFinished } from "vitest";
 import { createFs, readText, directoryNames } from "../testing/filesystem.js";
-import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { resolveRunLogDir } from "@poe-code/agent-harness-tools";
 import { discoverDocs } from "./discovery/discovery.js";
 import {

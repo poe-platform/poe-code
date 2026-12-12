@@ -1,7 +1,7 @@
-import { posixPath as path } from "@poe-code/safe-fs/contracts";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs/contracts";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { resolveWorkflowPath } from "@poe-code/agent-harness-tools";
 import { runRalph } from "../run/ralph.js";
 import type { AgentRunInput, AgentRunResult, RalphRunResult } from "../types.js";

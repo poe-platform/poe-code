@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { createFs, readText } from "../testing/filesystem.js";
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 
 it("runs and updates a Ralph plan through SafeFS without Node", async () => {
   const result = await build({

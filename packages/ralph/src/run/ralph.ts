@@ -1,13 +1,13 @@
-import { posixPath as path } from "@poe-code/safe-fs/contracts";
+import { posixPath as path } from "@poe-platform/safe-fs/contracts";
 import { openDefaultFileSystem } from "#ralph-filesystem";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import {
   readFuseFile,
   writeFuseFile,
   statFusePath,
   removeFusePath,
   renameFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import {
   archivePlan as archivePlanShared,
   ensureSafeRunLogDir,

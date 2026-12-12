@@ -493,8 +493,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const next = style && !style.done ? style.value : undefined;
                 const active = next && next.start <= position ? next : undefined;
                 const count = Math.min(bytes.length - offset, (active ? active.start + active.length : next?.start ?? Infinity) - position);
-                for (const character of decoder.decode(bytes.subarray(offset, offset + count), {stream: true}))
-                  length += docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily, false, active?.characterSpacing);
+                for (const character of decoder.decode(bytes.subarray(offset, offset + count), {stream: true})) {
+                  const display = active?.smallCaps && !active.pageField ? character.toUpperCase() : character;
+                  const size = (active?.size ?? 10) * (display !== character ? 0.8 : 1);
+                  length += docxRunWidth(display, size, !!active?.bold, !!active?.italic, active?.fontFamily, false, active?.characterSpacing);
+                }
                 offset += count; position += count;
               }
               await yieldTurn(signal);
@@ -663,8 +666,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
             runBox = undefined;
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxParagraphBorder) => {
-            const scale = horizontalScale / 100;
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxParagraphBorder, smallCaps = false) => {
+            const scale = horizontalScale / 100, originalSize = size;
             await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
             const flush = async () => {
@@ -771,7 +774,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await paintMath(math, runX, runY + docxMathRise(math, textAscent, textDescent), textPaint);
                 runX += math.width * docxMathSize;
                 await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
-              } else if (character !== "\n") chunk += character;
+              } else if (character !== "\n") {
+                const display = smallCaps ? character.toUpperCase() : character;
+                const paintSize = originalSize * (display !== character ? 0.8 : 1);
+                if (paintSize !== size) { await flush(); size = paintSize; }
+                chunk += display;
+              }
               const point = character.codePointAt(0)!;
               characterPosition += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
             }
@@ -812,7 +820,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await pdf.append(`${active?.baselineRise ?? 0} Ts\n`);
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border, active?.smallCaps && !active.pageField);
               offset += length; position += length;
             }
           }

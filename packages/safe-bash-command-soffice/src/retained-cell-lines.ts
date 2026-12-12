@@ -49,10 +49,12 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         // Keep Writer's rounded total height: separately rounding descent adds
         // a twip per line at some sizes. Mixed runs still maximize both bounds.
         const below = writer ? Math.round(docxFontHeight(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) * 20) / 20 - ascent : impress ? deviceMetric(docxFontDescent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : 0;
+        const display = active?.smallCaps && !active.pageField ? character.toUpperCase() : character;
+        const paintSize = (active?.size ?? runSize) * (display !== character ? 0.8 : 1);
         const tracking = active?.characterSpacing ?? 0;
-        const leadingTracking = tracking < 0 && tracking === previousSpacing ? docxCharacterSpacing(tracking, active?.size ?? runSize) : 0;
+        const leadingTracking = tracking < 0 && tracking === previousSpacing ? docxCharacterSpacing(tracking, paintSize) : 0;
         if (!blank && space) wordTracking = leadingTracking;
-        let advance = math ? math.width * docxMathSize : docxRunWidth(character, active?.size ?? runSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100 + docxCharacterSpacing(Math.max(0, tracking), active?.size ?? runSize) + leadingTracking;
+        let advance = math ? math.width * docxMathSize : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100 + docxCharacterSpacing(Math.max(0, tracking), paintSize) + leadingTracking;
         previousSpacing = tracking;
         if (math && advance > width) throw new Error("Unsupported DOCX equation: wider than the table cell");
         if (!blank && used && used + advance > width) {

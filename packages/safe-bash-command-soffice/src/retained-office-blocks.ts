@@ -783,9 +783,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
               const active = !style.done && style.value.start <= cursor ? style.value : undefined;
               const point = character.codePointAt(0)!, count = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
               const math = active?.math;
-              const advance = math ? math.width * docxMathSize : docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
+              const display = active?.smallCaps && !active.pageField ? character.toUpperCase() : character;
+              const paintSize = (active?.size ?? 10) * (display !== character ? 0.8 : 1);
+              const advance = math ? math.width * docxMathSize : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
               if (math && advance > available) throw new Error("Unsupported DOCX equation: wider than the table cell");
-              for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.escapementSize ?? active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math ? 0 : docxCharacterSpacing(active?.characterSpacing, active?.size ?? 10), math ? 0 : active?.emphasis, math ? undefined : active?.border)) yield line(span);
+              for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.escapementSize ?? active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), math ? 0 : active?.emphasis, math ? undefined : active?.border)) yield line(span);
               cursor += count;
             }
           }

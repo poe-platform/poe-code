@@ -199,7 +199,7 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
   return result;
 }
 
-function paragraphStyle(style: string): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill"> & {pageBreakBefore?: boolean} {
+function paragraphStyle(style: string, graphicOnly = false): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill"> & {pageBreakBefore?: boolean} {
   // Writer's HTML Text Body style: 115% leading and 5mm below, in twips.
   const result: {spaceBefore: number; spaceAfter: number; lineSpacing: DocxLineSpacing; indent?: DocxIndent; paragraphFill?: string; pageBreakBefore?: boolean} = { spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: { line: 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
@@ -233,7 +233,7 @@ function paragraphStyle(style: string): Pick<DocBlock, "spaceBefore" | "spaceAft
     }
     if (!["margin", "margin-top", "margin-bottom", "margin-left", "margin-right"].includes(property)) return;
     const values = declaration.value.children.toArray().map(value => {
-      const length = cssLength(value);
+      const length = graphicOnly && value.type === "Number" ? undefined : cssLength(value);
       return length !== undefined && length >= 0 ? length : undefined;
     });
     if (!values.length || values.length > (property === "margin" ? 4 : 1) || values.some(value => value === undefined)) return;
@@ -311,6 +311,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   let firstLine: number | undefined;
   let leftMargin = 0;
   let spacing: ReturnType<typeof paragraphStyle> = {};
+  let paragraphCss = "";
   let styles: NonNullable<DocBlock["styles"]> = [];
   const tables: { rows: string[][]; row: string[]; cell: string | undefined; styles: NonNullable<DocBlock["styles"]>; cellStyles: NonNullable<DocBlock["cellStyles"]>; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; styleOffset: number; top: number }[] = [];
   const cellContent = (table: typeof tables[number], offset = 0, styleIndex = 0) => {
@@ -379,6 +380,14 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           sourceOffset += line.length + 1;
         }
         if (normalized.length) block.styles = normalized;
+      }
+      if (block.styles?.every(style => style.image) && value === "\ufffc".repeat(block.styles.length)) {
+        // Writer imports graphic-only paragraphs with Text Body defaults and
+        // ignores unitless zero margins; explicit lengths such as 0pt remain valid.
+        const imageSpacing = paragraphStyle(paragraphCss, true);
+        block.spaceBefore = imageSpacing.spaceBefore!;
+        block.spaceAfter = imageSpacing.spaceAfter!;
+        block.lineSpacing ??= imageSpacing.lineSpacing;
       }
       blocks.push(block);
       marker = "";
@@ -505,6 +514,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     } else if (tag === "pre") {
       flush();
       spacing = {};
+      paragraphCss = "";
       leftMargin = margin;
       alignment = style.alignment;
       firstLine = style.firstLine;
@@ -514,6 +524,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (tag === "br" && !exit) append("\n", style);
     } else if (boundaries.has(tag) || tag === "body") {
       flush();
+      paragraphCss = tag === "p" && !exit ? attribute ?? "" : "";
       spacing = tag === "p" && !exit ? {...paragraph, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
       leftMargin = margin;
       if (tag === "p" && pageBreakBefore) blocks.push({kind: "pageBreakBefore"});

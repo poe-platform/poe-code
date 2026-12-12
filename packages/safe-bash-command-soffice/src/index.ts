@@ -1079,6 +1079,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const spacingRule = block.lineSpacing;
       const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
       const text = block.text ?? "", styles = block.styles ?? [];
+      const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);
       let textAscent = 0, textDescent = 0;
       if (styles.some(style => style.math)) for (const style of styles) {
         const surroundingSize = style.size ?? size;
@@ -1183,7 +1184,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const equations = [];
         // Layouts without page margins already anchor the default-font baseline.
         const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading);
-        let ascent = 0, descent = size * 0.25, natural = 0, covered = start, hasImage = false;
+        let ascent = 0, descent = graphicOnly ? 0 : size * 0.25, natural = 0, covered = start, hasImage = false;
         for (let index = styleIndex; styles[index] && styles[index]!.start < end; index++) {
           const style = styles[index]!;
           if (style.end <= start) continue;
@@ -1198,7 +1199,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           natural = Math.max(natural, docxFontHeight(runSize, heading || !!style.bold, !!style.italic, style.fontFamily));
           ascent = Math.max(ascent, style.image ? style.image.height : style.math ? Math.max(textAscent + ascentOffset, style.math.ascent * runSize + docxMathRise(style.math, textAscent, textDescent))
             : docxParagraphAscent(runSize, heading || !!style.bold, !!style.italic, style.fontFamily) + ascentOffset);
-          descent = Math.max(descent, style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, textAscent, textDescent)) : (style.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25) * runSize);
+          descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, textAscent, textDescent)) : (style.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25) * runSize);
         }
         if (covered < end) {
           natural = Math.max(natural, docxFontHeight(size, heading));
@@ -1208,10 +1209,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           natural = docxFontHeight(styles[0]?.size ?? size, heading || !!styles[0]?.bold, !!styles[0]?.italic, styles[0]?.fontFamily);
           ascent = Math.max(ascent, docxParagraphAscent(styles[0]?.size ?? size, heading || !!styles[0]?.bold, !!styles[0]?.italic, styles[0]?.fontFamily) + ascentOffset);
         }
+        const fontHeight = natural;
         if (equations.length || hasImage) natural = Math.max(natural, ascent + descent);
         const extraAbove = ascent - size;
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
-        const advance = docxLineAdvance(natural, spacingRule);
+        // Writer's graphic-only line has no text descent. Proportional leading
+        // comes from the font height, rather than scaling the picture's height.
+        const advance = graphicOnly && spacingRule?.rule === "auto"
+          ? natural + docxLineAdvance(fontHeight, spacingRule) - docxLineAdvance(fontHeight, undefined)
+          : docxLineAdvance(natural, spacingRule);
         if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
         const border = lineIndex === lines.length - 1 ? block.bottomBorder : undefined;
         const borderHeight = border ? border.space + border.width : 0;
@@ -1420,6 +1426,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       previousAfter = block.spaceAfter ?? (heading ? 4 : 5);
       y -= previousAfter;
+      // The following paragraph's top margin adds to the graphic paragraph gap.
+      if (graphicOnly) previousAfter = 0;
     } else if (block.kind === "table" && block.rows) {
       const colCount = Math.max(1, ...block.rows.map((r) => r.length));
       const tableWidth = block.columnWidths?.reduce((sum, width) => sum + width, 0) ?? layout.contentWidth;

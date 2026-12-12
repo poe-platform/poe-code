@@ -1,0 +1,194 @@
+[
+  {
+    "name": "bare-after0",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"><p style=\"margin-top:0;margin-bottom:0\">After</p></body></html>",
+    "before": 39.6,
+    "after": 115.8,
+    "image": [
+      56.7,
+      58.3,
+      60,
+      30
+    ]
+  },
+  {
+    "name": "bare-after18",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"><p style=\"margin-top:18pt;margin-bottom:0\">After</p></body></html>",
+    "before": 39.6,
+    "after": 133.8,
+    "image": [
+      56.7,
+      58.3,
+      60,
+      30
+    ]
+  },
+  {
+    "name": "paragraph",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"></p><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 115.8,
+    "image": [
+      56.7,
+      58.3,
+      60,
+      30
+    ]
+  },
+  {
+    "name": "paragraph0",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p style=\"margin-top:0;margin-bottom:0\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"></p><p style=\"margin-top:0;margin-bottom:0\">After</p></body></html>",
+    "before": 39.6,
+    "after": 115.8,
+    "image": [
+      56.7,
+      58.3,
+      60,
+      30
+    ]
+  },
+  {
+    "name": "bottom30",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p style=\"margin-bottom:30pt\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"></p><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 131.65,
+    "image": [
+      56.7,
+      58.3,
+      60,
+      30
+    ]
+  },
+  {
+    "name": "small",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p><img width=\"40\" height=\"20\" src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"></p><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 100.8,
+    "image": [
+      56.7,
+      58.3,
+      30,
+      15
+    ]
+  },
+  {
+    "name": "large",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p><img width=\"160\" height=\"80\" src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"></p><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 145.8,
+    "image": [
+      56.7,
+      58.3,
+      120,
+      60
+    ]
+  },
+  {
+    "name": "inline",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before <img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"> After</p></body></html>",
+    "before": 58.35,
+    "after": 58.35,
+    "image": [
+      95.4,
+      28.3,
+      60,
+      30
+    ]
+  },
+  {
+    "name": "margin18",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"></p><p style=\"margin-top:18pt\">After</p></body></html>",
+    "before": 39.6,
+    "after": 133.8,
+    "image": [
+      56.7,
+      58.3,
+      60,
+      30
+    ]
+  },
+  {
+    "name": "line100",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p style=\"line-height:100%\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"></p><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 113.75,
+    "image": [
+      56.7,
+      58.3,
+      60,
+      30
+    ]
+  },
+  {
+    "name": "font24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:24pt\"><p>Before</p><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"></p><p>After</p></body></html>",
+    "before": 50.9,
+    "after": 145,
+    "image": [
+      56.7,
+      74.15,
+      60,
+      30
+    ]
+  },
+  {
+    "name": "zeroPt",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p style=\"margin-top:0pt;margin-bottom:0pt\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"></p><p style=\"margin-top:0pt;margin-bottom:0pt\">After</p></body></html>",
+    "before": 39.6,
+    "after": 101.65,
+    "image": [
+      56.7,
+      58.3,
+      60,
+      30
+    ]
+  },
+  {
+    "name": "zeroShort",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p style=\"margin:0\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"></p><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 115.8,
+    "image": [
+      56.7,
+      58.3,
+      60,
+      30
+    ]
+  },
+  {
+    "name": "bottom8",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p style=\"margin-bottom:8pt\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"></p><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 109.65,
+    "image": [
+      56.7,
+      58.3,
+      60,
+      30
+    ]
+  },
+  {
+    "name": "both18",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p style=\"margin-bottom:18pt\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"></p><p style=\"margin-top:18pt\">After</p></body></html>",
+    "before": 39.6,
+    "after": 137.65,
+    "image": [
+      56.7,
+      58.3,
+      60,
+      30
+    ]
+  },
+  {
+    "name": "bareDefault",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\"><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 115.8,
+    "image": [
+      56.7,
+      58.3,
+      60,
+      30
+    ]
+  }
+]

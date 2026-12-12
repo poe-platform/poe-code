@@ -212,7 +212,7 @@ IN
       assert.equal(res.exitCode, 0);
       assert.equal(
         res.stdout.trim(),
-        "out=2:a,1:b|nul=y,|utf=éA,üB|same=2|extra=2",
+        "out=2:a,1:b|nul=y,|utf=éA,üB|same=1|extra=1",
       );
     });
   });
@@ -231,7 +231,7 @@ IN
       assert.equal(res.exitCode, 0);
       assert.equal(
         res.stdout.trim(),
-        "prep=|a|a||c|c|sep=a|a||c|c|both=|a|a||b||app=a||b|b||gc=2|dc=2",
+        "prep=|a|a||c|c|sep=a|a||c|c|both=|a|a||b||app=a||b|b||gc=1|dc=1",
       );
     });
   });

@@ -386,19 +386,19 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
       await sh.exec("mkdir -p /work/dir && printf 'a\\na\\n' > /work/in.txt");
 
       const r1 = await sh.exec("uniq -f abc /work/in.txt");
-      assert.equal(r1.exitCode, 2);
+      assert.equal(r1.exitCode, 1);
       assert.equal(r1.stderr, "uniq: invalid number 'abc'\n");
 
       const r2 = await sh.exec("uniq -D -c /work/in.txt");
-      assert.equal(r2.exitCode, 2);
+      assert.equal(r2.exitCode, 1);
       assert.equal(r2.stderr, "uniq: printing all duplicated lines and repeat counts is meaningless\n");
 
       const r3 = await sh.exec("uniq --group -c /work/in.txt");
-      assert.equal(r3.exitCode, 2);
+      assert.equal(r3.exitCode, 1);
       assert.equal(r3.stderr, "uniq: --group is mutually exclusive with -c/-d/-D/-u\n");
 
       const r4 = await sh.exec("uniq /work/in.txt /work/in.txt");
-      assert.equal(r4.exitCode, 2);
+      assert.equal(r4.exitCode, 1);
       assert.equal(r4.stderr, "uniq: input and output must be different files\n");
 
       const r5 = await sh.exec("uniq /work/missing");

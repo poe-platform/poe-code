@@ -734,7 +734,7 @@ echo "missing_rc=$?"
           "",
           "/tmp/ls_rec/b:",
           "b1.txt",
-          "missing_rc=1",
+          "missing_rc=2",
           "",
         ].join("\n")
       );

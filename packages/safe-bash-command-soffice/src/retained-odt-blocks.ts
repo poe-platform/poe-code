@@ -909,6 +909,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const properties = await (endnotesStarted ? noteParagraphProperties! : paragraphProperties)(element);
     if (!presentation && properties.breakBefore && blocks.snapshot().count) await blocks.addPageBreak(true);
     firstParagraph = lastParagraph = undefined;
+    const firstBlock = blocks.snapshot().count;
     let first = element.open + 1;
     const images = (async function* () {
       for await (const child of index.elements(first, element.end, ["frame", "annotation"], true))
@@ -930,15 +931,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       first = image.end + 1; current = next;
     }
     await paragraph(first, element.end, tag === "h", element, properties);
-    if (!presentation && firstParagraph !== undefined && lastParagraph !== undefined) {
-      if (tag === "h") {
-        const value = Number(await attribute(element, "outline-level"));
-        const level = Number.isInteger(value) && value >= 1 ? Math.min(value, 10) : 1;
-        await blocks.setOutline(firstParagraph, lastParagraph + 1, level);
-      }
+    if (!presentation && blocks.snapshot().count > firstBlock) {
       const {before, after, lineSpacing} = await spacing(element);
-      await blocks.setParagraphSpacing(firstParagraph, lastParagraph, before ?? 0, after ?? 0);
-      await blocks.setLineSpacing(firstParagraph, lastParagraph + 1, lineSpacing);
+      // Paragraph margins surround all its content, including image-only blocks.
+      await blocks.setParagraphSpacing(firstBlock, blocks.snapshot().count - 1, before ?? 0, after ?? 0);
+      if (firstParagraph !== undefined && lastParagraph !== undefined) {
+        if (tag === "h") {
+          const value = Number(await attribute(element, "outline-level"));
+          const level = Number.isInteger(value) && value >= 1 ? Math.min(value, 10) : 1;
+          await blocks.setOutline(firstParagraph, lastParagraph + 1, level);
+        }
+        await blocks.setLineSpacing(firstParagraph, lastParagraph + 1, lineSpacing);
+      }
     }
   }
   if (!blocks.snapshot().count && !presentation) await blocks.paragraph(await text(0, index.count), false);

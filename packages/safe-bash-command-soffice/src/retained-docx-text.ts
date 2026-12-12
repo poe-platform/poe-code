@@ -1292,7 +1292,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 return span;
               };
               const layout = await retainDocxCell(xml, cell, storage, signal, block, paragraphProperties?.alignments, retainParagraph);
-              if (!layout) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"])) await retainParagraph(paragraph);
+              if (!layout) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) await retainParagraph(paragraph);
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
               const cellText = layout ? {position: 0, size: 0} : await text(cell, true);
               await addImages(cell, true);

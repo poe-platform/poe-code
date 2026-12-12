@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
+const style = (name: string, properties: string, parent = "") => `<style:style style:name="${name}" style:family="paragraph"${parent ? ` style:parent-style-name="${parent}"` : ""}><style:paragraph-properties ${properties}/><style:text-properties fo:font-family="Arial" fo:font-size="12pt"/></style:style>`;
+const document = (body: string, styles: string) => createStoredZipArchive({
+  "content.xml": encode(`<office:document-content ${namespaces}><office:body><office:text>${body}</office:text></office:body></office:document-content>`),
+  "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles>${styles}</office:styles><office:automatic-styles><style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="0.75in"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page"/></office:master-styles></office:document-styles>`)
+});
+const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.15, `${actual} != ${expected}`);
+async function convert(input: Uint8Array, route: "command" | "file" = "command") {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.odt", input);
+    const args = ["--headless", "--convert-to", "pdf", "/input.odt"];
+    let diagnostic = "";
+    const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
+    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    assert.equal(result.exitCode, 0, diagnostic);
+    assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odt", "input.pdf"]);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+    return Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList());
+  } finally { await fs.destroy(); }
+}
+function lines(page: Awaited<ReturnType<typeof convert>>[number]) {
+  return page.paths.map(path => {
+    assert.ok(path.strokeColor);
+    const move = path.segments.find(segment => segment.kind === "move");
+    const line = path.segments.find(segment => segment.kind === "line");
+    assert.ok(move?.kind === "move" && line?.kind === "line");
+    return {x1: move.x, y1: page.height - move.y, x2: line.x, y2: page.height - line.y, width: path.strokeWidth, color: path.strokeColor};
+  });
+}
+for (const route of ["command", "file"] as const) {
+  for (const [name, x, y, expected] of [
+    ["plain", 54.1, 65.25, []],
+    ["paragraph-border", 62.1, 73.25, [[54, 55, 557.95, 55], [556.95, 54, 556.95, 83.75], [54, 82.75, 557.95, 82.75], [55, 54, 55, 83.75]]],
+    ["paragraph-bottom", 60.1, 71.25, [[54, 80.75, 557.95, 80.75]]]
+  ] as const) it(`matches recorded LibreOffice WASM paragraph ${name} geometry (${route})`, async () => {
+    // LibreOffice WASM 24.8.8.0.0, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
+    const pages = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-paragraph-borders/${name}.odt`, import.meta.url))), route);
+    assert.equal(pages.length, 1);
+    const page = pages[0]!;
+    assert.equal(page.glyphs.map(g => g.unicode).join(""), "Paragraph border");
+    near(page.glyphs[0]!.matrix[4], x); near(page.height - page.glyphs[0]!.baselineY, y);
+    const actual = lines(page);
+    assert.equal(actual.length, expected.length);
+    for (const coordinates of expected) {
+      const line = actual.find(line => Math.abs(line.x1 - coordinates[0]) < 0.15 && Math.abs(line.y1 - coordinates[1]) < 0.15);
+      assert.ok(line, JSON.stringify(actual));
+      [line.x1, line.y1, line.x2, line.y2].forEach((value, index) => near(value, coordinates[index]!));
+      near(line.width, 2); assert.deepEqual(line.color, {r: 1, g: 0, b: 0});
+    }
+  });
+}
+it("inherits individual edges and padding, honors side resets, and frames multiline text only", async () => {
+  const body = '<text:p text:style-name="Child">Alpha<text:line-break/>Beta</text:p><text:p text:style-name="Off">After</text:p>';
+  const parent = style("Parent", 'fo:border="2pt solid #ff0000" fo:padding="6pt"');
+  const child = style("Child", 'fo:border-left="4pt solid #0000ff" fo:border-right="none" fo:padding-left="10pt" fo:padding-bottom="0pt"', "Parent");
+  const off = style("Off", 'fo:border="none" fo:padding="0pt"', "Parent");
+  const page = (await convert(document(body, parent + child + off)))[0]!;
+  assert.equal(page.glyphs.map(g => g.unicode).join(""), "AlphaBetaAfter");
+  near(page.glyphs[0]!.matrix[4], 68); near(page.glyphs[5]!.matrix[4], 68); near(page.glyphs[9]!.matrix[4], 54);
+  near(page.height - page.glyphs[0]!.baselineY, 73.25);
+  const strokes = lines(page);
+  assert.equal(strokes.filter(line => line.x1 === line.x2 && line.color?.r === 1).length, 0);
+  const left = strokes.filter(line => line.color?.b === 1);
+  assert.equal(left.length, 2);
+  left.forEach(line => { near(line.x1, 56); near(line.width, 4); });
+  near(left[0]!.y1, 54); near(left[0]!.y2, left[1]!.y1);
+  near(left[1]!.y2, 54 + 8 + 2 * 13.8 + 2);
+  assert.ok(strokes.every(line => Math.max(line.y1, line.y2) < page.height - page.glyphs[9]!.baselineY));
+});
+it("wraps inside inherited default padding and borders", async () => {
+  const body = `<text:p>${"Word ".repeat(40)}</text:p>`;
+  const defaults = (properties: string) => `<style:default-style style:family="paragraph"><style:paragraph-properties ${properties}/><style:text-properties fo:font-family="Arial" fo:font-size="12pt"/></style:default-style>`;
+  const plain = (await convert(document(body, defaults(""))))[0]!;
+  const marked = (await convert(document(body, defaults('fo:border="2pt solid #ff0000" fo:padding-left="100pt" fo:padding-right="100pt"'))))[0]!;
+  assert.equal(marked.glyphs.map(g => g.unicode.trim()).join(""), plain.glyphs.map(g => g.unicode.trim()).join(""));
+  assert.ok(new Set(marked.glyphs.map(g => g.baselineY)).size > new Set(plain.glyphs.map(g => g.baselineY)).size);
+  assert.ok(marked.glyphs.every(g => g.matrix[4] >= 156 && g.matrix[4] < 456));
+});
+
+it("reuses cached styles without losing explicit border and padding resets", async () => {
+  const styles = style("Parent", 'fo:border="2pt solid #ff0000" fo:padding="6pt"') + style("Child", 'fo:border-left="none" fo:padding-left="0pt"', "Parent");
+  const page = (await convert(document('<text:p text:style-name="Parent">P</text:p><text:p text:style-name="Child">C</text:p><text:p text:style-name="Child">C</text:p>', styles)))[0]!;
+  near(page.glyphs[0]!.matrix[4], 62);
+  near(page.glyphs[1]!.matrix[4], 54); near(page.glyphs[2]!.matrix[4], 54);
+  assert.equal(lines(page).length, 10);
+});
+for (const failure of ["storage", "cancel", "output"] as const) it(`preserves bordered paragraph source and destination on ${failure}`, async t => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const input = document('<text:p text:style-name="Border">Body</text:p>', style("Border", 'fo:border="2pt solid #ff0000" fo:padding="6pt"')), previous = encode("previous PDF");
+  const write = PagedStorage.prototype.write;
+  let injected = false, largest = 0;
+  t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
+    largest = Math.max(largest, bytes.length);
+    if (new TextDecoder().decode(bytes).startsWith('{"borders":')) {
+      injected = true;
+      if (failure === "storage") throw new Error("paragraph storage failed");
+      if (failure === "cancel") controller.abort();
+    }
+    await write.call(this, position, bytes);
+  });
+  try {
+    await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
+    let diagnostic = "";
+    const command = createSofficeCommand(failure === "output" ? {limits: {maxOutputBytes: 1}} : {});
+    const run = async () => command.execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(["--convert-to", "pdf", "/input.odt"]), signal: controller.signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {diagnostic += new TextDecoder().decode(bytes);}}});
+    if (failure === "storage") { assert.equal((await run()).exitCode, 1); assert.ok(diagnostic.includes("paragraph storage failed")); }
+    else await assert.rejects(run, failure === "cancel" ? {name: "AbortError"} : {message: "Output byte limit exceeded"});
+    assert.ok(injected); assert.ok(largest <= 16384, `largest storage write: ${largest}`);
+    assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odt", "input.pdf"]);
+  } finally { await fs.destroy(); }
+});
+it("keeps the last line, bottom padding, and border inside the page", async () => {
+  const body = `<text:p text:style-name="Border">${Array.from({length: 49}, (_, index) => `Line${index}`).join("<text:line-break/>")}</text:p><text:p>After</text:p>`;
+  const pages = await convert(document(body, style("Border", 'fo:border="2pt solid #ff0000" fo:padding="6pt"')));
+  assert.equal(pages.length, 2);
+  assert.ok(pages[1]!.glyphs.map(g => g.unicode).join("").endsWith("Line48After"));
+  for (const page of pages) for (const line of lines(page)) {
+    assert.ok(Math.min(line.y1, line.y2) >= 54);
+    assert.ok(Math.max(line.y1, line.y2) <= page.height - 54);
+  }
+  const bottom = lines(pages[1]!).filter(line => line.y1 === line.y2);
+  assert.equal(bottom.length, 1);
+  assert.ok(bottom[0]!.y1 < pages[1]!.height - pages[1]!.glyphs.at(-1)!.baselineY);
+});

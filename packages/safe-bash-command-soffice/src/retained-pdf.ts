@@ -606,8 +606,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const indent = await text.indent?.(snapshot, block);
     const rtl = await text.direction?.(snapshot, block) === "rtl";
     const paragraphFill = await text.paragraphFill?.(snapshot, block);
-    const lineIndent = (first: boolean) => (indent?.left ?? 0) + (first ? indent?.firstLine ?? 0 : 0);
-    const lineWidth = (first: boolean) => contentWidth - lineIndent(first) - (indent?.right ?? 0);
+    const paragraphBox = await text.paragraphBox?.(snapshot, block);
+    const inset = (side: "top" | "right" | "bottom" | "left") => (paragraphBox?.padding[side] ?? 0) + (paragraphBox?.borders[side]?.width ?? 0);
+    const lineIndent = (first: boolean) => inset("left") + (indent?.left ?? 0) + (first ? indent?.firstLine ?? 0 : 0);
+    const lineWidth = (first: boolean) => contentWidth - lineIndent(first) - (indent?.right ?? 0) - inset("right");
     if (lineWidth(true) <= 0 || lineWidth(false) <= 0) throw new Error("Unsupported DOCX paragraph indent: no text width");
     const lineMaximum = (first: boolean) => Math.max(1, Math.floor(maximum * lineWidth(first) / contentWidth));
     const space = columns ? docxColumnTextWidth(" ", heading) : 1, decoder = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -776,35 +778,37 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
       const border = end === count ? bottomBorder : undefined;
       const borderHeight = border ? border.space + border.width : 0;
+      const topInset = firstLine ? inset("top") : 0, bottomInset = end === count ? inset("bottom") : 0;
       const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
         : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
       // y is the default-font baseline, not the top of the line box. Reserve
       // the painted descent after shifting to this line's actual baseline.
       // Unmeasured plain-text layouts retain their fixed-grid pagination.
-      const lineNeeded = (measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1)) + borderHeight;
+      const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox ? advance - size : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight + topInset + bottomInset;
+      if (paragraphBox && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported ODT paragraph box: does not fit on page with its line");
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
       const next = end < count && await words.get(BigInt(end * 9 + 2)) === 0n ? end + 1 : end;
-      return {end, next, units, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded};
+      return {end, next, units, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
     };
     const widowControl = !frame && await text.widowControl?.(snapshot, block);
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     let currentLine: Awaited<ReturnType<typeof measureLine>> | undefined = await measureLine(first, firstLine);
     while (currentLine) {
-      const {end, units, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded}: Awaited<ReturnType<typeof measureLine>> = currentLine;
+      const {end, units, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
       const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false) : undefined;
       let protectedNeed = lineNeeded;
       if (widowControl && following && (firstLine || following.end === count)) {
-        protectedNeed = Math.max(lineNeeded, advance + borderHeight + following.lineNeeded);
+        protectedNeed = Math.max(lineNeeded, advance + borderHeight + topInset + bottomInset + following.lineNeeded);
         // Three lines cannot split without leaving either a widow or an orphan.
         if (firstLine && following.end < count) {
           const third = await measureLine(following.next, false);
-          if (third.end === count) protectedNeed = Math.max(protectedNeed, advance + borderHeight + following.advance + following.borderHeight + third.lineNeeded);
+          if (third.end === count) protectedNeed = Math.max(protectedNeed, advance + borderHeight + topInset + bottomInset + following.advance + following.borderHeight + following.topInset + following.bottomInset + third.lineNeeded);
         }
         if (protectedNeed > layout.top - bodyBottom()) protectedNeed = lineNeeded;
       }
       if (measuring) {
         if (keepLines || keepNext && nextNeeded || firstLine) measuredNeed = Math.max(measuredNeed, measuredHeight + protectedNeed);
-        measuredHeight += advance + borderHeight;
+        measuredHeight += advance + borderHeight + topInset + bottomInset;
         first = currentLine.next;
         firstLine = false;
         currentLine = following;
@@ -817,11 +821,29 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (firstLine) {
         if (outline) await pdf.outline(outline.level, outline.title, y);
       }
+      const boxTop = y + size, boxBottom = boxTop - topInset - advance - bottomInset;
+      y -= topInset;
       if (paragraphFill) {
         const x = Math.max(0, columnLeft() + (indent?.left ?? 0));
-        const top = Math.min(height, y + size), bottom = Math.max(layout.bottom, y + size - advance);
+        const top = Math.min(height, boxTop), bottom = Math.max(layout.bottom, boxBottom);
         const color = [0, 2, 4].map(offset => Number.parseInt(paragraphFill.slice(offset, offset + 2), 16) / 255).join(" ");
         await pdf.append(`q\n${color} rg\n${x} ${bottom} ${Math.max(0, Math.min(width, columnLeft() + contentWidth - (indent?.right ?? 0)) - x)} ${Math.max(0, top - bottom)} re\nf\nQ\n`);
+      }
+      if (paragraphBox) {
+        const x1 = columnLeft() + (indent?.left ?? 0), x2 = columnLeft() + contentWidth - (indent?.right ?? 0);
+        // Horizontal borders occur only at paragraph ends; side strokes follow
+        // each line box, including padding, without spanning the page height.
+        for (const [edge, fromX, fromY, toX, toY] of [
+          ["top", x1, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2, x2, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2],
+          ["right", x2 - (paragraphBox.borders.right?.width ?? 0) / 2, boxTop, x2 - (paragraphBox.borders.right?.width ?? 0) / 2, boxBottom],
+          ["bottom", x1, boxBottom + (paragraphBox.borders.bottom?.width ?? 0) / 2, x2, boxBottom + (paragraphBox.borders.bottom?.width ?? 0) / 2],
+          ["left", x1 + (paragraphBox.borders.left?.width ?? 0) / 2, boxTop, x1 + (paragraphBox.borders.left?.width ?? 0) / 2, boxBottom]
+        ] as const) {
+          const border = paragraphBox.borders[edge];
+          if (!border || edge === "top" && !firstLine || edge === "bottom" && end !== count) continue;
+          const color = [0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ");
+          await pdf.append(`q\n${color} RG\n${border.width} w\n${fromX} ${fromY} m\n${toX} ${toY} l\nS\nQ\n`);
+        }
       }
       // Minimum leading belongs above the natural line; exact lines use a
       // four-fifths ascent. Restore this displacement after painting so the
@@ -832,7 +854,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 9))),
         Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)))) : undefined;
       // DOCX start/end indentation follows paragraph direction; justification stays physical.
-      const lineLeft = columnLeft() + (rtl ? indent?.right ?? 0 : lineIndent(firstLine)) + (alignment && alignment !== "both" ? (lineWidth(firstLine) - (shaped?.width ?? units / unitScale)) / (alignment === "center" ? 2 : 1) : 0);
+      const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + (alignment && alignment !== "both" ? (lineWidth(firstLine) - (shaped?.width ?? units / unitScale)) / (alignment === "center" ? 2 : 1) : 0);
       if (pdf.tags) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft} ${y} Tm\n`);
       const manualBreak = end < count && await words.get(BigInt(end * 9 + 2)) === 0n;
@@ -1009,7 +1031,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const borderY = y - descent - border.space - border.width / 2;
         await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${columnLeft() + contentWidth} ${borderY} l\nS\nQ\n`);
       }
-      y -= advance - extraAbove - baselineOffset + borderHeight; first = currentLine.next;
+      y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset; first = currentLine.next;
       currentLine = following;
       firstLine = false;
       await yieldTurn(signal);

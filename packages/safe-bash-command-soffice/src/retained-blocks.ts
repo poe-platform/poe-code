@@ -13,6 +13,11 @@ import type { DocxMathBox } from "./docx-math.js";
 /** Scalar handles into a shared bounded collection of retained text blocks. */
 export interface RetainedTextSnapshot { readonly firstPage: number; readonly firstBlock: number; readonly count: number }
 
+export interface RetainedParagraphBox {
+  borders: import("./odp-cell-borders.js").OdpCellBorders;
+  padding: Partial<Record<"top" | "right" | "bottom" | "left", number>>;
+}
+
 export interface RetainedTextBlocks {
   readonly documentAuthor?: {position: number; size: number} | undefined;
   bookmarks?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<{offset: number; name: {position: number; size: number}}>;
@@ -31,6 +36,7 @@ export interface RetainedTextBlocks {
   readonly hasKeepNext?: boolean;
   keepNext?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   textFrame?(snapshot: RetainedTextSnapshot, index: number): Promise<{x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined} | undefined>;
+  paragraphBox?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedParagraphBox | undefined>;
   paragraphFill?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   bottomBorder?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxParagraphBorder | undefined>;

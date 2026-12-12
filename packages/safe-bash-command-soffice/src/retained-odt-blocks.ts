@@ -637,6 +637,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await bookmarkBlocks.set(BigInt(lastParagraph * 2 + 1), BigInt(span.bookmarks.size));
       }
       await blocks.paragraph(span, heading, span.styles, -span.trim, properties.alignment, {...properties.indent, ...(list?.indent ?? {firstLine: firstParagraph === lastParagraph ? properties.indent.firstLine : 0})}, stops);
+      if (!presentation) await blocks.setParagraphBox(lastParagraph, properties.box);
       await blocks.setParagraphFill(lastParagraph, blocks.snapshot().count, properties.background);
       if (list) element.list = {label: "", indent: {left: list.indent.left, firstLine: 0}, tabStops: []};
       if (textFrame) textFrame.first = false;

@@ -19,7 +19,7 @@ import type { DocxIndent } from "./docx-indent.js";
 import type { DocxStories } from "./docx-stories.js";
 import type { DocxMathBox } from "./docx-math.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
-import type { RetainedTextSnapshot, RetainedTextBlocks, RetainedTable, RetainedImage, RetainedRectangle } from "./retained-blocks.js";
+import type { RetainedParagraphBox, RetainedTextSnapshot, RetainedTextBlocks, RetainedTable, RetainedImage, RetainedRectangle } from "./retained-blocks.js";
 import type { OdtListElement } from "./retained-odt-lists.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 
@@ -59,6 +59,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly textFrames: IntegerTable;
   private readonly fills: IntegerTable;
   private readonly spacing: IntegerTable;
+  private readonly paragraphBoxes: IntegerTable;
   private readonly paragraphBorders: IntegerTable;
   private readonly tableWidths: IntegerTable;
   private readonly tableAlignments: IntegerTable;
@@ -113,6 +114,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.keeps = new IntegerTable(storage);
     this.spacing = new IntegerTable(storage);
     this.fills = new IntegerTable(storage);
+    this.paragraphBoxes = new IntegerTable(storage);
     this.paragraphBorders = new IntegerTable(storage);
     this.blocks = new IntegerTable(storage); this.rows = new IntegerTable(storage); this.cells = new IntegerTable(storage);
   }
@@ -160,6 +162,18 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       yield* this.streamBlock(snapshot, block - snapshot.firstBlock);
       separated = true;
     }
+  }
+  async setParagraphBox(index: number, box: RetainedParagraphBox | undefined): Promise<void> {
+    if (!box) return;
+    this.signal.throwIfAborted();
+    const bytes = new TextEncoder().encode(JSON.stringify(box));
+    await this.paragraphBoxes.set(BigInt(index * 2), BigInt(await this.storage.append(bytes)));
+    await this.paragraphBoxes.set(BigInt(index * 2 + 1), BigInt(bytes.length));
+  }
+  async paragraphBox(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedParagraphBox | undefined> {
+    const key = (snapshot.firstBlock + index) * 2, size = Number(await this.paragraphBoxes.get(BigInt(key + 1)));
+    if (!size) return undefined;
+    return JSON.parse(new TextDecoder().decode(await this.storage.read(Number(await this.paragraphBoxes.get(BigInt(key))), size)));
   }
   async setParagraphFill(first: number, end: number, fill: string | undefined): Promise<void> {
     if (fill === undefined) return;

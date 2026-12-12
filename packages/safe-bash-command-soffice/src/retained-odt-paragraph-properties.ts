@@ -1,11 +1,15 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
+import type { RetainedParagraphBox } from "./retained-blocks.js";
+import { odfCellBorders } from "./odp-cell-borders.js";
 import { odtLength } from "./odt-length.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
 /** Resolve paragraph alignment, indentation and breaks with style names and cached results in caller storage. */
 export async function retainOdtParagraphProperties(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
   const named = new SpanMap(storage, signal), alignments = new IntegerTable(storage), breaks = new IntegerTable(storage), indents = new IntegerTable(storage), backgrounds = new IntegerTable(storage);
+  const boxes = new IntegerTable(storage);
+  let defaultBox: RetainedParagraphBox = {borders: {}, padding: {}};
   const masters = new SpanMap(storage, signal), masterBreaks = new IntegerTable(storage);
   const offset = styles?.count ?? 0;
   let defaultLeft = 0, defaultRight = 0, defaultFirstLine = 0;
@@ -23,7 +27,22 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
   };
   const properties = async (owner: OfficeXml, style: OfficeElement) => {
     let background: bigint | undefined, alignment: bigint | undefined, breakBefore: bigint | undefined, left: number | undefined, right: number | undefined, firstLine: number | undefined;
+    const box: RetainedParagraphBox = {borders: {}, padding: {}};
     for await (const properties of owner.elements(style.open + 1, style.end, ["paragraph-properties"], true)) {
+      const attributes = new Map<string, string>();
+      for (const name of ["border", "border-top", "border-right", "border-bottom", "border-left", "padding", "padding-top", "padding-right", "padding-bottom", "padding-left"]) {
+        const value = await small(owner, properties, name);
+        if (value !== undefined) attributes.set(name, value);
+      }
+      Object.assign(box.borders, odfCellBorders(attributes, false));
+      for (const edge of ["top", "right", "bottom", "left"] as const) {
+        const value = attributes.get(`padding-${edge}`) ?? attributes.get("padding");
+        if (value !== undefined) {
+          const points = odtLength(value);
+          if (points < 0) throw new Error("Invalid ODT paragraph padding");
+          box.padding[edge] = points;
+        }
+      }
       const color = await small(owner, properties, "background-color");
       if (color === "transparent") background = 0n;
       else if (color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char))) background = BigInt(parseInt(color.slice(1), 16) + 1);
@@ -37,7 +56,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       const pageBreak = await small(owner, properties, "break-before");
       if (pageBreak !== undefined) breakBefore = pageBreak === "page" ? 1n : 0n;
     }
-    return {background, alignment, breakBefore, left, right, firstLine};
+    return {background, alignment, breakBefore, left, right, firstLine, box};
   };
   if (styles) for await (const master of styles.elements(0, styles.count, ["master-page"], true)) {
     const name = await key(styles, master, "name");
@@ -48,6 +67,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       if (await small(owner, style, "family") !== "paragraph") continue;
       if (await owner.name(style.name) === "default-style") {
         const value = await properties(owner, style);
+        defaultBox = {borders: {...defaultBox.borders, ...value.box.borders}, padding: {...defaultBox.padding, ...value.box.padding}};
         defaultBackground = value.background ?? defaultBackground;
         defaultAlignment = value.alignment ?? defaultAlignment;
         defaultBreak = value.breakBefore ?? defaultBreak;
@@ -64,6 +84,8 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
     }
   }
   return async (paragraph: OfficeElement, owner = content) => {
+    let box: RetainedParagraphBox = {borders: {}, padding: {}};
+    let boxResolved = false;
     let background: bigint | undefined, masterBreak: bigint | undefined;
     let left: number | undefined, right: number | undefined, firstLine: number | undefined;
     let name = await key(owner, paragraph, "style-name"), value: bigint | undefined, breakBefore: bigint | undefined, first: number | undefined;
@@ -73,6 +95,14 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       if (!span) break;
       if (visited >= count) throw new Error("Invalid ODT paragraph style inheritance cycle");
       first ??= span.position;
+      if (!boxResolved) {
+        const size = Number(await boxes.get(BigInt(span.position * 2 + 1)));
+        if (size) {
+          const cached: RetainedParagraphBox = JSON.parse(new TextDecoder().decode(await storage.read(Number(await boxes.get(BigInt(span.position * 2))), size)));
+          box = {borders: {...cached.borders, ...box.borders}, padding: {...cached.padding, ...box.padding}};
+          boxResolved = true;
+        }
+      }
       background ??= await backgrounds.get(BigInt(span.position));
       value ??= await alignments.get(BigInt(span.position));
       breakBefore ??= await breaks.get(BigInt(span.position));
@@ -82,12 +112,13 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
         const bytes = await storage.read(Number(cached), 24), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         left ??= view.getFloat64(0); firstLine ??= view.getFloat64(8); right ??= view.getFloat64(16);
       }
-      if (value !== undefined && breakBefore !== undefined && left !== undefined && right !== undefined && firstLine !== undefined && background !== undefined && masterBreak !== undefined) break;
+      if (boxResolved && value !== undefined && breakBefore !== undefined && left !== undefined && right !== undefined && firstLine !== undefined && background !== undefined && masterBreak !== undefined) break;
       const owner = span.position >= offset ? content : styles!;
       const start = span.position - (owner === content ? offset : 0);
       name = undefined;
       for await (const style of owner.elements(start, start + span.size, ["style"], true)) {
         const direct = await properties(owner, style);
+        if (!boxResolved) box = {borders: {...direct.box.borders, ...box.borders}, padding: {...direct.box.padding, ...box.padding}};
         // A valid page-style assignment breaks even when break-before is auto.
         if (masterBreak === undefined) {
           const master = await key(owner, style, "master-page-name");
@@ -97,15 +128,19 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
         value ??= direct.alignment;
         breakBefore ??= direct.breakBefore;
         left ??= direct.left; right ??= direct.right; firstLine ??= direct.firstLine;
-        if (value === undefined || breakBefore === undefined || left === undefined || right === undefined || firstLine === undefined || background === undefined || masterBreak === undefined) name = await key(owner, style, "parent-style-name");
+        if (!boxResolved || value === undefined || breakBefore === undefined || left === undefined || right === undefined || firstLine === undefined || background === undefined || masterBreak === undefined) name = await key(owner, style, "parent-style-name");
       }
-      if (value !== undefined && breakBefore !== undefined && left !== undefined && right !== undefined && firstLine !== undefined && background !== undefined && masterBreak !== undefined) break;
+      if (boxResolved && value !== undefined && breakBefore !== undefined && left !== undefined && right !== undefined && firstLine !== undefined && background !== undefined && masterBreak !== undefined) break;
     }
+    box = {borders: {...defaultBox.borders, ...box.borders}, padding: {...defaultBox.padding, ...box.padding}};
     background ??= defaultBackground;
     value ??= defaultAlignment;
     breakBefore ??= defaultBreak;
     left ??= defaultLeft; right ??= defaultRight; firstLine ??= defaultFirstLine;
     if (first !== undefined) {
+      const boxBytes = new TextEncoder().encode(JSON.stringify(box));
+      await boxes.set(BigInt(first * 2), BigInt(await storage.append(boxBytes)));
+      await boxes.set(BigInt(first * 2 + 1), BigInt(boxBytes.length));
       await backgrounds.set(BigInt(first), background);
       await alignments.set(BigInt(first), value);
       await breaks.set(BigInt(first), breakBefore);
@@ -114,6 +149,6 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       view.setFloat64(0, left); view.setFloat64(8, firstLine); view.setFloat64(16, right);
       await indents.set(BigInt(first), BigInt(await storage.append(bytes)));
     }
-    return {background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? "both" as const : undefined, breakBefore: breakBefore === 1n || masterBreak === 1n};
+    return {box: Object.values(box.borders).some(Boolean) || Object.values(box.padding).some(Boolean) ? box : undefined, background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? "both" as const : undefined, breakBefore: breakBefore === 1n || masterBreak === 1n};
   };
 }

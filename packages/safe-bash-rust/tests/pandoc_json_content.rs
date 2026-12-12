@@ -95,7 +95,7 @@ fn unsupported_json_nodes_fail_before_stdout_or_destination_publication() {
         r#"[{"t":"Table","c":[]}]"#,
         r#"[{"t":"CustomBlock","c":"HIDDEN"}]"#,
         r#"[{"t":"BlockQuote","c":[{"t":"Para","c":[{"t":"Strong","c":[{"t":"CustomInline","c":"HIDDEN"}]}]}]}]"#,
-        r#"[{"t":"BulletList","c":[[{"t":"DefinitionList","c":[]}]]}]"#,
+        r#"[{"t":"BulletList","c":[[{"t":"CustomBlock","c":[]}]]}]"#,
     ] {
         for target in ["json", "docx", "pdf"] {
             for options in ["", "-o /saved"] {

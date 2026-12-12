@@ -68,11 +68,10 @@ describe("bundled workspace packaging execution", () => {
     vol.writeFileSync(path.join(root, "package.json"), JSON.stringify({
       workspaces: ["packages/pack-fixture"]
     }));
+    const installed = { ...dependency, name: "@published/pack-dependency", version: "2.0.0" };
     const installedDir = path.join(root, "node_modules", dependency.name);
     vol.mkdirSync(path.join(installedDir, "dist"), { recursive: true });
-    vol.writeFileSync(path.join(installedDir, "package.json"), JSON.stringify({
-      ...dependency, version: "2.0.0"
-    }));
+    vol.writeFileSync(path.join(installedDir, "package.json"), JSON.stringify(installed));
     vol.writeFileSync(path.join(installedDir, "dist", "index.js"), "export const published = true;");
 
     await import("./manage-bundled-workspace-deps.mjs");
@@ -81,8 +80,10 @@ describe("bundled workspace packaging execution", () => {
     const bundledDir = path.join(packageDir, "node_modules", dependency.name);
     expect(vol.readFileSync(path.join(bundledDir, "dist", "index.js"), "utf8"))
       .toBe("export const published = true;");
-    expect(JSON.parse(vol.readFileSync(path.join(bundledDir, "package.json"), "utf8") as string).version)
-      .toBe("2.0.0");
+    expect(JSON.parse(vol.readFileSync(path.join(bundledDir, "package.json"), "utf8") as string))
+      .toEqual(installed);
+    expect(JSON.parse(vol.readFileSync(path.join(packageDir, "composition.json"), "utf8") as string).packages)
+      .toContainEqual({ name: installed.name, version: installed.version, license: installed.license });
   });
 
   it("normalizes nested private bundle references while preserving their files", async () => {

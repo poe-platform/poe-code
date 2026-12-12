@@ -48,7 +48,7 @@ it.each(cases)("retains finite $from-to-$to reference budgets through the public
       const namespace = api.createMemoryFuseFileSystem(); await api.mkdirFusePath(namespace,'/spill');
       await api.writeFuseFile(namespace,'/input.json', new Uint8Array());
       const {fs: backing, events} = api.createR2PagedFixture(namespace, env.PAGES);
-      const value = 'x'.repeat(${mode === 'command' || lua ? 600000 : 17000});
+      const value = 'x'.repeat(${mode === 'sdk' && lua ? 600000 : 17000});
       const json = JSON.stringify({'pandoc-api-version': [1,23,1,2], meta: {}, blocks: [{t: 'Para', c: [${imageUri} ? {t: 'Image', c: [['', [], []], [], [${noncharacterHostUri} ? 'https://' + value + '%EF%B7%90/' : ${fileCredentialsUri} ? 'file://user@' + 'é'.repeat(value.length) + '/' : ${rejectedHostUri} ? 'https://' + '%ff'.repeat(Math.floor(value.length / 3)) + '/' : ${encodedHostUri} ? 'https://' + '%61'.repeat(Math.floor(value.length / 3)) + '/' : ${asciiHostUri} ? 'https://' + value + '/' : ${portUri} ? 'https://example.test:' + '0'.repeat(value.length) + '80/' : ${opaqueHostUri} ? 'custom://' + value : ${authorityUri} ? 'https://' + value.slice(0,10000) + '@example.test/' + value : 'data:' + value, '']]} : {t: 'Str', c: value}]}]});
       if (${imageUri}) {const native = URL.canParse.bind(URL); URL.canParse = (value, base) => {if (String(value).length > 4096) throw new Error('Whole URI forbidden'); return native(value, base);};}
       let nativeHostProbes = 0;

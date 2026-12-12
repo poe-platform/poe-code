@@ -5,7 +5,7 @@ import { docxFontDescent, docxParagraphAscent, rtfSuperscript, rtfSubscript } fr
 import { DocxStoryContent, type DocxStories } from "./docx-stories.js";
 import { rtfTextSteps } from "./rtf-text.js";
 
-import type { RetainedTextSnapshot } from "./retained-blocks.js";
+import type { RetainedTable, RetainedTextSnapshot } from "./retained-blocks.js";
 
 /** One shared bounded metadata cache covers every input in an invocation. */
 export class RetainedRtfText {
@@ -17,11 +17,15 @@ export class RetainedRtfText {
   private readonly margins: IntegerTable;
   private readonly storySections: IntegerTable;
   private readonly pageSizes: IntegerTable;
+  private readonly cells: IntegerTable;
+  private readonly cellWidths: IntegerTable;
+  private cellCount = 0;
   private runCount = 0;
   private page = 0;
   private count = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.pageSizes = new IntegerTable(storage);
+    this.cells = new IntegerTable(storage); this.cellWidths = new IntegerTable(storage);
     this.margins = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
@@ -60,15 +64,17 @@ export class RetainedRtfText {
       await storage.write(at, buffer.subarray(0, used));
       await pages.set(BigInt(this.page++), BigInt(at)); used = 0;
     };
+    let inRow = false, tableBlock: number | undefined, rowFirst = 0, columnCount = 0, edge = 0;
     const paragraph = async (pageBreak = false) => {
       if (pageBreak) start = end = length;
       if (start === undefined) return;
       await finishRun();
-      const row = BigInt(this.count++ * 6);
-      await blocks.set(row, BigInt(start)); await blocks.set(row + 1n, BigInt(end));
-      await blocks.set(row + 2n, BigInt(firstRun)); await blocks.set(row + 3n, BigInt(this.runCount));
-      await blocks.set(row + 4n, pageBreak ? 1n : 0n);
-      await blocks.set(row + 5n, centered ? 1n : 0n);
+      const target = inRow ? this.cells : blocks;
+      const row = BigInt((inRow ? this.cellCount++ : this.count++) * 6);
+      await target.set(row, BigInt(start)); await target.set(row + 1n, BigInt(end));
+      await target.set(row + 2n, BigInt(firstRun)); await target.set(row + 3n, BigInt(this.runCount));
+      await target.set(row + 4n, pageBreak ? 1n : 0n);
+      await target.set(row + 5n, centered ? 1n : 0n);
       firstRun = this.runCount; start = undefined;
     };
     const steps = rtfTextSteps(size, pdf);
@@ -121,10 +127,42 @@ export class RetainedRtfText {
         }
         next = steps.next();
       }
-      else if (step.kind === "page-break") { await paragraph(); await paragraph(true); next = steps.next(); }
+      else if (step.kind === "row-start") {
+        await paragraph();
+        inRow = true; rowFirst = this.cellCount; columnCount = 0; edge = 0;
+        if (tableBlock === undefined) {
+          tableBlock = this.count++;
+          await blocks.set(BigInt(tableBlock * 6), BigInt(rowFirst));
+          await blocks.set(BigInt(tableBlock * 6 + 4), 2n);
+        }
+        next = steps.next();
+      }
+      else if (step.kind === "cell-edge") {
+        if (inRow) {
+          if (step.value <= edge) throw new Error("Invalid RTF cell width");
+          await this.cellWidths.set(BigInt(rowFirst + columnCount++), BigInt(step.value - edge)); edge = step.value;
+        }
+        next = steps.next();
+      }
+      else if (step.kind === "cell-end") {
+        if (inRow) { start ??= length; end = length; await paragraph(); }
+        next = steps.next();
+      }
+      else if (step.kind === "row-end") {
+        if (inRow && tableBlock !== undefined) {
+          if (!columnCount || this.cellCount - rowFirst !== columnCount) throw new Error("Invalid RTF table row");
+          const at = BigInt(tableBlock * 6), previous = await blocks.get(at + 2n);
+          if (previous !== undefined && Number(previous) !== columnCount) throw new Error("Unsupported RTF changing table grid");
+          await blocks.set(at + 1n, BigInt(this.cellCount)); await blocks.set(at + 2n, BigInt(columnCount));
+          inRow = false;
+        }
+        next = steps.next();
+      }
+      else if (step.kind === "page-break") { tableBlock = undefined; await paragraph(); await paragraph(true); next = steps.next(); }
       else if (step.kind === "text") {
         centered = step.centered;
-        if (step.value === "\n") await paragraph();
+        if (!inRow) tableBlock = undefined;
+        if (step.value === "\n" && !inRow) await paragraph();
         else {
           const whitespace = step.value.trim().length === 0;
           if (start !== undefined || !whitespace) {
@@ -173,11 +211,28 @@ export class RetainedRtfText {
   async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | undefined> {
     return await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5)) ? "center" : undefined;
   }
+  async table(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedTable | undefined> {
+    const at = BigInt((snapshot.firstBlock + index) * 6);
+    if (await this.blocks.get(at + 4n) !== 2n) return undefined;
+    const first = Number(await this.blocks.get(at)), last = Number(await this.blocks.get(at + 1n));
+    const columns = Number(await this.blocks.get(at + 2n)), columnWidths: number[] = [];
+    for (let column = 0; column < columns; column++) {
+      this.signal.throwIfAborted();
+      columnWidths.push(Number(await this.cellWidths.get(BigInt(first + column))) / 20);
+    }
+    return {rows: (last - first) / columns, columns, columnWidths, borders: {},
+      cells: async () => columns,
+      styles: (row, cell) => this.blockStyles(first + row * columns + cell, this.cells),
+      streamCell: (row, cell) => this.streamAt(snapshot.firstPage, first + row * columns + cell, this.cells)};
+  }
   async isHeading(): Promise<boolean> { return false; }
   async *styles(snapshot: RetainedTextSnapshot, index: number) {
-    const row = BigInt((snapshot.firstBlock + index) * 6);
-    const start = Number(await this.blocks.get(row)), end = Number(await this.blocks.get(row + 1n));
-    const first = Number(await this.blocks.get(row + 2n)), last = Number(await this.blocks.get(row + 3n));
+    yield* this.blockStyles(snapshot.firstBlock + index, this.blocks);
+  }
+  private async *blockStyles(index: number, blocks: IntegerTable) {
+    const row = BigInt(index * 6);
+    const start = Number(await blocks.get(row)), end = Number(await blocks.get(row + 1n));
+    const first = Number(await blocks.get(row + 2n)), last = Number(await blocks.get(row + 3n));
     for (let run = first; run < last; run++) {
       this.signal.throwIfAborted();
       if ((run - first) % 256 === 255) await yieldTurn(this.signal);
@@ -199,12 +254,26 @@ export class RetainedRtfText {
     }
   }
   async *streamBlock(snapshot: RetainedTextSnapshot, index: number, range?: { readonly start: number; readonly length: number }): AsyncGenerator<Uint8Array> {
-    const { storage, signal, pages, blocks } = this, block = snapshot.firstBlock + index;
+    const table = await this.table(snapshot, index);
+    if (table) {
+      for (let row = 0; row < table.rows; row++) {
+        if (row) yield Uint8Array.of(10);
+        for (let cell = 0; cell < table.columns; cell++) {
+          if (cell) yield Uint8Array.of(9);
+          yield* table.streamCell(row, cell);
+        }
+      }
+      return;
+    }
+    yield* this.streamAt(snapshot.firstPage, snapshot.firstBlock + index, this.blocks, range);
+  }
+  private async *streamAt(firstPage: number, block: number, blocks: IntegerTable, range?: {readonly start: number; readonly length: number}): AsyncGenerator<Uint8Array> {
+    const {storage, signal, pages} = this;
     const first = Number(await blocks.get(BigInt(block * 6))) + (range?.start ?? 0);
     const end = Math.min(Number(await blocks.get(BigInt(block * 6 + 1))), first + (range?.length ?? Infinity));
     for (let offset = first; offset < end;) {
       signal.throwIfAborted();
-      const at = Number(await pages.get(BigInt(snapshot.firstPage + Math.floor(offset / 4096))));
+      const at = Number(await pages.get(BigInt(firstPage + Math.floor(offset / 4096))));
       const size = Math.min(4096 - offset % 4096, end - offset);
       yield new Uint8Array(await storage.read(at + offset % 4096, size));
       offset += size;

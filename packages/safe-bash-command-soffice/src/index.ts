@@ -1821,6 +1821,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
   let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
   let storyKind: "header" | "footer" = "header";
   let text = "", styles: NonNullable<DocBlock["styles"]> = [], centered = false;
+  let table: DocBlock | undefined, inRow = false, edge = 0;
+  let row: string[] = [], rowStyles: NonNullable<DocBlock["styles"]>[] = [], widths: number[] = [];
   const paragraph = () => {
     const value = text.trimEnd();
     if (value) blocks.push({kind: "paragraph", text: value, pageSize, alignment: centered ? "center" : undefined,
@@ -1858,9 +1860,26 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
           else story.add(step.value, {size: step.size, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")});
         }
       }
-      else if (step.kind === "page-break") { paragraph(); blocks.push({kind: "pageBreak", pageSize}); }
-      else if (step.kind === "text" && step.value === "\n") paragraph();
+      else if (step.kind === "row-start") {
+        paragraph(); inRow = true; row = []; rowStyles = []; widths = []; edge = 0;
+        if (!table) { table = {kind: "table", rows: [], cellStyles: [], borders: {}, pageSize}; blocks.push(table); }
+      }
+      else if (step.kind === "cell-edge" && inRow) {
+        if (step.value <= edge) throw new Error("Invalid RTF cell width");
+        widths.push((step.value - edge) / 20); edge = step.value;
+      }
+      else if (step.kind === "cell-end" && inRow) {
+        row.push(text); rowStyles.push(styles); text = ""; styles = [];
+      }
+      else if (step.kind === "row-end" && inRow && table) {
+        if (!widths.length || row.length !== widths.length) throw new Error("Invalid RTF table row");
+        if (table.columnWidths && table.columnWidths.length !== widths.length) throw new Error("Unsupported RTF changing table grid");
+        table.columnWidths = widths; table.rows!.push(row); table.cellStyles!.push(rowStyles); inRow = false;
+      }
+      else if (step.kind === "page-break") { table = undefined; paragraph(); blocks.push({kind: "pageBreak", pageSize}); }
+      else if (step.kind === "text" && step.value === "\n" && !inRow) { table = undefined; paragraph(); }
       else if (step.kind === "text" && (text.length || step.value.trim())) {
+        if (!inRow) table = undefined;
         const start = text.length;
         text += step.value;
         const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = step.color.toString(16).padStart(6, "0");

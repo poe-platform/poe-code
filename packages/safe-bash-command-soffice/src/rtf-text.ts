@@ -8,6 +8,8 @@ export type RtfTextStep =
   | { readonly kind: "group-write"; readonly index: number; readonly value: number }
   | { readonly kind: "page-break" }
   | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape" } }
+  | { readonly kind: "row-start" | "cell-end" | "row-end" }
+  | { readonly kind: "cell-edge"; readonly value: number }
   | { readonly kind: "header" | "footer"; readonly active: boolean }
   | { readonly kind: "margin"; readonly side: "left" | "right" | "top" | "bottom" | "header" | "footer"; readonly value: number }
   | { readonly kind: "font-write"; readonly index: number; readonly value: number }
@@ -159,6 +161,14 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           else if (["margl", "margr", "margt", "margb", "headery", "footery"].includes(word) && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {
             const side = word === "footery" ? "footer" : word === "headery" ? "header" : word === "margl" ? "left" : word === "margr" ? "right" : word === "margt" ? "top" : "bottom";
             yield {kind: "margin", side, value: parameter / 20};
+          }
+          else if (word === "trowd" || word === "cell" || word === "row") {
+            if (pending) { yield pending; pending = undefined; }
+            yield {kind: word === "trowd" ? "row-start" : word === "cell" ? "cell-end" : "row-end"};
+          }
+          else if (word === "cellx") {
+            if (!hasParameter || !Number.isSafeInteger(parameter)) throw new Error("Invalid RTF cell boundary");
+            yield {kind: "cell-edge", value: parameter};
           }
           else if (word === "cf") {
             if (!hasParameter || !Number.isSafeInteger(parameter) || parameter < 0) throw new Error("Invalid RTF color reference");

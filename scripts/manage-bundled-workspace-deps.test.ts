@@ -69,6 +69,27 @@ describe("anonymizeBundledWorkspaceManifest", () => {
 });
 
 describe("collectInstalledDependencyTree", () => {
+  it("keeps private dependency versions nested while collecting their hoisted dependencies", () => {
+    const volume = Volume.fromJSON({
+      "/repo/node_modules/parent/package.json": JSON.stringify({
+        dependencies: { shared: "1.0.0", child: "1.0.0" }
+      }),
+      "/repo/node_modules/shared/package.json": JSON.stringify({ version: "1.0.0" }),
+      "/repo/node_modules/child/package.json": JSON.stringify({ dependencies: { shared: "2.0.0" } }),
+      "/repo/node_modules/child/node_modules/shared/package.json": JSON.stringify({
+        version: "2.0.0", dependencies: { leaf: "1.0.0" }
+      }),
+      "/repo/node_modules/leaf/package.json": JSON.stringify({ version: "1.0.0" })
+    });
+
+    expect(collectInstalledDependencyTree("/repo", "parent", createFsFromVolume(volume))).toEqual([
+      { name: "parent", sourceDir: "/repo/node_modules/parent" },
+      { name: "shared", sourceDir: "/repo/node_modules/shared" },
+      { name: "child", sourceDir: "/repo/node_modules/child" },
+      { name: "leaf", sourceDir: "/repo/node_modules/leaf" }
+    ]);
+  });
+
   it("includes hoisted transitive runtime dependencies", () => {
     const volume = Volume.fromJSON({
       "/repo/node_modules/ajv/package.json": JSON.stringify({

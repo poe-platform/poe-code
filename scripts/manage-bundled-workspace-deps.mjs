@@ -97,7 +97,10 @@ export function collectInstalledDependencyTree(
       continue;
     }
     visited.add(dependency.sourceDir);
-    dependencies.push(dependency);
+    // Nested packages copy with their parent; still visit their hoisted dependencies.
+    if (!dependencies.some(parent => dependency.sourceDir.startsWith(parent.sourceDir + path.sep))) {
+      dependencies.push(dependency);
+    }
 
     const manifest = JSON.parse(
       fileSystem.readFileSync(path.join(dependency.sourceDir, "package.json"), "utf8")

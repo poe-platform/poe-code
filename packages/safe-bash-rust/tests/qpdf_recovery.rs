@@ -125,6 +125,36 @@ fn qpdf_reports_recovery_without_losing_output() {
 }
 
 #[test]
+fn qpdf_reconstruction_defers_unrelated_stream_length_warnings() {
+    use mcp_protocol_rust::json::{self, Value};
+    use safe_bash_rust::commands::archive::base64_decode;
+    let fs = Arc::new(MemoryVfs::new());
+    let mut sh = Shell::new(Arc::new(fs.fuse()), ShellOptions {
+        mode: BackendMode::NativeOnly,
+        ..Default::default()
+    });
+    let fixtures = json::parse(include_bytes!("fixtures/stream-recovery.json"), Default::default()).unwrap();
+    let Value::String(pdf) = fixtures.get("cases").unwrap().get("reconstructed").unwrap().get("pdf").unwrap() else { panic!() };
+    let bytes = base64_decode(&String::from_utf16(pdf).unwrap()).unwrap();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", &bytes, &Default::default())).unwrap();
+    // Native QPDF 12.4.2 reconstructs the index without inspecting page content.
+    let warning = "WARNING: in: file is damaged\nWARNING: in: can't find startxref\nWARNING: in: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n";
+    for (mode, stdout) in [
+        ("--show-npages", "1\n"),
+        ("--show-xref", "1/0: uncompressed; offset = 9\n2/0: uncompressed; offset = 58\n3/0: uncompressed; offset = 115\n4/0: uncompressed; offset = 218\n5/0: uncompressed; offset = 270\n"),
+        ("--show-object=1", "<< /Pages 2 0 R /Type /Catalog >>\n"),
+    ] {
+        let result = sh.exec(&format!("qpdf in {mode}")).unwrap();
+        assert_eq!((result.exit_code, result.stderr.as_str()), (3, warning), "{mode}");
+        assert_eq!(result.stdout, stdout, "{mode}");
+    }
+    let result = sh.exec("qpdf in --show-object=4 --raw-stream-data").unwrap();
+    assert_eq!((result.exit_code, result.stdout.as_str()), (3, "q Q\n"));
+    assert!(result.stderr.contains("Recovered stream length at byte offset 249"));
+    assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/in", &Default::default())).unwrap(), bytes);
+}
+
+#[test]
 fn qpdf_warns_on_xref_reconstruction_but_does_not_decode_inspection_streams() {
     let fs = Arc::new(MemoryVfs::new());
     let mut sh = Shell::new(

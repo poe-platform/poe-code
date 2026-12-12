@@ -108,6 +108,11 @@ pub(super) fn recover<'a>(
         row.0 = offset;
     })
     .ok_or(INVALID)?;
+    if qpdf {
+        // Finding physical object boundaries does not inspect their stream data.
+        // Report repaired lengths only when a later operation reads the stream.
+        objects.recovered_streams.clear();
+    }
     let mut direct = vec![(0, 0); rows.len()];
     for (id, (offset, order)) in rows {
         direct[order] = id;

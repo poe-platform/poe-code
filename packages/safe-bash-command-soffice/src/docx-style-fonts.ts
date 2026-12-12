@@ -73,6 +73,10 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false) {
       return undefined;
     };
     const color = pdf ? child(properties, "color") ?? inheritedProperty(characterStyle, "color") ?? inheritedProperty(paragraphStyle, "color") ?? child(defaults, "color") : undefined;
+    const shading = pdf ? child(properties, "shd") ?? inheritedProperty(characterStyle, "shd") ?? inheritedProperty(paragraphStyle, "shd") ?? child(defaults, "shd") : undefined;
+    const shadingKind = attribute(shading, "val") ?? "clear";
+    const shadingColor = attribute(shading, shadingKind === "solid" ? "color" : "fill") ?? "auto";
+    const background = shading && ["clear", "solid"].includes(shadingKind) && !(shadingKind === "clear" && shadingColor === "auto") ? docxRunColor(shadingColor, false) : undefined;
     const highlight = pdf ? child(properties, "highlight") ?? inheritedProperty(paragraphStyle, "highlight") : undefined;
     const underline = pdf ? child(properties, "u") ?? inheritedProperty(characterStyle, "u") ?? inheritedProperty(paragraphStyle, "u") ?? child(defaults, "u") : undefined;
     const spacing = pdf ? child(properties, "spacing") ?? inheritedProperty(characterStyle, "spacing") ?? inheritedProperty(paragraphStyle, "spacing") ?? child(defaults, "spacing") : undefined;
@@ -81,6 +85,6 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false) {
     const alignment = child(properties, "vertAlign") ?? inheritedProperty(characterStyle, "vertAlign") ?? inheritedProperty(paragraphStyle, "vertAlign") ?? child(defaults, "vertAlign");
     const value = attribute(alignment, "val");
     const verticalAlign: "superscript" | "subscript" | undefined = value === "superscript" || value === "subscript" ? value : undefined;
-    return {emphasis: emphasis ? Math.max(0, ["none", "dot", "circle", "comma", "underDot"].indexOf(attribute(emphasis, "val") ?? "")) : undefined, size, outline: pdf && resolve("outline"), horizontalScale: scale ? docxRunScale(attribute(scale, "val") ?? "") : undefined, characterSpacing: spacing ? docxRunSpacing(attribute(spacing, "val") ?? "") : undefined, verticalAlign, underline: underline ? docxRunUnderline(attribute(underline, "val")) : 0, highlight: highlight ? docxNoteHighlight(attribute(highlight, "val")) : undefined, color: color ? docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, strike: resolve("strike"), bold: resolve("b"), italic: resolve("i"), smallCaps: resolve("smallCaps") && !resolve("caps")};
+    return {shading: background, emphasis: emphasis ? Math.max(0, ["none", "dot", "circle", "comma", "underDot"].indexOf(attribute(emphasis, "val") ?? "")) : undefined, size, outline: pdf && resolve("outline"), horizontalScale: scale ? docxRunScale(attribute(scale, "val") ?? "") : undefined, characterSpacing: spacing ? docxRunSpacing(attribute(spacing, "val") ?? "") : undefined, verticalAlign, underline: underline ? docxRunUnderline(attribute(underline, "val")) : 0, highlight: highlight ? docxNoteHighlight(attribute(highlight, "val")) : undefined, color: color ? docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, strike: resolve("strike"), bold: resolve("b"), italic: resolve("i"), smallCaps: resolve("smallCaps") && !resolve("caps")};
   };
 }

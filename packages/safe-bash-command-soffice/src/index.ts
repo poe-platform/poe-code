@@ -588,7 +588,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         text = ""; styles = []; pendingFootnotes = [];
       };
       const fields = new DocxBodyFields();
-      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, smallCaps: false, outline: false, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false, position: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, smallCaps: false, outline: false, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         let {run} = current;
@@ -600,7 +600,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
           fontFamily = fonts?.resolve(element, run);
-          ({bold, italic, smallCaps, outline, emphasis, horizontalScale, characterSpacing, size, color, verticalAlign} = styleFonts(element, run)); strike = false; underline = 0; underlineColor = undefined; highlight = false;
+          ({bold, italic, smallCaps, outline, emphasis, horizontalScale, characterSpacing, size, color, verticalAlign, shading: highlight = false} = styleFonts(element, run)); strike = false; underline = 0; underlineColor = undefined;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;
@@ -613,7 +613,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               underline = docxRunUnderline(attribute(property, "val"));
               underlineColor = underline ? docxRunUnderlineColor(attribute(property, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined)) : undefined;
             }
-            if (pdf && property.localName === "highlight") highlight = docxRunHighlight(attribute(property, "val"));
+            if (pdf && property.localName === "highlight") highlight = docxRunHighlight(attribute(property, "val")) || highlight;
             if (pdf && property.localName === "color") color = docxRunColor(attribute(property, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
             if (pdf && property.localName === "position") position = docxRunPosition(attribute(property, "val") ?? "");
             if (pdf && property.localName === "sz") size = docxRunSize(attribute(property, "val") ?? "");

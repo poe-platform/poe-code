@@ -481,10 +481,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         const reference = resolveNotes.has(name);
         const characterSpacing = !reference && !math && !image ? Number(await runProperties?.spacing.get(BigInt(run.name.start)) ?? 2147483648n) - 2147483648 : 0;
+        const shading = !reference && !math && !image && !pageField ? await runProperties?.shading.get(BigInt(run.name.start)) ?? 0n : 0n;
         const emphasis = !reference && !math && !image ? Number(await runProperties?.emphasis.get(BigInt(run.name.start)) ?? 0n) : 0;
         const horizontalScale = !reference && !math && !image ? Number((inherited >> 52n) & 1023n) : 0;
         const outline = !reference && !math && !image && Boolean(inherited & (1n << 62n));
-        if (emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (shading || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold || heading), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
@@ -497,6 +498,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[86] = strike === "double" ? 2 : Number(strike);
           bytes[87] = underline;
           bytes[88] = image ? 3 : Number(highlight);
+          if (shading && !highlight) {
+            bytes[88] = 2;
+            view.setUint32(48, Number(shading - 1n));
+          }
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n) && !reference);
           if (!reference && !math && !image && position !== undefined) {

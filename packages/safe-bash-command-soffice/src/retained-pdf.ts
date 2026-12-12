@@ -127,11 +127,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const spacing = docxCharacterSpacing(style.characterSpacing, size);
         const trackingWidth = spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
         if (style.highlight) {
-          const {ascent, descent} = docxHighlightMetrics(size, !!style.bold, !!style.italic, style.fontFamily);
+          const {ascent, descent} = docxHighlightMetrics(style.escapementSize ?? size, !!style.bold, !!style.italic, style.fontFamily);
+          const portionBaseline = baseline - (style.escapementSize === undefined ? 0 : style.baselineRise ?? 0);
           const width = docxRunWidth(run.text, size, !!style.bold, !!style.italic, style.fontFamily) * scale + trackingWidth;
           const highlight = style.highlight;
           const color = typeof highlight === "string" ? [0, 2, 4].map(offset => parseInt(highlight.slice(offset, offset + 2), 16) / 255).join(" ") : "1 1 0";
-          await pdf.append(`q\n${color} rg\n${left + run.x} ${baseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
+          await pdf.append(`q\n${color} rg\n${left + run.x} ${portionBaseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
         }
         if (style.shadow && !style.emboss && !style.imprint) {
           for (const shadow of docxTextShadow(run.text, left + run.x, baseline, size, !!style.bold, !!style.italic, style.fontFamily, style.color, scale, spacing)) {

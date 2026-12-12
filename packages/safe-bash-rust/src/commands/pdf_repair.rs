@@ -31,6 +31,14 @@ pub(super) fn scan<'a>(
             && let Some(generation) = candidate.word().and_then(uint)
             && candidate.word() == Some(b"obj")
         {
+            // QPDF reconstruction only recognizes the first token on a physical
+            // line. Whitespace indentation is allowed; earlier objects are not.
+            if qpdf && bytes[..offset].iter().rev()
+                .find(|b| !matches!(b, 0 | 9 | 12 | 32))
+                .is_some_and(|b| !matches!(b, 10 | 13))
+            {
+                continue;
+            }
             Some((number, generation))
         } else {
             continue;

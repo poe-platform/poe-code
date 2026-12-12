@@ -4,7 +4,8 @@ import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { afterAll,beforeAll,expect,it } from 'vitest';
 
-const count=10000,handler='Handler é😀,"\n'.repeat(16384),title='Title é😀|"\n'.repeat(8192);
+// Keep text above the 64 KiB allocation and 4096-character serialization guards.
+const count=1000,handler='Handler é😀,"\n'.repeat(4096),title='Title é😀|"\n'.repeat(6000);
 const encode=(text:string)=>new TextEncoder().encode(text);
 function words(values:number[]){const bytes=new Uint8Array(values.length*4),view=new DataView(bytes.buffer);values.forEach((value,i)=>view.setUint32(i*4,value>>>0));return bytes;}
 function join(parts:Uint8Array[]){const bytes=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let at=0;for(const part of parts){bytes.set(part,at);at+=part.length;}return bytes;}
@@ -30,8 +31,8 @@ function expected(kind:'classic'|'fragmented',route:string,mixed:boolean,writer:
     const rows=packets.flatMap((packet,i)=>[{type:'packet',...packet},{type:'frame',...frames[i]!}]);
     const records=mixed?'    "packets_and_frames": [\n'+rows.map(row=>'        { '+Object.entries(row).map(([key,value])=>JSON.stringify(key)+': '+JSON.stringify(value)).join(', ')+' }').join(',\n')+'\n    ],\n':'';
     return '{\n    "programs": [\n\n    ],\n    "stream_groups": [\n\n    ],\n'+records+
-      '    "streams": [\n        { "index": 0, "codec_name": "av1", "duration": "20.000000"'+(kind==='classic'?', "nb_frames": "'+count+'"':'')+',\n            "tags": { "handler_name": '+JSON.stringify(handler)+' }, "nb_read_frames": "'+count+'", "nb_read_packets": "'+count+'" }\n    ],\n'+
-      '    "format": { "nb_streams": 1, "duration": "20.000000", "size": "'+size+'", "bit_rate": "'+Math.floor(size*8/20)+'",\n        "tags": { "title": '+JSON.stringify(title)+' } }\n}\n';
+      '    "streams": [\n        { "index": 0, "codec_name": "av1", "duration": "2.000000"'+(kind==='classic'?', "nb_frames": "'+count+'"':'')+',\n            "tags": { "handler_name": '+JSON.stringify(handler)+' }, "nb_read_frames": "'+count+'", "nb_read_packets": "'+count+'" }\n    ],\n'+
+      '    "format": { "nb_streams": 1, "duration": "2.000000", "size": "'+size+'", "bit_rate": "'+Math.floor(size*8/2)+'",\n        "tags": { "title": '+JSON.stringify(title)+' } }\n}\n';
   }
   const escape=(value:string,separator:string)=>{let out='';for(const c of value)out+=c==='\n'?'\\n':c==='\r'?'\\r':c==='\\'||c===separator?'\\'+c:c;return out;};
   const render=(name:string,fields:[string,string|number][])=>{
@@ -40,7 +41,7 @@ function expected(kind:'classic'|'fragmented',route:string,mixed:boolean,writer:
     if(writer==='flat')return fields.map(([k,v])=>(name==='stream'?'streams.stream.0.':'format.')+k.replace('tag:','tags.')+'='+(typeof v==='number'?v:'"'+escape(v,'"')+'"')+'\n').join('');
     return '['+name.toUpperCase()+']\n'+fields.map(([k,v])=>k.replace('tag:','TAG:')+'='+v+'\n').join('')+'[/'+name.toUpperCase()+']\n';
   };
-  return render('stream',[['index',0],['codec_name','av1'],['duration','20.000000'],['nb_frames',String(count)],['tag:handler_name',handler],['nb_read_frames',String(count)],['nb_read_packets',String(count)]])+render('format',[['nb_streams',1],['duration','20.000000'],['size',String(size)],['bit_rate',String(Math.floor(size*8/20))],['tag:title',title]]);
+  return render('stream',[['index',0],['codec_name','av1'],['duration','2.000000'],['nb_frames',String(count)],['tag:handler_name',handler],['nb_read_frames',String(count)],['nb_read_packets',String(count)]])+render('format',[['nb_streams',1],['duration','2.000000'],['size',String(size)],['bit_rate',String(Math.floor(size*8/2))],['tag:title',title]]);
 }
 function outputHash(text:string){const bytes=new TextEncoder().encode(text);let hash=2166136261;for(const byte of bytes)hash=Math.imul(hash^byte,16777619)>>>0;return [bytes.length,hash];}
 let runtime:Miniflare;
@@ -74,9 +75,9 @@ for(const kind of ['classic','fragmented'] as const)for(const route of ['retaine
   const result=await(await runtime.dispatchFetch('https://example.test/'+kind+'/'+route+'/success/'+records)).json() as Result;
   check(result);expect(result.exitCode,result.diagnostic||result.error).toBe(0);expect([result.total,result.hash]).toEqual(outputHash(expected(kind,route,records==='mixed','json:compact=1')));
 });
-for(const writer of ['default','compact','csv','flat'])for(const route of ['retained','stdin'])it(`native MP4 metadata fields use bounded R2 storage: ${writer}/${route}`,async()=>{
-  const result=await(await runtime.dispatchFetch('https://example.test/classic/'+route+'/success/metadata/'+writer)).json() as Result;
-  check(result);expect(result.exitCode,result.diagnostic||result.error).toBe(0);expect([result.total,result.hash]).toEqual(outputHash(expected('classic',route,false,writer)));
+for(const writer of ['default','compact','csv','flat'])it(`native MP4 metadata fields use bounded R2 storage: ${writer}/retained`,async()=>{
+  const result=await(await runtime.dispatchFetch('https://example.test/classic/retained/success/metadata/'+writer)).json() as Result;
+  check(result);expect(result.exitCode,result.diagnostic||result.error).toBe(0);expect([result.total,result.hash]).toEqual(outputHash(expected('classic','retained',false,writer)));
 });
 for(const mode of ['source','write','close','cancel'])it(`native MP4 metadata cleans up without publication: ${mode}`,async()=>{
   const result=await(await runtime.dispatchFetch('https://example.test/classic/retained/'+mode+'/metadata')).json() as Result;

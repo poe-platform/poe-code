@@ -87,14 +87,18 @@ export async function retainOdtFamilies(content: OfficeXml, styles: OfficeXml | 
       if ((name === "s" || name === "tab" || name === "page-number" || name === "line-break") && active) await fonts.set(BigInt(at), active);
       while (++at < content.count && (await content.token(at)).kind !== "start-end") { /* Opening attributes. */ }
       if (at === content.count) break;
-      if ((await content.token(at)).empty) continue;
-      await scopes.set(BigInt(depth++), active);
+      const empty = (await content.token(at)).empty, previous = active;
+      if (!empty) await scopes.set(BigInt(depth++), active);
       const element = {name: token.range, first, open: at, end: at, body: {start: 0, length: 0}};
       if (name === "p" || name === "h") {
         active = await inherit(element, paragraphs, defaults);
         if (active) await fonts.set(BigInt(element.open), active);
       }
-      else if (name === "span") active = await inherit(element, spans, active);
+      else if (name === "span") {
+        active = await inherit(element, spans, active);
+        if (active) await fonts.set(BigInt(element.open), active);
+      }
+      if (empty) active = previous;
     } else if (token.kind === "end-name" && depth) active = await scopes.get(BigInt(--depth)) ?? 0n;
     else if ((token.kind === "text" || token.kind === "cdata") && active) await fonts.set(BigInt(at), active);
   }

@@ -374,6 +374,19 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
     let uri: SofficeSnapshot | undefined;
+    let emptyParagraph: {start: number; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint} | undefined;
+    const retainEmptyParagraph = async () => {
+      if (!emptyParagraph || length !== emptyParagraph.start) return;
+      const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
+      // Include the preceding separator so a final empty paragraph has an active
+      // font when the cell measurer finishes its last line. No glyph is added.
+      view.setFloat64(0, Math.max(0, length - 1)); view.setFloat64(8, length ? 2 : 1);
+      view.setFloat64(16, Number(emptyParagraph.bold ?? false)); view.setFloat64(24, Number(emptyParagraph.italic ?? false));
+      view.setFloat64(72, emptyParagraph.size ?? bodyFontSize); bytes[89] = Number(emptyParagraph.family);
+      await formats.add({position: await storage.append(bytes), size: bytes.length});
+      if (trim < 0) trim = length;
+      last = length;
+    };
     const list = element.list;
     if (list?.label) {
       const bytes = new TextEncoder().encode(list.label);
@@ -534,7 +547,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const lineBreak = token.kind === "start-name" && await index.name(token.range) === "line-break";
       if (token.kind === "start-name" && ["p", "h"].includes(await index.name(token.range))) {
         // Cell text contains paragraph boundaries; each paragraph starts with its own style.
-        if (length && at !== resume?.first) {
+        await retainEmptyParagraph();
+        if ((length || emptyParagraph) && at !== resume?.first) {
           await runs.add({position: await storage.append(Uint8Array.of(10)), size: 1});
           length++;
         }
@@ -548,6 +562,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           }
           ({size, bold, italic, underline, strike, textPosition, hidden} = await font(paragraph, "paragraph"));
           if (presentation) size ??= 18;
+          if (cell && !presentation) emptyParagraph = {start: length, size, bold, italic,
+            family: await families.get(BigInt(paragraph.open)) ?? 0n};
           at = paragraph.open; break;
         }
       } else if (token.kind === "start-name" && await index.name(token.range) === "a") {
@@ -569,13 +585,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         uri = undefined;
       } else if (token.kind === "start-name" && await index.name(token.range) === "span") {
         for await (const span of index.elements(at, end, ["span"], true, true)) {
+          const resolved = await font(span, "text", {size, bold, italic, underline, strike, textPosition, hidden});
+          if (emptyParagraph && length === emptyParagraph.start) emptyParagraph = {start: length,
+            size: resolved.size, bold: resolved.bold, italic: resolved.italic,
+            family: await families.get(BigInt(span.open)) ?? emptyParagraph.family};
           if (!(await index.token(span.open)).empty) {
             const bytes = new Uint8Array(49), view = new DataView(bytes.buffer);
             view.setFloat64(0, stack); view.setFloat64(8, size ?? 0); view.setFloat64(16, Number(italic ?? false)); view.setFloat64(24, bold === undefined ? NaN : Number(bold));
             view.setFloat64(33, textPosition?.offset ?? NaN); view.setFloat64(41, textPosition?.scale ?? 100);
             bytes[32] = (underline ? 1 : 0) | (strike ? 2 : 0) | (hidden ? 4 : 0);
             stack = storage.allocate(49); await storage.write(stack, bytes);
-            ({size, bold, italic, underline, strike, textPosition, hidden} = await font(span, "text", {size, bold, italic, underline, strike, textPosition, hidden}));
+            ({size, bold, italic, underline, strike, textPosition, hidden} = resolved);
           }
           at = span.open; break;
         }
@@ -693,6 +713,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (citation) at = noteEnd;
       }
     }
+    await retainEmptyParagraph();
     const joined = await runs.finish();
     const marks = await bookmarks.finish();
     for (let at = 0; at < marks.size; at += 24) {

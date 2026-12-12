@@ -1,5 +1,5 @@
-import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile, statFusePath } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { path } from "../portable-path.js";
 import { defaultRunYaml, defaultInstructions } from "./defaults.js";
 import { resolveDocuments } from "@poe-code/config-extends";

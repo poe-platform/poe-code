@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { discoverPlans, formatPlanReadinessLabel } from "@poe-code/agent-harness-tools";
 
 export interface DiscoverExperimentDocsOptions {

@@ -4,9 +4,9 @@ import {
   symlinkFusePath,
   statFusePath,
   writeFuseFile
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { createFs, readText } from "../testing/filesystem.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { describe, expect, it, vi, onTestFinished } from "vitest";
 import { loadRunConfig } from "./config/loader.js";
 import { evaluate, evaluateChain } from "./evaluator/evaluator.js";

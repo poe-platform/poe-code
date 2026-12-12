@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 export interface ExperimentGit {
   reset(commitHash: string, cwd: string): Promise<void>;
   currentHash(cwd: string): Promise<string>;

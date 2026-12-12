@@ -5,10 +5,10 @@ import {
   statFusePath,
   readFuseFile,
   removeFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+} from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { path } from "../portable-path.js";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { resolveWorkflowPath } from "@poe-code/agent-harness-tools";
 import { stringify } from "yaml";
 import { hasOwnErrorCode } from "../errors.js";

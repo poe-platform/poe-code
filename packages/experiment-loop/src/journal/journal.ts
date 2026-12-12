@@ -5,8 +5,8 @@ import {
   renameFusePath,
   removeFusePath,
   statFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+} from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { path } from "../portable-path.js";
 const { dirname, join, resolve, sep } = path;
 import { hasOwnErrorCode } from "../errors.js";

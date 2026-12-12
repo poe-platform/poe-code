@@ -1,4 +1,4 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { hostCwd, hostEnv, openDefaultFileSystem } from "#experiment-platform";
 import { path } from "../portable-path.js";
 import {

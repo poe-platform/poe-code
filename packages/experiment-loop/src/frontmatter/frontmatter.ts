@@ -3,10 +3,10 @@ import {
   writeFuseFile,
   renameFusePath,
   removeFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+} from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { FrontmatterKindError, parseFrontmatter } from "@poe-code/frontmatter";
-import { dirname } from "@poe-code/safe-fs/runtime-core";
+import { dirname } from "@poe-platform/safe-fs/runtime-core";
 import { stringify } from "yaml";
 import { hasOwnErrorCode } from "../errors.js";
 import type { MetricDef } from "../types.js";

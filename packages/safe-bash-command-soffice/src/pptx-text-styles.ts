@@ -79,11 +79,29 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
   }
   const paintColor = async (index: OfficeXml, paint: OfficeElement): Promise<number | undefined> => {
     const kind = await index.name(paint.name);
-    if (kind !== 'schemeClr') return rgb(index, paint, kind === 'sysClr' ? 'lastClr' : 'val');
-    const key = await attribute(index, paint, 'val');
-    if (!key) return undefined;
-    const mapped = mapping.get(key) ?? ({tx1:'dk1', tx2:'dk2', bg1:'lt1', bg2:'lt2'} as Record<string, string>)[key] ?? key;
-    return palette.get(mapped);
+    let value: number | undefined;
+    if (kind !== 'schemeClr') value = await rgb(index, paint, kind === 'sysClr' ? 'lastClr' : 'val');
+    else {
+      const key = await attribute(index, paint, 'val');
+      if (!key) return undefined;
+      const mapped = mapping.get(key) ?? ({tx1:'dk1', tx2:'dk2', bg1:'lt1', bg2:'lt2'} as Record<string, string>)[key] ?? key;
+      value = palette.get(mapped);
+    }
+    if (value === undefined) return undefined;
+    let linear: number[] | undefined;
+    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint'], true)) {
+      const tint = Number(await attribute(index, transform, 'val'));
+      if (!Number.isInteger(tint) || tint < 0 || tint > 100000) throw new Error('Invalid PPTX tint');
+      // LibreOffice DrawingML uses gamma 2.3 and integer 100000-unit
+      // components. Keep that precision through successive authored tints.
+      linear ??= [value >>> 16, (value >>> 8) & 255, value & 255]
+        .map(channel => Math.round((Math.trunc(channel * 100000 / 255) / 100000) ** 2.3 * 100000));
+      for (let channel = 0; channel < 3; channel++)
+        linear[channel] = Math.trunc(100000 - (100000 - linear[channel]!) * (tint / 100000));
+    }
+    if (!linear) return value;
+    const channels = linear.map(channel => Math.trunc(Math.round((channel / 100000) ** (1 / 2.3) * 100000) * 255 / 100000));
+    return (channels[0]! << 16) | (channels[1]! << 8) | channels[2]!;
   };
   const color = async (index: OfficeXml, properties: OfficeElement): Promise<number | undefined> => {
     for await (const fill of index.elements(properties.open + 1, properties.end, ['solidFill'])) {

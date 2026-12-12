@@ -73,7 +73,14 @@ export interface DocBlock {
 
 const hidden = new Set(["head", "script", "style", "template"]);
 const boundaries = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
-const headings = new Map([["h1", 24], ["h2", 18], ["h3", 14], ["h4", 12], ["h5", 10], ["h6", 7]]);
+const headings = new Map([
+  ["h1", {size: 24, before: 12, after: 6}],
+  ["h2", {size: 18, before: 10, after: 6}],
+  ["h3", {size: 14, before: 7, after: 6}],
+  ["h4", {size: 12, before: 6, after: 6}],
+  ["h5", {size: 10, before: 6, after: 3}],
+  ["h6", {size: 7, before: 3, after: 3}],
+]);
 
 type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "highlight" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike" | "underline"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment" | "lineSpacing"> & { firstLine?: number };
 
@@ -202,9 +209,10 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
   return result;
 }
 
-function paragraphStyle(style: string, graphicOnly = false): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill"> & {pageBreakBefore?: boolean} {
+function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill"> & {pageBreakBefore?: boolean} {
+  const heading = headings.get(tag);
   // Writer's HTML Text Body style: 115% leading and 5mm below, in twips.
-  const result: {spaceBefore: number; spaceAfter: number; lineSpacing: DocxLineSpacing; indent?: DocxIndent; paragraphFill?: string; pageBreakBefore?: boolean} = { spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: { line: 276, rule: "auto" } };
+  const result: {spaceBefore: number; spaceAfter: number; lineSpacing: DocxLineSpacing; indent?: DocxIndent; paragraphFill?: string; pageBreakBefore?: boolean} = { spaceBefore: heading?.before ?? 0, spaceAfter: heading?.after ?? 283 / 20, lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
   const important = new Set<string>();
   if (declarations.type !== "DeclarationList") return result;
@@ -236,7 +244,7 @@ function paragraphStyle(style: string, graphicOnly = false): Pick<DocBlock, "spa
     }
     if (!["margin", "margin-top", "margin-bottom", "margin-left", "margin-right"].includes(property)) return;
     const values = declaration.value.children.toArray().map(value => {
-      const length = graphicOnly && value.type === "Number" ? undefined : cssLength(value);
+      const length = (tag === "img" || heading) && value.type === "Number" ? undefined : cssLength(value);
       return length !== undefined && length >= 0 ? length : undefined;
     });
     if (!values.length || values.length > (property === "margin" ? 4 : 1) || values.some(value => value === undefined)) return;
@@ -391,7 +399,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (block.styles?.every(style => style.image) && value === "\ufffc".repeat(block.styles.length)) {
         // Writer imports graphic-only paragraphs with Text Body defaults and
         // ignores unitless zero margins; explicit lengths such as 0pt remain valid.
-        const imageSpacing = paragraphStyle(paragraphCss, true);
+        const imageSpacing = paragraphStyle(paragraphCss, "img");
         block.spaceBefore = imageSpacing.spaceBefore!;
         block.spaceAfter = imageSpacing.spaceAfter!;
         block.lineSpacing ??= imageSpacing.lineSpacing;
@@ -438,12 +446,12 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     const tag = "tagName" in node ? node.tagName : "";
     if (hidden.has(tag)) continue;
     const attribute = !exit && "attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value : undefined;
-    const {pageBreakBefore, ...paragraph} = !exit && boundaries.has(tag) ? paragraphStyle(attribute ?? "") : {};
+    const {pageBreakBefore, ...paragraph} = !exit && boundaries.has(tag) ? paragraphStyle(attribute ?? "", tag) : {};
     const margin = left + (paragraph.indent?.left ?? 0);
     let style = inherited;
     // Resolve Writer's HTML heading size while the tag still carries its level.
     // Authored inherited sizes and inline overrides retain their precedence.
-    if (!exit && style.size === undefined && headings.has(tag)) style = { ...style, size: headings.get(tag)! };
+    if (!exit && style.size === undefined && headings.has(tag)) style = { ...style, size: headings.get(tag)!.size };
     if (!exit && headings.has(tag) && style.color === undefined) style = { ...style, color: "000000" };
     if (!exit && (tag === "b" || tag === "strong")) style = { ...style, bold: true };
     if (!exit && (tag === "i" || tag === "em")) style = { ...style, italic: true };
@@ -540,8 +548,12 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (tag === "br" && !exit) append("\n", style);
     } else if (boundaries.has(tag) || tag === "body") {
       flush();
-      paragraphCss = tag === "p" && !exit ? attribute ?? "" : "";
-      spacing = tag === "p" && !exit ? {...paragraph, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
+      // NewHeading/AddParSpace restores a zero lower paragraph margin before
+      // opening the heading, while preserving authored positive spacing.
+      const previous = blocks.at(-1);
+      if (!exit && headings.has(tag) && previous?.kind === "paragraph" && previous.spaceAfter === 0) previous.spaceAfter = 283 / 20;
+      paragraphCss = (tag === "p" || headings.has(tag)) && !exit ? attribute ?? "" : "";
+      spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
       leftMargin = margin;
       if (tag === "p" && pageBreakBefore) blocks.push({kind: "pageBreakBefore"});
       alignment = style.alignment;

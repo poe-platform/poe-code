@@ -1,0 +1,92 @@
+[
+  {
+    "name": "h1-explicit",
+    "html": "<html><head><meta charset=\"utf-8\"></head><body style=\"\"><p>Before</p><h1 style=\"font-family:Arial;font-size:12pt;color:#000000;\">Heading</h1><p>After</p></body></html>",
+    "baselines": [
+      39.55,
+      81.6,
+      101.35
+    ]
+  },
+  {
+    "name": "h2-explicit",
+    "html": "<html><head><meta charset=\"utf-8\"></head><body style=\"\"><p>Before</p><h2 style=\"font-family:Arial;font-size:12pt;color:#000000;\">Heading</h2><p>After</p></body></html>",
+    "baselines": [
+      39.55,
+      79.6,
+      99.35
+    ]
+  },
+  {
+    "name": "h3-explicit",
+    "html": "<html><head><meta charset=\"utf-8\"></head><body style=\"\"><p>Before</p><h3 style=\"font-family:Arial;font-size:12pt;color:#000000;\">Heading</h3><p>After</p></body></html>",
+    "baselines": [
+      39.55,
+      76.6,
+      96.35
+    ]
+  },
+  {
+    "name": "h4-explicit",
+    "html": "<html><head><meta charset=\"utf-8\"></head><body style=\"\"><p>Before</p><h4 style=\"font-family:Arial;font-size:12pt;color:#000000;\">Heading</h4><p>After</p></body></html>",
+    "baselines": [
+      39.55,
+      75.6,
+      95.35
+    ]
+  },
+  {
+    "name": "h5-explicit",
+    "html": "<html><head><meta charset=\"utf-8\"></head><body style=\"\"><p>Before</p><h5 style=\"font-family:Arial;font-size:12pt;color:#000000;\">Heading</h5><p>After</p></body></html>",
+    "baselines": [
+      39.55,
+      75.6,
+      92.35
+    ]
+  },
+  {
+    "name": "h6-explicit",
+    "html": "<html><head><meta charset=\"utf-8\"></head><body style=\"\"><p>Before</p><h6 style=\"font-family:Arial;font-size:12pt;color:#000000;\">Heading</h6><p>After</p></body></html>",
+    "baselines": [
+      39.55,
+      72.6,
+      89.35
+    ]
+  },
+  {
+    "name": "layout-zero",
+    "html": "<html><body><p style=\"font-family:Arial;font-size:12pt;margin:0\">Before</p><h2 style=\"font-family:Arial;font-size:12pt;color:black;margin:0\">Heading</h2><p style=\"font-family:Arial;font-size:12pt;margin:0\">After</p></body></html>",
+    "baselines": [
+      39.6,
+      79.6,
+      99.4
+    ]
+  },
+  {
+    "name": "layout-positive",
+    "html": "<html><body><p style=\"font-family:Arial;font-size:12pt;margin:0\">Before</p><h2 style=\"font-family:Arial;font-size:12pt;color:black;margin-top:12pt;margin-bottom:6pt\">Heading</h2><p style=\"font-family:Arial;font-size:12pt;margin:0\">After</p></body></html>",
+    "baselines": [
+      39.6,
+      81.6,
+      101.4
+    ]
+  },
+  {
+    "name": "layout-large",
+    "html": "<html><body><p style=\"font-family:Arial;font-size:12pt;margin:0\">Before</p><h2 style=\"font-family:Arial;font-size:12pt;color:black;font-size:36pt\">Heading</h2><p style=\"font-family:Arial;font-size:12pt;margin:0\">After</p></body></html>",
+    "baselines": [
+      39.6,
+      102.15,
+      127.0
+    ]
+  },
+  {
+    "name": "layout-small",
+    "html": "<html><body><p style=\"font-family:Arial;font-size:12pt;margin:0\">Before</p><h2 style=\"font-family:Arial;font-size:12pt;color:black;font-size:8pt\">Heading</h2><p style=\"font-family:Arial;font-size:12pt;margin:0\">After</p></body></html>",
+    "baselines": [
+      39.6,
+      75.85,
+      94.8
+    ]
+  }
+]

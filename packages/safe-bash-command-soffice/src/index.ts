@@ -1085,7 +1085,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     }
     previousLeading = 0;
     if (!measuring && !block.pagePosition) {
-      y -= Math.max(0, (block.spaceBefore ?? 0) - previousAfter);
+      // Writer adds heading paragraph margins to the surrounding spacing.
+      y -= twipSpacing && (block.kind === "heading" || blocks[blockIndex - 1]?.kind === "heading")
+        ? block.spaceBefore ?? 0 : Math.max(0, (block.spaceBefore ?? 0) - previousAfter);
       previousAfter = 0;
     }
     if (block.kind === "heading" || block.kind === "paragraph") {
@@ -1232,7 +1234,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // A graphic-only line uses the image height even below the font height.
         // Retain fontHeight separately for its proportional leading.
         if (equations.length || hasImage) natural = graphicOnly ? ascent : Math.max(natural, ascent + descent);
-        const extraAbove = ascent - size;
+        const extraAbove = ascent - (twipSpacing && heading ? layout.baselineInset : size);
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
         // Writer's graphic-only line has no text descent. Proportional leading
         // comes from the font height, rather than scaling the picture's height.

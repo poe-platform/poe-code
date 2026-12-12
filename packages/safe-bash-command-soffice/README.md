@@ -23,6 +23,8 @@ HTML/HTM inputs parse headings, paragraphs, lists, and tables and decode HTML en
 for TXT, PDF, DOCX, and `--cat` output. Scripts, styles, and document metadata are omitted.
 HTML PDF headings `h1` through `h6` default to 24, 18, 14, 12, 10, and 7pt;
 authored inherited and inline font sizes override these defaults.
+HTML table captions retain their text and inline formatting above the table by default
+or with `align="top"`, and below it with `align="bottom"`.
 HTML PDF table cells preserve separate `<p>` paragraphs with a default gap between them.
 Cell images preserve CSS margins on all four sides, including natural table width and
 space before following content, without changing the image size or pixels.

@@ -1,0 +1,69 @@
+[
+  {
+    "name": "format-adj-selector-caption",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"><style>caption.green{color:#008000}</style></head><body><table><caption class=\"green\">TARGET</caption><tr><td>CELL</td></tr></table><p>CONTROL</p></body></html>",
+    "lines": [
+      "TARGET",
+      "CELL",
+      "CONTROL"
+    ]
+  },
+  {
+    "name": "format-reduced-caption-default",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><p>BEFORE</p><table border=\"1\"><caption>Invoice Summary</caption><tr><td>A1</td><td>B1</td></tr></table><p>AFTER</p></body></html>",
+    "lines": [
+      "BEFORE",
+      "Invoice Summary",
+      "A1 B1",
+      "AFTER"
+    ]
+  },
+  {
+    "name": "format-reduced-caption-top",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><p>BEFORE</p><table border=\"1\"><caption align=\"top\">Invoice Summary</caption><tr><td>A1</td><td>B1</td></tr></table><p>AFTER</p></body></html>",
+    "lines": [
+      "BEFORE",
+      "Invoice Summary",
+      "A1 B1",
+      "AFTER"
+    ]
+  },
+  {
+    "name": "format-reduced-caption-bottom",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><p>BEFORE</p><table border=\"1\"><caption align=\"bottom\">Invoice Summary</caption><tr><td>A1</td><td>B1</td></tr></table><p>AFTER</p></body></html>",
+    "lines": [
+      "BEFORE",
+      "A1 B1",
+      "Invoice Summary",
+      "AFTER"
+    ]
+  },
+  {
+    "name": "format-reduced-caption-inline",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><p>BEFORE</p><table border=\"1\"><caption>Invoice <b>Summary</b></caption><tr><td>A1</td><td>B1</td></tr></table><p>AFTER</p></body></html>",
+    "lines": [
+      "BEFORE",
+      "Invoice Summary",
+      "A1 B1",
+      "AFTER"
+    ]
+  },
+  {
+    "name": "format-reduced-caption-empty",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><p>BEFORE</p><table border=\"1\"><caption></caption><tr><td>A1</td><td>B1</td></tr></table><p>AFTER</p></body></html>",
+    "lines": [
+      "BEFORE",
+      "A1 B1",
+      "AFTER"
+    ]
+  },
+  {
+    "name": "format-reduced-caption-absent",
+    "html": "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><p>BEFORE</p><table border=\"1\"><tr><td>A1</td><td>B1</td></tr></table><p>AFTER</p></body></html>",
+    "lines": [
+      "BEFORE",
+      "A1 B1",
+      "AFTER"
+    ]
+  }
+]

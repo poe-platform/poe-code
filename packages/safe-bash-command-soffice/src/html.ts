@@ -74,7 +74,7 @@ export interface DocBlock {
 }
 
 const hidden = new Set(["head", "script", "style", "template"]);
-const boundaries = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
+const boundaries = new Set(["caption", "p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
 const headings = new Map([
   ["h1", {size: 24, before: 12, after: 6}],
   ["h2", {size: 18, before: 10, after: 6}],
@@ -332,7 +332,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   let spacing: ReturnType<typeof paragraphStyle> = {};
   let paragraphCss = "";
   let styles: NonNullable<DocBlock["styles"]> = [];
-  const tables: { vertical: string; rowVertical: string; cellVerticals: DocxCellVertical[][]; padding: number; rows: string[][]; row: string[]; cell: string | undefined; styles: NonNullable<DocBlock["styles"]>; cellStyles: NonNullable<DocBlock["cellStyles"]>; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; styleOffset: number; top: number; lineSpacing: DocxLineSpacing | undefined }[] = [];
+  const tables: { caption: boolean; blockIndex: number; vertical: string; rowVertical: string; cellVerticals: DocxCellVertical[][]; padding: number; rows: string[][]; row: string[]; cell: string | undefined; styles: NonNullable<DocBlock["styles"]>; cellStyles: NonNullable<DocBlock["cellStyles"]>; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; styleOffset: number; top: number; lineSpacing: DocxLineSpacing | undefined }[] = [];
   const cellContent = (table: typeof tables[number], offset = 0, styleIndex = 0) => {
     const source = table.cell ?? "";
     let start = offset, end = source.length;
@@ -427,7 +427,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   };
   const append = (value: string, style: InlineStyle = {}) => {
     const table = tables.at(-1);
-    if (table) {
+    if (table && !table.caption) {
       if (table.cell !== undefined) {
         // Writer's HTML default is 12pt in cells as well as body paragraphs.
         if (value)
@@ -500,7 +500,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         const cssWidth = tableCss.type === "DeclarationList" && tableCss.children.some(declaration => declaration.type === "Declaration" && ident.decode(declaration.property).toLowerCase() === "width");
         const columnWidths = htmlTableWidths("attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value : undefined, table.rows, table.cellStyles, table.padding, undefined, table.paragraphs, border === undefined || Number.parseInt(border, 10) === 0 ? 0 : 0.75, spacing);
         if (tables.length) append(table.rows.map(row => row.join(" ")).join(" "));
-        else blocks.push({ kind: "table", rows: table.rows, htmlCellPadding: table.padding, htmlCellSpacing: spacing, cellVerticals: table.cellVerticals,
+        else blocks.splice(table.blockIndex, 0, { kind: "table", rows: table.rows, htmlCellPadding: table.padding, htmlCellSpacing: spacing, cellVerticals: table.cellVerticals,
           ...(border === undefined ? {} : {htmlLayoutBorder: Number.isNaN(borderPixels) ? 0.75 : Math.max(0, borderPixels) * 0.75}),
           ...(columnWidths ? {columnWidths} : {}),
           htmlAutoWidth: !cssWidth && !("attrs" in node && node.attrs.some(attr => attr.name === "width")),
@@ -513,9 +513,9 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         const pixels = attribute && Array.from(attribute).every(char => char >= "0" && char <= "9") ? Number(attribute) : NaN;
         // Writer preserves zero and floors positive pixel padding at 28 twips.
         const padding = Number.isSafeInteger(pixels) ? pixels === 0 ? 0 : Math.max(28 / 20, pixels * 0.75) : 28 / 20;
-        tables.push({ vertical: vertical ?? "middle", rowVertical: vertical ?? "middle", cellVerticals: [], padding, rows: [], row: [], cell: undefined, styles: [], cellStyles: [], paragraphs: [], offset: 0, styleOffset: 0, top: 0, lineSpacing: undefined });
+        tables.push({ caption: false, blockIndex: blocks.length, vertical: vertical ?? "middle", rowVertical: vertical ?? "middle", cellVerticals: [], padding, rows: [], row: [], cell: undefined, styles: [], cellStyles: [], paragraphs: [], offset: 0, styleOffset: 0, top: 0, lineSpacing: undefined });
       }
-    } else if (tables.length) {
+    } else if (tables.length && !tables.at(-1)!.caption && tag !== "caption") {
       const table = tables.at(-1)!;
       if (tag === "tr") {
         if (exit) table.rows.push(table.row);
@@ -614,6 +614,14 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         marker = exit || !list ? "" : list.next === undefined ? "• " : `${formatCounter(list.next++, list.format)}. `;
       }
     } else if (tag === "br" && !exit) append("\n", style);
+    if (tag === "caption" && tables.length) {
+      const table = tables.at(-1)!;
+      // Captions use ordinary paragraph runs, outside the table's cell storage.
+      // Insert the completed table before a bottom caption and after a top caption.
+      table.caption = !exit;
+      if (exit && !("attrs" in node && node.attrs.some(attr => attr.name === "align" && attr.value.toLowerCase() === "bottom")))
+        table.blockIndex = blocks.length;
+    }
     if (!exit && "childNodes" in node) {
       stack.push({ node, exit: true, style: inherited, left });
       for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({ node: node.childNodes[i]!, style, left: margin });

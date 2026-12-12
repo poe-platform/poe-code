@@ -485,7 +485,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     }
     if (!destination) return await diagnostic("qpdf: an output file is required\n");
     if (!options.replaceInput && inputName !== "-" && destination === inputName) return await diagnostic("qpdf: output file may not be the same as the input file (use --replace-input)\n");
-    const normalizeContent = options.normalizeContentFlag ?? (options.qdf || options.streamDataMode === "uncompress");
+    const normalizeContent = options.normalizeContentFlag ?? options.qdf;
     const inputVersion = document.crossReference.version;
     const outputVersion = options.forceVersion ?? (options.minVersion && Number(options.minVersion) > Number(inputVersion) ? options.minVersion : inputVersion);
     for await (const object of retainedCosObjects(editedGraph?.document ?? document, storage, { signal })) {

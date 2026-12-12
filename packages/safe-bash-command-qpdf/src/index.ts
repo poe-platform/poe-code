@@ -2823,7 +2823,7 @@ function* executeQpdfCli(
   const shouldNormalizeContent =
     normalizeContentFlag !== undefined
       ? normalizeContentFlag
-      : qdf || streamDataMode === "uncompress";
+      : qdf;
   const requiresDecodedStreams = streamDataMode === "uncompress" || shouldNormalizeContent;
 
   for (const object of workingDoc.cos.objects.values()) {

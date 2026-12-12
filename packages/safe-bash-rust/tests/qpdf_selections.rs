@@ -170,3 +170,98 @@ fn dangling_final_root_recovers_for_count_and_copy_like_native_qpdf() {
         (0, "1\n".into(), String::new())
     );
 }
+
+#[test]
+fn secondary_numeric_root_preserves_input_errors_and_valid_controls() {
+    for (kind, original) in [
+        (
+            "strict",
+            include_bytes!("fixtures/qpdf-numeric-root-strict.pdf").as_slice(),
+        ),
+        (
+            "recovered",
+            include_bytes!("fixtures/qpdf-numeric-root-recovered.pdf").as_slice(),
+        ),
+    ] {
+        for valid in [false, true] {
+            let bytes = if valid {
+                String::from_utf8(original.to_vec())
+                    .unwrap()
+                    .replace("/Root 9 0 R", "/Root 1 0 R")
+                    .into_bytes()
+            } else {
+                original.to_vec()
+            };
+            let fs = Arc::new(MemoryVfs::new());
+            for (path, content) in [
+                (b"/in.pdf".as_slice(), bytes.as_slice()),
+                (b"/out.pdf", b"KEEP"),
+            ] {
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    path,
+                    content,
+                    &Default::default(),
+                ))
+                .unwrap();
+            }
+            let mut shell = Shell::new(
+                Arc::new(fs.fuse()),
+                ShellOptions {
+                    cwd: Some("/".into()),
+                    mode: BackendMode::NativeOnly,
+                    ..Default::default()
+                },
+            );
+            let result = shell
+                .exec("qpdf --empty --pages in.pdf 1 -- out.pdf")
+                .unwrap();
+            assert_eq!(
+                result.exit_code,
+                if valid {
+                    if kind == "recovered" { 3 } else { 0 }
+                } else {
+                    2
+                },
+                "{kind}/{valid}: {}",
+                result.stderr
+            );
+            assert!(!result.used_typescript_bridge);
+            assert!(result.stdout.is_empty());
+            assert!(!result.stderr.contains("internal error"));
+            assert_eq!(
+                result.stderr.contains("operation succeeded"),
+                valid && kind == "recovered"
+            );
+            assert_eq!(
+                result.stderr.contains("WARNING: in.pdf"),
+                kind == "recovered"
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default()))
+                    .unwrap(),
+                bytes
+            );
+            if valid {
+                let pages = shell.exec("qpdf out.pdf --show-npages").unwrap();
+                assert_eq!(
+                    (pages.exit_code, pages.stdout, pages.stderr),
+                    (0, "1\n".into(), String::new())
+                );
+            } else {
+                assert!(
+                    result
+                        .stderr
+                        .ends_with("qpdf: in.pdf: unable to find /Root dictionary\n"),
+                    "{}",
+                    result.stderr
+                );
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default()))
+                        .unwrap(),
+                    b"KEEP"
+                );
+            }
+        }
+    }
+}

@@ -59,3 +59,27 @@ test("qpdf keeps unavailable catalogs fatal without changing input or output", a
     } finally { await shell.dispose(); }
   }
 });
+
+for (const kind of ["strict", "recovered"]) {
+  for (const valid of [false, true]) test(`qpdf secondary numeric Root: ${kind}/${valid ? "control" : "invalid"}`, async () => {
+    const original = readFileSync(new URL(`../tests/fixtures/qpdf-numeric-root-${kind}.pdf`, import.meta.url));
+    const bytes = valid ? Buffer.from(original.toString().replace("/Root 9 0 R", "/Root 1 0 R")) : original;
+    const shell = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes, "/out.pdf": "KEEP"}});
+    try {
+      const result = await shell.exec("qpdf --empty --pages in.pdf 1 -- out.pdf");
+      assert.equal(result.exitCode, valid ? (kind === "recovered" ? 3 : 0) : 2, result.stderr);
+      assert.equal(result.stdout, "");
+      assert.equal(result.stderr.includes("internal error"), false);
+      assert.equal(result.stderr.includes("operation succeeded"), valid && kind === "recovered");
+      assert.equal(result.stderr.includes("WARNING: in.pdf"), kind === "recovered");
+      assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
+      if (valid) {
+        const pages = await shell.exec("qpdf out.pdf --show-npages");
+        assert.deepEqual([pages.exitCode, pages.stdout, pages.stderr], [0, "1\n", ""]);
+      } else {
+        assert.ok(result.stderr.endsWith("qpdf: in.pdf: unable to find /Root dictionary\n"), result.stderr);
+        assert.equal(new TextDecoder().decode(await readFuseFile(shell.fs, "/out.pdf")), "KEEP");
+      }
+    } finally { await shell.dispose(); }
+  });
+}

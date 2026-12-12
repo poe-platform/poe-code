@@ -45,8 +45,8 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.equal(text, expected);
     if (name === "mixed font PDF") {
       const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
-      assert.equal(glyphs[0]!.fontName, "Courier");
-      assert.equal(glyphs[2]!.fontName, "Courier");
+      assert.equal(glyphs[0]!.fontName, "LiberationMono");
+      assert.equal(glyphs[2]!.fontName, "LiberationMono");
     }
   });
 }

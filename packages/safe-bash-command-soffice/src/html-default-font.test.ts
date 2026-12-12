@@ -10,8 +10,8 @@ for (const [label, html, font, size] of [
   ["default", "<p>Default text</p>", "Times-Roman", 12],
   ["author", '<body style="font-family:Arial;font-size:12pt"><p>Default text</p></body>', "Helvetica", 12],
   ["heading", "<h1>Default text</h1>", "Helvetica-Bold", 18],
-  ["pre", "<pre>Default text</pre>", "Courier", 11],
-  ["inherited", '<div style="font-family:Courier New;font-size:14pt"><p>Default text</p></div>', "Courier", 14],
+  ["pre", "<pre>Default text</pre>", "LiberationMono", 11],
+  ["inherited", '<div style="font-family:Courier New;font-size:14pt"><p>Default text</p></div>', "LiberationMono", 14],
 ] as const) {
   test(`HTML ${label} font through the public command`, async () => {
     const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(html);
@@ -48,7 +48,7 @@ test("HTML default serif metrics determine wrapping, with author overrides resto
     [Array(20).fill("WW").join(" "), Array(20).fill("WW").join(" "), "ABCDE"]);
   assert.ok(glyphs.every(g => g.bbox[0] >= 56.7 && g.bbox[2] <= 583.652));
   assert.deepEqual(glyphs.slice(-5).map(g => [g.fontName, g.fontSize]),
-    [["Times-Roman", 12], ["Helvetica", 12], ["Times-Roman", 12], ["Courier", 16], ["Times-Roman", 12]]);
+    [["Times-Roman", 12], ["Helvetica", 12], ["Times-Roman", 12], ["LiberationMono", 16], ["Times-Roman", 12]]);
   assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
 });
 

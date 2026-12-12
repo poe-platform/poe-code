@@ -50,9 +50,9 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
       }
       if (name === "scoped styles and margins") {
         const styled = page ? glyphs.slice(0, 6) : glyphs;
-        assert.ok(styled.every(g => g.fontName === "Courier-BoldOblique" && g.fontSize === 15));
+        assert.ok(styled.every(g => g.fontName === "LiberationMono-BoldItalic" && g.fontSize === 15));
         assert.ok(styled.every(g => g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
-        if (page) assert.ok(glyphs.slice(6).every(g => g.fontName === "Courier" && g.fontSize === 12 && g.color.r === 0));
+        if (page) assert.ok(glyphs.slice(6).every(g => g.fontName === "LiberationMono" && g.fontSize === 12 && g.color.r === 0));
       }
     }
   });

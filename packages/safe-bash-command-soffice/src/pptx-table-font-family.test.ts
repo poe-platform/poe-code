@@ -31,13 +31,13 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 for (const route of ["command", "file"] as const) {
-  for (const [fixture, font] of [["2x2", "Helvetica"], ["courier", "Courier"]] as const)
+  for (const [fixture, font] of [["2x2", "Helvetica"], ["courier", "LiberationMono"]] as const)
     it(`preserves the supplied ${fixture} table's authored family (${route})`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/pptx-table-${fixture}.pptx`, import.meta.url)));
       const glyphs = await convert(input, route);
       assert.equal(glyphs.map(g => g.unicode).join(""), "Cell 11Cell 12Cell 21Cell 22");
       assert.ok(glyphs.every(g => g.fontName === font && g.fontSize === 18));
-      if (font === "Courier") {
+      if (font === "LiberationMono") {
         assert.ok(glyphs.every(g => Math.abs(g.advanceWidth - 10.8) < 0.01));
         for (let cell = 0; cell < 4; cell++) for (let index = cell * 7 + 1; index < cell * 7 + 7; index++)
           assert.ok(Math.abs(glyphs[index]!.matrix[4] - glyphs[index - 1]!.matrix[4] - 10.8) < 0.01);
@@ -47,7 +47,7 @@ for (const route of ["command", "file"] as const) {
   it(`keeps monospace, sans and serif runs distinct within a table cell (${route})`, async () => {
     const glyphs = await convert(deck(run("Wi", "Courier New") + run("Wi", "Arial") + run("Wi", "Times New Roman") + run("Wi", "Courier New")), route);
     assert.equal(glyphs.map(g => g.unicode).join(""), "WiWiWiWi");
-    assert.deepEqual(glyphs.map(g => g.fontName), ["Courier", "Courier", "Helvetica", "Helvetica", "Times-Roman", "Times-Roman", "Courier", "Courier"]);
+    assert.deepEqual(glyphs.map(g => g.fontName), ["LiberationMono", "LiberationMono", "Helvetica", "Helvetica", "Times-Roman", "Times-Roman", "LiberationMono", "LiberationMono"]);
     assert.ok(glyphs.every(g => g.fontSize === 18 && g.baselineY === glyphs[0]!.baselineY));
     assert.ok(Math.abs(glyphs[0]!.advanceWidth - glyphs[1]!.advanceWidth) < 0.01);
     assert.ok(Math.abs(glyphs[6]!.advanceWidth - glyphs[7]!.advanceWidth) < 0.01);

@@ -1,4 +1,5 @@
 import { PdfWatermark } from "./pdf-watermark.js";
+import { courierPdfFont } from "./courier-pdf-font.js";
 import { docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike } from "./docx-font-height.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import type { DocxShapedGlyph } from "./docx-bidi.js";
@@ -393,6 +394,11 @@ export class RetainedPdf {
   if (archival) for (const name of new Set<ReturnType<typeof docxFontName>>(["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique", ...standardFonts])) {
     signal.throwIfAborted();
     archiveFonts.set(name, pdfaStandardFont(fontObjects, name));
+  }
+  if (!archival) for (const name of standardFonts) {
+    signal.throwIfAborted();
+    const font = courierPdfFont(fontObjects, name);
+    if (font) archiveFonts.set(name, font);
   }
   const metadata: Partial<ReturnType<typeof pdfaMetadata>> = archival ? pdfaMetadata(fontObjects, {producer: "@poe-code/pdf-ast", ...(!copied ? {title: typeof title === "object" ? "" : title, author: author ? "" : undefined, subject: subject ? "" : undefined, keywords: keywords ? "" : undefined, creator} : {})}) : {};
   const unicodeDictionary = cosDict({Type: cosName("Font"), Subtype: cosName("Type0"), BaseFont: cosName("HeiseiMin-W3"), Encoding: cosName("UniJIS-UTF16-H"),

@@ -78,11 +78,11 @@ for (const route of ["command", "file"] as const) {
       style("Parent", "paragraph", 'style:font-name="Serif" fo:font-size="11pt"') + style("Parent", "text", 'fo:font-family="Arial"') + style("Mono", "text", 'fo:font-family="Courier New"'),
       style("Child", "paragraph", "", "Parent") + style("MonoChild", "text", "", "Mono") + style("Sans", "text", 'fo:font-family="Arial"'));
     const {footer, body} = await convert(input, route);
-    const expected = [["Ré&", "Times-Roman"], ["Mono", "Courier"], ["Sans", "Helvetica"], ["Nested Space Tab", "Courier"], ["Serif", "Times-Roman"], ["Default", "Times-Roman"]];
+    const expected = [["Ré&", "Times-Roman"], ["Mono", "LiberationMono"], ["Sans", "Helvetica"], ["Nested Space Tab", "LiberationMono"], ["Serif", "Times-Roman"], ["Default", "Times-Roman"]];
     assert.deepEqual(footer.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
     assert.deepEqual(footer.map(g => g.fontSize), expected.flatMap(([text]) => Array.from(text!, () => text === "Default" ? 12 : 11)));
     assert.equal(body.map(g => g.unicode).join(""), "BODY marker");
-    assert.ok(body.every(g => g.fontName === "Courier-Bold" && g.fontSize === 14));
+    assert.ok(body.every(g => g.fontName === "LiberationMono-Bold" && g.fontSize === 14));
     for (let index = 1; index < footer.length; index++) {
       const previous = footer[index - 1]!, current = footer[index]!;
       if (current.baselineY === previous.baselineY) assert.ok(current.bbox[0] >= previous.bbox[2] - 0.01, "adjacent families do not overlap");
@@ -93,7 +93,7 @@ for (const route of ["command", "file"] as const) {
     const input = document(`<text:p>${"i".repeat(100)}</text:p>`, '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="monospace" fo:font-size="11pt"/></style:default-style>');
     const {footer} = await convert(input, route);
     assert.equal(footer.map(g => g.unicode).join(""), "i".repeat(100));
-    assert.ok(footer.every(g => g.fontName === "Courier" && g.fontSize === 11 && g.bbox[2] <= 558.01));
+    assert.ok(footer.every(g => g.fontName === "LiberationMono" && g.fontSize === 11 && g.bbox[2] <= 558.01));
     const baselines = [...new Set(footer.map(g => g.baselineY))];
     assert.deepEqual(baselines.map(y => footer.filter(g => g.baselineY === y).length), [76, 24]);
   });
@@ -104,7 +104,7 @@ for (const route of ["command", "file"] as const) {
       style("Mono", "text", 'fo:font-family="Courier New" fo:font-size="9pt"') +
       style("Sans", "text", 'fo:font-family="Arial" fo:font-size="13pt"'));
     const {footer} = await convert(input, route);
-    const expected = [["Serif", "Times-Roman", 17], ["Mono", "Courier", 9], ["Sans", "Helvetica", 13], ["Mono", "Courier", 9], ["Serif", "Times-Roman", 17]] as const;
+    const expected = [["Serif", "Times-Roman", 17], ["Mono", "LiberationMono", 9], ["Sans", "Helvetica", 13], ["Mono", "LiberationMono", 9], ["Serif", "Times-Roman", 17]] as const;
     assert.deepEqual(footer.map(g => [g.unicode, g.fontName, g.fontSize]), expected.flatMap(([text, font, size]) => Array.from(text, c => [c, font, size])));
   });
 }

@@ -45,7 +45,7 @@ for (const mode of ["sync", "async", "command"] as const) {
       if (name === "font color and plain" && lowered[index]) assert.ok(glyph.baselineY < glyphs[0]!.baselineY);
       else assert.ok(Math.abs(glyph.baselineY - glyphs[0]!.baselineY + (lowered[index] ? drop : 0)) < 0.001);
       if (name === "font color and plain" && glyph.unicode !== "C") {
-        assert.equal(glyph.fontName, "Courier-BoldOblique");
+        assert.equal(glyph.fontName, "LiberationMono-BoldItalic");
         assert.deepEqual(glyph.color, {r: 1, g: 0, b: 0});
       }
     }

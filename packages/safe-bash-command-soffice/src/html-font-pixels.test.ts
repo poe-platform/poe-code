@@ -34,7 +34,7 @@ for (const route of ["command", "async", "sync"] as const) {
         assert.equal(glyphs.map(g => g.unicode).join(""), "Size markerABCD");
         assert.ok(glyphs.slice(0, 11).every(g => g.fontSize === points && g.fontName === "Times-Roman"));
         assert.deepEqual(glyphs.slice(-4).map(g => [g.fontSize, g.fontName, g.color.r, g.color.g, g.color.b]),
-          [points, points, 18.5, points].map(size => [size, "Courier", 1, 0, 0]));
+          [points, points, 18.5, points].map(size => [size, "LiberationMono", 1, 0, 0]));
         outputs.push(glyphs.map(g => [g.unicode, g.fontSize, g.fontName, g.matrix, g.bbox, g.color]));
         assert.deepEqual(await readFuseFile(fs, "/input.html"), source);
         assert.deepEqual(files.get("/input.html"), source);

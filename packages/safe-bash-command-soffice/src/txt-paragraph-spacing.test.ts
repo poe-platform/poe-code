@@ -33,7 +33,7 @@ for (const route of ["command", "file", "sync", "async"] as const) {
     const [pdf] = await convert(new Map([["/input.txt", input]]));
     const glyphs = pdf!.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "AlphaBeta");
-    assert.ok(glyphs.every(glyph => glyph.fontSize === 10 && glyph.fontName === "Courier"));
+    assert.ok(glyphs.every(glyph => glyph.fontSize === 10 && glyph.fontName === "LiberationMono"));
     const baselines = [...new Set(glyphs.map(glyph => glyph.baselineY))];
     assert.equal(baselines.length, 2);
     // LibreOffice WASM 24.8.8 uses the natural 10pt monospace advance.

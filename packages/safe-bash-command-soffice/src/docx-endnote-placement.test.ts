@@ -144,7 +144,7 @@ for (const mode of ["sync", "command"] as const) {
     assert.equal(pdf.getPage(1).extractText().replaceAll("[", "").replaceAll("]", "").trim(), "i First note line.");
     assert.equal(pdf.getPage(2).extractText().replaceAll("[", "").replaceAll("]", "").trim(), "Continuation.");
     const glyphs = pdf.getPage(2).evaluateDisplayList().glyphs;
-    assert.ok(glyphs.length && glyphs.every(glyph => glyph.fontName === "Courier"));
+    assert.ok(glyphs.length && glyphs.every(glyph => glyph.fontName === "LiberationMono"));
   });
 
   it(`keeps document-end notes pending through a section-end collection (${mode})`, async () => {

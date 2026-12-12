@@ -62,7 +62,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     const chars = await glyphs(document(text, [4320], "", "", ["dot"]));
     const dots = chars.filter(g => g.unicode === ".");
     assert.ok(dots.length > 10);
-    assert.ok(dots.every(g => g.fontName === "Courier-Bold" && g.fontSize === 18));
+    assert.ok(dots.every(g => g.fontName === "LiberationMono-Bold" && g.fontSize === 18));
     assert.ok(Math.abs(dots[1]!.matrix[4] - dots[0]!.matrix[4] - 10.8) < 0.001);
     assert.equal(chars.at(-1)!.matrix[4], 270);
     assert.equal(chars.at(-1)!.fontName, "Helvetica");

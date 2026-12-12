@@ -36,14 +36,14 @@ for (const text of ["Ta", "HH"]) it(`preserves the supplied Courier New ${text} 
   const glyphs = await convert(new Uint8Array(await readFile(new URL(`./fixtures/pptx-kern-courier18-${text.toLowerCase()}.pptx`, import.meta.url))));
   assert.equal(glyphs.map(g => g.unicode).join(""), text);
   for (const glyph of glyphs) {
-    assert.equal(glyph.fontName, "Courier");
+    assert.equal(glyph.fontName, "LiberationMono");
     assert.equal(glyph.fontSize, 18);
     near(glyph.advanceWidth, 10.8);
   }
   near(glyphs[1]!.matrix[4] - glyphs[0]!.matrix[4], 10.8);
 });
 for (const family of ["Courier New", "Courier"]) for (const [properties, face] of [
-  ["", "Courier"], ['b="1"', "Courier-Bold"], ['i="1"', "Courier-Oblique"], ['b="1" i="1"', "Courier-BoldOblique"]
+  ["", "LiberationMono"], ['b="1"', "LiberationMono-Bold"], ['i="1"', "LiberationMono-Italic"], ['b="1" i="1"', "LiberationMono-BoldItalic"]
 ]) it(`preserves ${family} ${face} with an adjacent Arial control`, async () => {
   const glyphs = await convert(deck(`<a:p>${run("TaiW", family, properties)}${run("HH", "Arial")}</a:p>`));
   assert.equal(glyphs.map(g => g.unicode).join(""), "TaiWHH");

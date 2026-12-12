@@ -80,7 +80,7 @@ export to real XLSX workbooks or CSV with StarCalc filter options. Markdown alig
 rows and prose outside tables are omitted; multiple tables are concatenated in source
 order into one worksheet. HTML without tables exports visible blocks as one column.
 
-Declared DOCX Aptos and Aptos Display use bundled Noto Serif faces to match the fallback metrics of the pinned LibreOffice WASM reference (@matbee/libreoffice-converter 2.7.2). This is reference fallback behavior, not genuine Aptos support. Arial and Calibri use Liberation Sans and Carlito; unknown families do not acquire a new fallback. DOCX-to-ODT export preserves source font names, including Calibri, Cambria, and mixed-family runs resolved from defaults, styles, themes, and direct formatting.
+Ordinary DOCX PDF exports embed the selected Liberation Mono faces for Courier New, including bold, italic, and combined styles, while preserving text widths and authored sizes. Declared DOCX Aptos and Aptos Display use bundled Noto Serif faces to match the fallback metrics of the pinned LibreOffice WASM reference (@matbee/libreoffice-converter 2.7.2). This is reference fallback behavior, not genuine Aptos support. Arial and Calibri use Liberation Sans and Carlito; unknown families do not acquire a new fallback. DOCX-to-ODT export preserves source font names, including Calibri, Cambria, and mixed-family runs resolved from defaults, styles, themes, and direct formatting.
 
 HTML `<pre>` blocks preserve spaces and line breaks in `--cat`, TXT, and PDF output.
 

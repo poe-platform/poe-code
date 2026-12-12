@@ -32,7 +32,7 @@ it(`preserves variable and upright math faces (${mode}, ${property || "default"}
     const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!);
     assert.equal(pdf.extractText("raw").trim().replaceAll(" ", ""), `Beforea${expression}bAfter`);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-    assert.ok(glyphs.slice(0, 6).every(g => g.fontName === "Courier" && g.fontSize === 24));
+    assert.ok(glyphs.slice(0, 6).every(g => g.fontName === "LiberationMono" && g.fontSize === 24));
     let x = glyphs[6]!.matrix[4];
     for (const [index, char] of [...`a${expression}b`].entries()) {
       const glyph = glyphs[index + 6]!, font = "ab".includes(char) || !normal && "xy".includes(char) ? "Times-Italic" : "Times-Roman";

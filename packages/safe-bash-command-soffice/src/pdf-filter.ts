@@ -1,4 +1,5 @@
 import { PdfWatermark } from "./pdf-watermark.js";
+import { courierPdfFont } from "./courier-pdf-font.js";
 import { PdfOutline } from "./pdf-outline.js";
 import { usePdfa, writePdfa } from "./pdfa.js";
 import { useTaggedPdf, writePdfStructure } from "./pdf-tags.js";
@@ -45,19 +46,19 @@ export function pdfOpeningDestination(mode: unknown, zoom: unknown, page: PdfCos
 }
 
 export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8Array {
+  let pdfDoc = PdfDocument.load(bytes), changed = false;
   if (filterOptions?.trim().startsWith("{")) {
     let parsedFilter: Record<string, unknown>;
     try {
       parsedFilter = JSON.parse(filterOptions) as Record<string, unknown>;
     } catch {
       // Ignore invalid JSON FilterData per LibreOffice fallback profile.
-      return bytes;
+      parsedFilter = {};
     }
     const unwrap = (k: string) => {
       const v = parsedFilter[k];
       return v && typeof v === "object" && "value" in v ? (v as { value: unknown }).value : v;
     };
-    let pdfDoc = PdfDocument.load(bytes);
     const bookmarks = unwrap("ExportBookmarks");
     if (bookmarks === false || bookmarks === "false") dictDelete(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "Outlines");
     const pageRangeVal = unwrap("PageRange");
@@ -124,7 +125,16 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8
     else if (verVal === 17 || verVal === "17") pdfDoc.setVersion("1.7");
     else if (verVal === 20 || verVal === "20") pdfDoc.setVersion("2.0");
     if (usePdfa(filterOptions)) writePdfa(pdfDoc);
-    bytes = pdfDoc.save();
+    changed = true;
   }
-  return bytes;
+  if (!usePdfa(filterOptions)) {
+    for (const object of [...pdfDoc.cos.objects.values()]) {
+      if (object.value.kind !== "dict" || dictGet(object.value, "FontDescriptor")) continue;
+      const name = dictGet(object.value, "BaseFont"), type = dictGet(object.value, "Type");
+      if (type?.kind !== "name" || type.decoded !== "Font" || name?.kind !== "name") continue;
+      const font = courierPdfFont(pdfDoc.cos, name.decoded);
+      if (font) {pdfDoc.cos.setObject(object.objectNumber, font); changed = true;}
+    }
+  }
+  return changed ? pdfDoc.save() : bytes;
 }

@@ -30,7 +30,7 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
 }
 
 for (const route of ["command", "file"] as const) {
-  for (const [name, font, referenceWidth] of [["serif", "Times-Roman", 51.59], ["mono", "Courier", 66]] as const) {
+  for (const [name, font, referenceWidth] of [["serif", "Times-Roman", 51.59], ["mono", "LiberationMono", 66]] as const) {
     it(`paints the supplied ODT ${name} family with compatible glyph advances (${route})`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-font-family/odt-${name}.odt`, import.meta.url)));
       const {result, diagnostic, output} = await convert(input, route);
@@ -41,7 +41,7 @@ for (const route of ["command", "file"] as const) {
       let x = glyphs[0]!.matrix[4];
       for (const glyph of glyphs) {
         assert.ok(Math.abs(glyph.matrix[4] - x) < 0.002);
-        x += measureStandard14TextWidth(glyph.unicode, font, 11);
+        x += measureStandard14TextWidth(glyph.unicode, font === "LiberationMono" ? "Courier" : font, 11);
       }
       // Widths independently extracted from the supplied LibreOffice WASM PDFs.
       assert.ok(Math.abs(x - glyphs[0]!.matrix[4] - referenceWidth) < 0.1);
@@ -55,7 +55,7 @@ for (const route of ["command", "file"] as const) {
     const {result, diagnostic, output} = await convert(input, route);
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
-    const expected = [["Before", "Helvetica"], ["Ré&", "Times-Roman"], ["Mono", "Courier"], ["Normal", "Helvetica"], ["Nested", "Courier"], ["Serif", "Times-Roman"], ["After", "Helvetica"]];
+    const expected = [["Before", "Helvetica"], ["Ré&", "Times-Roman"], ["Mono", "LiberationMono"], ["Normal", "Helvetica"], ["Nested", "LiberationMono"], ["Serif", "Times-Roman"], ["After", "Helvetica"]];
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
     assert.ok(glyphs.slice(6, -5).every(g => g.fontSize === 14 && g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
     assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(-5)].every(g => g.fontSize === 11));
@@ -70,7 +70,7 @@ for (const route of ["command", "file"] as const) {
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
     assert.deepEqual(lines.map(line => line.length), [76, 24, 100]);
-    assert.ok(lines.slice(0, 2).flat().every(g => g.fontName === "Courier"));
+    assert.ok(lines.slice(0, 2).flat().every(g => g.fontName === "LiberationMono"));
     assert.ok(lines[2]!.every(g => g.fontName === "Times-Roman"));
     assert.ok(glyphs.every(g => g.bbox[2] <= 558.002));
   });
@@ -90,7 +90,7 @@ for (const route of ["command", "file"] as const) {
     const {result, diagnostic, output} = await convert(input, route);
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
-    const expected = [["Serif", "Times-BoldItalic"], ["Mono", "Courier-BoldOblique"], ["Normal", "Helvetica"], ["Mono", "Courier-BoldOblique"], ["Serif", "Times-BoldItalic"], ["After", "Helvetica"]];
+    const expected = [["Serif", "Times-BoldItalic"], ["Mono", "LiberationMono-BoldItalic"], ["Normal", "Helvetica"], ["Mono", "LiberationMono-BoldItalic"], ["Serif", "Times-BoldItalic"], ["After", "Helvetica"]];
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
   });
 
@@ -102,7 +102,7 @@ for (const route of ["command", "file"] as const) {
     const {result, diagnostic, output} = await convert(input, route);
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
-    assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), [["Serif", "Times-Roman"], ["Mono", "Courier"], ["GenericList", "Times-Roman"]].flatMap(([text, font]) => Array.from(text!, c => [c, font])));
+    assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), [["Serif", "Times-Roman"], ["Mono", "LiberationMono"], ["GenericList", "Times-Roman"]].flatMap(([text, font]) => Array.from(text!, c => [c, font])));
   });
 }
 

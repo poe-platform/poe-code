@@ -50,7 +50,7 @@ for (const route of ["command", "file"] as const) {
       style("SpanParent", "text", 'fo:font-style="italic"') + style("SpanChild", "text", "", "SpanParent") +
       style("Light", "text", 'fo:font-weight="normal"') + style("Reset", "paragraph", 'fo:font-style="normal"', "Parent"));
     const {footer, body} = await convert(input, route);
-    const expected = [["A", "Times-BoldItalic", 16], ["B", "Courier-Bold", 9], ["CD", "Courier-BoldOblique", 9], ["E", "Courier-Bold", 9], ["FG", "Times-BoldItalic", 16], ["H", "Times-Italic", 16], ["I", "Times-BoldItalic", 16], ["J", "Times-Bold", 16], ["K", "Times-Roman", 12]] as const;
+    const expected = [["A", "Times-BoldItalic", 16], ["B", "LiberationMono-Bold", 9], ["CD", "LiberationMono-BoldItalic", 9], ["E", "LiberationMono-Bold", 9], ["FG", "Times-BoldItalic", 16], ["H", "Times-Italic", 16], ["I", "Times-BoldItalic", 16], ["J", "Times-Bold", 16], ["K", "Times-Roman", 12]] as const;
     const expectedGlyphs = expected.flatMap(([text, font, size]) => Array.from(text, c => [c, font, size] as const));
     assert.deepEqual(footer.map(g => [g.unicode, g.fontName, g.fontSize]), expectedGlyphs);
     assert.ok(footer.slice(0, 9).every(g => g.baselineY === footer[0]!.baselineY));
@@ -58,7 +58,7 @@ for (const route of ["command", "file"] as const) {
     for (let i = 1; i < 9; i++) {
       const previous = footer[i - 1]!, current = footer[i]!;
       const [character, font, size] = expectedGlyphs[i - 1]!;
-      const width = measureStandard14TextWidth(character, font, size);
+      const width = measureStandard14TextWidth(character, font === "LiberationMono-Bold" || font === "LiberationMono-BoldItalic" ? "Courier" : font, size);
       assert.ok(Math.abs(current.matrix[4] - previous.matrix[4] - width) < 0.002, "adjacent runs use their own font advances");
     }
   });

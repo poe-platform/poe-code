@@ -274,7 +274,10 @@ export class PdfDocument {
     for (let i = 0; i < sourceDoc.getPageCount(); i++) {
       if (++work % 16 === 0) yield;
 
-      sourcePageObjNums.add(sourceDoc.getPage(i).ref.objectNumber);
+      const number = sourceDoc.getPage(i).ref.objectNumber;
+      sourcePageObjNums.add(number);
+      const previous = options.pageMap?.get(number);
+      if (previous) memo.set(number, previous);
     }
 
     // Like pypdf's _add_page, give every occurrence its own page dictionary
@@ -286,7 +289,7 @@ export class PdfDocument {
       const srcPage = sourceDoc.getPage(idx);
       const pageRef = this.cos.allocateObject({ kind: "null" });
       targetPageRefs.push(pageRef);
-      memo.set(srcPage.ref.objectNumber, pageRef);
+      if (!memo.has(srcPage.ref.objectNumber)) memo.set(srcPage.ref.objectNumber, pageRef);
     }
 
     const selectedFields = new Map<number, { reference: PdfCosRef; dict: PdfCosDict }>(), reusedFields = new Set<number>();

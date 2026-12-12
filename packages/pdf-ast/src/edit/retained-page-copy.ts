@@ -335,7 +335,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       for await (const page of needsPages ? document.pages() : []) {
         await checkpoint();
         if (page.reference) {
-          await memo.set(BigInt(page.reference.objectNumber), 0n);
+          await memo.set(BigInt(page.reference.objectNumber), await pageMap?.get(BigInt(page.reference.objectNumber)) ?? 0n);
           if (pageDestination) await sourcePageIndices.set(BigInt(page.reference.objectNumber), BigInt(page.index));
         }
         if (await wanted.get(BigInt(page.index)) !== undefined) {
@@ -347,7 +347,9 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         const reference = await sourceReferences.get(BigInt(selection.index));
         if (reference === undefined) throw new PdfError("E_CAPABILITY", `Page index out of bounds: ${selection.index}`);
         if (reference > 0n) {
-          await memo.set(reference, BigInt(selection.objectNumber));
+          // Destinations use the first copy, including earlier selection batches.
+          // A global pageDestination resolver owns identities when supplied.
+          if (!pageDestination && await memo.get(reference) === 0n) await memo.set(reference, BigInt(selection.objectNumber));
           if (pageMap && await pageMap.get(reference) === undefined) await pageMap.set(reference, BigInt(selection.objectNumber));
         }
       }

@@ -1362,7 +1362,9 @@ and returning `undefined` preserves both boxes. Each supplied box must contain
 four finite coordinates. A selection can carry caller-backed `resourceState`
 membership to preserve resource materialization across repeated batches.
 Order and repeated pages are preserved, along with shared resources, forms,
-optional content and document metadata. The single-page spelling
+optional content and document metadata. Links to repeated pages target the first
+copy, including self-links; removing an extra copy leaves those links intact.
+The single-page spelling
 `copyRetainedPageChunks(document, pageIndex, storage, options)` remains available.
 Selection records, source identity maps and target object bodies use caller
 backing; the flat output page tree and encoded stream payloads stream in chunks.

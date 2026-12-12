@@ -7,7 +7,7 @@ use safe_bash_rust::{
 use std::sync::Arc;
 
 #[test]
-fn catalog_type_repairs_are_visible_in_object_and_json_inspection() {
+fn catalog_type_repairs_are_visible_in_inspection_and_rewrites() {
     let fixtures = json::parse(
         include_bytes!("fixtures/strict-catalogs.json"),
         Default::default(),
@@ -102,6 +102,16 @@ fn catalog_type_repairs_are_visible_in_object_and_json_inspection() {
                     );
                 }
             }
+        }
+        for operation in ["out.pdf", "--qdf out.pdf"] {
+            let result = shell.exec(&format!("qpdf in.pdf {operation}")).unwrap();
+            assert_eq!(result.exit_code, if matches!(name, "missingType" | "invalidType") { 3 } else { 0 }, "{name}/{operation}: {}", result.stderr);
+            // Native QPDF 12.4.2 persists the repaired catalog in the new file.
+            let reopened = shell.exec("qpdf out.pdf --show-npages").unwrap();
+            assert_eq!((reopened.exit_code, reopened.stdout.as_str(), reopened.stderr.as_str()), (0, "0\n", ""), "{name}/{operation}");
+            assert!(!result.used_typescript_bridge);
+            assert!(!reopened.used_typescript_bridge);
+            assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(), input);
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

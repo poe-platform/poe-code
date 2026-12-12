@@ -286,7 +286,7 @@ pub(in super::super) fn rewrite(
         .get(b"Root")
         .and_then(Value::reference)
         .ok_or(INVALID)?;
-    let mut catalog = objects.object(root).ok_or(INVALID)?.0;
+    let mut catalog = objects.repair_catalog(root).ok_or(INVALID)?;
     objects.require_page_tree(root, &catalog)?;
     let mut first_new = objects.xref.keys().next_back().ok_or(INVALID)?.0.checked_add(1).ok_or(TOO_LARGE)?;
     let mut changed=BTreeMap::new();

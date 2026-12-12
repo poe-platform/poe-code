@@ -9,6 +9,7 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/strip-wasm-debug.mjs
   pull_request:
     paths:
       - packages/safe-bash-command-ruby/**
@@ -16,6 +17,7 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/strip-wasm-debug.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

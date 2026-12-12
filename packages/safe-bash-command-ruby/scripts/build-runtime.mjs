@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { x } from 'tar';
+import { stripWasmDebug } from '../../../scripts/strip-wasm-debug.mjs';
 
 const target = new URL('../dist/runtime/', import.meta.url);
 const digest = '6c24914c201019e8b39ee132d02dd96ff79e50a515621a6927b44cbcde5d9766';
@@ -22,3 +23,12 @@ if (current !== digest) {
   await rename(new URL('usr/local/bin/ruby', target), new URL('ruby.wasm', target));
   await writeFile(new URL('sha256', target), digest);
 }
+
+// Keep installed libraries and gem specifications, not download or linker inputs.
+for (const path of ['usr/local/lib/libruby-static.a', 'usr/local/lib/ruby/gems/4.0.0/cache']) {
+  await rm(new URL(path, target), { recursive: true, force: true });
+}
+const wasm = new URL('ruby.wasm', target);
+const original = await readFile(wasm);
+const stripped = stripWasmDebug(original);
+if (stripped !== original) await writeFile(wasm, stripped);

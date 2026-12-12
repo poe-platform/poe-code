@@ -1,3 +1,4 @@
+import { docxSmallCaps } from "./docx-small-caps.js";
 import { sameRunBorder } from "./docx-run-border.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import type { DocxIndent } from "./docx-indent.js";
@@ -19,7 +20,7 @@ import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxParagraphAsce
 import { docxTabLeader, nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 import { PdfError } from "@poe-code/pdf-ast";
 
-export interface DocxStoryStyle { border?: DocxParagraphBorder | undefined; emphasis?: number | undefined; imprint?: boolean; emboss?: boolean; shadow?: boolean; outline?: boolean; horizontalScale?: number | undefined; characterSpacing?: number | undefined; position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
+export interface DocxStoryStyle { smallCaps?: boolean; border?: DocxParagraphBorder | undefined; emphasis?: number | undefined; imprint?: boolean; emboss?: boolean; shadow?: boolean; outline?: boolean; horizontalScale?: number | undefined; characterSpacing?: number | undefined; position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export interface DocxStoryLine<Image> {
   height: number;
@@ -309,6 +310,11 @@ export class DocxStoryLines<Image = never> {
   }
   add(text: string, style: DocxStoryStyle = {}): void {
     if (!text) return;
+    if (style.smallCaps) {
+      for (const part of docxSmallCaps(text, style.size ?? 11))
+        this.add(part.text, {...style, smallCaps: false, size: part.size, escapementSize: style.escapementSize ?? style.size ?? 11});
+      return;
+    }
     let previousStyle = this.style;
     if (!sameRunBorder(this.style.border, style.border) || this.style.emphasis !== style.emphasis || this.style.emboss !== style.emboss || this.style.imprint !== style.imprint || this.style.shadow !== style.shadow || this.style.outline !== style.outline || this.style.horizontalScale !== style.horizontalScale || this.style.characterSpacing !== style.characterSpacing || this.style.position !== style.position || this.style.escapementSize !== style.escapementSize || this.style.sourceFontFamily !== style.sourceFontFamily || this.style.spaceExpansion !== style.spaceExpansion || this.style.autoKerning !== style.autoKerning || this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
       this.flushText(); this.textX = this.width; this.style = style;

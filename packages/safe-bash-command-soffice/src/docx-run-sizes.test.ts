@@ -68,7 +68,8 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) it(`wraps mixed run si
   for (const line of lines.values()) assert.ok(line.every(g => g.bbox[2] <= 154.002), "text must fit content width");
   const baselines = [...lines.keys()];
   assert.ok(Math.abs(baselines[0]! - baselines[1]! - 27.6) < 0.002);
-  assert.ok(Math.abs(baselines[1]! - baselines[2]! - 14.6) < 0.002);
+  // The 24pt line advances 27.6pt, then the 11pt run restores the 12.25pt font-ascent difference.
+  assert.ok(Math.abs(baselines[1]! - baselines[2]! - 15.35) < 0.002);
 });
 
 for (const failure of ["output limit", "cancellation"] as const) it(`preserves sized DOCX source and existing output on ${failure}`, async () => {

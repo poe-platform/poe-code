@@ -33,15 +33,3 @@ await build({ ...recipe, plugins: [privateExportStarsPlugin(new Map(), files,
     return Object.values(result.metafile.outputs).find(output => output.entryPoint).exports;
   }
 )] });
-
-await build({
-  stdin: {
-    contents: "import { snapshotRuntimeFunctions, createSsconvertCommand } from \"./index.js\"; globalThis.snapshot = snapshotRuntimeFunctions({}); globalThis.command = createSsconvertCommand();",
-    resolveDir: new URL("../dist/", import.meta.url).pathname,
-  },
-  outfile: new URL("../dist/testing/worker-runtime-fixture.js", import.meta.url).pathname,
-  bundle: true,
-  platform: "browser",
-  tsconfigRaw: {},
-  format: "iife",
-});

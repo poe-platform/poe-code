@@ -111,10 +111,16 @@ beforeAll(async () => {
   });
 }, 30_000);
 
-it("starts the bundled spreadsheet SDK in a Worker without Node module initialization", () => {
-  const compiled = readFileSync(new URL("../node_modules/safe-bash-command-ssconvert/dist/testing/worker-runtime-fixture.js", import.meta.url), "utf8");
+it("starts the bundled spreadsheet SDK in a Worker without Node module initialization", async () => {
+  const compiled = await build({
+    stdin: {
+      contents: 'import { snapshotRuntimeFunctions, createSsconvertCommand } from "safe-bash-command-ssconvert"; globalThis.snapshot = snapshotRuntimeFunctions({}); globalThis.command = createSsconvertCommand();',
+      resolveDir: root,
+    },
+    bundle: true, platform: "browser", tsconfigRaw: {}, format: "iife", write: false,
+  });
   const worker: Record<string, unknown> = { TextEncoder, TextDecoder, atob, AbortController, AbortSignal };
-  runInNewContext(compiled, worker);
+  runInNewContext(compiled.outputFiles[0]!.text, worker);
   expect(worker.snapshot).toEqual({});
   expect(Object.isFrozen(worker.snapshot)).toBe(true);
   expect(worker.command).toMatchObject({ name: "ssconvert", execute: expect.any(Function) });

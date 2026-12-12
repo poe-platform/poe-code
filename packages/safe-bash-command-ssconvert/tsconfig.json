@@ -20,6 +20,8 @@
   ],
   "exclude": [
     "**/*.test.ts",
-    "**/*.fixture.ts"
+    "**/*.fixture.ts",
+    "**/*-fixtures.ts",
+    "**/*.test-support.ts"
   ]
 }

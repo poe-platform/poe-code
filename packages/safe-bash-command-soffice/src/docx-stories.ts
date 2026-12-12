@@ -305,6 +305,7 @@ export class DocxStoryLines<Image = never> {
       + tracking * Math.max(0, [...text].length - (tracking < 0 ? 1 : 0));
   }
   add(text: string, style: DocxStoryStyle = {}): void {
+    if (!text) return;
     let previousStyle = this.style;
     if (this.style.characterSpacing !== style.characterSpacing || this.style.position !== style.position || this.style.escapementSize !== style.escapementSize || this.style.sourceFontFamily !== style.sourceFontFamily || this.style.spaceExpansion !== style.spaceExpansion || this.style.autoKerning !== style.autoKerning || this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
       this.flushText(); this.textX = this.width; this.style = style;

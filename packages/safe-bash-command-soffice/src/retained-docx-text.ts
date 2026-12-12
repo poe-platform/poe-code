@@ -997,6 +997,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
             const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), paragraphs = new RetainedSpans(storage, signal);
             let markers = 0, length = 0, family = 0, labelRun = 0n, labelFamily = 0;
+            let runPropertiesEnd = -1;
             let generatedMarker = -1, runPosition: number | undefined;
             if ((await noteXml.elements(note.open + 1, note.end, [`${kind}Ref`], true).next()).done) {
               const paragraph = (await noteXml.elements(note.open + 1, note.end, ["p"], true).next()).value;
@@ -1015,13 +1016,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(await literal("\x1e")); length++; }
               if (token.kind !== "start-name") continue;
               const name = await noteXml.name(token.range);
+              if (name === "rPr") runPropertiesEnd = (await noteXml.elements(index, note.end, ["rPr"], true).next()).value!.end;
               for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t" && name !== "tabs")) {
                 const setting = await value(noteXml, element, name === "br" ? "type" : "val");
                 validateNoteElement(name, kind, setting);
                 if (name === "tabs") { index = element.end; break; }
                 if (kind === "footnote" && name === "spacing") for (let attribute = element.first + 1; attribute < element.open; attribute++) {
                   const token = await noteXml.token(attribute);
-                  if (token.kind === "attribute-name" && !["before", "after", "line", "lineRule"].includes(await noteXml.name(token.range)))
+                  if (token.kind === "attribute-name" && !(index < runPropertiesEnd ? ["val"] : ["before", "after", "line", "lineRule"]).includes(await noteXml.name(token.range)))
                     validateNoteElement(`spacing:${await noteXml.name(token.range)}`, kind);
                 }
                 if (name === "p" && noteProperties) {
@@ -1054,6 +1056,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const span = name === "t" ? await runText(noteXml, element) : name === "tab" ? tab : newline;
                   const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
                   view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(16, Number(Boolean(properties & 2n))); view.setFloat64(24, Number(Boolean(properties & 4n))); view.setFloat64(72, halfPoints / 2); bytes[89] = family; bytes[87] = Number((properties >> 48n) & 3n); bytes[86] = Number(Boolean(properties & (1n << 42n)));
+                  view.setInt32(112, Number(await noteRuns?.spacing.get(BigInt(element.name.start)) ?? 2147483648n) - 2147483648);
                   const alignment = (properties >> 50n) & 3n;
                   if (runPosition !== undefined) {
                     view.setFloat64(72, halfPoints / 2 || (kind === "endnote" ? 12 : 11));
@@ -1167,8 +1170,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               firstLine = lines.lines.length;
               if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error("DOCX footnotes do not fit on page");
             };
-            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = false, bold = false, italic = false, color?: string, strike = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number) => {
-              const decoder = new TextDecoder(), style = {position, escapementSize, baselineRise: position === undefined ? baselineRise : docxPosition(position, fontSize || 11, bold, italic, fontFamily).baselineRise, bold, italic, strike, fontFamily, underline, underlineTab: underline, color, highlight, ...(fontSize ? {size: fontSize} : {})};
+            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = false, bold = false, italic = false, color?: string, strike = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0) => {
+              const decoder = new TextDecoder(), style = {characterSpacing, position, escapementSize, baselineRise: position === undefined ? baselineRise : docxPosition(position, fontSize || 11, bold, italic, fontFamily).baselineRise, bold, italic, strike, fontFamily, underline, underlineTab: underline, color, highlight, ...(fontSize ? {size: fontSize} : {})};
               for await (const bytes of read({position: note.position + start, size})) {
                 const parts = decoder.decode(bytes, {stream: true}).split("\x1e");
                 for (const [index, part] of parts.entries()) {
@@ -1183,7 +1186,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const bytes = await storage.read(styles.position + offset, 120), view = new DataView(bytes.buffer, bytes.byteOffset, 120);
               const start = view.getFloat64(0), size = view.getFloat64(8);
               await add(cursor, start - cursor);
-              await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72), bytes[87] === 1, Boolean(view.getFloat64(16)), Boolean(view.getFloat64(24)), bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined, Boolean(bytes[86]), (bytes[88]! & 3) === 2 ? view.getUint32(48).toString(16).padStart(6, "0") : undefined, view.getFloat64(64), bytes[88]! & 4 ? view.getFloat64(104) : undefined, bytes[88]! & 64 ? view.getFloat64(64) : undefined);
+              await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72), bytes[87] === 1, Boolean(view.getFloat64(16)), Boolean(view.getFloat64(24)), bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined, Boolean(bytes[86]), (bytes[88]! & 3) === 2 ? view.getUint32(48).toString(16).padStart(6, "0") : undefined, view.getFloat64(64), bytes[88]! & 4 ? view.getFloat64(104) : undefined, bytes[88]! & 64 ? view.getFloat64(64) : undefined, view.getInt32(112));
               cursor = start + size;
             }
             await add(cursor, note.size - cursor);

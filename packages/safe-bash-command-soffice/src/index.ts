@@ -282,12 +282,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       remainingNotes--;
       if (previous) return previous;
       let markers = 0;
-      const visit = (element: XmlElement) => {
+      const visit = (element: XmlElement, parent?: XmlElement) => {
         validateNoteElement(element.localName, kind, attribute(element, element.localName === "br" ? "type" : "val"));
         if (kind === "footnote" && element.localName === "spacing") for (const attr of element.attributes)
-          if (!["before", "after", "line", "lineRule"].includes(attr.localName) && attr.namespace !== "http://www.w3.org/2000/xmlns/") validateNoteElement(`spacing:${attr.localName}`, kind);
+          if (!(parent?.localName === "rPr" ? ["val"] : ["before", "after", "line", "lineRule"]).includes(attr.localName) && attr.namespace !== "http://www.w3.org/2000/xmlns/") validateNoteElement(`spacing:${attr.localName}`, kind);
         if (element.localName === `${kind}Ref`) markers++;
-        for (const child of element.children) visit(child);
+        for (const child of element.children) visit(child, element);
       };
       visit(note);
       if (markers > 1) throw new Error(`Invalid DOCX ${kind} marker`);
@@ -353,23 +353,23 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
             const directPosition = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "position");
             const position = directPosition ? docxRunPosition(attribute(directPosition, "val") ?? "") : undefined;
-            const script = position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily)} : {};
+            const runMetrics = {characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily)} : {})};
             const underline = inherited.underline;
             const highlight = inherited.highlight;
             for (const node of run.children) {
               if (kind === "endnote" && node.localName === "endnoteRef") {
-                styles.push({start: text.length, end: text.length + marker.length, highlight, color: inherited.color, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...script});
+                styles.push({start: text.length, end: text.length + marker.length, highlight, color: inherited.color, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...runMetrics});
                 text += marker; continue;
               }
               if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }
               if (node.localName === "br" || node.localName === "cr") {
-                styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...script, underline, highlight, color: inherited.color});
-                text += "\n"; lines?.add("\n", {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size}), ...script});
+                styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...runMetrics, underline, highlight, color: inherited.color});
+                text += "\n"; lines?.add("\n", {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size}), ...runMetrics});
                 continue;
               }
               if (node.localName === "tab") {
-                styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: inherited.italic, fontFamily, size, ...script, underline, underlineTab: underline === 1, color: inherited.color});
-                text += "\t"; lines?.add("\t", {bold: inherited.bold, italic: inherited.italic, fontFamily, color: inherited.color, underline: underline === 1, underlineTab: underline === 1, ...(size === undefined ? {} : {size}), ...script});
+                styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: inherited.italic, fontFamily, size, ...runMetrics, underline, underlineTab: underline === 1, color: inherited.color});
+                text += "\t"; lines?.add("\t", {bold: inherited.bold, italic: inherited.italic, fontFamily, color: inherited.color, underline: underline === 1, underlineTab: underline === 1, ...(size === undefined ? {} : {size}), ...runMetrics});
                 continue;
               }
               if (node.localName !== "t") continue;
@@ -380,8 +380,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
                 while (end > start && " \t\r\n".includes(node.text[end - 1]!)) end--;
               }
               const value = node.text.slice(start, end);
-              styles.push({preserveSpace: space === "preserve", start: text.length, end: text.length + value.length, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...script, underline, highlight, color: inherited.color});
-              text += value; lines?.add(value, {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size}), ...script});
+              styles.push({preserveSpace: space === "preserve", start: text.length, end: text.length + value.length, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...runMetrics, underline, highlight, color: inherited.color});
+              text += value; lines?.add(value, {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size}), ...runMetrics});
             }
           }
           if (kind === "endnote") {
@@ -1077,17 +1077,22 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const color = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : rgb(0, 0, 0);
         if ("highlight" in run && run.highlight) {
           const {ascent, descent} = docxHighlightMetrics(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
-          page.drawRect({x, y: baseline - descent, width: font.widthOfTextAtSize(run.text, size), height: ascent + descent,
+          page.drawRect({x, y: baseline - descent, width: docxRunWidth(run.text, size, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family, false, "characterSpacing" in run ? run.characterSpacing : undefined), height: ascent + descent,
             fill: typeof run.highlight === "string" ? rgb(parseInt(run.highlight.slice(0, 2), 16) / 255, parseInt(run.highlight.slice(2, 4), 16) / 255, parseInt(run.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
         }
-        page.drawText(run.text, {x, y: baseline, size, font, color});
+        const spacing = docxCharacterSpacing("characterSpacing" in run ? run.characterSpacing ?? 0 : 0, size);
+        let advance = 0;
+        for (const text of spacing ? [...run.text] : [run.text]) {
+          page.drawText(text, {x: x + advance, y: baseline, size, font, color});
+          advance += font.widthOfTextAtSize(text, size) + spacing;
+        }
         if ("strike" in run && run.strike) {
           const metrics = docxSingleStrike(size, "bold" in run && run.bold, "italic" in run && run.italic, family), y = baseline + metrics.offset;
-          page.drawLine({x1: x, x2: x + font.widthOfTextAtSize(run.text, size), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
+          page.drawLine({x1: x, x2: x + docxRunWidth(run.text, size, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family, false, "characterSpacing" in run ? run.characterSpacing : undefined), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
         }
         if ("underline" in run && run.underline) {
           const metrics = docxSingleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family), y = baseline - metrics.offset;
-          page.drawLine({x1: x, x2: x + ("tabWidth" in run ? run.tabWidth ?? 0 : font.widthOfTextAtSize(run.text, size)), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
+          page.drawLine({x1: x, x2: x + ("tabWidth" in run ? run.tabWidth ?? 0 : docxRunWidth(run.text, size, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family, false, "characterSpacing" in run ? run.characterSpacing : undefined)), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
         }
       }
     pageNotes = [];

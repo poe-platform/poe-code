@@ -1,3 +1,4 @@
+import { docxCharacterSpacing } from "./docx-run-size.js";
 import {docxScript} from "./docx-font-height.js";
 import { PdfWatermark } from "./pdf-watermark.js";
 import { courierPdfFont } from "./courier-pdf-font.js";
@@ -184,7 +185,9 @@ export class RetainedPdf {
     this.page = page;
     await this.append(`ET\n/Form${this.formCount++} Do\nBT\n`);
   }
-  async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont): Promise<number> {
+  async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont, characterSpacing = 0): Promise<number> {
+    const spacing = docxCharacterSpacing(characterSpacing, size);
+    if (spacing) await this.append(`${spacing} Tc\n`);
     // Preserve standard faces; embed supported Unicode and validate CJK coverage.
     const name = docxFontName(typeof family === "object" ? undefined : family, heading, italic);
     const font = family && family !== "Helvetica" ? name : italic ? heading ? "BoldItalic" : "Italic" : heading ? "Heading" : "Body";
@@ -231,9 +234,11 @@ export class RetainedPdf {
         }
       }
       width += next === "cjk" ? size : next === "standard" ? measureStandard14TextWidth(character, name, size) : next.measureTextWidth(character, size);
+      width += spacing;
       selected = next; run += character;
     }
     await flush();
+    if (spacing) await this.append("0 Tc\n");
     return width;
   }
   async comment(comment: import("./retained-docx-comments.js").RetainedComment, x: number, y: number): Promise<void> {

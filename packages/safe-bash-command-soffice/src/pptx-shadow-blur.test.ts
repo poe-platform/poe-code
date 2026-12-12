@@ -18,6 +18,16 @@ for (const [radius, referenceCount] of [[2,4977],[6,11358]] as const) it(`render
     assert.equal(result.exitCode,0,stderr);
     assert.deepEqual(await readFuseFile(fs,"/input.pptx"),input);
     const page = PdfDocument.load(await readFuseFile(fs,"/input.pdf")).getPage(0);
+    // Actual WASM soft-mask samples, before PDF-reader resampling, at the top
+    // edge through the object center. Catch profile differences hidden by pdf-ast.
+    const shadow = page.evaluateDisplayList().images[0]!;
+    const referenceMask = radius === 2
+      ? [2,6,15,26,39,57,78,103,130,157,181,202,219,233,243,251,255]
+      : [0,2,3,4,6,8,10,13,17,21,24,29,34,40,45,51,58,65,72,79,87,96,104,113,123,132,142,151,160,169,177,184,191,198,204,211,216,222,227,231,235,239,243,246,249,251,253,254,255];
+    for (const [row, alpha] of referenceMask.entries()) {
+      const actual = shadow.decodedRgba![(row * shadow.width + Math.floor(shadow.width / 2)) * 4 + 3]!;
+      assert.ok(Math.abs(actual - alpha) <= 5, `mask row ${row}: ${actual} vs WASM ${alpha}`);
+    }
     const raster = decodePngImage(page.renderToPng({scale:2}));
     const sample = (x:number,y:number) => [...raster.data.slice((y*raster.width+x)*4,(y*raster.width+x)*4+3)];
     let gray=0,minX=Infinity,minY=Infinity,maxX=0,maxY=0;
@@ -75,4 +85,29 @@ it("caps a large object shadow independently of the slide size", async () => {
     assert.equal(pixels[3],0,"ellipse corner remains transparent");
     assert.ok(pixels.some((value,index)=>index%4===3&&value>0&&value<255),"large mask keeps fading edges");
   } finally {await fs.destroy();}
+});
+
+// Recorded actual WASM mask samples at normalized object-mask coordinates.
+// Partial opacity lives in its PDF graphics state; ours stores it in the mask.
+for (const [name, reference] of [
+  ["blur2-alpha50", [13,79,128,128,128,109,128,127]],
+  ["blur6-blue", [4,24,96,211,194,37,255,64]],
+  ["wide150-blur2", [22,148,255,255,255,255,255,247]],
+  ["blur6-ellipse", [4,25,95,210,188,32,255,64]],
+  ["blur6-triangle", [2,7,44,145,0,0,0,65]],
+] as const) it(`preserves the WASM shadow profile for ${name}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/pptx-shadow-next-${name}.pptx`, import.meta.url)));
+  try {
+    await writeFuseFile(fs, "/input.pptx", input);
+    await runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {filesystem:fs, signal:new AbortController().signal, stdout:{async write(){}}, stderr:{async write(){}}});
+    assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
+    const image = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().images[0]!;
+    const positions = [[.5,.01],[.5,.03],[.5,.06],[.5,.1],[.95,.5],[.98,.5],[.25,.25],[.5,.95]] as const;
+    for (const [i, [x,y]] of positions.entries()) {
+      const at = (Math.floor(y * image.height) * image.width + Math.floor(x * image.width)) * 4;
+      assert.ok(Math.abs(image.decodedRgba![at+3]! - reference[i]!) <= 6, `sample ${i} matches reference within raster rounding`);
+      assert.deepEqual([...image.decodedRgba!.slice(at,at+3)], name === "blur6-blue" ? [0,0,255] : [0,0,0]);
+    }
+  } finally { await fs.destroy(); }
 });

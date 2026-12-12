@@ -15,28 +15,42 @@ export async function renderSlideShadow(pdf: RetainedPdf, storage: PagedStorage,
     const py = (row + 0.5) * extentY / rows - blur;
     for (let col = 0; col < columns; col++) {
       const px = (col + 0.5) * extentX / columns - blur;
-      if (px < 0 || px > width || py < 0 || py > height) continue;
+      if (geometry !== 0 && (px < 0 || px > width || py < 0 || py > height)) continue;
       const nx = Math.abs(2 * px / width - 1), ny = Math.abs(2 * py / height - 1);
       const dx = Math.max(corner - px, px - (width - corner), 0), dy = Math.max(corner - py, py - (height - corner), 0);
       const inside = geometry === 1 ? nx * nx + ny * ny <= 1 : geometry === 2 ? nx <= py / height : geometry === 3 ? dx * dx + dy * dy <= corner * corner : geometry === 4 ? nx + ny <= 1 : true;
       if (inside) mask[row * columns + col] = 255;
+      if (geometry === 0) {
+        const left = col * extentX / columns - blur, upper = row * extentY / rows - blur;
+        const coverageX = Math.max(0, Math.min(left + extentX / columns, width) - Math.max(left, 0)) * columns / extentX;
+        const coverageY = Math.max(0, Math.min(upper + extentY / rows, height) - Math.max(upper, 0)) * rows / extentY;
+        mask[row * columns + col] = Math.round(255 * coverageX * coverageY);
+      }
     }
     await yieldTurn(signal);
   }
-  // Three separable box passes approximate a Gaussian with constant work per pixel.
-  // Transparent padding is included in each window, never clamped to the object edge.
-  for (let pass = 0; pass < 3; pass++) for (const vertical of [false, true]) {
+  // Stack blur is a separable triangular kernel. Running left/right sums keep
+  // work linear in the mask size, independent of the authored radius.
+  for (const vertical of [false, true]) {
     const length = vertical ? rows : columns, lines = vertical ? columns : rows;
-    const radius = Math.max(1, Math.round(blur * (vertical ? rows / extentY : columns / extentX) / 2.5));
+    const radius = Math.max(2, Math.floor(blur * (vertical ? rows / extentY : columns / extentX)));
+    const divisor = (radius + 1) ** 2;
     const stride = vertical ? columns : 1;
     for (let line = 0; line < lines; line++) {
       const start = vertical ? line : line * columns;
-      let sum = 0;
-      for (let i = 0; i <= Math.min(radius, length - 1); i++) sum += mask[start + i * stride]!;
+      const pixel = (i: number) => mask[start + Math.max(0, Math.min(length - 1, i)) * stride]!;
+      let sum = 0, left = 0, right = 0;
+      for (let i = -radius; i <= radius; i++) {
+        const value = pixel(i);
+        sum += value * (radius + 1 - Math.abs(i));
+        if (i <= 0) left += value; else right += value;
+      }
       for (let i = 0; i < length; i++) {
-        target[start + i * stride] = Math.round(sum / (2 * radius + 1));
-        if (i - radius >= 0) sum -= mask[start + (i - radius) * stride]!;
-        if (i + radius + 1 < length) sum += mask[start + (i + radius + 1) * stride]!;
+        target[start + i * stride] = Math.ceil(sum / divisor);
+        const entering = pixel(i + radius + 1);
+        sum += right + entering - left;
+        left += pixel(i + 1) - pixel(i - radius);
+        right += entering - pixel(i + 1);
       }
       if (line % 32 === 0) await yieldTurn(signal);
     }

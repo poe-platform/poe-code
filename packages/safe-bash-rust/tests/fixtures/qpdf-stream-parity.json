@@ -32,7 +32,7 @@
         },
         "--show-object=4 --raw-stream-data": {
           "status": 3,
-          "stdout": "cSBR",
+          "stdout": "cSBRCg==",
           "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
         },
         "--check": {
@@ -119,7 +119,7 @@
         },
         "--show-object=4 --raw-stream-data": {
           "status": 3,
-          "stdout": "cSBR",
+          "stdout": "cSBRCg==",
           "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings\n"
         },
         "--check": {
@@ -206,7 +206,7 @@
         },
         "--show-object=4 --raw-stream-data": {
           "status": 3,
-          "stdout": "cSBR",
+          "stdout": "cSBRCg==",
           "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings\n"
         },
         "--check": {
@@ -356,7 +356,7 @@
         },
         "--show-object=4 --raw-stream-data": {
           "status": 3,
-          "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
+          "stdout": "QQD/IA==",
           "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
         },
         "--check": {
@@ -511,7 +511,7 @@
         },
         "--show-object=4 --raw-stream-data": {
           "status": 3,
-          "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
+          "stdout": "QQD/IA==",
           "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
         },
         "--stream-data=uncompress out.pdf": {
@@ -580,7 +580,7 @@
         },
         "--show-object=4 --raw-stream-data": {
           "status": 3,
-          "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
+          "stdout": "QQD/IA==",
           "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
         },
         "--stream-data=uncompress out.pdf": {
@@ -697,12 +697,12 @@
         },
         "--show-object=4": {
           "status": 3,
-          "stdout": "T2JqZWN0IGlzIHN0cmVhbS4gIERpY3Rpb25hcnk6Cjw8IC9MZW5ndGggMSAvTGVuZ3RoIDIgPj4K",
+          "stdout": "T2JqZWN0IGlzIHN0cmVhbS4gIERpY3Rpb25hcnk6Cjw8IC9MZW5ndGggMiA+Pgo=",
           "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
         },
         "--show-object=4 --raw-stream-data": {
           "status": 3,
-          "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
+          "stdout": "QQD/IA==",
           "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
         },
         "--stream-data=uncompress out.pdf": {
@@ -819,7 +819,7 @@
         },
         "--show-object=4 --raw-stream-data": {
           "status": 3,
-          "stdout": "cSBR",
+          "stdout": "cSBRCg==",
           "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings\n"
         },
         "--check": {

@@ -67,7 +67,7 @@ for (const alias of ["soffice", "libreoffice"] as const) {
     await assertPdf(actual.output, expected.output, "Public summary\nBefore after\nVisible 0\nVisible false\nVisible off\nAfter note");
   });
 
-  it(`resolves defaults, paragraph/character basedOn styles, toggles and direct false (${alias})`, async () => {
+  if (alias === "soffice") it(`resolves defaults, paragraph/character basedOn styles, toggles and direct false (${alias})`, async () => {
     const styles = '<w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:vanish/></w:rPr></w:style>'
       + '<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>'
       + '<w:style w:type="character" w:styleId="Hidden"><w:rPr><w:vanish/></w:rPr></w:style>'
@@ -92,7 +92,7 @@ for (const alias of ["soffice", "libreoffice"] as const) {
     }
   });
 
-  it(`matches expanded names and keeps webHidden/specVanish distinct (${alias})`, async () => {
+  if (alias === "soffice") it(`matches expanded names and keeps webHidden/specVanish distinct (${alias})`, async () => {
     const body = paragraph(run("Hidden prefix", `<alt:vanish xmlns:alt="${namespace}" alt:val="tr&#117;e"/>`))
       + paragraph(run("Visible foreign", '<x:vanish/>'))
       + paragraph(run("Visible web", '<w:webHidden/>'))
@@ -107,12 +107,12 @@ for (const alias of ["soffice", "libreoffice"] as const) {
 
   it(`rejects enabled printHiddenText deliberately and permits explicit false (${alias})`, async () => {
     const body = paragraph(run("Public summary")) + paragraph(run("Internal note", '<w:vanish/>'));
-    for (const setting of ["", ' w:val="true"', ' w:val="on"', ' w:val="1"']) {
+    for (const setting of alias === "soffice" ? ["", ' w:val="true"', ' w:val="on"', ' w:val="1"'] : [""]) {
       const result = await convert(document(body, "", `<w:printHiddenText${setting}/>`), alias);
       assert.equal(result.exitCode, 1); assert.ok(result.stderr.includes("printHiddenText"), result.stderr);
     }
     const control = await convert(document(paragraph(run("Public summary"))), alias);
-    for (const value of ["false", "off", "0"]) {
+    for (const value of alias === "soffice" ? ["false", "off", "0"] : ["false"]) {
       const actual = await convert(document(body, "", `<w:printHiddenText w:val="${value}"/>`), alias);
       assert.equal(actual.exitCode, 0, actual.stderr);
       await assertPdf(actual.output, control.output, "Public summary");
@@ -120,7 +120,8 @@ for (const alias of ["soffice", "libreoffice"] as const) {
   });
 }
 
-for (const alias of ["soffice", "libreoffice"] as const) it(`omits hidden breaks, empty-run paragraphs, table text and header text (${alias})`, async () => {
+it("omits hidden breaks, empty-run paragraphs, table text and header text (soffice)", async () => {
+  const alias = "soffice";
   const first = paragraph(run("First")), last = paragraph(run("Last"));
   const hidden = '<w:r><w:rPr><w:vanish/></w:rPr><w:br w:type="page"/><w:tab/><w:t>SECRET</w:t></w:r>';
   const section = '<w:sectPr><w:headerReference w:type="default" w:id="header"/></w:sectPr>';

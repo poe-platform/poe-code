@@ -1499,7 +1499,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (graphicOnly) previousAfter = 0;
     } else if (block.kind === "table" && block.rows) {
       const cellPadding = block.htmlCellPadding ?? 6;
-      const columnWidths = block.htmlAutoWidth ? htmlTableWidths(undefined, block.rows, block.cellStyles ?? [], cellPadding, layout.contentWidth, block.cellParagraphs) : block.columnWidths;
+      const columnWidths = block.htmlAutoWidth ? htmlTableWidths(undefined, block.rows, block.cellStyles ?? [], cellPadding, layout.contentWidth, block.cellParagraphs, block.htmlLayoutBorder) : block.columnWidths;
       const colCount = Math.max(1, ...block.rows.map((r) => r.length));
       const tableWidth = columnWidths?.reduce((sum, width) => sum + width, 0) ?? layout.contentWidth;
       const colWidth = tableWidth / colCount;

@@ -55,6 +55,7 @@ export interface DocBlock {
   columnWidths?: number[] | undefined;
   htmlAutoWidth?: boolean;
   htmlCellPadding?: number;
+  htmlLayoutBorder?: number;
   tableIndent?: number | undefined;
   exactRowHeights?: (number | undefined)[];
   minimumRowHeights?: (number | undefined)[];
@@ -484,6 +485,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         const columnWidths = htmlTableWidths("attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value : undefined, table.rows, table.cellStyles, table.padding, undefined, table.paragraphs, border === undefined || Number.parseInt(border, 10) === 0 ? 0 : 0.75);
         if (tables.length) append(table.rows.map(row => row.join(" ")).join(" "));
         else blocks.push({ kind: "table", rows: table.rows, htmlCellPadding: table.padding,
+          htmlLayoutBorder: border !== undefined && Number.parseInt(border, 10) === 0 ? 0 : 0.75,
           ...(columnWidths ? {columnWidths} : {}),
           htmlAutoWidth: !cssWidth && !("attrs" in node && node.attrs.some(attr => attr.name === "width")),
           borders: border === undefined || Number.parseInt(border, 10) === 0 ? {} : undefined,

@@ -25,6 +25,30 @@ async function convert(body: string, route: "command" | "file") {
 }
 
 for (const route of ["command", "file"] as const) {
+  // Recorded LibreOffice WASM 2.7.2: Arial 12pt AAAAAAAAAAAA advances the
+  // next column by 101.35pt with border=0, 102.10pt with border=1 or omitted.
+  test(`HTML natural border space is independent of painting and padding (${route})`, async () => {
+    for (const columns of [2, 3]) for (const padding of [undefined, 0, 8]) {
+      for (const border of ['border="0"', 'border="1"', '']) {
+        const rows = [Array.from({length: columns}, () => "AAAAAAAAAAAA"), Array.from({length: columns}, () => "Z")];
+        const display = await convert(`<table ${border} ${padding === undefined ? '' : `cellpadding="${padding}"`} style="font-family:Arial;font-size:12pt">${rows.map(row => `<tr>${row.map(text => `<td>${text}</td>`).join('')}</tr>`).join('')}</table>`, route);
+        assert.equal(display.glyphs.map(glyph => glyph.unicode).join(''), rows.flat().join(''));
+        const width = 101.35 + (border === 'border="0"' ? 0 : 0.75) + (padding === undefined ? 0 : 2 * (padding * 0.75 - 1.4));
+        for (let column = 0; column < columns; column++) {
+          const first = display.glyphs[column * 12]!;
+          const second = display.glyphs[columns * 12 + column]!;
+          assert.ok(Math.abs(first.matrix[4] - display.glyphs[0]!.matrix[4] - column * width) < 0.051, `${border || 'omitted'} column ${column}: expected width ${width}`);
+          assert.equal(first.matrix[4], second.matrix[4]);
+        }
+        assert.equal(display.paths.some(path => path.strokeColor), border === 'border="1"');
+        if (border === 'border="1"') {
+          const rectangle = display.paths[0]!.segments[0]!;
+          assert.equal(rectangle.kind, 'rect');
+          if (rectangle.kind === 'rect') assert.ok(Math.abs(rectangle.width - columns * width) < 0.051);
+        }
+      }
+    }
+  });
   test(`HTML fixed-width columns follow content proportions across rows (${route})`, async () => {
     const offsets: number[] = [];
     // Recorded LibreOffice WASM offsets: 108.65, 181.75, 40.35, 193.25pt.
@@ -191,7 +215,7 @@ for (const route of ["command", "file"] as const) {
     const display = await convert('<table border="1" style="font-family:Arial;font-size:12pt"><tr><td>A</td><td>Z</td></tr><tr><td>WWWWWWWWWWWW</td><td>Z</td></tr></table>', route);
     const neighbors = display.glyphs.filter(glyph => glyph.unicode === "Z");
     assert.equal(neighbors[0]!.matrix[4], neighbors[1]!.matrix[4]);
-    assert.ok(Math.abs(neighbors[0]!.matrix[4] - display.glyphs[0]!.matrix[4] - 141.2) < 0.1);
+    assert.ok(Math.abs(neighbors[0]!.matrix[4] - display.glyphs[0]!.matrix[4] - 141.95) < 0.1);
   });
   for (const text of ["alpha beta gamma delta ".repeat(20).trim(), "W".repeat(150)]) {
     test(`HTML natural table bounds and wraps ${text.slice(0, 10)} (${route})`, async () => {

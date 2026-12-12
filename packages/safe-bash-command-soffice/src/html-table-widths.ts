@@ -10,9 +10,10 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
   const columns = rows.reduce((count, row) => Math.max(count, row.length), 0);
   for (const [rowIndex, row] of rows.entries()) for (const [column, text] of row.entries()) {
     // Writer includes a 1pt text allowance and 1.5pt cell spacing in its
-    // constraints. Fixed tables also reserve the trailing spacing and outer borders.
+    // constraints. Natural columns reserve a border even when an omitted BORDER
+    // is unpainted. Fixed tables reserve trailing spacing and outer borders.
     const padding = cellPadding * 2 + 2.5 + (available === undefined
-      ? (column === 0 ? border : 0) + (column === columns - 1 ? border + 1.5 : 0) : 0);
+      ? (column === 0 ? border : 0) + (column === columns - 1 ? border + 1.5 : 0) : border);
     const contents = paragraphs?.[rowIndex]?.[column];
     for (const paragraph of contents?.length ? contents : [{text, styles: cellStyles[rowIndex]?.[column] ?? []}]) {
       let word = 0, minimum = 0, line = 0, maximum = 0, offset = 0, styleIndex = 0;

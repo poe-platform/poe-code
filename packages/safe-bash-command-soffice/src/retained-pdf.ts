@@ -1038,7 +1038,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const runHeight = frameMetrics
           ? frameMetrics.height
           : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
-        const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? character.toUpperCase() : character;
+        const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? (active.turkishCase ? character.toLocaleUpperCase("tr") : character.toUpperCase()) : character;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         const kern = continuesRunKerning(previousStyle, active) && active && !active.math && !active.image && !active.pageField
           && !previousStyle?.math && !previousStyle?.image && !previousStyle?.pageField
@@ -1689,7 +1689,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               let firstCharacter = true;
               const draw = async (value: string) => {
                 if (!value) return;
-                for (const part of active?.smallCaps ? docxSmallCaps(value, paintSize) : [{text: value, size: paintSize}]) {
+                for (const part of active?.smallCaps ? docxSmallCaps(value, paintSize, active.turkishCase) : [{text: value, size: paintSize}]) {
                   signal.throwIfAborted();
                   let waveLeft = x;
                   if (active?.highlight) {

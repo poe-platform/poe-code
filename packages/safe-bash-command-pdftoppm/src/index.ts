@@ -151,8 +151,8 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
             renderedBytes = new TextEncoder().encode(svgText);
         }
         else {
-            // The bitmap renderer rotates after scaling; Cairo specifies DPI in output axes.
-            const swapAxes = cairo && !(scaleToX > 0 || scaleToY > 0) && (rot === 90 || rot === 270);
+            // Without pixel targets, Cairo and flagged Splash specify DPI in output axes.
+            const swapAxes = (cairo || scaleDimensionBeforeRotation) && !(scaleToX > 0 || scaleToY > 0) && (rot === 90 || rot === 270);
             const bitmap = (yield* renderDisplayListToBitmapSteps(displayList, {
                 dpiX: swapAxes ? effDpiY : effDpiX,
                 dpiY: swapAxes ? effDpiX : effDpiY,

@@ -736,3 +736,47 @@ for (const path of ["retained", "async", "sync"] as const) for (const flags of [
     for (let y = top + 1; y < bottom; y++) for (let x = left + 1; x < right; x++) assert.ok(!black(x, y));
   });
 }
+
+for (const rotation of [90, 270] as const) for (const mode of ["ppm", "ppm-before-rotation", "cairo"] as const) {
+  for (const route of ["retained", "async", "sync"] as const) {
+    test(`unequal DPI preserves rectangle positions: rotation=${rotation}, mode=${mode}, route=${route}`, async () => {
+      const doc = PdfDocument.create(), page = doc.addPage([40, 20]);
+      page.setRotation(rotation);
+      page.setRawContentStream("0.8 g 0 0 40 20 re f\n1 0 0 rg 5 5 10 5 re f\n0 0 1 rg 25 10 10 5 re f");
+      const input = doc.save();
+      const args = ["-png", "-singlefile", "-rx", "72", "-ry", "144",
+        ...(mode === "ppm-before-rotation" ? ["-scale-dimension-before-rotation"] : []), "in.pdf", "out"];
+      const cairo = mode === "cairo";
+      let output: Uint8Array;
+      if (route === "retained") {
+        const f = await fixture(input, args);
+        const command = cairo ? createPdftocairoCommand() : createPdftoppmCommand();
+        f.context.command = command.name;
+        assert.equal((await command.execute(f.context)).exitCode, 0);
+        assert.equal(f.stderr.length, 0);
+        output = await readFuseFile(f.fs, "/out.png");
+        await f.clean();
+      } else {
+        const files = new Map([["in.pdf", input]]);
+        const run = cairo ? (route === "sync" ? runPdftocairoCliSync : runPdftocairoCli)
+          : (route === "sync" ? runPdftoppmCliSync : runPdftoppmCli);
+        const result = await run(args, files);
+        assert.equal(result.exitCode, 0, result.stderr);
+        output = files.get("out.png")!;
+      }
+      const image = decodePng(output);
+      const outputAxes = mode !== "ppm";
+      assert.deepEqual([image.width, image.height], outputAxes ? [20, 80] : [40, 40]);
+      // Flagged Splash and Cairo use output-axis DPI; unflagged Splash keeps PDF-axis scaling.
+      const samples = outputAxes
+        ? [[7, 20, 255, 0, 0], [12, 60, 0, 0, 255], [12, 20, 204, 204, 204], [7, 60, 204, 204, 204], [7, 40, 204, 204, 204]]
+        : [[14, 10, 255, 0, 0], [24, 30, 0, 0, 255], [24, 10, 204, 204, 204], [14, 30, 204, 204, 204], [14, 20, 204, 204, 204]];
+      for (const [x, y, r, g, b] of samples) {
+        const px = rotation === 90 ? x! : image.width - 1 - x!;
+        const py = rotation === 90 ? y! : image.height - 1 - y!;
+        const at = (py * image.width + px) * 4;
+        assert.deepEqual([...image.data.subarray(at, at + 4)], [r, g, b, 255], `pixel ${px},${py}`);
+      }
+    });
+  }
+}

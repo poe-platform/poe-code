@@ -56,6 +56,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
     if (options.blocks) {
       if (metadata) {
         options.blocks.documentTitle = await retainDocumentProperty(storage, metadata, context, "title");
+        options.blocks.documentSubject = await retainDocumentProperty(storage, metadata, context, "subject");
         options.blocks.documentAuthor = await retainDocumentProperty(storage, metadata, context, "initial-creator", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0");
       }
       const styleXml = styles ? await open(styles) : undefined;

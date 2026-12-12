@@ -19,6 +19,7 @@ export interface RetainedParagraphBox {
 }
 
 export interface RetainedTextBlocks {
+  readonly documentSubject?: {position: number; size: number} | undefined;
   readonly documentAuthor?: {position: number; size: number} | undefined;
   bookmarks?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<{offset: number; name: {position: number; size: number}}>;
   comments?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<import("./retained-docx-comments.js").RetainedComment>;

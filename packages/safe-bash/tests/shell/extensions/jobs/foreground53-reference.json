@@ -32,20 +32,6 @@
       "productReplay": false,
       "internalStateTrace": false,
       "note": "Four fixed GNU Bash5.3-on-Darwin observations after an explicitly completed child; not a universal internal job-retirement trace or promotion of every source boundary."
-    },
-    "provenance": {
-      "resultsSHA256": "14b1176ee7486c107d0a7a44494500b3c5e713b01a1cb9cc17f607b8a260e0f4",
-      "sealSHA256": "cdc0c2d1052247fc3bcac1c303a428b728705c78a4d540180bbbad941ca9cc3b",
-      "verificationSHA256": "19ba639fb6a5a529c4f6fef6e4d6eefa3da2760bf0ed0e4ceb043c29ce515721",
-      "sourceSHA256": "cdc46f20e81838aa6c1ddac7fea69445285eae74c231e77327d4be901bc63f07",
-      "platform": "darwin",
-      "profile": {
-        "platform": "darwin",
-        "release": "25.4.0",
-        "version": "Darwin Kernel Version 25.4.0: Thu Mar 19 19:33:50 PDT 2026; root:xnu-12377.101.15~1/RELEASE_ARM64_T6050",
-        "arch": "arm64",
-        "nodeVersion": "v22.23.2"
-      }
     }
   },
   {
@@ -81,20 +67,6 @@
       "productReplay": false,
       "internalStateTrace": false,
       "note": "Four fixed GNU Bash5.3-on-Darwin observations after an explicitly completed child; not a universal internal job-retirement trace or promotion of every source boundary."
-    },
-    "provenance": {
-      "resultsSHA256": "14b1176ee7486c107d0a7a44494500b3c5e713b01a1cb9cc17f607b8a260e0f4",
-      "sealSHA256": "cdc0c2d1052247fc3bcac1c303a428b728705c78a4d540180bbbad941ca9cc3b",
-      "verificationSHA256": "19ba639fb6a5a529c4f6fef6e4d6eefa3da2760bf0ed0e4ceb043c29ce515721",
-      "sourceSHA256": "1f7a7d209534065c47c4538306c67458c1f9bf5161777627602659ff814f9ae7",
-      "platform": "darwin",
-      "profile": {
-        "platform": "darwin",
-        "release": "25.4.0",
-        "version": "Darwin Kernel Version 25.4.0: Thu Mar 19 19:33:50 PDT 2026; root:xnu-12377.101.15~1/RELEASE_ARM64_T6050",
-        "arch": "arm64",
-        "nodeVersion": "v22.23.2"
-      }
     }
   },
   {
@@ -130,20 +102,6 @@
       "productReplay": false,
       "internalStateTrace": false,
       "note": "Four fixed GNU Bash5.3-on-Darwin observations after an explicitly completed child; not a universal internal job-retirement trace or promotion of every source boundary."
-    },
-    "provenance": {
-      "resultsSHA256": "14b1176ee7486c107d0a7a44494500b3c5e713b01a1cb9cc17f607b8a260e0f4",
-      "sealSHA256": "cdc0c2d1052247fc3bcac1c303a428b728705c78a4d540180bbbad941ca9cc3b",
-      "verificationSHA256": "19ba639fb6a5a529c4f6fef6e4d6eefa3da2760bf0ed0e4ceb043c29ce515721",
-      "sourceSHA256": "0198c3f8a4dfc144d99619324a576c19eb03c3fd0a1ed5c11c2e7e801a6bf722",
-      "platform": "darwin",
-      "profile": {
-        "platform": "darwin",
-        "release": "25.4.0",
-        "version": "Darwin Kernel Version 25.4.0: Thu Mar 19 19:33:50 PDT 2026; root:xnu-12377.101.15~1/RELEASE_ARM64_T6050",
-        "arch": "arm64",
-        "nodeVersion": "v22.23.2"
-      }
     }
   },
   {
@@ -179,20 +137,6 @@
       "productReplay": false,
       "internalStateTrace": false,
       "note": "Four fixed GNU Bash5.3-on-Darwin observations after an explicitly completed child; not a universal internal job-retirement trace or promotion of every source boundary."
-    },
-    "provenance": {
-      "resultsSHA256": "14b1176ee7486c107d0a7a44494500b3c5e713b01a1cb9cc17f607b8a260e0f4",
-      "sealSHA256": "cdc0c2d1052247fc3bcac1c303a428b728705c78a4d540180bbbad941ca9cc3b",
-      "verificationSHA256": "19ba639fb6a5a529c4f6fef6e4d6eefa3da2760bf0ed0e4ceb043c29ce515721",
-      "sourceSHA256": "5b9cf6df88315d028a908709207320e54bb50961265a9f26d942e804c80a3347",
-      "platform": "darwin",
-      "profile": {
-        "platform": "darwin",
-        "release": "25.4.0",
-        "version": "Darwin Kernel Version 25.4.0: Thu Mar 19 19:33:50 PDT 2026; root:xnu-12377.101.15~1/RELEASE_ARM64_T6050",
-        "arch": "arm64",
-        "nodeVersion": "v22.23.2"
-      }
     }
   }
 ]

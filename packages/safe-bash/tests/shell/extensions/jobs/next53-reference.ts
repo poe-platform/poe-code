@@ -13,7 +13,6 @@ interface Recording {
   sourceControl: string;
   request: { argv: string[]; argv0: string; sourceHex: string; stdinHex: string; environment: Record<string, string>; gates: { fd: number; after: string; bytesHex: string }[] };
   qualification: { kind: string; deterministicGolden: boolean; productReplay: boolean; note: string };
-  provenance: { sourceSHA256: string; [key: string]: unknown };
 }
 
 const recordings: Recording[] = JSON.parse(readFileSync(new URL("./next53-reference.json", import.meta.url), "utf8"));

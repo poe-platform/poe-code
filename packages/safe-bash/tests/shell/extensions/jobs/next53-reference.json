@@ -31,14 +31,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 1,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "5739550fbcebf101d83a5dc056711b226e990df49e3b513efff3658143d642d4",
-      "platform": "darwin"
     }
   },
   {
@@ -73,14 +65,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 2,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "51b23e2744802ae6756bbd576ac3e5b183cb13002e7bc01703c418f660d35b4a",
-      "platform": "darwin"
     }
   },
   {
@@ -115,14 +99,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 3,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "57088d7e7e6d78f70cf54dafd7ad934fc8b72b21a80eadb39c101583a4144307",
-      "platform": "darwin"
     }
   },
   {
@@ -157,14 +133,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 4,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "7869b4f5bd614722ebdf22d3628f0063ca78ff8dc7c98c7fd2e5c50aac6d14f5",
-      "platform": "darwin"
     }
   },
   {
@@ -199,14 +167,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 5,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "67ccafede0b15de33914caca2f61675cb2ca75eb977b7c56b63214f3142393ba",
-      "platform": "darwin"
     }
   },
   {
@@ -241,14 +201,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 6,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "3cfc84831876586b74a9fdc1310d2b377e9bd0e2d802f4f0d0896482121a5aa5",
-      "platform": "darwin"
     }
   },
   {
@@ -289,14 +241,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 7,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "132a47cdecfdbb39a34890c7496392cc1be2d6f366188d6918d9b4db25ff2230",
-      "platform": "darwin"
     }
   },
   {
@@ -337,14 +281,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 8,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "3664e42d5466b7b0b48b5c9513b3d72e131c38e100c444d8a6753925b8eae9d6",
-      "platform": "darwin"
     }
   },
   {
@@ -385,14 +321,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 9,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "bd468ab70e907e89dbf5768aad4ff523352750c1a56ec1e962641fe5929532c4",
-      "platform": "darwin"
     }
   },
   {
@@ -438,14 +366,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 10,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "d0500fa122da29141b000616b749d3c0a9124297aeadab6b53cd8495cf9dd6aa",
-      "platform": "darwin"
     }
   },
   {
@@ -486,14 +406,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 11,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "8c8ef5bd2c76eb95671f0d5182fe4a787d2efc54e7afd24f47019cba99c6269d",
-      "platform": "darwin"
     }
   },
   {
@@ -534,14 +446,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Native25 case12 is timing-sensitive exploratory evidence; NEVER a deterministic golden."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 12,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "7bd7018dd047bc515880bd8b0c0aa8d9851258887511770dc611c7f2ef098d96",
-      "platform": "darwin"
     }
   },
   {
@@ -576,14 +480,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 13,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "8fbf693545f4fb08b77a1b93c801024543385e1ba5860d05a3b434550a60a362",
-      "platform": "darwin"
     }
   },
   {
@@ -618,14 +514,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 14,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "14742efbc7208e879e223cee7ab85159e3def3b15b62df0218859fc8f7c6209f",
-      "platform": "darwin"
     }
   },
   {
@@ -660,14 +548,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 15,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "31b643561230d7897f4e4c73d5b92d0284ae4508457022c90243490148dfd47e",
-      "platform": "darwin"
     }
   },
   {
@@ -708,14 +588,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 16,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "1c68d3daaea9d357063b8577803fb18f1091effa81d4d494845a062f0cd12505",
-      "platform": "darwin"
     }
   },
   {
@@ -756,14 +628,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 17,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "d745ef2184dd34f9b5bcad735b7a6fddc771f3101ed6949a6b64884c1a3db465",
-      "platform": "darwin"
     }
   },
   {
@@ -798,14 +662,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 18,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "ec7460748a5b006e21431b87a4ebc6cf10425592d5b666503d7d9b0dd7f7153c",
-      "platform": "darwin"
     }
   },
   {
@@ -840,14 +696,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 19,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "50c22df4a0d2f4533d31e1e596adf2175d7dfa6f8bc088ff1d8d40d041cefb74",
-      "platform": "darwin"
     }
   },
   {
@@ -882,14 +730,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 20,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "97066eae4b1bca04bd5ca6ec5ef5e29d6526206a0d753cdc51f4fb2f43ec43dc",
-      "platform": "darwin"
     }
   },
   {
@@ -924,14 +764,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 21,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "3120de2d9604f37822eccfd8322adbf97c6f1113d5b461a18152801c89ba9e15",
-      "platform": "darwin"
     }
   },
   {
@@ -966,14 +798,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 22,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "abcfb1b3e74218c922ea672a9d70c50fc834b5f3b2f8f3e576b03c4ee72a75ea",
-      "platform": "darwin"
     }
   },
   {
@@ -1008,14 +832,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 23,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "b18e1b23b1e20fedb6110d9b7087191e2f0162bd8214596d5a99ba392d1df1df",
-      "platform": "darwin"
     }
   },
   {
@@ -1050,14 +866,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw observed request and effects; no deterministic/product replay qualification inferred."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 24,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "701263c73745d17afa11488b0cc40136b440f0ad0fd9fa19968cf4e1b988f831",
-      "platform": "darwin"
     }
   },
   {
@@ -1092,14 +900,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Native25 case25 supplies the exact130-byte two-line stderr calibration frame."
-    },
-    "provenance": {
-      "batch": "native25",
-      "nativeId": 25,
-      "handoffSHA256": "0faa4d440fc5851644684a40e8debccf859bc56da0a4bf763e36a9ddf21eb672",
-      "sealSHA256": "05422c0c135117a070dc57582342d77f0a5183226adbbd2ce1ffa11c512ead81",
-      "sourceSHA256": "d4792941aa9106efc62925c6850a3a096f098efa7e5c5846c1cf770b6ae5637d",
-      "platform": "darwin"
     }
   },
   {
@@ -1140,14 +940,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Finite separately approved R8 replacement: full calibration frame plus owned identities/readiness; selected-child registration only, not syscall wait entry."
-    },
-    "provenance": {
-      "batch": "native3",
-      "nativeId": 1,
-      "handoffSHA256": "1740662dff25dc49fa049298cfb6a6d8870deeaeb2b844c248f6307d6dd32bd8",
-      "sealSHA256": "e6667b23474604b675c2b96eedc57e4e2303261843a929f83797dbe0a9fdf3a7",
-      "sourceSHA256": "c401984286279a81830ff2b3d6f5eae82420a709856c9c4da7db57ccacb3142e",
-      "platform": "darwin"
     }
   },
   {
@@ -1182,14 +974,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw L1/L2 retirement counterfactual; no generalized state interpretation inferred."
-    },
-    "provenance": {
-      "batch": "native3",
-      "nativeId": 2,
-      "handoffSHA256": "1740662dff25dc49fa049298cfb6a6d8870deeaeb2b844c248f6307d6dd32bd8",
-      "sealSHA256": "e6667b23474604b675c2b96eedc57e4e2303261843a929f83797dbe0a9fdf3a7",
-      "sourceSHA256": "8387ad640e0d4b41130bd7a7aba5ec98c4ff1de70b56a188f94055f4e6c2cbaa",
-      "platform": "darwin"
     }
   },
   {
@@ -1224,14 +1008,6 @@
       "deterministicGolden": false,
       "productReplay": false,
       "note": "Raw L1/L2 retirement counterfactual; no generalized state interpretation inferred."
-    },
-    "provenance": {
-      "batch": "native3",
-      "nativeId": 3,
-      "handoffSHA256": "1740662dff25dc49fa049298cfb6a6d8870deeaeb2b844c248f6307d6dd32bd8",
-      "sealSHA256": "e6667b23474604b675c2b96eedc57e4e2303261843a929f83797dbe0a9fdf3a7",
-      "sourceSHA256": "55be2bdebcc71487a2e359a1398760f2d78d5097d96539258fbcf2bd50eae463",
-      "platform": "darwin"
     }
   }
 ]

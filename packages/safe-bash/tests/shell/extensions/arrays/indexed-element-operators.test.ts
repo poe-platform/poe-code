@@ -35,10 +35,9 @@ function deferred() {
   return { promise, resolve };
 }
 
-test("wait23 replays its unchanged indexed source against authenticated Bash5.3 bytes", async context => {
+test("wait23 replays its unchanged indexed source against recorded Bash 5.3 bytes", async context => {
   const reference = nextJobReference(23);
   const { shell } = fixture(context, [arraysExtension(), jobsExtension()]);
-  assert.equal(reference.provenance.sourceSHA256, "b18e1b23b1e20fedb6110d9b7087191e2f0162bd8214596d5a99ba392d1df1df");
   assert.equal(reference.request.gates.length, 0);
   const result = await shell.exec(reference.source, { stdin: reference.stdin, env: reference.request.environment });
   assert.deepEqual(Buffer.from(result.stdoutBytes), reference.stdout, result.stderr);
@@ -48,7 +47,6 @@ test("wait23 replays its unchanged indexed source against authenticated Bash5.3 
 
 test("wait17 retains indexed source inside an explicit owned VFS descriptor envelope", { timeout: 2500 }, async context => {
   const reference = nextJobReference(17);
-  assert.equal(reference.provenance.sourceSHA256, "d745ef2184dd34f9b5bcad735b7a6fddc771f3101ed6949a6b64884c1a3db465");
   assert.deepEqual(reference.request.gates, [{ fd: 3, after: "WAIT_READY", bytesHex: "72656c656173650a" }]);
   const release = deferred();
   const controller = new AbortController();

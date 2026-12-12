@@ -38,7 +38,7 @@ for (const fixture of ["odt-rtf-font-default-size", "odt-rtf-font-unstyled"]) it
   const source = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.odt`, import.meta.url)));
   const actual = runs(await convert(source));
   assert.ok(actual.length > 0);
-  assert.deepEqual(actual, actual.map(([text]) => [text, fixture.endsWith("default-size") ? "Helvetica" : "Times-Roman", 12]));
+  assert.deepEqual(actual, actual.map(([text]) => [text, fixture.endsWith("default-size") ? "Arial" : "Times New Roman", 12]));
 });
 for (const defaultSize of [undefined, 15]) it(`preserves explicit and inherited sizes (paragraph default=${defaultSize})`, async () => {
   const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';

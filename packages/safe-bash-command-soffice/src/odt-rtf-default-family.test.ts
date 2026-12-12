@@ -38,7 +38,7 @@ it("uses Writer serif for the supplied 12pt ODT without a family", async () => {
   const source = new Uint8Array(await readFile(new URL("./fixtures/odt-rtf-font-default-family.odt", import.meta.url)));
   const actual = runs(await convert(source));
   assert.ok(actual.length > 0);
-  assert.deepEqual(actual, actual.map(([text]) => [text, "Times-Roman", 12]));
+  assert.deepEqual(actual, actual.map(([text]) => [text, "Times New Roman", 12]));
 });
 for (const defaults of [false, true]) it(`resolves body defaults, parent styles and nested font overrides (authored default=${defaults})`, async () => {
   const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
@@ -54,6 +54,6 @@ for (const defaults of [false, true]) it(`resolves body defaults, parent styles 
       <style:style style:name="Arial" style:family="text"><style:text-properties fo:font-family="Arial"/></style:style>
     </office:automatic-styles><office:body><office:text><text:p text:style-name="Body">A<text:span text:style-name="Times">B<text:span text:style-name="Arial">C</text:span>D</text:span>E</text:p><text:p text:style-name="Child">F</text:p></office:text></office:body></office:document-content>`)
   });
-  const family = defaults ? "Courier" : "Times-Roman";
-  assert.deepEqual(runs(await convert(source)), [["A", family, 12], ["B", "Times-Roman", 12], ["C", "Helvetica", 12], ["D", "Times-Roman", 12], ["E", family, 12], ["F", "Helvetica", 12]]);
+  const family = defaults ? "Courier" : "Times New Roman";
+  assert.deepEqual(runs(await convert(source)), [["A", family, 12], ["B", "Times New Roman", 12], ["C", "Arial", 12], ["D", "Times New Roman", 12], ["E", family, 12], ["F", "Arial", 12]]);
 });

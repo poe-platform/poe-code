@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 export interface SecretStoreLockOptions { signal?: AbortSignal; timeoutMs?: number; }
 export interface SecretStore {
   withLock?<T>(operation: () => Promise<T>, options?: SecretStoreLockOptions): Promise<T>;

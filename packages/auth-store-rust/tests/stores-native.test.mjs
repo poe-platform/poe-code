@@ -1,4 +1,4 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { memory as createMemory } from "./native-memory.mjs";

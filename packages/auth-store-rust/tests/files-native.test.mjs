@@ -1,4 +1,4 @@
-import { readFuseFile, statFusePath, writeFuseFile, mkdirFusePath, symlinkFusePath, rmdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, statFusePath, writeFuseFile, mkdirFusePath, symlinkFusePath, rmdirFusePath } from "@poe-platform/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { memory as createMemory } from "./native-memory.mjs";

@@ -1,5 +1,5 @@
-import { readFuseFile, writeFuseFile, mkdirFusePath, statFusePath, renameFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
-import { FsError } from "@poe-code/safe-fs/core";
+import { readFuseFile, writeFuseFile, mkdirFusePath, statFusePath, renameFusePath, removeFusePath } from "@poe-platform/safe-fs/runtime-core";
+import { FsError } from "@poe-platform/safe-fs/core";
 import { policy } from "./portable-policy.js";
 
 const ownCode = (error, code) => error instanceof Error && Object.hasOwn(error, "code") && error.code === code;

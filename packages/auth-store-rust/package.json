@@ -34,11 +34,12 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "auth-store": "npm:@poe-platform/auth-store@0.0.2",
+    "auth-store": "npm:@poe-platform/auth-store@0.0.13",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "tsx": ">=4.21.0",
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
-    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "files": [
     "dist",
@@ -61,7 +62,7 @@
       "default": "./dist/portable-module.js"
     }
   },
-  "dependencies": {
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "1.0.43"
   }
 }

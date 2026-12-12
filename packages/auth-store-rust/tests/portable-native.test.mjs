@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, afterEach } from "node:test";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { readFuseFile, writeFuseFile, statFusePath, removeFusePath, symlinkFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { readFuseFile, writeFuseFile, statFusePath, removeFusePath, symlinkFusePath, readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
 process.env.TSX_DISABLE_CACHE = "1";
 const { tsImport } = await import("tsx/esm/api");
 const reference = await tsImport("../../auth-store/src/index.browser.ts", import.meta.url);

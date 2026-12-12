@@ -6,8 +6,8 @@ import {
   randomUUID,
   scrypt
 } from "node:crypto";
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
-import { readFuseFile, writeFuseFile, mkdirFusePath, statFusePath, setattrFusePath, renameFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
+import { readFuseFile, writeFuseFile, mkdirFusePath, statFusePath, setattrFusePath, renameFusePath, removeFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { homedir, hostname, userInfo } from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";

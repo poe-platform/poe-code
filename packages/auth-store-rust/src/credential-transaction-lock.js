@@ -1,4 +1,4 @@
-import { mkdirFusePath, writeFuseFile, renameFusePath, removeFusePath, statFusePath, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, renameFusePath, removeFusePath, statFusePath, readFuseDirectory, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 function hasOwnErrorCode(error, code) { return error instanceof Error && Object.hasOwn(error, "code") && error.code === code; }

@@ -1,5 +1,5 @@
 import { afterEach } from "node:test";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 const stores = new Set();
 export function memory() {
   const fs = createMemoryFuseFileSystem();

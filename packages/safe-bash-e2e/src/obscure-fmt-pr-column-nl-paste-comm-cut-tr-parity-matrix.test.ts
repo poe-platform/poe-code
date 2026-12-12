@@ -429,7 +429,7 @@ describe("obscure fmt, pr, column, nl, paste, comm, cut, and tr parity matrix", 
         "rc_delim=1",
         "\ta",
         "\t\tb",
-        "comm: EINVAL: file 1 is not in sorted order",
+        "comm: file 1 is not in sorted order",
         "comm: EINVAL: multiple conflicting output delimiters",
         ""
       ].join("\n")

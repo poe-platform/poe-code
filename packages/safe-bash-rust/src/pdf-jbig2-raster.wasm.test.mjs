@@ -146,6 +146,12 @@ for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
           assert.deepEqual(Buffer.from(await readFuseFile(fs, `/in${suffix}`)), Buffer.from(await readFuseFile(fs, `/raw${suffix}`)), `${command}, inverted=${inverted}, chained=${chained}`);
         }
       }
+      if (entry.stencil) {
+        const native = await shell.exec("TMPDIR=/scratch pdfimages -jbig2 /in.pdf /native");
+        assert.equal(native.exitCode, 0, native.stderr);
+        assert.deepEqual(await readFuseFile(fs, "/native-000.jb2e"), entry.data);
+        if (entry.globals) assert.deepEqual(await readFuseFile(fs, "/native-000.jb2g"), entry.globals);
+      }
       if (runtime === "Rust") {assert.equal(shell.forceNative, true); assert.equal(shell._companion, null);}
     } finally {await shell.dispose();}
   });

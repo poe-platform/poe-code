@@ -298,8 +298,6 @@ import "./pdf-json-sections.wasm.test.mjs";
 
 import "./jbig2-decode.wasm.test.mjs";
 
-import "./pdf-jbig2-stencil.wasm.test.mjs";
-
 import "./gnu-information.wasm.test.mjs";
 
 import "./pdf-postscript.wasm.test.mjs";

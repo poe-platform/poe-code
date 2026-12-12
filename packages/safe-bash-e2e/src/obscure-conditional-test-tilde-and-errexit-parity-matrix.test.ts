@@ -338,7 +338,7 @@ describe("obscure [[ ... ]] conditionals, [ / test predicates, tilde ~+ expansio
       );
       assert.equal(res.exitCode, 0);
       assert.equal(res.stderr, "");
-      assert.equal(res.stdout, "cond_errexit=on|flags=eB\n");
+      assert.equal(res.stdout, "cond_errexit=on|flags=ehB\n");
     });
   });
 
@@ -356,7 +356,7 @@ describe("obscure [[ ... ]] conditionals, [ / test predicates, tilde ~+ expansio
       );
       assert.equal(res.exitCode, 0);
       assert.equal(res.stderr, "");
-      assert.equal(res.stdout, "default=off:off:B|inherit=on:on:eB\n");
+      assert.equal(res.stdout, "default=off:off:hB|inherit=on:on:ehB\n");
     });
   });
 

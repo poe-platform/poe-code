@@ -1,7 +1,7 @@
 import { readText } from "../../../../tests/helpers/config-filesystem.js";
-import { mkdirFusePath, writeFuseFile, symlinkFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, symlinkFusePath, readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
 const bytes = (value: string | Uint8Array) => typeof value === "string" ? new TextEncoder().encode(value) : value;
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { onTestFinished } from "vitest";
 import { describe, expect, it, vi } from "vitest";
 import type { AcpEvent } from "./types.js";

@@ -1,5 +1,5 @@
 import { createFs } from "../../../../tests/helpers/config-filesystem.js";
-import { mkdirFusePath, symlinkFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, symlinkFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import memoryPlugin, { spec as memoryPluginSpec } from "./poe-agent-plugin-memory.js";
 async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<T>): Promise<T> {

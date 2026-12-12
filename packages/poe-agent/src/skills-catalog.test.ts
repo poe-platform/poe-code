@@ -1,4 +1,4 @@
-import { mkdirFusePath, writeFuseFile, removeFusePath, symlinkFusePath, readFuseFile } from '@poe-code/safe-fs/core';
+import { mkdirFusePath, writeFuseFile, removeFusePath, symlinkFusePath, readFuseFile } from '@poe-platform/safe-fs/core';
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { agent } from "./agent.js";

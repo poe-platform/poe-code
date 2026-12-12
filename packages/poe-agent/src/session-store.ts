@@ -1,6 +1,6 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { posixPath as path } from "@poe-code/safe-fs/contracts";
-import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { posixPath as path } from "@poe-platform/safe-fs/contracts";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { openRealFuseFileSystem } from "#agent-platform";
 import { hostEnvironment as os } from "#agent-platform";
 import { assertSafeSessionId } from "./runtime/session/session-id.js";

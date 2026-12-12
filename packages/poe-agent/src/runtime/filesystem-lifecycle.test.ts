@@ -1,8 +1,8 @@
 import { agent } from "../agent.js";
 import { toAcpModelResponse } from "../testing/model-response.js";
-import { mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, readFuseFile } from "@poe-platform/safe-fs/core";
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { createResolvedAgentConfig } from "./config.js";
 import { createRunContext } from "./run-context.js";
 import { openRealFuseFileSystem } from "#agent-platform";

@@ -1,4 +1,4 @@
-import { statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/runtime-core";
 import { nativePath } from "#agent-platform";
 import { hasOwnErrorCode } from "../error-codes.js";
 

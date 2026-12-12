@@ -1,5 +1,5 @@
-import { readFuseFile } from '@poe-code/safe-fs/core';
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseFile } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { describe, expect, it, vi } from "vitest";
 import maxIterationsPlugin from "./plugins/poe-agent-plugin-max-iterations.js";
 import { openaiChatCompletionsPlugin } from "./plugins/poe-agent-plugin-openai-chat-completions.js";

@@ -1,4 +1,4 @@
-import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath, readFuseDirectory } from '@poe-code/safe-fs/core';
+import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath, readFuseDirectory } from '@poe-platform/safe-fs/core';
 import { describe, expect, it, vi } from "vitest";
 import {
   createMemoryFuseFileSystem,

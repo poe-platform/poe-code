@@ -1,4 +1,4 @@
-import { posixPath as path, statFusePath, readFuseDirectory, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path, statFusePath, readFuseDirectory, type FuseFileSystem } from "@poe-platform/safe-fs/runtime-core";
 import { Minimatch } from "minimatch";
 import { quote } from "shell-quote";
 import { hasOwnErrorCode } from "../error-codes.js";

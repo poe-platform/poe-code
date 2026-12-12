@@ -1,6 +1,6 @@
 import path from "node:path";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { readFuseFile, writeFuseFile, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { readFuseFile, writeFuseFile, mkdirFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import type { SessionEntry } from "./entry-types.js";
 import { createJsonlSessionStore, createMemorySessionStore } from "./session-store.js";

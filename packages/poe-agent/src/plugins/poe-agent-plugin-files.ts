@@ -1,6 +1,6 @@
 import { hostProcess } from "#agent-platform";
-import { BytePath, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { mkdirFusePath, readFuseFile, readFuseDirectory, statFusePath, resolveFuseParent, openFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { BytePath, type FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { mkdirFusePath, readFuseFile, readFuseDirectory, statFusePath, resolveFuseParent, openFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { resolvePluginFileSystem, withPluginFileSystem, type AgentRuntime } from "../runtime/filesystem.js";
 import { globFileSystem, searchFileSystem } from "../runtime/filesystem-search.js";
 import { execFile } from "#agent-platform";

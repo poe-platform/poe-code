@@ -1,6 +1,6 @@
 import { openRealFuseFileSystem, hostProcess } from "#agent-platform";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { nativePath as path } from "#agent-platform";
 import { isSessionEntry, type SessionEntry } from "./entry-types.js";
 import { assertSafeSessionId } from "./session-id.js";

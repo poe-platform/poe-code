@@ -1,5 +1,5 @@
 import { createFs, readText } from "../../../../tests/helpers/config-filesystem.js";
-import { mkdirFusePath, writeFuseFile, symlinkFusePath, setattrFusePath, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, symlinkFusePath, setattrFusePath, statFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/runtime-core";
 const bytes = (value: string | Uint8Array) => typeof value === "string" ? new TextEncoder().encode(value) : value;
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import filesPlugin, { spec as filesPluginSpec } from "./poe-agent-plugin-files.js";

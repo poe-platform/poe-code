@@ -1,4 +1,4 @@
-import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath } from "@poe-platform/safe-fs/core";
 import { expect, it, vi } from "vitest";
 vi.mock("node:path", async () => {
   const actual = await vi.importActual<typeof import("node:path")>("node:path");

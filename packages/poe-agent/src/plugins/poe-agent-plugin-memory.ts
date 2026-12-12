@@ -1,5 +1,5 @@
 import { hostProcess } from "#agent-platform";
-import { readFuseFile, realpathFusePath, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, realpathFusePath, statFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/runtime-core";
 import { resolvePluginFileSystem, withPluginFileSystem, type AgentRuntime } from "../runtime/filesystem.js";
 import { hostEnvironment as os } from "#agent-platform";
 import { nativePath } from "#agent-platform";

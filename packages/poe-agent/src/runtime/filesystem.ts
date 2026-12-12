@@ -1,7 +1,7 @@
 import { hostProcess } from "#agent-platform";
 import { hostEnvironment as os, nativePath as path } from "#agent-platform";
 import { openRealFuseFileSystem } from "#agent-platform";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 
 export type AgentOptions = {
   fs?: FuseFileSystem;

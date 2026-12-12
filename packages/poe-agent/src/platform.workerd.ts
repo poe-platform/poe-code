@@ -1,5 +1,5 @@
-import { posixPath } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { posixPath } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import type * as Host from "./platform.js";
 export const nativePath: typeof posixPath & { posix: typeof posixPath } = { ...posixPath, posix: posixPath };
 export const hostEnvironment = { homedir: () => "/" };

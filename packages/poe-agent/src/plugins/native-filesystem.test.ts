@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFs, readText } from "../../../../tests/helpers/config-filesystem.js";
-import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
 import filesPlugin from "./poe-agent-plugin-files.js";
 import memoryPlugin from "./poe-agent-plugin-memory.js";
 import auditLog from "./poe-agent-plugin-audit-log.js";

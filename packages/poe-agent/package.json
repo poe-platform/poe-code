@@ -21,12 +21,11 @@
     "test:unit": "cd ../.. && vitest run packages/poe-agent/src"
   },
   "dependencies": {
-    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.3",
+    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.14",
     "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.3",
     "@poe-code/poe-acp-client": "npm:@poe-platform/poe-acp-client@0.0.1",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
     "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
-    "@poe-platform/safe-bash": "1.0.5",
+    "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.43.tgz",
     "auth-store": "npm:@poe-platform/auth-store@0.0.2",
     "fast-glob": "^3.3.3",
     "ipaddr.js": "^2.5.0",
@@ -41,7 +40,8 @@
     "@types/shell-quote": "^1.7.5",
     "@types/turndown": "^5.0.6",
     "tiny-stdio-mcp-test-server": "npm:@poe-platform/tiny-stdio-mcp-test-server@0.1.0",
-    "miniflare": "https://registry.npmjs.org/miniflare/-/miniflare-4.20260708.1.tgz"
+    "miniflare": "https://registry.npmjs.org/miniflare/-/miniflare-4.20260708.1.tgz",
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "files": [
     "dist"
@@ -58,5 +58,8 @@
       "types": "./src/system-prompt-data.d.ts",
       "default": "./dist/system-prompt-data.js"
     }
+  },
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "1.0.43"
   }
 }

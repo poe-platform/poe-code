@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createFs } from "../../../../tests/helpers/config-filesystem.js";
-import { mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import type { Tool } from "../runtime/plugin-types.js";
 import type { ToolContext } from "../runtime/types.js";
 import { createShellChild } from "../../testing/shell-child.js";

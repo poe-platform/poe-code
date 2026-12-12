@@ -1,6 +1,6 @@
 import path from "node:path";
 import { createFs } from "../../../tests/helpers/config-filesystem.js";
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { createAgentSessionStore } from "./session-store.js";
 

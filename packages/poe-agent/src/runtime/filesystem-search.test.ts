@@ -1,6 +1,6 @@
-import { mkdirFusePath, writeFuseFile, symlinkFusePath } from '@poe-code/safe-fs/core';
+import { mkdirFusePath, writeFuseFile, symlinkFusePath } from '@poe-platform/safe-fs/core';
 import { expect, it } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { globFileSystem, searchFileSystem } from "./filesystem-search.js";
 
 it("matches portable glob syntax without following symbolic directory entries", async () => {

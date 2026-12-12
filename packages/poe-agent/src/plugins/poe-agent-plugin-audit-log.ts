@@ -1,5 +1,5 @@
 import { resolvePluginFileSystem, withPluginFileSystem } from "../runtime/filesystem.js";
-import { writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { writeFuseFile, type FuseFileSystem } from "@poe-platform/safe-fs/runtime-core";
 import type { AgentPlugin } from "../runtime/plugin-types.js";
 import { assertNoSymbolicLinkPath } from "./plugin-args.js";
 

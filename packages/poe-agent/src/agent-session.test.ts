@@ -979,7 +979,7 @@ describe("createAgentSession", () => {
 
 it("closes newly owned persistence when copying a fork fails", async () => {
   const { openRealFuseFileSystem } = await import("#agent-platform");
-  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs/fs/memory");
+  const { createMemoryFuseFileSystem } = await import("@poe-platform/safe-fs/fs/memory");
   const parentFs = createMemoryFuseFileSystem(), forkFs = createMemoryFuseFileSystem();
   const failure = new Error("fork append failed"), destroy = vi.spyOn(forkFs, "destroy");
   vi.spyOn(forkFs, "append").mockRejectedValue(failure);

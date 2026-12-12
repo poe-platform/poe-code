@@ -1,5 +1,5 @@
 import { createFs, readText } from "../../../../tests/helpers/config-filesystem.js";
-import { mkdirFusePath, writeFuseFile, symlinkFusePath, setattrFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, symlinkFusePath, setattrFusePath } from "@poe-platform/safe-fs/runtime-core";
 const bytes = (value: string | Uint8Array) => typeof value === "string" ? new TextEncoder().encode(value) : value;
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolContext } from "../runtime/types.js";

@@ -1,6 +1,6 @@
 import { hostProcess } from "#agent-platform";
 import { spawn } from "#agent-platform";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { withPluginFileSystem } from "../runtime/filesystem.js";
 import { nativePath as path } from "#agent-platform";
 import type { SpawnMode } from "@poe-code/agent-spawn";

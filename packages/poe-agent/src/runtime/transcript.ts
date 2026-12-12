@@ -1,6 +1,6 @@
 import { nativePath } from "#agent-platform";
 import type { SessionUpdate } from "@poe-code/poe-acp-client";
-import { mkdirFusePath, writeFuseFile, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, statFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/runtime-core";
 import { hasOwnErrorCode } from "../error-codes.js";
 import type { AcpEvent } from "./types.js";
 

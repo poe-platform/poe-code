@@ -70,8 +70,10 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     await yieldTurn(signal);
     const table = await document.table(snapshot, block);
     if (table) {
-      for (let row = 0; row < table.rows; row++) for (let column = 0; column < table.columns; column++)
-        await palette(table.styles!(row, column));
+      for (let row = 0; row < table.rows; row++) {
+        const cells = await table.cells(row);
+        for (let column = 0; column < cells; column++) await palette(table.styles!(row, column));
+      }
     } else await palette(document.styles(snapshot, block));
   }
   await append("}\n");
@@ -149,11 +151,13 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     if (table) {
       for (let row = 0; row < table.rows; row++) {
         await append("{\\trowd");
-        for (let column = 0; column < table.columns; column++) {
-          if (await table.colSpan?.(row, column) !== 1) throw new Error("Unsupported RTF table span");
-          await append(`\\cellx${(column + 1) * 2160}`);
+        const cells = await table.cells(row);
+        let edge = 0;
+        for (let column = 0; column < cells; column++) {
+          edge += await table.colSpan!(row, column);
+          await append(`\\cellx${edge * 2160}`);
         }
-        for (let column = 0; column < table.columns; column++) {
+        for (let column = 0; column < cells; column++) {
           await append("{\\pard\\plain\\intbl ");
           await content(table.streamCell(row, column), table.styles!(row, column));
           await append("\\cell}");

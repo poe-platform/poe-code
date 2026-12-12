@@ -148,7 +148,7 @@ describe("obscure getopts path hash umask pipestatus shebang parity matrix", () 
       ].join("\n"),
     );
     assert.equal(r.exitCode, 0);
-    assert.equal(r.stdout.split("\n")[0], "codes=1,1,1");
+    assert.equal(r.stdout.split("\n")[0], "codes=2,0,0");
     assert.match(r.stdout.split("\n")[1]!, /ro_opt: readonly variable.*OPTIND: readonly variable.*OPTARG: readonly variable/);
     assert.equal(r.stderr, "");
   });

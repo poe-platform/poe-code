@@ -94,10 +94,13 @@ export class DocxStoryContent<Image = never> {
     }
     if (word) words.push(word);
     const name = words[0]?.toUpperCase();
+    // The first switch selects numbering; MERGEFORMAT keeps section numbering.
     const numberFormat = name === "PAGE" && (words[2] === "ROMAN" || words[2] === "roman") ? words[2] : undefined;
     if ((name !== "PAGE" && name !== "NUMPAGES") || !(words.length === 1 ||
       words.length === 3 && words[1] === "\\*" && (words[2]?.toUpperCase() === "MERGEFORMAT" || numberFormat) ||
-      words.length === 5 && words[1] === "\\*" && numberFormat && words[3] === "\\*" && words[4]?.toUpperCase() === "MERGEFORMAT"))
+      words.length === 5 && words[1] === "\\*" && words[3] === "\\*" &&
+        (numberFormat && words[4]?.toUpperCase() === "MERGEFORMAT" ||
+          name === "PAGE" && words[2]?.toUpperCase() === "MERGEFORMAT" && (words[4] === "ROMAN" || words[4] === "roman"))))
       throw new Error("Unsupported DOCX header/footer field instruction");
     this.bounds.add(numberFormat === "ROMAN" ? "I" : numberFormat === "roman" ? "i" : "1", style);
     this.parts.push({field: name, ...(numberFormat ? {numberFormat} : {}), ...style});

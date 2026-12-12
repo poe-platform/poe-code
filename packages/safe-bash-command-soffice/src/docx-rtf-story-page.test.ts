@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
@@ -167,3 +168,71 @@ for (const kind of ["header", "footer"]) for (const casing of ["upper", "lower"]
     assert.equal(inspect(combined).pages, 2);
   });
 }
+
+for (const route of ["command", "file"] as const) for (const complex of [false, true]) for (const format of ["ROMAN", "roman"]) {
+  it(`uses section numbering for MERGEFORMAT before ${format} (complex=${complex}, ${route})`, async () => {
+    const output = await convert(source(complex, true, `PAGE \\* MERGEFORMAT \\* ${format}`), route);
+    // Equality also verifies result font, size, emphasis, color and surrounding runs.
+    assert.deepEqual(output, await convert(source(complex, true, "PAGE"), route));
+    const fields = inspect(output).text.filter(run => run.pageField);
+    assert.deepEqual(fields.map(run => [run.story, run.pageField, run.value]), [["header", "PAGE", "1"], ["footer", "PAGE", "1"]]);
+    assert.ok(!decoder.decode(output).includes("99"));
+  });
+}
+
+for (const format of ["ROMAN", "roman"]) it(`retains section numbering when MERGEFORMAT precedes ${format}`, () => {
+  const content = new DocxStoryContent(400, 100);
+  content.simple(`PAGE \\* MERGEFORMAT \\* ${format}`);
+  content.endLine();
+  for (const [section, expected] of [["decimal", ["1", "2", "3"]], ["upperLetter", ["A", "B", "C"]]] as const) {
+    assert.deepEqual([1, 2, 3].map(page => renderDocxStory(content.parts, 400, 100, page, 3, section)[0]!.runs.map(run => "text" in run ? run.text : "").join("")), expected);
+  }
+});
+
+for (const kind of ["header", "footer"]) it(`recalculates the supplied MERGEFORMAT-first ${kind} after appending a page`, async () => {
+  // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2: the reversed order
+  // renders decimal 1/2, then 3 on an appended page, despite cached 99.
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-page/rtf-roman-merge-adj-${kind}-reversed.docx`, import.meta.url)));
+  const output = await convert(input, "command"), rtf = decoder.decode(output);
+  const fields = inspect(output).text.filter(run => run.pageField);
+  assert.deepEqual(fields.map(run => [run.story, run.pageField, run.value]), [[kind, "PAGE", "1"]]);
+  assert.ok(!rtf.includes("99"));
+  const fs = createMemoryFuseFileSystem();
+  try {
+    for (const appended of [false, true]) {
+      await writeFuseFile(fs, "/input.rtf", encoder.encode(appended ? rtf.slice(0, rtf.lastIndexOf("}")) + "\\page Third page\\par}" : rtf));
+      let diagnostic = "";
+      const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.rtf"], {filesystem: fs,
+        stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {diagnostic += decoder.decode(bytes);}}});
+      assert.equal(result.exitCode, 0, diagnostic);
+      const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+      assert.equal(pdf.pageCount, appended ? 3 : 2);
+      for (let page = 0; page < pdf.pageCount; page++) {
+        const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs.filter(g => kind === "header" ? g.baselineY > pdf.getPage(page).height - 72 : g.baselineY < 72);
+        assert.equal(glyphs.map(g => g.unicode).join(""), `${kind.toUpperCase()}:${page + 1}`);
+      }
+    }
+  } finally {await fs.destroy();}
+});
+
+for (const complex of [false, true]) for (const instruction of [
+  "PAGE \\* MERGEFORMAT \\* Roman", "PAGE \\* MERGEFORMAT \\* UNKNOWN",
+  "PAGE \\* MERGEFORMAT roman", "PAGE \\* MERGEFORMAT \\*",
+  "PAGE \\* MERGEFORMAT \\* roman \\* MERGEFORMAT", "NUMPAGES \\* MERGEFORMAT \\* roman",
+  "PAGE \\* MERGEFORMAT \\* roman".padEnd(257)
+]) it(`rejects malformed MERGEFORMAT-first fields atomically (complex=${complex}, ${instruction.trim()})`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = source(complex, true, instruction), previous = encoder.encode("saved");
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    await writeFuseFile(fs, "/input.rtf", previous);
+    let diagnostic = "";
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--convert-to", "rtf", "/input.docx"]), signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {diagnostic += decoder.decode(bytes);}}});
+    assert.equal(result.exitCode, 1);
+    assert.ok(diagnostic.includes("field instruction"), diagnostic);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.rtf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decoder.decode(entry.name)).sort(), ["input.docx", "input.rtf"]);
+  } finally {await fs.destroy();}
+});

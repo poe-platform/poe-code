@@ -158,11 +158,11 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
     await withE2EHarness({ directories: ["/work/dir"] }, async (sh) => {
       const r1 = await sh.exec("printf 'x' | sponge /work/dir");
       assert.equal(r1.exitCode, 1);
-      assert.equal(r1.stderr, "sponge: EISDIR: illegal operation on a directory, writeFile '/work/dir'\n");
+      assert.equal(r1.stderr, "sponge: EISDIR: illegal operation on a directory, open '/work/dir'\n");
 
       const r2 = await sh.exec("printf 'x' | sponge /work/no_such_dir/out.txt");
       assert.equal(r2.exitCode, 1);
-      assert.equal(r2.stderr, "sponge: ENOENT: no such file or directory, writeFile '/work/no_such_dir/out.txt'\n");
+      assert.equal(r2.stderr, "sponge: ENOENT: no such file or directory, lookup\n");
     });
   });
 
@@ -206,7 +206,7 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
       assert.equal(r.stdout, "three:two:one:\n:three:two:one\nsecond\nfirst\n");
       assert.equal(
         r.stderr,
-        "tac: ENOENT: no such file or directory, stat '/work/missing'\ntac: EISDIR: illegal operation on a directory '/work/dir'\n"
+        "tac: ENOENT: no such file or directory, lookup '/work/missing'\ntac: EISDIR: illegal operation on a directory, read\n"
       );
 
       const rOpt1 = await sh.exec("tac -s");
@@ -232,7 +232,7 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
       assert.equal(r.stdout, "cba\n321\nolleh\n");
       assert.equal(
         r.stderr,
-        "rev: ENOENT: no such file or directory, stat '/workspace/-'\nrev: EISDIR: illegal operation on a directory '/work/dir'\n"
+        "rev: ENOENT: no such file or directory, lookup '/workspace/-'\nrev: EISDIR: illegal operation on a directory, read\n"
       );
 
       const rBad = await sh.exec("printf 'ab\\xffcd\\n' | LC_ALL=C.UTF-8 rev");
@@ -242,7 +242,7 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
     });
   });
 
-  test("9. cat -n/-b/-s/-A/-e/-t, --help, and readStream error diagnostics", async () => {
+  test("9. cat -n/-b/-s/-A/-e/-t, --help, and FUSE lookup/read error diagnostics", async () => {
     await withE2EHarness(async (sh) => {
       const r = await sh.exec(`
         mkdir -p /work/dir
@@ -255,7 +255,7 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
       assert.equal(r.stdout, "     1\ta^I$\n$\n     2\tb^M$\nrc=1\n");
       assert.equal(
         r.stderr,
-        "cat: ENOENT: no such file or directory, readStream '/work/missing'\ncat: EISDIR: illegal operation on a directory, readStream '/work/dir'\n"
+        "cat: ENOENT: no such file or directory, lookup '/work/missing'\ncat: EISDIR: illegal operation on a directory, read '/work/dir'\n"
       );
 
       const rHelp = await sh.exec("cat --help");
@@ -264,7 +264,7 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
     });
   });
 
-  test("10. head and tail negative/positive counts, legacy -NUM flags, -v/-q headers, and stat/EISDIR diagnostics", async () => {
+  test("10. head and tail negative/positive counts, legacy -NUM flags, -v/-q headers, and lookup/EISDIR diagnostics", async () => {
     await withE2EHarness(async (sh) => {
       const r = await sh.exec(`
         mkdir -p /work/dir
@@ -284,7 +284,7 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
       );
       assert.equal(
         r.stderr,
-        "head: ENOENT: no such file or directory, stat '/work/missing'\nhead: EISDIR: illegal operation on a directory '/work/dir'\n"
+        "head: ENOENT: no such file or directory, lookup '/work/missing'\nhead: EISDIR: illegal operation on a directory '/work/dir'\n"
       );
     });
   });
@@ -309,12 +309,12 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
       );
       assert.equal(
         r.stderr,
-        "wc: EISDIR: illegal operation on a directory, readStream '/work/dir'\nwc: ENOENT: no such file or directory, readStream '/work/missing'\n"
+        "wc: EISDIR: illegal operation on a directory, read\nwc: ENOENT: no such file or directory, lookup '/work/missing'\n"
       );
     });
   });
 
-  test("12. tee -a, --output-error=warn vs exit, and writeStream diagnostics", async () => {
+  test("12. tee -a, --output-error=warn vs exit, and FUSE open/lookup diagnostics", async () => {
     await withE2EHarness(async (sh) => {
       const r = await sh.exec(`
         mkdir -p /work/dir
@@ -329,7 +329,7 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
       assert.equal(r.stdout, "line1\nline1\nline2\nok\nrc=1\nok\n");
       assert.equal(
         r.stderr,
-        "tee: EISDIR: illegal operation on a directory, writeStream '/work/dir'\ntee: ENOENT: no such file or directory, writeStream '/work/no_dir/file.txt'\n"
+        "tee: EISDIR: illegal operation on a directory, open '/work/dir'\ntee: ENOENT: no such file or directory, lookup '/work/no_dir/file.txt'\n"
       );
     });
   });
@@ -352,7 +352,7 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
     });
   });
 
-  test("14. sort incompatible flags, invalid key/number, and readStream/writeStream diagnostics", async () => {
+  test("14. sort incompatible flags, invalid key/number, and FUSE lookup/open diagnostics", async () => {
     await withE2EHarness(async (sh) => {
       await sh.exec("mkdir -p /work/dir && printf 'b\\na\\n' > /work/in.txt");
 
@@ -374,11 +374,11 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
 
       const r5 = await sh.exec("sort /work/missing");
       assert.equal(r5.exitCode, 2);
-      assert.equal(r5.stderr, "sort: ENOENT: no such file or directory, readStream '/work/missing'\n");
+      assert.equal(r5.stderr, "sort: ENOENT: no such file or directory, lookup '/work/missing'\n");
 
       const r6 = await sh.exec("sort -o /work/dir /work/in.txt");
       assert.equal(r6.exitCode, 2);
-      assert.equal(r6.stderr, "sort: EISDIR: illegal operation on a directory, writeStream '/work/dir'\n");
+      assert.equal(r6.stderr, "sort: EISDIR: illegal operation on a directory, open '/work/dir'\n");
     });
   });
 
@@ -397,7 +397,7 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
     });
   });
 
-  test("16. uniq option validation, same-file check, and readStream/writeStream/stat diagnostics", async () => {
+  test("16. uniq option validation, same-file check, and FUSE lookup/open diagnostics", async () => {
     await withE2EHarness(async (sh) => {
       await sh.exec("mkdir -p /work/dir && printf 'a\\na\\n' > /work/in.txt");
 
@@ -419,15 +419,15 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
 
       const r5 = await sh.exec("uniq /work/missing");
       assert.equal(r5.exitCode, 1);
-      assert.equal(r5.stderr, "uniq: ENOENT: no such file or directory, readStream '/work/missing'\n");
+      assert.equal(r5.stderr, "uniq: ENOENT: no such file or directory, lookup '/work/missing'\n");
 
       const r6 = await sh.exec("uniq /work/missing /work/out.txt");
       assert.equal(r6.exitCode, 1);
-      assert.equal(r6.stderr, "uniq: ENOENT: no such file or directory, stat '/work/missing'\n");
+      assert.equal(r6.stderr, "uniq: ENOENT: no such file or directory, lookup '/work/missing'\n");
 
       const r7 = await sh.exec("uniq /work/in.txt /work/dir");
       assert.equal(r7.exitCode, 1);
-      assert.equal(r7.stderr, "uniq: EISDIR: illegal operation on a directory, writeStream '/work/dir'\n");
+      assert.equal(r7.stderr, "uniq: EISDIR: illegal operation on a directory, open '/work/dir'\n");
     });
   });
 

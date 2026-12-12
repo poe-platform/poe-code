@@ -123,6 +123,8 @@ it(`keeps table shadow conversion bounded and atomic (${failure})`, async t => {
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length);
     if (new TextDecoder().decode(bytes).includes("/Artifact")) {
+      // This small fixture can stay in the page cache; explicitly exercise spill storage.
+      await this.prepare();
       injected = true;
       if (failure === "cancellation") controller.abort();
       if (failure === "storage") throw new Error("shadow storage failed");

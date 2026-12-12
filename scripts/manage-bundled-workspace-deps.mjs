@@ -32,8 +32,12 @@ function isObject(value) {
 }
 
 function findWorkspacePackageDir(packageName) {
+  const { workspaces } = readJson(path.join(repoRoot, "package.json"));
   for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) {
+      continue;
+    }
+    if (!workspaces.includes("packages/*") && !workspaces.includes(`packages/${entry.name}`)) {
       continue;
     }
 

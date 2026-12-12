@@ -6,7 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { execFileSync } = vi.hoisted(() => ({ execFileSync: vi.fn() }));
 
 vi.mock("node:child_process", () => ({ execFileSync }));
-vi.mock("node:fs", async () => (await import("memfs")).fs);
+vi.mock("node:fs", async () => {
+  const { fs, vol } = await import("memfs");
+  return {
+    ...fs,
+    cpSync: (source: string, target: string) => vol.fromJSON(vol.toJSON([source], {}, true), target)
+  };
+});
 
 const scriptPath = fileURLToPath(new URL("./manage-bundled-workspace-deps.mjs", import.meta.url));
 const root = path.dirname(path.dirname(scriptPath));
@@ -20,6 +26,7 @@ beforeEach(() => {
   execFileSync.mockReset();
   vol.reset();
   vol.fromJSON({
+    [path.join(root, "package.json")]: JSON.stringify({ workspaces: ["packages/*"] }),
     [path.join(packageDir, "package.json")]: JSON.stringify({
       name: "pack-fixture", version: "1.0.0", license: "MIT"
     }),
@@ -45,6 +52,39 @@ afterEach(() => {
 });
 
 describe("bundled workspace packaging execution", () => {
+  it("packs a dependency declared as an exact workspace", async () => {
+    vol.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      workspaces: ["packages/pack-fixture", "packages/pack-dependency"]
+    }));
+
+    await import("./manage-bundled-workspace-deps.mjs");
+
+    expect(execFileSync.mock.calls[0][1]).toContain(dependencyDir);
+    expect(JSON.parse(vol.readFileSync(path.join(packageDir, "node_modules", dependency.name, "package.json"), "utf8") as string).version)
+      .toBe("1.0.0");
+  });
+
+  it("bundles the installed release when matching source is outside the root workspaces", async () => {
+    vol.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      workspaces: ["packages/pack-fixture"]
+    }));
+    const installedDir = path.join(root, "node_modules", dependency.name);
+    vol.mkdirSync(path.join(installedDir, "dist"), { recursive: true });
+    vol.writeFileSync(path.join(installedDir, "package.json"), JSON.stringify({
+      ...dependency, version: "2.0.0"
+    }));
+    vol.writeFileSync(path.join(installedDir, "dist", "index.js"), "export const published = true;");
+
+    await import("./manage-bundled-workspace-deps.mjs");
+
+    expect(execFileSync).not.toHaveBeenCalled();
+    const bundledDir = path.join(packageDir, "node_modules", dependency.name);
+    expect(vol.readFileSync(path.join(bundledDir, "dist", "index.js"), "utf8"))
+      .toBe("export const published = true;");
+    expect(JSON.parse(vol.readFileSync(path.join(bundledDir, "package.json"), "utf8") as string).version)
+      .toBe("2.0.0");
+  });
+
   it("normalizes nested private bundle references while preserving their files", async () => {
     const nestedName = "nested-private";
     vol.mkdirSync(path.join(root, "packages", nestedName), { recursive: true });

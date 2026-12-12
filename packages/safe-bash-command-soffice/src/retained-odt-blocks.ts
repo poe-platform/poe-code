@@ -92,7 +92,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
   const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false) => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
-    let {size, bold, italic} = await font(element, "paragraph");
+    let {size, bold, italic, underline} = await font(element, "paragraph");
     if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
     let uri: SofficeSnapshot | undefined;
@@ -132,7 +132,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           length++;
         }
         for await (const paragraph of index.elements(at, end, ["p", "h"], true, true)) {
-          ({size, bold, italic} = await font(paragraph, "paragraph"));
+          ({size, bold, italic, underline} = await font(paragraph, "paragraph"));
           if (presentation) size ??= 18;
           at = paragraph.open; break;
         }
@@ -156,16 +156,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       } else if (token.kind === "start-name" && await index.name(token.range) === "span") {
         for await (const span of index.elements(at, end, ["span"], true, true)) {
           if (!(await index.token(span.open)).empty) {
-            const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
+            const bytes = new Uint8Array(33), view = new DataView(bytes.buffer);
             view.setFloat64(0, stack); view.setFloat64(8, size ?? 0); view.setFloat64(16, Number(italic ?? false)); view.setFloat64(24, bold === undefined ? NaN : Number(bold));
-            stack = storage.allocate(32); await storage.write(stack, bytes);
-            ({size, bold, italic} = await font(span, "text", {size, bold, italic}));
+            bytes[32] = Number(underline ?? false);
+            stack = storage.allocate(33); await storage.write(stack, bytes);
+            ({size, bold, italic, underline} = await font(span, "text", {size, bold, italic, underline}));
           }
           at = span.open; break;
         }
       } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
-        const bytes = await storage.read(stack, 32), view = new DataView(bytes.buffer, bytes.byteOffset, 32);
-        stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24);
+        const bytes = await storage.read(stack, 33), view = new DataView(bytes.buffer, bytes.byteOffset, 33);
+        stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = !!bytes[32];
       } else if (token.kind === "start-name" && await index.name(token.range) === "tab") {
         const position = await storage.append(new Uint8Array([9]));
         await runs.add({position, size: 1});
@@ -205,11 +206,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         inspect(decoder.decode());
         const color = await colors.get(BigInt(at));
         const family = await families.get(BigInt(at));
-        if (pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || color || family || uri) {
+        if (pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || underline || color || family || uri) {
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
-          bytes[90] = counted ? 2 : 0;
+          bytes[87] = Number(underline ?? false);
+          // Writer single underlines sit 13/120 em below the baseline.
+          bytes[90] = (counted ? 2 : 0) | (underline ? 16 : 0);
           bytes[91] = pageCount ? 2 : 0;
           // Low bits identify PAGE; upper bits carry its per-field number format.
           if (pageField) {

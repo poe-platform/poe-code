@@ -699,7 +699,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const paintSize = active.verticalAlign ? runSize * 0.65 : runSize;
               const rise = range.space ? 0 : active?.baselineRise ?? (active.verticalAlign === "superscript" ? runSize * 0.35 : active.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
               // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
-              for (const offset of [...(active.underline === 2 ? [-0.1, -0.2] : active.underline ? [-0.1] : []), ...docxStrikeOffsets(active.strike)]) {
+              for (const offset of [...(active.underline === 2 ? [-0.1, -0.2] : active.underline ? [active.underlineOffset ?? -0.1] : []), ...docxStrikeOffsets(active.strike)]) {
                 const lineY = y + rise + paintSize * offset;
                 const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
                 const thickness = offset > 0 && active.strike === "double" ? docxDoubleStrikeWidth(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : paintSize * 0.05;

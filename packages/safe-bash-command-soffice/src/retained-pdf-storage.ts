@@ -113,7 +113,7 @@ export class RetainedPdf {
       if (glyph.actualText !== undefined) await this.append("EMC\n");
       if (style?.underline || style?.strike) {
         await this.append(`ET\nq\n${color} RG\n`);
-        for (const offset of [...(style.underline === 2 ? [-0.1, -0.2] : style.underline ? [-0.1] : []), ...docxStrikeOffsets(style.strike)]) {
+        for (const offset of [...(style.underline === 2 ? [-0.1, -0.2] : style.underline ? [style.underlineOffset ?? -0.1] : []), ...docxStrikeOffsets(style.strike)]) {
           const paint = offset < 0 && style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : color;
           const thickness = offset > 0 && style.strike === "double" ? docxDoubleStrikeWidth(glyph.size, false, false, style.fontFamily, glyph.font) : glyph.size * 0.05;
           await this.append(`${paint} RG\n${thickness} w\n${left} ${bottom + glyph.size * offset} m ${left + glyph.advance} ${bottom + glyph.size * offset} l S\n`);

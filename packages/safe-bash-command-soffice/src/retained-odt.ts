@@ -133,11 +133,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         prefixes = new IntegerTable(storage);
         for await (const paragraph of walk(0, content.count)) {
           const list = paragraph.list;
-          if (!list?.numbering || !["p", "h"].includes(await content.name(paragraph.name))) continue;
+          const bulletLevel = list?.bullet?.level ?? list?.unlabeledBulletLevel;
+          if (!list || (!list.numbering && bulletLevel === undefined) || !["p", "h"].includes(await content.name(paragraph.name))) continue;
           // TXT uses four spaces per list level and one space after the label,
           // independently of the document's tab stops and layout separator.
-          const label = list.numbering.separator ? list.label.slice(0, -list.numbering.separator.length) : list.label;
-          const bytes = new TextEncoder().encode("    ".repeat(list.numbering.level + 1) + label + " ");
+          // ASCII export normalizes authored bullets to the default level glyph.
+          const label = bulletLevel !== undefined ? (list.bullet ? ["•", "◦", "▪"][bulletLevel % 3] : " ") : list.numbering!.separator ? list.label.slice(0, -list.numbering!.separator.length) : list.label;
+          const bytes = new TextEncoder().encode("    ".repeat((bulletLevel ?? list.numbering!.level) + 1) + label + " ");
           const position = await storage.append(bytes);
           await prefixes.set(BigInt(paragraph.name.start * 2), BigInt(position));
           await prefixes.set(BigInt(paragraph.name.start * 2 + 1), BigInt(bytes.length));
@@ -387,8 +389,13 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (next.value.kind !== "start-name") continue;
       const tag = await name(next.value);
       if (!["text:h", "text:p", "table:table"].includes(tag)) continue;
+      const prefixSize = Number(await prefixes?.get(BigInt(next.value.range.start * 2 + 1)) ?? 0n);
       if (!await opening(docx && tag === "text:h")) {
         if (docx && await lists?.get(BigInt(next.value.range.start))) { await paragraphStart(tag, next.value); await markup("</w:p>"); blocks++; }
+        if (prefixSize) {
+          if (blocks) await add(separator);
+          await add({position: Number(await prefixes!.get(BigInt(next.value.range.start * 2))), size: prefixSize}); blocks++;
+        }
         continue;
       }
       if (tag === "table:table") { await table(); continue; }
@@ -397,7 +404,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await docxRuns(tag); await markup("</w:p>"); blocks++; continue;
       }
       const block = await retainXmlText(storage, textUntil(tag), signal);
-      if (block.size) {
+      if (block.size || prefixSize) {
         if (html) {
           const element = tag === "text:h" ? "h1" : "p";
           await markup(`<${element}>`); await add(await escaped(block)); await markup(`</${element}>\n`);
@@ -406,7 +413,6 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           await add(await escaped(block)); await markup("</w:t></w:r></w:p>");
         } else {
           if (blocks) await add(separator);
-          const prefixSize = Number(await prefixes?.get(BigInt(next.value.range.start * 2 + 1)) ?? 0n);
           if (prefixSize) await add({position: Number(await prefixes!.get(BigInt(next.value.range.start * 2))), size: prefixSize});
           await add(block);
         }

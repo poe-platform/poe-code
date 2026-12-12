@@ -6,7 +6,7 @@ import { odtLength } from "./odt-length.js";
 import type { DocxIndent } from "./docx-indent.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 
-export type OdtListElement = OfficeElement & {list?: {label: string; indent: DocxIndent; tabStops: DocxTabStop[]; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {id: number; level: number; start: number; prefix: string; suffix: string; separator: string; font?: string; size?: number}}};
+export type OdtListElement = OfficeElement & {list?: {label: string; indent: DocxIndent; tabStops: DocxTabStop[]; unlabeledBulletLevel?: number; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {id: number; level: number; start: number; prefix: string; suffix: string; separator: string; font?: string; size?: number}}};
 
 /** Named rules stay in caller storage; only the active, bounded list ancestry is live. */
 export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
@@ -46,7 +46,10 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
     for await (const element of content.elements(first, end, ["p", "h", "table", "frame", "list"], true)) {
       if (await content.name(element.name) !== "list") {
         yield item ? {...element, list: item} : element;
-        if (item) item = {label: "", indent: {left: item.indent.left, firstLine: 0}, tabStops: []};
+        if (item) {
+          const level = item.bullet?.level ?? item.unlabeledBulletLevel;
+          item = {label: "", indent: {left: item.indent.left, firstLine: 0}, tabStops: [], ...(level !== undefined ? {unlabeledBulletLevel: level} : {})};
+        }
         continue;
       }
       const name = await key(content, element, "style-name") ?? inherited;
@@ -107,6 +110,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
           numbering = {id: ++listId, level: depth, start: counter, prefix: rule.prefix, suffix: rule.suffix, separator: rule.separator, ...(rule.font !== undefined ? {font: rule.font} : {}), ...(rule.size !== undefined ? {size: rule.size} : {})};
         }
         yield* walk(child.open + 1, child.end, depth + 1, name, rule ? {
+          ...(header && rule.bullet !== undefined ? {unlabeledBulletLevel: depth} : {}),
           ...(!header && rule.bullet !== undefined ? {bullet: {style: span!.position, level: depth, character: rule.bullet, ...(rule.font !== undefined ? {font: rule.font} : {})}} : {}),
           label: header ? "" : (rule.bullet ?? `${rule.prefix}${counter}${rule.suffix}`) + rule.separator,
           indent: header ? {left: rule.indent.left, firstLine: 0} : rule.indent,

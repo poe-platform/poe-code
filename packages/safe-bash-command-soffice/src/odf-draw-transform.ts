@@ -28,6 +28,11 @@ export function odfDrawTransform(points: {x: number; y: number}[], transform: st
       if (values.length !== 1) throw new Error("Invalid ODF draw skew");
       // ODF uses radians and the historical negative X-shear convention.
       c = -Math.tan(Number(values[0]));
+    } else if (name === "skewY") {
+      if (values.length !== 1 || transform.slice(open + 1, close).includes(",")
+        || [...values[0]!].some(character => !"0123456789.+-eE".includes(character))) throw new Error("Invalid ODF draw skew");
+      // ODF uses radians and the historical negative Y-shear convention.
+      b = -Math.tan(Number(values[0]));
     } else if (name === "rotate") {
       if (values.length !== 1) throw new Error("Invalid ODF draw rotation");
       // ODF radians turn counterclockwise in the top-left page coordinate system.

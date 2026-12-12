@@ -48,7 +48,10 @@ it("paints XLSX chart-space fills through both APIs without covering the plot, s
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       const bytes = route === "buffered" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
       if (route === "buffered") buffered = bytes;
-      else assert.deepEqual(bytes, buffered, `${mode}: command and buffered PDF agree`);
+      else {
+        assert.deepEqual(bytes, buffered, `${mode}: command and buffered PDF agree`);
+        continue;
+      }
       const pdf = PdfDocument.load(bytes);
       assert.equal(pdf.pageCount, 2);
       for (let page = 0; page < pdf.pageCount; page++) {
@@ -82,7 +85,7 @@ it("paints XLSX chart-space fills through both APIs without covering the plot, s
 
 for (const native of [false, true]) it(`paints XLSX chart-space gradient and solid controls through both APIs (native export: ${native})`, async () => {
   const files = new Map<string, Uint8Array>([["/input.ods", readFileSync(new URL("./fixtures/normal-column-chart.ods", import.meta.url))]]);
-  assert.equal((await runSofficeCli(["--convert-to", "xlsx", "/input.ods"], files)).exitCode, 0);
+  if (!native) assert.equal((await runSofficeCli(["--convert-to", "xlsx", "/input.ods"], files)).exitCode, 0);
   const original = native ? readFileSync(new URL("./fixtures/normal-column-chart-libreoffice.xlsx", import.meta.url)) : files.get("/input.xlsx")!;
   for (const solid of [false, true]) {
     const entries = readZipArchiveEntries(original);
@@ -107,7 +110,10 @@ for (const native of [false, true]) it(`paints XLSX chart-space gradient and sol
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       const output = route === "buffered" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
-      if (reference) assert.deepEqual(output, reference);
+      if (reference) {
+        assert.deepEqual(output, reference);
+        continue;
+      }
       reference = output;
       const pdf = PdfDocument.load(output);
       assert.equal(pdf.pageCount, 2);

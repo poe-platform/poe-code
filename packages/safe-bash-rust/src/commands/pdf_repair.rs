@@ -9,6 +9,7 @@ pub(super) fn scan<'a>(
 ) -> Option<Vec<Value<'a>>> {
     let bytes = objects.bytes;
     let mut trailers = Vec::new();
+    let mut trailer_warnings = Vec::new();
     let mut cursor = Cursor(bytes);
     // A malformed candidate can consume bytes without yielding an object. Bound
     // the total distance of these probes rather than rescanning arbitrary suffixes.
@@ -85,10 +86,22 @@ pub(super) fn scan<'a>(
             }
             found((number, generation), offset);
         } else if matches!(value, Value::Dict(_)) {
-            trailers.push(value);
+            if qpdf && value.get(b"Root").is_none_or(|root| root.word() == Some(b"null")) {
+                let context = format!(" (trailer, offset {})", bytes.len() - cursor.0.len());
+                let message = "recovered trailer has no /Root entry";
+                objects.remaining_bytes = objects.remaining_bytes.checked_sub(
+                    context.len() + message.len() + std::mem::size_of::<(String, String)>() * 2
+                )?;
+                trailer_warnings.push((context, message.into()));
+            } else {
+                trailer_warnings.clear();
+                trailers.push(value);
+            }
         }
         cursor = stream_contents.unwrap_or(candidate);
     }
+    // QPDF searches classic trailers backward before reconstructing objects.
+    objects.recovery_diagnostics.splice(0..0, trailer_warnings.into_iter().rev());
     Some(trailers)
 }
 
@@ -193,6 +206,7 @@ pub(super) fn recover<'a>(
     if !qpdf && protected && !score.is_some_and(|rank| rank.0) {
         return Err(INVALID);
     }
+    let missing_trailer = qpdf && selected.is_none();
     let trailer = selected.unwrap_or_else(|| Value::Dict(Vec::new()));
     if let Some(password) = password { objects.authenticate(&trailer, password)?; }
     objects.recovered_trailer = Some(trailer.clone());
@@ -231,6 +245,12 @@ pub(super) fn recover<'a>(
         }
         root = root.or(member_root);
         info = info.or(member_info);
+    }
+    if missing_trailer && root.is_some() {
+        objects.remaining_bytes = objects.remaining_bytes.checked_sub(
+            super::NO_TRAILER.len() + std::mem::size_of::<(String, String)>() * 2
+        ).ok_or(INVALID)?;
+        objects.recovery_diagnostics.push((String::new(), super::NO_TRAILER.into()));
     }
     if qpdf && root.is_none() && !trailer.iter().any(|(key, _)| key.as_ref() == b"Root") {
         return Err(super::NO_TRAILER);

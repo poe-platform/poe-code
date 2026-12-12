@@ -1844,6 +1844,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const baseline = top - line.height + 4;
         for (const run of line.runs) {
           if ("text" in run) {
+            const baseline = top - line.height + 4 + (run.baselineRise ?? 0);
             const color = run.color ?? "000000";
             const font = runFont(run.fontFamily, !!run.bold, !!run.italic, run.text), size = run.size ?? 11;
             const paint = {r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255};
@@ -2146,8 +2147,10 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
             footerLineDescent = Math.max(footerLineDescent, Math.round(docxFontDescent(step.size, step.bold, step.italic, fontFamily) * 20) / 20);
             stories.footerDescent = footerLineDescent;
           }
-          if (step.pageField) story.simple(step.pageField);
-          else story.add(step.value, {size: step.size, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")});
+          const metrics = step.script === 1 ? rtfSuperscript(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
+          const style = {...metrics, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
+          if (step.pageField) story.simple(step.pageField, style);
+          else story.add(step.value, style);
         }
       }
       else if (step.kind === "row-start") {

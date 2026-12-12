@@ -1,4 +1,5 @@
 import type { ExecSyncOptions } from "node:child_process";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "@typescript/native";
 import { Volume } from "memfs";
@@ -40,6 +41,26 @@ afterEach(() => {
 });
 
 describe("packed smoke build selection", () => {
+  it.each(["/download/poe-code.tgz", "out/published package.tgz"])("installs tarball %s without rebuilding or repacking it", async tarball => {
+    process.argv = [process.execPath, "scripts/smoke-test.ts", "--tarball", tarball];
+    await import("./smoke-test.js");
+    expect(stageRootPackage).not.toHaveBeenCalled();
+    expect(execSync.mock.calls.map(([command]) => command)).toEqual([
+      "npm install --package-lock-only --ignore-scripts --no-audit --no-fund --loglevel=error",
+      "npm ci --no-audit --no-fund --cache ../fresh-npm-cache --loglevel=error",
+      "bun install --lockfile-only --no-cache",
+      "bun install --frozen-lockfile --no-cache"
+    ]);
+    for (const installer of ["npm", "bun"]) {
+      const directory = "/smoke-owned/sdk/" + installer;
+      const manifest = JSON.parse(String(volume.readFileSync(directory + "/package.json", "utf8")));
+      expect(manifest.dependencies["poe-code"]).toBe("file:" + path.resolve(tarball));
+      expect(spawnSync).toHaveBeenCalledWith(directory + "/node_modules/.bin/poe-code", ["--version"], expect.any(Object));
+    }
+    const { rmSync } = await import("node:fs");
+    expect(rmSync).not.toHaveBeenCalledWith(path.resolve(tarball), expect.anything());
+  });
+
   it("checks anonymous npm and Bun lockfile installs and runs both installed consumers", async () => {
     await import("./smoke-test.js");
     expect(stageRootPackage).toHaveBeenCalledWith(expect.any(String), "/smoke-owned/pack/package", []);

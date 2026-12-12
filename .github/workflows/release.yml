@@ -39,6 +39,9 @@ jobs:
           registry-url: https://npm.pkg.github.com
           scope: "@poe-platform"
       - run: npm clean-install
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
       - name: Install root release tool
         run: npm install --no-save --ignore-scripts --no-audit --no-fund https://registry.npmjs.org/semantic-release/-/semantic-release-25.0.9.tgz
       - name: Restore cached build archive
@@ -102,7 +105,8 @@ jobs:
           git checkout -B stable-publication "$GITHUB_SHA"
           git push origin "HEAD:$publication_ref"
           node --input-type=module <<'JS'
-          import { readFileSync, appendFileSync } from 'node:fs';
+          import { readFileSync, appendFileSync, createWriteStream, mkdtempSync, rmSync } from 'node:fs';
+          import { pipeline } from 'node:stream/promises';
           import { createHash } from 'node:crypto';
           import { setTimeout } from 'node:timers/promises';
           import semanticRelease from 'semantic-release';
@@ -179,12 +183,24 @@ jobs:
                   context.logger.log(`Waiting for npm poe-code@${version} tarball.`);
                   await setTimeout(10_000);
                 }
-                const hash = createHash('sha512');
-                for await (const chunk of tarball.body) hash.update(chunk);
-                if (`sha512-${hash.digest('base64')}` !== metadata.dist.integrity) {
-                  throw new Error('Published npm tarball does not match its SHA512 integrity.');
+                const downloadedDir = mkdtempSync('out/root-published-');
+                const downloadedTarball = downloadedDir + '/poe-code.tgz';
+                try {
+                  const hash = createHash('sha512');
+                  await pipeline(tarball.body, async function* (chunks) {
+                    for await (const chunk of chunks) {
+                      hash.update(chunk);
+                      yield chunk;
+                    }
+                  }, createWriteStream(downloadedTarball, { flags: 'wx' }));
+                  if (`sha512-${hash.digest('base64')}` !== metadata.dist.integrity) {
+                    throw new Error('Published npm tarball does not match its SHA512 integrity.');
+                  }
+                  execFileSync('npm', ['run', 'smoke', '--', '--tarball', downloadedTarball], { stdio: 'inherit' });
+                } finally {
+                  rmSync(downloadedDir, { recursive: true, force: true });
                 }
-                context.logger.log(`Verified npm poe-code@${version}, commit ${gitHead}, tarball SHA512 and latest tag.`);
+                context.logger.log(`Verified npm poe-code@${version}, commit ${gitHead}, tarball SHA512, latest tag and anonymous npm/Bun consumers.`);
                 npmPublished = true;
               }
               return result;

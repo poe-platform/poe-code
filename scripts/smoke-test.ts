@@ -38,6 +38,7 @@ const program = new Command()
   .description("Run smoke tests against the packed CLI")
   .option("--verbose", "Show command output")
   .option("--prebuilt", "Pack existing build outputs without rebuilding")
+  .option("--tarball <path>", "Check an existing package tarball")
   .parse();
 
 const verbose = program.opts().verbose as boolean;
@@ -55,24 +56,29 @@ async function install(): Promise<InstallContext> {
   const sdkProjectDir = mkdtempSync(path.join(outDir, "poe-smoke-sdk-"));
   const context = { packageDir: tmpDir, sdkProjectDir };
   try {
-    console.log("Packing and installing in a temporary consumer...");
-    if (!program.opts().prebuilt) execSync("npm run build", { stdio: "pipe" });
-    const dependencies = JSON.parse(execSync("npm query .bundled --workspaces=false", {
-      encoding: "utf8", maxBuffer: 32 * 1024 * 1024
-    }));
-    const publicationDir = path.join(tmpDir, "package");
-    await stageRootPackage(rootDir, publicationDir, dependencies);
-    execSync(
-      `npm pack "${publicationDir}" --pack-destination "${tmpDir}" --silent --ignore-scripts`,
-      {
-        stdio: "pipe"
+    let tarball = program.opts().tarball as string | undefined;
+    if (tarball) {
+      tarball = path.resolve(tarball);
+    } else {
+      console.log("Packing the CLI...");
+      if (!program.opts().prebuilt) execSync("npm run build", { stdio: "pipe" });
+      const dependencies = JSON.parse(execSync("npm query .bundled --workspaces=false", {
+        encoding: "utf8", maxBuffer: 32 * 1024 * 1024
+      }));
+      const publicationDir = path.join(tmpDir, "package");
+      await stageRootPackage(rootDir, publicationDir, dependencies);
+      execSync(
+        `npm pack "${publicationDir}" --pack-destination "${tmpDir}" --silent --ignore-scripts`,
+        { stdio: "pipe" }
+      );
+      const tarballs = readdirSync(tmpDir).filter((f) => f.endsWith(".tgz"));
+      if (tarballs.length !== 1) {
+        throw new Error("Expected exactly one packed tarball.");
       }
-    );
-    const tarballs = readdirSync(tmpDir).filter((f) => f.endsWith(".tgz"));
-    if (tarballs.length !== 1) {
-      throw new Error("Expected exactly one packed tarball.");
+      tarball = path.join(tmpDir, tarballs[0]!);
     }
 
+    console.log("Installing in temporary consumers...");
     writeFileSync(path.join(sdkProjectDir, "empty.npmrc"), "");
     for (const installer of ["npm", "bun"]) {
       const cwd = path.join(sdkProjectDir, installer);
@@ -81,7 +87,7 @@ async function install(): Promise<InstallContext> {
         private: true,
         type: "module",
         dependencies: {
-          "poe-code": "file:" + path.join(tmpDir, tarballs[0]!),
+          "poe-code": "file:" + tarball,
           typescript: `https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz`
         }
       }));

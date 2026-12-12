@@ -52,6 +52,9 @@ jobs:
           cache: npm
           registry-url: https://npm.pkg.github.com
           scope: "@poe-platform"
+          cache-dependency-path: |
+            package-lock.json
+            package.json
         id: node
       - name: Verify WebAssembly Promise Integration
         run: node -e 'const assert = require("node:assert/strict"); assert.equal(typeof WebAssembly.Suspending, "function"); assert.equal(typeof WebAssembly.promising, "function");'

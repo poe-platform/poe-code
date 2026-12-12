@@ -33,6 +33,9 @@ jobs:
           registry-url: https://npm.pkg.github.com
           scope: "@poe-platform"
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            packages/${{ inputs.package }}/package.json
       - name: Select package and published dependencies
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
       - name: Install published dependencies and build tools

@@ -715,7 +715,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             try {
               const styleXml = styles ? await open(styles) : undefined;
               let properties: Awaited<ReturnType<typeof retainDocxParagraphProperties>>;
-              try { properties = await retainDocxParagraphProperties(story, styleXml, storage, context); }
+              let storyRuns: Awaited<ReturnType<typeof retainDocxRunProperties>>;
+              try {
+                properties = await retainDocxParagraphProperties(story, styleXml, storage, context);
+                storyRuns = await retainDocxRunProperties(story, styleXml, storage, context);
+              }
               finally { await styleXml?.xml.close(); }
               let style: DocxStoryStyle = {};
               let root = false;
@@ -819,6 +823,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     }
                     if (name === "fldChar") content.marker(await value(story, element, "fldCharType"), style);
                     if (name === "t" || name === "instrText") {
+                      if (name === "t") {
+                        const inherited = await storyRuns?.get(BigInt(element.name.start));
+                        if (inherited !== undefined) style.italic = Boolean(inherited & 4n);
+                      }
                       const add = (text: string) => name === "t" ? content.add(text, style) : content.instruction(text);
                       const span = name === "t" ? await runText(story, element) : await retainXmlText(storage, story.xml.read(element.body), signal, false);
                       const decoder = new TextDecoder();

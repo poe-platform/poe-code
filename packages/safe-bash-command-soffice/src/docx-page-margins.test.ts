@@ -42,16 +42,18 @@ for (const route of routes) {
       assert.equal(sheet.width, 595.3); assert.equal(sheet.height, 841.9);
       const expected = variant === "page-break" ? page ? lines.slice(1) : lines.slice(0, 1) : lines;
       assert.equal(glyphs.map(g => g.unicode).join(""), expected.join(""));
-      // The theme resolves to Carlito: 10.45pt paragraph ascent at 11pt.
-      let offset = 0, y = sheet.height - margin - 10.45;
+      // Carlito's 1950/2048 ascent at 11pt rounds to 1257 MSO1 pixels,
+      // then 210 twips (10.5pt); rounding directly to twips loses one twip.
+      let offset = 0, y = sheet.height - margin - 10.5;
       for (const line of expected) {
         const run = glyphs.slice(offset, offset + line.length); offset += line.length;
         assert.equal(run[0]!.matrix[4], margin);
         assert.ok(run.every(g => Math.abs(g.baselineY - y) < 0.001));
         // The font descriptor keeps fractional metrics; Writer rounds ascent to the nearest twip.
         assert.ok(run.every(g => g.bbox[0] >= margin && g.bbox[2] <= sheet.width - margin && g.bbox[1] >= margin && g.bbox[3] <= sheet.height - margin + 0.025));
-        // Carlito height rounds to 13.45pt; defaults specify 276/240 spacing and 200 twips after.
-        y -= 13.45 * 276 / 240 + (line === "Target paragraph" ? 0 : 10);
+        // Carlito's 269-twip height gains 40 whole twips at 115%, giving 15.45pt.
+        // The fixtures also specify 200 twips after each paragraph.
+        y -= 15.45 + (line === "Target paragraph" ? 0 : 10);
       }
     }
   });

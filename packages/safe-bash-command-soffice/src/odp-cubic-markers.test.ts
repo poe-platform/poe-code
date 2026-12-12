@@ -61,11 +61,12 @@ it(`renders recorded cubic marker curves, docking and independent red follower: 
   } finally { await fs.destroy(); }
 });
 
+for (const curve of ["cubic", "smooth"] as const)
 for (const mode of ["cancel", "budget", "control limit"] as const)
-it(`preserves cubic marker input and existing output on ${mode}`, async () => {
+it(`preserves ${curve} marker input and existing output on ${mode}`, async () => {
   const input = mode === "control limit" ? createStoredZipArchive({"content.xml": new TextEncoder().encode(
-    `<office:document-content xmlns:office="office" xmlns:style="style" xmlns:draw="draw" xmlns:svg="svg"><office:automatic-styles><draw:marker draw:name="Curve" svg:viewBox="0 0 1 1" svg:d="M0 0${"C1 0 1 1 0 1".repeat(171)}"/><style:style style:name="Line" style:family="graphic"><style:graphic-properties draw:stroke="solid" draw:marker-start="Curve" draw:marker-start-width="12pt"/></style:style></office:automatic-styles><office:body><office:presentation><draw:page><draw:line draw:style-name="Line" svg:x1="72pt" svg:y1="144pt" svg:x2="288pt" svg:y2="144pt"/></draw:page></office:presentation></office:body></office:document-content>`)
-  }) : new Uint8Array(await readFile(new URL("./fixtures/odp-cubic-markers/cubic-both.odp", import.meta.url)));
+    `<office:document-content xmlns:office="office" xmlns:style="style" xmlns:draw="draw" xmlns:svg="svg"><office:automatic-styles><draw:marker draw:name="Curve" svg:viewBox="0 0 1 1" svg:d="M0 0${(curve === "cubic" ? "C1 0 1 1 0 1" : "S1 1 0 1").repeat(171)}"/><style:style style:name="Line" style:family="graphic"><style:graphic-properties draw:stroke="solid" draw:marker-start="Curve" draw:marker-start-width="12pt"/></style:style></office:automatic-styles><office:body><office:presentation><draw:page><draw:line draw:style-name="Line" svg:x1="72pt" svg:y1="144pt" svg:x2="288pt" svg:y2="144pt"/></draw:page></office:presentation></office:body></office:document-content>`)
+  }) : new Uint8Array(await readFile(new URL(`./fixtures/odp-cubic-markers/${curve === "cubic" ? "cubic-both" : "marker-path-next-smooth-relative1-both"}.odp`, import.meta.url)));
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancelled cubic marker");
   const previous = new TextEncoder().encode("previous PDF");
   try {

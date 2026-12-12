@@ -6,6 +6,7 @@ export function odfLineMarker(path: string, width: number, centered: boolean, he
   const points: RetainedLineMarker["points"] = [];
   let coordinates = 0, closed = false;
   let at = 0, command = "", x = 0, y = 0, startX = 0, startY = 0;
+  let previousControl: {x: number; y: number} | undefined;
   const skip = () => { while (at < path.length && (path[at] === "," || !path[at]!.trim())) at++; };
   const number = () => {
     skip();
@@ -32,20 +33,22 @@ export function odfLineMarker(path: string, width: number, centered: boolean, he
   while (at < path.length) {
     skip();
     if (at === path.length) break;
-    if ("MmLlHhVvCcZz".includes(path[at]!)) command = path[at++]!;
+    if ("MmLlHhVvCcSsZz".includes(path[at]!)) command = path[at++]!;
     else if (!command || !"0123456789.+-".includes(path[at]!)) throw new Error("Unsupported ODF marker path");
     const kind = command.toUpperCase(), relative = kind !== command;
-    if (kind === "Z") { x = startX; y = startY; command = ""; closed = true; continue; }
+    if (kind === "Z") { x = startX; y = startY; command = ""; closed = true; previousControl = undefined; continue; }
     if (!points.length && kind !== "M") throw new Error("Invalid ODF marker polygon start");
     if (closed && kind !== "M" && (points.at(-1)!.x !== x || points.at(-1)!.y !== y)) {
       points.push({x, y, move: false}); coordinates++;
     }
     closed = false;
-    const controls: RetainedLineMarker["points"][number]["controls"] = kind === "C" ? [
-      {x: number() + (relative ? x : 0), y: number() + (relative ? y : 0)},
+    const controls: RetainedLineMarker["points"][number]["controls"] = kind === "C" || kind === "S" ? [
+      kind === "S" ? {x: x + (x - (previousControl?.x ?? x)), y: y + (y - (previousControl?.y ?? y))}
+        : {x: number() + (relative ? x : 0), y: number() + (relative ? y : 0)},
       {x: number() + (relative ? x : 0), y: number() + (relative ? y : 0)}
     ] : undefined;
     if (controls?.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) throw new Error("Invalid ODF marker coordinate");
+    previousControl = controls?.[1];
     if (kind !== "V") x = number() + (relative ? x : 0);
     if (kind !== "H") y = number() + (relative ? y : 0);
     if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Invalid ODF marker coordinate");

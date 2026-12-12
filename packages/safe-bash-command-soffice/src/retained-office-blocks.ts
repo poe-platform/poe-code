@@ -34,6 +34,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   stories?: DocxStories<{position: number; size: number}> | undefined;
   pageBorders?: DocxPageBorders;
   doNotExpandShiftReturn = false;
+  addParagraphSpacing = false;
   hasUnsupportedOdtTable = false;
   hasComments = false;
   slidesAndNotes = false;

@@ -894,6 +894,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       return;
     }
+    blocks.addParagraphSpacing = true;
     yield* lists(0, index.count);
     // Endnotes are a separate story, paginated after the complete document body.
     // Walk the retained XML again instead of keeping an unbounded note queue.

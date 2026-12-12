@@ -43,7 +43,9 @@ for (const [name, expected] of [
 for (const [name, tableSpace, paragraphSpace, pageHeight, pages, baseline] of [
   ["table bottom", 12, 0, 792, 1, 134.85],
   ["paragraph top", 0, 18, 792, 1, 140.85],
-  ["collapsed authored spacing", 12, 18, 792, 1, 140.85],
+  ["added authored spacing", 12, 18, 792, 1, 152.85],
+  ["reversed authored spacing", 18, 12, 792, 1, 152.85],
+  ["equal authored spacing", 6, 6, 792, 1, 134.85],
   ["fits near page bottom", 0, 0, 185, 1, 122.85],
   ["authored spacing overflows", 18, 0, 185, 2, 65.25]
 ] as const) it(`preserves ${name} after an ODT table`, async () => {

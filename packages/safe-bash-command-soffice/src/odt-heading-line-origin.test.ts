@@ -68,7 +68,7 @@ it(`places mixed-size heading lines like matching paragraphs with margins ${marg
   assert.equal(glyphs[0]!.matrix[4], left);
   assert.ok(Math.abs(heading.getPage(0).height - glyphs[0]!.baselineY - top) < 0.1);
   assert.ok(Math.abs(glyphs[0]!.baselineY - glyphs[3]!.baselineY - 15.05) < 0.1);
-  assert.ok(Math.abs(glyphs[3]!.baselineY - glyphs[4]!.baselineY - 21.8) < 0.1);
+  assert.ok(Math.abs(glyphs[3]!.baselineY - glyphs[4]!.baselineY - (13.8 + 8 + 6)) < 0.1);
 });
 
 it("positions unnamed headings using their retained 18pt font metrics", async () => {

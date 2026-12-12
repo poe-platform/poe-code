@@ -270,7 +270,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const image = await text.image?.(snapshot, block);
     // Floating pictures do not consume paragraph space.
     if (!measuring && !image?.pagePosition) {
-      y -= Math.max(0, (spacing?.before ?? 0) - previousAfter);
+      // Writer adds ODT margins; Word and HTML retain their collapsed spacing.
+      y -= Math.max(0, (spacing?.before ?? 0) - (text.addParagraphSpacing ? 0 : previousAfter));
       previousAfter = 0;
     }
     if (image) {

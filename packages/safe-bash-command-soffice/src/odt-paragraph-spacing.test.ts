@@ -12,10 +12,10 @@ for (const [name, styles, automatic, first, second, gap] of [
   ["explicit zero", "", style("P", 'fo:margin-top="0pt" fo:margin-bottom="0pt"'), "P", "P", 0],
   ["bottom", "", style("P", 'fo:margin-bottom="12pt"'), "P", "", 12],
   ["top", "", style("P", 'fo:margin-top="18pt"'), "", "P", 18],
-  ["collapse", style("A", 'fo:margin-bottom="12pt"') + style("B", 'fo:margin-top="18pt"'), "", "A", "B", 18],
-  ["inherited", style("Base", 'fo:margin-top="6pt" fo:margin-bottom="12pt"'), style("Child", 'fo:margin-top="18pt"', "Base"), "Child", "Child", 18],
+  ["add adjacent margins", style("A", 'fo:margin-bottom="12pt"') + style("B", 'fo:margin-top="18pt"'), "", "A", "B", 30],
+  ["inherited", style("Base", 'fo:margin-top="6pt" fo:margin-bottom="12pt"'), style("Child", 'fo:margin-top="18pt"', "Base"), "Child", "Child", 30],
   ["zero overrides parent", style("Base", 'fo:margin-bottom="12pt"'), style("Child", 'fo:margin-bottom="0pt"', "Base"), "Child", "", 0],
-  ["default style", '<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-top="6pt" fo:margin-bottom="12pt"/></style:default-style>', "", "", "", 12],
+  ["default style", '<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-top="6pt" fo:margin-bottom="12pt"/></style:default-style>', "", "", "", 18],
   ["length units", "", style("P", 'fo:margin-bottom="0.5in"'), "P", "", 36]
 ] as const) it(`preserves ODT paragraph spacing: ${name}`, async () => {
   const input = createStoredZipArchive({

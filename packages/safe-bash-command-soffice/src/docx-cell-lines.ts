@@ -1,3 +1,7 @@
+import {docxFontHeight, docxParagraphAscent} from "./docx-font-height.js";
+import {docxLineAdvance, type DocxLineSpacing} from "./docx-line-spacing.js";
+import type {DocxFontFamily} from "./docx-run-font.js";
+
 /** Greedy line spans; offsets may be UTF-8 bytes or UTF-16 units. No text is buffered. */
 export class DocxCellLines {
   private position = 0;
@@ -12,41 +16,59 @@ export class DocxCellLines {
   private size = 0;
   private wordSize = 0;
   private beforeBreakSize = 0;
-  constructor(private readonly maximum: number) {}
-  *add(character: string, length: number, advance: number, size = 10): Generator<{start: number; end: number; width: number; size: number}> {
+  private descent = 0;
+  private wordDescent = 0;
+  private beforeBreakDescent = 0;
+  height = 0;
+  constructor(private readonly maximum: number, private readonly spacing?: DocxLineSpacing) {}
+  private line(start: number, end: number, width: number, size: number, descent: number) {
+    size ||= this.spacing ? docxParagraphAscent(10) : 10;
+    if (this.spacing && !descent) descent = Math.round(docxFontHeight(10) * 20) / 20 - docxParagraphAscent(10);
+    const advance = this.spacing ? docxLineAdvance(size + descent, this.spacing) : size * 1.5;
+    const ascent = this.spacing?.rule === "exact" ? advance * 4 / 5
+      : size + (this.spacing?.rule === "atLeast" ? advance - size - descent : 0);
+    const top = this.height + ascent - 10;
+    this.height += advance;
+    return {start, end, width, top, height: this.spacing ? advance - ascent + 10 : 10 + Math.max(0, (size - 10) * 0.5)};
+  }
+  *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily) {
+    const ascent = this.spacing ? docxParagraphAscent(size, bold, italic, family) : size;
+    const descent = this.spacing ? Math.round(docxFontHeight(size, bold, italic, family) * 20) / 20 - ascent : 0;
     if (character === '\n' || character === '\r') {
+      if (!this.size) {this.size = ascent; this.descent = descent;}
       yield this.finish();
       this.position += length;
       this.start = this.end = this.breakEnd = this.position;
-      this.width = this.inkWidth = this.size = this.wordSize = 0;
+      this.width = this.inkWidth = this.size = this.wordSize = this.descent = this.wordDescent = 0;
       return;
     }
     const space = character === ' ' || character === '\t';
     if (space) {
-      if (this.end === this.position) {this.breakStart = this.position; this.beforeBreak = this.inkWidth; this.beforeBreakSize = this.size; this.wordSize = 0;}
+      if (this.end === this.position) {this.breakStart = this.position; this.beforeBreak = this.inkWidth; this.beforeBreakSize = this.size; this.beforeBreakDescent = this.descent; this.wordSize = this.wordDescent = 0;}
       this.breakEnd = this.position + length;
       this.breakWidth = this.width + advance;
     } else if (this.end > this.start && this.width + advance > this.maximum) {
       if (this.breakStart > this.start) {
-        yield {start: this.start, end: this.breakStart, width: this.beforeBreak, size: this.beforeBreakSize || 10};
+        yield this.line(this.start, this.breakStart, this.beforeBreak, this.beforeBreakSize, this.beforeBreakDescent);
         this.start = this.breakEnd;
         this.width -= this.breakWidth;
-        this.size = this.wordSize;
+        this.size = this.wordSize; this.descent = this.wordDescent;
       } else {
-        yield {start: this.start, end: this.end, width: this.inkWidth, size: this.size || 10};
-        this.size = this.wordSize = 0;
+        yield this.finish();
+        this.size = this.wordSize = this.descent = this.wordDescent = 0;
         this.start = this.position;
         this.width = 0;
       }
       this.breakStart = this.start;
     }
     this.position += length;
-    this.size = Math.max(this.size, size);
-    if (!space) this.wordSize = Math.max(this.wordSize, size);
+    this.size = Math.max(this.size, ascent);
+    this.descent = Math.max(this.descent, descent);
+    if (!space) {this.wordSize = Math.max(this.wordSize, ascent); this.wordDescent = Math.max(this.wordDescent, descent);}
     this.width += advance;
     if (!space) {this.end = this.position; this.inkWidth = this.width;}
   }
-  finish() {return {start: this.start, end: this.end, width: this.inkWidth, size: this.size || 10};}
+  finish() {return this.line(this.start, this.end, this.inkWidth, this.size, this.descent);}
 }
 
 export function docxCellMargin(value: string | undefined, fallback: number): number {

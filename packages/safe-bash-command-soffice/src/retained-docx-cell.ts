@@ -9,19 +9,21 @@ export async function retainDocxCell(xml: OfficeXml, cell: OfficeElement, storag
   table: OfficeElement, alignments: IntegerTable | undefined, text: (element: OfficeElement) => Promise<SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number}>): Promise<SofficeSnapshot | undefined> {
   let nested = false;
   for await (const table of xml.elements(cell.open + 1, cell.end, ["tbl"])) { nested = !!table; break; }
-  if (!nested) for await (const special of xml.elements(cell.open + 1, cell.end, ["drawing", "textDirection"], true)) { if (special) return undefined; }
-  let layout = nested;
-  for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) {
-    if (await alignments?.get(BigInt(paragraph.first))) {layout = true; break;}
+  if (!nested) for await (const special of xml.elements(cell.open + 1, cell.end, ["drawing", "textDirection"], true)) {
+    if (await xml.name(special.name) === "textDirection") {
+      const value = await xml.attribute(special, "val");
+      let direction = "";
+      if (value && value.length <= 64) for await (const bytes of xml.xml.value(value, true)) direction += new TextDecoder().decode(bytes);
+      if (direction === "lrTb") continue;
+    }
+    return undefined;
   }
-  for await (const property of xml.elements(cell.open + 1, cell.end, ["jc", "pStyle"], true)) {if (property) {layout = true; break;}}
   const margins = [6, 6];
   for (const [owner, container, name] of [[table, "tblPr", "tblCellMar"], [cell, "tcPr", "tcMar"]] as const) {
     for await (const properties of xml.elements(owner.open + 1, owner.end, [container, container === "tblPr" ? "tr" : "p", "tbl"], true)) {
       if (await xml.name(properties.name) !== container) break;
       for await (const margin of xml.elements(properties.open + 1, properties.end, [name], true))
         for await (const edge of xml.elements(margin.open + 1, margin.end, ["left", "right", "start", "end"], true)) {
-          layout = true;
           const range = await xml.attribute(edge, "w");
           if (!range) continue;
           if (range.length > 64) throw new Error("Invalid DOCX cell margin");
@@ -32,7 +34,6 @@ export async function retainDocxCell(xml: OfficeXml, cell: OfficeElement, storag
         }
     }
   }
-  if (!layout) return undefined;
   const records = new RetainedSpans(storage, signal);
   const visit = async (cell: OfficeElement, left: number, width: number, top: number): Promise<number> => {
     const start = top;

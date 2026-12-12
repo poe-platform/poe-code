@@ -16,9 +16,9 @@ for (const trailing of [false, true]) it(`lays out cell breaks (${separator}, tr
     const glyphs = PdfDocument.load(await readFuseFile(fs, "/doc.pdf")).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), trailing ? "ACD" : "ABCD");
     const a = glyphs.find(g => g.unicode === "A")!, b = glyphs.find(g => g.unicode === "B"), c = glyphs.find(g => g.unicode === "C")!, d = glyphs.find(g => g.unicode === "D")!;
-    if (b) { assert.equal(a.baselineY - b.baselineY, 15 * lines); assert.equal(a.matrix[4], b.matrix[4]); }
+    if (b) { assert.equal(a.baselineY - b.baselineY, 11.5 * lines); assert.equal(a.matrix[4], b.matrix[4]); }
     assert.equal(c.baselineY, a.baselineY);
-    assert.equal(a.baselineY - d.baselineY, 10 + 15 * lines);
+    assert.equal(a.baselineY - d.baselineY, 11.5 * (lines + 1));
     assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
   } finally { await fs.destroy(); }
 });
@@ -31,10 +31,10 @@ it("wraps words between explicit breaks without losing other cells", async () =>
     const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(["--convert-to", "pdf", "/doc.docx"]), signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0);
     const glyphs = PdfDocument.load(await readFuseFile(fs, "/doc.pdf")).getPage(0).evaluateDisplayList().glyphs;
-    assert.equal(glyphs.map(g => g.unicode).join(""), "Alpha BetaGammaOther");
-    const a = glyphs[0]!, b = glyphs[6]!, g = glyphs[10]!, o = glyphs[15]!;
-    assert.equal(a.baselineY - b.baselineY, 15);
-    assert.equal(a.baselineY - g.baselineY, 30);
+    assert.equal(glyphs.map(g => g.unicode).join(""), "AlphaBetaGammaOther");
+    const a = glyphs[0]!, b = glyphs[5]!, g = glyphs[9]!, o = glyphs[14]!;
+    assert.equal(a.baselineY - b.baselineY, 11.5);
+    assert.equal(a.baselineY - g.baselineY, 23);
     assert.equal(a.matrix[4], b.matrix[4]);
     assert.equal(a.matrix[4], g.matrix[4]);
     assert.equal(o.baselineY, a.baselineY);

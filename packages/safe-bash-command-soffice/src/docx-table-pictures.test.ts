@@ -64,13 +64,13 @@ it(`preserves unequal columns, borders and media with ${pictures} pictures per c
   for (let row = 0; row < rows; row++) {
     assert.equal(left[row]!.matrix[4], 60.5);
     assert.equal(right[row]!.matrix[4], 132.5);
-    assert.equal(left[row]!.baselineY, right[row]!.baselineY - pictures * 36);
-    if (row) assert.equal(right[row - 1]!.baselineY - right[row]!.baselineY, pictures * 36 + 10);
+    assert.equal(left[row]!.baselineY, right[row]!.baselineY - pictures * 36 - (pictures ? 0.6 : 0));
+    if (row) assert.equal(right[row - 1]!.baselineY - right[row]!.baselineY, pictures * 36 + (pictures ? 10 : 11.5));
     for (let picture = 0; picture < pictures; picture++) {
       const image = display.images[row * pictures + picture]!;
       assert.equal(image.matrix[4], 60.5);
       assert.equal(image.matrix[0], 36);
-      assert.equal(image.matrix[5] + 36, right[row]!.baselineY + 10 - picture * 36);
+      assert.equal(image.matrix[5] + 36, right[row]!.baselineY + 9.4 - picture * 36);
       assert.deepEqual(image.decodedRgba, decodePngImage(media).data);
     }
   }
@@ -120,5 +120,5 @@ it(`retains cell pictures when a merged row is ${mergedFirst ? "first" : "last"}
   const right = display.glyphs.find(glyph => glyph.unicode === "R")!;
   assert.equal(left.matrix[4], display.images[0]!.matrix[4]);
   assert.ok(right.matrix[4] > left.matrix[4] + display.images[0]!.matrix[0]);
-  assert.equal(left.baselineY, right.baselineY - 36);
+  assert.equal(left.baselineY, right.baselineY - 36.6);
 });

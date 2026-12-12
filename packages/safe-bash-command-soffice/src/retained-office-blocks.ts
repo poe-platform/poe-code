@@ -714,7 +714,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async *paragraphs(row, column, width) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const firstRecord = Number(await cellLayouts.get(BigInt(cell * 2))), size = Number(await cellLayouts.get(BigInt(cell * 2 + 1)));
-        let extraTop = 0;
+        let paragraphTop = 0, previousAfter = 0;
+        const paragraphPosition = Number(await cellParagraphs.get(BigInt(cell * 2)));
         for (let offset = 0; offset < size; offset += 88) {
           signal.throwIfAborted();
           const bytes = await storage.read(firstRecord + offset, 88), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
@@ -724,15 +725,17 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             continue;
           }
           const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
-          const lines = new DocxCellLines(available), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          const properties = await storage.read(paragraphPosition + offset / 88 * 72, 72);
+          const spacing = new DataView(properties.buffer, properties.byteOffset, properties.length);
+          const rule = spacing.getFloat64(48), before = spacing.getFloat64(56), after = spacing.getFloat64(64);
+          paragraphTop += Math.max(previousAfter, before ? (before - 1) / 20 : 0);
+          const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
-          let style = await styles.next(), cursor = 0, lineNumber = 0, lineTop = 0;
-          const line = (span: {start: number; end: number; width: number; size: number}) => {
-            const top = lineTop + span.size - 10;
-            lineTop += span.size * 1.5;
+          let style = await styles.next(), cursor = 0, lineNumber = 0;
+          const line = (span: ReturnType<DocxCellLines["finish"]>) => {
             const alignment = view.getFloat64(64);
             return {left: 0, continuation: lineNumber++ > 0, inset: left + (alignment === 1 || alignment === 2 ? (available - span.width) / (alignment === 1 ? 2 : 1) : 0),
-              top: view.getFloat64(8) + extraTop + top, height: 10 + Math.max(0, (span.size - 10) * 0.5),
+              top: paragraphTop + span.top, height: span.height,
               text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};
           };
           for await (const bytes of read(position, length)) {
@@ -744,12 +747,14 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
               const math = active?.math;
               const advance = math ? math.width * docxMathSize : docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily);
               if (math && advance > available) throw new Error("Unsupported DOCX equation: wider than the table cell");
-              for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.size ?? 10)) yield line(span);
+              for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily)) yield line(span);
               cursor += count;
             }
           }
-          yield line(lines.finish());
-          extraTop += lineTop - 15;
+          previousAfter = after ? (after - 1) / 20 : 0;
+          const last = line(lines.finish());
+          yield {...last, height: last.height + previousAfter};
+          paragraphTop += lines.height;
         }
       },
       async *images(row, column) {

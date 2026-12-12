@@ -49,7 +49,7 @@ export interface DocBlock {
   cellDirections?: ("tbRl" | "btLr" | undefined)[][];
   cellFills?: (string | undefined)[][];
   cellStyles?: NonNullable<DocBlock["styles"]>[][];
-  cellParagraphs?: {left: number; top: number; continuation?: boolean; inset?: number; alignment?: "center" | "right" | undefined; margins?: [number, number]; text: string; styles: NonNullable<DocBlock["styles"]>; image?: {bytes: Uint8Array; width: number; height: number}}[][][];
+  cellParagraphs?: {left: number; top: number; height?: number; lineSpacing?: DocxLineSpacing | undefined; before?: number | undefined; after?: number | undefined; continuation?: boolean; inset?: number; alignment?: "center" | "right" | undefined; margins?: [number, number]; text: string; styles: NonNullable<DocBlock["styles"]>; image?: {bytes: Uint8Array; width: number; height: number}}[][][];
   headerRows?: number;
   borders?: DocxTableBorders | undefined;
   columnWidths?: number[] | undefined;

@@ -31,12 +31,12 @@ it("preserves zero-margin cell geometry when paragraph baselines follow font asc
   const control = pages[0]!, first = pages[1]!, after = pages[2]!;
   assert.equal(first.glyphs.map(g => g.unicode).join(""), "Cell marker");
   assert.equal(after.glyphs.map(g => g.unicode).join(""), "Body markerCell marker");
-  // Body text uses Arial's 10.3pt ascent; table cells retain their 11pt inset.
+  // Body and cell text use Arial's 10.3pt ascent.
   assert.equal(control.glyphs[0]!.baselineY, 709.7);
   assert.ok(Math.abs(control.glyphs[11]!.baselineY - 697.05) < 0.001);
   assert.equal(after.glyphs[0]!.baselineY, control.glyphs[0]!.baselineY);
-  assert.equal(first.glyphs[0]!.baselineY, 709);
-  assert.equal(after.glyphs[11]!.baselineY, 696.35);
+  assert.equal(first.glyphs[0]!.baselineY, 709.7);
+  assert.ok(Math.abs(after.glyphs[11]!.baselineY - 697.05) < 0.002);
   // The WASM oracle advances both ordinary paragraphs and the following table by 12.65pt.
   assert.ok(Math.abs(first.glyphs[0]!.baselineY - after.glyphs[11]!.baselineY - 12.65) < 0.001);
 });
@@ -49,17 +49,17 @@ for (const rule of ["exact", "atLeast"]) it(`preserves cell padding, alignment a
   assert.equal(pages.flatMap(page => page.glyphs).map(g => g.unicode).join(""), "ABABAB".repeat(12));
   for (const page of pages) {
     const glyphs = page.glyphs;
-    assert.equal(glyphs[0]!.baselineY, 720 - 4 - 11, "padding starts at the content top on every page");
+    assert.equal(glyphs[0]!.baselineY, 720 - 4 - 10.3, "padding starts at the content top on every page");
     for (let offset = 0; offset < glyphs.length; offset += 6) {
       const frame = page.paths.filter(path => path.segments[0]?.kind === "rect")[offset / 2]!.segments[0]!;
       assert.equal(frame.kind, "rect");
       if (frame.kind !== "rect") throw new Error("Missing row frame");
-      assert.equal(frame.height, rule === "exact" ? 60 : 38);
+      assert.ok(Math.abs(frame.height - (rule === "exact" ? 60 : 35.3)) < 0.002);
       const top = glyphs[offset]!.baselineY, center = glyphs[offset + 2]!.baselineY, bottom = glyphs[offset + 4]!.baselineY;
-      assert.equal(top - center, center - bottom);
-      assert.equal(top - bottom, rule === "exact" ? 22 : 0);
+      assert.ok(Math.abs((top - center) - (center - bottom)) < 0.002);
+      assert.ok(Math.abs(top - bottom - (rule === "exact" ? 24.7 : 0)) < 0.002);
       for (let cell = 0; cell < 3; cell++) {
-        assert.equal(glyphs[offset + cell * 2]!.baselineY - glyphs[offset + cell * 2 + 1]!.baselineY, 16.5);
+        assert.ok(Math.abs(glyphs[offset + cell * 2]!.baselineY - glyphs[offset + cell * 2 + 1]!.baselineY - 12.65) < 0.002);
         assert.ok(glyphs[offset + cell * 2 + 1]!.bbox[1] >= frame.y);
       }
     }

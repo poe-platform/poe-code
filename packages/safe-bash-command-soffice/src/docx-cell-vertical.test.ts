@@ -35,9 +35,9 @@ for (const route of ['command', 'sync']) {
     const frame = {y: Math.min(...borderY), height: Math.max(...borderY) - Math.min(...borderY)};
     assert.equal(frame.height, 72);
     assert.equal(top.fontSize, 11);
-    assert.equal(top.baselineY, frame.y + frame.height - 11);
+    assert.equal(top.baselineY, frame.y + frame.height - 10.3);
     assert.equal(bottom.fontSize, 11);
-    assert.equal(bottom.baselineY, frame.y + 0.5);
+    assert.equal(bottom.baselineY, frame.y + 14.2);
   });
   for (const height of [72, undefined, 12]) for (const padding of [false, true]) for (const multiple of [false, true])
   it(`positions cell content without resizing rows (${route}, height=${height}, padding=${padding}, multiple=${multiple})`, async () => {
@@ -45,13 +45,13 @@ for (const route of ['command', 'sync']) {
     assert.deepEqual(display.paths, control.paths, 'vertical alignment must not change row geometry');
     const baseline = (text: string) => display.glyphs[display.glyphs.map(g => g.unicode).join('').indexOf(text)]!.baselineY;
     const top = padding ? 8 : 0, bottom = padding ? 12 : 0;
-    const actualHeight = height ?? ((multiple ? 50 : 10) + top + bottom);
-    assert.equal(baseline('0'), 720 - top - 10);
+    const actualHeight = height ?? ((multiple ? 34.5 : 11.5) + top + bottom);
+    assert.equal(baseline('0'), 720 - top - 9.4);
     assert.equal(baseline('3'), baseline('0'), 'omitted alignment defaults to top');
-    assert.equal(baseline('1'), 720 - top - 10 - Math.max(0, actualHeight - top - bottom - 10) / 2);
+    assert.equal(baseline('1'), 720 - top - 9.4 - Math.max(0, actualHeight - top - bottom - 11.5) / 2);
     const cellTop = padding ? 4 : 0, cellBottom = padding ? 10 : 0;
-    assert.equal(baseline('2'), 720 - cellTop - 10 - Math.max(0, actualHeight - cellTop - cellBottom - 10));
-    if (multiple) assert.equal(baseline('last'), baseline('0') - 40);
+    assert.equal(baseline('2'), 720 - cellTop - 9.4 - Math.max(0, actualHeight - cellTop - cellBottom - 11.5));
+    if (multiple) assert.equal(baseline('last'), baseline('0') - 23);
   });
 }
 
@@ -61,7 +61,7 @@ it(`aligns the entire multiline cell as one block (${route}, ${alignment})`, asy
   const display = await convert(document(alignment), route), control = await convert(document('top'), route);
   assert.deepEqual(display.paths, control.paths);
   assert.equal(display.glyphs.map(g => g.unicode).join(''), 'firstsecondthird');
-  const shift = alignment === 'bottom' ? 50 : alignment === 'center' ? 25 : 0;
+  const shift = alignment === 'bottom' ? 65.5 : alignment === 'center' ? 32.75 : 0;
   for (const [index, glyph] of display.glyphs.entries()) assert.equal(glyph.baselineY, control.glyphs[index]!.baselineY - shift);
 });
 
@@ -83,5 +83,5 @@ it('bottom-aligns plain cell text to a row sized by neighboring paragraphs', asy
   const display = await convert(input, 'command'), text = display.glyphs.map(g => g.unicode).join('');
   assert.equal(text, 'FIRSTSECONDLASTBOTTOM');
   assert.equal(display.glyphs[text.indexOf('BOTTOM')]!.baselineY, display.glyphs[text.indexOf('LAST')]!.baselineY);
-  assert.equal(display.glyphs[0]!.baselineY - display.glyphs[text.indexOf('BOTTOM')]!.baselineY, 30);
+  assert.equal(display.glyphs[0]!.baselineY - display.glyphs[text.indexOf('BOTTOM')]!.baselineY, 23);
 });

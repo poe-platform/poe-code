@@ -40,14 +40,14 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
         for (const [column, cell] of row.entries()) {
           if (cell) {
             assert.equal(glyphs[offset]!.matrix[4], 60 + column * 504 / row.length);
-            assert.ok(Math.abs(glyphs[offset]!.baselineY - (y - 11)) < 0.002);
+            assert.ok(Math.abs(glyphs[offset]!.baselineY - (y - 10.3)) < 0.002);
             assert.equal(glyphs[offset]!.fontSize, 11);
           }
           offset += cell.length;
         }
-        y -= 11.5;
+        y -= 12.65;
       }
-      if (fixture === "grid") assert.equal(glyphs[offset]!.baselineY, 665.35);
+      if (fixture === "grid") assert.ok(Math.abs(glyphs[offset]!.baselineY - 663.05) < 0.002);
       if (fixture === "plain") {
         let start = 0;
         for (const [i, paragraph] of ["Before table", ...rows.flat(), "After table"].entries()) {
@@ -97,7 +97,7 @@ it(`preserves table pictures and rejects invalid input atomically (${picture}, $
     assert.equal(Math.abs(display.images[0]!.matrix[3]), 72);
     assert.equal(display.glyphs[0]!.baselineY, mode === "sync" ? 720 : 710);
     assert.equal(display.glyphs[6]!.baselineY, mode === "sync" ? 618.35 : 622);
-    assert.equal(display.glyphs[11]!.baselineY, mode === "sync" ? 600.7 : 710);
+    assert.equal(display.glyphs[11]!.baselineY, mode === "sync" ? 600.7 : 710.6);
     if (mode !== "sync") assert.equal(display.glyphs[11]!.matrix[4], 312);
     const raster = decodePngImage(page.renderToPng({scale: 1}));
     let red = 0;

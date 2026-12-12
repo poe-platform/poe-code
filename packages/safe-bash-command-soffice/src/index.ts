@@ -398,11 +398,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           const layout: NonNullable<DocBlock["cellParagraphs"]>[number][number] = [];
           layouts.push(layout);
           const nested = pdf && cell.children.some(child => child.localName === "tbl");
-          const paragraphs = [...pptxElements(cell, "p")];
-          const horizontal = pdf && ![...pptxElements(cell, "textDirection"), ...pptxElements(cell, "drawing")].length &&
-            (paragraphs.some(paragraph => paragraphProperties(paragraph).alignment) ||
-              ["jc", "pStyle", "tcMar"].some(name => [...pptxElements(cell, name)].length) ||
-              !!element.children.find(child => child.localName === "tblPr")?.children.some(child => child.localName === "tblCellMar"));
+          const horizontal = pdf && ![...pptxElements(cell, "drawing")].length &&
+            ![...pptxElements(cell, "textDirection")].some(direction => attribute(direction, "val") !== "lrTb");
           const margins: [number, number] = [6, 6];
           for (const [owner, container, name] of [[element, "tblPr", "tblCellMar"], [cell, "tcPr", "tcMar"]] as const) {
             const properties = owner.children.find(child => child.localName === container)?.children.find(child => child.localName === name);
@@ -441,8 +438,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             visit(paragraph);
             if (nested || horizontal) {
               const value = text.slice(first), trim = value.length - value.trimStart().length;
-              const alignment = paragraphProperties(paragraph).alignment;
-              layout.push({left, top, ...(nested ? {} : {margins, alignment: alignment === "both" ? undefined : alignment}), text: value.trim(),
+              const {alignment, spacing} = paragraphProperties(paragraph);
+              layout.push({left, top, ...(nested ? {} : {margins, alignment: alignment === "both" ? undefined : alignment,
+                lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.trim(),
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first - trim, end: span.end - first - trim}))});
             }
           }
@@ -1455,7 +1453,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const paragraphs: NonNullable<DocBlock["cellParagraphs"]>[number][number] = block.cellParagraphs?.[rowIndex]?.[column]?.length
           ? block.cellParagraphs[rowIndex]![column]!
           : block.cellDirections?.[rowIndex]?.[column] || !block.cellStyles?.[rowIndex]?.[column]?.some(style => style.size !== undefined || style.highlight) ? [] : [{left: 0, top: 0, text, styles: block.cellStyles?.[rowIndex]?.[column] ?? [], margins: [6, 6]}];
-        let extraTop = 0;
+        let extraTop = 0, paragraphTop = 0, previousAfter = 0;
         return paragraphs.flatMap(paragraph => {
           if (paragraph.image) {
             const scale = Math.min(1, Math.max(1, (block.columnWidths?.[column] ?? colWidth) - 12) / paragraph.image.width);
@@ -1466,34 +1464,34 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           if (!paragraph.margins) return [paragraph];
           const available = Math.max(1, (block.columnWidths?.[column] ?? colWidth) - paragraph.margins[0] - paragraph.margins[1]);
-          const lines = new DocxCellLines(available), spans: {start: number; end: number; width: number; size: number}[] = [];
+          const lines = new DocxCellLines(available, paragraph.lineSpacing), spans: ReturnType<DocxCellLines["finish"]>[] = [];
           let position = 0, styleIndex = 0;
           for (const character of paragraph.text) {
             while (paragraph.styles[styleIndex] && paragraph.styles[styleIndex]!.end <= position) styleIndex++;
             const next = paragraph.styles[styleIndex], active = next && next.start <= position ? next : undefined;
-            spans.push(...lines.add(character, character.length, docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily), active?.size ?? 10));
+            spans.push(...lines.add(character, character.length, docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily), active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily));
             position += character.length;
           }
           spans.push(lines.finish());
-          let lineTop = 0;
+          paragraphTop += Math.max(previousAfter, paragraph.before ?? 0);
           const result = spans.map((span, index) => {
-            const top = lineTop + span.size - 10;
-            lineTop += span.size * 1.5;
             return {...paragraph, continuation: index > 0,
             inset: paragraph.margins![0] + (paragraph.alignment ? (available - span.width) / (paragraph.alignment === "center" ? 2 : 1) : 0),
-            top: paragraph.top + extraTop + top, text: paragraph.text.slice(span.start, span.end),
+            top: (paragraph.lineSpacing ? paragraphTop : paragraph.top + extraTop) + span.top, height: span.height + (paragraph.lineSpacing && index === spans.length - 1 ? paragraph.after ?? 0 : 0), text: paragraph.text.slice(span.start, span.end),
             styles: paragraph.styles.filter(style => style.end > span.start && style.start < span.end).map(style => ({...style, start: style.start - span.start, end: style.end - span.start}))};
           });
-          extraTop += lineTop - 15;
+          extraTop += lines.height - 15;
+          paragraphTop += lines.height;
+          previousAfter = paragraph.after ?? 0;
           return result;
         });
       }));
       const cellHeights = block.rows.map((row, rIdx) => row.map((text, cIdx) => {
-        let height = 10;
+        let height = cellParagraphs[rIdx]![cIdx]!.some(paragraph => paragraph.lineSpacing) ? 0 : 10;
         for (const paragraph of cellParagraphs[rIdx]![cIdx]!) {
           if (paragraph.image) { height = Math.max(height, paragraph.top + paragraph.image.height); continue; }
           const size = paragraph.styles.reduce((size, style) => Math.max(size, style.size ?? 10), 10);
-          height = Math.max(height, paragraph.top + 10 + (size - 10) * 0.5);
+          height = Math.max(height, paragraph.top + (paragraph.height ?? 10 + (size - 10) * 0.5));
         }
         if (!block.cellDirections?.[rIdx]?.[cIdx]) return height;
         const styles = block.cellStyles?.[rIdx]?.[cIdx] ?? [];

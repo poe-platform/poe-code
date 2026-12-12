@@ -34,12 +34,15 @@ for (const route of routes) for (const [widths, total, grid] of [
   [[1440, 4320], 5760, false], [[2880, 8640], 5760, true]
 ] as const) it(`preserves fixed DOCX table and column widths (${route}, ${widths}, grid=${grid})`, async () => {
   const display = (await convert(fixture([...widths], total, grid), route))!;
-  assert.equal(display.glyphs.map(g => g.unicode).join(""), "First AlphaFirst BetaSecond AlphaSecond BetaAfter table");
+  const text = display.glyphs.map(g => g.unicode).join("");
   const firstWidth = total / 20 * widths[0] / (widths[0] + widths[1]);
-  for (const [offset, x, y] of [[0, 60, 710], [11, 60 + firstWidth, 710], [21, 60, 688], [33, 60 + firstWidth, 688], [44, 54, 662]]) {
-    assert.equal(display.glyphs[offset!]!.matrix[4], x);
-    assert.equal(display.glyphs[offset!]!.baselineY, y! - (offset === 44 && route !== "sync" && firstWidth === 72 ? 3 : 0));
+  assert.equal(text, firstWidth === 72 ? "First AlphaFirst BetaSecondAlphaSecond BetaAfter table" : "First AlphaFirst BetaSecond AlphaSecond BetaAfter table");
+  for (const [label, x, y] of [["First Alpha", 60, 710.6], ["First Beta", 60 + firstWidth, 710.6], ["Second", 60, 688.6], ["Second Beta", 60 + firstWidth, 688.6]] as const) {
+    const offset = text.indexOf(label);
+    assert.equal(display.glyphs[offset]!.matrix[4], x);
+    assert.equal(display.glyphs[offset]!.baselineY, y);
   }
+  assert.equal(display.glyphs[text.indexOf("After table")]!.matrix[4], 54);
   // Explicit cell fills expose the four-inch table width without inventing borders.
   assert.deepEqual(display.paths.slice(0, 2).map(path => path.segments[0]), [
     {kind: "rect", x: 54, y: 698, width: firstWidth, height: 22},

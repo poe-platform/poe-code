@@ -18,7 +18,9 @@ export const pptxOutlinePatterns = [
   {preset: "dash", lengths: [4, 3]},
   {preset: "dot", lengths: [1, 3]},
   {preset: "dashDot", lengths: [4, 3, 1, 3]},
-  {preset: "lgDash", lengths: [8, 3]}
+  {preset: "lgDash", lengths: [8, 3]},
+  {preset: "lgDashDot", lengths: [8, 3, 1, 3]},
+  {preset: "lgDashDotDot", lengths: [8, 3, 1, 3, 1, 3]}
 ] as const;
 
 /** Fixed-width scalar records; all variable-length presentation state is backed. */

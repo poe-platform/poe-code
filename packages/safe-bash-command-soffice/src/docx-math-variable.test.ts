@@ -50,7 +50,8 @@ it(`preserves variable and upright math faces (${mode}, ${property || "default"}
         assert.ok(x > glyph.bbox[2], "the numeral clears the plus ink");
       } else x += operator ? 3.333984375 + 1.07 : measureStandard14TextWidth(char, font, 12);
     }
-    assert.ok(Math.abs(glyphs[8 + expression.length]!.matrix[4] - x) < 0.003);
+    // The final italic b reserves 0.3pt beyond its 6pt advance.
+    assert.ok(Math.abs(glyphs[8 + expression.length]!.matrix[4] - x - 0.3) < 0.003);
     assert.ok(glyphs.slice(8 + expression.length).every(g => g.fontName === "Helvetica" && g.fontSize === 11));
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);

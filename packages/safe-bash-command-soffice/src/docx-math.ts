@@ -605,7 +605,14 @@ export function docxMathBox(root: MathElement): DocxMathBox {
     } else unsupported(node.localName);
     return box;
   };
-  return visit(root, 1);
+  const box = visit(root, 1), bounds = mathBounds(box);
+  // Reserve the outer italic rectangle once, after arranging all operands.
+  // Translate negative bearings with every ornament; retain internal spacing.
+  const left = Math.min(0, bounds.left);
+  for (const run of box.runs) run.x -= left;
+  for (const bar of box.bars) bar.x -= left;
+  box.width = Math.max(box.width, bounds.right) - left;
+  return box;
 }
 
 /** Read only one bounded equation from the retained token index. */

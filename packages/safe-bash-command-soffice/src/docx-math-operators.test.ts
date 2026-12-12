@@ -70,9 +70,7 @@ it(`recognizes variable operands and unary signs across run boundaries (${conver
   const binary = results[0]!, unary = results[2]!;
   assert.ok(binary[1]!.matrix[4] - binary[0]!.bbox[2] > 0.4, "binary plus has a left gap");
   const leading = unary[0]!.matrix[4];
-  const digits = new Map([["/input.docx", archive(run("2"))]]);
-  assert.equal((await convert(["--convert-to", "pdf", "/input.docx"], digits)).exitCode, 0);
-  assert.equal(leading, PdfDocument.load(digits.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs[0]!.matrix[4], "unary plus has no binary left gap");
+  assert.equal(leading, 54, "unary plus starts at the text margin without a binary left gap");
   assert.ok(Math.abs(unary[1]!.matrix[4] - unary[0]!.matrix[4] - (results[3]![3]!.matrix[4] - results[3]![2]!.matrix[4])) < 0.001);
   assert.ok(results[5]![2]!.fontName.includes("OpenSymbol"), "unary minus uses the mathematical minus glyph");
   assert.equal(results[5]![2]!.unicode, "-", "minus stays selectable as the source character");

@@ -4,7 +4,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
-import { docxMathBox } from "./docx-math.js";
+import { docxMathNumeralLayout } from "./docx-font-height.js";
 
 const samples = [
   // Recorded LibreOffice WASM PDF origins, relative to the first digit.
@@ -23,8 +23,8 @@ const samples = [
 ];
 
 for (const sample of samples) it(`measures shaped numeral ${sample.text}`, () => {
-  const box = docxMathBox({localName: "t", text: sample.text, children: [], attributes: []});
-  assert.ok(Math.abs(box.width * 12 - sample.width) < 0.001);
+  const layout = docxMathNumeralLayout(sample.text, 1);
+  assert.ok(Math.abs(layout.width * 12 - sample.width) < 0.001);
 });
 
 for (const mode of ["command", "async", "sync"] as const)

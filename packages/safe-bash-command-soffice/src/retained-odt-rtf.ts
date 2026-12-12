@@ -1,10 +1,19 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { RetainedTextBlocks, RetainedImage, RetainedTable } from "./retained-blocks.js";
+import type { DocxFontFamily } from "./docx-run-font.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainOdtText } from "./retained-odt.js";
 import { RetainedSpans } from "./retained-spans.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
+
+const bodyFonts: readonly {family: DocxFontFamily; name: string}[] = [
+  {family: "Helvetica", name: "Arial"},
+  {family: "Times-Roman", name: "Times New Roman"},
+  {family: "Courier", name: "Courier New"},
+  {family: "Caladea", name: "Cambria"},
+  {family: "Carlito", name: "Calibri"}
+];
 
 /** Stream Writer paragraphs and run properties from the existing bounded ODT reader. */
 export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext): Promise<SofficeSnapshot> {
@@ -92,7 +101,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       }
 
       if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt ");
-      await append(`{\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 11) * 2)}\\f${run.fontFamily === "Times-Roman" ? 1 : run.fontFamily === "Courier" ? 2 : 0} `);
+      await append(`{\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 11) * 2)}\\f${Math.max(0, bodyFonts.findIndex(font => font.family === run.fontFamily))} `);
       if (run.color) await append(`\\cf${await colors.get(BigInt(parseInt(run.color, 16)))} `);
       if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ");
       await text(end);
@@ -104,7 +113,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     await text(Infinity);
   };
   if (document.hasUnsupportedOdtTable) throw new Error("Unsupported ODT-to-RTF table structure");
-  await append("{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}");
+  await append("{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl");
+  for (const [id, font] of bodyFonts.entries()) await append(`{\\f${id} ${font.name};}`);
   // Each source style/level has one editable RTF list. Definitions and lookups
   // remain in caller storage, independent of the document's number of items.
   const lists = new IntegerTable(storage), listBlocks = new IntegerTable(storage);
@@ -122,7 +132,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     for (let id = 1; id <= listCount; id++) {
       const list = (await document.odtList(snapshot, Number(await listBlocks.get(BigInt(id)))))!;
       if (!list.bullet) continue;
-      await append(`{\\f${id + 2} `);
+      await append(`{\\f${id + bodyFonts.length - 1} `);
       await escaped(list.bullet!.font ?? "Arial");
       await append(";}");
     }
@@ -153,7 +163,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       const bullet = list.bullet!, separator = list.label.slice(bullet.character.length);
       await append(`{\\list\\listtemplateid${id}\\listsimple1{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc0\\leveljcn0\\levelfollow${separator === "\t" ? 0 : separator === " " ? 1 : 2}\\levelstartat1{\\leveltext\\'${bullet.character.length.toString(16).padStart(2, "0")}`);
       await escaped(bullet.character);
-      await append(`;}{\\levelnumbers;}\\f${id + 2}\\fi${Math.round(list.indent.firstLine * 20)}\\li${Math.round(list.indent.left * 20)}`);
+      await append(`;}{\\levelnumbers;}\\f${id + bodyFonts.length - 1}\\fi${Math.round(list.indent.firstLine * 20)}\\li${Math.round(list.indent.left * 20)}`);
       for (const stop of list.tabStops) await append(`\\tx${Math.round(stop.position * 20)}`);
       await append(`}\\listid${id}}`);
     }

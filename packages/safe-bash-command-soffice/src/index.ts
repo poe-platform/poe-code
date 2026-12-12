@@ -460,7 +460,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           for (const {paragraph, left, top} of nested || horizontal ? docxCellParagraphs(cell) : [...pptxElements(cell, "p")].map(paragraph => ({paragraph, left: 0, top: 0}))) {
             const first = text.length, firstStyle = spans.length;
             const fields = new DocxBodyFields();
-            const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight = false, verticalAlign?: string): void => {
+            const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight = false, verticalAlign?: string, position?: number): void => {
               const run = part.localName === "fldSimple" ? [...pptxElements(part, "r")][0] : part;
               if (run?.localName === "r") {
                 ({bold, italic, size, verticalAlign} = styleFonts(paragraph, run));
@@ -471,6 +471,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
                   if (property.localName === "b") bold = enabled;
                   if (property.localName === "i") italic = enabled;
                   if (pdf && property.localName === "sz") size = docxRunSize(attribute(property, "val") ?? "");
+                  if (pdf && property.localName === "position") position = docxRunPosition(attribute(property, "val") ?? "");
                 }
               }
               if (horizontal && (part.localName === "br" || part.localName === "cr")) {text += "\n"; return;}
@@ -478,11 +479,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               const pageField = pdf && (part.localName === "fldSimple" && docxPageField(attribute(part, "instr") ?? "") || part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType")));
               if (pageField || part.localName === "t" && !fields.suppress) {
                 const value = pageField ? "1" : part.text;
-                if (pdf && (fontFamily || bold || italic || pageField || highlight || verticalAlign || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, bold, italic, pageField, size, fontFamily, highlight, ...(verticalAlign === "superscript" || verticalAlign === "subscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, verticalAlign, bold, italic, fontFamily)} : {})});
+                if (pdf && (fontFamily || bold || italic || pageField || highlight || verticalAlign || position !== undefined || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, bold, italic, pageField, size, fontFamily, highlight, ...(position !== undefined ? {position, size: size ?? 10, baselineRise: docxPosition(position, size ?? 10, bold, italic, fontFamily).baselineRise}
+                  : verticalAlign === "superscript" || verticalAlign === "subscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, verticalAlign, bold, italic, fontFamily)} : {})});
                 text += value;
                 return;
               }
-              for (const child of part.children) visit(child, bold, italic, size, fontFamily, highlight, verticalAlign);
+              for (const child of part.children) visit(child, bold, italic, size, fontFamily, highlight, verticalAlign, position);
             };
             visit(paragraph);
             if (nested || horizontal) {
@@ -1640,7 +1642,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const image = active?.image;
             const advance = image ? image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0) : docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily);
             spans.push(...lines.add(character, character.length, advance, active?.escapementSize ?? active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily,
-              image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : undefined));
+              image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : undefined, active?.position));
             position += character.length;
           }
           spans.push(lines.finish());

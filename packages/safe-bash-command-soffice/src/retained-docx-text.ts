@@ -491,15 +491,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[88] = image ? 3 : Number(highlight);
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n) && !reference);
-          if (!table && !reference && !math && !image && position !== undefined) {
-            const runSize = size ?? (heading ? 18 : 11);
+          if (!reference && !math && !image && position !== undefined) {
+            const runSize = size ?? (table ? 10 : heading ? 18 : 11);
             view.setFloat64(64, position);
             view.setFloat64(72, runSize);
             // Direct half-point offsets are distinct from automatic script alignment.
             bytes[88] |= 64;
           }
           // Table script runs retain their source size for row layout.
-          if (table && !reference && !math && !image && verticalAlign) bytes[88] |= 32;
+          if (table && !reference && !math && !image && position === undefined && verticalAlign) bytes[88] |= 32;
           // Strike uses the low bits; keep automatic kerning in the high bit.
           if (inherited & 65536n) bytes[86] |= 128;
           if (reference) {

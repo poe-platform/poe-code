@@ -69,6 +69,27 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.ok(lines![6]!.slice(4).every(g => g.fontName === "Helvetica"));
   });
 
+  it(`right-aligns RTF paragraphs with left and center controls (${mode})`, async () => {
+    const [lines] = await convert(String.raw`{\rtf1\qr Target\par\ql Target\par\qc Target\par\qr Right\par Inherited\par{\ql Group\par}Restored\par\pard Reset}`);
+    assert.deepEqual(lines!.map(line => line.map(g => g.unicode).join("")),
+      ["Target", "Target", "Target", "Right", "Inherited", "Group", "Restored", "Reset"]);
+    for (const index of [0, 3, 4, 6]) assert.ok(Math.abs(lines![index]!.at(-1)!.bbox[2] - 540) < 0.02);
+    for (const index of [1, 5, 7]) assert.equal(lines![index]![0]!.bbox[0], 72);
+    const center = lines![2]!;
+    assert.ok(Math.abs((center[0]!.bbox[0] + center.at(-1)!.bbox[2]) / 2 - 306) < 0.02);
+    assert.deepEqual(lines![0]!.map(g => [g.unicode, g.fontName, g.fontSize]),
+      lines![1]!.map(g => [g.unicode, g.fontName, g.fontSize]));
+  });
+
+  it(`right-aligns every wrapped RTF line within asymmetric margins (${mode})`, async () => {
+    const text = Array(24).fill("wrapping").join(" ");
+    const [lines, ordinary] = await convert(String.raw`{\rtf1\margl1800\margr600\qr {\b Bold} ${text}}`, String.raw`{\rtf1 Ordinary}`);
+    assert.ok(lines!.length > 1);
+    assert.equal(lines!.map(line => line.map(g => g.unicode).join("")).join(" "), `Bold ${text}`);
+    for (const line of lines!) assert.ok(Math.abs(line.at(-1)!.bbox[2] - 582) < 0.02);
+    assert.equal(ordinary![0]![0]!.bbox[0], 72);
+  });
+
   it(`centers wrapped RTF runs within asymmetric margins and isolates inputs (${mode})`, async () => {
     const text = Array(24).fill("wrapping").join(" ");
     const [lines, ordinary] = await convert(String.raw`{\rtf1\margl1800\margr600\qc {\b Bold} ${text}}`, String.raw`{\rtf1 Ordinary}`);

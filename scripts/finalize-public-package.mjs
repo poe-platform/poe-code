@@ -105,8 +105,10 @@ export function removeDevelopmentArtifacts(directory) {
   const mediaManifest = path.join(media, "package.json");
   if (fs.existsSync(mediaManifest)) {
     const { name, version } = JSON.parse(fs.readFileSync(mediaManifest, "utf8"));
-    if (name === "@poe-platform/media-codecs" && (version === "0.0.1" || version === "0.0.13")) {
-      const source = "https://github.com/poe-platform/poe-code/tree/2997749814b9bbb0f5d09e33a48a49249c502718/packages/media-codecs";
+    if (name === "@poe-platform/media-codecs" && (version === "0.0.1" || version === "0.0.13" || version === "0.0.14")) {
+      const source = version === "0.0.14"
+        ? "https://github.com/poe-platform/poe-code/tree/b3e2d8ca7247ef3b4136df1ea0f1fc73befc48d1/packages/media-codecs"
+        : "https://github.com/poe-platform/poe-code/tree/2997749814b9bbb0f5d09e33a48a49249c502718/packages/media-codecs";
       const filename = path.join(media, "vendor/NOTICE.md");
       const notice = fs.readFileSync(filename, "utf8")
         .replace("sources are included in `sources/`; license texts are beside this notice.",

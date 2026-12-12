@@ -1,6 +1,7 @@
-import { FsError, type PlatformErrno, type WebDavFuseOptions, type S3HttpTransportOptions } from "../../src/core.js";
+import { FsError, type PlatformErrno, type WebDavFuseOptions, type S3HttpTransportOptions, type FuseFileSystem, type PathLimits } from "../../src/core.js";
 
 type Assert<Condition extends true> = Condition;
+export type PortablePathLimitsMatchFilesystem = Assert<NonNullable<FuseFileSystem["pathLimits"]> extends PathLimits ? true : false>;
 export type BrowserErrnoIsNotAlwaysNumeric = Assert<undefined extends FsError["errno"] ? true : false>;
 export type BrowserErrnoMatchesPublicAlias = Assert<PlatformErrno extends FsError["errno"] ? true : false>;
 export type BrowserCodeIsRequired = Assert<undefined extends FsError["code"] ? false : true>;

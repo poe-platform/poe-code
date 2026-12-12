@@ -4,6 +4,7 @@ export * from "./contracts/io.js";
 export {
   assertPathWithin, isPathWithin, normalizePath, relativePath, resolvePath, validatePath
 } from "./contracts/virtual-path.js";
+export type { PathLimits } from "./contracts/virtual-path.js";
 export { basename, dirname, extname, isAbsolutePath, joinPath, posixPath } from "./contracts/portable-path.js";
 export type { MemoryFileSystemLimits, MemoryFileSystemOptions } from "./fs/memory/limits.js";
 

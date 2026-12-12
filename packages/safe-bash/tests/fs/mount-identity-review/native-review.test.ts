@@ -3,7 +3,7 @@ import { linkFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, statFu
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import native from "node:fs/promises";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { FsError } from "../../../src/contracts/index.js";
 import type { ErrnoCode } from "../../../src/contracts/index.js";
@@ -12,7 +12,6 @@ import { openRealFuseFileSystem } from "../../../src/fs/real/index.js";
 
 const sentinel = new Uint8Array([...new TextEncoder().encode("independent native preservation\n"), 0, 255, 10]);
 const previous = new Uint8Array([0, 254, 1, 10, 79, 76, 68]);
-const observations: Record<string, unknown>[] = [];
 const mutationMethods = new Set(["write", "append", "setattr", "create", "rename", "unlink", "link", "symlink", "mkdir", "rmdir"]);
 type Event = {
   method: string;
@@ -130,7 +129,6 @@ for (const row of rows) {
     const before = await snapshot(filesystem);
     const result = await traceNative(filesystem, () => createNodeFsBridge(filesystem).copyFile(source, destination, row.exclusive ? 1 : 0));
     const afterState = await snapshot(filesystem);
-    observations.push({ name: row.name, source, destination, exclusive: row.exclusive ?? false, before, after: afterState, failure: errorRecord(result.failure), events: result.events });
     assert.deepEqual(afterState["/source"], before["/source"], "source bytes, identity and non-atime metadata are preserved");
     assert.deepEqual(await readFuseFile(filesystem, "/source"), sentinel);
     if (row.code) {
@@ -169,7 +167,3 @@ for (const row of rows) {
     if (row.missingSource) assert.equal(result.events.some((event) => event.path === "/target"), false, "source resolution error wins before inspecting destination");
   });
 }
-
-after(async () => {
-  if (process.env.NATIVE_IDENTITY_REVIEW_EVIDENCE) await native.writeFile(process.env.NATIVE_IDENTITY_REVIEW_EVIDENCE, `${JSON.stringify(observations, (_key, value: unknown) => typeof value === "bigint" ? value.toString() : value, 2)}\n`);
-});

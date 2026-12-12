@@ -310,8 +310,6 @@
     "tests/fs/memory/comparison.test.ts": 390,
     "tests/fs/memory/memory-core.test.ts": 362,
     "tests/fs/migration-permission-contract.test.ts": 401,
-    "tests/fs/mount-identity-review/contract-edges.test.ts": 253,
-    "tests/fs/mount-identity-review/identity-review.test.ts": 338,
     "tests/fs/mount-identity-review/native-review.test.ts": 281,
     "tests/fs/mount/allocation.test.ts": 229,
     "tests/fs/mount/copy-identity-guards.test.ts": 384,

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument, encodePng } from "@poe-code/pdf-ast";
+import { decodePngImage } from "@poe-code/image-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 function document(width: number, height: number, placedWidth: number, placedHeight: number, table = false) {
@@ -15,6 +16,40 @@ function document(width: number, height: number, placedWidth: number, placedHeig
     "word/media/image.png": encodePng({width, height, data: Uint8Array.from({length: width * height * 4}, (_, i) => i % 4 === 0 ? 255 : i % 4 === 3 ? 128 : 0)})
   });
 }
+
+// Recorded LibreOffice WASM 24.8.8: a 200px image placed at 72pt stays
+// unchanged at 50 DPI, but reduces to 51px at 51 DPI.
+for (const typed of [false, true]) for (const [resolution, reduce, expected] of [
+  [1, true, 200], [49, true, 200], [50, true, 200], [51, true, 51],
+  [150, true, 150], [300, true, 200], [50, false, 200], [51, false, 200]
+] as const) it(`activates image reduction only above 50 DPI (${resolution}, reduce=${reduce}, typed=${typed})`, async () => {
+  const input = document(200, 200, 72, 72), fs = createMemoryFuseFileSystem();
+  const options = typed ? {
+    UseLosslessCompression: {type: "boolean", value: "true"},
+    ReduceImageResolution: {type: "boolean", value: String(reduce)},
+    MaxImageResolution: {type: "long", value: String(resolution)}
+  } : {UseLosslessCompression: true, ReduceImageResolution: reduce, MaxImageResolution: resolution};
+  await writeFuseFile(fs, "/input.docx", input);
+  try {
+    const result = await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", `pdf:writer_pdf_Export:${JSON.stringify(options)}`, "/input.docx"]),
+      signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(new TextDecoder().decode(bytes));}}
+    });
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    const images = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().images;
+    assert.equal(images.length, 1);
+    const image = images[0]!;
+    assert.deepEqual([image.width, image.height], [expected, expected]);
+    assert.deepEqual([image.matrix[0], image.matrix[3]], [72, 72]);
+    if (expected === 200) {
+      const source = decodePngImage(readZipArchiveEntries(input).get("word/media/image.png")!);
+      assert.deepEqual(image.decodedRgba, source.data, "retain every source color and alpha sample");
+    }
+  } finally {await fs.destroy();}
+});
 
 it("reduces a 300-DPI image to 150 DPI without changing placement, text or input", async () => {
   // Recorded LibreOffice WASM 24.8.8 output: 300x150 when enabled, 600x300

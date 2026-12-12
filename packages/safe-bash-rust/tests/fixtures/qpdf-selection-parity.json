@@ -9,7 +9,13 @@
     "defaultPages": 1,
     "status": 3,
     "stdout": "MQo=",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "source": "QPDF 12.4.2: exact reconstruction diagnostics; retained TypeScript has the same status and stdout with a generic warning.",
+      "status": 3,
+      "stdout": "MQo=",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "name": "absent",

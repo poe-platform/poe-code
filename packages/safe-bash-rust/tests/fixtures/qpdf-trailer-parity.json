@@ -261,6 +261,12 @@
       "status": 3,
       "stdout": "bnVsbAo=",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "source": "QPDF 12.4.2: exact reconstruction diagnostics; retained TypeScript has the same status and stdout with a generic warning.",
+      "status": 3,
+      "stdout": "PDwgL0luZm8gMyAwIFIgL1Jvb3QgMSAwIFIgL1NpemUgMTAgPj4K",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf (offset 99999999): xref not found\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   }
 ]

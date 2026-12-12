@@ -8,7 +8,13 @@
     ],
     "status": 3,
     "stdout": "MQo=",
-    "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "source": "QPDF 12.4.2 and retained TypeScript: page counting does not read the damaged content stream; buffered TypeScript still warns.",
+      "status": 0,
+      "stdout": "MQo=",
+      "stderr": ""
+    }
   },
   {
     "corpus": "stream-recovery",
@@ -20,7 +26,13 @@
     ],
     "status": 0,
     "stdout": "MQo=",
-    "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "source": "QPDF 12.4.2 and retained TypeScript: page counting does not read the damaged content stream; buffered TypeScript still warns.",
+      "status": 0,
+      "stdout": "MQo=",
+      "stderr": ""
+    }
   },
   {
     "corpus": "stream-recovery",

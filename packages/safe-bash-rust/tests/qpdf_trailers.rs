@@ -7,7 +7,7 @@ use safe_bash_rust::{
 use std::sync::Arc;
 
 #[test]
-fn recovered_trailer_inspection_matches_javascript() {
+fn recovered_trailer_inspection_matches_qualified_expectations() {
     let strict = json::parse(
         include_bytes!("fixtures/strict-catalogs.json"),
         Default::default(),
@@ -60,13 +60,15 @@ fn recovered_trailer_inspection_matches_javascript() {
             },
         );
         let result = shell.exec(&format!("qpdf in.pdf {flags}")).unwrap();
-        let Value::Number(status) = fixture.get("status").unwrap() else {
+        // Native overrides are qualified against QPDF 12.4.2.
+        let report = fixture.get("native").unwrap_or(&fixture);
+        let Value::Number(status) = report.get("status").unwrap() else {
             panic!()
         };
         let expected = (
             *status as i32,
-            text(fixture.get("stderr").unwrap()),
-            base64_decode(&text(fixture.get("stdout").unwrap())).unwrap(),
+            text(report.get("stderr").unwrap()),
+            base64_decode(&text(report.get("stdout").unwrap())).unwrap(),
         );
         let actual = (
             result.exit_code,

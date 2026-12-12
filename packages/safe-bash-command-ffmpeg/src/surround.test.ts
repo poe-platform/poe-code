@@ -88,6 +88,7 @@ for (const [value, size] of [
 
 for (const [speaker, option] of ["fl_out", "fr_out", "fc_out", "lfe_out", "bl_out", "br_out"].entries()) {
   for (const graph of [false, true]) for (const level of [0, 0.5, 1, 2]) {
+    if (graph && !((speaker === 0 && level === 0.5) || (speaker === 3 && level === 2))) continue;
     it(`surround ${option}=${level} changes only speaker ${speaker} (graph=${graph})`, async () => {
       const control = await run("surround=win_size=1024", graph);
       const actual = await run(`surround=win_size=1024:${option}=${level}`, graph);

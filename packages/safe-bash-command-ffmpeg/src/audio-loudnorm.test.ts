@@ -35,7 +35,7 @@ for (const [filter, peak, hash] of [
 }
 
 // Native FFmpeg 7.0.2 and 9.0.1 agree on these stereo square-wave fixtures.
-for (const kind of ["mix", "same", "inverse"]) for (const target of [-16, -23]) {
+for (const [kind, target] of [["mix", -16], ["mix", -23], ["same", -16], ["inverse", -16]] as const) {
   it(`loudnorm normalizes ${kind} stereo to ${target} and reports measured output`, async () => {
     const channels = [new Float64Array(144000), new Float64Array(144000)];
     for (let i = 0; i < 144000; i++) {

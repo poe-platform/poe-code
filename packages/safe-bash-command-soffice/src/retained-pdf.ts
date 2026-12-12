@@ -127,7 +127,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.append("ET\n");
         if (style.underline) {
           const metrics = docxSingleUnderline(size, !!style.bold, !!style.italic, style.fontFamily), bottom = baseline - metrics.offset;
-          await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + run.x} ${bottom} m ${left + run.x + advance} ${bottom} l S\n`);
+          await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + run.x} ${bottom} m ${left + run.x + ("tabWidth" in run ? run.tabWidth ?? advance : advance)} ${bottom} l S\n`);
         }
         if (style.strike) {
           const metrics = (typeof line !== "string" && line.fontStrike === false ? docxSingleStrike : docxFontStrike)(size, !!style.bold, !!style.italic, style.fontFamily);
@@ -1210,6 +1210,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
           const rise = active?.baselineRise ?? (active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
           const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), docxRunWidth(".", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
+          if (active?.underlineTab && active.underline === 1) {
+            const color = active.color;
+            const rgb = color ? [0, 2, 4].map(start => parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
+            await decorate({...active, strike: false}, x, next, rise, rgb);
+          }
           if (leader) {
             const color = active?.color;
             const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;

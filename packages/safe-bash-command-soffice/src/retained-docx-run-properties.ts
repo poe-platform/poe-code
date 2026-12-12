@@ -182,7 +182,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (color) active = await paint(document, color, active);
         const background = pdf && await child(document, properties, "highlight");
         if (background) active = await highlight(document, background, active);
-      } else if (await word(document, node, "t") || ["br", "cr", "oMath", "oMathPara", "footnoteRef", "endnoteRef", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) await runProperties.set(BigInt(node.name.start), active | 8n);
+      } else if (await word(document, node, "t") || ["tab", "br", "cr", "oMath", "oMathPara", "footnoteRef", "endnoteRef", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) await runProperties.set(BigInt(node.name.start), active | 8n);
       await scopes.set(BigInt(depth), active);
     }
     failed = false;

@@ -7,11 +7,12 @@ export type FootnoteLine = string | (DocxStoryLine<never> & {fontStrike?: boolea
 export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], spacing: DocxLineSpacing | undefined, before: number, after: number, separatorHeight: number): FootnoteLine[] {
   return lines.map((line, index) => {
     let natural = 0, descent = 0;
-    for (const run of line.runs) if ("text" in run) {
+    // Tab spans only paint decoration; they do not change the note line box.
+    for (const run of line.runs) if ("text" in run && run.tabWidth === undefined) {
       natural = Math.max(natural, docxFontHeight(run.size ?? 11, run.bold, run.italic, run.fontFamily));
       descent = Math.max(descent, docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily));
     }
-    if (!line.runs.length) { natural = docxFontHeight(11); descent = docxFontDescent(11); }
+    if (!natural) { natural = docxFontHeight(11); descent = docxFontDescent(11); }
     const height = docxLineAdvance(natural, spacing);
     const leading = spacing?.rule === "auto" ? height - docxLineAdvance(natural, undefined) : 0;
     // Auto leading sits below the font; exact spacing places the baseline at

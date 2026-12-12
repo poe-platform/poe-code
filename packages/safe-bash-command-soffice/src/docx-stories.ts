@@ -13,11 +13,11 @@ import { docxRunColor } from "./docx-color.js";
 import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 import { nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 
-export interface DocxStoryStyle { autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
+export interface DocxStoryStyle { underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export interface DocxStoryLine<Image> {
   height: number;
-  runs: ({text: string; x: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number})[];
+  runs: ({text: string; x: number; tabWidth?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number})[];
 }
 
 export interface DocxStories<Image = Uint8Array> {
@@ -215,7 +215,10 @@ export class DocxStoryLines<Image = never> {
       }
       if (char === "\t") {
         this.flushText();
-        this.width = nextDocxTab([], this.width, this.maximum); this.textX = this.width;
+        const next = nextDocxTab([], this.width, this.maximum);
+        if (next > this.width && style.underlineTab && (style.underline === true || style.underline === 1))
+          this.runs.push({...style, text: "", x: this.width, tabWidth: next - this.width, strike: false, highlight: false});
+        this.width = next; this.textX = this.width;
         continue;
       }
       const width = typeof font === "string" ? measureStandard14TextWidth(char, font, size) : font.measureTextWidth(char, size);

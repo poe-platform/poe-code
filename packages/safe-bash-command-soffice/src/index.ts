@@ -345,7 +345,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
                 text += "\n"; lines?.add("\n", {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size})});
                 continue;
               }
-              if (node.localName === "tab") { text += "\t"; lines?.add("\t"); continue; }
+              if (node.localName === "tab") {
+                styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: inherited.italic, fontFamily, size, underline, underlineTab: underline === 1, color: inherited.color});
+                text += "\t"; lines?.add("\t", {bold: inherited.bold, italic: inherited.italic, fontFamily, color: inherited.color, underline: underline === 1, underlineTab: underline === 1, ...(size === undefined ? {} : {size})});
+                continue;
+              }
               if (node.localName !== "t") continue;
               const space = [node, run, paragraph, note, part].map(element => element.attributes.find(attr => attr.name === "xml:space")?.value).find(value => value === "preserve" || value === "default");
               let start = 0, end = node.text.length;
@@ -1048,7 +1052,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         if ("underline" in run && run.underline) {
           const metrics = docxSingleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family), y = baselines[index]! - metrics.offset;
-          page.drawLine({x1: x, x2: x + font.widthOfTextAtSize(run.text, size), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
+          page.drawLine({x1: x, x2: x + ("tabWidth" in run ? run.tabWidth ?? 0 : font.widthOfTextAtSize(run.text, size)), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
         }
       }
     pageNotes = [];
@@ -1360,6 +1364,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic);
               const leader = docxTabLeader(tabStops, x - left(), next - left(), font.widthOfTextAtSize(".", paintSize));
               const paint = active?.color;
+              if (active?.underlineTab && active.underline === 1) {
+                const metrics = docxSingleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily);
+                const bottom = y + rise - metrics.offset;
+                page.drawLine({x1: x, x2: next, y1: bottom, y2: bottom, strokeWidth: metrics.width,
+                  stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
+              }
               if (leader) page.drawText(leader, {x, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
               x = next;
               continue;

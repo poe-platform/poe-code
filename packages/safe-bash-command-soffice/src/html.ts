@@ -482,7 +482,15 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           table.top += image.height!;
         }
       } else if (tag === "br" && !exit) append("\n", style);
-      else if (boundaries.has(tag)) append(" ");
+      else if (boundaries.has(tag)) {
+        if (tag === "p" && table.cell !== undefined) {
+          flushCell(table);
+          // Writer's default HTML paragraph gap is 5mm (283 twips),
+          // separate from the line advance used for br and wrapped text.
+          if (exit) table.top += 283 / 20;
+        }
+        append(" ");
+      }
     } else if (tag === "img" && !exit && images && "attrs" in node) {
       const image = htmlDataImage(node.attrs);
       if (image) {

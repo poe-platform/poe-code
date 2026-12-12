@@ -7,7 +7,7 @@ import type { DocxTableBorders } from "./docx-table-borders.js";
 import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
-import { htmlPngImage } from "./html-image.js";
+import { htmlDataImage } from "./html-image.js";
 import { htmlColors } from "./html-colors.js";
 import { parse as parseCss, ident, type CssNode } from "css-tree";
 import type { RetainedImage } from "./retained-blocks.js";
@@ -380,7 +380,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           table.paragraphs.at(-1)!.push([]);
         }
       } else if (tag === "img" && !exit && images && table.cell !== undefined && "attrs" in node) {
-        const image = htmlPngImage(node.attrs);
+        const image = htmlDataImage(node.attrs);
         if (image) {
           flushCell(table);
           table.paragraphs.at(-1)!.at(-1)!.push({left: 0, top: table.top, text: "", styles: [],
@@ -389,7 +389,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         }
       } else if (boundaries.has(tag) || tag === "br") append(" ");
     } else if (tag === "img" && !exit && images && "attrs" in node) {
-      const image = htmlPngImage(node.attrs);
+      const image = htmlDataImage(node.attrs);
       if (image) { flush(); blocks.push(image); }
     } else if (tag === "pre") {
       flush();

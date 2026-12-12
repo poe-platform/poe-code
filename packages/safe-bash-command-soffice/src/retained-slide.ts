@@ -1,6 +1,7 @@
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
+import { renderSlideShadow } from "./retained-slide-shadow.js";
 import { slideKerning } from "./pptx-kerning.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
 import { docxFontAscent, docxFontDescent, docxFontStrike, pptxFontLineHeight } from "./docx-font-height.js";
@@ -49,7 +50,7 @@ export class RetainedSlide {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 11);
-    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 18);
+    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 19);
     this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 10);
     this.rowHeights = new SlideRecords(storage, 1);
     this.columnWidths = new SlideRecords(storage, 1);
@@ -243,11 +244,13 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   }
   if(slide.boxes.count){
     for(let index=0;index<slide.boxes.count;index++){
-      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind]=await slide.boxes.get(index);
+      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind,blur]=await slide.boxes.get(index);
       // DrawingML rotates clockwise about this shape's center, in slide space.
       const radians=rotation!*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians),cx=x!+width!/2,cy=topY!-height!/2;
       await pdf.append(`q\n${[cos,-sin,sin,cos,cx-cos*cx-sin*cy,cy+sin*cx-cos*cy].map(formatPdfNumber).join(' ')} cm\n`);
-      if (fill! >= 0 && opacity! > 0) {
+      if (blur! > 0 && fill! >= 0 && opacity! > 0) {
+        await renderSlideShadow(pdf, storage, signal, x!, topY!, width!, height!, geometryKind!, fill!, opacity!, blur!);
+      } else if (fill! >= 0 && opacity! > 0) {
         await pdf.append('q\n');
         if (opacity! < 1) await pdf.fillOpacity(opacity!);
         await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((fill! >> shift & 255)/255)).join(' ')} rg\n`);

@@ -1,3 +1,5 @@
+import { docxParagraphBorder } from "./docx-paragraph-borders.js";
+import { packRunBorder } from "./docx-run-border.js";
 import { docxNoteHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxRunColor } from "./docx-color.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
@@ -42,10 +44,10 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
 }
 
 /** Index run flags, half-point size and color by source text position, using bounded backing storage. */
-export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false): Promise<{runs: IntegerTable; paragraphStyles: IntegerTable; spacing: IntegerTable; shadows: IntegerTable; imprints: IntegerTable; emphasis: IntegerTable; shading: IntegerTable} | undefined> {
+export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false): Promise<{runs: IntegerTable; paragraphStyles: IntegerTable; spacing: IntegerTable; shadows: IntegerTable; imprints: IntegerTable; emphasis: IntegerTable; shading: IntegerTable; borders: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) {
-    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "strike", "sz", ...(pdf ? ["outline", "em", "color", "kern", "highlight", "shd", "u", "vertAlign", "spacing", "w", "emboss", "shadow", "imprint"] : [])], true, true)) { found = true; break; }
+    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "strike", "sz", ...(pdf ? ["bdr", "outline", "em", "color", "kern", "highlight", "shd", "u", "vertAlign", "spacing", "w", "emboss", "shadow", "imprint"] : [])], true, true)) { found = true; break; }
   }
   if (!found) return undefined;
   const open = (source: OfficeXml) => openRetainedXmlDocument(source.xml.read({start: 0, length: source.xml.byteLength}), {
@@ -61,6 +63,17 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     const shadows = new IntegerTable(storage), shadowScopes = new IntegerTable(storage);
     const emphasis = new IntegerTable(storage), emphasisScopes = new IntegerTable(storage);
     const shading = new IntegerTable(storage), shadingScopes = new IntegerTable(storage);
+    const borders = new IntegerTable(storage), borderScopes = new IntegerTable(storage);
+    const runBorder = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
+      const property = pdf && await child(owner, properties, "bdr");
+      if (!property) return undefined;
+      const values = [];
+      for (const name of ["val", "sz", "color", "space"]) {
+        const value = await attribute(owner, property, name);
+        values.push(value ? await small(owner.text(value)) : undefined);
+      }
+      return values[0] === "single" ? packRunBorder(docxParagraphBorder(values[0], values[1], values[2], values[3])) : 0n;
+    };
     const runShading = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = pdf && await child(owner, properties, "shd");
       if (!property) return undefined;
@@ -139,11 +152,12 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const color = docxNoteHighlight(value ? await small(owner.text(value)) : undefined);
       return (active & ~(31n << 43n)) | (BigInt(color === undefined ? 0 : Object.values(docxNoteHighlightColors).indexOf(color) + 1) << 43n);
     };
-    let defaultSpacing = 0, defaultShadow = false, defaultImprint = false, defaultEmphasis = 0, defaultShading = 0n;
+    let defaultSpacing = 0, defaultShadow = false, defaultImprint = false, defaultEmphasis = 0, defaultShading = 0n, defaultBorder = 0n;
     let defaults = 0n, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
     if (definitions) {
       const documentDefaults = await child(definitions, definitions.root, "docDefaults");
       const properties = await child(definitions, await child(definitions, documentDefaults, "rPrDefault"), "rPr");
+      defaultBorder = await runBorder(definitions, properties) ?? 0n;
       defaultShading = await runShading(definitions, properties) ?? 0n;
       defaultSpacing = await tracking(definitions, properties) ?? 0;
       const shadow = pdf && await child(definitions, properties, "shadow");
@@ -175,7 +189,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const entry = id && await names.get(await retain(owner.text(id)));
       return entry && definitions ? definitions.node(entry.position) : undefined;
     };
-    const inherit = async (style: RetainedXmlNode | undefined, active: bigint, paragraph = false, activeSpacing = defaultSpacing, activeShadow = defaultShadow, activeImprint = defaultImprint, activeEmphasis = defaultEmphasis, activeShading = defaultShading) => {
+    const inherit = async (style: RetainedXmlNode | undefined, active: bigint, paragraph = false, activeSpacing = defaultSpacing, activeShadow = defaultShadow, activeImprint = defaultImprint, activeEmphasis = defaultEmphasis, activeShading = defaultShading, activeBorder = defaultBorder) => {
+      let inheritedBorder: bigint | undefined;
       let inheritedShading: bigint | undefined;
       let inheritedEmphasis: number | undefined;
       let inheritedSpacing: number | undefined, inheritedScale: bigint | undefined;
@@ -185,6 +200,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (visited % 64 === 0) await yieldTurn(context.signal);
         if (visited >= styleCount) throw new Error("Invalid DOCX style inheritance cycle");
         const properties = await child(definitions, style, "rPr");
+        inheritedBorder ??= await runBorder(definitions, properties);
         inheritedShading ??= await runShading(definitions, properties);
         const shadow = pdf && await child(definitions, properties, "shadow");
         if (shadow && await enabled(definitions, shadow)) activeShadow = !activeShadow;
@@ -215,7 +231,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (inheritedAlignment !== undefined) active = (active & ~(3n << 50n)) | (inheritedAlignment << 50n);
       if (inheritedUnderline !== undefined) active = (active & ~(3n << 48n)) | (inheritedUnderline << 48n);
       if (inheritedKerning !== undefined) active = inheritedKerning ? active | 65536n : active & ~65536n;
-      return {active: inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n), activeSpacing: inheritedSpacing ?? activeSpacing, activeShadow, activeImprint, activeEmphasis: inheritedEmphasis ?? activeEmphasis, activeShading: inheritedShading ?? activeShading};
+      return {active: inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n), activeSpacing: inheritedSpacing ?? activeSpacing, activeShadow, activeImprint, activeEmphasis: inheritedEmphasis ?? activeEmphasis, activeShading: inheritedShading ?? activeShading, activeBorder: inheritedBorder ?? activeBorder};
     };
     // Source element names start after byte zero; reserve zero for the default paragraph font.
     await runProperties.set(0n, (await inherit(defaultStyle, defaults, true)).active);
@@ -228,18 +244,20 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let activeImprint = depth > 1 ? Boolean(await imprintScopes.get(BigInt(depth - 1)) ?? BigInt(defaultImprint)) : defaultImprint;
       let activeShadow = depth > 1 ? Boolean(await shadowScopes.get(BigInt(depth - 1)) ?? BigInt(defaultShadow)) : defaultShadow;
       let activeSpacing = depth > 1 ? Number(await spacingScopes.get(BigInt(depth - 1)) ?? BigInt(defaultSpacing + 2147483648)) - 2147483648 : defaultSpacing;
+      let activeBorder = depth > 1 ? await borderScopes.get(BigInt(depth - 1)) ?? defaultBorder : defaultBorder;
       let activeShading = depth > 1 ? await shadingScopes.get(BigInt(depth - 1)) ?? defaultShading : defaultShading;
       let activeEmphasis = depth > 1 ? Number(await emphasisScopes.get(BigInt(depth - 1)) ?? BigInt(defaultEmphasis)) : defaultEmphasis;
       if (await word(document, node, "p")) {
         const selector = await child(document, await child(document, node, "pPr"), "pStyle");
-        ({active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading} = await inherit(await lookup(document, selector) ?? defaultStyle, defaults, true));
+        ({active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder} = await inherit(await lookup(document, selector) ?? defaultStyle, defaults, true));
         await paragraphStyles.set(BigInt(node.name.start), active);
         // Paragraph-mark formatting does not become the default for child runs.
         const markSize = await size(document, await child(document, await child(document, node, "pPr"), "rPr"));
         await runProperties.set(BigInt(node.name.start), markSize === undefined ? active : (active & ~(2047n << 5n)) | (markSize << 5n));
       } else if (await word(document, node, "r")) {
         const properties = await child(document, node, "rPr");
-        ({active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading} = await inherit(await lookup(document, await child(document, properties, "rStyle")), active, false, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading));
+        ({active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder} = await inherit(await lookup(document, await child(document, properties, "rStyle")), active, false, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder));
+        activeBorder = await runBorder(document, properties) ?? activeBorder;
         activeShading = await runShading(document, properties) ?? activeShading;
         const shadow = pdf && await child(document, properties, "shadow");
         if (shadow) activeShadow = await enabled(document, shadow);
@@ -267,12 +285,14 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (background) active = await highlight(document, background, active);
       } else if (await word(document, node, "t") || ["tab", "br", "cr", "oMath", "oMathPara", "footnoteRef", "endnoteRef", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) {
         await runProperties.set(BigInt(node.name.start), active | 8n);
+        if (activeBorder) await borders.set(BigInt(node.name.start), activeBorder);
         if (activeShading) await shading.set(BigInt(node.name.start), activeShading);
         if (activeImprint) await imprints.set(BigInt(node.name.start), 1n);
         if (activeShadow) await shadows.set(BigInt(node.name.start), 1n);
         if (activeEmphasis) await emphasis.set(BigInt(node.name.start), BigInt(activeEmphasis));
         if (activeSpacing) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
       }
+      await borderScopes.set(BigInt(depth), activeBorder);
       await shadingScopes.set(BigInt(depth), activeShading);
       await emphasisScopes.set(BigInt(depth), BigInt(activeEmphasis));
       await scopes.set(BigInt(depth), active);
@@ -281,7 +301,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       await spacingScopes.set(BigInt(depth), BigInt(activeSpacing + 2147483648));
     }
     failed = false;
-    return {runs: runProperties, paragraphStyles, spacing, shadows, imprints, emphasis, shading};
+    return {runs: runProperties, paragraphStyles, spacing, shadows, imprints, emphasis, shading, borders};
   } finally {
     try { await definitions?.close().catch(error => { if (!failed) throw error; }); }
     finally { await document.close().catch(error => { if (!failed) throw error; }); }

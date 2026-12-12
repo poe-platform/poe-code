@@ -1,3 +1,4 @@
+import { unpackRunBorder } from "./docx-run-border.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { RetainedDocxComments } from "./retained-docx-comments.js";
@@ -481,6 +482,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         const reference = resolveNotes.has(name);
         const characterSpacing = !reference && !math && !image ? Number(await runProperties?.spacing.get(BigInt(run.name.start)) ?? 2147483648n) - 2147483648 : 0;
+        const runBorder = !table && !reference && !math && !image && !pageField ? unpackRunBorder(await runProperties?.borders.get(BigInt(run.name.start)) ?? 0n) : undefined;
         const shading = !reference && !math && !image && !pageField ? await runProperties?.shading.get(BigInt(run.name.start)) ?? 0n : 0n;
         const imprint = !reference && !math && !image && Boolean(await runProperties?.imprints.get(BigInt(run.name.start)));
         const shadow = !reference && !math && !image && Boolean(await runProperties?.shadows.get(BigInt(run.name.start)));
@@ -488,7 +490,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const horizontalScale = !reference && !math && !image ? Number((inherited >> 52n) & 1023n) : 0;
         const emboss = Boolean(inherited & (1n << 63n)) && !reference && !math && !image;
         const outline = !reference && !math && !image && Boolean(inherited & (1n << 62n));
-        if (imprint || shadow || shading || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (runBorder || imprint || shadow || shading || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold || heading), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
@@ -505,7 +507,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[86] = strike === "double" ? 2 : Number(strike);
           bytes[87] = underline;
           bytes[88] = image ? 3 : Number(highlight);
-          if (shading && !highlight) {
+          if (runBorder) {
+            bytes[118] |= 2;
+            const payload = await literal(JSON.stringify({border: runBorder, shading: shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined}));
+            view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
+          }
+          if (shading && !highlight && !runBorder) {
             bytes[88] = 2;
             view.setUint32(48, Number(shading - 1n));
           }

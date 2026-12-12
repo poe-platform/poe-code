@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { CosByteLexer, parseContentOperators, PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -23,7 +23,18 @@ async function convert(input: Uint8Array, route: Route) {
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
     assert.deepEqual(files.get("/input.docx"), original);
-    return PdfDocument.load(route === "sync" || route === "async" ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf"));
+    const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf"));
+    for (let index = 0; index < pdf.pageCount; index++) {
+      const bytes = pdf.getPage(index).getRawContentStream(), lexer = new CosByteLexer(bytes);
+      const operators: string[] = [];
+      for (let token = lexer.nextToken(); token; token = lexer.nextToken()) {
+        if (token.kind === "keyword") operators.push(token.value);
+      }
+      // Content parsing repairs joined operators such as EMCBT. Check the raw
+      // tokens too: valid exports must not rely on a reader repairing them.
+      assert.deepEqual(operators, [...parseContentOperators(bytes)].map(command => command.operator), "PDF operators have valid token boundaries");
+    }
+    return pdf;
   } finally { await fs.destroy(); }
 }
 

@@ -1,3 +1,5 @@
+import { packRunBorder, unpackRunBorder, sameRunBorder, runBorderLines } from "./docx-run-border.js";
+import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTextShadow } from "./docx-shadow.js";
 import {docxEmbossPaths} from "./docx-emboss.js";
 import { rectanglePdfPath } from "./rectangle-pdf-path.js";
@@ -39,7 +41,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
  * output objects live in caller storage, including arbitrarily long words. */
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
   title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
-  const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
+  const { signal } = context, wordBorders = new IntegerTable(storage), words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
   const retainGaps = !(text instanceof RetainedPlainText);
   let exportNotes = true, losslessImages = true, imageQuality = 90, maxImageResolution = 0;
   if (filterOptions?.trim().startsWith("{")) {
@@ -795,12 +797,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const outline = await text.outline?.(snapshot, block);
     const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
     const tabStops = await text.tabStops?.(snapshot, block, contentWidth) ?? [];
-    let hasInlineImages = false, hasEscapement = false;
+    let hasInlineImages = false, hasEscapement = false, hasRunBorders = false;
     let sized = !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
+      hasRunBorders ||= !!style.border;
       hasInlineImages ||= !!style.image;
       hasEscapement ||= style.escapementSize !== undefined;
-      if (style.emphasis || style.horizontalScale || style.characterSpacing || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
+      if (style.border || style.emphasis || style.horizontalScale || style.characterSpacing || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
     }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
@@ -866,8 +869,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         Number(await words.get(BigInt(word * 9 + 3))) / unitScale,
         Number(await words.get(BigInt(word * 9 + 4))) / unitScale);
     };
+    let wordBorder: DocxParagraphBorder | undefined, firstBorder: DocxParagraphBorder | undefined, gapBorder = 0n;
     const finishWord = async () => {
       if (!wordBytes) return;
+      wordUnits += (wordBorder ? wordBorder.width + wordBorder.space : 0) * unitScale;
+      if (hasRunBorders) {
+        await wordBorders.set(BigInt(count * 3), packRunBorder(firstBorder));
+        await wordBorders.set(BigInt(count * 3 + 1), packRunBorder(wordBorder));
+        await wordBorders.set(BigInt(count * 3 + 2), gapBorder);
+      }
+      wordBorder = undefined; firstBorder = undefined;
       await words.set(BigInt(count * 9), BigInt(start)); await words.set(BigInt(count * 9 + 1), BigInt(wordBytes));
       await words.set(BigInt(count * 9 + 2), BigInt(wordUnits));
       await words.set(BigInt(count * 9 + 3), BigInt(Math.ceil(ascent * 1000)));
@@ -923,7 +934,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await words.set(BigInt(count * 9 + field), BigInt(value));
             count++; gapUnits = 0; whitespace = true; position += bytes; continue;
           }
-          if (!whitespace) { gapPosition = position; gapUnits = 0; }
+          if (!whitespace) { gapPosition = position; gapUnits = 0; gapBorder = packRunBorder(active?.border); }
+          else if (gapBorder !== packRunBorder(active?.border)) gapBorder = 0n;
           if (!whitespace || retainGaps) gapUnits += sized ? Math.ceil((bidi ? bidi.widthAt(position) : docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100) * unitScale) : space;
           gapUnits += kernUnits + Math.round((active?.spaceExpansion ?? 0) * unitScale);
           whitespace = true;
@@ -947,13 +959,26 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           let units = image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100 * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
           if (!afterSpace) units += kernUnits;
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
-          if ((columns || sized) && wordBytes && wordUnits + units > maximum) {
+          const clearance = active?.border ? active.border.width + active.border.space : 0;
+          const transition = sameRunBorder(wordBorder, active?.border) ? 0 : (wordBorder ? wordBorder.width + wordBorder.space : 0) + clearance;
+          if ((columns || sized) && wordBytes && wordUnits + units + (transition + clearance) * unitScale > maximum) {
             await finishWord(); gapUnits = 0; gapPosition = position;
             if (!afterSpace) units -= kernUnits;
           }
+          if (!wordBytes) firstBorder = active?.border;
+          if (!sameRunBorder(wordBorder, active?.border)) {
+            units += ((wordBorder ? wordBorder.width + wordBorder.space : 0) + (active?.border ? active.border.width + active.border.space : 0)) * unitScale;
+          }
+          wordBorder = active?.border;
+          const borderClearance = active?.border ? active.border.width + active.border.space : 0;
           // Impress paints list labels against the body line without enlarging it.
           if (!active?.presentationMarker) {
-            if (active?.emphasis && !math && !image) {
+            if (active?.border && !math && !image) {
+              const a = docxParagraphAscent(lineSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+              ascent = Math.max(ascent, a + borderClearance + ascentOffset);
+              descent = Math.max(descent, runHeight - a + borderClearance);
+              natural = Math.max(natural, runHeight + 2 * borderClearance);
+            } else if (active?.emphasis && !math && !image) {
               const bounds = docxEmphasisMetrics(active.emphasis, lineSize, active.bold ?? heading, !!active.italic, active.fontFamily);
               ascent = Math.max(ascent, bounds.ascent + ascentOffset);
               descent = Math.max(descent, bounds.descent);
@@ -1040,7 +1065,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         const next = Number(await words.get(BigInt(end * 9 + 2)));
         const encodedGap = Number(await words.get(BigInt(end * 9 + 5)));
-        const space = encodedGap % 2 ? -(encodedGap + 1) / 2 : encodedGap / 2;
+        let space = encodedGap % 2 ? -(encodedGap + 1) / 2 : encodedGap / 2;
+        const currentBorder = hasRunBorders ? await wordBorders.get(BigInt(end * 3)) : undefined;
+        if (end > first && currentBorder && currentBorder === await wordBorders.get(BigInt((end - 1) * 3 + 1)) && currentBorder === await wordBorders.get(BigInt(end * 3 + 2))) {
+          const border = unpackRunBorder(currentBorder)!;
+          space -= 2 * (border.width + border.space) * unitScale;
+        }
         if (next === 0 && !Number(await words.get(BigInt(end * 9 + 1)))) {
           if (!natural) natural = Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000;
           break;
@@ -1230,6 +1260,30 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         ? Math.max(0, lineWidth(firstLine) - justificationWidth) / gaps : 0;
       let spacingLoss = 0;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
+      let runBox: {border: DocxParagraphBorder; left: number; ascent: number; descent: number} | undefined;
+      const finishRunBorder = async () => {
+        if (!runBox) return;
+        const {border, left, ascent, descent} = runBox;
+        x += border.width + border.space;
+        const color = [0, 2, 4].map(i => parseInt(border.color.slice(i, i + 2), 16) / 255).join(" ");
+        await pdf.append(`ET\nq\n${color} RG\n${border.width} w\n`);
+        for (const [x1, y1, x2, y2] of runBorderLines(border, left, x, y + ascent, y - descent))
+          await pdf.append(`${x1} ${y1} m ${x2} ${y2} l S\n`);
+        await pdf.append(`Q\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+        runBox = undefined;
+      };
+      const changeRunBorder = async (active: typeof paragraphStyle) => {
+        if (!sameRunBorder(runBox?.border, active?.border)) await finishRunBorder();
+        if (!active?.border) return;
+        const border = active.border, clearance = border.width + border.space;
+        const a = docxParagraphAscent(active.size ?? size, active.bold ?? heading, !!active.italic, active.fontFamily) + clearance;
+        const d = docxFontHeight(active.size ?? size, active.bold ?? heading, !!active.italic, active.fontFamily) + 2 * clearance - a;
+        if (!runBox) {
+          runBox = {border, left: x, ascent: a, descent: d};
+          x += clearance;
+          await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+        } else { runBox.ascent = Math.max(runBox.ascent, a); runBox.descent = Math.max(runBox.descent, d); }
+      };
       const emitBookmarks = async (offset: number) => {
         while (bookmark && !bookmark.done && bookmark.value.offset <= offset) {
           const lineTop = y + ascent - ascentOffset;
@@ -1344,6 +1398,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
             hasRevision ||= !!active?.revision;
+            if (hasRunBorders) await changeRunBorder(active);
             await emitBookmarks(offset);
             await emitComments(offset);
             const end = Math.min(limit, bookmark && !bookmark.done ? bookmark.value.offset : limit, comment && !comment.done ? comment.value.offset : limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
@@ -1478,7 +1533,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     signal.throwIfAborted();
                     await pdf.append(serializeContentAst([shadow]));
                   }
-                  await pdf.append(`BT\n${scale} 0 0 1 ${x} ${y} Tm\n`);
+                  await pdf.append(`\nBT\n${scale} 0 0 1 ${x} ${y} Tm\n`);
                 }
                 if ((active?.emboss || active?.imprint) && value) {
                   await pdf.emboss(docxEmbossPaths(value, x, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, scale, undefined, active.imprint ? -0.3 : 0.3), paint);
@@ -1599,10 +1654,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const rise = active.baselineRise ?? docxScript(active.size ?? size, active.verticalAlign, active.bold ?? heading, !!active.italic, active.fontFamily).baselineRise;
             await decorate(active, left, left + width, rise, color, true);
           }
+          if (runBox && sameRunBorder(runBox.border, active?.border)) x += width;
           left += width;
           offset = next;
         }
       }
+      await finishRunBorder();
       await finishWave();
       if (end >= count) { await emitBookmarks(Infinity); await emitComments(Infinity); }
       await finishLink();

@@ -3,16 +3,24 @@ import { test, mock } from "node:test";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import os from "node:os";
-import { syncBuiltinESMExports } from "node:module";
+import { findPackageJSON, syncBuiltinESMExports } from "node:module";
+import { pathToFileURL } from "node:url";
 import { createFsFromVolume, Volume } from "memfs";
 import * as own from "../dist/index.js";
-const original = await import(new URL("./skill-bridge.js", import.meta.resolve("@poe-code/agent-spawn")));
+const reference = import.meta.resolve("@poe-code/agent-spawn");
+const original = await import(new URL("./skill-bridge.js", reference));
 import { getAgentConfig, resolveSkillDir } from "@poe-code/agent-skill-config/node";
 import { resetOutputFormatCache as resetOwnOutputFormatCache } from "../dist/design/index.js";
 import { resetOutputFormatCache } from "toolcraft-design";
 import { setGitDirRunnerForTest as setOwnGitRunner } from "../dist/skills/index.js";
 import { setGitDirRunnerForTest as setHookGitRunner } from "../dist/hooks/skill/testing.js";
-import { setGitDirRunnerForTest as setSdkGitRunner } from "@poe-code/agent-skill-config/node";
+const referenceGitRunners = [];
+for (const referrer of [reference, findPackageJSON("@poe-code/agent-hook-config", reference)]) {
+  const skillPackage = findPackageJSON("@poe-code/agent-skill-config", referrer);
+  const skillManifest = JSON.parse(fs.readFileSync(skillPackage, "utf8"));
+  const skills = await import(new URL(skillManifest.exports["./node"].import, pathToFileURL(skillPackage)));
+  referenceGitRunners.push(skills.setGitDirRunnerForTest);
+}
 
 const volume = Volume.fromJSON({}),
   memory = createFsFromVolume(volume);
@@ -40,7 +48,7 @@ mock.method(os, "homedir", () => "/home/resource-test");
 syncBuiltinESMExports();
 const cwd = "/workspace/resource-test",
   home = "/home/resource-test";
-for (const setter of [setOwnGitRunner, setHookGitRunner, setSdkGitRunner])
+for (const setter of [setOwnGitRunner, setHookGitRunner, ...referenceGitRunners])
   setter(() => cwd + "/.git");
 function run(api, references, hooks) {
   volume.reset();

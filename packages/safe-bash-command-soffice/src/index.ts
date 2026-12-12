@@ -1729,6 +1729,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const {size: paintSize, baselineRise} = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const rise = active?.baselineRise ?? baselineRise;
               const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+              if (active?.highlight && !active.math && !active.image) {
+                const portionSize = active.escapementSize ?? active.size ?? size;
+                const portionRise = active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
+                const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+                page.drawRect({x, y: y + portionRise - descent, width, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
+              }
               const paint = active?.underlineColor ?? active?.color;
               const stroke = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color;
               if (active?.underline === 4) addWave(active, x, x + width, paintSize, rise, stroke);

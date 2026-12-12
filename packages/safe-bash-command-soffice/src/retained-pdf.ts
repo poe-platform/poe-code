@@ -1804,6 +1804,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const next = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
           const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
           const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (next - offset);
+          if (active?.highlight && !frame && retainGaps && !active.math && !active.image) {
+            const portionSize = active.escapementSize ?? active.size ?? size;
+            const rise = active.escapementSize !== undefined || active.verticalAlign ? 0 : active.baselineRise ?? 0;
+            const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+            const color = active.highlight;
+            await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${left} ${y + rise - descent} ${width} ${ascent + descent} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+          }
           if (active && ((!frame && retainGaps) || active.revision) && (active.underline || active.strike) && !active.math && !active.image) {
             hasRevision ||= !!active.revision;
             const color = active.color ? [0, 2, 4].map(i => parseInt(active.color!.slice(i, i + 2), 16) / 255).join(" ") : defaultPaint;

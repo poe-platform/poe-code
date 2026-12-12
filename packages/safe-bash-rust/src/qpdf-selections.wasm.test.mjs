@@ -15,7 +15,7 @@ for (const fixture of fixtures) test(`qpdf primary trailer selection match quali
     assert.deepEqual([result.exitCode, result.stderr, Buffer.from(result.stdoutBytes)],
       [expected.status, expected.stderr, Buffer.from(expected.stdout, "base64")]);
     assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
-    if (fixture.outputPages !== undefined) {
+    if (expected.status !== 2 && fixture.outputPages !== undefined) {
       const output = await shell.exec("qpdf out.pdf --show-npages");
       assert.deepEqual([output.exitCode, output.stdout, output.stderr], [0, `${fixture.outputPages}\n`, ""]);
     }

@@ -27,7 +27,12 @@
     "defaultPages": 1,
     "status": 3,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "name": "absent",
@@ -39,7 +44,12 @@
     "defaultPages": 1,
     "status": 3,
     "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUK",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUK",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "name": "absent",
@@ -56,6 +66,11 @@
       "status": 3,
       "stdout": "bnVsbAo=",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgMTAgPj4K",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -69,7 +84,12 @@
     "defaultPages": 1,
     "status": 3,
     "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogW10sCiAgICAgICJpbWFnZXMiOiBbXSwKICAgICAgImxhYmVsIjogbnVsbCwKICAgICAgIm9iamVjdCI6ICIzIDAgUiIsCiAgICAgICJvdXRsaW5lcyI6IFtdLAogICAgICAicGFnZXBvc2Zyb20xIjogMQogICAgfQogIF0KfQo=",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogW10sCiAgICAgICJpbWFnZXMiOiBbXSwKICAgICAgImxhYmVsIjogbnVsbCwKICAgICAgIm9iamVjdCI6ICIzIDAgUiIsCiAgICAgICJvdXRsaW5lcyI6IFtdLAogICAgICAicGFnZXBvc2Zyb20xIjogMQogICAgfQogIF0KfQo=",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "name": "absent",
@@ -82,7 +102,12 @@
     "outputPages": 1,
     "status": 3,
     "stdout": "",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "name": "absent",
@@ -94,7 +119,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\n"
+    }
   },
   {
     "name": "absent",
@@ -106,7 +136,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\n"
+    }
   },
   {
     "name": "absent",
@@ -123,7 +158,12 @@
     "outputPages": 1,
     "status": 3,
     "stdout": "",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "name": "absent",
@@ -139,7 +179,12 @@
     "outputPages": 1,
     "status": 3,
     "stdout": "",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "name": "absent",
@@ -156,7 +201,12 @@
     "outputPages": 1,
     "status": 0,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "name": "absent",
@@ -171,7 +221,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    }
   },
   {
     "name": "missing",
@@ -374,7 +429,12 @@
     "outputPages": 1,
     "status": 0,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "name": "missing",
@@ -389,7 +449,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    }
   },
   {
     "name": "null",
@@ -406,6 +471,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -423,6 +493,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -440,6 +515,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -457,6 +537,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -475,6 +560,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -492,6 +582,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -504,7 +599,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    }
   },
   {
     "name": "null",
@@ -516,7 +616,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    }
   },
   {
     "name": "null",
@@ -537,6 +642,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -557,6 +667,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -574,7 +689,12 @@
     "outputPages": 1,
     "status": 0,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    }
   },
   {
     "name": "null",
@@ -589,7 +709,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    }
   },
   {
     "name": "number",
@@ -606,6 +731,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -623,6 +753,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -640,6 +775,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -657,6 +797,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -675,6 +820,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -692,6 +842,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -704,7 +859,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    }
   },
   {
     "name": "number",
@@ -716,7 +876,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    }
   },
   {
     "name": "number",
@@ -737,6 +902,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -757,6 +927,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -774,7 +949,12 @@
     "outputPages": 1,
     "status": 0,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    }
   },
   {
     "name": "number",
@@ -789,7 +969,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    }
   },
   {
     "name": "noPages",
@@ -806,6 +991,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -823,6 +1013,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -840,6 +1035,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -857,6 +1057,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -875,6 +1080,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -892,6 +1102,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -904,7 +1119,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\n"
+    }
   },
   {
     "name": "noPages",
@@ -916,7 +1136,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\n"
+    }
   },
   {
     "name": "noPages",
@@ -937,6 +1162,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -957,6 +1187,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -974,7 +1209,12 @@
     "outputPages": 1,
     "status": 0,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "name": "noPages",
@@ -989,7 +1229,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    }
   },
   {
     "name": "missingPages",
@@ -1006,6 +1251,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -1023,6 +1273,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -1040,6 +1295,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -1057,6 +1317,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -1075,6 +1340,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -1092,6 +1362,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -1104,7 +1379,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\n"
+    }
   },
   {
     "name": "missingPages",
@@ -1116,7 +1396,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\n"
+    }
   },
   {
     "name": "missingPages",
@@ -1137,6 +1422,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -1157,6 +1447,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -1174,7 +1469,12 @@
     "outputPages": 1,
     "status": 0,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "name": "missingPages",
@@ -1189,7 +1489,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    }
   },
   {
     "name": "valid",
@@ -1201,7 +1506,12 @@
     "defaultPages": 1,
     "status": 3,
     "stdout": "MQo=",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "MQo=",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "name": "valid",
@@ -1213,7 +1523,12 @@
     "defaultPages": 1,
     "status": 3,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "name": "valid",
@@ -1225,7 +1540,12 @@
     "defaultPages": 1,
     "status": 3,
     "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUKOS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwMQo=",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUKOS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwMQo=",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "name": "valid",
@@ -1242,6 +1562,11 @@
       "status": 3,
       "stdout": "bnVsbAo=",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgOSAwIFIgPj4K",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -1255,7 +1580,12 @@
     "defaultPages": 1,
     "status": 3,
     "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogW10sCiAgICAgICJpbWFnZXMiOiBbXSwKICAgICAgImxhYmVsIjogbnVsbCwKICAgICAgIm9iamVjdCI6ICIzIDAgUiIsCiAgICAgICJvdXRsaW5lcyI6IFtdLAogICAgICAicGFnZXBvc2Zyb20xIjogMQogICAgfQogIF0KfQo=",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogW10sCiAgICAgICJpbWFnZXMiOiBbXSwKICAgICAgImxhYmVsIjogbnVsbCwKICAgICAgIm9iamVjdCI6ICIzIDAgUiIsCiAgICAgICJvdXRsaW5lcyI6IFtdLAogICAgICAicGFnZXBvc2Zyb20xIjogMQogICAgfQogIF0KfQo=",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "name": "valid",
@@ -1268,7 +1598,12 @@
     "outputPages": 1,
     "status": 3,
     "stdout": "",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "name": "valid",
@@ -1280,7 +1615,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\n"
+    }
   },
   {
     "name": "valid",
@@ -1292,7 +1632,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\n"
+    }
   },
   {
     "name": "valid",
@@ -1309,7 +1654,12 @@
     "outputPages": 1,
     "status": 3,
     "stdout": "",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "name": "valid",
@@ -1325,7 +1675,12 @@
     "outputPages": 1,
     "status": 3,
     "stdout": "",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "name": "valid",
@@ -1342,7 +1697,12 @@
     "outputPages": 1,
     "status": 0,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "name": "valid",
@@ -1357,7 +1717,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: parsing numeric range for overlay \"to\" pages: error at * in numeric range *1-z: number 1 out of range\n"
+    }
   },
   {
     "name": "zeroPages",
@@ -1367,9 +1732,19 @@
       "--show-npages"
     ],
     "defaultPages": 0,
-    "status": 3,
-    "stdout": "MAo=",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "name": "zeroPages",
@@ -1379,9 +1754,19 @@
       "--check"
     ],
     "defaultPages": 0,
-    "status": 3,
-    "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkK",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "name": "zeroPages",
@@ -1391,9 +1776,19 @@
       "--show-xref"
     ],
     "defaultPages": 0,
-    "status": 3,
-    "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUKOC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDI1MAo5LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMjAxCg==",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "name": "zeroPages",
@@ -1403,13 +1798,18 @@
       "--show-object=trailer"
     ],
     "defaultPages": 0,
-    "status": 3,
-    "stdout": "PDwgL1Jvb3QgOSAwIFIgPj4K",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n",
     "buffered": {
-      "status": 3,
-      "stdout": "bnVsbAo=",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
     }
   },
   {
@@ -1421,9 +1821,19 @@
       "--json-key=pages"
     ],
     "defaultPages": 0,
-    "status": 3,
-    "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFtdCn0K",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "name": "zeroPages",
@@ -1433,10 +1843,19 @@
       "out.pdf"
     ],
     "defaultPages": 0,
-    "outputPages": 0,
-    "status": 3,
+    "status": 2,
     "stdout": "",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "name": "zeroPages",
@@ -1448,7 +1867,12 @@
     "defaultPages": 0,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\n"
+    }
   },
   {
     "name": "zeroPages",
@@ -1460,7 +1884,12 @@
     "defaultPages": 0,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\n"
+    }
   },
   {
     "name": "zeroPages",
@@ -1476,7 +1905,17 @@
     "defaultPages": 0,
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *1: number 1 out of range\n"
+    "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "name": "zeroPages",
@@ -1491,7 +1930,17 @@
     "defaultPages": 0,
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *1-z: number 1 out of range\n"
+    "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "name": "zeroPages",
@@ -1507,7 +1956,12 @@
     "defaultPages": 0,
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *1: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *1: number 1 out of range\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "name": "zeroPages",
@@ -1522,6 +1976,11 @@
     "defaultPages": 0,
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *1-z: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *1-z: number 1 out of range\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *1-z: number 1 out of range\n"
+    }
   }
 ]

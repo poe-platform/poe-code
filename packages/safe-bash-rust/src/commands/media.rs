@@ -7919,6 +7919,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                     | pdf_reader::NO_CATALOG
                     | pdf_reader::NO_TRAILER
                     | pdf_reader::NO_PAGE_TREE
+                    | pdf_reader::NO_RECOVERED_PAGES
                     | pdf_reader::PASSWORD
                     | pdf_reader::UNSUPPORTED),
                 ) = source
@@ -8550,6 +8551,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                                     | pdf_reader::NO_CATALOG
                                     | pdf_reader::NO_TRAILER
                                     | pdf_reader::NO_PAGE_TREE
+                                    | pdf_reader::NO_RECOVERED_PAGES
                                     | pdf_reader::PASSWORD
                                     | pdf_reader::UNSUPPORTED
                             ) {

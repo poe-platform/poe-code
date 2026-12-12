@@ -191,6 +191,11 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     if (root?.value.kind !== "dict" || (document.crossReference.revisionCount > 0 && dictGet(document.crossReference.trailer, "Root")?.kind !== "ref")) return await diagnostic(`qpdf: ${inputName}: unable to find /Root dictionary\n`);
     const pages = await document.lookup(dictGet(root.value, "Pages"));
     if (pages?.value.kind !== "dict" || pages.stream) return await diagnostic(`qpdf: ${inputName ?? "empty"}: unable to find page tree\n`);
+    if (document.crossReference.revisionCount === 0) {
+      let foundPage = false;
+      for await (const page of document.pages()) { void page; foundPage = true; break; }
+      if (!foundPage) return await diagnostic(`qpdf: ${inputName}: unable to find any pages while recovering damaged file\n`);
+    }
     if (options.updateFromJsonFiles.length) {
       jsonDocument = await QpdfJsonDocument.fromDocument(document, source, storage, { signal });
       for (const path of options.updateFromJsonFiles) {

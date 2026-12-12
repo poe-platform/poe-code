@@ -194,10 +194,14 @@ impl<'a> Objects<'a> {
         }
     }
 
-    pub(super) fn require_page_tree(&mut self, catalog: &Value<'a>) -> Result<(), &'static str> {
+    pub(super) fn require_page_tree(&mut self, root: ObjectId, catalog: &Value<'a>) -> Result<(), &'static str> {
         let pages = catalog.get(b"Pages").and_then(|value| self.lookup_object(value));
         if !matches!(pages, Some((_, Value::Dict(_), None))) {
             return Err(super::NO_PAGE_TREE);
+        }
+        if self.qpdf && self.recovered_trailer.is_some() {
+            let (pages, _, _) = self.repair_pages(root, 0, "").ok_or("invalid PDF object graph")?;
+            if pages.is_empty() { return Err(super::NO_RECOVERED_PAGES); }
         }
         Ok(())
     }
@@ -281,9 +285,9 @@ impl<'a> Objects<'a> {
 impl<'a> PageSource<'a> {
     pub(in super::super) fn qpdf_inspection(bytes: &'a [u8], password: &str) -> Result<Self, &'static str> {
         let (mut objects, trailer) = index(bytes, password, true)?;
-        let catalog = trailer.get(b"Root").and_then(Value::reference)
-            .and_then(|id| objects.object(id)).ok_or(super::NO_ROOT)?.0;
-        objects.require_page_tree(&catalog)?;
+        let root = trailer.get(b"Root").and_then(Value::reference).ok_or(super::NO_ROOT)?;
+        let catalog = objects.object(root).ok_or(super::NO_ROOT)?.0;
+        objects.require_page_tree(root, &catalog)?;
         Ok(Self {
             objects,
             fonts: BTreeMap::new(),
@@ -300,7 +304,7 @@ impl<'a> PageSource<'a> {
         let (mut objects, trailer) = index(bytes,password,qpdf)?;
         let root = trailer.get(b"Root").and_then(Value::reference).ok_or(INVALID)?;
         let catalog = objects.object(root).ok_or(INVALID)?.0;
-        objects.require_page_tree(&catalog)?;
+        objects.require_page_tree(root, &catalog)?;
         let (pages, tree) = objects.page_tree(root, &catalog, 0).ok_or(INVALID)?;
         let trailer = if qpdf { objects.recovered_trailer.clone().unwrap_or(trailer) } else { trailer };
         let meta = match trailer.get(b"Info").and_then(Value::reference) {
@@ -643,7 +647,9 @@ impl PageOutput {
                     let bytes = inputs[key]
                         .as_deref()
                         .ok_or_else(|| format!("cannot open {key}"))?;
-                    entry.insert(PageSource::open(bytes, supplied, edits.qpdf).map_err(|_| "invalid page selection")?)
+                    entry.insert(PageSource::open(bytes, supplied, edits.qpdf).map_err(|error| {
+                        format!("{key}: {}", if error == super::PASSWORD { "invalid password" } else { error })
+                    })?)
                 }
             };
             let mut indices = Vec::new();

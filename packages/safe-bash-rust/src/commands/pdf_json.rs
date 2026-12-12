@@ -311,8 +311,8 @@ impl<'a> PageSource<'a> {
         let include_objects = include(if version == 1 { "objects" } else { "qpdf" });
         let include_info = version == 1 && include("objectinfo");
         if ["pages", "pagelabels", "acroform", "outlines"].iter().any(|key| include(key)) || inline_images.is_some() {
-            self.objects.require_page_tree(&self.catalog)?;
             let root = self.trailer.get(b"Root").and_then(Value::reference).ok_or(INVALID)?;
+            self.objects.require_page_tree(root, &self.catalog)?;
             (self.pages, self.tree) = self.objects.page_tree(root, &self.catalog, 0).ok_or(INVALID)?;
         }
         if include_objects || include_info {

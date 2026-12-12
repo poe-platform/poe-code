@@ -1319,6 +1319,10 @@ function* executeQpdfCli(
     return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile ?? "empty"}: unable to find page tree\n` };
   }
 
+  if (baseDoc.cos.revisions.length === 0 && baseDoc.getPageCount() === 0) {
+    return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: unable to find any pages while recovering damaged file\n` };
+  }
+
   if (updateFromJsonFiles.length > 0) {
     for (const jsonPath of updateFromJsonFiles) {
       const jsonRaw = loadBytes(jsonPath);

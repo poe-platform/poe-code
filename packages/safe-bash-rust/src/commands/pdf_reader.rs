@@ -965,6 +965,7 @@ mod pdf_repair;
 mod pdf_page_repair;
 
 pub(super) const NO_PAGE_TREE: &str = "unable to find page tree";
+pub(super) const NO_RECOVERED_PAGES: &str = "unable to find any pages while recovering damaged file";
 pub(super) const NO_CATALOG: &str = "Unable to repair PDF: no /Type /Catalog object found";
 pub(super) const NO_ROOT: &str = "unable to find /Root dictionary";
 pub(super) const NO_TRAILER: &str = "unable to find trailer dictionary while recovering damaged file";
@@ -1058,7 +1059,9 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
         }
         // Stop inspection at a missing page-tree root, matching qpdf's fatal
         // initialization error. Valid roots expand only for page operations.
-        let valid_page_tree = catalog.as_ref().is_some_and(|catalog| objects.require_page_tree(catalog).is_ok());
+        let valid_page_tree = catalog.as_ref().and_then(|catalog| catalog.get(b"Pages"))
+            .and_then(|pages| objects.lookup_object(pages))
+            .is_some_and(|(_, pages, stream)| matches!(pages, Value::Dict(_)) && stream.is_none());
         if valid_page_tree && matches!(inspection, RecoveryInspection::Pages | RecoveryInspection::All { pages: true }) {
             if let Some(root) = trailer.get(b"Root").and_then(Value::reference)
                 && let Some((_, _, warnings)) = objects.repair_pages(root, 0, input) {

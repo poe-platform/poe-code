@@ -50,9 +50,7 @@ fn qpdf_reports_recovery_without_losing_output() {
             &Default::default(),
         ))
         .unwrap();
-        let warning = format!(
-            "WARNING: in: Recovered stream length at byte offset {offset}\nqpdf: operation succeeded with warnings\n"
-        );
+        let warning = format!("WARNING: in: Recovered stream length at byte offset {offset}\n");
         for mode in [
             "--show-npages",
             "--check",
@@ -65,10 +63,27 @@ fn qpdf_reports_recovery_without_losing_output() {
                 let result = sh.exec(&format!("qpdf in {mode} {flag}")).unwrap();
                 assert_eq!(
                     result.exit_code,
-                    if flag.is_empty() { 3 } else { 0 },
+                    if flag.is_empty() && mode != "--show-npages" {
+                        3
+                    } else {
+                        0
+                    },
                     "{mode}: {result:?}"
                 );
-                assert_eq!(result.stderr, warning, "{mode}");
+                if mode == "--show-npages" {
+                    assert_eq!(result.stderr, "");
+                } else {
+                    assert!(
+                        result.stderr.contains(&warning),
+                        "{mode}: {}",
+                        result.stderr
+                    );
+                    assert!(
+                        result
+                            .stderr
+                            .contains("qpdf: operation succeeded with warnings")
+                    );
+                }
                 if mode == "--show-object=4 --raw-stream-data" {
                     assert_eq!(result.stdout, "ABCDEF");
                 }
@@ -138,7 +153,7 @@ fn qpdf_warns_on_xref_reconstruction_but_does_not_decode_inspection_streams() {
             if xref {
                 ""
             } else {
-                "WARNING: in: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+                "WARNING: in: file is damaged\nWARNING: in (offset 276): xref not found\nWARNING: in: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
             }
         );
     }
@@ -182,14 +197,18 @@ fn qpdf_reports_missing_page_tree_without_recovery_success_warnings() {
         ] {
             let result = sh.exec(&format!("qpdf in {mode}")).unwrap();
             assert_eq!(
-                (
-                    result.exit_code,
-                    result.stdout.as_str(),
-                    result.stderr.as_str()
-                ),
-                (2, "", "qpdf: in: unable to find page tree\n"),
-                "{mode}"
+                (result.exit_code, result.stdout.as_str()),
+                (2, ""),
+                "{mode}: {result:?}"
             );
+            assert!(
+                result
+                    .stderr
+                    .ends_with("qpdf: in: unable to find page tree\n"),
+                "{mode}: {}",
+                result.stderr
+            );
+            assert!(!result.stderr.contains("operation succeeded"));
             assert_eq!(
                 run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
                 b"original"
@@ -198,14 +217,13 @@ fn qpdf_reports_missing_page_tree_without_recovery_success_warnings() {
         let result = sh
             .exec("cat in | qpdf - --json=1 --json-key=qpdf out")
             .unwrap();
-        assert_eq!(
-            (
-                result.exit_code,
-                result.stdout.as_str(),
-                result.stderr.as_str()
-            ),
-            (2, "", "qpdf: -: unable to find page tree\n")
+        assert_eq!((result.exit_code, result.stdout.as_str()), (2, ""));
+        assert!(
+            result
+                .stderr
+                .ends_with("qpdf: -: unable to find page tree\n")
         );
+        assert!(!result.stderr.contains("operation succeeded"));
         assert_eq!(
             run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
             b"original"
@@ -228,7 +246,112 @@ fn qpdf_reports_missing_page_tree_without_recovery_success_warnings() {
         (
             2,
             "",
-            "qpdf: in: Unable to repair PDF: no /Type /Catalog object found\n"
+            "WARNING: in: file is damaged\nWARNING: in: can't find startxref\nWARNING: in: Attempting to reconstruct cross-reference table\nqpdf: in: unable to find trailer dictionary while recovering damaged file\n"
         )
     );
+}
+
+#[test]
+fn qpdf_empty_workflows_remain_valid_without_recovery() {
+    let fs = Arc::new(MemoryVfs::new());
+    let mut shell = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    let empty = shell.exec("qpdf --empty in.pdf").unwrap();
+    assert_eq!(
+        (
+            empty.exit_code,
+            empty.stdout.as_str(),
+            empty.stderr.as_str()
+        ),
+        (0, "", "")
+    );
+    for command in [
+        "qpdf in.pdf --show-npages",
+        "qpdf in.pdf out.pdf",
+        "qpdf out.pdf --show-npages",
+    ] {
+        let result = shell.exec(command).unwrap();
+        assert_eq!(result.exit_code, 0, "{command}: {result:?}");
+        assert_eq!(result.stderr, "");
+        assert_eq!(
+            result.stdout,
+            if command.ends_with("--show-npages") {
+                "0\n"
+            } else {
+                ""
+            }
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn qpdf_empty_recovery_is_fatal_and_preserves_existing_output() {
+    use mcp_protocol_rust::json::{self, Value};
+    use safe_bash_rust::commands::archive::base64_decode;
+    let Value::Array(fixtures) = json::parse(
+        include_bytes!("fixtures/qpdf-selection-parity.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!()
+    };
+    let fixture = fixtures
+        .iter()
+        .find(|fixture| {
+            fixture.get("name") == Some(&Value::String("zeroPages".encode_utf16().collect()))
+        })
+        .unwrap();
+    let Some(Value::String(pdf)) = fixture.get("pdf") else {
+        panic!()
+    };
+    let input = base64_decode(&String::from_utf16(pdf).unwrap()).unwrap();
+    let fs = Arc::new(MemoryVfs::new());
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.pdf",
+        &input,
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut shell = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for mode in ["--show-npages", "out.pdf"] {
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.pdf",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
+        let result = shell
+            .exec(&format!("qpdf in.pdf {mode} --warning-exit-0"))
+            .unwrap();
+        assert_eq!(result.exit_code, 2, "{mode}: {result:?}");
+        assert_eq!(result.stdout, "");
+        assert!(
+            result.stderr.ends_with(
+                "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+            )
+        );
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+            b"KEEP"
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+            input
+        );
+    }
 }

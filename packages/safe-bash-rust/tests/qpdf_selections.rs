@@ -76,7 +76,7 @@ fn primary_trailer_selection_matches_qualified_expectations() {
             run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
             bytes
         );
-        if let Some(Value::Number(pages)) = fixture.get("outputPages") {
+        if *status != 2.0 && let Some(Value::Number(pages)) = fixture.get("outputPages") {
             let output = shell.exec("qpdf out.pdf --show-npages").unwrap();
             assert_eq!(
                 (output.exit_code, output.stdout, output.stderr),

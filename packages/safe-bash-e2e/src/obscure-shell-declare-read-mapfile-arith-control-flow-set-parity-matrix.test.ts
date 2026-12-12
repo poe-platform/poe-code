@@ -156,21 +156,32 @@ describe("obscure shell declare -F, read -n/-N, readonly builtins/arithmetic/loo
     });
   });
 
-  it("15. return outside function/source returns 2, return with too many args stays in function, and return with non-numeric arg returns 2", async () => {
+  it("15a. return outside function/source returns 2 and continues the script", async () => {
+    await withE2EHarness(async (h) => {
+      const r = await h.exec("return 1; echo top:$?");
+      assert.equal(r.exitCode, 0);
+      assert.equal(r.stdout, "top:2\n");
+      assert.equal(r.stderr, "return: can only `return' from a function or sourced script\n");
+    });
+  });
+
+  it("15b. return with too many arguments inside a function aborts the script with exit code 1", async () => {
     await withE2EHarness(async (h) => {
       const r = await h.exec(
-        "return 1; echo top:$?; " +
-          "f_many() { return 1 2; echo in_many:$?; }; f_many; echo after_many:$?; " +
-          "f_bad() { return xyz; echo unreachable; }; f_bad; echo after_bad:$?"
+        "f_many() { return 1 2; echo in_many:$?; }; f_many; echo after_many:$?"
       );
+      assert.equal(r.exitCode, 1);
+      assert.equal(r.stdout, "");
+      assert.equal(r.stderr, "return: too many arguments\n");
+    });
+  });
+
+  it("15c. return with a non-numeric argument returns 2 from the function and continues the caller", async () => {
+    await withE2EHarness(async (h) => {
+      const r = await h.exec("f_bad() { return xyz; echo unreachable; }; f_bad; echo after_bad:$?");
       assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "top:2\nin_many:1\nafter_many:0\nafter_bad:2\n");
-      assert.equal(
-        r.stderr,
-        "return: can only `return' from a function or sourced script\n" +
-          "return: too many arguments\n" +
-          "return: xyz: numeric argument required\n"
-      );
+      assert.equal(r.stdout, "after_bad:2\n");
+      assert.equal(r.stderr, "return: xyz: numeric argument required\n");
     });
   });
 

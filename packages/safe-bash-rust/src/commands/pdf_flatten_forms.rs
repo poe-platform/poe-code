@@ -172,7 +172,6 @@ impl<'a> Fill<'_, 'a> {
                 .as_ref()
                 .and_then(Value::word)
                 .and_then(|w| w.strip_prefix(b"/"))
-            && state != b"Off"
         {
             ap = get(&states, state).cloned();
         }
@@ -291,8 +290,16 @@ impl<'a> Fill<'_, 'a> {
                 {
                     if !wrapped {
                         if let Some(contents) = get(&page, b"Contents").cloned() {
-                            let save = self.stream(Value::Dict(vec![(b"Length".into(), word(b"2"))]), b"q\n", self.mode)?;
-                            let restore = self.stream(Value::Dict(vec![(b"Length".into(), word(b"3"))]), b"\nQ\n", self.mode)?;
+                            let save = self.stream(
+                                Value::Dict(vec![(b"Length".into(), word(b"2"))]),
+                                b"q\n",
+                                self.mode,
+                            )?;
+                            let restore = self.stream(
+                                Value::Dict(vec![(b"Length".into(), word(b"3"))]),
+                                b"\nQ\n",
+                                self.mode,
+                            )?;
                             let mut streams = vec![save];
                             match self.resolve(&contents) {
                                 Some((_, Value::Array(items))) => streams.extend(items),

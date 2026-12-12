@@ -73,19 +73,22 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
       const path = display.paths[0]!, last = display.glyphs.find(g => g.unicode === "L")!;
       assert.equal(path.strokeWidth, 1.5);
       assert.ok(Math.abs(path.strokeColor!.g - 128 / 255) < 0.00001);
+      // Liberation Sans at 11pt: 12.65pt line height minus 10.3pt ascent gives 2.35pt descent.
+      // Normalize expected arithmetic to the authored twip grid before exact PDF comparison.
+      const y = Math.round((last.baselineY - 2.35 - 9 - 0.75) * 20) / 20;
       assert.deepEqual(path.segments.slice(-2), [
-        {kind: "move", x: 108, y: last.baselineY - 2.75 - 9 - 0.75},
-        {kind: "line", x: 540, y: last.baselineY - 2.75 - 9 - 0.75}
+        {kind: "move", x: 108, y},
+        {kind: "line", x: 540, y}
       ]);
     }
   });
 
   it(`keeps the final line and border on the same page (${mode})`, async () => {
     const filler = paragraph("Filler</w:t><w:br/><w:t>Filler</w:t><w:br/><w:t>Filler");
-    const control = await convert(document(filler + paragraph("Target") + paragraph("After"), 4350));
+    const control = await convert(document(filler + paragraph("Target") + paragraph("After"), 4320));
     assert.equal(control.exitCode, 0, control.stderr);
     assert.ok(PdfDocument.load(control.output).getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join("").endsWith("Target"));
-    const result = await convert(document(filler + paragraph("Target", border()) + paragraph("After"), 4350));
+    const result = await convert(document(filler + paragraph("Target", border()) + paragraph("After"), 4320));
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output);
     assert.equal(pdf.pageCount, 2);

@@ -4,6 +4,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { portableRuntime } from "../helpers/portable-runtime.js";
 
+test("portable runtime keeps repeated entries in separate realms", async () => {
+  const contents = `
+    if (globalThis.portableFixture) throw new Error("portable global leaked");
+    globalThis.portableFixture = true;
+    export const state = {};
+  `;
+  const first = await portableRuntime(contents);
+  const second = await portableRuntime(contents);
+  assert.notEqual(first.api, second.api);
+});
+
 test("agentCommands executes the reported portable command set after Buffer is deleted", async () => {
   const { api: core } = await portableRuntime('export * from "./src/core.ts";', { removeBuffer: true });
   const fs = core.createMemoryFuseFileSystem();

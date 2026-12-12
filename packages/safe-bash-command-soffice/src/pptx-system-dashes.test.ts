@@ -37,7 +37,7 @@ it(`retains ${preset} outline with fill=${filled} at width ${width}`, async () =
     const outline = outlines[0]!;
     assert.deepEqual(outline.strokeColor, {r: 0, g: 0, b: 1});
     assert.equal(outline.strokeWidth, width);
-    assert.deepEqual(outline.dashArray, lengths.map(length => length * width));
+    assert.deepEqual(outline.dashArray, lengths.map(length => Number((length * (width === 2 ? 71 : 212) * 72 / 2540).toFixed(6))));
     assert.deepEqual(outline.segments, [
       {kind: "move", x: 144, y: 396}, {kind: "line", x: 72, y: 396},
       {kind: "line", x: 72, y: 468}, {kind: "line", x: 216, y: 468},

@@ -36,8 +36,7 @@ for (const [name, width, blue, filled, triangle, dash = []] of [
       const outline=outlines[0]!;
       assert.equal((outline.dashArray ?? []).length,dash.length);
       for (const [i,length] of dash.entries()) {
-        assert.ok(Math.abs(outline.dashArray![i]!-length*outline.strokeWidth!)<0.001,"scales dashes by the retained stroke width");
-        assert.ok(Math.abs(outline.dashArray![i]!-length*width)<length*0.02,"matches recorded WASM dash length within line-width unit rounding");
+        assert.ok(Math.abs(outline.dashArray![i]!-length*width)<0.0005,"matches recorded WASM dash length");
       }
       assert.deepEqual(outline.strokeColor,{r:0,g:0,b:blue?1:0});
       assert.ok(Math.abs(outline.strokeWidth!-width)<0.02,"matches recorded WASM line width within unit rounding");
@@ -89,7 +88,8 @@ for (const [pattern, lengths] of [
       const outline = outlines[0]!;
       assert.deepEqual(outline.strokeColor, {r: 0, g: 0, b: 1});
       assert.equal(outline.strokeWidth, width);
-      assert.deepEqual(outline.dashArray ?? [], lengths.map(length => length * width));
+      const dashLengths = lengths.map(length => Number((length * (width === 2 ? 71 : 212) * 72 / 2540).toFixed(6)));
+      assert.deepEqual(outline.dashArray ?? [], dashLengths);
       assert.deepEqual(outline.segments, lengths.length ? [
         {kind: "move", x: 144, y: 396}, {kind: "line", x: 72, y: 396},
         {kind: "line", x: 72, y: 468}, {kind: "line", x: 216, y: 468},
@@ -108,17 +108,21 @@ for (const [pattern, lengths] of [
       };
       for (const side of ["top", "right", "bottom", "left"]) {
         let painted = 0, gaps = 0;
-        for (let position = 80; position < (side === "top" || side === "bottom" ? 208 : 136); position++) {
+        positions: for (let position = 80; position < (side === "top" || side === "bottom" ? 208 : 136); position++) {
           const x = side === "left" ? 72 : side === "right" ? 216 : position;
           const y = side === "top" ? 72 : side === "bottom" ? 144 : position;
           const distance = side === "top" ? position + 72.5 : side === "right" ? position + 216.5
             : side === "left" ? 215.5 - position : position < 144 ? 143.5 - position : 575.5 - position;
           let ink = true;
           if (lengths.length) {
-            let remaining = distance % lengths.reduce((sum, length) => sum + length * width, 0);
-            for (const [index, length] of lengths.entries()) {
-              if (remaining < length * width) { ink = index % 2 === 0; break; }
-              remaining -= length * width;
+            let remaining = distance % dashLengths.reduce((sum, length) => sum + length, 0);
+            for (const [index, length] of dashLengths.entries()) {
+              if (remaining < length) {
+                // Fractional dash ends can cross this pixel; compare solid interiors.
+                if (remaining < 0.5 || length - remaining < 0.5) continue positions;
+                ink = index % 2 === 0; break;
+              }
+              remaining -= length;
             }
           }
           assert.deepEqual(color(x, y), ink ? [0, 0, 255] : filled && (side === "top" || side === "left") ? [255, 0, 0] : [255, 255, 255], `${side} at ${position}`);
@@ -157,7 +161,7 @@ for (const alpha of [100000, 50000]) for (const pattern of ["solid","dash"]) for
       assert.equal(outline.fillColor,undefined);
       assert.ok(paths.indexOf(fill)<paths.indexOf(outline));
     }
-    assert.deepEqual(outline.dashArray ?? [],pattern === "dash" ? [8,6] : []);
+    assert.deepEqual(outline.dashArray ?? [],pattern === "dash" ? [8.050394,6.037795] : []);
     assert.equal(fill.fillAlpha,1);
     assert.equal(outline.strokeAlpha,alpha/100000);
     assert.equal(outline.strokeWidth,2,"group scale does not inflate authored line width");

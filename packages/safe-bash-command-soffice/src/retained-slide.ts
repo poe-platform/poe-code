@@ -12,7 +12,7 @@ import { RetainedPdf } from "./retained-pdf-storage.js";
 import { retainPdfImage } from "./retained-pdf-image.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 
-// Shape dash lengths are multiples of the authored line width (unlike table borders).
+// PPTX shape dash lengths are multiples of the imported line width (unlike table borders).
 export const pptxOutlinePatterns = [
   {preset: "solid", lengths: []},
   {preset: "dash", lengths: [4, 3]},
@@ -278,7 +278,11 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         if (hasStroke && outlineOpacity < 1) await pdf.strokeOpacity(outlineOpacity);
         if (hasStroke) await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((stroke! >> shift & 255)/255)).join(' ')} RG\n${formatPdfNumber(strokeWidth!)} w\n`);
         if (hasStroke && strokePattern! > 0) {
-          const dash = pptxOutlinePatterns[strokePattern!]!.lengths.map(length => formatPdfNumber(length * strokeWidth!));
+          // DrawingML imports line widths in integer hundredths of a millimeter.
+          // Resolve only relative dash metrics here; keep geometry and stroke paint exact.
+          // A positive sub-metric hairline must not collapse to an all-zero dash array.
+          const dashWidth = Math.round(strokeWidth! * 2540 / 72) * 72 / 2540 || strokeWidth!;
+          const dash = pptxOutlinePatterns[strokePattern!]!.lengths.map(length => formatPdfNumber(length * dashWidth));
           await pdf.append(`[${dash.join(' ')}] 0 d\n`);
         }
         // PDF combined fill/stroke painting knocks the fill out beneath a translucent

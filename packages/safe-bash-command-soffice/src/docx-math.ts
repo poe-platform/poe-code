@@ -91,7 +91,8 @@ export function docxMathBox(root: MathElement): DocxMathBox {
     if (node.localName !== "t" && node.text.trim()) unsupported(`text outside a run in ${node.localName}`);
     for (const child of node.children) pending.push({node: child, depth: depth + 1});
   }
-  const visit = (node: MathElement, size: number, normal = false, context = {operand: false}): DocxMathBox => {
+  // The shared run context carries the right bound relative to the inline cursor.
+  const visit = (node: MathElement, size: number, normal = false, context: {operand: boolean; right?: number; plus?: number} = {operand: false}): DocxMathBox => {
     const box: DocxMathBox = {width: 0, ascent: 0, descent: 0, runs: [], bars: [], display: node.localName === "oMathPara"};
     const place = (child: DocxMathBox, x: number, y: number) => {
       box.runs.push(...child.runs.map(run => ({...run, x: run.x + x, y: run.y + y})));
@@ -99,6 +100,11 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       box.width = Math.max(box.width, x + child.width);
       box.ascent = Math.max(box.ascent, y + child.ascent);
       box.descent = Math.max(box.descent, child.descent - y);
+    };
+    const alignPlusOperand = (left: number) => {
+      if (context.plus === undefined) return;
+      box.width += (context.right ?? 0) + context.plus - left;
+      delete context.plus;
     };
     const sequence = (children: readonly MathElement[]) => {
       for (const child of children) {
@@ -112,10 +118,14 @@ export function docxMathBox(root: MathElement): DocxMathBox {
             !first.symbol && !"+-=−)]},;*/<>≤≥≠×÷".includes(first.text[0]!) && first.text[0]!.trim()) {
           box.width += size * 0.1;
         }
+        const structured = !["r", "t", "box", "oMath", "oMathPara", "e", "sup", "sub", "num", "den", "deg", "lim"].includes(child.localName);
+        const bounds = structured ? mathBounds(part) : undefined;
+        if (bounds) alignPlusOperand(bounds.left);
         place(part, box.width, 0);
+        if (bounds) context.right = Math.round(bounds.right * docxMathSize * 20) / (docxMathSize * 20) - part.width;
         // Runs share lexical context; structured operands have their own inner
         // expressions but count as one operand in the enclosing expression.
-        if (!["r", "t"].includes(child.localName) && part.width) context.operand = true;
+        if (structured && part.width) context.operand = true;
       }
     };
     if (node.localName === "t") {
@@ -136,6 +146,8 @@ export function docxMathBox(root: MathElement): DocxMathBox {
             } else break;
           }
           const layout = docxMathNumeralLayout(text, size);
+          const bounds = docxMathTextBounds(text, size * docxMathSize, false);
+          alignPlusOperand(bounds.left / docxMathSize);
           if (layout.width === measureStandard14TextWidth(text, docxMathFont, size)) {
             box.runs.push({text, italic: false, x: box.width, y: 0, size});
           } else {
@@ -146,27 +158,51 @@ export function docxMathBox(root: MathElement): DocxMathBox {
             });
           }
           box.width += layout.width;
+          context.right = Math.round(bounds.right * 20) / (docxMathSize * 20) - layout.width;
           context.operand = true;
           continue;
         }
         const symbol = !normal && "+-=−/".includes(character);
         const italic = !normal && character.toUpperCase() !== character.toLowerCase();
         if (symbol) {
-          // OpenSymbol side bearings plus SmBinHorNode's horizontal distance.
-          // At 12pt, the pinned WASM places + at 6.65pt and its right operand
-          // at 14.45pt; = (and the same-width minus) at 6.30pt and 16.25pt.
-          // Division places / at 6.90pt and its right operand at 11.30pt.
-          const left = size * (character === "/" ? 0.9 : character === "+" ? 0.65 : 0.3) / 12;
-          const right = size * (character === "/" ? 1.07 : character === "+" ? 0.8 : 0.42) / 12;
+          const rightGap = size * (character === "/" ? 1.07 : character === "+" ? 0.8 : 0.42) / 12;
+          if (character === "+" && context.operand) {
+            // SmBinHorNode aligns italic rectangles, with 10% of the operator
+            // advance between them. OpenSymbol permits positive left bearings;
+            // text operands clamp theirs to zero. Include the 5% font border
+            // and inclusive 1/100-mm right edge before rounding to PDF twips.
+            const outline = docxMathSymbolFont().getGlyphOutline(character.codePointAt(0)!);
+            const xs = outline.flatMap(point => "x" in point ? [point.x * size] : []);
+            const twips = docxMathSize * 20;
+            const left = Math.floor((Math.min(...xs) - size / 20) * twips) / twips;
+            const right = Math.ceil((Math.max(...xs) + size / 20 + 72 / 2540 / docxMathSize) * twips) / twips;
+            const width = docxMathSymbolFont().measureTextWidth(character, size);
+            const distance = Math.floor(width * twips / 10) / twips;
+            box.width += (context.right ?? 0) + distance - left;
+            box.runs.push({text: character, italic: false, symbol: true, x: box.width, y: 0, size});
+            box.width += width + rightGap;
+            context.right = right - width - rightGap;
+            context.plus = distance;
+            context.operand = false;
+            continue;
+          }
+          // Retain unary signs and the existing equal/minus/division profile.
+          const left = size * (character === "/" ? 0.9 : 0.3) / 12;
           if (context.operand) box.width += left;
           box.runs.push({text: character, italic: false, symbol: true, x: box.width, y: 0, size});
-          box.width += docxMathSymbolFont().measureTextWidth(character, size) + right;
+          box.width += docxMathSymbolFont().measureTextWidth(character, size) + rightGap;
           context.operand = false;
+          context.right = 0;
+          delete context.plus;
         } else {
+          const bounds = docxMathTextBounds(character, size * docxMathSize, italic);
+          alignPlusOperand(bounds.left / docxMathSize);
+          const right = box.width + bounds.right / docxMathSize;
           const previous = box.runs.at(-1);
           if (previous?.italic === italic && !previous.symbol) previous.text += character;
           else box.runs.push({text: character, italic, x: box.width, y: 0, size});
           box.width += measureStandard14TextWidth(character, italic ? "Times-Italic" : docxMathFont, size);
+          context.right = Math.round(right * docxMathSize * 20) / (docxMathSize * 20) - box.width;
           if (character.trim()) context.operand = normal || !"([{,;*/<>≤≥≠×÷".includes(character);
         }
       }

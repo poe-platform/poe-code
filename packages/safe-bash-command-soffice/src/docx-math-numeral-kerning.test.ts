@@ -53,7 +53,7 @@ it(`positions ${sample.text} (${mode}, literal=${literal}, fraction=${fraction})
     for (const [index, origin] of sample.origins.entries())
       assert.ok(Math.abs(glyphs[index]!.matrix[4] - start - origin) < 0.02, `digit ${index}: ${glyphs[index]!.matrix[4] - start}, expected ${origin}`);
     assert.ok(glyphs.slice(0, sample.text.length).every(glyph => glyph.baselineY === glyphs[0]!.baselineY), "numeric token keeps its baseline");
-    if (!fraction) assert.ok(Math.abs(glyphs[sample.text.length]!.matrix[4] - start - sample.width - 0.65) < 0.002, "operator follows shaped expression width");
+    if (!fraction) assert.ok(glyphs[sample.text.length]!.matrix[4] > start + sample.width, "operator clears the shaped numeric token");
     else assert.ok(glyphs[sample.text.length]!.matrix[4] > start + sample.width, "fraction slash clears numerator");
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);

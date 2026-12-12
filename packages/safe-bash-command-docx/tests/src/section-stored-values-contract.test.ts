@@ -30,12 +30,16 @@ const orientations = [
 const wrap = (xml: string, carrier: string) => carrier === "direct" ? xml : carrier === "process" ? `<f:pass>${xml}</f:pass>` :
   `<mc:AlternateContent><mc:Choice Requires="${carrier === "choice" ? "w" : "f"}">${carrier === "choice" ? xml : '<f:inactive stamp="exact"/>'}</mc:Choice><mc:Fallback>${carrier === "fallback" ? xml : '<f:inactive stamp="exact"/>'}</mc:Fallback></mc:AlternateContent>`;
 
+// All lengths share sectionInteger. Keep every field/value in both DOCX namespaces;
+// cover every format/carrier with width/orientation values and each other field
+// with its normal value.
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const)
 for (const carrier of ["direct", "choice", "fallback", "process"])
 for (const c of [
   ...lengths.flatMap(([member, tag, attribute, direct]) => values.map(v => ({ ...v, member, direct, xml: `<w:${tag} w:${attribute}="${v.stored}"/>` }))),
   ...orientations.map(v => ({ ...v, member: "orientation", direct: "orientation", xml: `<w:pgSz w:orient="${v.stored}"/>` }))
-]) it(`section stored ${c.member}=${JSON.stringify(c.stored)}; ${kind}; strict=${strict}; ${carrier}`, async () => {
+].filter(c => (kind === "docx" && carrier === "direct") || c.member === "page_width" ||
+  c.member === "orientation" || c.stored === "1440")) it(`section stored ${c.member}=${JSON.stringify(c.stored)}; ${kind}; strict=${strict}; ${carrier}`, async () => {
   const body = `<w:p><w:r><w:t>é 日本 עברית 🌊</w:t></w:r></w:p><w:sectPr xmlns:mc="${mc}" xmlns:f="urn:original:future" mc:Ignorable="f" mc:ProcessContent="f:pass"><!--retain--><?policy keep?>${wrap(c.xml, carrier)}</w:sectPr>`;
   const { input } = await nativeStoryFixture("document.DocumentPart", strict, kind, body);
   const volume = Volume.fromJSON({ "/input": Buffer.from(input), "/out": "", "/err": "" });

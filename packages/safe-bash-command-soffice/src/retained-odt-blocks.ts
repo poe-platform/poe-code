@@ -270,14 +270,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       let citation: SofficeSnapshot | undefined, noteEnd = at;
       if (token.kind === "start-name" && await index.name(token.range) === "note") {
         for await (const note of index.elements(at, end, ["note"], true)) {
-          if (await attribute(note, "note-class") !== "footnote") break;
-          if (cell || textFrame) throw new Error("Unsupported ODT footnote reference location");
+          const kind = await attribute(note, "note-class");
+          if (kind !== "footnote" && kind !== "endnote") break;
+          const endnote = kind === "endnote";
+          if (!endnote && (cell || textFrame)) throw new Error("Unsupported ODT footnote reference location");
           const margins = blocks.pageSize.margins;
           const lines = new DocxStoryLines(blocks.pageSize.width - (margins?.left ?? 54) - (margins?.right ?? 54), blocks.pageSize.height);
           for await (const marker of index.elements(note.open + 1, note.end, ["note-citation"])) {
             citation = await text(marker.open + 1, marker.end);
           }
-          if (!citation?.size || citation.size > 4096) throw new Error("Invalid ODT footnote citation");
+          if (!citation?.size || citation.size > 4096) throw new Error("Invalid ODT note citation");
+          if (endnote) { noteEnd = note.end; break; }
           lines.add(new TextDecoder().decode(await storage.read(citation.position, citation.size)) + " ");
           for await (const body of index.elements(note.open + 1, note.end, ["note-body"])) {
             for await (const nested of index.elements(body.open + 1, body.end, ["note"], true)) {
@@ -603,6 +606,25 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       return;
     }
     yield* lists(0, index.count);
+    // Endnotes are a separate story, paginated after the complete document body.
+    // Walk the retained XML again instead of keeping an unbounded note queue.
+    let endnotesStarted = false;
+    for await (const note of index.elements(0, index.count, ["note"], true)) {
+      if (await attribute(note, "note-class") !== "endnote") continue;
+      if (!endnotesStarted) { await blocks.addPageBreak(); endnotesStarted = true; }
+      let label = "";
+      for await (const citation of index.elements(note.open + 1, note.end, ["note-citation"])) {
+        const span = await text(citation.open + 1, citation.end);
+        if (!span.size || span.size > 4096) throw new Error("Invalid ODT note citation");
+        label = new TextDecoder().decode(await storage.read(span.position, span.size));
+      }
+      for await (const body of index.elements(note.open + 1, note.end, ["note-body"])) {
+        for await (const element of lists(body.open + 1, body.end)) {
+          yield label ? {...element, list: {label, indent: {left: 0, firstLine: 0}, tabStops: []}} : element;
+          label = "";
+        }
+      }
+    }
   }
   for await (const element of elements()) {
     const tag = await index.name(element.name);

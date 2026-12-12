@@ -3,7 +3,7 @@ import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** Decode an authored document property, retaining its bytes in caller storage. */
-export async function retainDocumentProperty(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, localName: string, namespace = "http://purl.org/dc/elements/1.1/"): Promise<SofficeSnapshot | undefined> {
+export async function retainDocumentProperty(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, localName: string, namespace = "http://purl.org/dc/elements/1.1/", separator?: string): Promise<SofficeSnapshot | undefined> {
   const { signal } = context;
   const xml = await openRetainedXmlDocument((async function* () {
     for (let at = 0; at < source.size; at += 16384) {
@@ -17,16 +17,20 @@ export async function retainDocumentProperty(storage: PagedStorage, source: Soff
     return at === value.length;
   };
   try {
+    let result: {position: number; size: number} | undefined;
     for await (const node of xml.elements(xml.root)) {
       if (node.kind !== "element" || !await equals(xml.raw(node.localName), localName) ||
           !await equals(xml.namespace(node), namespace)) continue;
-      const position = storage.allocate(0); let size = 0;
+      if (result) {
+        const bytes = new TextEncoder().encode(separator);
+        await storage.append(bytes); result.size += bytes.length;
+      } else result = {position: storage.allocate(0), size: 0};
       for await (const bytes of xml.text(node)) {
         signal.throwIfAborted();
-        await storage.append(bytes); size += bytes.length;
+        await storage.append(bytes); result.size += bytes.length;
       }
-      return { position, size };
+      if (separator === undefined) return result;
     }
-    return undefined;
+    return result;
   } finally { await xml.close(); }
 }

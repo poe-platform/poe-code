@@ -266,9 +266,10 @@ describe("obscure xan, csvkit, yq/xq/htmlq/xmllint, diff/patch, and archive pipe
         '[package]\nname = "demo"\nversion = "1.2.0"\n\n[dependencies]\nserde = "1.0"\n',
       );
       const r = await h.exec(
-        "yq -p=toml -o=yaml '.' /workspace/config.toml | yq -o=json '{pkg: .package.name, ver: .package.version, dep: .dependencies.serde}' | jq -c .",
+        "yq -p=toml -o=yaml '.' /workspace/config.toml | yq -o=json '{\"pkg\": .package.name, \"ver\": .package.version, \"dep\": .dependencies.serde}' | jq -c .",
       );
       assert.equal(r.exitCode, 0);
+      assert.equal(r.stderr, "");
       assert.equal(r.stdout.trim(), '{"pkg":"demo","ver":"1.2.0","dep":"1.0"}');
     });
   });

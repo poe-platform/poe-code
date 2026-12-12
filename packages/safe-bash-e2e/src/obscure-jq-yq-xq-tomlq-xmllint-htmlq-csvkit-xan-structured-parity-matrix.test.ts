@@ -166,9 +166,10 @@ path = "src/main.rs"
 name = "sb-daemon"
 path = "src/daemon.rs"
 EOF
-      yq -p=toml -o=json -I=0 '{pkg: .package.name, ver: .package.version, bins: [.bin[].name]}' Cargo.toml
+      yq -p=toml -o=json -I=0 '{"pkg": .package.name, "ver": .package.version, "bins": [.bin[].name]}' Cargo.toml
     `);
     assert.equal(res.exitCode, 0);
+    assert.equal(res.stderr, "");
     assert.equal(
       res.stdout,
       '{"pkg":"safe-bash","ver":"0.2.0","bins":["sb-cli","sb-daemon"]}\n'

@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirect
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { renderRtf, tokenizeRtf } from "safe-bash-command-unrtf";
 import { parseFragment } from "parse5";
-import { createSofficeCommand, createStoredZipArchive } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 function document(table: string) {
@@ -114,10 +114,17 @@ for (const failure of ["limit", "cancellation"]) it(`preserves table input and o
   assert.deepEqual(await readFuseFile(result.fs, "/input.rtf"), result.previous);
 });
 
-it("rejects table images without replacing output", async () => {
+it("retains the PNG in its source cell before the adjacent text cell", async () => {
   const input = new Uint8Array(await readFile(new URL("./fixtures/odt-table-image.odt", import.meta.url))), result = await convert(input);
-  assert.equal((await result.run()).exitCode, 1);
-  assert.match(result.diagnostic(), /Unsupported ODT-to-RTF table image/);
-  assert.deepEqual(await readFuseFile(result.fs, "/input.rtf"), result.previous);
+  assert.equal((await result.run()).exitCode, 0, result.diagnostic());
+  const output = new TextDecoder().decode(await readFuseFile(result.fs, "/input.rtf"));
+  const picture = [...readZipArchiveEntries(input)].find(([name]) => name.startsWith("Pictures/"))![1];
+  const cells = output.split("\\cell}");
+  assert.equal(cells.length, 3);
+  assert.ok(cells[0]!.includes("\\intbl"));
+  assert.ok(cells[0]!.includes(Buffer.from(picture).toString("hex")));
+  assert.ok(!cells[0]!.includes("BESIDE"));
+  assert.ok(cells[1]!.includes("BESIDE image"));
+  assert.equal(output.split("\\pict").length - 1, 1);
   assert.deepEqual(await readFuseFile(result.fs, "/input.odt"), input);
 });

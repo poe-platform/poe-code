@@ -1,6 +1,6 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import type { RetainedTextBlocks } from "./retained-blocks.js";
+import type { RetainedTextBlocks, RetainedImage, RetainedTable } from "./retained-blocks.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainOdtText } from "./retained-odt.js";
 import { RetainedSpans } from "./retained-spans.js";
@@ -28,18 +28,43 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     }
     await append(text);
   };
-  const styledText = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, skip = 0) => {
+  const picture = async (image: RetainedImage) => {
+    if (image.pagePosition) throw new Error("Unsupported ODT-to-RTF positioned image");
+    const header = await storage.read(image.position, Math.min(24, image.size));
+    if (header.length !== 24 || ![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82].every((byte, at) => header[at] === byte))
+      throw new Error("Unsupported ODT-to-RTF image format: expected PNG");
+    const view = new DataView(header.buffer, header.byteOffset, header.byteLength), width = view.getUint32(16), height = view.getUint32(20);
+    if (!width || !height) throw new Error("Invalid ODT-to-RTF PNG dimensions");
+    await append(`{\\pict\\pngblip\\picw${width}\\pich${height}\\picwgoal${Math.round(image.width * 20)}\\pichgoal${Math.round(image.height * 20)} `);
+    for (let offset = 0; offset < image.size; offset += 4096) {
+      signal.throwIfAborted();
+      const bytes = await storage.read(image.position + offset, Math.min(4096, image.size - offset));
+      let hex = "";
+      for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
+      await append(hex);
+      await yieldTurn(signal);
+    }
+    await append("}");
+  };
+  const styledText = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, skip = 0, images?: ReturnType<NonNullable<RetainedTable["images"]>>) => {
+    const pictures = images?.[Symbol.asyncIterator]();
+    let nextPicture = await pictures?.next();
     const chunks = bytes[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     let chunk: Uint8Array = new Uint8Array(0), offset = 0, position = 0;
     const text = async (end: number) => {
       while (position < end) {
+        while (nextPicture && !nextPicture.done && nextPicture.value.textOffset <= position) {
+          await escaped(decoder.decode());
+          await picture(nextPicture.value);
+          nextPicture = await pictures!.next();
+        }
         if (offset === chunk.length) {
           const next = await chunks.next();
           if (next.done) break;
           chunk = next.value; offset = 0;
           await yieldTurn(signal);
         }
-        const count = Math.min(chunk.length - offset, end - position);
+        const count = Math.min(chunk.length - offset, end - position, nextPicture && !nextPicture.done ? nextPicture.value.textOffset - position : Infinity);
         const omitted = Math.min(count, Math.max(0, skip - position));
         await escaped(decoder.decode(chunk.subarray(offset + omitted, offset + count), {stream: true}));
         offset += count; position += count;
@@ -210,12 +235,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         }
         await append("\n");
         for (let column = 0; column < cells; column++) {
-          for await (const image of table.images!(row, column)) {
-            void image;
-            throw new Error("Unsupported ODT-to-RTF table image");
-          }
           await append("{\\pard\\plain\\intbl\\f0\\fs22 ");
-          await styledText(table.streamCell(row, column), table.styles!(row, column));
+          await styledText(table.streamCell(row, column), table.styles!(row, column), 0, table.images!(row, column));
           await append("\\cell}\n");
         }
         await append("\\row\n");
@@ -224,22 +245,9 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     }
     const image = await document.image(snapshot, block);
     if (image) {
-      if (image.pagePosition) throw new Error("Unsupported ODT-to-RTF positioned image");
-      const header = await storage.read(image.position, Math.min(24, image.size));
-      if (header.length !== 24 || ![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82].every((byte, at) => header[at] === byte))
-        throw new Error("Unsupported ODT-to-RTF image format: expected PNG");
-      const view = new DataView(header.buffer, header.byteOffset, header.byteLength), width = view.getUint32(16), height = view.getUint32(20);
-      if (!width || !height) throw new Error("Invalid ODT-to-RTF PNG dimensions");
-      await append(`{\\pard{\\pict\\pngblip\\picw${width}\\pich${height}\\picwgoal${Math.round(image.width * 20)}\\pichgoal${Math.round(image.height * 20)} `);
-      for (let offset = 0; offset < image.size; offset += 4096) {
-        signal.throwIfAborted();
-        const bytes = await storage.read(image.position + offset, Math.min(4096, image.size - offset));
-        let hex = "";
-        for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
-        await append(hex);
-        await yieldTurn(signal);
-      }
-      await append("}\\par}\n");
+      await append("{\\pard");
+      await picture(image);
+      await append("\\par}\n");
       continue;
     }
     const pageBreak = await document.pageBreak(snapshot, block);

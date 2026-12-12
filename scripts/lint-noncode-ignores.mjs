@@ -970,7 +970,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash/tests/plugins/filesystem-inspection-public-independent/evidence/**",
   "packages/safe-bash/tests/plugins/fixtures/**",
   "packages/safe-bash/tests/plugins/html-to-markdown-public-author/evidence-v1/**",
-  "packages/safe-bash/tests/plugins/qualified-current-release/evidence/**",
   "packages/safe-bash/tests/plugins/stream-five-public/evidence/**",
   "packages/safe-bash/tests/plugins/time-env-public-independent/evidence/**",
   "packages/safe-bash/tests/plugins/time-env-public/migration/**",

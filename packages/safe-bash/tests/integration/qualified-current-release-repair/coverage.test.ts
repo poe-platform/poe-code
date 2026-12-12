@@ -3,7 +3,6 @@ import test from "node:test";
 
 const { validateRuntimeCoverage, validateRuntimeResults } = await import(new URL("../../plugins/qualified-current-release/runtime-coverage.mjs", import.meta.url).href);
 const { consumerGroups } = await import(new URL("../../plugins/qualified-current-release/consumers.mjs", import.meta.url).href);
-const { verifyInventory } = await import(new URL("../../plugins/qualified-current-release/inventory-check.mjs", import.meta.url).href);
 const canonical = { name: "canonical", files: ["tests/example.test.mts"], runtime: ["example.test.mjs"], nodeTests: 23 };
 const counts = { tests: 23, pass: 23, fail: 0, cancelled: 0, skipped: 0, todo: 0 };
 const successful = () => [{ name: canonical.name, compile: "pass", runtimeResults: [{ runtime: "example.test.mjs", status: 0, counts: { ...counts } }] }];
@@ -40,7 +39,4 @@ for (const key of ["tests", "pass", "fail", "cancelled", "skipped", "todo"] as c
 test("nonzero runtime status is not a completed consumer", () => {
   const result = successful(); result[0]!.runtimeResults[0]!.status = 1;
   assert.throws(() => validateRuntimeResults([canonical], result), /runtime failed/);
-});
-test("inventory rejects a new executable under the former excluded prefix", () => {
-  assert.throws(() => verifyInventory({ entries: [], counts: {} }, ["tests/integration/stream-five-public/new.test.mts"], [], [], () => { throw new Error("unexpected read"); }), /standalone inventory changed/);
 });

@@ -45,6 +45,11 @@ export function docxFontAscent(size: number, bold = false, italic = false, famil
   return size * metrics(bold, italic, family).ascent;
 }
 
+export function docxFontDescent(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica"): number {
+  const font = metrics(bold, italic, family);
+  return size * (font.height - font.ascent - font.leading);
+}
+
 /** Writer places paragraph baselines below ascent plus external leading,
  * rounding each font metric to integer twips before adding them. */
 export function docxParagraphAscent(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica"): number {

@@ -3,7 +3,7 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { slideKerning } from "./pptx-kerning.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
-import { docxFontAscent, docxFontStrike, pptxFontLineHeight } from "./docx-font-height.js";
+import { docxFontAscent, docxFontDescent, docxFontStrike, pptxFontLineHeight } from "./docx-font-height.js";
 import { docxRunWidth } from "./docx-run-size.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
@@ -54,7 +54,7 @@ export class RetainedSlide {
     this.rowHeights = new SlideRecords(storage, 1);
     this.columnWidths = new SlideRecords(storage, 1);
     this.cellParagraphs = new SlideRecords(storage, 6);
-    this.cellLayouts = new SlideRecords(storage, 8);
+    this.cellLayouts = new SlideRecords(storage, 9);
     this.cellFills = new SlideRecords(storage, 1);
     this.cellBorders = new SlideRecords(storage, 8);
     this.cellSpans = new SlideRecords(storage, 1);
@@ -347,14 +347,15 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         const [span]=await slide.cellSpans.get(cellParagraph+cell);
         if(span!==1)merged=true;
         if(span===0){await measuredCells.add([0]);continue;}
-        const [first,paragraphCount,left,right,top,bottom,,anchor]=await slide.cellLayouts.get(cellParagraph+cell);
+        const [first,paragraphCount,left,right,top,bottom,,anchor,direction]=await slide.cellLayouts.get(cellParagraph+cell);
         let depth=0,previous=0,contentTop=Infinity,contentBottom=-Infinity;
         for(let paragraph=first!;paragraph<first!+paragraphCount!;paragraph++){
-          const {lines,pieces}=await layout(paragraph,10,Math.max(0,cellWidth-left!-right!),false,slide.cellParagraphs);
+          const {lines,pieces}=await layout(paragraph,10,direction?0:Math.max(0,cellWidth-left!-right!),false,slide.cellParagraphs);
           for(let line=0;line<lines.count;line++){
-            const [start,end,,size]=await lines.get(line);
-            depth+=previous?Math.max(previous,size!)*1.35:size!;previous=size!;
-            if(anchor){
+            const [start,end,lineWidth,size]=await lines.get(line);
+            if(direction)depth=Math.max(depth,lineWidth!);
+            else {depth+=previous?Math.max(previous,size!)*1.35:size!;previous=size!;}
+            if(anchor&&!direction){
               // Font bounds determine the block height, independently of the
               // existing baseline placement. Keep every wrapped line in storage.
               if(start===end){contentTop=Math.min(contentTop,depth-size!);contentBottom=Math.max(contentBottom,depth+size!/5);}
@@ -369,13 +370,13 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
             }
           }
         }
-        await measuredCells.add([anchor?contentBottom-contentTop:0]);
+        await measuredCells.add([anchor&&!direction?contentBottom-contentTop:0]);
         let remaining=0;
         for(let next=row+1;next<Math.min(table.rows,row+span!);next++){
           remaining+=(await slide.rowHeights.get(firstRow!+next))[0]!;
           await yieldTurn(signal);
         }
-        height=Math.max(height,top!+bottom!+depth+previous/5-remaining);
+        height=Math.max(height,(direction?left!+right!:top!+bottom!)+depth+previous/5-remaining);
         await yieldTurn(signal);
       }
       await measuredRows.add([height]);cellParagraph+=count;
@@ -419,10 +420,35 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         const frameHeight=await cellHeight(cell);
         if(!frameHeight){left+=cellWidth;continue;}
         if(merged&&!hasBorders)await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(left)} ${formatPdfNumber(rowTop-frameHeight)} ${formatPdfNumber(cellWidth)} ${formatPdfNumber(frameHeight)} re\nS\nQ\n`);
-        const [first,paragraphCount,marginLeft,marginRight,marginTop,marginBottom,,anchor]=await slide.cellLayouts.get(cellParagraph+cell);
-        const usable=Math.max(0,cellWidth-marginLeft!-marginRight!);
-        const contentHeight=(await measuredCells.get(cellParagraph+cell-firstCell!))[0]!;
-        let y=rowTop-marginTop!-Math.max(0,frameHeight-marginTop!-marginBottom!-contentHeight)*anchor!,previous=0;
+        const [first,paragraphCount,marginLeft,marginRight,marginTop,marginBottom,,anchor,direction]=await slide.cellLayouts.get(cellParagraph+cell);
+        const usable=Math.max(0,(direction?frameHeight:cellWidth)-marginLeft!-marginRight!);
+        let depth=0;
+        if(direction===1||direction&&anchor){
+          // Clockwise text is left-anchored after rotation. Measure its block
+          // height so wrapped lines run right-to-left inside this cell.
+          let previous=0,descent=0;
+          for(let paragraph=first!;paragraph<first!+paragraphCount!;paragraph++){
+            const {lines,pieces}=await layout(paragraph,10,usable,false,slide.cellParagraphs);
+            for(let line=0;line<lines.count;line++){
+              const [start,end,,size]=await lines.get(line);let ascent=0;descent=0;
+              for(let piece=start!;piece<end!;piece++){
+                const [,,fontSize,,family,bold,italic]=await pieces.get(piece);
+                ascent=Math.max(ascent,docxFontAscent(fontSize!,!!bold,!!italic,docxFontFamilies[family!]));
+                descent=Math.max(descent,docxFontDescent(fontSize!,!!bold,!!italic,docxFontFamilies[family!]));
+                await yieldTurn(signal);
+              }
+              depth+=previous?Math.max(previous,size!)*1.35:Math.round(Math.round((ascent||docxFontAscent(size!))*600/72)*2540/600)*72/2540;
+              descent||=docxFontDescent(size!);previous=size!;
+            }
+          }
+          depth+=Math.round(Math.round(descent*600/72)*2540/600)*72/2540;
+        }
+        const contentHeight=direction?depth:(await measuredCells.get(cellParagraph+cell-firstCell!))[0]!;
+        const anchorOffset=Math.max(0,(direction?cellWidth:frameHeight)-marginTop!-marginBottom!-contentHeight)*anchor!;
+        const transform=direction===1?[0,-1,1,0,left+marginTop!+anchorOffset+depth,rowTop-marginLeft!]
+          :direction===-1?[0,1,-1,0,left+marginTop!+anchorOffset,rowTop-frameHeight+marginRight!]:undefined;
+        if(transform)await pdf.append(`q\n${transform.map(formatPdfNumber).join(' ')} cm\n`);
+        let y=transform?0:rowTop-marginTop!-anchorOffset,previous=0;
         for(let paragraph=first!;paragraph<first!+paragraphCount!;paragraph++){
           const content=await layout(paragraph,10,usable,false,slide.cellParagraphs);
           const [start,end,,size]=await content.lines.get(0);
@@ -438,10 +464,11 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
             // converts the ascent to DrawingML layout's hundredths of a mm.
             y-=Math.round(Math.round((ascent||docxFontAscent(size!))*600/72)*2540/600)*72/2540;
           }
-          y=await paint(content,left+marginLeft!,y,usable,undefined,"0.15 0.15 0.15");
+          y=await paint(content,transform?0:left+marginLeft!,y,usable,transform,"0.15 0.15 0.15");
           previous=(await content.lines.get(content.lines.count-1))[3]!;
           y+=previous*1.35;
         }
+        if(transform)await pdf.append('Q\n');
         left+=cellWidth;
       }
       cellParagraph+=count;rowTop=bottom;await yieldTurn(signal);

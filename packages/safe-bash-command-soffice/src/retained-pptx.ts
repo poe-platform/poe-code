@@ -874,12 +874,14 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                   await values.add(value);
                   await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,0,-1]);
                 }
-                const margins=[7.2,7.2,3.6,3.6],borders=Array<number>(8).fill(NaN);let fill=cellStyle!.fill,anchor=0;
+                const margins=[7.2,7.2,3.6,3.6],borders=Array<number>(8).fill(NaN);let fill=cellStyle!.fill,anchor=0,direction=0;
                 for await(const properties of index.elements(cell.open+1,cell.end,['tcPr'],true)){
                   const range=await index.attribute(properties,'anchor');
                   if(range&&range.length>64)throw new Error('Invalid PPTX table cell anchor');
                   const value=await attributeText(index,properties,'anchor');
                   anchor=value==='b'?1:value==='ctr'?0.5:0;
+                  const vertical=await attributeText(index,properties,'vert');
+                  direction=vertical==='vert'?1:vertical==='vert270'?-1:0;
                   fill=await pptxTableCellFill(index,properties,textStyles!)??fill;
                   await pptxTableCellBorders(index,properties,textStyles!,borders);
                   for(const [offset,name] of ['marL','marR','marT','marB'].entries()){
@@ -892,7 +894,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 hasBorders ||= borders.some(value=>!Number.isNaN(value));
                 await presentation.cellBorders.add(borders);
                 await presentation.cellFills.add([fill]);
-                await presentation.cellLayouts.add([first,presentation.cellParagraphs.count-first,...margins,horizontalSpan,anchor]);
+                await presentation.cellLayouts.add([first,presentation.cellParagraphs.count-first,...margins,horizontalSpan,anchor,direction]);
                 await presentation.cells.cell(await values.finish());
               }else await cells?.add(await text(index,cell));
             }

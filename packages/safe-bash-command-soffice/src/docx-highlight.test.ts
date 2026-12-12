@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
@@ -32,13 +33,15 @@ for (const mode of ["command", "async", "sync"] as const) {
     return {exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, output};
   }
 
-  for (const wrapped of [false, true]) it(`paints only highlighted display areas, including spaces and resets (wrapped=${wrapped}, ${mode})`, async () => {
+  for (const table of [false, true]) for (const wrapped of [false, true]) it(`paints only highlighted display areas, including spaces and resets (table=${table}, wrapped=${wrapped}, ${mode})`, async () => {
     const target = wrapped ? "café Target ".repeat(24).trim() : "Target";
     const runs = [["Before ", ""], [target, yellow], [" None", '<w:highlight w:val="none"/>'], [" Again", yellow + "<w:b/><w:i/>"], [" After", ""]] as const;
-    const result = await convert(document(`<w:p>${runs.map(([text, properties]) => run(text, properties)).join("")}</w:p><w:p>${run("Next paragraph")}</w:p>`));
+    const body = `<w:p>${runs.map(([text, properties]) => run(text, properties)).join("")}</w:p>`;
+    const next = `<w:p>${run("Next paragraph")}</w:p>`;
+    const result = await convert(document(table ? `<w:tbl><w:tr><w:tc>${body}</w:tc><w:tc>${next}</w:tc></w:tr></w:tbl>` : body + next));
     assert.equal(result.exitCode, 0, result.stderr);
     const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
-    const backgrounds = page.paths.map(path => {
+    const backgrounds = page.paths.filter(path => path.fillColor?.r === 1 && path.fillColor.g === 1 && path.fillColor.b === 0).map(path => {
       assert.deepEqual(path.fillColor, {r: 1, g: 1, b: 0});
       return bounds(path);
     });
@@ -55,7 +58,7 @@ for (const mode of ["command", "async", "sync"] as const) {
       assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0}, "highlight must not change glyph color");
     }
     // Every painted rectangle stays on one line and is followed by readable text.
-    for (const path of page.paths) {
+    for (const path of page.paths.filter(path => path.fillColor)) {
       const rect = bounds(path);
       assert.ok(rect[2]! > rect[0]! && rect[3]! > rect[1]!);
       const operation = page.operations!.findIndex(op => op.kind === "path" && op.value === path);
@@ -99,10 +102,20 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.ok(Math.abs(rect[3]! - (target[0]!.baselineY + 13)) < 0.00001);
   });
 
-  it(`rejects highlighted table cells instead of silently dropping the background (${mode})`, async () => {
-    const result = await convert(document(`<w:tbl><w:tr><w:tc><w:p>${run("Target", yellow)}</w:p></w:tc></w:tr></w:tbl>`));
-    assert.equal(result.exitCode, 1);
-    assert.ok(result.stderr.includes("DOCX run highlight"), result.stderr);
+  it(`paints the supplied table highlight at its rendered run (${mode})`, async () => {
+    const result = await convert(new Uint8Array(readFileSync(new URL("./fixtures/docx-cell-highlight.docx", import.meta.url))));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+    const backgrounds = display.paths.filter(p => p.fillColor?.r === 1 && p.fillColor.g === 1 && p.fillColor.b === 0).map(bounds);
+    assert.equal(backgrounds.length, 1);
+    const rect = backgrounds[0]!;
+    const painted = display.glyphs.filter(g => g.matrix[4] + g.advanceWidth / 2 > rect[0]! && g.matrix[4] + g.advanceWidth / 2 < rect[2]! && g.baselineY > rect[1]! && g.baselineY < rect[3]!);
+    assert.equal(painted.map(g => g.unicode).join(""), "Table marker");
+    assert.ok(painted.every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
+    assert.ok(Math.abs(rect[0]! - painted[0]!.matrix[4]) < 0.001);
+    const last = painted.at(-1)!;
+    assert.ok(Math.abs(rect[2]! - last.matrix[4] - last.advanceWidth) < 0.001);
+    assert.equal(rect[3]! - rect[1]!, painted[0]!.fontSize * 1.25);
   });
 
   for (const value of [undefined, "invalid", "#FFFF00", "red"])

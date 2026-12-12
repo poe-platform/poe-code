@@ -289,13 +289,24 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           let line = 0, characterPosition = 0;
           let baseline = cellLines ? Number(await cellLines.baselines.get(0n)) / 1000 : 10;
           let nextLine = paragraph.top === undefined && cellLines?.count ? Number(await cellLines.starts.get(0n)) : Infinity;
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily) => {
+          let runX = 0, runY = 0;
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted = false) => {
             let chunk = "";
+            const flush = async () => {
+              if (!chunk) return;
+              if (highlighted) {
+                const width = docxRunWidth(chunk, size, bold, italic, family);
+                await pdf.append(`ET\nq\n${matrix} cm\n1 1 0 rg\n${runX} ${runY - size * 0.25} ${width} ${size * 1.25} re f\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+              }
+              runX += await pdf.text(chunk, bold, size, italic, family);
+              chunk = "";
+            };
             for (const character of value) {
               if (characterPosition === nextLine) {
-                if (chunk) { await pdf.text(chunk, bold, size, italic, family); chunk = ""; }
+                await flush();
                 const nextBaseline = Number(await cellLines!.baselines.get(BigInt(line + 1))) / 1000;
-                await pdf.append(`0 ${baseline - nextBaseline} Td\n`);
+                runX = 0; runY += baseline - nextBaseline;
+                await pdf.append(`${matrix} Tm\n0 ${runY} Td\n`);
                 baseline = nextBaseline;
                 nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
               }
@@ -303,7 +314,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const point = character.codePointAt(0)!;
               characterPosition += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
             }
-            if (chunk) await pdf.text(chunk, bold, size, italic, family);
+            await flush();
           };
           const matrix = paragraph.top !== undefined ? `1 0 0 1 ${x + (paragraph.inset ?? 6 + paragraph.left * (cellWidth - 12))} ${top - 16 - paragraph.top - offsetY}` : direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${top - 6}`
             : direction === "btLr" ? `0 1 -1 0 ${x + 16} ${bottom + 6}`
@@ -330,7 +341,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight);
               offset += length; position += length;
             }
           }

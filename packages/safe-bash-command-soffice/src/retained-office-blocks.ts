@@ -470,10 +470,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const kind = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4));
     return kind === 4n ? "always" : kind === 5n ? "before" : kind === 6n ? "column" : undefined;
   }
-  async addLine(line: {x1: number; y1: number; x2: number; y2: number; width: number; color: number; opacity: number; dash: number[]}): Promise<void> {
+  async addLine(line: {x1: number; y1: number; x2: number; y2: number; width: number; color: number; opacity: number; cap: number; dash: number[]}): Promise<void> {
     const bytes = new Uint8Array(56 + line.dash.length * 8), view = new DataView(bytes.buffer);
     for (const [index, value] of [line.x1, line.y1, line.x2, line.y2, line.width, line.color, line.opacity, ...line.dash].entries()) view.setFloat64(index * 8, value);
-    await this.record(8, await this.storage.append(bytes), line.dash.length, 0);
+    await this.record(8, await this.storage.append(bytes), line.dash.length, line.cap);
   }
   async line(snapshot: RetainedTextSnapshot, index: number) {
     const block = (snapshot.firstBlock + index) * 4;
@@ -481,7 +481,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const count = Number(await this.blocks.get(BigInt(block + 2)));
     const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), 56 + count * 8);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    return {x1: view.getFloat64(0), y1: view.getFloat64(8), x2: view.getFloat64(16), y2: view.getFloat64(24), width: view.getFloat64(32), color: view.getFloat64(40), opacity: view.getFloat64(48), dash: Array.from({length: count}, (_, at) => view.getFloat64(56 + at * 8))};
+    return {x1: view.getFloat64(0), y1: view.getFloat64(8), x2: view.getFloat64(16), y2: view.getFloat64(24), width: view.getFloat64(32), color: view.getFloat64(40), opacity: view.getFloat64(48), cap: Number(await this.blocks.get(BigInt(block + 3))), dash: Array.from({length: count}, (_, at) => view.getFloat64(56 + at * 8))};
   }
   async addEllipse(ellipse: RetainedEllipse): Promise<void> {
     const dash = ellipse.stroke?.dash ?? [];

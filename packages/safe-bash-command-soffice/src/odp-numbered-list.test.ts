@@ -34,7 +34,7 @@ for (const [name, start] of [["numbered", 1], ["numbered5", 5]] as const) {
   });
 }
 
-it("restarts independent slide lists and labels multiline items only once while leaving plain paragraphs alone", async () => {
+it("continues lists within a frame, restarts independent frames and labels multiline items only once", async () => {
   const frame = (x: number, body: string) => `<draw:frame svg:x="${x}pt" svg:y="72pt" svg:width="180pt" svg:height="400pt"><draw:text-box>${body}</draw:text-box></draw:frame>`;
   const list = (body: string) => `<text:list text:style-name="L">${body}</text:list>`;
   const item = (body: string) => `<text:list-item>${body}</text:list-item>`;
@@ -45,7 +45,7 @@ it("restarts independent slide lists and labels multiline items only once while 
   )}));
   assert.equal(pdf.pageCount, 1);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-  assert.equal(glyphs.map(glyph => glyph.unicode).join("").split(" ").join(""), `Plain3.AlphaBetaExtra4.Gamma3.DeltaEnd3.${"Word".repeat(8)}Tail`);
+  assert.equal(glyphs.map(glyph => glyph.unicode).join("").split(" ").join(""), `Plain3.AlphaBetaExtra4.Gamma5.DeltaEnd3.${"Word".repeat(8)}Tail`);
   for (const character of ["A", "B", "G", "D"])
     assert.ok(Math.abs(glyphs.find(glyph => glyph.unicode === character)!.matrix[4] - 115.087) < 0.01);
   const e = glyphs.filter(glyph => glyph.unicode === "E");
@@ -56,4 +56,41 @@ it("restarts independent slide lists and labels multiline items only once while 
   assert.ok(new Set(words.map(glyph => glyph.baselineY)).size > 1, "long item wraps inside its frame");
   for (const baseline of new Set(words.map(glyph => glyph.baselineY)))
     assert.ok(Math.abs(words.find(glyph => glyph.baselineY === baseline)!.matrix[4] - 343.087) < 0.01);
+});
+
+// Recorded LibreOffice WASM 24.8.8.0.0 results from libreoffice-converter 2.7.2.
+for (const [name, expected] of [
+  ["continue-true", "1.Alpha2.Beta3.Gamma4.Delta"],
+  ["continue-false", "1.Alpha2.Beta1.Gamma2.Delta"],
+  ["item-start1", "1.Alpha2.Beta1.Gamma2.Delta"],
+  ["separate-frame", "1.Alpha2.Beta1.Gamma2.Delta"],
+  ["distinct-style", "1.Alpha2.Beta3.Gamma4.Delta"]
+] as const) it(`matches recorded presentation list continuation: ${name}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-list-continuation/odp-number-continuation-${name}.odp`, import.meta.url)));
+  const pdf = await convert(input);
+  assert.equal(pdf.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected);
+});
+
+for (const [attribute, start, expected] of [
+  ["", "", 3],
+  ['text:continue-numbering="true"', "", 3],
+  ['text:continue-numbering="false"', "", 1],
+  ['text:continue-numbering="0"', "", 1],
+  ["", 'text:start-value="1"', 1],
+  ['text:continue-numbering="true"', 'text:start-value="5"', 5]
+] as const) it(`continues across plain paragraphs and honors restarts: ${attribute} ${start}`, async () => {
+  const list = (body: string, attributes = "") => `<text:list text:style-name="L" ${attributes}>${body}</text:list>`;
+  const item = (text: string, attributes = "") => `<text:list-item ${attributes}><text:p>${text}</text:p></text:list-item>`;
+  const pdf = await convert(createStoredZipArchive({"content.xml": new TextEncoder().encode(
+    `<office:document-content xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg"><office:automatic-styles><text:list-style style:name="L"><text:list-level-style-number text:level="1" style:num-format="1" style:num-suffix="."><style:list-level-properties text:space-before="18pt" text:min-label-width="18pt"/></text:list-level-style-number></text:list-style></office:automatic-styles><office:body><office:presentation><draw:page><draw:frame svg:x="72pt" svg:y="72pt" svg:width="300pt" svg:height="400pt"><draw:text-box>${
+      list(item("Alpha") + item("Beta")) + '<text:p>Plain</text:p>' + list(item("Gamma", start) + item("Delta"), attribute) + list(item("End"))
+    }</draw:text-box></draw:frame></draw:page></office:presentation></office:body></office:document-content>`
+  )}));
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `1.Alpha2.BetaPlain${expected}.Gamma${expected + 1}.Delta${expected + 2}.End`);
+  for (const character of ["A", "B", "G", "D", "E"])
+    assert.ok(Math.abs(glyphs.find(glyph => glyph.unicode === character)!.matrix[4] - 115.087) < 0.01);
+  assert.ok(Math.abs(glyphs.find(glyph => glyph.unicode === "P")!.matrix[4] - 79.087) < 0.01);
 });

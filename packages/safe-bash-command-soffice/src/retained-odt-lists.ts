@@ -42,8 +42,10 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
   }
   const fonts = await retainOdtFonts(content, styles, storage, signal);
   let listId = 0;
-  async function* walk(first: number, end: number, depth = 0, inherited?: {position: number; size: number}, item?: OdtListElement["list"]): AsyncGenerator<OdtListElement> {
+  async function* walk(first: number, end: number, presentation = false, depth = 0, inherited?: {position: number; size: number}, item?: OdtListElement["list"]): AsyncGenerator<OdtListElement> {
     if (depth > 64) throw new Error("Unsupported ODT list nesting: more than 64 levels");
+    // Each presentation frame starts a walk; sibling lists share only its counter.
+    let nextCounter: number | undefined;
     for await (const element of content.elements(first, end, ["p", "h", "table", "frame", "list", "tracked-changes"], true)) {
       if (await content.name(element.name) === "tracked-changes") continue;
       if (await content.name(element.name) !== "list") {
@@ -104,6 +106,10 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
         }
       }
       let counter = rule?.start ?? 1;
+      if (presentation && rule && rule.bullet === undefined) {
+        const continuation = await value(content, element, "continue-numbering");
+        if (continuation !== "false" && continuation !== "0") counter = nextCounter ?? counter;
+      }
       let numbering: NonNullable<OdtListElement["list"]>["numbering"];
       for await (const child of content.elements(element.open + 1, element.end, ["list-item", "list-header"], true)) {
         const header = await content.name(child.name) === "list-header";
@@ -112,7 +118,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
         if (!header && rule && rule.bullet === undefined && (!numbering || start !== undefined)) {
           numbering = {format: rule.format, id: ++listId, level: depth, start: counter, prefix: rule.prefix, suffix: rule.suffix, separator: rule.separator, ...(rule.font !== undefined ? {font: rule.font} : {}), ...(rule.size !== undefined ? {size: rule.size} : {})};
         }
-        yield* walk(child.open + 1, child.end, depth + 1, name, rule ? {
+        yield* walk(child.open + 1, child.end, presentation, depth + 1, name, rule ? {
           ...(header && rule.bullet !== undefined ? {unlabeledBulletLevel: depth} : {}),
           ...(!header && rule.bullet !== undefined ? {bullet: {style: span!.position, level: depth, character: rule.bullet, ...(rule.font !== undefined ? {font: rule.font} : {})}} : {}),
           label: header ? "" : (rule.bullet ?? `${rule.prefix}${formatCounter(counter, rule.format)}${rule.suffix}`) + rule.separator,
@@ -122,6 +128,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
         } : undefined);
         if (!header) counter++;
       }
+      if (presentation && rule && rule.bullet === undefined) nextCounter = counter;
     }
   }
   return walk;

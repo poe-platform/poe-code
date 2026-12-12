@@ -800,7 +800,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                 verticalAlign: await verticalAlign(await attribute(element, "style-name", 4096))};
               if (textFrame.width <= 0 || textFrame.height <= 0) throw new Error("Invalid ODP text frame dimensions");
             }
-            yield* lists(element.open + 1, element.end);
+            yield* lists(element.open + 1, element.end, true);
             textFrame = undefined; tableFrame = undefined; frameTextColor = undefined;
           }
           if (blocks.snapshot().count === first) await blocks.paragraph({position: storage.allocate(0), size: 0}, false);

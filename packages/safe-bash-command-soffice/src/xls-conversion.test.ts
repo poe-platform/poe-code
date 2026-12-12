@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as XLSX from "@e965/xlsx";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync } from "./index.js";
 
@@ -64,7 +65,10 @@ for (const format of ["xlsx", "html", "pdf", "docx", "txt", "cat"]) {
         if (format === "xlsx") {
           assert.ok(decoder.decode(entries.get("xl/workbook.xml")).includes('name="Sheet1"'));
           const sheet = decoder.decode(entries.get("xl/worksheets/sheet1.xml"));
-          assert.ok(sheet.includes('<f>SLN(A1,B1,C1)</f><v>553.57142857142856</v>'));
+          const cell = parseXml(sheet).children.find(node => node.localName === "sheetData")!.children.flatMap(row => row.children)
+            .find(node => node.attributes.some(attribute => attribute.localName === "r" && attribute.value === "D1"))!;
+          assert.equal(cell.children.find(node => node.localName === "f")?.text, "SLN(A1,B1,C1)");
+          assert.equal(cell.children.find(node => node.localName === "v")?.text, "553.57142857142856");
           assert.ok(sheet.includes('<c r="A1" s="1"><v>50000</v></c>'));
         } else assert.ok(decoder.decode(entries.get("word/document.xml")).includes("50000"));
       }

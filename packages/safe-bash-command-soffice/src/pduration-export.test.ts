@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -15,9 +16,6 @@ test("exports ODS PDURATION with standard Excel names and references through com
   const result = await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0, result.stderr);
   const exported = files.get("/input.xlsx")!;
-  const xml = new TextDecoder().decode(readZipArchiveEntries(exported).get("xl/worksheets/sheet1.xml")!);
-  for (let row = 1; row <= 10; row++) assert.ok(xml.includes(`<f>_xlfn.PDURATION(A${row},B${row},C${row})</f>`), xml);
-  assert.ok(!xml.includes("G_DURATION"));
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.ods", input);
   let stderr = "";
@@ -32,6 +30,16 @@ test("exports ODS PDURATION with standard Excel names and references through com
   assert.ok(input.equals(await readFuseFile(fs, "/input.ods")));
   const reexport = await runSofficeCli(["--convert-to", "xlsx", "--outdir", "/again", "/input.xlsx"], files);
   assert.equal(reexport.exitCode, 0, reexport.stderr);
-  const again = new TextDecoder().decode(readZipArchiveEntries(files.get("/again/input.xlsx")!).get("xl/worksheets/sheet1.xml")!);
-  for (let row = 1; row <= 10; row++) assert.ok(again.includes(`<f>_xlfn.PDURATION(A${row},B${row},C${row})</f>`), again);
+  for (const output of [exported, files.get("/again/input.xlsx")!]) {
+    const sheet = parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("xl/worksheets/sheet1.xml")!));
+    const formulas = sheet.children.find(node => node.localName === "sheetData")!.children
+      .flatMap(row => row.children).filter(cell => cell.children.some(node => node.localName === "f"));
+    assert.deepEqual(formulas.map(cell => [
+      cell.attributes.find(attribute => attribute.localName === "r")?.value,
+      cell.children.find(node => node.localName === "f")?.text
+    ]), Array.from({ length: 10 }, (_, index) => {
+      const row = index + 1;
+      return [`D${row}`, `_xlfn.PDURATION(A${row},B${row},C${row})`];
+    }));
+  }
 });

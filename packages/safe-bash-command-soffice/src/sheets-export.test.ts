@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -40,7 +41,11 @@ for (const cached of [false, true]) for (const mode of ["command", "async"]) {
         assert.equal(result.exitCode, 0, result.stderr);
       }
       const entries = readZipArchiveEntries(files.get(roundtrip ? "/reexport/input.xlsx" : "/input.xlsx")!);
-      assert.ok(decode(entries.get("xl/worksheets/sheet1.xml")!).includes("<f>_xlfn.SHEETS()</f>"));
+      const sheet = parseXml(decode(entries.get("xl/worksheets/sheet1.xml")!));
+      const cell = sheet.children.find(node => node.localName === "sheetData")!.children.flatMap(row => row.children)
+        .find(node => node.attributes.some(attribute => attribute.localName === "r" && attribute.value === "G5"))!;
+      assert.equal(cell.children.find(node => node.localName === "f")?.text, "_xlfn.SHEETS()");
+      assert.equal(cell.children.find(node => node.localName === "v")?.text, "2");
     }
     const reopened = await runSofficeCli(["--convert-to", "csv", "/input.xlsx"], files);
     assert.equal(reopened.exitCode, 0, reopened.stderr);

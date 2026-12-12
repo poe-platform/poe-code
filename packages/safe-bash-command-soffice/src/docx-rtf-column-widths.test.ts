@@ -28,13 +28,22 @@ for (const route of ["command", "file"] as const) for (const [name, input, expec
     assert.equal(result.exitCode, 0, diagnostic);
     const output = await readFuseFile(fs, "/input.rtf");
     const rows: {left: number; edges: number[]; cells: number}[] = [];
+    const insets: number[][] = [];
+    const padding = new Map<string, number>();
     for await (const token of tokenizeRtf(toByteSource(output), {signal: new AbortController().signal})) {
       if (token.kind !== "control") continue;
       if (token.name === "trowd") rows.push({left: 0, edges: [], cells: 0});
       if (token.name === "trleft") rows.at(-1)!.left = token.parameter!;
-      if (token.name === "cellx") rows.at(-1)!.edges.push(token.parameter!);
+      if (token.name.startsWith("clpad") && token.parameter !== undefined) padding.set(token.name, token.parameter);
+      if (token.name === "cellx") {
+        rows.at(-1)!.edges.push(token.parameter!);
+        // LibreOffice reopens clpadt as left (the legacy left/top swap).
+        insets.push(["t", "r"].flatMap(side => [padding.get(`clpadf${side}`)!, padding.get(`clpad${side}`)!]));
+        padding.clear();
+      }
       if (token.name === "cell") rows.at(-1)!.cells++;
     }
+    assert.deepEqual(insets, Array.from({length: 2 * expected.length}, () => [3, 108, 3, 108]));
     assert.equal(rows.length, 2);
     for (const row of rows) {
       assert.equal(row.left, indent);

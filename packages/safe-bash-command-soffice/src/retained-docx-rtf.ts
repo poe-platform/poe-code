@@ -220,7 +220,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         for (let column = 0; column < cells; column++) {
           const end = edge + await table.colSpan!(row, column);
           for (; edge < end; edge++) width += table.columnWidths?.[edge] ?? 108;
-          await append(`\\cellx${Math.round(width * 20)}`);
+          // Writer reopens clpadt as left; DOCX defaults both horizontal insets to 108 twips.
+          await append(`\\clpadft3\\clpadt108\\clpadfr3\\clpadr108\\cellx${Math.round(width * 20)}`);
         }
         for (let column = 0; column < cells; column++) {
           await append("{");

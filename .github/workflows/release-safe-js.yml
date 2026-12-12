@@ -24,7 +24,6 @@ on:
       - package-lock.json
       - turbo.json
       - eslint.config.js
-      - scripts/lint-noncode-ignores.mjs
       - scripts/guard-package-dist.mjs
       - scripts/set-bin-executable.mjs
       - scripts/package-public.mjs
@@ -58,7 +57,6 @@ on:
       - package-lock.json
       - turbo.json
       - eslint.config.js
-      - scripts/lint-noncode-ignores.mjs
       - scripts/guard-package-dist.mjs
       - scripts/set-bin-executable.mjs
       - scripts/package-public.mjs

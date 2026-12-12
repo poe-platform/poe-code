@@ -16,7 +16,6 @@ on:
       - package-lock.json
       - turbo.json
       - eslint.config.js
-      - scripts/lint-noncode-ignores.mjs
       - scripts/isolated-package.mjs
       - scripts/guard-package-dist.mjs
       - scripts/package-public.mjs
@@ -36,6 +35,7 @@ on:
       - scripts/lint-*.mjs
       - scripts/native-lint-backend.mjs
       - scripts/check-cache.mjs
+      - "!scripts/lint-noncode-ignores.mjs"
   pull_request:
     paths:
       - packages/safe-fs/**
@@ -50,7 +50,6 @@ on:
       - package-lock.json
       - turbo.json
       - eslint.config.js
-      - scripts/lint-noncode-ignores.mjs
       - scripts/isolated-package.mjs
       - scripts/guard-package-dist.mjs
       - scripts/package-public.mjs
@@ -70,6 +69,7 @@ on:
       - scripts/lint-*.mjs
       - scripts/native-lint-backend.mjs
       - scripts/check-cache.mjs
+      - "!scripts/lint-noncode-ignores.mjs"
   workflow_dispatch:
     inputs:
       package:

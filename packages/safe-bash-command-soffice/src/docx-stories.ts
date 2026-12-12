@@ -612,9 +612,9 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
             if (property.localName === "b") style.bold = !["0", "false", "off"].includes(attribute(property, "val") ?? "");
             if (property.localName === "color") style.color = docxRunColor(attribute(property, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
           }
-          if (inherited.verticalAlign === "superscript") {
+          if (inherited.verticalAlign) {
             style.fontFamily = fonts.resolve(paragraph, element);
-            Object.assign(style, docxScript(style.size ?? 11, "superscript", style.bold, style.italic, style.fontFamily));
+            Object.assign(style, docxScript(style.size ?? 11, inherited.verticalAlign, style.bold, style.italic, style.fontFamily));
           }
         }
         if (element.localName === "drawing") {

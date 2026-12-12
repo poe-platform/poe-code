@@ -871,7 +871,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         if (size) style.size = size;
                         style.autoKerning = Boolean((inherited ?? 0n) & 65536n);
                         const alignment = (inherited ?? 0n) >> 50n & 3n;
-                        const verticalAlign = alignment === 1n ? "superscript" : undefined;
+                        const verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
                         if (verticalAlign) painted = {...style, fontFamily, ...docxScript(style.size ?? 11, verticalAlign, style.bold, style.italic, fontFamily)};
                       }
                       const add = (text: string) => name === "t" ? content.add(text, painted) : content.instruction(text);

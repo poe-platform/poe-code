@@ -764,7 +764,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   if (tabPosition !== undefined) {
                     const position = Number(tabPosition), count = (await storage.read(position, 1))[0]!;
                     const bytes = await storage.read(position + 1, count * 10), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-                    for (let index = 0; index < count; index++) tabStops.push({position: view.getFloat64(index * 10) / 20, alignment: bytes[index * 10 + 8] === 1 ? "decimal" : bytes[index * 10 + 8] === 2 ? "right" : bytes[index * 10 + 8] === 3 ? "center" : "left", leader: bytes[index * 10 + 9] === 1 ? "dot" : undefined});
+                    for (let index = 0; index < count; index++) tabStops.push({position: view.getFloat64(index * 10) / 20, alignment: bytes[index * 10 + 8] === 1 ? "decimal" : bytes[index * 10 + 8] === 2 ? "right" : bytes[index * 10 + 8] === 3 ? "center" : "left", leader: bytes[index * 10 + 9] === 1 ? "dot" : bytes[index * 10 + 9] === 2 ? "underscore" : undefined});
                   }
                   const paragraphRun = await storyRuns?.paragraphStyles.get(BigInt(token.range.start)) ?? 0n;
                   const fontPosition = Number(await storyFonts?.paragraphStyles.get(key * 3n + 1n) ?? 0n);

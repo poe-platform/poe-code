@@ -34,8 +34,8 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 async function inspect(bytes: Uint8Array) {
-  const paragraphs: {story: string; stops: (number | {position: number; alignment: "right"})[]; decimalStops?: number[]; dottedStops?: number[]; text: string}[] = [], groups: string[] = [];
-  let decimal = false, dotted = false;
+  const paragraphs: {story: string; stops: (number | {position: number; alignment: "right"})[]; decimalStops?: number[]; dottedStops?: number[]; underlineStops?: number[]; text: string}[] = [], groups: string[] = [];
+  let decimal = false, dotted = false, underline = false;
   let tabAlignment = "left";
   let story = "body", current: typeof paragraphs[number] | undefined;
   for await (const token of tokenizeRtf(toByteSource(bytes), {signal: new AbortController().signal})) {
@@ -44,17 +44,19 @@ async function inspect(bytes: Uint8Array) {
     if (token.kind === "byte" && current && token.byte !== 10 && token.byte !== 13) current.text += String.fromCharCode(token.byte);
     if (token.kind !== "control") continue;
     if (token.name === "header" || token.name === "footer") story = token.name;
-    if (token.name === "pard") { current = {story, stops: [], text: ""}; tabAlignment = "left"; decimal = false; dotted = false; }
+    if (token.name === "pard") { current = {story, stops: [], text: ""}; tabAlignment = "left"; decimal = false; dotted = false; underline = false; }
     if (token.name === "tqr") tabAlignment = "right";
     if (token.name === "tql") tabAlignment = "left";
     if (token.name === "tldot") dotted = true;
+    if (token.name === "tlul") underline = true;
     if (token.name === "tqdec") decimal = true;
     if (token.name === "tx") {
       current!.stops.push(tabAlignment === "right" ? {position: token.parameter!, alignment: "right"} : token.parameter!);
       tabAlignment = "left";
       if (decimal) (current!.decimalStops ??= []).push(token.parameter!);
       if (dotted) (current!.dottedStops ??= []).push(token.parameter!);
-      decimal = false; dotted = false;
+      if (underline) (current!.underlineStops ??= []).push(token.parameter!);
+      decimal = false; dotted = false; underline = false;
     }
     if (token.name === "tab") current!.text += "\t";
     if (token.name === "par") { paragraphs.push(current!); current = undefined; }
@@ -111,14 +113,14 @@ it("ignores historical paragraph tab stops", async () => {
   const paragraphs = await inspect(await convert(document(header, ""), "command"));
   assert.deepEqual(paragraphs[0], {story: "header", stops: [1440], text: "Left\tRight"});
 });
-for (const alignment of ["left", "right", "decimal"]) for (const failure of ["output limit", "cancel publication", "too many stops"] as const) it(`preserves ${alignment}-tabbed source and existing output on ${failure}`, async () => {
+for (const [alignment, leader] of [["left", "none"], ["right", "none"], ["decimal", "none"], ["left", "underscore"], ["left", "heavy"]] as const) for (const failure of ["output limit", "cancel publication", "too many stops"] as const) it(`preserves ${alignment}-tabbed ${leader} source and existing output on ${failure}`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
     if (failure === "cancel publication") controller.abort();
     return backing.publish!(...args);
   }};
   try {
-    const input = document(paragraph("Left\tRight", Array.from({length: failure === "too many stops" ? 65 : 1}, (_, index) => tab(1440 + index, alignment)).join("")), "");
+    const input = document(paragraph("Left\tRight", Array.from({length: failure === "too many stops" ? 65 : 1}, (_, index) => tab(1440 + index, alignment, leader)).join("")), "");
     const previous = encode("previous RTF");
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.rtf", previous);
     const operation = runSofficeFileCli(["--convert-to", "rtf", "/input.docx"], {filesystem: fs, signal: controller.signal,
@@ -211,5 +213,36 @@ for (const route of ["command", "file"] as const) for (const kind of ["header", 
       {story: kind, stops: [2880, 4320], dottedStops: [2880], text: "Dots\tPlain\tEnd"}
     ]);
     assert.ok(parts.filter(part => part.story === "body").every(part => !part.dottedStops));
+  });
+}
+
+for (const route of ["command", "file"] as const) for (const kind of ["header", "footer"]) for (const leader of ["underscore", "heavy"]) {
+  it(`preserves supplied editable ${leader} leaders in ${kind} (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-tabs/rtf-tab-leader-next-${kind}-${leader}.docx`, import.meta.url)));
+    // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2: both leaders use
+    // tlul/tx2880, regenerating 19 underscores with Right anchored at X234.1pt.
+    assert.deepEqual(await inspect(await convert(input, route)), [
+      {story: kind, stops: [2880], underlineStops: [2880], text: "Left\tRight"},
+      {story: "body", stops: [], text: "BODY marker"}
+    ]);
+  });
+  it(`resolves ${leader} inheritance, none resets and edited stops in ${kind} (${route})`, async () => {
+    const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:tabs>${tab(2880, "left", leader)}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>`;
+    const story = paragraph("Left\tRight", "", "Child")
+      + paragraph("Reset\tRight", tab(2880), "Child")
+      + paragraph("Adjacent\tDefault")
+      + paragraph("Longer text\tMoved", tab(2880, "clear") + tab(4320, "left", leader), "Child")
+      + paragraph("Underline\tDots\tPlain\tEnd", tab(2880, "left", leader) + tab(4320, "left", "dot") + tab(5760))
+      + paragraph("Left\tRight", tab(2880, "right", leader));
+    const parts = await inspect(await convert(document(kind === "header" ? story : "", kind === "footer" ? story : "", styles), route));
+    assert.deepEqual(parts.filter(part => part.story === kind), [
+      {story: kind, stops: [2880], underlineStops: [2880], text: "Left\tRight"},
+      {story: kind, stops: [2880], text: "Reset\tRight"},
+      {story: kind, stops: [], text: "Adjacent\tDefault"},
+      {story: kind, stops: [4320], underlineStops: [4320], text: "Longer text\tMoved"},
+      {story: kind, stops: [2880, 4320, 5760], underlineStops: [2880], dottedStops: [4320], text: "Underline\tDots\tPlain\tEnd"},
+      {story: kind, stops: [{position: 2880, alignment: "right"}], underlineStops: [2880], text: "Left\tRight"}
+    ]);
+    assert.ok(parts.filter(part => part.story === "body").every(part => !part.underlineStops && !part.dottedStops));
   });
 }

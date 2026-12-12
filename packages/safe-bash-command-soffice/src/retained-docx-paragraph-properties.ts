@@ -69,7 +69,8 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
           const twips = Number(position);
           if (stops.has(twips)) continue;
           if (stops.size >= 64) throw new Error("Unsupported DOCX tab stops: more than 64 stops");
-          stops.set(twips, alignment === "left" || alignment === "right" || alignment === "center" || alignment === "decimal" ? {alignment, leader: await value(owner, tab, "leader") === "dot" ? "dot" : undefined} : undefined);
+          const leader = await value(owner, tab, "leader");
+          stops.set(twips, alignment === "left" || alignment === "right" || alignment === "center" || alignment === "decimal" ? {alignment, leader: leader === "dot" ? "dot" : leader === "underscore" || leader === "heavy" ? "underscore" : undefined} : undefined);
         }
       }
   };
@@ -139,7 +140,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       for (const [index, [position, alignment]] of resolvedStops.entries()) {
         view.setFloat64(1 + index * 10, position);
         bytes[1 + index * 10 + 8] = alignment?.alignment === "decimal" ? 1 : alignment?.alignment === "right" ? 2 : alignment?.alignment === "center" ? 3 : 0;
-        bytes[1 + index * 10 + 9] = alignment?.leader === "dot" ? 1 : 0;
+        bytes[1 + index * 10 + 9] = alignment?.leader === "dot" ? 1 : alignment?.leader === "underscore" ? 2 : 0;
       }
       await tabStops.set(BigInt(paragraph.first), BigInt(await storage.append(bytes)));
     }

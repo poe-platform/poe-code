@@ -38,7 +38,8 @@ fn view_guards_end_after_each_evaluation() {
             "",
         ),
         (
-            "CREATE VIEW v AS SELECT n FROM t; SELECT * FROM v; CREATE TABLE t(n); INSERT INTO t VALUES(7); SELECT * FROM v;",
+            // A preparation error skips the rest of its stdin line.
+            "CREATE VIEW v AS SELECT n FROM t;\nSELECT * FROM v;\nCREATE TABLE t(n);\nINSERT INTO t VALUES(7);\nSELECT * FROM v;",
             "7\n",
             "no such table: t",
         ),

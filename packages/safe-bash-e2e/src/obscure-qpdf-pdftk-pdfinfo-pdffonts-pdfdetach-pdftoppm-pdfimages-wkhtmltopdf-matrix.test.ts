@@ -204,12 +204,14 @@ grep -q "checking lin.pdf" chk.txt
 grep -q "File is linearized" chk.txt
 grep -q "No syntax or stream encoding errors found" chk.txt
 
-qpdf --show-linearization lin.pdf | grep -q "lin.pdf: linearized"
+qpdf --show-linearization lin.pdf > linearization.txt
+grep -Fxq "lin.pdf: linearization data:" linearization.txt
+grep -Fxq "Page Offsets Hint Table" linearization.txt
+grep -Fxq "Shared Objects Hint Table" linearization.txt
 qpdf --show-xref lin.pdf | grep -q "1/0: uncompressed"
 qpdf --show-pages --with-images lin.pdf > pages.txt
 grep -q "page 1:" pages.txt
-grep -q "/Im1:" pages.txt
-grep -q "(20 x 15)" pages.txt
+grep -Eq "/Im1: [0-9]+ [0-9]+ R, 20 x 15$" pages.txt
 echo "OK_QPDF_INSPECT"
 `,
       );

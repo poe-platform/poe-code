@@ -110,9 +110,22 @@ for (const route of ["command", "file"] as const) {
     const [plain, padded] = trailing.map(display => display.glyphs);
     for (let index = 0; index < 3; index++) near(plain![index]!.baselineY, padded![index]!.baselineY);
     for (let index = 3; index < 5; index++) near(plain![index]!.baselineY - padded![index]!.baselineY, 20);
-    const heights = trailing.map(display => display.paths.flatMap(path => path.segments).find(segment => segment.kind === "rect"));
-    assert.ok(heights[0]?.kind === "rect" && heights[1]?.kind === "rect");
-    near(heights[1].height - heights[0].height, 20);
+    // Writer paints the shared row boundary as a hairline, not a cell rectangle.
+    const rows = trailing.map(display => {
+      const borders = display.paths.filter(path => path.strokeColor);
+      const dividers = borders.filter(path => path.strokeWidth === 0.1);
+      assert.equal(dividers.length, 1);
+      const [start, end] = dividers[0]!.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.equal(start.y, end.y);
+      assert.ok(end.x > start.x);
+      const points = borders.flatMap(path => path.segments).filter(segment => segment.kind === "move" || segment.kind === "line");
+      const top = Math.max(...points.map(point => point.y));
+      assert.ok(top > start.y);
+      return {top, height: top - start.y};
+    });
+    near(rows[0]!.top, rows[1]!.top);
+    near(rows[1]!.height - rows[0]!.height, 20);
   });
 
   test(`HTML cell bottom margins follow CSS precedence without inheritance (${route})`, async () => {

@@ -53,12 +53,11 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: ~/.npm/_cacache
-          key: ${{ runner.os }}-${{ runner.arch }}-npm-downloads/${{ inputs.package }}/${{
-            hashFiles('package-lock.json', format('packages/{0}/package.json',
-            inputs.package)) }}
+          key: ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/${{ inputs.package
+            }}/${{ hashFiles('package-lock.json',
+            format('packages/{0}/package.json', inputs.package)) }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-npm-downloads/${{ inputs.package }}/
-            ${{ runner.os }}-${{ runner.arch }}-npm-downloads-${{ inputs.package }}-${{ hashFiles('package-lock.json', format('packages/{0}/package.json', inputs.package)) }}
+            ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/${{ inputs.package }}/
       - uses: oven-sh/setup-bun@v2
       - name: Set the release version and published SafeFS dependency
         id: version
@@ -216,6 +215,8 @@ jobs:
           node scripts/finalize-public-package.mjs "./packages/$PACKAGE" out/npm-package/dependencies.json
           npm pack "./packages/$PACKAGE" --ignore-scripts --json --pack-destination out/npm-package > out/npm-package/pack.json
           rm out/npm-package/dependencies.json
+        env:
+          NPM_CONFIG_CACHE: ${{ runner.temp }}/npm-package-${{ inputs.package }}/package-cache
       - name: Verify credential-free npm and Bun installs and runtime
         if: steps.version.outputs.publish == 'true'
         run: |-
@@ -287,6 +288,7 @@ jobs:
           GITHUB_TOKEN: ""
           GH_TOKEN: ""
           SAFE_FS_TARBALL: ${{ steps.filesystem.outputs.tarball }}
+          NPM_CONFIG_CACHE: ${{ runner.temp }}/npm-package-${{ inputs.package }}/package-cache
       - name: Upload the verified npm package
         if: steps.version.outputs.publish == 'true'
         uses: actions/upload-artifact@v7.0.1
@@ -318,6 +320,7 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         env:
           NODE_AUTH_TOKEN: ""
+          NPM_CONFIG_CACHE: ${{ runner.temp }}/npm-package-${{ inputs.package }}/package-cache
         run: |-
           cd "$RUNNER_TEMP/npm-package-$PACKAGE/consumer"
           npm publish ../*.tgz --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org/ --loglevel=warn

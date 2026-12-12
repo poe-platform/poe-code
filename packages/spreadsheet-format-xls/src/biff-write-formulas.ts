@@ -248,6 +248,7 @@ export class BiffFormulaWriter {
       this.context.signal.throwIfAborted();
       boundary();
       if (node.kind === "table-column") throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: table column reference in BIFF output");
+      if (node.kind === "invoke") throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: function invocation in BIFF output");
       if (node.kind === "literal") literal(node.value);
       else if (node.kind === "omitted") push([22]);
       else if (node.kind === "parentheses") {

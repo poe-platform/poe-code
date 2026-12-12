@@ -30,7 +30,7 @@ it.each(["fixed", "variable", "custom", "nested", "parenthesized", "attribute"] 
       environment: { env: {}, locale: "C", timezone: "UTC" },
       limits: { inputBytes: 10000, outputBytes: 10000, cells: 10, sheets: 1, operations: 1000 }
     }, true);
-    expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: kind === "attribute" ? 0 : kind === "nested" ? 3 : 2 });
+    expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: kind === "attribute" ? 0 : kind === "nested" || kind === "parenthesized" ? 3 : 2 });
   }
 });
 

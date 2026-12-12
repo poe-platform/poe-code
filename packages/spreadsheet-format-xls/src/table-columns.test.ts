@@ -10,3 +10,10 @@ it.each([7, 8] as const)("rejects table column formulas that BIFF%i cannot prese
   const writer = new BiffFormulaWriter({ sheets: [{ id: "s", name: "Report", cells: [] }] }, revision, context);
   expect(() => writer.compile("=SUM(PaidInvoices[Revenue])", "s", 0, 0)).toThrow("table column reference");
 });
+
+it.each([7, 8] as const)("rejects function invocation formulas that BIFF%i cannot preserve", revision => {
+  const writer = new BiffFormulaWriter({ sheets: [{ id: "s", name: "Report", cells: [] }] }, revision, context);
+  expect(() => writer.compile("=LAMBDA(x,x+1)(2)", "s", 0, 0)).toThrow(expect.objectContaining({
+    code: "unsupported-feature", message: "Unsupported ssconvert feature: function invocation in BIFF output"
+  }));
+});

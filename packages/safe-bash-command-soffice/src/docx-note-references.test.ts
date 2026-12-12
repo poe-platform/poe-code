@@ -95,7 +95,7 @@ for (const kind of ["footnote", "endnote"] as const) {
     if (failure === "custom marker") {
       assert.equal((await execute()).exitCode, 1);
       assert.ok(stderr.includes(`Unsupported DOCX ${kind} reference`), stderr);
-    } else await assert.rejects(execute, error => failure === "cancellation" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
+    } else await assert.rejects(async () => execute(), (error: unknown) => failure === "cancellation" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
   });

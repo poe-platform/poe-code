@@ -25,7 +25,7 @@ for (const mode of ["sync", "command"] as const) for (const kind of ["footnote",
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : diagnostic);
     assert.deepEqual(mode === "sync" ? files.get("/doc.docx") : await readFuseFile(fs, "/doc.docx"), input);
     const pdf = PdfDocument.load(mode === "sync" ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf"));
-    assert.ok(pdf.getPage(0).extractText().includes(kind === "footnote" ? "Body[1][2]After" : "Body[i][ii]After"));
+    assert.ok(pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("").startsWith(kind === "footnote" ? "Body12After" : "BodyiiiAfter"));
     const glyphs = pdf.getPage(pdf.pageCount - 1).evaluateDisplayList().glyphs;
     const text = glyphs.map(g => g.unicode).join("");
     assert.ok(text.indexOf("SansMonoReset") < text.indexOf("Default"), text);

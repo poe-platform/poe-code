@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import sharp, { readImageMetadata } from "@poe-code/image-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
-import { PagedStorageCache } from "@poe-code/safe-fs/storage";
+import { defaultStorageCacheBytes, PagedStorageCache } from "@poe-code/safe-fs/storage";
 import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { runConvertCli, runMontageCli } from "@poe-platform/safe-bash/commands/imagemagick";
 
@@ -84,7 +84,7 @@ for (const format of ["png", "jpeg"] as const) {
                 assert.ok(host.counts.put < (operation === "resize" ? 400 : 2500));
                 assert.ok(host.counts.get < (operation === "resize" ? 650 : 4500));
                 assert.ok(peak > 0);
-                assert.ok(peak <= 1024 * 1024);
+                assert.ok(peak <= defaultStorageCacheBytes);
                 for (const cache of caches) assert.equal(cache.residentBytes, 0);
             } finally { t.mock.restoreAll(); }
         });

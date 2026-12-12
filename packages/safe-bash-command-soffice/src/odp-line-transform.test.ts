@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { decodePngImage } from "@poe-code/image-ast";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
+import recorded from "./fixtures/odp-line-transform/wasm-paths.json" with {type: "json"};
+
+async function convert(input: Uint8Array, route: "command" | "file") {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.odp", input);
+    const args = ["--headless", "--convert-to", "pdf", "/input.odp"];
+    let diagnostic = "";
+    const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
+    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    assert.equal(result.exitCode, 0, diagnostic);
+    assert.deepEqual(await readFuseFile(fs, "/input.odp"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odp", "input.pdf"]);
+    return PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+  } finally { await fs.destroy(); }
+}
+
+function checkEndpoints(pdf: PdfDocument, expected: readonly (readonly number[])[], tolerance = 0.04) {
+  const height = pdf.extractPages()[0]!.height;
+  const actual = pdf.getPage(0).evaluateDisplayList().paths[0]!.segments.flatMap(segment =>
+    segment.kind === "move" || segment.kind === "line" ? [[segment.x, height - segment.y]] : []);
+  assert.equal(actual.length, 2);
+  for (const [index, point] of expected.entries()) {
+    assert.ok(Math.abs(actual[index]![0]! - point[0]!) < tolerance && Math.abs(actual[index]![1]! - point[1]!) < tolerance,
+      `incorrect endpoints: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`);
+  }
+}
+
+// Recorded LibreOffice WASM 24.8.8.0.0, @matbee/libreoffice-converter 2.7.2.
+// Its 1/100 mm source-unit rounding differs by at most 0.04 pt.
+for (const route of ["command", "file"] as const) for (const [name, expected] of Object.entries(recorded))
+it(`matches the recorded line ${name} geometry and uniform outline (${route})`, async () => {
+  const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-line-transform/${name}.odp`, import.meta.url))), route);
+  assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
+  checkEndpoints(pdf, expected.endpoints);
+  const page = pdf.getPage(0), paths = page.evaluateDisplayList().paths;
+  assert.equal(paths.length, 1);
+  assert.deepEqual(paths[0]!.strokeColor, {r: 0, g: 0, b: 1});
+  assert.ok(Math.abs(paths[0]!.strokeWidth! - expected.width) < 0.02);
+  const raster = decodePngImage(page.renderToPng({scale: 2}));
+  const [start, end] = expected.endpoints;
+  const x = Math.floor(start![0]! + end![0]!), y = Math.floor(start![1]! + end![1]!);
+  const offset = (y * raster.width + x) * 4;
+  assert.deepEqual([...raster.data.subarray(offset, offset + 3)], [0, 0, 255]);
+});
+
+function deck(transform: string, opacity = 100) {
+  return createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:draw="draw" xmlns:svg="svg" xmlns:style="style" xmlns:text="text"><office:automatic-styles><style:style style:name="G" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="${opacity}%" draw:stroke="solid" svg:stroke-color="#0000ff" svg:stroke-width="2pt" svg:stroke-opacity="${opacity}%"/></style:style></office:automatic-styles><office:body><office:presentation><draw:page><draw:line draw:style-name="G" svg:x1="12pt" svg:y1="24pt" svg:x2="52pt" svg:y2="44pt" draw:transform="${transform}"/><draw:frame svg:x="40pt" svg:y="300pt" svg:width="200pt" svg:height="50pt"><draw:text-box><text:p>Following marker</text:p></draw:text-box></draw:frame></draw:page></office:presentation></office:body></office:document-content>`)});
+}
+
+for (const [transform, expected] of [
+  ["scale(2 0.5) translate(100pt 100pt)", [[124, 112], [204, 122]]],
+  ["translate(100pt 100pt) scale(2 0.5)", [[224, 62], [304, 72]]],
+  [`rotate(${Math.atan(0.75)}) scale(2 0.5) translate(100pt 100pt)`, [[148, 106], [236, 102]]],
+  [`translate(100pt 100pt) rotate(${Math.PI / 2}) translate(0pt 400pt)`, [[124, 288], [144, 248]]]
+] as const) it(`applies nonzero SVG origin before authored ${transform}`, async () => {
+  const pdf = await convert(deck(transform, 50), "command"), control = await convert(deck(""), "command");
+  checkEndpoints(pdf, expected.map(point => [...point]));
+  const display = pdf.getPage(0).evaluateDisplayList();
+  assert.deepEqual(display.glyphs, control.getPage(0).evaluateDisplayList().glyphs);
+  assert.equal(pdf.extractText().trim(), "Following marker");
+  assert.equal(display.paths[0]!.strokeAlpha, 0.5);
+  assert.equal(display.paths[0]!.strokeWidth, 2);
+});
+
+for (const mode of ["cancel", "budget", "invalid", "oversized", "overflow"] as const)
+it(`preserves source and existing output on transformed line ${mode}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3), failure = new Error("cancelled");
+  const input = deck(mode === "invalid" ? "scale(nope)" : mode === "oversized" ? "translate(1pt) ".repeat(400) : mode === "overflow" ? "scale(1e308) scale(1e308)" : "scale(2 0.5) translate(100pt 100pt)");
+  try {
+    await writeFuseFile(fs, "/input.odp", input); await writeFuseFile(fs, "/input.pdf", previous);
+    const filesystem = new Proxy(fs, {get(target, key) {
+      if (key === "publish" && mode === "cancel") return async (...args: Parameters<NonNullable<typeof fs.publish>>) => {
+        controller.abort(failure); return target.publish!(...args);
+      };
+      const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+    }});
+    const conversion = runSofficeFileCli(["--convert-to", "pdf", "/input.odp"], {filesystem, signal: controller.signal,
+      limits: mode === "budget" ? {maxOutputBytes: 10} : {}, stdout: {async write() {}}, stderr: {async write() {}}});
+    if (mode === "cancel" || mode === "budget") await assert.rejects(conversion, error => mode === "budget" ? error instanceof RangeError : error === failure);
+    else assert.notEqual((await conversion).exitCode, 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.odp"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odp", "input.pdf"]);
+  } finally { await fs.destroy(); }
+});

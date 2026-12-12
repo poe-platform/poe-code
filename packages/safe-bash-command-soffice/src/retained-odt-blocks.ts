@@ -261,8 +261,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const opacity = alpha === undefined ? 1 : alpha.endsWith("%") ? Number(alpha.slice(0, -1)) / 100 : NaN;
     if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw new Error("Invalid ODP line opacity");
     if (opacity === 0) return;
-    await blocks.addLine({x1: odtLength(await attribute(element, "x1") ?? "0pt"), y1: odtLength(await attribute(element, "y1") ?? "0pt"),
-      x2: odtLength(await attribute(element, "x2") ?? "0pt"), y2: odtLength(await attribute(element, "y2") ?? "0pt"), ...paint, opacity, dash: await strokeDash(style, paint.width)});
+    const start = {x: odtLength(await attribute(element, "x1") ?? "0pt"), y: odtLength(await attribute(element, "y1") ?? "0pt")};
+    const end = {x: odtLength(await attribute(element, "x2") ?? "0pt"), y: odtLength(await attribute(element, "y2") ?? "0pt")};
+    const transform = await attribute(element, "transform", 4096);
+    if (transform) odfDrawTransform([start, end], transform);
+    await blocks.addLine({x1: start.x, y1: start.y, x2: end.x, y2: end.y, ...paint, opacity, dash: await strokeDash(style, paint.width)});
   };
   const rectangle = async (element: OfficeElement) => {
     const paint = await graphicPaint(element);

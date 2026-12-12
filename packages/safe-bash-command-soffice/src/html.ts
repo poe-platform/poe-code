@@ -116,7 +116,22 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
     }
     if (values.length !== 1) return;
     if (property === "color") {
-      if (value?.type === "Identifier") {
+      if (value?.type === "Function" && ident.decode(value.name).toLowerCase() === "rgb") {
+        const parts = value.children.toArray();
+        if (parts.length !== 5 || !parts.every((part, index) => index % 2
+          ? part.type === "Operator" && part.value === ","
+          : (part.type === "Number" || part.type === "Percentage") && Number.isFinite(Number(part.value)))) return;
+        result.color = parts.filter(part => part.type === "Number" || part.type === "Percentage").map(part => {
+          // Writer CSS1Expression::GetColor truncates percentages before scaling,
+          // but scales decimal channels by 255 and stores the resulting byte.
+          let channel = parseInt(part.value, 10) || 0;
+          if (channel < 0) channel = 0;
+          else if (part.type === "Percentage") channel = Math.trunc(Math.min(channel, 100) * 255 / 100);
+          else if (channel > 255) channel = 255;
+          else if (part.value.includes(".")) channel = Math.trunc(Number(part.value) * 255);
+          return (channel & 255).toString(16).padStart(2, "0");
+        }).join("");
+      } else if (value?.type === "Identifier") {
         const color = htmlColors.get(ident.decode(value.name).toLowerCase());
         if (color === undefined) return;
         result.color = color;

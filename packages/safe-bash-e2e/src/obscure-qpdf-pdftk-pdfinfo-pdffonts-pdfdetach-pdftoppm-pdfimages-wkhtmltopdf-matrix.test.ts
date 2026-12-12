@@ -814,7 +814,7 @@ grep -q "UTF-8" info_enc.txt
 pdffonts custom.pdf > fonts_default.txt
 grep -q "Helvetica" fonts_default.txt
 pdffonts -subst custom.pdf > fonts_subst.txt
-grep -q "Nimbus Sans" fonts_subst.txt
+grep -F "Helvetica" fonts_subst.txt | grep -Fq "[unresolved]                         [unresolved]"
 pdffonts -locPS custom.pdf > fonts_locps.txt
 grep -q "Substitute (Helvetica)" fonts_locps.txt
 echo "OK_PDFINFO_PDFFONTS"

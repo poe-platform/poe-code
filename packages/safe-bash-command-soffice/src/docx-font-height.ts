@@ -10,7 +10,7 @@ import { docxNotoSerifFontData } from "./docx-noto-serif-font-data.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 
 // Only the bundled faces enter this cache; document text cannot grow it.
-const heights = new Map<string | ParsedTrueTypeFont, {font: ReturnType<typeof fontkit.create>; height: number; ascent: number; leading: number; doubleStrike: number; strikeSize: number; strikePosition: number}>();
+const heights = new Map<string | ParsedTrueTypeFont, {font: ReturnType<typeof fontkit.create>; height: number; ascent: number; leading: number; strikeSize: number; strikePosition: number}>();
 function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolved?: ParsedTrueTypeFont) {
   const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
   const key = resolved ?? `${family}:${style}`;
@@ -20,7 +20,7 @@ function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolve
     const bytes = resolved?.bytes ?? readZipArchiveEntries(Uint8Array.from(atob(data[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
     const font = fontkit.create(bytes);
     const {yStrikeoutSize: strikeSize, yStrikeoutPosition: strikePosition} = font["OS/2"] as typeof font["OS/2"] & {yStrikeoutSize: number; yStrikeoutPosition: number};
-    height = {font, strikeSize: strikeSize / font.unitsPerEm, strikePosition: strikePosition / font.unitsPerEm, doubleStrike: strikeSize / font.unitsPerEm * 2 / 3, height: (font.ascent - font.descent + font.lineGap) / font.unitsPerEm, ascent: font.ascent / font.unitsPerEm, leading: font.lineGap / font.unitsPerEm};
+    height = {font, strikeSize: strikeSize / font.unitsPerEm, strikePosition: strikePosition / font.unitsPerEm, height: (font.ascent - font.descent + font.lineGap) / font.unitsPerEm, ascent: font.ascent / font.unitsPerEm, leading: font.lineGap / font.unitsPerEm};
     heights.set(key, height);
   }
   return height;
@@ -73,9 +73,29 @@ export function docxHighlightMetrics(size: number, bold = false, italic = false,
   };
 }
 
-/** LibreOffice uses two-thirds of OS/2 strikeout size, rounded up to a twip. */
-export function docxDoubleStrikeWidth(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont): number {
-  return Math.ceil(size * metrics(bold, italic, family, resolved).doubleStrike * 20) / 20;
+/** Writer's 720 dpi double-strike geometry, using the selected face. Liberation
+ * uses descent-derived lines; other faces use OpenType strike metrics. The PDF
+ * exporter centers integer-width strokes and advances the second by its width. */
+export function docxDoubleStrike(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
+  const {font, strikeSize, strikePosition} = metrics(bold, italic, family, resolved);
+  const scale = size * 10 / font.unitsPerEm;
+  let width: number, first: number, second: number;
+  if (font.familyName && ["Liberation Sans", "Liberation Serif", "Liberation Mono"].includes(font.familyName)) {
+    const ascent = Math.round(font.ascent * scale), descent = Math.round(-font.descent * scale);
+    const boundedDescent = Math.min(descent || Math.max(1, Math.trunc(ascent / 10)), Math.trunc(ascent / 3));
+    width = Math.max(1, Math.trunc((boundedDescent * 16 + 50) / 100));
+    const gap = Math.max(width, 1 + Math.trunc(720 / 150));
+    const internalLeading = ascent + descent - Math.round(size * 10);
+    first = -Math.trunc((ascent - internalLeading) / 3) - Math.max(1, Math.trunc(gap / 2)) - width;
+    second = first + gap + width;
+  } else {
+    const thickness = strikeSize * (size * 10);
+    width = Math.ceil(thickness * 2 / 3);
+    first = -Math.round(strikePosition * (size * 10) + thickness / 2);
+    second = first + width * 2;
+  }
+  const center = Math.trunc(width / 2);
+  return {width: width / 10, offsets: [-(first + center) / 10, -(second + center + width) / 10]};
 }
 
 /** Writer reduces in integer twips; the WASM PDF rounds size/ascent to tenths and leading to twips. */

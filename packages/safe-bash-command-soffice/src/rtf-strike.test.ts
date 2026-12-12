@@ -47,7 +47,7 @@ for (const mode of ["sync", "async", "command"] as const) {
       const first = covered[0]!, last = covered.at(-1)!;
       assert.ok(Math.abs(start.x - first.matrix[4]) < 0.001);
       assert.ok(Math.abs(end.x - last.matrix[4] - last.advanceWidth) < 0.001);
-      assert.ok(Math.abs(start.y - (first.baselineY + first.fontSize * 0.3)) < 0.001);
+      assert.ok(Math.abs(start.y - (first.baselineY + (first.fontSize === 15 ? 3.9 : 3.1))) < 0.001);
       assert.deepEqual(stroke.strokeColor, first.color);
       assert.ok(covered.every(g => marked[glyphs.indexOf(g)]));
     }

@@ -5,7 +5,3 @@ export function docxRunStrike(name: string, value: string | undefined): boolean 
     throw new Error("Unsupported DOCX strikethrough");
   return name === "dstrike" ? "double" : true;
 }
-
-export function docxStrikeOffsets(strike: boolean | "double" | undefined): number[] {
-  return strike === "double" ? [0.18, 0.3] : strike ? [0.3] : [];
-}

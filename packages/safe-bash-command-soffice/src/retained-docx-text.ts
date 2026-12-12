@@ -886,7 +886,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   for await (const element of story.elements(index, story.count, [name], true)) {
                     const type = await value(story, element, "type");
                     if (type && type !== "textWrapping") throw new Error(`Unsupported DOCX ${kind} break`);
-                    content.add(name === "tab" ? "\t" : "\n", style); index = element.end; break;
+                    content.add(name === "tab" ? "\t" : "\n", name === "tab" ? {...style, fontFamily} : style); index = element.end; break;
                   }
                 } else {
                   for await (const element of story.elements(index, story.count, [name], true)) {

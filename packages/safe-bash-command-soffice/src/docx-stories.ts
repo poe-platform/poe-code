@@ -753,7 +753,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
         if (element.localName === "tab") { content.add("\t", style); return; }
         if (!table.open(element.localName, attribute(element, "w"), attribute(element, "type")) && !["hdr", "ftr", "p", "r", "bookmarkStart", "bookmarkEnd", "proofErr"].includes(element.localName))
           throw new Error(`Unsupported DOCX ${kind} content: ${element.localName}`);
-        for (const child of element.children) visit(child, style, paragraph);
+        for (const child of element.children) visit(child, child.localName === "tab" ? {...style, fontFamily: fonts.resolve(paragraph, element)} : style, paragraph);
         if (element.localName === "p") content.endLine();
         table.close(element.localName);
       };

@@ -815,9 +815,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             }
             if (tag === "line") { await line(element); continue; }
             if (tag === "ellipse" || tag === "circle") {
-              // Chord segments need their own closure geometry.
               const kind = await attribute(element, "kind");
-              if (kind !== undefined && kind !== "full" && kind !== "arc" && kind !== "section") continue;
+              if (kind !== undefined && kind !== "full" && kind !== "arc" && kind !== "section" && kind !== "cut") continue;
               const open = kind === "arc";
               const paint = await graphicPaint(element), outline = stroke(paint);
               const strokeAlpha = paint.strokeOpacity;
@@ -844,7 +843,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                   const rx = width / 2, ry = height / 2, k = 4 * (Math.sqrt(2) - 1) / 3;
                   const cx = x + rx, cy = y + ry;
                   // Start at the bottom and trace leftward to preserve ODF dash placement.
-                  const points = open || kind === "section"
+                  const points = open || kind === "section" || kind === "cut"
                     ? ellipseArc(cx, cy, rx, ry, Number(await attribute(element, "start-angle") ?? 0), Number(await attribute(element, "end-angle") ?? 0))
                     : [
                     {x: cx, y: cy + ry},

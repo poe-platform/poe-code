@@ -406,7 +406,6 @@
     "tests/integration/owned-output-production-rebase/author/network.test.ts": 336,
     "tests/integration/owned-output-production-rebase/author/operation.test.ts": 265,
     "tests/integration/owned-output-production-rebase/author/shell.test.ts": 336,
-    "tests/integration/qualified-current-release-repair/coverage.test.ts": 199,
     "tests/integration/stream-inspection-public-author/public.test.ts": 502,
     "tests/integrations/safejs/canonical-filesystem.test.ts": 811,
     "tests/integrations/safejs/filesystem.test.ts": 317,

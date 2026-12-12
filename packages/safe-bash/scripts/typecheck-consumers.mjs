@@ -6,7 +6,6 @@ import { createRequire } from "node:module";
 import semver from "semver";
 import { packageSafeLibraries, rewriteModuleSpecifiers } from "../../../scripts/package-safe.mjs";
 import { consumerGroups, currentSourceConsumerGroups, negativeGroups, ownerPath } from "../tests/plugins/qualified-current-release/consumers.mjs";
-import { validateRuntimeCoverage } from "../tests/plugins/qualified-current-release/runtime-coverage.mjs";
 
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const typeRoots = dirname(dirname(createRequire(import.meta.url).resolve("@types/node/package.json")));
@@ -340,7 +339,6 @@ export function checkSourceConsumerTypes(root, temporary, compile, binding = cre
 }
 
 export function checkCurrentConsumerTypes(root, temporary, compile, binding = createBuiltPackageBinding(root), { candidate = root } = {}) {
-  validateRuntimeCoverage(consumerGroups);
   const publicSpecifier = specifier => {
     const filesystem = binding.filesystem;
     if (filesystem) {

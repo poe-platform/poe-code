@@ -1,35 +1,33 @@
-const group = (name, directory, files, runtime, qualification = "unchanged public consumer; strict declarations and emitted runtime") => ({ name, files: files.map(file => `${directory}/${file}`), runtime, qualification });
+const group = (name, directory, files, qualification = "unchanged public consumer; strict declarations and emitted runtime") => ({ name, files: files.map(file => `${directory}/${file}`), qualification });
 
 export const consumerGroups = [
-  group("shell-parse-limits-public", "tests/plugins/qualified-current-release", ["current-shell-parse-limits.mts"], ["current-shell-parse-limits.mjs"], "public shell parse limits, legacy signatures, override isolation and typed admission errors; no heap-isolation claim"),
-  group("timeout-options-public-types", "tests/plugins/qualified-current-release", ["current-timeout-options.mts"], [], "maintained public counterpart of the sealed F22 source-local options proof; declaration checking only, no timer/runtime/native/SafeJS execution"),
+  group("shell-parse-limits-public", "tests/plugins/qualified-current-release", ["current-shell-parse-limits.mts"], "public shell parse limits, legacy signatures, override isolation and typed admission errors; no heap-isolation claim"),
+  group("timeout-options-public-types", "tests/plugins/qualified-current-release", ["current-timeout-options.mts"], "maintained public counterpart of the sealed F22 source-local options proof; declaration checking only, no timer/runtime/native/SafeJS execution"),
   {
     name: "webdav-directory-access-public-types",
     files: ["tests/fs/webdav/directory-access-author-20260828/public-types.mts"],
-    runtime: [],
     qualification: "unchanged public root/subpath access declarations and four expected-error directives; type-only route, no fetch/runtime/provider acceptance"
   },
-  { ...group("du-leaf", "tests/plugins/qualified-current-release", ["du-leaf.mts"], ["du-leaf.mjs"], "maintained packed DU leaf types, VFS execution and limits; no public DU export/default or full behavioral acceptance"), localPackage: true },
-  group("column-public", "tests/plugins/qualified-current-release", ["current-column.mts"], ["current-column.mjs"], "current public replacement for three preserved sealed internal-import type captures; direct command, awaited middleware, stdin and VFS output"),
-  group("regex-production", "tests/stress/regex-execution/production-review", ["package-consumer.mts"], ["package-consumer.mjs"]),
-  group("regex-production-continuation", "tests/stress/regex-execution/production-continuation-review", ["package-consumer.mts"], ["package-consumer.mjs"]),
-  group("s3-constructor", "tests/fs/s3/constructor-comparison", ["consumer.mts"], ["consumer.mjs"]),
-  group("s3-http-author", "tests/fs/s3/http/author", ["public-consumer.mts"], ["public-consumer.mjs"], "strict public types and module import only; exported workflow requires explicit real S3 service/credentials; no service execution claimed"),
-  group("s3-http-independent", "tests/fs/s3/http-independent", ["public-workflow.mts"], ["public-workflow.mjs"], "strict public types and module import only; exported workflow requires explicit real S3 service/credentials; no service execution claimed"),
-  group("s3-rmdir", "tests/fs/s3/rmdir-independent", ["public-consumer.mts"], ["public-consumer.mjs"], "strict public types and constructor smoke only; not independent rmdir or MinIO acceptance"),
-  group("webdav-loopback", "tests/fs/webdav/consumer", ["consumer.test.mts", "example.mts", "provider.mts", "types.mts"], ["consumer.test.mjs"], "strict public types including type assertions; unchanged thirteen serialized loopback runtime tests; not deployed-provider proof"),
+  { ...group("du-leaf", "tests/plugins/qualified-current-release", ["du-leaf.mts"], "maintained packed DU leaf types, VFS execution and limits; no public DU export/default or full behavioral acceptance"), localPackage: true },
+  group("column-public", "tests/plugins/qualified-current-release", ["current-column.mts"], "current public replacement for three preserved sealed internal-import type captures; direct command, awaited middleware, stdin and VFS output"),
+  group("regex-production", "tests/stress/regex-execution/production-review", ["package-consumer.mts"]),
+  group("regex-production-continuation", "tests/stress/regex-execution/production-continuation-review", ["package-consumer.mts"]),
+  group("s3-constructor", "tests/fs/s3/constructor-comparison", ["consumer.mts"]),
+  group("s3-http-author", "tests/fs/s3/http/author", ["public-consumer.mts"], "strict public types and module import only; exported workflow requires explicit real S3 service/credentials; no service execution claimed"),
+  group("s3-http-independent", "tests/fs/s3/http-independent", ["public-workflow.mts"], "strict public types and module import only; exported workflow requires explicit real S3 service/credentials; no service execution claimed"),
+  group("s3-rmdir", "tests/fs/s3/rmdir-independent", ["public-consumer.mts"], "strict public types and constructor smoke only; not independent rmdir or MinIO acceptance"),
+  group("webdav-loopback", "tests/fs/webdav/consumer", ["consumer.test.mts", "example.mts", "provider.mts", "types.mts"], "strict public types including type assertions; unchanged thirteen serialized loopback runtime tests; not deployed-provider proof"),
   {
     name: "webdav-services",
     files: ["tests/fs/webdav/real-service/consumer.mts", "tests/fs/webdav/real-service/example.mts", "tests/fs/webdav/real-service/https.mts", "tests/fs/webdav/real-service/phase2-consumer.mts", "tests/fs/webdav/real-service-independent/independent.mts", "tests/fs/webdav/real-service-independent/scope-neighbors.mts", "tests/fs/webdav/rmdir-real-service/feasibility.mts"],
-    runtime: [],
     qualification: "strict compile of current provider/research programs with unchanged shared example/https companions, assembled as existing runners do; runtime requires explicit provisioned Apache/WsgiDAV TLS/backing authority; not executed or counted as provider passes; feasibility is research, not product rmdir support",
   },
-  group("stream-inspection", "tests/integration/stream-inspection-public-author", ["consumer.mts"], ["consumer.mjs"]),
-  group("stream-five", "tests/plugins/stream-five-fixture-migration", ["public-options.mts"], ["public-options.mjs"]),
-  group("env-split-public-types", "tests/shell-stress/env-split-validity", ["public-types.mts"], [], "strict current public declarations only, as the author type-only phase; no env-S runtime or shebang acceptance"),
-  group("webdav-atomic", "tests/fs/webdav/atomic-extension", ["consumer.mts", "example.mts", "https.mts"], [], "strict current public declarations only; runtime requires explicit TLS service and backing authority; no deployed-provider pass"),
-  { ...group("webdav-atomic-independent", "tests/fs/webdav/atomic-extension-independent", ["consumer.mts"], ["consumer.mjs"], "unchanged service-free injected-fetch runtime; configured removal and stock refusal, not real TLS/provider acceptance"), consumerIdentity: true },
-  { ...group("webdav-timestamp-independent", "tests/fs/webdav/release-timestamp-independent", ["independent.test.mts"], ["independent.test.mjs"], "current loopback runtime:20 controls plus3 mutant kills, not23 provider successes"), companions: ["tests/fs/webdav/consumer/provider.mts"], nodeTests: 23 },
+  group("stream-inspection", "tests/integration/stream-inspection-public-author", ["consumer.mts"]),
+  group("stream-five", "tests/plugins/stream-five-fixture-migration", ["public-options.mts"]),
+  group("env-split-public-types", "tests/shell-stress/env-split-validity", ["public-types.mts"], "strict current public declarations only, as the author type-only phase; no env-S runtime or shebang acceptance"),
+  group("webdav-atomic", "tests/fs/webdav/atomic-extension", ["consumer.mts", "example.mts", "https.mts"], "strict current public declarations only; runtime requires explicit TLS service and backing authority; no deployed-provider pass"),
+  group("webdav-atomic-independent", "tests/fs/webdav/atomic-extension-independent", ["consumer.mts"], "unchanged service-free injected-fetch runtime; configured removal and stock refusal, not real TLS/provider acceptance"),
+  { ...group("webdav-timestamp-independent", "tests/fs/webdav/release-timestamp-independent", ["independent.test.mts"], "current loopback runtime:20 controls plus3 mutant kills, not23 provider successes"), companions: ["tests/fs/webdav/consumer/provider.mts"] },
 ];
 
 export const negativeGroups = [

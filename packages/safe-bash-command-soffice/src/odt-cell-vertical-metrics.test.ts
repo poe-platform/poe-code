@@ -33,9 +33,9 @@ for (const [name, baselines] of [
       assert.equal(actual.length, baselines.length + 1);
       for (const [index, expected] of baselines.entries())
         assert.ok(Math.abs(actual[index]! - expected) < 0.1, `baseline ${index}: ${actual[index]} != ${expected}`);
-      // Keep the following paragraph fixed; its separate post-table gap is unchanged.
+      // The following paragraph starts after the authored row heights.
       assert.equal(display.glyphs.slice(-5).map(glyph => glyph.unicode).join(""), "After");
-      assert.ok(Math.abs(actual.at(-1)! - (name.endsWith("courier") ? 222 : 223.25)) < 0.01);
+      assert.ok(Math.abs(actual.at(-1)! - (name.endsWith("courier") ? 208 : 209.25)) < 0.01);
     } finally { await fs.destroy(); }
   });
 }

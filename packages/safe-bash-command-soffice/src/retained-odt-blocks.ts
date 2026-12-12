@@ -103,17 +103,21 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const name = await attribute(style, "name", 4096, source);
         if (name === undefined) continue;
         let width: number | undefined, relative: number | undefined, borderModel: string | undefined;
+        let before: number | undefined, after: number | undefined;
         for await (const properties of source.elements(style.open + 1, style.end, [`${family}-properties`], true)) {
           const value = await attribute(properties, family === "table" ? "width" : "column-width", 64, source);
           if (value !== undefined) width = odtLength(value);
           borderModel = await attribute(properties, "border-model", 64, source) ?? borderModel;
+          const top = await attribute(properties, "margin-top", 64, source), bottom = await attribute(properties, "margin-bottom", 64, source);
+          if (top !== undefined) before = odtLength(top);
+          if (bottom !== undefined) after = odtLength(bottom);
           const weight = await attribute(properties, "rel-column-width", 64, source);
           if (weight?.endsWith("*")) relative = Number(weight.slice(0, -1));
         }
         if (width !== undefined && width <= 0 || relative !== undefined && (!Number.isFinite(relative) || relative <= 0))
           throw new Error("Invalid ODT table width");
         const parent = await attribute(style, "parent-style-name", 4096, source);
-        const bytes = new TextEncoder().encode(JSON.stringify({width, relative, borderModel, parent}));
+        const bytes = new TextEncoder().encode(JSON.stringify({width, relative, borderModel, before, after, parent}));
         await (family === "table" ? tableStyles : columnStyles).set(await key(name), {position: await storage.append(bytes), size: bytes.length});
         styleCount++;
         continue;
@@ -262,15 +266,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   };
   const tableProperties = async (element: OfficeElement, styles: SpanMap) => {
     let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
-    const result: {width?: number; relative?: number; borderModel?: string} = {};
+    const result: {width?: number; relative?: number; borderModel?: string; before?: number; after?: number} = {};
     while (name !== undefined) {
       if (!remaining--) throw new Error("Cyclic ODT style inheritance");
       const span = await styles.get(await key(name));
       if (!span) break;
-      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {width?: number; relative?: number; borderModel?: string; parent?: string};
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as typeof result & {parent?: string};
       if (style.width !== undefined) result.width ??= style.width;
       if (style.relative !== undefined) result.relative ??= style.relative;
       if (style.borderModel !== undefined) result.borderModel ??= style.borderModel;
+      if (style.before !== undefined) result.before ??= style.before;
+      if (style.after !== undefined) result.after ??= style.after;
       name = style.parent;
     }
     return result;
@@ -860,6 +866,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (tag === "frame") { await frame(element); continue; }
     if (tag === "table") {
       const properties = await tableProperties(element, tableStyles);
+      const firstBlock = blocks.snapshot().count;
       blocks.cellBorderModel = presentation ? undefined : properties.borderModel === "collapsing" ? "collapsing" : "separating";
       // Retain the loss of structure so editable exporters can reject atomically.
       for await (const part of index.elements(element.open + 1, element.end,
@@ -953,6 +960,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       if (tableFrame && rows) await blocks.setTextFrame(tableFrame);
       await blocks.endTable(false, undefined, widths);
+      if (!presentation && rows) await blocks.setParagraphSpacing(firstBlock, firstBlock, properties.before ?? 0, properties.after ?? 0);
       continue;
     }
     const properties = await (endnotesStarted ? noteParagraphProperties! : paragraphProperties)(element);

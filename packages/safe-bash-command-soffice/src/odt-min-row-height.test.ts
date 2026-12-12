@@ -32,7 +32,7 @@ for (const file of [false, true]) it(`honors the supplied ODT minimum row height
     displays.push(display);
     assert.equal(display.glyphs.map(g => g.unicode).join(""), "R1C1R1C2R2C1R2C2After");
     assert.ok(Math.abs(display.glyphs[0]!.baselineY - display.glyphs[8]!.baselineY - height) < 0.002);
-    assert.ok(display.glyphs[8]!.baselineY - display.glyphs[16]!.baselineY >= height);
+    assert.ok(Math.abs(display.glyphs[8]!.baselineY - display.glyphs[16]!.baselineY - height) < 0.002);
   }
   assert.ok(Math.abs(displays[0]!.glyphs[16]!.baselineY - displays[1]!.glyphs[16]!.baselineY - 86.4) < 0.002);
 });

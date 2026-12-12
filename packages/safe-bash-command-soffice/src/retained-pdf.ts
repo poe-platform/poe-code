@@ -633,8 +633,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await drawRow(row, row === 0 || newPage && !headerRows, row === table.rows - 1 || !frame && y - await rowHeight(row) - await neededHeight(row + 1) < bodyBottom());
       }
       if (frame) { y = flowY; left = flowLeft; }
-      // RTF resumes paragraph flow at the row bottom; only authored paragraph
-      // spacing may separate the table from its following text.
+      else if (table.cellBorderModel) {
+        // Writer's collapsed bottom edge extends beyond the final row box.
+        let border = 0;
+        if (table.cellBorderModel === "collapsing" && table.cellBorders && table.rows)
+          for (let cell = 0; cell < await table.cells(table.rows - 1); cell++) {
+            signal.throwIfAborted();
+            border = Math.max(border, (await table.cellBorders(table.rows - 1, cell)).bottom?.width ?? 0);
+          }
+        previousAfter = spacing?.after ?? 0;
+        y -= border + previousAfter;
+      }
       else if (!(text instanceof RetainedRtfText)) y -= 14;
       continue;
     }

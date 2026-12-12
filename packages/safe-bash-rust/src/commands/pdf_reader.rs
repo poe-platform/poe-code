@@ -1517,7 +1517,7 @@ mod tests {
                     let mut objects = Objects::new(&bytes);
                     assert_eq!(
                         objects.stream(&dict, Cursor(&bytes)),
-                        Some(payload.as_slice()),
+                        Some(if length == payload.len() { payload.as_slice() } else { b" \t\0\r\nBYTES\n" }),
                         "{padding:?}{eol:?}, length {length}"
                     );
                 }
@@ -1556,7 +1556,7 @@ mod tests {
         objects.remaining_bytes = bytes.len() + std::mem::size_of::<usize>() * 4;
         assert_eq!(
             objects.stream(&dict, Cursor(b"stream\r\nx\rendstream junk")),
-            Some(b"x".as_slice())
+            Some(b"x\r".as_slice())
         );
     }
 

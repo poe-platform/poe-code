@@ -44,7 +44,8 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
   let listId = 0;
   async function* walk(first: number, end: number, depth = 0, inherited?: {position: number; size: number}, item?: OdtListElement["list"]): AsyncGenerator<OdtListElement> {
     if (depth > 64) throw new Error("Unsupported ODT list nesting: more than 64 levels");
-    for await (const element of content.elements(first, end, ["p", "h", "table", "frame", "list"], true)) {
+    for await (const element of content.elements(first, end, ["p", "h", "table", "frame", "list", "tracked-changes"], true)) {
+      if (await content.name(element.name) === "tracked-changes") continue;
       if (await content.name(element.name) !== "list") {
         yield item ? {...element, list: item} : element;
         if (item) {

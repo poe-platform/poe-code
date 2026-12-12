@@ -243,6 +243,22 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (token.kind === "text") yield* xml.read(token.range);
     }
   })(), signal);
+  // Definitions remain in caller storage and are consumed only at a body anchor.
+  const deletions = new SpanMap(storage, signal);
+  for await (const changes of index.elements(0, index.count, ["tracked-changes"])) {
+    for await (const region of index.elements(changes.open + 1, changes.end, ["changed-region"])) {
+      const id = await attribute(region, "id", 4096);
+      if (id === undefined) continue;
+      for await (const deletion of index.elements(region.open + 1, region.end, ["deletion"])) {
+        let first: number | undefined, end = 0;
+        for await (const part of index.elements(deletion.open + 1, deletion.end, ["change-info", "p", "h"])) {
+          if (await index.name(part.name) === "change-info") continue;
+          first ??= part.first; end = part.end;
+        }
+        if (first !== undefined) await deletions.set(await key(id), {position: first, size: end - first});
+      }
+    }
+  }
   let textFrame: {x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined} | undefined;
   let tableFrame: typeof textFrame;
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
@@ -259,8 +275,28 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       await runs.add({position: await storage.append(bytes), size: bytes.length});
       length = last = bytes.length; trim = 0; hasTabs = list.label.includes("\t");
     }
-    for (let at = first; at < end; at++) {
+    let resume: {at: number; first: number; end: number; size: typeof size; bold: typeof bold; italic: typeof italic; underline: typeof underline; strike: typeof strike; textPosition: typeof textPosition} | undefined;
+    for (let at = first; at < end || resume; at++) {
+      if (at >= end && resume) {
+        ({at, end, size, bold, italic, underline, strike, textPosition} = resume);
+        resume = undefined;
+        if (at >= end) break;
+      }
       const token = await index.token(at);
+      if (!resume && token.kind === "start-name" && ["change", "change-start"].includes(await index.name(token.range))) {
+        for await (const anchor of index.elements(at, end, ["change", "change-start"], true)) {
+          const id = await attribute(anchor, "change-id", 4096);
+          const name = id === undefined ? undefined : await key(id);
+          const deletion = name && await deletions.get(name);
+          if (deletion?.size) {
+            await deletions.set(name!, {position: 0, size: 0});
+            resume = {at: anchor.end + 1, first: deletion.position, end, size, bold, italic, underline, strike, textPosition};
+            at = deletion.position - 1; end = deletion.position + deletion.size;
+          }
+          break;
+        }
+        continue;
+      }
       if (cell && token.kind === "start-name" && await index.name(token.range) === "frame") {
         for await (const image of index.elements(at, end, ["frame"], true)) {
           await frame(image, false, trim < 0 ? 0 : length - trim);
@@ -319,7 +355,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const lineBreak = token.kind === "start-name" && await index.name(token.range) === "line-break";
       if (token.kind === "start-name" && ["p", "h"].includes(await index.name(token.range))) {
         // Cell text contains paragraph boundaries; each paragraph starts with its own style.
-        if (length) {
+        if (length && at !== resume?.first) {
           await runs.add({position: await storage.append(Uint8Array.of(10)), size: 1});
           length++;
         }

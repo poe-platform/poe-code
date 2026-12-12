@@ -8,8 +8,9 @@ for (const [extension, source] of [
   ["txt", "# Heading\nText with <xml> & café.\n  spaces  and\ttabs  \n"],
   // Disable pair kerning for parity with the legacy byte renderer.
   ["rtf", "{\\rtf1\\kerning0 Heading\\par Text with <xml> & caf\\'e9.}"],
-  ["md", "# Title\n" + "A paragraph with enough words to wrap across lines. ".repeat(300)],
-  ["txt", ""], ["txt", "#   \n"], ["txt", "x".repeat(90000)]
+  ["md", "# Title\n" + "A paragraph with enough words to wrap across lines. ".repeat(100)],
+  // Keep a multi-page line spanning retained text and output chunks.
+  ["txt", ""], ["txt", "#   \n"], ["txt", "x".repeat(16385)]
 ] as const) it(`retains ${extension} PDF layout and text through the file SDK`, async () => {
   const fs = createMemoryFuseFileSystem(), path = "/input." + extension, bytes = new TextEncoder().encode(source);
   await writeFuseFile(fs, path, bytes);
@@ -21,6 +22,7 @@ for (const [extension, source] of [
   assert.deepEqual({ ...result, stdout, stderr }, expected);
   const actual = PdfDocument.load(await readFuseFile(fs, "/input.pdf")), wanted = PdfDocument.load(files.get("/input.pdf")!);
   assert.equal(actual.pageCount, wanted.pageCount);
+  if (source.length >= 1000) assert.ok(actual.pageCount > 1);
   assert.deepEqual(actual.getMetadata(), wanted.getMetadata());
   assert.equal(actual.extractText(), wanted.extractText());
   if (source.length < 1000 && extension === "txt") {
@@ -35,7 +37,7 @@ for (const [extension, source] of [
 
 for (const filter of ["pdf:writer_pdf_Export:{bad}", 'pdf:writer_pdf_Export:{"PageRange":{"value":"2-3"},"SelectPdfVersion":{"value":15}}', 'pdf:writer_pdf_Export:{"PageRange":"1.5-3","SelectPdfVersion":20}', 'pdf:writer_pdf_Export:{"PageRange":"999","SelectPdfVersion":20}'])
 it(`preserves retained PDF filter semantics: ${filter}`, async () => {
-  const fs = createMemoryFuseFileSystem(), bytes = new TextEncoder().encode("# Title\n" + "Paragraph words. ".repeat(1200));
+  const fs = createMemoryFuseFileSystem(), bytes = new TextEncoder().encode("# Title\n" + "Paragraph words. ".repeat(800));
   await writeFuseFile(fs, "/input.md", bytes);
   const args = ["--convert-to", filter, "/input.md"], files = new Map([["/input.md", bytes]]);
   const expected = await runSofficeCli(args, files);
@@ -50,6 +52,7 @@ it(`preserves retained PDF filter semantics: ${filter}`, async () => {
   }
   const actual = PdfDocument.load(await readFuseFile(fs, "/input.pdf")), wanted = PdfDocument.load(files.get("/input.pdf")!);
   assert.equal(actual.pageCount, wanted.pageCount); assert.deepEqual(actual.getMetadata(), wanted.getMetadata());
+  assert.equal(actual.pageCount, filter.includes('"2-3"') ? 2 : 4);
   assert.equal(actual.extractText(), wanted.extractText()); assert.equal(actual.cos.version, wanted.cos.version);
 });
 

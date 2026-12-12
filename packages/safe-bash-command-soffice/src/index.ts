@@ -1202,7 +1202,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const math = active?.start === offset ? active.math : undefined, runSize = active?.math ? docxMathSize : active?.size ?? size;
           const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? char.toUpperCase() : char;
           const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
-          if (!char.trim()) {
+          if (char !== "\u00a0" && !char.trim()) {
             finishWord();
             if (char === "\t" && tabStops) {
               const span = measureTab(offset + 1, styleIndex);

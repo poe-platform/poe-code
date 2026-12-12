@@ -873,7 +873,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const kernUnits = Math.round(kern * unitScale);
         previousStyle = active;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
-        if (!character.trim() && !active?.preserveSpace) {
+        if (character !== "\u00a0" && !character.trim() && !active?.preserveSpace) {
           await finishWord();
           if (character === "\t" && tabStops.length) {
             await finishTab(); tab = count;

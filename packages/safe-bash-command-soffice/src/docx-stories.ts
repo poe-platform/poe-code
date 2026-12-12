@@ -495,17 +495,16 @@ export class DocxStoryLines<Image = never> {
     if (this.fontMetrics) {
       // Adjacent baselines span this line's descent and the next line's ascent.
       // Resolve both from the complete line, including raised text and images.
-      // Automatic DOCX scripts retain at least the original font bounds.
+      // Automatic DOCX scripts keep the original bounds regardless of paint rounding.
       ascent = 0;
       let descent = 0;
       for (const run of this.runs) {
         if ("text" in run) {
-          const size = run.size ?? 11, rise = run.baselineRise ?? 0;
+          const size = run.escapementSize ?? run.size ?? 11, rise = run.escapementSize === undefined ? run.baselineRise ?? 0 : 0;
           const family = run.fontFamily ?? docxRunFont(run.sourceFontFamily);
           const above = docxParagraphAscent(size, run.bold, run.italic, family);
-          ascent = Math.max(ascent, above + rise, run.escapementSize === undefined ? 0 : docxParagraphAscent(run.escapementSize, run.bold, run.italic, family));
-          descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, family) - above - rise,
-            run.escapementSize === undefined ? 0 : docxFontHeight(run.escapementSize, run.bold, run.italic, family) - docxParagraphAscent(run.escapementSize, run.bold, run.italic, family));
+          ascent = Math.max(ascent, above + rise);
+          descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, family) - above - rise);
         } else ascent = Math.max(ascent, run.height);
       }
       if (!this.runs.length) {
@@ -558,9 +557,8 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   // changes its line box, while baseline-aligned images add no descent.
   let footerDescent = 0;
   if (footerMetrics) for (const run of footer.at(-1)?.runs ?? []) if ("text" in run)
-    footerDescent = Math.max(footerDescent, Math.round(docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily ?? docxRunFont(run.sourceFontFamily)) * 20) / 20
-      - (run.baselineRise ?? 0),
-      run.escapementSize === undefined ? 0 : Math.round(docxFontDescent(run.escapementSize, run.bold, run.italic, run.fontFamily ?? docxRunFont(run.sourceFontFamily)) * 20) / 20);
+    footerDescent = Math.max(footerDescent, Math.round(docxFontDescent(run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily ?? docxRunFont(run.sourceFontFamily)) * 20) / 20
+      - (run.escapementSize === undefined ? run.baselineRise ?? 0 : 0));
   // DOCX proportional paragraph leading is based on the paragraph-mark font.
   // It remains below the final baseline even when its runs change font size.
   let footerLeading = 0;
@@ -597,11 +595,9 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     const last = reservedHeader.at(-1)!;
     let descent = 0;
     for (const run of last.runs) if ("text" in run) {
-      const size = run.size ?? 11;
+      const size = run.escapementSize ?? run.size ?? 11;
       descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, run.fontFamily)
-        - docxParagraphAscent(size, run.bold, run.italic, run.fontFamily) - (run.baselineRise ?? 0),
-        run.escapementSize === undefined ? 0 : docxFontHeight(run.escapementSize, run.bold, run.italic, run.fontFamily)
-          - docxParagraphAscent(run.escapementSize, run.bold, run.italic, run.fontFamily));
+        - docxParagraphAscent(size, run.bold, run.italic, run.fontFamily) - (run.escapementSize === undefined ? run.baselineRise ?? 0 : 0));
     }
     // Reserve the rendered line boxes from the unrounded header top. Imported
     // ascent can include larger runs that wrapped onto later lines.

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { X509Certificate, verify as nativeVerify, sign as nativeSign, createHash, createHmac, generateKeyPairSync } from "node:crypto";
+import { X509Certificate, verify as nativeVerify, sign as nativeSign, createHash, createHmac, createPrivateKey, createPublicKey, generateKeyPairSync } from "node:crypto";
 import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import type { CommandContext } from "safe-bash-contracts";
 import { createOpensslCommand, settings } from "./index.js";
@@ -211,12 +211,20 @@ test("certificate PEM/DER conversion and inspection match native OpenSSL", async
   const generated = await runOpenssl(fs, ["req", "-new", "-x509", "-nodes", "-newkey", "ec:prime256v1", "-keyout", "/key", "-subj", "/CN=test.example/O=Test", "-days", "3", "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "subjectAltName=DNS:test.example", "-out", "/cert"]);
   assert.equal(generated.exitCode, 0, generated.stderr);
   const bytes = await readFuseFile(fs, "/cert");
-  for (const flags of [["-subject"], ["-issuer"], ["-dates"], ["-startdate"], ["-enddate"], ["-serial"], ["-fingerprint"], ["-fingerprint", "-sha256"], ["-checkend", "1"], ["-checkend", "999999"]]) {
+  const certificate = new X509Certificate(bytes);
+  for (const [flags, expected] of [
+    [["-subject"], `subject=${certificate.subject.split("\n").join(", ")}\n`],
+    [["-issuer"], `issuer=${certificate.issuer.split("\n").join(", ")}\n`],
+    [["-dates"], `notBefore=${certificate.validFrom}\nnotAfter=${certificate.validTo}\n`],
+    [["-startdate"], `notBefore=${certificate.validFrom}\n`],
+    [["-enddate"], `notAfter=${certificate.validTo}\n`],
+    [["-serial"], `serial=${certificate.serialNumber}\n`],
+    [["-fingerprint"], `SHA1 Fingerprint=${certificate.fingerprint}\n`],
+    [["-fingerprint", "-sha256"], `sha256 Fingerprint=${certificate.fingerprint256}\n`],
+    [["-checkend", "1"], "Certificate will not expire\n"],
+    [["-checkend", "999999"], "Certificate will expire\n"],
+  ] satisfies [string[], string][]) {
     const actual = await runOpenssl(fs, ["x509", "-in", "/cert", "-noout", ...flags]);
-    let expected: string;
-    // Select OpenSSL's compact name rendering explicitly across 3.x versions.
-    try { expected = execFileSync(nativeOpenssl, ["x509", "-noout", "-nameopt", "sep_comma_plus_space,sname", ...flags], { input: bytes, encoding: "utf8" }); }
-    catch (error) { expected = (error as { stdout: string }).stdout; }
     assert.equal(actual.stdout, expected, flags.join(" "));
     assert.equal(actual.exitCode, flags.includes("999999") ? 1 : 0, actual.stderr);
   }
@@ -293,7 +301,7 @@ test("EC generation, DER conversion, signature verification and native public ke
     const key = await readFuseFile(fs, "/key");
     const publicKey = await runOpenssl(fs, ["ec", "-in", "/key", "-pubout"]);
     assert.equal(publicKey.exitCode, 0, publicKey.stderr);
-    assert.equal(publicKey.stdout, execFileSync(nativeOpenssl, ["pkey", "-pubout"], { input: key, encoding: "utf8" }));
+    assert.equal(publicKey.stdout, createPublicKey(Buffer.from(key)).export({ type: "spki", format: "pem" }));
     assert.equal((await runOpenssl(fs, ["pkey", "-in", "/key", "-outform", "DER", "-out", "/key.der"])).exitCode, 0);
     assert.equal((await runOpenssl(fs, ["pkey", "-inform", "DER", "-in", "/key.der", "-pubout"])).stdout, publicKey.stdout);
     await writeFuseFile(fs, "/pub", new TextEncoder().encode(publicKey.stdout));
@@ -387,10 +395,12 @@ for (const hash of ["sha1", "sha256", "sha384", "sha512"]) {
       if (certificate) {
         const parsed = new X509Certificate(result.stdout);
         assert.equal(parsed.verify(parsed.publicKey), true);
+        assert.equal(parsed.signatureAlgorithm, `${hash}WithRSAEncryption`);
+      } else {
+        const text = execFileSync(nativeOpenssl, ["req", "-text", "-noout", "-verify"],
+          {input: result.stdout, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"]});
+        assert.ok(text.includes(`Signature Algorithm: ${hash}WithRSAEncryption`), text);
       }
-      const text = execFileSync(nativeOpenssl, [certificate ? "x509" : "req", "-text", "-noout", ...(certificate ? [] : ["-verify"])],
-        {input: result.stdout, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"]});
-      assert.ok(text.includes(`Signature Algorithm: ${hash}WithRSAEncryption`), text);
     }
   });
 }
@@ -541,7 +551,7 @@ test("openssl supports RSA-2048 genpkey/genrsa, pkey -pubout/-check, and dgst -s
   assert.equal(sigBytes.byteLength, 256, "RSA-2048 signature must be 256 bytes");
   assert.equal(nativeVerify("sha256", Buffer.from("%PDF-1.7 signed payload\n"), pubPem, sigBytes), true);
   const modulus = await runOpenssl(fs, ["rsa", "-in", "/rsa-priv.pem", "-noout", "-modulus"]);
-  assert.equal(modulus.stdout, execFileSync(nativeOpenssl, ["rsa", "-noout", "-modulus"], { input: privPem, encoding: "utf8" }));
+  assert.equal(modulus.stdout, `Modulus=${Buffer.from(createPrivateKey(privPem).export({ format: "jwk" }).n!, "base64url").toString("hex").toUpperCase()}\n`);
   const description = await runOpenssl(fs, ["rsa", "-in", "/rsa-priv.pem", "-noout", "-text"]);
   assert.equal(description.exitCode, 0, description.stderr);
   assert.ok(description.stdout.includes("Private-Key: (2048 bit)"));

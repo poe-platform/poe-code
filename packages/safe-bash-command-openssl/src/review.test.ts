@@ -22,13 +22,15 @@ async function run(args: string[], input: Uint8Array = new Uint8Array(), options
   return { exitCode: result.exitCode, output: Buffer.concat(chunks), error: Buffer.concat(errors).toString() };
 }
 
-for (const args of [["genrsa", "-traditional", "512"], ["ecparam", "-name", "prime256v1", "-genkey", "-noout"]]) {
-  test(`review: reads native private DER from ${args[0]}`, async () => {
-    const pem = execFileSync(openssl, args, { stdio: ["pipe", "pipe", "pipe"] });
-    const der = Buffer.from(pem.toString().split("\n").filter(line => !line.startsWith("---")).join(""), "base64");
+for (const [type, format] of [["rsa", "pkcs1"], ["ec", "sec1"]] as const) {
+  test(`review: reads native ${format} private DER`, async () => {
+    const { privateKey, publicKey } = type === "rsa"
+      ? generateKeyPairSync("rsa", { modulusLength: 512 })
+      : generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const der = privateKey.export({ type: format, format: "der" });
     const actual = await run(["pkey", "-inform", "DER", "-pubout"], der);
-    assert.equal(actual.exitCode, 0, `${args.join(" ")}: ${actual.error}`);
-    assert.deepEqual(actual.output, execFileSync(openssl, ["pkey", "-inform", "DER", "-pubout"], { input: der }));
+    assert.equal(actual.exitCode, 0, `${format}: ${actual.error}`);
+    assert.deepEqual(actual.output, Buffer.from(publicKey.export({ type: "spki", format: "pem" })));
   });
 }
 

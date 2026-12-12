@@ -1,7 +1,7 @@
 import { runKerning } from "./pptx-kerning.js";
 import { footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
 import { OdpTableBorderLines } from "./odp-cell-borders.js";
-import type { DocxFontFamily } from "./docx-run-font.js";
+import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { cosString, formatPdfNumber, serializeCosNodeBytes } from "@poe-code/pdf-ast";
@@ -265,7 +265,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
       const margins = image.margins;
       const boxWidth = image.width + (margins?.left ?? 0) + (margins?.right ?? 0);
-      const boxHeight = image.height + (margins?.top ?? 0) + (margins?.bottom ?? 0);
+      // Writer adds proportional leading from the paragraph font's text height,
+      // even when an inline picture supplies the entire line ascent.
+      const lineSpacing = !image.pagePosition ? await text.lineSpacing?.(snapshot, block) : undefined;
+      let leading = 0;
+      if (lineSpacing?.rule === "auto") {
+        const font = await text.paragraphFont?.(snapshot, block);
+        const natural = docxFontHeight(font?.size ?? 11, font?.bold, font?.italic, docxRunFont(font?.sourceFontFamily));
+        leading = docxLineAdvance(natural, lineSpacing) - Math.round(natural * 20) / 20;
+      }
+      const boxHeight = image.height + (margins?.top ?? 0) + (margins?.bottom ?? 0) + leading;
       if (!image.pagePosition) {
         if (imageAdvance && imageAdvance + boxWidth > contentWidth) {
           y -= imageLineHeight; imageAdvance = 0; imageLineHeight = 0;

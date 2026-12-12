@@ -44,6 +44,7 @@ export interface RetainedTextBlocks {
   paragraphFill?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
   endnoteSeparator?(snapshot: RetainedTextSnapshot, index: number): Promise<number>;
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
+  paragraphFont?(snapshot: RetainedTextSnapshot, index: number): Promise<{size: number | undefined; bold: boolean; italic: boolean; sourceFontFamily?: string | undefined}>;
   bottomBorder?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxParagraphBorder | undefined>;
   tabStops?(snapshot: RetainedTextSnapshot, index: number, width: number): Promise<DocxTabStop[]>;
   indent?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined>;

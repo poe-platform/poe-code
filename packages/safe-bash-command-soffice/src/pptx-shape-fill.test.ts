@@ -73,7 +73,13 @@ for (const [name, fill] of [["no fill", "<a:noFill/>"], ["transparent", solid("F
   it(`preserves underlying shapes and visible text for ${name}`, async () => {
     const pdf = await convert(deck(shape(solid("1E9650")) + shape(fill!, "VISIBLE")));
     const page = pdf.getPage(0), raster = decodePngImage(page.renderToPng({scale: 1}));
-    assert.equal(page.evaluateDisplayList().paths.length, 1);
+    const paths = page.evaluateDisplayList().paths;
+    assert.equal(paths.length, name === "outline only" ? 2 : 1);
+    if (name === "outline only") {
+      assert.deepEqual(paths[1]!.strokeColor, {r:1,g:0,b:0});
+      assert.equal(paths[1]!.strokeWidth, 1);
+      assert.equal(paths[1]!.fillColor, undefined);
+    }
     assert.deepEqual(pixel(raster, 100, 220), [30, 150, 80, 255]);
     assert.ok(pdf.extractText().includes("VISIBLE"));
     assert.ok(raster.data.some((value, index) => index % 4 === 1 && value < 100), "transparent fill must not hide the text");

@@ -632,7 +632,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           if(value.size)await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun,await textStyles?.defaultProperty('alignment',index,para,shape)??0,presentation?await lineSpacing(index,para):-1);
         }
         if(presentation){
-          let fill = -1, opacity = 1, geometryKind = 0;
+          let fill = -1, opacity = 1, geometryKind = 0, stroke = -1, strokeWidth = 0;
           let shadow: {color: number; opacity: number; blur: number; scaleX: number; distance: number; direction: number; rotate: boolean} | undefined;
           for await (const properties of index.elements(shape.open+1,shape.end,['spPr'])) {
             let preset: string | undefined;
@@ -640,6 +640,32 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               preset = await attributeText(index,geometry,'prst');
             if (preset !== 'rect' && preset !== 'ellipse' && preset !== 'triangle' && preset !== 'roundRect' && preset !== 'diamond') break;
             geometryKind = preset === 'ellipse' ? 1 : preset === 'triangle' ? 2 : preset === 'roundRect' ? 3 : preset === 'diamond' ? 4 : 0;
+            for await (const line of index.elements(properties.open+1,properties.end,['ln'],true)) {
+              const widthRange = await index.attribute(line,'w');
+              const width = widthRange ? await numeric(index,widthRange) : 12700;
+              if (width === undefined || !Number.isFinite(width) || width < 0) throw new Error('Invalid PPTX outline width');
+              let solid = true;
+              for await (const dash of index.elements(line.open+1,line.end,['prstDash','custDash'],true)) {
+                const range = await index.attribute(dash,'val');
+                solid = await index.name(dash.name) === 'prstDash' && !!range && range.length <= 64 && await attributeText(index,dash,'val') === 'solid';
+              }
+              if (!solid) break;
+              for await (const paint of index.elements(line.open+1,line.end,['solidFill','noFill'],true)) {
+                if (await index.name(paint.name) === 'noFill') break;
+                for await (const color of index.elements(paint.open+1,paint.end,['srgbClr'],true)) {
+                  const range = await index.attribute(color,'val');
+                  if (!range || range.length > 64) throw new Error('Invalid PPTX outline color');
+                  const rgb = await attributeText(index,color,'val');
+                  if (rgb?.length !== 6 || !Array.from(rgb).every(char => '0123456789abcdefABCDEF'.includes(char)))
+                    throw new Error('Invalid PPTX outline color');
+                  stroke = parseInt(rgb,16);
+                  strokeWidth = width/12700;
+                  break;
+                }
+                break;
+              }
+              break;
+            }
             for await (const effects of index.elements(properties.open+1,properties.end,['effectLst'],true)) {
               for await (const outer of index.elements(effects.open+1,effects.end,['outerShdw'],true)) {
                 const values: Record<string,number> = {};
@@ -688,7 +714,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             }
             break;
           }
-          if (paragraphs === first && (fill < 0 || opacity === 0)) continue;
+          if (paragraphs === first && (fill < 0 || opacity === 0) && (stroke < 0 || strokeWidth === 0)) continue;
           let leftInset=91440,topInset=45720,rightInset=91440,bottomInset=45720,anchor=0,wrap=true,autoFit=false;
           for await(const body of index.elements(shape.open+1,shape.end,['bodyPr'],true)){
             wrap=await attributeText(index,body,'wrap')!=='none';
@@ -725,9 +751,9 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 const shadowWidth = Math.abs(width)/12700*shadow.scaleX;
                 // Scale around the center before applying the shadow offset. The
                 // recorded LibreOffice WASM sy=150% control keeps ordinary height.
-                await presentation.boxes.add([first,0,x/12700+dx+(Math.abs(width)/12700-shadowWidth)/2,(slideCy-y)/12700-dy,shadowWidth,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,0,0,0,1,0,shadow.color,shadow.opacity,0,0,geometryKind,shadow.blur]);
+                await presentation.boxes.add([first,0,x/12700+dx+(Math.abs(width)/12700-shadowWidth)/2,(slideCy-y)/12700-dy,shadowWidth,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,0,0,0,1,0,shadow.color,shadow.opacity,0,0,geometryKind,shadow.blur,-1,0]);
               }
-              await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind,0]);
+              await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind,0,stroke,strokeWidth]);
               break;
             }
             break;
@@ -970,7 +996,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               if (value !== undefined) anchor = value === 'b' ? 1 : value === 'ctr' ? 0.5 : 0;
               break;
             }
-            await notesPresentation.boxes.add([first,count,x,y+height,width,height,18,0,insets[0]!/12700,insets[1]!/12700,insets[2]!/12700,1,0,-1,1,insets[3]!/12700,anchor,0,0]);
+            await notesPresentation.boxes.add([first,count,x,y+height,width,height,18,0,insets[0]!/12700,insets[1]!/12700,insets[2]!/12700,1,0,-1,1,insets[3]!/12700,anchor,0,0,-1,0]);
           }
           await renderRetainedSlide(pdf,storage,notesPresentation,signal,notesCy/12700);
           await pdf.finishPage({width:notesCx/12700,height:notesCy/12700});

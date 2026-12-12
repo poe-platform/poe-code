@@ -50,7 +50,7 @@ export class RetainedSlide {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 11);
-    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 19);
+    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 21);
     this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 10);
     this.rowHeights = new SlideRecords(storage, 1);
     this.columnWidths = new SlideRecords(storage, 1);
@@ -244,23 +244,26 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   }
   if(slide.boxes.count){
     for(let index=0;index<slide.boxes.count;index++){
-      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind,blur]=await slide.boxes.get(index);
+      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind,blur,stroke,strokeWidth]=await slide.boxes.get(index);
       // DrawingML rotates clockwise about this shape's center, in slide space.
       const radians=rotation!*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians),cx=x!+width!/2,cy=topY!-height!/2;
       await pdf.append(`q\n${[cos,-sin,sin,cos,cx-cos*cx-sin*cy,cy+sin*cx-cos*cy].map(formatPdfNumber).join(' ')} cm\n`);
       if (blur! > 0 && fill! >= 0 && opacity! > 0) {
         await renderSlideShadow(pdf, storage, signal, x!, topY!, width!, height!, geometryKind!, fill!, opacity!, blur!);
-      } else if (fill! >= 0 && opacity! > 0) {
+      } else if ((fill! >= 0 && opacity! > 0) || (stroke! >= 0 && strokeWidth! > 0)) {
         await pdf.append('q\n');
         if (opacity! < 1) await pdf.fillOpacity(opacity!);
         await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((fill! >> shift & 255)/255)).join(' ')} rg\n`);
+        const hasFill = fill! >= 0 && opacity! > 0, hasStroke = stroke! >= 0 && strokeWidth! > 0;
+        const paint = hasFill ? (hasStroke ? 'B' : 'f') : 'S';
+        if (hasStroke) await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((stroke! >> shift & 255)/255)).join(' ')} RG\n${formatPdfNumber(strokeWidth!)} w\n`);
         if (geometryKind === 1) {
           // Four cubic Bezier arcs on a unit circle, scaled to the authored bounds.
           const k = 4 * (Math.sqrt(2) - 1) / 3;
-          await pdf.append(`${[width!/2,0,0,height!/2,cx,cy].map(formatPdfNumber).join(' ')} cm\n1 0 m\n`);
+          await pdf.append(`${formatPdfNumber(cx+width!/2)} ${formatPdfNumber(cy)} m\n`);
           for (const arc of [[1,k,k,1,0,1],[-k,1,-1,k,-1,0],[-1,-k,-k,-1,0,-1],[k,-1,1,-k,1,0]])
-            await pdf.append(`${arc.map(formatPdfNumber).join(' ')} c\n`);
-          await pdf.append('h f\n');
+            await pdf.append(`${arc.map((value, index) => formatPdfNumber(index%2 ? cy+value*height!/2 : cx+value*width!/2)).join(' ')} c\n`);
+          await pdf.append(`h ${paint}\n`);
         } else if (geometryKind === 3) {
           // DrawingML's default roundRect radius is one sixth of the shorter side.
           const radius = Math.min(width!, height!) / 6, k = radius * 4 * (Math.sqrt(2) - 1) / 3;
@@ -274,12 +277,12 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
           ]) {
             await pdf.append(`${line!.map(formatPdfNumber).join(' ')} l\n${arc!.map(formatPdfNumber).join(' ')} c\n`);
           }
-          await pdf.append('h f\n');
+          await pdf.append(`h ${paint}\n`);
         } else if (geometryKind === 4) {
-          await pdf.append(`${[x!,cy].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,cy].map(formatPdfNumber).join(' ')} l\n${[cx,topY!-height!].map(formatPdfNumber).join(' ')} l\nh f\n`);
+          await pdf.append(`${[x!,cy].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,cy].map(formatPdfNumber).join(' ')} l\n${[cx,topY!-height!].map(formatPdfNumber).join(' ')} l\nh ${paint}\n`);
         } else if (geometryKind === 2) {
-          await pdf.append(`${[x!,topY!-height!].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,topY!-height!].map(formatPdfNumber).join(' ')} l\nh f\n`);
-        } else await pdf.append(`${[x!,topY!-height!,width!,height!].map(formatPdfNumber).join(' ')} re f\n`);
+          await pdf.append(`${[x!,topY!-height!].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,topY!-height!].map(formatPdfNumber).join(' ')} l\nh ${paint}\n`);
+        } else await pdf.append(`${[x!,topY!-height!,width!,height!].map(formatPdfNumber).join(' ')} re ${paint}\n`);
         await pdf.append('Q\n');
       }
       let y=topY!-topInset!,left=x!+leftInset!,previousSize=0;

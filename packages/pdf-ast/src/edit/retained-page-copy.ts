@@ -70,6 +70,9 @@ export interface PdfRetainedPageSelection {
   readonly pageMap?: Pick<IntegerTable, "get" | "set">;
   /** Copy source catalog and application trailer entries using pageMap instead of selecting pages. */
   readonly copyCatalog?: boolean;
+  /** PDFtk source occurrence: field identities shared across its selected pages.
+   * Key zero holds the collision namespace; positive keys hold source field IDs. */
+  readonly formState?: Pick<IntegerTable, "get" | "set">;
   /** Resolve source pages to zero-based output positions across selection batches. */
   readonly pageDestination?: (index: number) => number | undefined | Promise<number | undefined>;
   /** Caller-owned membership for resource materialization across batches of
@@ -108,6 +111,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
   const labels = options.includePageLabels || options.selectPageLabels ? new PdfMergeLabels(storage, signal, maximumDepth) : undefined;
   const outlines = options.includeOutlines ? new PdfMergeOutlines(storage, signal, maximumDepth) : undefined;
   const pageReferences = new IntegerTable(lists);
+  const formNames = new PdfNameIndex(storage, Infinity, signal);
   const trailer = cosDict({});
   let idArray: PdfCosArray | undefined;
   const catalog = cosDict({ Type: cosName("Catalog"), Pages: cosRef(2) });
@@ -120,7 +124,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
   function close(): Promise<void> {
     return closing ??= (async () => {
       const closed = await Promise.allSettled([opened?.then(document => document.close())]);
-      const resources = await Promise.allSettled([store.close(), lists.close(), attachments?.close(), labels?.close(), outlines?.close()]);
+      const resources = await Promise.allSettled([store.close(), lists.close(), formNames.close(), attachments?.close(), labels?.close(), outlines?.close()]);
       for (const result of [...closed, ...resources]) if (result.status === "rejected") throw result.reason;
     })();
   }
@@ -180,12 +184,13 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       position = view.getFloat64(0); yield cosRef(view.getFloat64(8));
     }
   }
-  async function append(document: PdfRetainedDocument, pageIndices: PdfRetainedPageIndices, resourceState?: PdfRetainedPageSelection["resourceState"], pageDestination?: PdfRetainedPageSelection["pageDestination"], pageMap?: PdfRetainedPageSelection["pageMap"], copyCatalog = false) {
+  async function append(document: PdfRetainedDocument, pageIndices: PdfRetainedPageIndices, resourceState?: PdfRetainedPageSelection["resourceState"], pageDestination?: PdfRetainedPageSelection["pageDestination"], pageMap?: PdfRetainedPageSelection["pageMap"], copyCatalog = false, formState?: PdfRetainedPageSelection["formState"]) {
     const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
     const sourcePages = new PdfMutableObjectStore(storage, { maxRecursionDepth: maximumDepth, signal });
     const fieldNames = new PdfNameIndex(storage, Infinity, signal);
     const sourcePageIndices = new IntegerTable(backing);
     const memo = new IntegerTable(backing), wanted = new IntegerTable(backing), sourceReferences = new IntegerTable(backing);
+    const selectedFields = new Map<number, { reference: ReturnType<typeof cosRef>; dict: PdfCosDict }>(), reusedFields = new Set<number>();
     let firstSelection = 0, lastSelection = 0, sourceFailed = false;
     async function* selections() {
       let position = firstSelection;
@@ -227,7 +232,16 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         if (!original.stream && original.value.kind === "dict" && dictGet(original.value, "Linearized") !== undefined) mayLinearize = true;
         const reference = await store.allocate(); await memo.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));
         if (pageMap && await pageMap.get(BigInt(node.objectNumber)) === undefined) await pageMap.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));
-        let value = await clone(original.value, depth + 1, content);
+        let originalValue = original.value;
+        if (selectedFields.has(node.objectNumber) && originalValue.kind === "dict") {
+          await formState!.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));
+          const kids = await sourceValue(dictGet(originalValue, "Kids"));
+          if (kids?.kind === "array") {
+            originalValue = { ...originalValue, entries: originalValue.entries.map(entry => ({ ...entry })) };
+            dictSet(originalValue, "Kids", cosArray(kids.items.filter(kid => kid.kind === "ref" && selectedFields.has(kid.objectNumber))));
+          }
+        }
+        let value = await clone(originalValue, depth + 1, content);
         if (original.stream) {
           let uncompress = options.uncompressStreams;
           if (uncompress && original.value.kind === "dict") {
@@ -337,6 +351,25 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           if (pageMap && await pageMap.get(reference) === undefined) await pageMap.set(reference, BigInt(selection.objectNumber));
         }
       }
+      if (formState) {
+        for await (const selection of selections()) {
+          const page = (await sourcePages.get(selection.index + 1))!.value as PdfCosDict;
+          const annots = await sourceValue(dictGet(page, "Annots"));
+          for (const annot of annots?.kind === "array" ? annots.items : []) {
+            const widget = await sourceValue(annot), subtype = widget?.kind === "dict" && dictGet(widget, "Subtype");
+            if (!subtype || subtype.kind !== "name" || subtype.decoded !== "Widget") continue;
+            let node: PdfCosNode | undefined = annot, depth = 0;
+            while (node?.kind === "ref" && !selectedFields.has(node.objectNumber)) {
+              await checkpoint(++depth);
+              const field = await sourceValue(node); if (field?.kind !== "dict") break;
+              selectedFields.set(node.objectNumber, { reference: node, dict: field });
+              const previous = await formState.get(BigInt(node.objectNumber));
+              if (previous !== undefined) { await memo.set(BigInt(node.objectNumber), previous); reusedFields.add(node.objectNumber); }
+              node = dictGet(field, "Parent");
+            }
+          }
+        }
+      }
       for await (const selection of selections()) {
         const selected = { dict: (await sourcePages.get(selection.index + 1))!.value as PdfCosDict }, pageRef = cosRef(selection.objectNumber);
         if (!dictGet(selected.dict, "Resources") && await resourceState?.has(selection.index)) dictSet(selected.dict, "Resources", await sourceResources());
@@ -424,17 +457,59 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         try { return await visit(node, 0); } catch (error) { failed = true; throw error; } finally { await seen.close().catch(error => { if (!failed) throw error; }); }
       }
       if (fields?.kind === "array" && acro?.kind === "dict") {
+        if (formState && selectedFields.size) {
+          if (await formState.get(0n) === undefined) {
+            let collision = false;
+            for (const root of fields.items) {
+              const field = await sourceValue(root), name = field?.kind === "dict" && await sourceValue(dictGet(field, "T"));
+              if (name && name.kind === "string") collision = !(await formNames.intern(decodePdfString(name))).added || collision;
+            }
+            let parent = 0;
+            if (collision) {
+              let prefix = 1;
+              while (!(await formNames.intern(String(prefix))).added) { await checkpoint(); prefix++; }
+              parent = (await store.allocate(cosDict({ T: cosString(String(prefix)), Kids: cosArray([]) }))).objectNumber;
+              await appendReference(formFields, parent);
+            }
+            await formState.set(0n, BigInt(parent));
+          }
+          // A field can own widgets on several selected pages. Reuse that field,
+          // adding only this page's children instead of renaming each widget.
+          for (const { reference: original, dict: source } of selectedFields.values()) {
+            const reference = await clone(original), target = await targetDict(reference);
+            const kids = await sourceValue(dictGet(source, "Kids"));
+            if (!target || kids?.kind !== "array") continue;
+            const existing = dictGet(target, "Kids"), merged = existing?.kind === "array" ? [...existing.items] : [];
+            for (const kid of kids.items) {
+              if (kid.kind !== "ref" || !selectedFields.has(kid.objectNumber)) continue;
+              const child = await clone(kid);
+              if (!merged.some(item => item.kind === "ref" && child.kind === "ref" && item.objectNumber === child.objectNumber)) merged.push(child);
+            }
+            dictSet(target, "Kids", cosArray(merged));
+            if (reference.kind === "ref") await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value: target });
+          }
+        }
         let addedFields = false; const rootNumbers = new IntegerTable(backing);
         for (const field of fields.items) {
+          if (formState && (field.kind !== "ref" || !selectedFields.has(field.objectNumber) || reusedFields.has(field.objectNumber))) continue;
           if (!await hasCloned(field)) continue; const cloned = await clone(field); if (cloned.kind !== "ref") continue;
           const dict = await targetDict(cloned), source = await sourceValue(field), sourceKids = source?.kind === "dict" ? await sourceValue(dictGet(source, "Kids")) : undefined;
           let kids = dict && dictGet(dict, "Kids"); if (kids?.kind === "ref") kids = (await store.get(kids.objectNumber))?.value;
-          if (dict && kids?.kind === "array" && field.kind === "ref" && sourceKids?.kind === "array" && sourceKids.items.length === kids.items.length) {
+          if (!formState && dict && kids?.kind === "array" && field.kind === "ref" && sourceKids?.kind === "array" && sourceKids.items.length === kids.items.length) {
             const filtered = []; for (let i = 0; i < kids.items.length; i++) if (await hasCloned(sourceKids.items[i])) filtered.push(kids.items[i]!);
             if (filtered.length) { dictSet(dict, "Kids", cosArray(filtered)); await store.set({ objectNumber: cloned.objectNumber, generationNumber: 0, value: dict }); }
           }
           if (await rootNumbers.get(BigInt(cloned.objectNumber)) === undefined) {
-            await rootNumbers.set(BigInt(cloned.objectNumber), 1n); await appendReference(formFields, cloned.objectNumber); addedFields = true;
+            await rootNumbers.set(BigInt(cloned.objectNumber), 1n);
+            const parent = Number(await formState?.get(0n) ?? 0n);
+            if (parent && dict) {
+              const namespace = (await store.get(parent))!.value as PdfCosDict, children = dictGet(namespace, "Kids")!;
+              if (children.kind !== "array") throw new Error("Invalid form namespace");
+              children.items.push(cloned); dictSet(dict, "Parent", cosRef(parent));
+              await store.set({ objectNumber: parent, generationNumber: 0, value: namespace });
+              await store.set({ objectNumber: cloned.objectNumber, generationNumber: 0, value: dict });
+            } else await appendReference(formFields, cloned.objectNumber);
+            addedFields = true;
           }
         }
         if (addedFields) {
@@ -554,7 +629,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     await store.allocate(catalog); await store.allocate(cosDict({ Type: cosName("Pages"), Count: cosNumber(0), Kids: cosArray([]) }));
     await store.allocate(options.metadata === null ? cosDict({}) : information(options.metadata));
     if (options.metadata !== null && options.metadataSource) await saveInformation(options.metadataSource);
-    for await (const source of sources) { await checkpoint(); await attachments?.append(source.document); if (options.includePageLabels) await labels?.append(source.document, pageCount); await outlines?.append(source.document, pageCount); await append(source.document, source.indices, source.resourceState, source.pageDestination, source.pageMap, source.copyCatalog); }
+    for await (const source of sources) { await checkpoint(); await attachments?.append(source.document); if (options.includePageLabels) await labels?.append(source.document, pageCount); await outlines?.append(source.document, pageCount); await append(source.document, source.indices, source.resourceState, source.pageDestination, source.pageMap, source.copyCatalog, source.formState); }
     await outlines?.finish(store, catalog, pageCount, async index => cosRef(Number(await pageReferences!.get(BigInt(index)))));
     const attachmentNames = await attachments?.finish(store, catalog);
     const pageLabels = await labels?.finish(store, catalog);

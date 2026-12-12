@@ -524,6 +524,9 @@ struct Form {
 
 pub(in super::super) struct PageOutput {
     form: Option<Form>,
+    // PDFtk shares fields across pages of one source occurrence; repeated pages
+    // use another occurrence and receive a numeric parent on name collision.
+    pdftk_fields: Option<BTreeMap<ObjectId, usize>>,
     optional_content: bool,
     pages: Vec<usize>,
     outlines: Vec<(String, usize)>,
@@ -539,6 +542,7 @@ impl PageOutput {
     pub(in super::super) fn new(limit: usize) -> Self {
         Self {
             form: None,
+            pdftk_fields: None,
             optional_content: false,
             pages: vec![],
             outlines: Vec::new(),
@@ -553,6 +557,17 @@ impl PageOutput {
             limit,
             remaining: limit,
         }
+    }
+
+    fn edit_field(&mut self, number: usize, edit: impl FnOnce(&mut super::Dict<'_>) -> Option<()>) -> Option<()> {
+        let mut tokens = self.limit;
+        let Value::Dict(mut entries) = super::Cursor(&self.bodies[number - 1]).value(0, &mut tokens, true)? else { return None };
+        edit(&mut entries)?;
+        let mut body = Vec::new();
+        super::pdf_rewrite::encode(&Value::Dict(entries), &mut body).ok()?;
+        self.remaining = (self.remaining + self.bodies[number - 1].len()).checked_sub(body.len())?;
+        self.bodies[number - 1] = body;
+        Some(())
     }
 
     pub(in super::super) fn append(
@@ -728,6 +743,8 @@ impl PageOutput {
                 ids: primary_pages,
                 output: &mut output,
                 cairo: None,
+                selected_fields: BTreeMap::new(),
+                reused_fields: BTreeSet::new(),
             };
             if let Some(value) = trailer.get(b"Info") {
                 if let Some(id) = value.reference() { copy.ids.insert(id, 3); }
@@ -808,6 +825,8 @@ impl PageOutput {
             )
             .ok_or(INVALID)?;
         let mut sources = BTreeMap::from([(primary, (source, BTreeSet::new()))]);
+        let mut field_copies = BTreeMap::<(&str, usize), BTreeMap<ObjectId, usize>>::new();
+        let mut occurrences = BTreeMap::<(&str, usize), usize>::new();
         let mut used = Vec::new();
         let mut outlines = Vec::new();
         for (handle, number, rotation) in selected {
@@ -822,6 +841,10 @@ impl PageOutput {
             }
             let index = number.checked_sub(1).ok_or(INVALID)?;
             let doc = &docs[handle];
+            let occurrence = occurrences.entry((handle.as_str(), index)).or_default();
+            let key = (handle.as_str(), *occurrence);
+            *occurrence += 1;
+            output.pdftk_fields = Some(field_copies.remove(&key).unwrap_or_default());
             output
                 .copy_pages(
                     source,
@@ -832,6 +855,7 @@ impl PageOutput {
                     None,
                 )
                 .ok_or(INVALID)?;
+            field_copies.insert(key, output.pdftk_fields.take().ok_or(INVALID)?);
             let id = *output.pages.last().ok_or(INVALID)?;
             for (title, level, destination) in &doc.bookmarks {
                 if destination.parse::<usize>() == Ok(*number) {
@@ -981,7 +1005,33 @@ impl PageOutput {
             ids,
             output: self,
             cairo,
+            selected_fields: BTreeMap::new(),
+            reused_fields: BTreeSet::new(),
         };
+        if copy.output.pdftk_fields.is_some() {
+            for index in selection.clone() {
+                let (page, _) = copy.objects.object(source.pages[index])?;
+                let Some(Value::Array(annots)) = page.get(b"Annots").and_then(|v| copy.objects.resolve(v)) else { continue };
+                for annot in annots {
+                    let widget = copy.objects.resolve(&annot)?;
+                    if widget.get(b"Subtype").and_then(Value::word) != Some(b"/Widget") { continue; }
+                    let mut node = annot.reference();
+                    let mut depth = 0;
+                    while let Some(id) = node {
+                        if copy.selected_fields.contains_key(&id) { break; }
+                        if depth >= 128 { return None; }
+                        depth += 1;
+                        let (field, _) = copy.objects.object(id)?;
+                        node = field.get(b"Parent").and_then(Value::reference);
+                        copy.selected_fields.insert(id, field);
+                        if let Some(&previous) = copy.output.pdftk_fields.as_ref()?.get(&id) {
+                            copy.ids.insert(id, previous);
+                            copy.reused_fields.insert(id);
+                        }
+                    }
+                }
+            }
+        }
         if copy.output.bodies[2].is_empty() {
             let mut body = Vec::new();
             copy.value(&source.info, &mut body, 0)?;
@@ -1162,6 +1212,8 @@ struct Copy<'c, 'a> {
     ids: BTreeMap<ObjectId, usize>,
     output: &'c mut PageOutput,
     cairo: Option<CairoPdfLayout>,
+    selected_fields: BTreeMap<ObjectId, Value<'a>>,
+    reused_fields: BTreeSet<ObjectId>,
 }
 
 impl<'a> Copy<'_, 'a> {
@@ -1304,9 +1356,30 @@ impl<'a> Copy<'_, 'a> {
             && let Some(Value::Array(fields)) =
                 form.get(b"Fields").and_then(|v| self.objects.resolve(v))
         {
+            if self.output.pdftk_fields.is_some() {
+                for (&id, source) in &self.selected_fields.clone() {
+                    let Value::Dict(mut entries) = source.clone() else { return None };
+                    if let Some(Value::Array(kids)) = source.get(b"Kids").and_then(|v| self.objects.resolve(v)) {
+                        let state = self.output.pdftk_fields.as_ref()?;
+                        let kept = kids.into_iter().filter(|kid| kid.reference().is_some_and(|id| state.contains_key(&id))).collect();
+                        set(&mut entries, b"Kids", Value::Array(kept));
+                    }
+                    let number = self.ids[&id];
+                    let parent = self.output.pdftk_fields.as_ref()?.get(&(0, 0)).copied().unwrap_or(0);
+                    if parent != 0 && source.get(b"Parent").is_none() {
+                        // This is an output reference, not an ID in the source graph.
+                        set(&mut entries, b"Parent", Value::Word(format!("{parent} 0 R").into_bytes().into()));
+                    }
+                    let mut body = Vec::new();
+                    self.value(&Value::Dict(entries), &mut body, 0)?;
+                    let old = std::mem::replace(&mut self.output.bodies[number - 1], body);
+                    self.output.remaining = (self.output.remaining + old.len()).checked_sub(self.output.bodies[number - 1].len())?;
+                }
+            }
             let mut roots = Vec::new();
             let mut seen = BTreeSet::new();
             for field in fields {
+                if self.output.pdftk_fields.is_some() && !field.reference().is_some_and(|id| self.selected_fields.contains_key(&id) && !self.reused_fields.contains(&id)) { continue; }
                 if !self.has_copied_field(&field, &mut BTreeSet::new(), 0)? {
                     continue;
                 }
@@ -1322,7 +1395,7 @@ impl<'a> Copy<'_, 'a> {
                 }
                 roots.push(number);
                 let (dict, _) = self.objects.object(id)?;
-                if let Some(Value::Array(kids)) =
+                if self.output.pdftk_fields.is_none() && let Some(Value::Array(kids)) =
                     dict.get(b"Kids").and_then(|v| self.objects.resolve(v))
                 {
                     let mut kept = vec![];
@@ -1358,6 +1431,8 @@ impl<'a> Copy<'_, 'a> {
                         }
                     }
                 };
+                let initialize = self.output.pdftk_fields.as_ref().is_some_and(|state| !state.contains_key(&(0, 0)));
+                let mut collision = false;
                 // Reserve source names before naming any repeated page's fields.
                 if let Some(Value::Array(fields)) =
                     form.get(b"Fields").and_then(|v| self.objects.resolve(v))
@@ -1366,11 +1441,37 @@ impl<'a> Copy<'_, 'a> {
                         if let Some(Value::String { bytes, .. }) = self.objects.resolve(&field)
                             .and_then(|v| v.get(b"T").and_then(|v| self.objects.resolve(v)))
                         {
-                            target.names.entry(super::pdf_string::decode(&bytes)).or_insert(1);
+                            let name = super::pdf_string::decode(&bytes);
+                            collision |= target.names.contains_key(&name);
+                            target.names.entry(name).or_insert(1);
                         }
                     }
                 }
-                target.fields.extend(roots);
+                if initialize {
+                    let mut parent = 0;
+                    if collision {
+                        let mut prefix = 1;
+                        while target.names.contains_key(&prefix.to_string()) { prefix += 1; }
+                        target.names.insert(prefix.to_string(), 1);
+                        parent = self.output.bodies.len() + 1;
+                        let body = format!("<< /T ({prefix}) /Kids [] >>").into_bytes();
+                        self.output.remaining = self.output.remaining.checked_sub(body.len())?;
+                        self.output.bodies.push(body);
+                        target.fields.push(parent);
+                    }
+                    self.output.pdftk_fields.as_mut()?.insert((0, 0), parent);
+                }
+                let parent = self.output.pdftk_fields.as_ref().and_then(|state| state.get(&(0, 0))).copied().unwrap_or(0);
+                if parent != 0 {
+                    for &root in &roots {
+                        self.output.edit_field(root, |entries| { set(entries, b"Parent", Value::Ref((parent, 0))); Some(()) })?;
+                    }
+                    self.output.edit_field(parent, |entries| {
+                        let Some((_, Value::Array(kids))) = entries.iter_mut().find(|(key, _)| key.as_ref() == b"Kids") else { return None };
+                        kids.extend(roots.into_iter().map(|root| Value::Ref((root, 0))));
+                        Some(())
+                    })?;
+                } else { target.fields.extend(roots); }
                 for key in [b"DR".as_slice(), b"DA"] {
                     if let Some(v) = form.get(key)
                         && !target.defaults.iter().any(|(k, _)| *k == key)
@@ -1530,7 +1631,7 @@ impl<'a> Copy<'_, 'a> {
 
     fn value(&mut self, value: &Value<'_>, out: &mut Vec<u8>, depth: usize) -> Option<()> {
         encode_value(value, out, depth, &mut |id, out, depth| {
-            if let Some(n) = self.ids.get(id) {
+            if let Some(n) = self.ids.get(id).or_else(|| self.output.pdftk_fields.as_ref().and_then(|fields| fields.get(id))) {
                 write!(out, "{n} 0 R").ok()?;
             } else if self.tree.contains_key(id) {
                 out.extend_from_slice(b"null");
@@ -1539,6 +1640,13 @@ impl<'a> Copy<'_, 'a> {
                 self.ids.insert(*id, n);
                 self.output.bodies.push(vec![]);
                 let (mut v, mut cursor) = self.objects.object(*id)?;
+                if self.selected_fields.contains_key(id) {
+                    self.output.pdftk_fields.as_mut()?.insert(*id, n);
+                    if let Some(Value::Array(kids)) = v.get(b"Kids").and_then(|v| self.objects.resolve(v))
+                        && let Value::Dict(entries) = &mut v {
+                        set(entries, b"Kids", Value::Array(kids.into_iter().filter(|kid| kid.reference().is_some_and(|id| self.selected_fields.contains_key(&id))).collect()));
+                    }
+                }
                 let mut body = Vec::new();
                 cursor.skip();
                 if cursor.0.starts_with(b"stream") {

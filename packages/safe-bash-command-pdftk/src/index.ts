@@ -18,6 +18,7 @@ import {
   PdfDocument,
   PdfError,
   cosArray,
+  cosRef,
   cosDict,
   cosHexString,
   cosName,
@@ -1517,12 +1518,19 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             pageNumber: number;
         }> = [];
         const wholeDocumentCat = operation === "cat" && opArgs.every(arg => handles.has(arg));
+        const fieldCopies = new Map<PdfDocument, { occurrences: Map<number, number>; forms: Map<number, Map<number, ReturnType<typeof cosRef>>> }>();
         for (let sIdx = 0; sIdx < selections.length; sIdx++) {
             if (++cooperativeWork % 64 === 0)
                 yield;
             const sel = selections[sIdx]!;
             const srcDoc = handles.get(sel.handle) ?? primaryDoc;
-            const [copied] = resultDoc.copyPagesFrom(srcDoc, [sel.pageNumber - 1]);
+            let state = fieldCopies.get(srcDoc);
+            if (!state) { state = { occurrences: new Map(), forms: new Map() }; fieldCopies.set(srcDoc, state); }
+            const occurrence = state.occurrences.get(sel.pageNumber) ?? 0;
+            state.occurrences.set(sel.pageNumber, occurrence + 1);
+            let formState = state.forms.get(occurrence);
+            if (!formState) { formState = new Map(); state.forms.set(occurrence, formState); }
+            const [copied] = yield* resultDoc.copyPagesFromSteps(srcDoc, [sel.pageNumber - 1], { formState });
             if (copied && sel.rotation) {
                 const currentRot = copied.getRotation();
                 const rawRot = sel.rotation.kind === "absolute"

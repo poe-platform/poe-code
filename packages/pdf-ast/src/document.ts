@@ -245,6 +245,8 @@ export class PdfDocument {
   *copyPagesFromSteps(sourceDoc: PdfDocument, indices: readonly number[], options: {
     /** Collect first copied object identities across batches for later catalog copying. */
     pageMap?: Map<number, PdfCosRef>;
+    /** PDFtk field identities for one source occurrence; key zero is its namespace. */
+    formState?: Map<number, PdfCosRef>;
     /** Copy source catalog and application trailer entries using the selected page identities. */
     copyCatalog?: boolean;
     /** Preserve the complete source Info dictionary, including indirect values. */
@@ -287,6 +289,24 @@ export class PdfDocument {
       memo.set(srcPage.ref.objectNumber, pageRef);
     }
 
+    const selectedFields = new Map<number, { reference: PdfCosRef; dict: PdfCosDict }>(), reusedFields = new Set<number>();
+    if (options.formState) for (const index of indices) {
+      const annots = sourceDoc.cos.resolveArray(dictGet(sourceDoc.getPage(index).pageDict, "Annots"));
+      for (const annot of annots?.items ?? []) {
+        const widget = sourceDoc.cos.resolveDict(annot), subtype = widget && dictGet(widget, "Subtype");
+        if (subtype?.kind !== "name" || subtype.decoded !== "Widget") continue;
+        let node: PdfCosNode | undefined = annot;
+        while (node?.kind === "ref" && !selectedFields.has(node.objectNumber)) {
+          if (++work % 16 === 0) yield;
+          const field = sourceDoc.cos.resolveDict(node); if (!field) break;
+          selectedFields.set(node.objectNumber, { reference: node, dict: field });
+          const previous = options.formState.get(node.objectNumber);
+          if (previous) { memo.set(node.objectNumber, previous); reusedFields.add(node.objectNumber); }
+          node = dictGet(field, "Parent");
+        }
+      }
+    }
+
     const cloneNode = function* (this: PdfDocument, node: PdfCosNode): Generator<void, PdfCosNode, void> {
       if (++work % 16 === 0) yield;
 
@@ -298,13 +318,21 @@ export class PdfDocument {
         if (sourcePageObjNums.has(node.objectNumber)) {
           return { kind: "null" };
         }
-        const target = original.value;
+        let target = original.value;
         const type = target.kind === "dict" ? dictGet(target, "Type") : undefined;
         if (options.copyCatalog && type?.kind === "name" && type.decoded === "Pages") return { kind: "null" };
         // Reserve object number first to handle cycles (e.g. Parent pointers)
         const placeholderRef = this.cos.allocateObject({ kind: "null" });
         memo.set(node.objectNumber, placeholderRef);
         if (options.pageMap && !options.pageMap.has(node.objectNumber)) options.pageMap.set(node.objectNumber, placeholderRef);
+        if (selectedFields.has(node.objectNumber) && target.kind === "dict") {
+          options.formState!.set(node.objectNumber, placeholderRef);
+          const kids = sourceDoc.cos.resolveArray(dictGet(target, "Kids"));
+          if (kids) {
+            target = { ...target, entries: target.entries.map(entry => ({ ...entry })) };
+            dictSet(target, "Kids", cosArray(kids.items.filter(kid => kid.kind === "ref" && selectedFields.has(kid.objectNumber))));
+          }
+        }
         const clonedTarget = (yield* cloneNode(target));
         this.cos.setObject(placeholderRef.objectNumber, clonedTarget, 0);
         return placeholderRef;
@@ -426,6 +454,42 @@ export class PdfDocument {
     const srcAcroForm = srcCatalog ? sourceDoc.cos.resolveDict(dictGet(srcCatalog, "AcroForm")) : undefined;
     const srcFieldsArr = srcAcroForm ? sourceDoc.cos.resolveArray(dictGet(srcAcroForm, "Fields")) : undefined;
     if (srcFieldsArr && srcFieldsArr.items.length > 0) {
+      const dstCatalog = this.cos.resolveDict(this.cos.rootRef)!;
+      let namespace: PdfCosRef | undefined;
+      if (options.formState && selectedFields.size) {
+        namespace = options.formState.get(0);
+        if (!namespace) {
+          const form = this.cos.resolveDict(dictGet(dstCatalog, "AcroForm"));
+          const names = new Set<string>();
+          for (const root of this.cos.resolveArray(form && dictGet(form, "Fields"))?.items ?? []) {
+            const field = this.cos.resolveDict(root), name = field && this.cos.resolve(dictGet(field, "T"));
+            if (name?.kind === "string") names.add(decodePdfString(name));
+          }
+          let collision = false;
+          for (const root of srcFieldsArr.items) {
+            const field = sourceDoc.cos.resolveDict(root), name = field && sourceDoc.cos.resolve(dictGet(field, "T"));
+            if (name?.kind === "string") { const text = decodePdfString(name); collision ||= names.has(text); names.add(text); }
+          }
+          namespace = cosRef(0);
+          if (collision) {
+            let prefix = 1; while (names.has(String(prefix))) { if (++work % 16 === 0) yield; prefix++; }
+            namespace = this.cos.allocateObject(cosDict({ T: cosString(String(prefix)), Kids: cosArray([]) }));
+          }
+          options.formState.set(0, namespace);
+        }
+        for (const { reference: original, dict: source } of selectedFields.values()) {
+          const reference = yield* cloneNode(original), target = this.cos.resolveDict(reference);
+          const kids = sourceDoc.cos.resolveArray(dictGet(source, "Kids"));
+          if (!target || !kids) continue;
+          const merged = [...(this.cos.resolveArray(dictGet(target, "Kids"))?.items ?? [])];
+          for (const kid of kids.items) {
+            if (kid.kind !== "ref" || !selectedFields.has(kid.objectNumber)) continue;
+            const child = yield* cloneNode(kid);
+            if (!merged.some(item => item.kind === "ref" && child.kind === "ref" && item.objectNumber === child.objectNumber)) merged.push(child);
+          }
+          dictSet(target, "Kids", cosArray(merged));
+        }
+      }
       const hasClonedDescendant = (node: PdfCosNode | undefined, visited = new Set<number>()): boolean => {
         if (!node) return false;
         if (node.kind === "ref") {
@@ -444,12 +508,13 @@ export class PdfDocument {
       for (const item of srcFieldsArr.items) {
         if (++work % 16 === 0) yield;
 
+        if (options.formState && (item.kind !== "ref" || !selectedFields.has(item.objectNumber) || reusedFields.has(item.objectNumber))) continue;
         if (!hasClonedDescendant(item)) continue;
         const cloned = (yield* cloneNode(item));
         if (cloned.kind === "ref") {
           const clonedDict = this.cos.resolveDict(cloned);
           const kidsArr = clonedDict ? this.cos.resolveArray(dictGet(clonedDict, "Kids")) : undefined;
-          if (clonedDict && kidsArr && item.kind === "ref") {
+          if (!options.formState && clonedDict && kidsArr && item.kind === "ref") {
             const srcDict = sourceDoc.cos.resolveDict(item);
             const srcKids = srcDict ? sourceDoc.cos.resolveArray(dictGet(srcDict, "Kids")) : undefined;
             if (srcKids && srcKids.items.length === kidsArr.items.length) {
@@ -483,7 +548,12 @@ export class PdfDocument {
             if (++work % 16 === 0) yield;
 
             if (!existingNums.has(fRef.objectNumber)) {
-              dstFields.items.push(fRef);
+              if (namespace?.objectNumber) {
+                const parent = this.cos.resolveDict(namespace)!;
+                this.cos.resolveArray(dictGet(parent, "Kids"))!.items.push(fRef);
+                dictSet(this.cos.resolveDict(fRef)!, "Parent", namespace);
+                if (!existingNums.has(namespace.objectNumber)) { dstFields.items.push(namespace); existingNums.add(namespace.objectNumber); }
+              } else dstFields.items.push(fRef);
               existingNums.add(fRef.objectNumber);
             }
           }

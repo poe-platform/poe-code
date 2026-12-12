@@ -13,7 +13,7 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
   const sourceBookmarks = new PdfMutableObjectStore(storage, { signal }), outputBookmarks = new PdfMutableObjectStore(storage, { signal }), rotations = new PdfMutableObjectStore(storage, { signal }), attachments = new PdfMutableObjectStore(storage, { signal });
   const titles = new PdfTextStore(storage, { signal });
   const names = new PdfNameIndex(storage, Infinity, signal);
-  const states = new Map<Input, { bookmarks: IntegerTable; resources: IntegerTable }>();
+  const states = new Map<Input, { bookmarks: IntegerTable; resources: IntegerTable; occurrences: IntegerTable; forms: Map<number, IntegerTable> }>();
   const destinations = new Map<Input, IntegerTable>();
   const used = new Set<Input>(), rangeHandles = new Map([...handles].map(([handle, input]) => [handle, { pageCount: counts.get(input)! }]));
   const wholeDocumentCat = options.operation === "cat" && options.opArgs.every(arg => handles.has(arg));
@@ -35,7 +35,7 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
   }
   async function state(input: Input, source: PdfRetainedDocument) {
     let result = states.get(input); if (result) return result;
-    result = { bookmarks: new IntegerTable(backing), resources: new IntegerTable(backing) }; states.set(input, result);
+    result = { bookmarks: new IntegerTable(backing), resources: new IntegerTable(backing), occurrences: new IntegerTable(backing), forms: new Map() }; states.set(input, result);
     for await (const bookmark of source.streamOutlineDetails()) {
       await checkpoint();
       // Whole-document cat keeps one DFS list; ranges/shuffle index by target page.
@@ -57,7 +57,11 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
       await checkpoint(); ordinal++;
       const input = handles.get(selection.handle) ?? options.inputs[0]!, source = await document(input), record = await state(input, source);
       used.add(input);
-      yield { document: source, indices: [selection.pageNumber - 1], pageDestination: async (index: number) => { const position = await destinations.get(input)?.get(BigInt(index)); return position === undefined ? undefined : Number(position); }, resourceState: { has: async (index: number) => Boolean(await record.resources.get(BigInt(index))), add: async (index: number) => { await record.resources.set(BigInt(index), 1n); } } };
+      const occurrence = Number(await record.occurrences.get(BigInt(selection.pageNumber)) ?? 0n);
+      await record.occurrences.set(BigInt(selection.pageNumber), BigInt(occurrence + 1));
+      let formState = record.forms.get(occurrence);
+      if (!formState) { formState = new IntegerTable(backing); record.forms.set(occurrence, formState); }
+      yield { document: source, formState, indices: [selection.pageNumber - 1], pageDestination: async (index: number) => { const position = await destinations.get(input)?.get(BigInt(index)); return position === undefined ? undefined : Number(position); }, resourceState: { has: async (index: number) => Boolean(await record.resources.get(BigInt(index))), add: async (index: number) => { await record.resources.set(BigInt(index), 1n); } } };
       if (selection.rotation) await rotations.allocate(cosArray([cosNumber(pageIndex), cosNumber(selection.rotation.degrees), cosNumber(selection.rotation.kind === "relative" ? 1 : 0)]));
       pageIndex++;
       if (wholeDocumentCat && selection.pageNumber !== 1) continue;

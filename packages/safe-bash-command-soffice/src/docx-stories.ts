@@ -422,9 +422,11 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, stories.headerAscent !== undefined);
   const headerHeight = reservedHeader.reduce((sum, line) => sum + line.height, 0);
   const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, stories.footerDescent !== undefined).reduce((sum, line) => sum + line.height, 0);
-  // Imported RTF headers retain their font ascent; Writer emits the PDF baseline in tenths.
+  // Anchor imported RTF headers using the resolved first line, including scripts,
+  // images and line spacing. Runs that wrapped away cannot move its top.
+  const headerAscent = header[0]?.ascent ?? 0;
   const headerY = header.length && stories.headerAscent !== undefined
-    ? Math.round((height - margins.header - stories.headerAscent) * 10) / 10 + (header[0]!.ascent ?? header[0]!.height - 4)
+    ? Math.round((height - margins.header - headerAscent) * 10) / 10 + headerAscent
     : height - margins.header;
   const renderedFooterHeight = footer.reduce((sum, line) => sum + line.height, 0);
   let footerY = stories.footerDescent === undefined || !footer.length ? margins.footer - 1 + renderedFooterHeight

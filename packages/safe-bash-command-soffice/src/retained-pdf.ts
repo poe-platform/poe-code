@@ -599,12 +599,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               comment = await comments!.next();
             }
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike = false, underlineColor?: string, characterSpacing = 0) => {
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100) => {
+            const scale = horizontalScale / 100;
+            await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
             const flush = async () => {
               if (!chunk) return;
               if (highlighted) {
-                const width = docxRunWidth(chunk, size, bold, italic, family, false, characterSpacing);
+                const width = docxRunWidth(chunk, size, bold, italic, family) * scale + [...chunk].length * docxCharacterSpacing(characterSpacing, size);
                 const {ascent, descent} = docxHighlightMetrics(size, bold, italic, family);
                 await pdf.append(`ET\nq\n${matrix} cm\n${typeof highlighted === "string" ? [0, 2, 4].map(i => parseInt(highlighted.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${runX} ${runY - descent} ${width} ${ascent + descent} re f\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }
@@ -613,17 +615,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 for (const character of chunk) {
                   const tracking = docxCharacterSpacing(characterSpacing, size);
                   if (tracking < 0 && previousSpacing === characterSpacing) {
-                    await pdf.append(`[${formatPdfNumber(-tracking / size * 1000)}] TJ\n`);
+                    await pdf.append(`[${formatPdfNumber(-tracking / size / scale * 1000)}] TJ\n`);
                     runX += tracking;
                   }
-                  runX += await pdf.text(character, bold, size, italic, family);
+                  runX += await pdf.text(character, bold, size, italic, family) * scale;
                   if (tracking > 0) {
-                    await pdf.append(`[${formatPdfNumber(-tracking / size * 1000)}] TJ\n`);
+                    await pdf.append(`[${formatPdfNumber(-tracking / size / scale * 1000)}] TJ\n`);
                     runX += tracking;
                   }
                   previousSpacing = characterSpacing;
                 }
-              } else { runX += await pdf.text(chunk, bold, size, italic, family); previousSpacing = 0; }
+              } else { runX += await pdf.text(chunk, bold, size, italic, family) * scale; previousSpacing = 0; }
               if (underline === 1) {
                 const {offset, width} = docxSingleUnderline(size, bold, italic, family);
                 const linePaint = underlineColor ? [0, 2, 4].map(i => parseInt(underlineColor.slice(i, i + 2), 16) / 255).join(" ") : textPaint;
@@ -694,7 +696,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await pdf.append(`${active?.baselineRise ?? 0} Ts\n`);
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike === true, active?.underlineColor, active?.characterSpacing);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike === true, active?.underlineColor, active?.characterSpacing, active?.horizontalScale);
               offset += length; position += length;
             }
           }

@@ -52,7 +52,7 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         const tracking = active?.characterSpacing ?? 0;
         const leadingTracking = tracking < 0 && tracking === previousSpacing ? docxCharacterSpacing(tracking, active?.size ?? runSize) : 0;
         if (!blank && space) wordTracking = leadingTracking;
-        let advance = math ? math.width * docxMathSize : docxRunWidth(character, active?.size ?? runSize, !!active?.bold, !!active?.italic, active?.fontFamily, false, Math.max(0, tracking)) + leadingTracking;
+        let advance = math ? math.width * docxMathSize : docxRunWidth(character, active?.size ?? runSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100 + docxCharacterSpacing(Math.max(0, tracking), active?.size ?? runSize) + leadingTracking;
         previousSpacing = tracking;
         if (math && advance > width) throw new Error("Unsupported DOCX equation: wider than the table cell");
         if (!blank && used && used + advance > width) {

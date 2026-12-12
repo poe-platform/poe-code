@@ -460,10 +460,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           for (const {paragraph, left, top} of nested || horizontal ? docxCellParagraphs(cell) : [...pptxElements(cell, "p")].map(paragraph => ({paragraph, left: 0, top: 0}))) {
             const first = text.length, firstStyle = spans.length;
             const fields = new DocxBodyFields();
-            const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight = false, verticalAlign?: string, position?: number, characterSpacing?: number): void => {
+            const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight = false, verticalAlign?: string, position?: number, characterSpacing?: number, horizontalScale?: number): void => {
               const run = part.localName === "fldSimple" ? [...pptxElements(part, "r")][0] : part;
               if (run?.localName === "r") {
-                ({bold, italic, size, verticalAlign, characterSpacing} = styleFonts(paragraph, run));
+                ({bold, italic, size, verticalAlign, characterSpacing, horizontalScale} = styleFonts(paragraph, run));
                 fontFamily = fonts?.resolve(paragraph, run);
                 for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
                   const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
@@ -479,12 +479,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               const pageField = pdf && (part.localName === "fldSimple" && docxPageField(attribute(part, "instr") ?? "") || part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType")));
               if (pageField || part.localName === "t" && !fields.suppress) {
                 const value = pageField ? "1" : part.text;
-                if (pdf && (characterSpacing || fontFamily || bold || italic || pageField || highlight || verticalAlign || position !== undefined || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, bold, italic, pageField, size, characterSpacing, fontFamily, highlight, ...(position !== undefined ? {position, size: size ?? 10, baselineRise: docxPosition(position, size ?? 10, bold, italic, fontFamily).baselineRise}
+                if (pdf && (horizontalScale || characterSpacing || fontFamily || bold || italic || pageField || highlight || verticalAlign || position !== undefined || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, bold, italic, pageField, size, characterSpacing, horizontalScale, fontFamily, highlight, ...(position !== undefined ? {position, size: size ?? 10, baselineRise: docxPosition(position, size ?? 10, bold, italic, fontFamily).baselineRise}
                   : verticalAlign === "superscript" || verticalAlign === "subscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, verticalAlign, bold, italic, fontFamily)} : {})});
                 text += value;
                 return;
               }
-              for (const child of part.children) visit(child, bold, italic, size, fontFamily, highlight, verticalAlign, position, characterSpacing);
+              for (const child of part.children) visit(child, bold, italic, size, fontFamily, highlight, verticalAlign, position, characterSpacing, horizontalScale);
             };
             visit(paragraph);
             if (nested || horizontal) {
@@ -1675,7 +1675,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             while (paragraph.styles[styleIndex] && paragraph.styles[styleIndex]!.end <= position) styleIndex++;
             const next = paragraph.styles[styleIndex], active = next && next.start <= position ? next : undefined;
             const image = active?.image;
-            const advance = image ? image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0) : docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily);
+            const advance = image ? image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0) : docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
             spans.push(...lines.add(character, character.length, advance, active?.escapementSize ?? active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily,
               image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : undefined, active?.position, image ? 0 : docxCharacterSpacing(active?.characterSpacing, active?.size ?? 10)));
             position += character.length;
@@ -1816,7 +1816,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               offset = end; draws++;
               continue;
             }
-            const advance = docxRunWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily, false, active?.characterSpacing)
+            const scale = (active?.horizontalScale ?? 100) / 100;
+            const advance = docxRunWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) * scale + [...value].length * docxCharacterSpacing(active?.characterSpacing, size)
               - ((active?.characterSpacing ?? 0) < 0 && active?.characterSpacing !== previousSpacing ? docxCharacterSpacing(active?.characterSpacing, size) : 0);
             if (active?.highlight) {
               const {ascent, descent} = docxHighlightMetrics(size, !!active.bold, !!active.italic, active.fontFamily);
@@ -1829,12 +1830,26 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if (active.characterSpacing < 0 && previousSpacing === active.characterSpacing) characterX += docxCharacterSpacing(active.characterSpacing, size);
                 page.drawText(character, {x: characterX, y, size, font, color: active.color
                   ? rgb(parseInt(active.color.slice(0, 2), 16) / 255, parseInt(active.color.slice(2, 4), 16) / 255, parseInt(active.color.slice(4, 6), 16) / 255) : rgb(0, 0, 0)});
-                characterX += docxRunWidth(character, size, !!active.bold, !!active.italic, active.fontFamily, false, Math.max(0, active.characterSpacing));
+                if (scale !== 1) {
+                  const content = page.getContentAst(), drawing = content.pop()!;
+                  content.push({kind: "graphics-group", ops: [
+                    {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, characterX * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                  ]});
+                  page.setContentAst(content);
+                }
+                characterX += docxRunWidth(character, size, !!active.bold, !!active.italic, active.fontFamily) * scale + docxCharacterSpacing(Math.max(0, active.characterSpacing), size);
                 previousSpacing = active.characterSpacing;
                 draws++;
               }
               draws--;
             } else {
+              if (scale !== 1) {
+                const content = page.getContentAst(), drawing = content.pop()!;
+                content.push({kind: "graphics-group", ops: [
+                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, x * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                ]});
+                page.setContentAst(content);
+              }
               page.drawText(value, {x, y, size, font, color: active?.color
                 ? rgb(parseInt(active.color.slice(0, 2), 16) / 255, parseInt(active.color.slice(2, 4), 16) / 255, parseInt(active.color.slice(4, 6), 16) / 255) : rgb(0, 0, 0)});
             }

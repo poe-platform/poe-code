@@ -46,7 +46,7 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
       assert.equal(r.stdout, "b 1 x\na 2 y\nrc0=0\nrc1=1\nrc2=1\nrc3=0\n");
       assert.equal(
         r.stderr,
-        "join: EINVAL: file 1 is not in sorted order\njoin: file 1 is not in sorted order\njoin: input is not in sorted order\n"
+        "join: /work/u1.txt:2: is not sorted: a 2\njoin: /work/u1.txt:2: is not sorted: a 2\njoin: input is not in sorted order\n"
       );
     });
   });
@@ -57,15 +57,15 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
 
       const r1 = await sh.exec("join /work/f.txt");
       assert.equal(r1.exitCode, 1);
-      assert.equal(r1.stderr, "join: EINVAL: join requires exactly two files\n");
+      assert.equal(r1.stderr, "join: missing operand after '/work/f.txt'\nTry 'join --help' for more information.\n");
 
       const r2 = await sh.exec("join /work/f.txt /work/f.txt /work/f.txt");
       assert.equal(r2.exitCode, 1);
-      assert.equal(r2.stderr, "join: EINVAL: join requires exactly two files\n");
+      assert.equal(r2.stderr, "join: extra operand '/work/f.txt'\nTry 'join --help' for more information.\n");
 
       const r3 = await sh.exec("join - - < /work/f.txt");
       assert.equal(r3.exitCode, 1);
-      assert.equal(r3.stderr, "join: EINVAL: both files cannot be standard input\n");
+      assert.equal(r3.stderr, "join: both files cannot be standard input\n");
 
       const r4 = await sh.exec("join -t ab /work/f.txt /work/f.txt");
       assert.equal(r4.exitCode, 1);
@@ -81,11 +81,11 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
 
       const r7 = await sh.exec("join /work/missing /work/f.txt");
       assert.equal(r7.exitCode, 1);
-      assert.equal(r7.stderr, "join: ENOENT: no such file or directory, stat '/work/missing'\n");
+      assert.equal(r7.stderr, "join: /work/missing: No such file or directory\n");
 
       const r8 = await sh.exec("join /work/dir /work/f.txt");
       assert.equal(r8.exitCode, 1);
-      assert.equal(r8.stderr, "join: EISDIR: illegal operation on a directory '/work/dir'\n");
+      assert.equal(r8.stderr, "join: read error: Is a directory\n");
     });
   });
 

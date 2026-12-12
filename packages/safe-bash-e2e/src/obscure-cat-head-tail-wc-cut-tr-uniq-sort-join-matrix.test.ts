@@ -347,7 +347,7 @@ IN
       assert.equal(res.exitCode, 0);
       assert.equal(
         res.stdout.trim(),
-        "hdr=key,left_val,right_val;b,2,20;a,1,10|rc_co=1|co_out=<>|rc_def=1|def_out=<b 1 10>",
+        "hdr=key,left_val,right_val;b,2,20;a,1,10|rc_co=1|co_out=<>|rc_def=0|def_out=<b 1 10>",
       );
     });
   });

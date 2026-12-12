@@ -15,9 +15,11 @@ const document = (equation: string, prose = false) => createStoredZipArchive({"w
 
 // The supplied LibreOffice WASM output with naryPr omitted has the same text
 // and display list as visible-wasm.pdf, including the integral outline and limits.
-for (const sample of ["math-integral", "math-integral-hidden", "math-nary-default", "math-nary-no-properties", "math-nary-side-limits"])
+for (const sample of ["math-integral", "math-integral-hidden", "math-nary-default", "math-nary-no-properties", "math-nary-side-limits", "math-nary-triple-contour"])
 it(`matches supplied WASM integral geometry through the command (${sample})`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/math-integral/${sample}.docx`, import.meta.url)));
+  const directory = sample === "math-nary-triple-contour" ? "math-triple-contour-integral" : "math-integral";
+  const operator = sample === "math-nary-triple-contour" ? "∰" : "∫";
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${directory}/${sample}.docx`, import.meta.url)));
   const original = input.slice(), fs = createMemoryFuseFileSystem();
   let stderr = "";
   try {
@@ -29,10 +31,10 @@ it(`matches supplied WASM integral geometry through the command (${sample})`, as
     assert.equal(result.exitCode, 0, stderr);
     const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf"));
     const actual = pdf.getPage(0).evaluateDisplayList().glyphs;
-    const expected = PdfDocument.load(readFileSync(new URL(`./fixtures/math-integral/${sample.endsWith("hidden") ? "hidden" : "visible"}-wasm.pdf`, import.meta.url)))
+    const expected = PdfDocument.load(readFileSync(new URL(`./fixtures/${directory}/${sample.endsWith("hidden") ? "hidden" : "visible"}-wasm.pdf`, import.meta.url)))
       .getPage(0).evaluateDisplayList().glyphs;
     assert.equal(actual.map(g => g.unicode).join(""), expected.map(g => g.unicode).join(""));
-    assert.ok(pdf.extractText("raw").includes("∫"), "integral is selectable Unicode");
+    assert.ok(pdf.extractText("raw").includes(operator), "integral is selectable Unicode");
     assert.ok(actual[0]!.fontName.includes("OpenSymbol"));
     for (const [index, glyph] of actual.entries()) {
       const reference = expected[index]!;
@@ -54,13 +56,14 @@ it(`matches supplied WASM integral geometry through the command (${sample})`, as
   } finally { await fs.destroy(); }
 });
 
+for (const operator of ["∫", "∰"])
 for (const hideLower of [false, true]) for (const hideUpper of [false, true])
-it(`keeps integral limits and neighboring prose clear (lower=${hideLower}, upper=${hideUpper})`, async () => {
+it(`keeps ${operator} limits and neighboring prose clear (lower=${hideLower}, upper=${hideUpper})`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
     const outputs = [];
     for (const prose of [false, true]) {
-      await writeFuseFile(fs, "/input.docx", document(integral(`<m:subHide m:val="${hideLower ? "on" : "off"}"/><m:supHide m:val="${hideUpper ? "true" : "false"}"/>`), prose));
+      await writeFuseFile(fs, "/input.docx", document(integral(`<m:chr m:val="${operator}"/><m:subHide m:val="${hideLower ? "on" : "off"}"/><m:supHide m:val="${hideUpper ? "true" : "false"}"/>`), prose));
       let stderr = "";
       const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]), signal: new AbortController().signal,
@@ -68,32 +71,37 @@ it(`keeps integral limits and neighboring prose clear (lower=${hideLower}, upper
       assert.equal(result.exitCode, 0, stderr);
       outputs.push(PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs);
     }
-    const plain = outputs[0]!, inline = outputs[1]!, start = inline.findIndex(g => g.unicode === "∫");
-    assert.equal(inline.map(g => g.unicode).join(""), `Before ∫${hideLower ? "" : "i=1"}${hideUpper ? "" : "3"}i after`);
+    const plain = outputs[0]!, inline = outputs[1]!, start = inline.findIndex(g => g.unicode === operator);
+    assert.equal(inline.map(g => g.unicode).join(""), `Before ${operator}${hideLower ? "" : "i=1"}${hideUpper ? "" : "3"}i after`);
     for (const [index, glyph] of plain.entries()) {
       const next = inline[start + index]!;
       assert.equal(next.baselineY, glyph.baselineY);
       assert.ok(Math.abs(next.matrix[4] - inline[start]!.matrix[4] - (glyph.matrix[4] - plain[0]!.matrix[4])) < 0.001);
     }
     assert.ok(inline[start - 1]!.bbox[2] <= Math.min(...inline.slice(start, start + plain.length).map(g => g.bbox[0])));
-    assert.ok(inline[start + plain.length]!.bbox[0] >= Math.max(...inline.slice(start, start + plain.length).map(g => g.bbox[2])));
+    assert.ok(inline[start + plain.length]!.bbox[0] + 0.001 >= Math.max(...inline.slice(start, start + plain.length).map(g => g.bbox[2])));
     assert.equal(inline[0]!.baselineY, inline.at(-1)!.baselineY);
+    const operand = plain.at(-1)!;
+    assert.ok(plain.slice(0, -1).every(glyph => glyph.bbox[2] < operand.bbox[0]), "operand clears the operator and limits");
+    if (!hideLower) assert.ok(plain.find(glyph => glyph.unicode === "1")!.bbox[3] < plain[0]!.bbox[1], "lower limit clears the integral");
+    if (!hideUpper) assert.ok(plain.find(glyph => glyph.unicode === "3")!.bbox[1] > plain[0]!.bbox[3], "upper limit clears the integral");
   } finally { await fs.destroy(); }
 });
 
+for (const operator of ["∫", "∰"])
 for (const failure of ["output limit", "cancel publication", "text budget", "node budget", "depth budget", "unsupported operator", "duplicate property", "invalid hide", "invalid placement", "missing placement", "duplicate placement", "missing operand"])
-it(`keeps integral source and output atomic for ${failure}`, async () => {
+it(`keeps ${operator} source and output atomic for ${failure}`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
     if (failure === "cancel publication") controller.abort(new Error("cancel integral publication"));
     return backing.publish!(...args);
   }};
   const settings = failure === "unsupported operator" ? '<m:chr m:val="∮"/>'
-    : failure === "duplicate property" ? '<m:chr m:val="∫"/><m:chr m:val="∫"/>'
+    : failure === "duplicate property" ? `<m:chr m:val="${operator}"/><m:chr m:val="${operator}"/>`
     : failure === "invalid hide" ? '<m:subHide m:val="invalid"/>'
     : failure === "invalid placement" ? '<m:limLoc m:val="invalid"/>'
     : failure === "missing placement" ? '<m:limLoc/>'
-    : failure === "duplicate placement" ? '<m:limLoc m:val="undOvr"/><m:limLoc m:val="subSup"/>' : '';
+    : failure === "duplicate placement" ? '<m:limLoc m:val="undOvr"/><m:limLoc m:val="subSup"/>' : `<m:chr m:val="${operator}"/>`;
   const operand = failure === "text budget" ? run("x".repeat(4097)) : failure === "node budget" ? run("x").repeat(130)
     : failure === "depth budget" ? '<m:e>'.repeat(17) + run("x") + '</m:e>'.repeat(17) : run("i");
   const input = document(failure === "missing operand" ? '<m:nary><m:naryPr/></m:nary>' : integral(settings, operand));

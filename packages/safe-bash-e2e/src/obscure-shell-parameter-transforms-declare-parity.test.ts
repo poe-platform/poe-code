@@ -78,7 +78,7 @@ printf 'scalar_K=<%s>\\n' "\${scalar@K}"
           'sparse_star_k=<2 two words 7 quote"here>',
           'sparse_K=<2 "two words" 7 "quote\\"here">',
           "map_star_k=<alpha one 1 beta two 2>",
-          'map_K=<\'alpha\' "one 1" \'beta\' "two 2">',
+          'map_K=<alpha "one 1" beta "two 2" >',
           "scalar_k=<'hello world'>",
           "scalar_K=<'hello world'>",
         ].join("\n") + "\n",
@@ -291,7 +291,7 @@ declare -p arr map
         res.stdout,
         [
           'declare -a arr=([0]="first" [3]="quote\\"and\\$dollar")',
-          'declare -A map=(["alpha"]="one" ["beta"]="two words")',
+          'declare -A map=([alpha]="one" [beta]="two words" )',
         ].join("\n") + "\n",
       );
     });

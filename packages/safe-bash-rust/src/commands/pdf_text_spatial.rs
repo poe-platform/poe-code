@@ -46,6 +46,7 @@ struct Glyph {
     axis: [f64; 2],
     along: f64,
     normal: f64,
+    projected_normal: f64,
     advance: f64,
     diagonal: bool,
 }
@@ -372,7 +373,8 @@ impl PageSource<'_> {
                     baseline: y,
                     axis,
                     along: x * axis[0] + y * axis[1],
-                    normal: -x * axis[1] + y * axis[0],
+                    normal: -x * uy + y * ux,
+                    projected_normal: -x * axis[1] + y * axis[0],
                     advance: advance * (ux * axis[0] + uy * axis[1]),
                     diagonal,
                 });
@@ -381,24 +383,24 @@ impl PageSource<'_> {
         })?;
         let same = |a: &Glyph, b: &Glyph| {
             let tolerance = a.size.max(b.size) * if a.diagonal || b.diagonal { 0.5 } else { 0.45 };
-            a.axis[0] * b.axis[0] + a.axis[1] * b.axis[1] > 0.85
-                && (a.normal - b.normal).abs() <= tolerance
+            let delta = if options.raw {
+                a.projected_normal - b.projected_normal
+            } else {
+                a.normal - b.normal
+            };
+            (options.raw || a.diagonal == b.diagonal)
+                && a.axis[0] * b.axis[0] + a.axis[1] * b.axis[1] > 0.85
+                && delta.abs() <= tolerance
         };
         if !options.raw {
+            // Sort strict coordinates first. Pairwise baseline tolerances can
+            // cycle; apply them only when forming anchored groups below.
             glyphs.sort_by(|a, b| {
-                let tolerance =
-                    a.size.max(b.size) * if a.diagonal || b.diagonal { 0.5 } else { 0.45 };
-                if a.axis[0] * b.axis[0] + a.axis[1] * b.axis[1] > 0.85 {
-                    if (a.normal - b.normal).abs() > tolerance {
-                        b.normal.total_cmp(&a.normal)
-                    } else {
-                        a.along.total_cmp(&b.along)
-                    }
-                } else if (a.baseline - b.baseline).abs() > tolerance {
-                    b.baseline.total_cmp(&a.baseline)
-                } else {
-                    a.bounds[0].total_cmp(&b.bounds[0])
-                }
+                b.axis[0].total_cmp(&a.axis[0])
+                    .then(b.axis[1].total_cmp(&a.axis[1]))
+                    .then(a.diagonal.cmp(&b.diagonal))
+                    .then(b.normal.total_cmp(&a.normal))
+                    .then(a.along.total_cmp(&b.along))
             });
         }
         let mut groups: Vec<Vec<Glyph>> = vec![];
@@ -430,6 +432,11 @@ impl PageSource<'_> {
             let mut pieces: Vec<Vec<Glyph>> = vec![];
             for glyph in group {
                 if let Some(piece) = pieces.last_mut()
+                    // Group diagonal runs on their true baseline first, then
+                    // retain the projected bands used by spatial output.
+                    && (options.raw || !glyph.diagonal
+                        || (glyph.projected_normal - piece.first()?.projected_normal).abs()
+                            <= glyph.size.max(piece.first()?.size) * 0.5)
                     && (options.raw
                         || glyph.along - piece.last()?.along - piece.last()?.advance
                             <= glyph.size.max(piece.last()?.size) * options.colspacing)
@@ -718,12 +725,10 @@ impl TextPage {
     ) -> Option<String> {
         if layout && !raw {
             let mut lines: Vec<_> = self.blocks.iter().flat_map(|b| &b.lines).collect();
+            // Rows below own the 4pt tolerance; sorting must remain transitive.
             lines.sort_by(|a, b| {
-                if (a.baseline - b.baseline).abs() > 4. {
-                    b.baseline.total_cmp(&a.baseline)
-                } else {
-                    a.bounds[0].total_cmp(&b.bounds[0])
-                }
+                b.baseline.total_cmp(&a.baseline)
+                    .then(a.bounds[0].total_cmp(&b.bounds[0]))
             });
             let texts: Vec<_> = lines
                 .iter()
@@ -890,6 +895,25 @@ mod tests {
         assert_eq!(page.plain(false, true, "none", expected.len()).unwrap(), expected);
         assert!(page.plain(false, true, "none", expected.len() - 1).is_none());
     }
+
+    #[test]
+    fn layout_rows_are_independent_of_input_order() {
+        // Pairwise 4pt tolerance has a cycle; bands must use a fixed anchor.
+        for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+            let lines = order.into_iter().map(|i| {
+                let x = i as f64 * 20.;
+                let y = 100. + i as f64 * 3.;
+                Line { words: vec![Word { text: ["A", "B", "C"][i].into(), bounds: [x, y, x + 8., y + 10.] }],
+                    bounds: [x, y, x + 8., y + 10.], baseline: y, size: 12. }
+            }).collect();
+            let page = TextPage { width: 100., height: 150., display_height: 150., logical: false,
+                transform: [1., 0., 0., 1.], blocks: vec![Block { lines, bounds: [0.; 4] }] };
+            let text = page.plain(false, true, "none", 1 << 20).unwrap();
+            let rows: Vec<_> = text.lines().map(|row| row.split_whitespace().collect::<Vec<_>>()).collect();
+            assert_eq!(rows, [vec!["B", "C"], vec!["A"]], "{order:?}");
+        }
+    }
+
     #[test]
     fn logical_order_handles_long_prose_and_bounds_dense_geometry() {
         let line = |index: usize, x: f64, y: f64| Line {

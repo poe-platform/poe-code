@@ -880,6 +880,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                   if(range&&range.length>64)throw new Error('Invalid PPTX table cell anchor');
                   const value=await attributeText(index,properties,'anchor');
                   anchor=value==='b'?1:value==='ctr'?0.5:0;
+                  const directionRange=await index.attribute(properties,'vert');
+                  if(directionRange&&directionRange.length>64)throw new Error('Invalid PPTX table cell direction');
                   const vertical=await attributeText(index,properties,'vert');
                   direction=vertical==='vert'?1:vertical==='vert270'?-1:0;
                   fill=await pptxTableCellFill(index,properties,textStyles!)??fill;

@@ -59,13 +59,13 @@ for (const [direction, origin, vector] of [
   }
 });
 
-function deck(directions: readonly string[], margins = [7.2, 7.2, 3.6, 3.6], text = 'Alpha beta gamma', height = 120) {
+function deck(directions: readonly string[], margins = [7.2, 7.2, 3.6, 3.6], text = 'Alpha beta gamma', height = 120, anchor = 't') {
   return createStoredZipArchive({
     'ppt/presentation.xml': encode('<p:sldSz cx="9144000" cy="5143500"/>'),
     'ppt/slides/slide1.xml': encode(`<p:graphicFrame><a:off x="914400" y="914400"/><a:ext cx="${directions.length * 144 * 12700}" cy="${height * 12700}"/><a:tbl><a:tblGrid>`
       + directions.map(() => '<a:gridCol w="1828800"/>').join('') + `</a:tblGrid><a:tr h="${height * 12700}">`
       + directions.map(direction => '<a:tc><a:txBody><a:p><a:r><a:rPr sz="1800"/><a:t>' + text + '</a:t></a:r></a:p></a:txBody>'
-        + `<a:tcPr vert="${direction}" ${['marL', 'marR', 'marT', 'marB'].map((name, i) => `${name}="${margins[i]! * 12700}"`).join(' ')}/></a:tc>`).join('')
+        + `<a:tcPr vert="${direction}" anchor="${anchor}" ${['marL', 'marR', 'marT', 'marB'].map((name, i) => `${name}="${margins[i]! * 12700}"`).join(' ')}/></a:tc>`).join('')
       + '</a:tr></a:tbl></p:graphicFrame>')
   });
 }
@@ -105,18 +105,38 @@ for (const direction of ['vert', 'vert270']) it(`wraps ${direction} text within 
   }
 });
 
-for (const mode of ['budget', 'cancel'] as const) it(`preserves rotated source and destination on ${mode}`, async () => {
-  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), input = deck(['vert', 'vert270']), previous = encode('previous PDF');
+for (const direction of ['vert', 'vert270']) it(`combines ${direction} with center and bottom cell anchors`, async () => {
+  const top = (await convert(deck([direction], undefined, 'Cell'))).evaluateDisplayList();
+  const center = (await convert(deck([direction], undefined, 'Cell', 120, 'ctr'))).evaluateDisplayList();
+  const bottom = (await convert(deck([direction], undefined, 'Cell', 120, 'b'))).evaluateDisplayList();
+  assert.deepEqual(center.paths, top.paths);
+  assert.deepEqual(bottom.paths, top.paths);
+  for (const [i, glyph] of top.glyphs.entries()) {
+    near(center.glyphs[i]!.matrix[5], glyph.matrix[5]);
+    near(bottom.glyphs[i]!.matrix[5], glyph.matrix[5]);
+    const shift = bottom.glyphs[i]!.matrix[4] - glyph.matrix[4];
+    assert.ok(shift > 100 && bottom.glyphs[i]!.matrix[4] < 216);
+    near(center.glyphs[i]!.matrix[4] - glyph.matrix[4], shift / 2);
+  }
+});
+
+for (const mode of ['budget', 'cancel', 'direction'] as const) it(`preserves rotated source and destination on ${mode}`, async () => {
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), input = deck(mode === 'direction' ? ['x'.repeat(65)] : ['vert', 'vert270']), previous = encode('previous PDF');
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
     if (mode === 'cancel') controller.abort(new Error('cancel rotated cell'));
     return backing.publish!(...args);
   }};
   try {
     await writeFuseFile(fs, '/input.pptx', input); await writeFuseFile(fs, '/input.pdf', previous);
-    await assert.rejects(runSofficeFileCli(['--convert-to', 'pdf', '/input.pptx'], {
+    let stderr = '';
+    const conversion = runSofficeFileCli(['--convert-to', 'pdf', '/input.pptx'], {
       filesystem: fs, signal: controller.signal, limits: mode === 'budget' ? {maxOutputBytes: 8} : {},
-      stdout: {async write() {}}, stderr: {async write() {}}
-    }));
+      stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
+    });
+    if (mode === 'direction') {
+      assert.equal((await conversion).exitCode, 1);
+      assert.ok(stderr.includes('Invalid PPTX table cell direction'));
+    } else await assert.rejects(conversion);
     assert.deepEqual(await readFuseFile(fs, '/input.pptx'), input);
     assert.deepEqual(await readFuseFile(fs, '/input.pdf'), previous);
   } finally { await backing.destroy(); }

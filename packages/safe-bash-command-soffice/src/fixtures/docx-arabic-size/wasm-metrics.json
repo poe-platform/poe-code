@@ -1,0 +1,80 @@
+{
+  "plain": {
+    "arabicSize": 12,
+    "latinSize": 12,
+    "arabicAdvances": [
+      7.428,
+      7.152,
+      10.044000000000011
+    ],
+    "firstBaseline": 708.75,
+    "secondBaseline": 682.4,
+    "latinX": 157.25,
+    "afterX": 212.75
+  },
+  "direct": {
+    "arabicSize": 24,
+    "latinSize": 12,
+    "arabicAdvances": [
+      14.856,
+      14.304000000000002,
+      20.088
+    ],
+    "firstBaseline": 697.7,
+    "secondBaseline": 666.65,
+    "latinX": 185.75,
+    "afterX": 265.9
+  },
+  "inherited": {
+    "arabicSize": 24,
+    "latinSize": 12,
+    "arabicAdvances": [
+      14.856,
+      14.304000000000002,
+      20.088
+    ],
+    "firstBaseline": 697.7,
+    "secondBaseline": 666.65,
+    "latinX": 185.75,
+    "afterX": 265.9
+  },
+  "reset": {
+    "arabicSize": 12,
+    "latinSize": 12,
+    "arabicAdvances": [
+      7.428,
+      7.152,
+      10.044000000000011
+    ],
+    "firstBaseline": 708.75,
+    "secondBaseline": 682.4,
+    "latinX": 157.25,
+    "afterX": 212.75
+  },
+  "western": {
+    "arabicSize": 12,
+    "latinSize": 24,
+    "arabicAdvances": [
+      7.428,
+      7.152,
+      10.044000000000011
+    ],
+    "firstBaseline": 697.45,
+    "secondBaseline": 667.05,
+    "latinX": 157.25,
+    "afterX": 240.75
+  },
+  "small": {
+    "arabicSize": 8,
+    "latinSize": 12,
+    "arabicAdvances": [
+      4.952,
+      4.768000000000001,
+      6.696
+    ],
+    "firstBaseline": 708.75,
+    "secondBaseline": 682.7,
+    "latinX": 147.8,
+    "afterX": 195.1
+  }
+}

@@ -549,7 +549,11 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       // by their extra ascent; their descent then reserves the following line.
       const scriptAscent = size * 0.6 * docxFontAscent(docxMathSize, false, false, docxMathFont) / docxMathSize;
       place(sub, width - sub.width, -size * 2.8 / 12 - Math.max(0, sub.ascent - scriptAscent));
-      place(sup, width - sup.width, size * 0.5);
+      // SmSubSupNode top-aligns upper scripts, then keeps their complete
+      // rectangle above the body's 40% delimiter, including nested fractions.
+      const top = base.alignTop ?? base.ascent, bottom = base.alignBottom ?? -base.descent;
+      place(sup, width - sup.width, Math.max(top - (sup.alignTop ?? sup.ascent) + size * 0.2,
+        bottom + (top - bottom) * 0.4 + sup.descent));
     } else if (["sSup", "sSub", "sSubSup", "f"].includes(node.localName)) {
       const fraction = node.localName === "f";
       let fractionType = "bar", fractionControl = false;

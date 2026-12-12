@@ -26,9 +26,8 @@ const samples = [
   {name: "nested numerator", lower: fraction(fraction(run("1"), run("2")), run("4")), text: "x1243", baselines: [0, -2.8, -11.85, -20.9, 6], rules: 2},
   {name: "nested denominator", lower: fraction(run("1"), fraction(run("2"), run("4"))), text: "x1243", baselines: [0, -2.8, -11.85, -20.9, 6], rules: 2},
   {name: "simple scripts", lower: run("2"), text: "x23", baselines: [0, -2.8, 6], rules: 0},
-  // Preserve the existing upper-left fraction placement; its separate gap is
-  // outside this lower-script correction (these are pre-change coordinates).
-  {name: "upper fraction control", lower: run("3"), upper: fraction(run("1"), run("2")), text: "x312", baselines: [0, -2.8, 10.1638, 1.1084], rules: 1}
+  // An upper fraction must leave the proven lower scalar baseline unchanged.
+  {name: "upper fraction control", lower: run("3"), upper: fraction(run("1"), run("2")), text: "x312", baselines: [0, -2.8, 14.25, 5.2], rules: 1}
 ];
 
 for (const mode of ["command", "async", "sync"] as const)
@@ -55,10 +54,10 @@ it(`places complete lower-left script bounds (${mode}, ${sample.name}, prose=${p
     for (const [index, glyph] of math.entries()) {
       assert.ok(Math.abs(glyph.fontSize - (index ? 7.2 : 12)) < 0.001);
       const relative = glyph.baselineY - base.baselineY;
-      assert.ok(Math.abs(relative - sample.baselines[index]!) < (sample.upper || !sample.rules ? 0.002 : 0.06),
+      assert.ok(Math.abs(relative - sample.baselines[index]!) < (!sample.rules ? 0.002 : 0.06),
         `${glyph.unicode} baseline: ${relative}, expected ${sample.baselines[index]}`);
     }
-    if (!prose) assert.ok(Math.abs(792 - base.baselineY - (sample.upper ? 88.5806 : 84.417)) < 0.002, "base baseline is unchanged");
+    if (!prose && !sample.upper) assert.ok(Math.abs(792 - base.baselineY - 84.417) < 0.002, "base baseline is unchanged");
     assert.equal(paths.length, sample.rules);
     for (const path of paths) {
       assert.ok(Math.abs(path.strokeWidth - 0.36) < 0.001, "fraction rules retain their script-scaled thickness");

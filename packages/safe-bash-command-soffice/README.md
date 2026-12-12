@@ -43,6 +43,8 @@ inline bold and italic text in paragraphs, headings, lists, and tables.
 DOCX PDF export retains ordinary paragraph comments as Text annotations at their range endpoints, including Unicode text and author metadata. `ExportNotes=false` suppresses comments without changing body layout.
 DOCX-to-DOCX saves validate the input and preserve its original package, including
 headers, images, tables, styles, relationships, and content types.
+ODT PDF tables honor authored minimum row heights, including inherited and default styles;
+rows expand for taller content and following paragraphs stay below the table.
 ODT PDF body paragraphs honor physical and percentage `fo:line-height`, including
 inherited styles and `normal` resets. Fixed heights position the baseline within
 the line box; percentages scale the resolved font metrics and retain the following

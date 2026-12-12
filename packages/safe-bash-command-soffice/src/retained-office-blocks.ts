@@ -15,7 +15,7 @@ import type { DocxIndent } from "./docx-indent.js";
 import type { DocxStories } from "./docx-stories.js";
 import type { DocxMathBox } from "./docx-math.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
-import type { RetainedTextSnapshot, RetainedTextBlocks, RetainedTable, RetainedImage } from "./retained-blocks.js";
+import type { RetainedTextSnapshot, RetainedTextBlocks, RetainedTable, RetainedImage, RetainedRectangle } from "./retained-blocks.js";
 import type { OdtListElement } from "./retained-odt-lists.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 
@@ -182,6 +182,17 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (!size) return [];
     const position = Number(await this.notes.get(BigInt(key)));
     return new TextDecoder().decode(await this.storage.read(position, size)).split("\n");
+  }
+  async addRectangle(rectangle: RetainedRectangle): Promise<void> {
+    const bytes = new Uint8Array(48), view = new DataView(bytes.buffer);
+    [rectangle.x, rectangle.y, rectangle.width, rectangle.height, rectangle.color, rectangle.opacity].forEach((value, index) => view.setFloat64(index * 8, value));
+    await this.record(9, await this.storage.append(bytes), 0, 0);
+  }
+  async rectangle(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedRectangle | undefined> {
+    const block = (snapshot.firstBlock + index) * 4;
+    if (await this.blocks.get(BigInt(block)) !== 9n) return undefined;
+    const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), 48), view = new DataView(bytes.buffer, bytes.byteOffset, 48);
+    return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), color: view.getFloat64(32), opacity: view.getFloat64(40)};
   }
   async setTextFrame(frame: {x: number; y: number; width: number; height: number; first: boolean}): Promise<void> {
     const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);

@@ -1,7 +1,7 @@
 import type { DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
-import { cosString, serializeCosNodeBytes } from "@poe-code/pdf-ast";
+import { cosString, formatPdfNumber, serializeCosNodeBytes } from "@poe-code/pdf-ast";
 import { docxHighlightMetrics, docxFontHeight, docxFontAscent, docxParagraphAscent, docxDoubleStrikeWidth, docxFontStrike } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
@@ -169,6 +169,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // Four cubic arcs on a unit circle, scaled to the authored slide bounds.
         const k = 4 * (Math.sqrt(2) - 1) / 3;
         await pdf.append(`q\n${rgb} rg\n${w / 2} 0 0 ${h / 2} ${x + w / 2} ${height - y - h / 2} cm\n1 0 m\n1 ${k} ${k} 1 0 1 c\n${-k} 1 -1 ${k} -1 0 c\n-1 ${-k} ${-k} -1 0 -1 c\n${k} -1 1 ${-k} 1 0 c\nh f\nQ\n`);
+      }
+      continue;
+    }
+    const rectangle = await text.rectangle?.(snapshot, block);
+    if (rectangle) {
+      if (!measuring) {
+        const color = [16, 8, 0].map(shift => formatPdfNumber((rectangle.color >> shift & 255) / 255)).join(" ");
+        await pdf.append(`q\n${color} rg\n`);
+        if (rectangle.opacity < 1) await pdf.fillOpacity(rectangle.opacity);
+        await pdf.append(`${[rectangle.x, height - rectangle.y - rectangle.height, rectangle.width, rectangle.height].map(formatPdfNumber).join(" ")} re f\nQ\n`);
       }
       continue;
     }

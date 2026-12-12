@@ -39,7 +39,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     return value + decoder.decode();
   };
   const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal), tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
-  let defaultFill: {fill?: string | undefined; fillColor?: string | undefined} = {};
+  let defaultFill: {fill?: string | undefined; fillColor?: string | undefined; opacity?: string | undefined} = {};
   let defaultStroke: {stroke?: string | undefined; color?: string | undefined; width?: string | undefined} = {};
   let styleCount = 0, defaults: OdtImageMargins = {}, defaultPadding: OdtImageMargins = {}, defaultCellPadding: OdtImageMargins = {};
   const key = async (name: string) => {
@@ -71,12 +71,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (family !== "graphic" && family !== "table-cell") continue;
       const attributes = new Map<string, string>();
       for await (const properties of source.elements(style.open + 1, style.end, [family === "graphic" ? "graphic-properties" : "table-cell-properties"], true)) {
-        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "stroke", "stroke-color", "stroke-width"]) {
+        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "opacity", "stroke", "stroke-color", "stroke-width"]) {
           const value = await attribute(properties, name, 64, source);
           if (value !== undefined) attributes.set(name, value);
         }
       }
-      const fill = {fill: attributes.get("fill"), fillColor: attributes.get("fill-color")};
+      const fill = {fill: attributes.get("fill"), fillColor: attributes.get("fill-color"), opacity: attributes.get("opacity")};
       const stroke = {stroke: attributes.get("stroke"), color: attributes.get("stroke-color"), width: attributes.get("stroke-width")};
       const margins = odtGraphicMargins(attributes);
       const padding = odtGraphicMargins(new Map([...attributes].filter(([name]) => name.startsWith("padding")).map(([name, value]) => [name.replace("padding", "margin"), value])));
@@ -123,6 +123,30 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (width < 0) throw new Error("Invalid ODP line width");
     await blocks.addLine({x1: odtLength(await attribute(element, "x1") ?? "0pt"), y1: odtLength(await attribute(element, "y1") ?? "0pt"),
       x2: odtLength(await attribute(element, "x2") ?? "0pt"), y2: odtLength(await attribute(element, "y2") ?? "0pt"), width, color: parseInt(color.slice(1), 16)});
+  };
+  const rectangle = async (element: OfficeElement) => {
+    let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
+    const paint: typeof defaultFill = {};
+    while (name !== undefined) {
+      signal.throwIfAborted();
+      if (!remaining--) throw new Error("Cyclic ODT style inheritance");
+      const span = await graphicStyles.get(await key(name));
+      if (!span) break;
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as typeof defaultFill & {parent?: string};
+      paint.fill ??= style.fill; paint.fillColor ??= style.fillColor; paint.opacity ??= style.opacity; name = style.parent;
+    }
+    if ((paint.fill ?? defaultFill.fill) !== "solid") return;
+    const color = paint.fillColor ?? defaultFill.fillColor;
+    if (color?.length !== 7 || color[0] !== "#" || !Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)))
+      throw new Error("Invalid ODP rectangle fill color");
+    const alpha = paint.opacity ?? defaultFill.opacity;
+    const opacity = alpha === undefined ? 1 : alpha.endsWith("%") ? Number(alpha.slice(0, -1)) / 100 : NaN;
+    if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw new Error("Invalid ODP rectangle opacity");
+    if (opacity === 0) return;
+    const x = odtLength(await attribute(element, "x") ?? "0pt"), y = odtLength(await attribute(element, "y") ?? "0pt");
+    const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
+    if (width <= 0 || height <= 0) throw new Error("Invalid ODP rectangle dimensions");
+    await blocks.addRectangle({x, y, width, height, color: parseInt(color.slice(1), 16), opacity});
   };
   const tableWidth = async (element: OfficeElement, styles: SpanMap) => {
     let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
@@ -348,9 +372,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const first = blocks.snapshot().count;
         const name = await index.attribute(page, "name");
         if (name?.length) await blocks.setPageOutline(first, xml.value(name, true));
-        for await (const element of index.elements(page.open + 1, page.end, ["p", "h", "table", "frame", "notes", "ellipse", "line"], true)) {
+        for await (const element of index.elements(page.open + 1, page.end, ["p", "h", "table", "frame", "notes", "ellipse", "line", "rect"], true)) {
           const tag = await index.name(element.name);
           if (tag === "notes") continue;
+          if (tag === "rect") {
+            await rectangle(element);
+            yield* index.elements(element.open + 1, element.end, ["p", "h", "table"], true);
+            continue;
+          }
           if (tag === "line") { await line(element); continue; }
           if (tag === "ellipse") {
             // Arcs and sectors have different geometry; retain only full ellipses.

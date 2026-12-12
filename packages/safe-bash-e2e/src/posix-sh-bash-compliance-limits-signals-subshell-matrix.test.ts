@@ -103,7 +103,8 @@ describe("POSIX sh / Bash compliance, ShellLimits quotas, AbortSignal cancellati
   });
 
   it("8. enforces maxFileSystemOperations and maxPathnameComponents quotas", async () => {
-    await withE2EHarness({ limits: { maxFileSystemOperations: 2 } }, async (h) => {
+    // One cat read uses six charged FUSE operations; three operands exceed this budget.
+    await withE2EHarness({ limits: { maxFileSystemOperations: 6 } }, async (h) => {
       await h.writeText("/workspace/a.txt", "a\n");
       const ok = await h.exec("cat /workspace/a.txt");
       assert.equal(ok.exitCode, 0);

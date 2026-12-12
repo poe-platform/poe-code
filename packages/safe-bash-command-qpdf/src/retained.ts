@@ -188,7 +188,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       return await diagnostic(`qpdf: ${inputName}: ${error instanceof PdfPasswordError ? "invalid password" : error.message}\n`);
     }
     const root = await document.lookup(document.crossReference.rootRef);
-    if (root?.value.kind !== "dict") return await diagnostic(`qpdf: ${inputName}: unable to find /Root dictionary\n`);
+    if (root?.value.kind !== "dict" || (document.crossReference.revisionCount > 0 && dictGet(document.crossReference.trailer, "Root")?.kind !== "ref")) return await diagnostic(`qpdf: ${inputName}: unable to find /Root dictionary\n`);
     const pages = await document.lookup(dictGet(root.value, "Pages"));
     if (pages?.value.kind !== "dict" || pages.stream) return await diagnostic(`qpdf: ${inputName ?? "empty"}: unable to find page tree\n`);
     if (options.updateFromJsonFiles.length) {

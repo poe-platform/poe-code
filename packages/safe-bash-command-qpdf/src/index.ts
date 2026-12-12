@@ -1311,7 +1311,7 @@ function* executeQpdfCli(
   }
 
   const catalog = baseDoc.cos.resolveDict(baseDoc.cos.rootRef);
-  if (!catalog) {
+  if (!catalog || (baseDoc.cos.revisions.length > 0 && dictGet(baseDoc.cos.revisions[0]!.trailer, "Root")?.kind !== "ref")) {
     return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: unable to find /Root dictionary\n` };
   }
 

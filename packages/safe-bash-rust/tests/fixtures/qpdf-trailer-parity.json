@@ -40,9 +40,9 @@
     "corpus": "strict-catalogs",
     "name": "incrementMissing",
     "flags": "--show-object=trailer",
-    "status": 0,
-    "stdout": "PDwgL1ByZXYgMTQ1IC9TaXplIDQgPj4K",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
@@ -228,9 +228,9 @@
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "--show-object=trailer",
-    "status": 3,
-    "stdout": "PDwgL1ByZXYgOTExIC9TaXplIDg5ID4+Cg==",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 3,
       "stdout": "bnVsbAo=",

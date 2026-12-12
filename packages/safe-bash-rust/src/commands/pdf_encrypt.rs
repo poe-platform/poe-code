@@ -71,7 +71,7 @@ fn write_encrypted(
 ) -> Result<Vec<u8>, String> {
     let invalid = "invalid PDF object graph";
     let large = "PDF output byte limit exceeded";
-    let (mut objects, trailer) = strict_index(bytes).ok_or(invalid)?;
+    let (mut objects, trailer) = strict_index(bytes, false).ok_or(invalid)?;
     objects.preserve_hex = true;
     // The shared layout writer assigns final object numbers before encryption.
     let linearized = objects.object((1, 0)).is_some_and(|(value, mut cursor)| {

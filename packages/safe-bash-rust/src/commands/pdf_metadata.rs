@@ -51,7 +51,7 @@ pub(in super::super) fn edit_info(
     if !bytes.starts_with(b"%PDF-") {
         return Err("Invalid PDF header".into());
     }
-    let (mut objects, trailer) = strict_index(bytes).filter(|(_, trailer)| trailer.get(b"Encrypt").is_none()).ok_or(invalid)?;
+    let (mut objects, trailer) = strict_index(bytes, false).filter(|(_, trailer)| trailer.get(b"Encrypt").is_none()).ok_or(invalid)?;
     let root = trailer
         .get(b"Root")
         .and_then(Value::reference)

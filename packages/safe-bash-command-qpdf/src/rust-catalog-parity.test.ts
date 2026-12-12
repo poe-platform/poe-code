@@ -7,7 +7,7 @@ import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {createCommandArguments} from "safe-bash-contracts";
 import {createQpdfCommand, runQpdfCli} from "./index.js";
 
-interface Report {status: number; stdout: string; stderr: string}
+interface Report {status: number; stdout: string; stderr: string; outputPages?: number}
 const fixtures = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/qpdf-catalog-parity.json", import.meta.url), "utf8")) as (Report & {corpus: string; name: string; flags: string; outputPages?: number; replacementPages?: number; buffered?: Report; retained?: Report})[];
 const sources = Object.fromEntries(["strict-catalogs", "recovered-catalogs"].map(corpus => [corpus,
   JSON.parse(readFileSync(new URL(`../../safe-bash-rust/tests/fixtures/${corpus}.json`, import.meta.url), "utf8")).cases])) as Record<string, Record<string, {pdf: string}>>;
@@ -35,9 +35,13 @@ for (const fixture of fixtures) it(`preserves both JavaScript catalog routes: ${
     [retainedWant.status, retainedWant.stderr, Buffer.from(retainedWant.stdout, "base64")]);
   if (fixture.outputPages !== undefined) {
     assert.equal((await PdfDocument.load(await readFuseFile(fs, "/out.pdf"))).getPageCount(), fixture.outputPages);
-    assert.equal((await PdfDocument.load(files.get("out.pdf")!)).getPageCount(), fixture.outputPages);
   } else {
     assert.deepEqual(await readFuseFile(fs, "/out.pdf"), new TextEncoder().encode("original"));
+  }
+  const bufferedOutputPages = fixture.buffered?.outputPages ?? fixture.outputPages;
+  if (bufferedOutputPages !== undefined) {
+    assert.equal((await PdfDocument.load(files.get("out.pdf")!)).getPageCount(), bufferedOutputPages);
+  } else {
     assert.deepEqual(files.get("out.pdf"), new TextEncoder().encode("original"));
   }
   if (fixture.replacementPages !== undefined) {

@@ -975,7 +975,7 @@ pub(super) fn encryption_status(bytes: &[u8], password: &str) -> Result<bool, &'
 }
 
 fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool) -> Result<(Objects<'a>, Value<'a>), &'static str> {
-    if let Some((mut objects, trailer)) = strict_index(bytes) {
+    if let Some((mut objects, trailer)) = strict_index(bytes, qpdf) {
         objects.qpdf = qpdf;
         objects.authenticate(&trailer, password)?;
         objects.offset_repair = OffsetRepair::OnError;
@@ -1003,7 +1003,7 @@ fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool) -> Result<(Objects<'a>
 }
 
 fn unauthenticated_index(bytes: &[u8]) -> Result<(Objects<'_>, Value<'_>), &'static str> {
-    if let Some((mut objects, trailer)) = strict_index(bytes) {
+    if let Some((mut objects, trailer)) = strict_index(bytes, true) {
         objects.qpdf = true;
         objects.offset_repair = OffsetRepair::OnError;
         Ok((objects, trailer))
@@ -1104,7 +1104,7 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
     warnings
 }
 
-fn strict_index(bytes: &[u8]) -> Option<(Objects<'_>, Value<'_>)> {
+fn strict_index(bytes: &[u8], qpdf: bool) -> Option<(Objects<'_>, Value<'_>)> {
     // PDF offsets start at the header, even when the file has a leading prefix.
     let header = bytes[..bytes.len().min(1024)]
         .windows(5)
@@ -1142,6 +1142,10 @@ fn strict_index(bytes: &[u8]) -> Option<(Objects<'_>, Value<'_>)> {
                 return None;
             };
             for (key, value) in entries {
+                // QPDF requires Root in the newest physical trailer.
+                if qpdf && key.as_ref() == b"Root" && (revisions.len() > 1 || position > 0) {
+                    continue;
+                }
                 // Keep application roots and the physical trailer's fields.
                 // Older revisions and hybrid supplements only fill inherited
                 // document references, not unrelated stream dictionary keys.
@@ -1436,7 +1440,7 @@ mod tests {
             include_bytes!("../../../pdf-ast/src/fixtures/qpdf-prefixed-unindexed.pdf").as_slice(),
             include_bytes!("../../../pdf-ast/src/fixtures/qpdf-prefixed-linearized.pdf").as_slice(),
         ] {
-            let (mut objects, trailer) = strict_index(bytes).expect("header-relative xref");
+            let (mut objects, trailer) = strict_index(bytes, false).expect("header-relative xref");
             let expected = read(&bytes[14..], "").unwrap().0;
             let actual = read_pages(bytes, &mut objects, trailer).unwrap();
             assert_eq!(actual.pages.len(), 1);

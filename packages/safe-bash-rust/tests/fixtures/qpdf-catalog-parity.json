@@ -810,77 +810,65 @@
     "corpus": "strict-catalogs",
     "name": "incrementMissing",
     "flags": "--show-npages",
-    "status": 0,
-    "stdout": "MAo=",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "incrementMissing",
     "flags": "--show-object=1",
-    "status": 0,
-    "stdout": "PDwgL1BhZ2VzIDIgMCBSIC9UeXBlIC9DYXRhbG9nID4+Cg==",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "incrementMissing",
     "flags": "--show-object=trailer",
-    "status": 0,
-    "stdout": "PDwgL1ByZXYgMTQ1IC9TaXplIDQgPj4K",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "incrementMissing",
     "flags": "--json --json-key=qpdf",
-    "status": 0,
-    "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvQ291bnQiOiAwCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9Sb290IjogIjEgMCBSIiwKICAgICAgICAgICIvSW5mbyI6ICIzIDAgUiIsCiAgICAgICAgICAiL1NpemUiOiA0CiAgICAgICAgfQogICAgICB9CiAgICB9CiAgXQp9Cg==",
-    "stderr": "",
-    "buffered": {
-      "status": 0,
-      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvQ291bnQiOiAwCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9TaXplIjogNCwKICAgICAgICAgICIvUHJldiI6IDE0NQogICAgICAgIH0KICAgICAgfQogICAgfQogIF0KfQo=",
-      "stderr": ""
-    },
-    "retained": {
-      "status": 0,
-      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvQ291bnQiOiAwCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9TaXplIjogNCwKICAgICAgICAgICIvUHJldiI6IDE0NQogICAgICAgIH0KICAgICAgfQogICAgfQogIF0KfQo=",
-      "stderr": ""
-    }
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "incrementMissing",
     "flags": "--check",
-    "status": 0,
-    "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "incrementMissing",
     "flags": "out.pdf",
-    "outputPages": 0,
-    "status": 0,
+    "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "incrementMissing",
     "flags": "--split-pages out.pdf",
-    "status": 0,
+    "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "incrementMissing",
     "flags": "--replace-input",
-    "replacementPages": 0,
-    "status": 0,
+    "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
@@ -888,39 +876,39 @@
     "flags": "--pages . 1 -- out.pdf",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *1: number 1 out of range\n"
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "incrementMissing",
     "flags": "--show-npages --warning-exit-0",
-    "status": 0,
-    "stdout": "MAo=",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "incrementMissing",
     "flags": "--show-object=1 --warning-exit-0",
-    "status": 0,
-    "stdout": "PDwgL1BhZ2VzIDIgMCBSIC9UeXBlIC9DYXRhbG9nID4+Cg==",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "incrementMissing",
     "flags": "--show-object=trailer --warning-exit-0",
-    "status": 0,
-    "stdout": "PDwgL1ByZXYgMTQ1IC9TaXplIDQgPj4K",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
     "name": "incrementMissing",
     "flags": "--check --warning-exit-0",
-    "status": 0,
-    "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
   },
   {
     "corpus": "strict-catalogs",
@@ -3681,9 +3669,9 @@
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "--show-npages",
-    "status": 3,
-    "stdout": "Mgo=",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 3,
       "stdout": "Mgo=",
@@ -3694,9 +3682,9 @@
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "--check",
-    "status": 3,
-    "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 3,
       "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
@@ -3707,9 +3695,9 @@
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "--json --json-key=pages",
-    "status": 3,
-    "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogWwogICAgICAgICI0IDAgUiIKICAgICAgXSwKICAgICAgImltYWdlcyI6IFtdLAogICAgICAibGFiZWwiOiBudWxsLAogICAgICAib2JqZWN0IjogIjUgMCBSIiwKICAgICAgIm91dGxpbmVzIjogW10sCiAgICAgICJwYWdlcG9zZnJvbTEiOiAxCiAgICB9LAogICAgewogICAgICAiY29udGVudHMiOiBbCiAgICAgICAgIjcgMCBSIgogICAgICBdLAogICAgICAiaW1hZ2VzIjogW10sCiAgICAgICJsYWJlbCI6IG51bGwsCiAgICAgICJvYmplY3QiOiAiOCAwIFIiLAogICAgICAib3V0bGluZXMiOiBbXSwKICAgICAgInBhZ2Vwb3Nmcm9tMSI6IDIKICAgIH0KICBdCn0K",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 3,
       "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogWwogICAgICAgICI0IDAgUiIKICAgICAgXSwKICAgICAgImltYWdlcyI6IFtdLAogICAgICAibGFiZWwiOiBudWxsLAogICAgICAib2JqZWN0IjogIjUgMCBSIiwKICAgICAgIm91dGxpbmVzIjogW10sCiAgICAgICJwYWdlcG9zZnJvbTEiOiAxCiAgICB9LAogICAgewogICAgICAiY29udGVudHMiOiBbCiAgICAgICAgIjcgMCBSIgogICAgICBdLAogICAgICAiaW1hZ2VzIjogW10sCiAgICAgICJsYWJlbCI6IG51bGwsCiAgICAgICJvYmplY3QiOiAiOCAwIFIiLAogICAgICAib3V0bGluZXMiOiBbXSwKICAgICAgInBhZ2Vwb3Nmcm9tMSI6IDIKICAgIH0KICBdCn0K",
@@ -3720,9 +3708,9 @@
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "--show-xref",
-    "status": 3,
-    "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjIvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA3MAozLzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMTM2CjQvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAyNDIKNS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDM2OAo2LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gNDk3CjcvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA1OTUKOC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDEK",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 3,
       "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjIvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA3MAozLzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMTM2CjQvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAyNDIKNS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDM2OAo2LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gNDk3CjcvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA1OTUKOC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDY3NAo5LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gNzkzCjg4LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMTE4OQo=",
@@ -3733,9 +3721,9 @@
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "--show-pages",
-    "status": 3,
-    "stdout": "cGFnZSAxOiA1IDAgUgogIGNvbnRlbnQ6CiAgICA0IDAgUgpwYWdlIDI6IDggMCBSCiAgY29udGVudDoKICAgIDcgMCBSCg==",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 3,
       "stdout": "cGFnZSAxOiA1IDAgUgogIGNvbnRlbnQ6CiAgICA0IDAgUgpwYWdlIDI6IDggMCBSCiAgY29udGVudDoKICAgIDcgMCBSCg==",
@@ -3746,9 +3734,9 @@
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "--show-object=trailer",
-    "status": 3,
-    "stdout": "PDwgL1ByZXYgOTExIC9TaXplIDg5ID4+Cg==",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 3,
       "stdout": "bnVsbAo=",
@@ -3759,37 +3747,37 @@
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "out.pdf",
-    "outputPages": 2,
-    "status": 3,
+    "status": 2,
     "stdout": "",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 3,
       "stdout": "",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+      "outputPages": 2
     }
   },
   {
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "--pages . 2,1 -- out.pdf",
-    "outputPages": 2,
-    "status": 3,
+    "status": 2,
     "stdout": "",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 3,
       "stdout": "",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+      "outputPages": 2
     }
   },
   {
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "--show-npages --warning-exit-0",
-    "status": 0,
-    "stdout": "Mgo=",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 0,
       "stdout": "Mgo=",
@@ -3800,9 +3788,9 @@
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "--check --warning-exit-0",
-    "status": 0,
-    "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 0,
       "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
@@ -3813,9 +3801,9 @@
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "--show-xref --warning-exit-0",
-    "status": 0,
-    "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjIvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA3MAozLzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMTM2CjQvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAyNDIKNS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDM2OAo2LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gNDk3CjcvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA1OTUKOC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDEK",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 0,
       "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjIvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA3MAozLzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMTM2CjQvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAyNDIKNS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDM2OAo2LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gNDk3CjcvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA1OTUKOC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDY3NAo5LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gNzkzCjg4LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMTE4OQo=",
@@ -3826,9 +3814,9 @@
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "--show-pages --warning-exit-0",
-    "status": 0,
-    "stdout": "cGFnZSAxOiA1IDAgUgogIGNvbnRlbnQ6CiAgICA0IDAgUgpwYWdlIDI6IDggMCBSCiAgY29udGVudDoKICAgIDcgMCBSCg==",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 0,
       "stdout": "cGFnZSAxOiA1IDAgUgogIGNvbnRlbnQ6CiAgICA0IDAgUgpwYWdlIDI6IDggMCBSCiAgY29udGVudDoKICAgIDcgMCBSCg==",
@@ -3839,9 +3827,9 @@
     "corpus": "recovered-catalogs",
     "name": "partial.pdf",
     "flags": "--show-object=trailer --warning-exit-0",
-    "status": 0,
-    "stdout": "PDwgL1ByZXYgOTExIC9TaXplIDg5ID4+Cg==",
-    "stderr": "WARNING: in.pdf: Recovered object 8 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n",
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 0,
       "stdout": "bnVsbAo=",

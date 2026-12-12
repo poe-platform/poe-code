@@ -35,3 +35,24 @@ for (const fixture of fixtures) test(`qpdf catalog behavior matches JavaScript: 
     }
   } finally {await shell.dispose();}
 });
+
+// Native QPDF 12.4.2 rejects the latest strict trailer without Root.
+for (const corrected of [false, true]) for (const flag of ["--show-object=trailer", "--show-npages", "out.pdf"]) {
+  test(`qpdf latest incremental root (${corrected ? "corrected" : "missing"}): ${flag}`, async () => {
+    const missing = Buffer.from(sources["strict-catalogs"].incrementMissing.pdf, "base64").toString();
+    const input = new TextEncoder().encode(corrected ? missing.replace("/Size 4 /Prev 145", "/Size 4 /Prev 145 /Root 1 0 R") : missing);
+    const shell = await createRustWasmBash({ forceNative: true, cwd: "/", files: { "/in.pdf": input, "/out.pdf": "KEEP" } });
+    try {
+      const result = await shell.exec(`qpdf in.pdf ${flag}`);
+      assert.equal(result.exitCode, corrected ? 0 : 2, result.stderr);
+      assert.equal(result.stderr, corrected ? "" : "qpdf: in.pdf: unable to find /Root dictionary\n");
+      if (!corrected) assert.equal(result.stdout, "");
+      if (corrected && flag === "--show-npages") assert.equal(result.stdout, "0\n");
+      if (corrected && flag === "out.pdf") {
+        const pages = await shell.exec("qpdf out.pdf --show-npages");
+        assert.deepEqual([pages.exitCode, pages.stdout, pages.stderr], [0, "0\n", ""]);
+      } else assert.deepEqual(await readFuseFile(shell.fs, "/out.pdf"), new TextEncoder().encode("KEEP"));
+      assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), input);
+    } finally { await shell.dispose(); }
+  });
+}

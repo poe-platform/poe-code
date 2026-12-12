@@ -3,8 +3,9 @@ mod pdf_flatten_forms;
 use super::{
     Dict, ObjectId, Objects, Value,
     pdf_fields::text,
-    pdf_form_appearance::appearance,
+    pdf_form_appearance::{appearance, font_widths},
     pdf_form_data::{self, Input},
+    pdf_form_font::FormFont,
     pdf_rewrite::{PageEdits, encode, set, write_stream},
     pdf_string,
     pdf_update::encode_name,
@@ -48,6 +49,7 @@ struct Fill<'r, 'a> {
     mode: Option<bool>,
     font: Option<&'r str>,
     default_da: String,
+    default_dr: Option<Value<'a>>,
 }
 impl<'a> Fill<'_, 'a> {
     fn resolve(&mut self, v: &Value<'a>) -> Option<(Option<ObjectId>, Value<'a>)> {
@@ -140,18 +142,87 @@ impl<'a> Fill<'_, 'a> {
         let da = da
             .and_then(|v| self.resolve(&v))
             .and_then(|(_, v)| text(&v));
+        let mut selected_font = None;
+        let default_da = self.default_da.clone();
         let (mut font, paint) = appearance(
             value,
             w,
             h,
-            da.as_deref().unwrap_or(&self.default_da),
+            da.as_deref().unwrap_or(&default_da),
             a.align,
             a.flags,
             a.max_len,
             choices,
             self.remaining,
-        )
-        .ok_or(LIMIT)?;
+            |resource, fallback| {
+                let dr = self
+                    .attr(d, b"DR")
+                    .or_else(|| {
+                        let Value::Dict(parent) = self.attr(d, b"Parent")? else {
+                            return None;
+                        };
+                        self.attr(&parent, b"DR")
+                    })
+                    .or_else(|| self.default_dr.clone());
+                let candidate = dr
+                    .and_then(|dr| self.resolve(dr.get(b"Font")?))
+                    .and_then(|(_, fonts)| fonts.get(resource.as_bytes()).cloned());
+                if let Some(candidate) = candidate {
+                    let (_, Value::Dict(dict)) = self.resolve(&candidate).ok_or(BAD)? else {
+                        return Err("Invalid form font resource".into());
+                    };
+                    let encoding = FormFont::read(self.objects, &Value::Dict(dict.clone()))?;
+                    let base = self.attr(&dict, b"BaseFont");
+                    let base = base
+                        .as_ref()
+                        .and_then(Value::word)
+                        .and_then(|v| v.strip_prefix(b"/"))
+                        .map(pdf_string::name)
+                        .unwrap_or_default();
+                    let mut widths = encoding.widths(&base, font_widths(&base));
+                    if let Some(Value::Array(values)) = self.attr(&dict, b"Widths") {
+                        let first = self
+                            .attr(&dict, b"FirstChar")
+                            .and_then(|v| v.number())
+                            .unwrap_or(0.);
+                        let missing = self
+                            .attr(&dict, b"FontDescriptor")
+                            .and_then(|descriptor| self.resolve(descriptor.get(b"MissingWidth")?))
+                            .and_then(|(_, v)| v.number())
+                            .unwrap_or(0.);
+                        if !first.is_finite()
+                            || first.fract() != 0.
+                            || !(0. ..=255.).contains(&first)
+                            || !missing.is_finite()
+                        {
+                            return Err("Invalid form glyph width".into());
+                        }
+                        for (code, width) in widths.iter_mut().enumerate() {
+                            *width = if let Some(v) =
+                                code.checked_sub(first as usize).and_then(|i| values.get(i))
+                            {
+                                self.resolve(v)
+                                    .and_then(|(_, v)| v.number())
+                                    .ok_or("Invalid form glyph width")?
+                            } else {
+                                missing
+                            };
+                            if !width.is_finite() {
+                                return Err("Invalid form glyph width".into());
+                            }
+                        }
+                    }
+                    selected_font = Some(candidate);
+                    return Ok((encoding, widths));
+                }
+                let fallback = if fallback == "Helvetica" {
+                    self.font.unwrap_or(fallback).trim_start_matches('/')
+                } else {
+                    fallback
+                };
+                Ok((FormFont::standard(fallback), font_widths(fallback)))
+            },
+        )?;
         if font == "Helvetica"
             && let Some(f) = self.font
         {
@@ -165,8 +236,8 @@ impl<'a> Fill<'_, 'a> {
         if !matches!(font.as_str(), "Symbol" | "ZapfDingbats") {
             font_dict.push((b"Encoding".into(), word(b"/WinAnsiEncoding")));
         }
-        let font = Value::Dict(font_dict);
-        let font = if choices.is_some() {
+        let font = selected_font.unwrap_or(Value::Dict(font_dict));
+        let font = if choices.is_some() || font.reference().is_some() {
             font
         } else {
             let f = self.allocate()?;
@@ -234,7 +305,14 @@ impl<'a> Fill<'_, 'a> {
             let mut temporary = self.remaining;
             let indices = self.attr(d, b"I");
             let indices = if let Some(Value::Array(indices)) = indices {
-                temporary = temporary.checked_sub(indices.len().checked_mul(std::mem::size_of::<f64>()).ok_or(LIMIT)?).ok_or(LIMIT)?;
+                temporary = temporary
+                    .checked_sub(
+                        indices
+                            .len()
+                            .checked_mul(std::mem::size_of::<f64>())
+                            .ok_or(LIMIT)?,
+                    )
+                    .ok_or(LIMIT)?;
                 Some(
                     indices
                         .iter()
@@ -254,7 +332,9 @@ impl<'a> Fill<'_, 'a> {
             let mut selected_values = BTreeSet::new();
             for value in &values {
                 if let Some(value) = self.resolve(value).and_then(|(_, v)| text(&v)) {
-                    temporary = temporary.checked_sub(value.len() + std::mem::size_of::<String>()).ok_or(LIMIT)?;
+                    temporary = temporary
+                        .checked_sub(value.len() + std::mem::size_of::<String>())
+                        .ok_or(LIMIT)?;
                     selected_values.insert(value);
                 }
             }
@@ -288,7 +368,11 @@ impl<'a> Fill<'_, 'a> {
                             || selected_values.contains(&value),
                             |indices| indices.contains(&index),
                         );
-                        temporary = temporary.checked_sub(value.len() + label.len() + std::mem::size_of::<(String, bool)>()).ok_or(LIMIT)?;
+                        temporary = temporary
+                            .checked_sub(
+                                value.len() + label.len() + std::mem::size_of::<(String, bool)>(),
+                            )
+                            .ok_or(LIMIT)?;
                         Ok((label, selected))
                     })
                     .collect::<Result<Vec<_>, String>>()?,
@@ -582,6 +666,7 @@ pub(super) fn apply<'a>(
         mode: edits.compress_streams,
         font: edits.replacement_font,
         default_da: String::new(),
+        default_dr: None,
     };
     if edits.generate_appearances
         && let Some(slot) = cat.iter_mut().find(|(k, _)| k.as_ref() == b"AcroForm")
@@ -592,6 +677,7 @@ pub(super) fn apply<'a>(
             .as_ref()
             .and_then(text)
             .unwrap_or_default();
+        fill.default_dr = fill.attr(&form, b"DR");
         let force = fill
             .attr(&form, b"NeedAppearances")
             .is_some_and(|v| v.word() == Some(b"true"));
@@ -672,6 +758,7 @@ impl<'a> Fill<'_, 'a> {
             .as_ref()
             .and_then(text)
             .unwrap_or_default();
+        self.default_dr = self.attr(&form, b"DR");
         if !updates.is_empty() {
             set(&mut form, b"NeedAppearances", word(b"true"));
             let (fid, mut fields) = match get(&form, b"Fields").and_then(|v| self.resolve(v)) {
@@ -746,9 +833,16 @@ mod tests {
             mode: None,
             font: None,
             default_da: String::new(),
+            default_dr: None,
         };
-        let mut field = vec![(b"Opt".as_slice().into(), Value::Array(vec![Value::Ref((1, 0)); 32]))];
-        let attrs = Attributes { kind: "Ch".into(), ..Attributes::default() };
+        let mut field = vec![(
+            b"Opt".as_slice().into(),
+            Value::Array(vec![Value::Ref((1, 0)); 32]),
+        )];
+        let attrs = Attributes {
+            kind: "Ch".into(),
+            ..Attributes::default()
+        };
         assert_eq!(
             fill.draw_widgets(&mut field, &mut None, "", &attrs),
             Err(LIMIT.into())

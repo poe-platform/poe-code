@@ -1,5 +1,10 @@
 // Draw editable form text in the widget's local coordinate system.
-use super::{Cursor, Value, pdf_string};
+use super::{
+    Cursor, Value,
+    pdf_form_font::{FormFont, standard_name},
+    pdf_string,
+};
+const LIMIT: &str = "PDF output byte limit exceeded";
 use std::fmt::Write;
 pub(super) fn appearance(
     text: &str,
@@ -11,7 +16,9 @@ pub(super) fn appearance(
     max_len: Option<f64>,
     choices: Option<(&[(String, bool)], Option<usize>)>,
     limit: usize,
-) -> Option<(String, String)> {
+    resolve_font: impl FnOnce(&str, &str) -> Result<(FormFont, [f64; 256]), String>,
+) -> Result<(String, String), String> {
+    let mut font_name = "Helv".to_owned();
     let mut font = "Helvetica".to_owned();
     let mut size = 11.;
     let mut automatic = false;
@@ -28,24 +35,8 @@ pub(super) fn appearance(
                 let i = previous.len() - 2;
                 if let Some(name) = previous[i].word().and_then(|s| s.strip_prefix(b"/")) {
                     let decoded = pdf_string::name(name);
-                    font = match decoded.as_str() {
-                        "Helv" => "Helvetica",
-                        "HeBo" => "Helvetica-Bold",
-                        "HeOb" => "Helvetica-Oblique",
-                        "HeBI" => "Helvetica-BoldOblique",
-                        "Cour" => "Courier",
-                        "CoBo" => "Courier-Bold",
-                        "CoOb" => "Courier-Oblique",
-                        "CoBI" => "Courier-BoldOblique",
-                        "TiRo" => "Times-Roman",
-                        "TiBo" => "Times-Bold",
-                        "TiIt" => "Times-Italic",
-                        "TiBI" => "Times-BoldItalic",
-                        "Symb" => "Symbol",
-                        "ZaDb" => "ZapfDingbats",
-                        other => other,
-                    }
-                    .to_owned();
+                    font_name.clone_from(&decoded);
+                    font = standard_name(&decoded).to_owned();
                 }
                 if let Some(n) = previous[i + 1].number() {
                     automatic = n == 0.;
@@ -75,7 +66,7 @@ pub(super) fn appearance(
                         .collect::<Vec<_>>()
                         .join(" ")
                         + " "
-                        + std::str::from_utf8(op).ok()?
+                        + std::str::from_utf8(op).map_err(|_| LIMIT)?
                         + " ";
                 }
             }
@@ -86,13 +77,19 @@ pub(super) fn appearance(
         }
         previous.push_back(v);
     }
-    // Reject impossible output before measuring or allocating a password mask.
+    let (encoding, widths) = resolve_font(&font_name, &font)?;
+    let advance =
+        |ch: char| -> Result<f64, String> { Ok(widths[usize::from(encoding.encode(ch)?)] / 1000.) };
     if text.len() > limit {
-        return None;
+        return Err(LIMIT.into());
     }
     let mask;
     let text = if flags & (1 << 13) != 0 {
-        mask = "*".repeat(text.encode_utf16().count());
+        let count = text.encode_utf16().count();
+        if count > limit {
+            return Err(LIMIT.into());
+        }
+        mask = "*".repeat(count);
         &mask
     } else {
         text
@@ -120,79 +117,74 @@ pub(super) fn appearance(
         for (row, (label, selected)) in choices.iter().skip(top).take(rows).enumerate() {
             let y = h - 2. - (row + 1) as f64 * leading;
             if *selected {
-                writeln!(out, "q 0.75 g 2 {y} {width} {leading} re f Q").ok()?;
+                writeln!(out, "q 0.75 g 2 {y} {width} {leading} re f Q").map_err(|_| LIMIT)?;
             }
             write!(
                 out,
                 "BT {color} /F1 {size} Tf 1 0 0 1 2 {} Tm <",
                 y + size * 0.2
             )
-            .ok()?;
-            for byte in super::pdf_render::win_ansi(label) {
-                write!(out, "{byte:02x}").ok()?;
+            .map_err(|_| LIMIT)?;
+            for ch in label.chars() {
+                let byte = encoding.encode(ch)?;
+                write!(out, "{byte:02x}").map_err(|_| LIMIT)?;
                 if out.len() > limit {
-                    return None;
+                    return Err(LIMIT.into());
                 }
             }
             out.push_str("> Tj ET\n");
             if out.len() > limit {
-                return None;
+                return Err(LIMIT.into());
             }
         }
         out.push_str("Q EMC\n");
-        return (out.len() <= limit).then_some((font, out));
+        return if out.len() <= limit {
+            Ok((font, out))
+        } else {
+            Err(LIMIT.into())
+        };
     }
-    automatic = automatic && flags & ((1 << 12) | (1 << 24)) == 0 && !text.contains('\n');
-    let mut automatic_width = 0.;
-    let row = match font.as_str() {
-        "Helvetica" | "Helvetica-Oblique" => Some(0),
-        "Helvetica-Bold" | "Helvetica-BoldOblique" => Some(1),
-        "Times-Roman" => Some(2),
-        "Times-Bold" => Some(3),
-        "Times-Italic" => Some(4),
-        "Times-BoldItalic" => Some(5),
-        "Symbol" => Some(6),
-        "ZapfDingbats" => Some(7),
-        _ => None,
-    };
-    let advance = |ch: char| {
-        let byte = super::pdf_render::win_ansi(ch.encode_utf8(&mut [0; 4]))[0];
-        row.map_or(
-            if font.starts_with("Courier") {
-                600.
-            } else {
-                500.
-            },
-            |row| f64::from(super::pdf_copy::WIDTHS[row][usize::from(byte)]),
-        ) / 1000.
-    };
+    automatic = automatic && flags & ((1 << 12) | (1 << 24)) == 0 && !text.contains(['\r', '\n']);
     if automatic {
-        for ch in text.chars() {
-            automatic_width += advance(ch);
-        }
+        let units = text
+            .chars()
+            .try_fold(0., |used, ch| -> Result<f64, String> {
+                Ok(used + advance(ch)?)
+            })?;
         size = (h * 0.65).floor().min(h - 4.).clamp(0., 18.);
-        if automatic_width > 0. {
-            size = size.min((w - 4.).max(0.) / automatic_width);
+        if units > 0. {
+            size = size.min((w - 4.).max(0.) / units);
         }
     }
+    let width = |text: &str| -> Result<f64, String> {
+        text.chars()
+            .try_fold(0., |used, ch| Ok(used + advance(ch)?))
+            .map(|units| units * size)
+    };
     let mut out = format!("/Tx BMC q BT {color}/F1 {size} Tf ");
-    let escape = |s: &str, out: &mut String| {
-        for character in s.chars() {
-            if out.len().saturating_add(4) > limit {
-                return None;
+    let escape = |s: &str, out: &mut String| -> Result<(), String> {
+        for ch in s.chars() {
+            let byte = encoding.encode(ch)?;
+            let needed = if !(32..127).contains(&byte) {
+                4
+            } else if matches!(byte, b'(' | b')' | b'\\') {
+                2
+            } else {
+                1
+            };
+            if needed > limit.saturating_sub(out.len()) {
+                return Err(LIMIT.into());
             }
-            let byte = super::pdf_render::win_ansi(character.encode_utf8(&mut [0; 4]))[0];
             if !(32..127).contains(&byte) {
                 write!(out, "\\{byte:03o}").unwrap();
-                continue;
+            } else {
+                if matches!(byte, b'(' | b')' | b'\\') {
+                    out.push('\\');
+                }
+                out.push(char::from(byte));
             }
-            let ch = char::from(byte);
-            if matches!(ch, '(' | ')' | '\\') {
-                out.push('\\');
-            }
-            out.push(ch);
         }
-        Some(())
+        Ok(())
     };
     if flags & (1 << 24) != 0
         && let Some(n) = max_len.filter(|n| *n > 0.)
@@ -203,14 +195,19 @@ pub(super) fn appearance(
             if i != 0 {
                 out.push(' ');
             }
-            let x = format!("{:.2}", i as f64 * cell + ((cell - 6.) / 2.).max(1.))
-                .parse::<f64>()
-                .ok()?;
-            write!(out, "1 0 0 1 {x} 4 Tm (").ok()?;
+            let x = format!(
+                "{:.2}",
+                i as f64 * cell
+                    + ((cell - widths[usize::from(encoding.encode(ch)?)] * size / 1000.) / 2.)
+                        .max(0.)
+            )
+            .parse::<f64>()
+            .map_err(|_| LIMIT)?;
+            write!(out, "1 0 0 1 {x} 4 Tm (").map_err(|_| LIMIT)?;
             escape(ch.encode_utf8(&mut [0; 4]), &mut out)?;
             out.push_str(") Tj");
             if out.len() > limit {
-                return None;
+                return Err(LIMIT.into());
             }
         }
     } else if flags & (1 << 12) != 0 {
@@ -219,7 +216,8 @@ pub(super) fn appearance(
         let mut last = 0.;
         let mut first = true;
         while let Some(text) = remaining {
-            let (line, rest, width) = wrapped_line(text, (w - 4.).max(0.), |ch| advance(ch) * size);
+            let (line, rest, width) =
+                wrapped_line(text, (w - 4.).max(0.), |ch| Ok(advance(ch)? * size))?;
             let x = if align == 1. {
                 ((w - width) / 2.).max(2.)
             } else if align == 2. {
@@ -235,11 +233,11 @@ pub(super) fn appearance(
             if !first {
                 out.push(' ');
             }
-            write!(out, "{} {y} Td (", x - last).ok()?;
+            write!(out, "{} {y} Td (", x - last).map_err(|_| LIMIT)?;
             escape(line, &mut out)?;
             out.push_str(") Tj");
             if out.len() > limit {
-                return None;
+                return Err(LIMIT.into());
             }
             last = x;
             first = false;
@@ -265,26 +263,19 @@ pub(super) fn appearance(
         let mut last = 0.;
         let mut first = true;
         while let Some(line) = lines.next() {
-            let width = if automatic {
-                automatic_width * size
+            let width = if align == 1. || align == 2. {
+                width(line)?
             } else {
-                line.encode_utf16().count() as f64 * 6.
+                0.
             };
             let x = if align == 1. {
-                if automatic {
-                    ((w - width) / 2.).max(2.)
-                } else {
-                    ((w - width) / 2.).round().max(2.)
-                }
+                ((w - width) / 2.).max(0.)
             } else if align == 2. {
-                if automatic {
-                    (w - width - 2.).max(2.)
-                } else {
-                    (w - width - 2.).round().max(2.)
-                }
+                (w - width - 2.).max(0.)
             } else {
                 2.
             };
+            let x = (x * 100.).round() / 100.;
             let y = if first {
                 if lines.peek().is_some() {
                     (h - 13.).round().max(4.)
@@ -297,26 +288,45 @@ pub(super) fn appearance(
             if !first {
                 out.push(' ');
             }
-            write!(out, "{} {y} Td (", x - last).ok()?;
+            write!(out, "{} {y} Td (", (100. * (x - last)).round() / 100.).map_err(|_| LIMIT)?;
             escape(line, &mut out)?;
             out.push_str(") Tj");
             if out.len() > limit {
-                return None;
+                return Err(LIMIT.into());
             }
             last = x;
             first = false;
         }
     }
     out.push_str(" ET Q EMC\n");
-    (out.len() <= limit).then_some((font, out))
+    if out.len() > limit {
+        return Err(LIMIT.into());
+    }
+    Ok((font, out))
+}
+
+pub(super) fn font_widths(font: &str) -> [f64; 256] {
+    let row = match font {
+        "Helvetica" | "Helvetica-Oblique" => 0,
+        "Helvetica-Bold" | "Helvetica-BoldOblique" => 1,
+        "Times-Roman" => 2,
+        "Times-Bold" => 3,
+        "Times-Italic" => 4,
+        "Times-BoldItalic" => 5,
+        "Symbol" => 6,
+        "ZapfDingbats" => 7,
+        s if s.starts_with("Courier") => return [600.; 256],
+        _ => return [500.; 256],
+    };
+    super::pdf_copy::WIDTHS[row].map(f64::from)
 }
 
 // Return borrowed slices; only the last word boundary is retained while scanning.
 fn wrapped_line(
     text: &str,
     width: f64,
-    advance: impl Fn(char) -> f64,
-) -> (&str, Option<&str>, f64) {
+    advance: impl Fn(char) -> Result<f64, String>,
+) -> Result<(&str, Option<&str>, f64), String> {
     let mut used = 0.;
     let mut space = None;
     for (at, ch) in text.char_indices() {
@@ -325,26 +335,26 @@ fn wrapped_line(
             if ch == '\r' && text.as_bytes().get(next) == Some(&b'\n') {
                 next += 1;
             }
-            return (&text[..at], Some(&text[next..]), used);
+            return Ok((&text[..at], Some(&text[next..]), used));
         }
         if ch == ' ' {
             space = Some((at, used));
         }
-        let glyph = advance(ch);
+        let glyph = advance(ch)?;
         if used + glyph > width && at > 0 {
             if let Some((end, before)) = space.filter(|(end, _)| *end > 0) {
-                return (&text[..end], Some(&text[end + 1..]), before);
+                return Ok((&text[..end], Some(&text[end + 1..]), before));
             }
-            return (&text[..at], Some(&text[at..]), used);
+            return Ok((&text[..at], Some(&text[at..]), used));
         }
         used += glyph;
     }
-    (text, None, used)
+    Ok((text, None, used))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::appearance;
+    use super::{FormFont, appearance, font_widths};
 
     #[test]
     fn multiline_long_words_blank_lines_and_limits() {
@@ -359,6 +369,7 @@ mod tests {
                 None,
                 None,
                 4096,
+                |_, font| Ok((FormFont::standard(font), font_widths(font))),
             )
             .unwrap();
             assert!(
@@ -376,9 +387,10 @@ mod tests {
                 4096,
                 None,
                 None,
-                100
+                100,
+                |_, font| Ok((FormFont::standard(font), font_widths(font))),
             )
-            .is_none()
+            .is_err()
         );
         let (_, paint) = appearance(
             "WWWW",
@@ -390,6 +402,7 @@ mod tests {
             None,
             None,
             4096,
+            |_, font| Ok((FormFont::standard(font), font_widths(font))),
         )
         .unwrap();
         assert!(paint.contains("2 4 Td (WWWW) Tj"));
@@ -407,6 +420,7 @@ mod tests {
             None,
             None,
             4096,
+            |_, font| Ok((FormFont::standard(font), font_widths(font))),
         )
         .unwrap();
         assert!(
@@ -418,7 +432,8 @@ mod tests {
         let mut result = String::new();
         while let Some(value) = rest {
             let (line, next, width) =
-                super::wrapped_line(value, 20., |ch| if ch == 'W' { 9.44 } else { 2.22 });
+                super::wrapped_line(value, 20., |ch| Ok(if ch == 'W' { 9.44 } else { 2.22 }))
+                    .unwrap();
             assert!(width <= 20.);
             result.push_str(line);
             rest = next;
@@ -438,6 +453,7 @@ mod tests {
             None,
             None,
             4096,
+            |_, font| Ok((FormFont::standard(font), font_widths(font))),
         )
         .unwrap();
         assert!(paint.contains("2 54 Td (One two three four five six) Tj 0 -16 Td (seven eight nine ten eleven) Tj 0 -16 Td (twelve END) Tj"), "{paint}");
@@ -456,6 +472,7 @@ mod tests {
                 None,
                 None,
                 1024,
+                |_, font| Ok((FormFont::standard(font), font_widths(font))),
             )
             .unwrap();
             let size: f64 = paint
@@ -474,7 +491,10 @@ mod tests {
     #[test]
     fn automatic_size_uses_selected_glyph_widths_and_preserves_explicit_size() {
         let size = |text: &str, da: &str| {
-            let (_, paint) = appearance(text, 40., 70., da, 0., 0, None, None, 1024).unwrap();
+            let (_, paint) = appearance(text, 40., 70., da, 0., 0, None, None, 1024, |_, font| {
+                Ok((FormFont::standard(font), font_widths(font)))
+            })
+            .unwrap();
             paint
                 .split("/F1 ")
                 .nth(1)
@@ -502,15 +522,28 @@ mod tests {
                 0,
                 None,
                 None,
-                32
+                32,
+                |_, font| Ok((FormFont::standard(font), font_widths(font))),
             )
-            .is_none()
+            .is_err()
         );
     }
 
     #[test]
     fn text_appearance_uses_win_ansi_literal_bytes() {
-        let (font, paint) = appearance("Zoë (€)", 120., 20., "", 0., 0, None, None, 1024).unwrap();
+        let (font, paint) = appearance(
+            "Zoë (€)",
+            120.,
+            20.,
+            "",
+            0.,
+            0,
+            None,
+            None,
+            1024,
+            |_, font| Ok((FormFont::standard(font), font_widths(font))),
+        )
+        .unwrap();
         assert_eq!(font, "Helvetica");
         assert_eq!(
             paint,
@@ -552,6 +585,7 @@ mod tests {
                 None,
                 None,
                 4096,
+                |_, font| Ok((FormFont::standard(font), font_widths(font))),
             )
             .unwrap();
             assert_eq!(
@@ -579,6 +613,7 @@ mod tests {
             None,
             Some((&choices, Some(2))),
             1024,
+            |_, font| Ok((FormFont::standard(font), font_widths(font))),
         )
         .unwrap();
         assert_eq!(
@@ -595,9 +630,10 @@ mod tests {
                 0,
                 None,
                 Some((&choices, None)),
-                32
+                32,
+                |_, font| Ok((FormFont::standard(font), font_widths(font))),
             )
-            .is_none()
+            .is_err()
         );
     }
 }

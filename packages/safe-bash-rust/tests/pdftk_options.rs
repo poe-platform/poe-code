@@ -54,10 +54,20 @@ fn pdftk_rejects_invalid_ranges_without_changing_the_output() {
                 b"keep"
             );
         }
-        let result = shell.exec(&format!("pdftk /in {op} 4294967296 output /out")).unwrap();
+        let result = shell
+            .exec(&format!("pdftk /in {op} 4294967296 output /out"))
+            .unwrap();
         assert_eq!(result.exit_code, 1);
-        assert!(result.stderr.starts_with("Error: Range start page number exceeds size of PDF\n"), "{op}: {result:?}");
-        assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(), b"keep");
+        assert!(
+            result
+                .stderr
+                .starts_with("Error: Range start page number exceeds size of PDF\n"),
+            "{op}: {result:?}"
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
+            b"keep"
+        );
     }
 }
 
@@ -96,7 +106,21 @@ fn pdftk_preserves_symbol_fonts_builtin_encodings() {
         .exec("printf 'name=abc' > /data; pdftk /in fill_form /data output /form")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
-    for font in ["Helvetica", "Symbol", "ZapfDingbats"] {
+    for (font, value) in [
+        ("Helvetica", "abc"),
+        ("Symbol", "αβγ"),
+        ("ZapfDingbats", " "),
+    ] {
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/data",
+            format!(
+                "<xfdf><fields><field name=\"name\"><value>{value}</value></field></fields></xfdf>"
+            )
+            .as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec(&format!(
                 "pdftk /form fill_form /data output /out replacement_font /{font} uncompress"

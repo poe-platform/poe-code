@@ -45,6 +45,8 @@ pub(super) use pdf_svg::render_svg;
 mod pdf_fields;
 #[path = "pdf_fill.rs"]
 mod pdf_fill;
+#[path = "pdf_form_font.rs"]
+mod pdf_form_font;
 #[path = "pdf_form_appearance.rs"]
 mod pdf_form_appearance;
 #[path = "pdf_form_data.rs"]

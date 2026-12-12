@@ -24,6 +24,26 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 }
 
 for (const route of ["command", "file"] as const) {
+  it(`preserves authored bullet families and centers their font bands (${route})`, async () => {
+    for (const [face, expected] of [["times", "Times-Roman"], ["arial", "Helvetica"]]) {
+      const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-bullet-${face}.odp`, import.meta.url))), route);
+      const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+      assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "•Alpha•Beta");
+      const bullet = glyphs[0]!, body = glyphs[1]!;
+      assert.equal(bullet.fontName, expected);
+      assert.equal(body.fontName, "Helvetica");
+      assert.equal(body.fontSize, 18);
+      assert.ok(Math.abs(bullet.matrix[4] - 97.087) < 0.01);
+      assert.ok(Math.abs(body.matrix[4] - 115.087) < 0.01);
+      // The recorded 18pt controls differ by 0.171pt in baseline between
+      // Times and Arial. Center font bands independently of marker size,
+      // which has its own regression suite.
+      const markerBand = face === "times" ? 0.33740234375 : 0.3466796875;
+      const expectedRise = 18 * 0.3466796875 - bullet.fontSize * markerBand;
+      assert.ok(Math.abs(bullet.baselineY - body.baselineY - expectedRise) < 0.06, JSON.stringify({face, bullet: bullet.matrix, body: body.matrix, expectedRise}));
+    }
+  });
+
   it(`retains the recorded slide bullets and their authored indentation (${route})`, async () => {
     const pdf = await convert(new Uint8Array(await readFile(new URL("./fixtures/odp-bullet-list.odp", import.meta.url))), route);
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540]]);

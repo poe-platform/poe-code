@@ -11,6 +11,8 @@ import { docxTabAlignments, type DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxPageBorders } from "./docx-page-borders.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
 import { docxFontFamilies } from "./docx-run-font.js";
+import { odtFontFamily } from "./retained-odt-families.js";
+import { docxFontAscent, docxFontDescent } from "./docx-font-height.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { DocxIndent } from "./docx-indent.js";
 import type { DocxStories } from "./docx-stories.js";
@@ -310,10 +312,24 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const value = Number(await this.lineSpacings.get(BigInt(snapshot.firstBlock + index)));
     return value ? {line: Math.floor(value / 4), rule: value % 4 === 2 ? "atLeast" : value % 4 === 1 ? "exact" : "auto"} : undefined;
   }
-  async *styles(snapshot: RetainedTextSnapshot, index: number) {
+  async *styles(snapshot: RetainedTextSnapshot, index: number): ReturnType<NonNullable<RetainedTextBlocks["styles"]>> {
     const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));
     if (!pointer) return;
     const bytes = await this.storage.read(pointer, 24), view = new DataView(bytes.buffer, bytes.byteOffset, 24);
+    const list = await this.odtList(snapshot, index);
+    if (list?.bullet && await this.textFrame(snapshot, index)) {
+      const body = await this.readStyles(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16)).next();
+      const style = body.done ? undefined : body.value;
+      const size = 11;
+      const fontFamily = odtFontFamily(list.bullet.font);
+      const bodySize = style?.size ?? 18;
+      // Impress centers the symbol's font band within the first text line,
+      // then paints it with bottom alignment rather than on the body baseline.
+      const baselineRise = (docxFontAscent(bodySize, !!style?.bold, !!style?.italic, style?.fontFamily)
+        - docxFontDescent(bodySize, !!style?.bold, !!style?.italic, style?.fontFamily)
+        - docxFontAscent(size, false, false, fontFamily) + docxFontDescent(size, false, false, fontFamily)) / 2;
+      yield {start: 0, length: new TextEncoder().encode(list.bullet.character).length, bold: false, italic: false, fontFamily, size, baselineRise};
+    }
     yield* this.readStyles(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16));
   }
   private async *readStyles(position: number, size: number, shift: number) {

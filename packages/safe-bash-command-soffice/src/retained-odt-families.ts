@@ -23,22 +23,7 @@ export async function retainOdtFamilies(content: OfficeXml, styles: OfficeXml | 
   };
   const family = async (owner: OfficeXml, element: OfficeElement): Promise<DocxFontFamily | undefined> => {
     const names = await value(owner, element, "font-family");
-    for (let name of names?.split(",") ?? []) {
-      name = name.trim().toLowerCase();
-      if ((name[0] === "'" || name[0] === '"') && name.at(-1) === name[0]) name = name.slice(1, -1);
-      switch (name) {
-        case "times new roman": case "times": case "times-roman": case "liberation serif": case "serif": return "Times-Roman";
-        case "courier new": case "courier": case "liberation mono": case "monospace": return "Courier";
-        case "arial": case "helvetica": case "liberation sans": case "sans-serif": return "Helvetica";
-        case "cambria": case "caladea": return "Caladea";
-        case "calibri": case "carlito": return "Carlito";
-      }
-    }
-    const generic = await value(owner, element, "font-family-generic"), pitch = await value(owner, element, "font-pitch");
-    if (generic === "modern" || pitch === "fixed") return "Courier";
-    if (generic === "roman") return "Times-Roman";
-    // An authored unavailable face resets an inherited family to the existing fallback.
-    return names !== undefined || generic !== undefined || pitch !== undefined ? "Helvetica" : undefined;
+    return odtFontFamily(names, await value(owner, element, "font-family-generic"), await value(owner, element, "font-pitch"));
   };
   for (const owner of [styles, content]) if (owner) {
     const faces = owner === content ? contentFaces : styleFaces;
@@ -111,4 +96,22 @@ export async function retainOdtFamilies(content: OfficeXml, styles: OfficeXml | 
     else if ((token.kind === "text" || token.kind === "cdata") && active) await fonts.set(BigInt(at), active);
   }
   return fonts;
+}
+
+export function odtFontFamily(names?: string, generic?: string, pitch?: string): DocxFontFamily | undefined {
+  for (let name of names?.split(",") ?? []) {
+    name = name.trim().toLowerCase();
+    if ((name[0] === "'" || name[0] === '"') && name.at(-1) === name[0]) name = name.slice(1, -1);
+    switch (name) {
+      case "times new roman": case "times": case "times-roman": case "liberation serif": case "serif": return "Times-Roman";
+      case "courier new": case "courier": case "liberation mono": case "monospace": return "Courier";
+      case "arial": case "helvetica": case "liberation sans": case "sans-serif": return "Helvetica";
+      case "cambria": case "caladea": return "Caladea";
+      case "calibri": case "carlito": return "Carlito";
+    }
+  }
+  if (generic === "modern" || pitch === "fixed") return "Courier";
+  if (generic === "roman") return "Times-Roman";
+  // An authored unavailable face resets an inherited family to the existing fallback.
+  return names !== undefined || generic !== undefined || pitch !== undefined ? "Helvetica" : undefined;
 }

@@ -1508,6 +1508,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       let paintedCharacter = "", paintedStyle: typeof paragraphStyle, paintedSize = size;
       for (let word = first; !shaped && word < end; word++) {
+        const lastWord = word === end - 1 && (manualBreak || end < count);
         if (await words.get(BigInt(word * 9 + 7)) === 1n) {
           paintedCharacter = "";
           await finishLink();
@@ -1714,6 +1715,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       width += Math.max(0, tracking) + (tracking < 0 && previous && previousStyle?.characterSpacing === active.characterSpacing ? tracking : 0);
                       previous = character; enabled = !!active.autoKerning; previousStyle = active; previousSize = part.size;
                     }
+                    // A line-ending portion excludes the advance to a following glyph.
+                    if (lastWord && offset + new TextEncoder().encode(value).length === limit && tracking > 0
+                      && (manualBreak || x + width + docxRunWidth(" ", part.size, active.bold ?? heading, !!active.italic, active.fontFamily) * scale > columnLeft() + lineIndent(firstLine) + lineWidth(firstLine))) width -= tracking;
                     await highlight(width, active, part.size, rise);
                   }
                   if (active && (active.emphasis || tracking || active.autoKerning || kernEnabled)) {
@@ -1799,19 +1803,21 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (!shaped && end > first && end < count && !manualBreak && await words.get(BigInt(end * 9 + 5))) {
         let offset = Number(await words.get(BigInt(end * 9 + 6)));
         const limit = retainGaps && !frame ? Number(await words.get(BigInt(end * 9))) : offset + 1;
-        let left = x;
+        let left = x, backgroundLeft = x;
         while (offset < limit) {
           while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
           const next = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
           const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
           const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (next - offset);
+          const physicalWidth = Math.max(0, width * (active?.horizontalScale ?? 100) / 100
+            + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)) * (next - offset));
           if (active?.highlight && !frame && retainGaps && !active.math && !active.image) {
             const portionSize = active.escapementSize ?? active.size ?? size;
             const rise = active.escapementSize !== undefined || active.verticalAlign ? 0 : active.baselineRise ?? 0;
             const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
             const color = active.highlight;
-            await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${left} ${y + rise - descent} ${width} ${ascent + descent} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+            if (backgroundLeft + physicalWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine)) await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${backgroundLeft} ${y + rise - descent} ${physicalWidth} ${ascent + descent} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
           }
           if (active && ((!frame && retainGaps) || active.revision) && (active.underline || active.strike) && !active.math && !active.image) {
             hasRevision ||= !!active.revision;
@@ -1821,6 +1827,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           if (runBox && sameRunBorder(runBox.border, active?.border)) { x += width; runBox.right = x; }
           left += width;
+          backgroundLeft += physicalWidth;
           offset = next;
         }
       }

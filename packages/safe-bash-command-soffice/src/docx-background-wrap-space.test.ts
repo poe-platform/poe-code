@@ -5,6 +5,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import composed from "./fixtures/docx-background-wrap-space/composed-metrics.json" with {type: "json"};
 
 // Recorded LibreOffice WASM 24.8.8.0.0, converter 2.7.2 (wrapper b72a3d5,
 // self-reported core d1c9e0e4). Bounds use PDF coordinates; tolerate 0.06pt
@@ -19,6 +20,50 @@ const cases = {
 };
 const near = (actual: number, expected: number, tolerance = 0.06) =>
   assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
+
+// Expanded recorded WASM controls: 50/150% scale and -20/+40 twip tracking.
+// Tracking accumulates up to 0.20pt of existing device rounding across a line;
+// the unshaded controls below still require unchanged geometry within 1e-9pt.
+for (const route of ["command", "file", "async", "sync"]) for (const sample of composed)
+it(`retains physical wrap-space coverage: ${sample.name} (${route})`, async () => {
+  const page = (await convert(sample.name, route))!;
+  const plain = (await convert(`plain-${sample.name.slice(sample.name.indexOf("-") + 1)}`, route))!;
+  assert.equal(page.glyphs.length, plain.glyphs.length);
+  page.glyphs.forEach((glyph, index) => {
+    const control = plain.glyphs[index]!;
+    assert.deepEqual([glyph.unicode, glyph.fontSize, glyph.color], [control.unicode, control.fontSize, control.color]);
+    [...glyph.matrix, glyph.advanceWidth, glyph.baselineY].forEach((value, coordinate) =>
+      near(value, [...control.matrix, control.advanceWidth, control.baselineY][coordinate]!, 1e-9));
+  });
+  assert.equal(plain.paths.length, 0);
+  const glyphs = page.glyphs.filter(g => g.unicode.trim());
+  assert.equal(glyphs.length, sample.glyphs.length);
+  glyphs.forEach((glyph, index) => {
+    const [character, x, y] = sample.glyphs[index]!;
+    assert.equal(glyph.unicode, character);
+    // The buffered renderer collapses the two spaces before After; keep that
+    // unrelated neighbor offset out of the background-coverage regression.
+    if (route !== "sync" || character === "H") near(glyph.matrix[4], x as number, 0.22);
+    near(glyph.baselineY, y as number, 0.001);
+  });
+  const rectangles = page.paths.flatMap(path => {
+    assert.deepEqual(path.fillColor, {r: 1, g: 1, b: 0});
+    return path.segments.flatMap(segment => segment.kind === "rect" ? [segment] : []);
+  });
+  assert.equal(new Set(rectangles.map(rect => rect.y)).size, sample.bounds.length);
+  for (const [left, bottom, right, top] of sample.bounds) {
+    const row = rectangles.filter(rect => Math.abs(rect.y - bottom!) < 0.06).sort((a, b) => a.x - b.x);
+    assert.ok(row.length);
+    near(row[0]!.x, left!);
+    let end = row[0]!.x;
+    for (const rect of row) {
+      assert.ok(rect.x <= end + 0.001, "continuous background union");
+      near(rect.y + rect.height, top!);
+      end = Math.max(end, rect.x + rect.width);
+    }
+    near(end, right!, sample.name.includes("track") ? 0.22 : 0.06);
+  }
+});
 
 async function convert(name: string, route: string, failure?: "cancellation" | "output limit") {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-background-wrap-space/${name}.docx`, import.meta.url)));

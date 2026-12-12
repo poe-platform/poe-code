@@ -1670,7 +1670,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     const portionSize = active.escapementSize ?? (active.verticalAlign ? runSize : segment.size);
                     const portionRise = active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
                     const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold, !!active.italic, active.fontFamily);
-                    page.drawRect({x, y: y + portionRise - descent, width: font.widthOfTextAtSize(segment.text, segment.size) * (active?.horizontalScale ?? 100) / 100, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
+                    const tracking = docxCharacterSpacing(active.characterSpacing, segment.size);
+                    let width = font.widthOfTextAtSize(segment.text, segment.size) * (active.horizontalScale ?? 100) / 100
+                      + Math.max(0, tracking) + (tracking < 0 && previousSpacing === active.characterSpacing ? tracking : 0);
+                    if (lineIndex < lines.length - 1 && index === words.length - 1 && end === limit && tracking > 0
+                      && (manualBreaks.has(lineIndex) || x + width + docxRunWidth(" ", segment.size, bold, !!italic, active.fontFamily) * (active.horizontalScale ?? 100) / 100 > left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0))) width -= tracking;
+                    page.drawRect({x, y: y + portionRise - descent, width, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
                   }
                   const tracking = docxCharacterSpacing(active?.characterSpacing, segment.size);
                   if (tracking < 0 && previousSpacing === active?.characterSpacing) x += tracking;
@@ -1734,17 +1739,19 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           // Soft-wrap spaces retain their decoration without emitting text or
           // participating in line measurement and justification.
           if (lineIndex < lines.length - 1 && !manualBreaks.has(lineIndex)) {
+            let backgroundX = x;
             while (text[offset] === " ") {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
               const {size: paintSize, baselineRise} = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const rise = active?.baselineRise ?? baselineRise;
               const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+              const physicalWidth = Math.max(0, width * (active?.horizontalScale ?? 100) / 100 + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)));
               if (active?.highlight && !active.math && !active.image) {
                 const portionSize = active.escapementSize ?? active.size ?? size;
                 const portionRise = active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
                 const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
-                page.drawRect({x, y: y + portionRise - descent, width, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
+                if (backgroundX + physicalWidth <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0)) page.drawRect({x: backgroundX, y: y + portionRise - descent, width: physicalWidth, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
               }
               const paint = active?.underlineColor ?? active?.color;
               const stroke = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color;
@@ -1754,6 +1761,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               for (const shift of double?.offsets ?? (active?.underline === 1 ? [single ? -single.offset : paintSize * (active.underlineOffset ?? -0.1)] : []))
                 page.drawLine({x1: x, x2: x + width, y1: y + rise + shift, y2: y + rise + shift, stroke, strokeWidth: single?.width ?? double?.width ?? paintSize * 0.05});
               x += width;
+              backgroundX += physicalWidth;
               if (runBox) runBox.right = x;
               offset++;
             }

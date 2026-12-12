@@ -428,10 +428,10 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     const table = tables.at(-1);
     if (table && !table.caption) {
       if (table.cell !== undefined) {
-        // Writer's HTML default is 12pt in cells as well as body paragraphs.
+        // Writer's HTML default is 12pt serif in cells as well as body paragraphs.
         if (value)
           table.styles.push({start: table.cell.length, end: table.cell.length + value.length,
-            bold: style.bold ?? false, italic: style.italic ?? false, fontFamily: style.fontFamily, size: style.size ?? 12, color: style.color, uri: style.uri,
+            bold: style.bold ?? false, italic: style.italic ?? false, fontFamily: style.fontFamily ?? "Times-Roman", size: style.size ?? 12, color: style.color, uri: style.uri,
             underline: style.underline ?? 0,
             ...(style.strike ? {strike: style.strike} : {})});
         table.cell += value;

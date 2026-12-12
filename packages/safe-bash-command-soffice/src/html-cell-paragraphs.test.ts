@@ -60,9 +60,9 @@ for (const route of ["command", "file"] as const) {
     assert.ok(glyph("Neighbor").matrix[4] > glyph("First").matrix[4]);
     assert.ok(glyph("Next").baselineY < glyph("Third").baselineY);
     assert.ok(glyph("Body").baselineY < glyph("Next").baselineY);
-    assert.equal(glyph("First").fontName, "Helvetica-Bold");
-    assert.equal(glyph("Second").fontName, "Helvetica-Oblique");
-    assert.equal(glyph("Third").fontName, "Helvetica");
+    assert.equal(glyph("First").fontName, "Times-Bold");
+    assert.equal(glyph("Second").fontName, "Times-Italic");
+    assert.equal(glyph("Third").fontName, "Times-Roman");
   });
 
   test(`HTML cell preserves a picture between paragraphs (${route})`, async () => {

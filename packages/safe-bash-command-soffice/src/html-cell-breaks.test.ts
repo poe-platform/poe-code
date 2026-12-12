@@ -44,8 +44,8 @@ for (const route of ["command", "file"] as const) {
     assert.equal(display.glyphs[cellText.length]!.baselineY, top);
     assert.ok(display.glyphs[cellText.length + 8]!.baselineY < glyphs.at(-1)!.baselineY);
     if (content.includes("<b>")) {
-      assert.ok(glyphs.slice(7, 12).every(glyph => glyph.fontName === "Helvetica-Bold"));
-      assert.ok(glyphs.slice(12, 18).every(glyph => glyph.fontName === "Helvetica-Oblique"));
+      assert.ok(glyphs.slice(7, 12).every(glyph => glyph.fontName === "Times-Bold"));
+      assert.ok(glyphs.slice(12, 18).every(glyph => glyph.fontName === "Times-Italic"));
     }
   });
 }

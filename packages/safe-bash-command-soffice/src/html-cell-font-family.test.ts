@@ -24,6 +24,23 @@ async function convert(body: string, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 
+function assertSameOutline(actual: Awaited<ReturnType<typeof convert>>[number], expected: typeof actual) {
+  const segments = actual.outline?.segments ?? [], control = expected.outline?.segments ?? [];
+  assert.equal(segments.length, control.length);
+  for (const [index, segment] of segments.entries()) {
+    assert.deepEqual(Object.keys(segment), Object.keys(control[index]!));
+    for (const [key, value] of Object.entries(segment)) {
+      const other: unknown = Reflect.get(control[index]!, key);
+      if (typeof value !== "number" || typeof other !== "number") assert.equal(value, other);
+      else {
+        const shift = key.startsWith("x") ? actual.matrix[4] - expected.matrix[4] :
+          key.startsWith("y") ? actual.matrix[5] - expected.matrix[5] : 0;
+        assert.ok(Math.abs(value - other - shift) < 0.000001, `outline ${index} ${key}`);
+      }
+    }
+  }
+}
+
 // Recorded @matbee/libreoffice-converter@2.7.2 WASM: body/cell controls have
 // identical relative glyph origins. Compare advances, independent of table placement.
 const controls = [
@@ -47,10 +64,51 @@ for (const route of ["command", "file"] as const) {
     });
   }
 
+  for (const nested of [false, true]) test(`HTML unstyled ${nested ? "paragraph" : "direct"} cells use serif faces and advances (${route})`, async () => {
+    const text = "WWii <b>Bold</b> <i>Italic</i><b><i>Both</i></b>";
+    const content = nested ? `<p>${text}</p>` : text;
+    const glyphs = await convert(`<p>${text}</p><table><tr><td>${content}</td><td>${content}</td></tr></table>`, route);
+    const value = "WWii Bold ItalicBoth", body = glyphs.slice(0, value.length);
+    assert.equal(glyphs.map(glyph => glyph.unicode).join(""), value.repeat(3));
+    for (const start of [value.length, value.length * 2]) {
+      const cell = glyphs.slice(start, start + value.length);
+      for (const [index, glyph] of cell.entries()) {
+        assert.equal(glyph.fontSize, 12);
+        assert.equal(glyph.fontName, index < 5 || index === 9 ? "Times-Roman" :
+          index < 9 ? "Times-Bold" : index < 16 ? "Times-Italic" : "Times-BoldItalic");
+        assert.ok(glyph.outline?.segments.length || glyph.unicode === " ", "actual serif glyph outlines are available");
+        assertSameOutline(glyph, body[index]!);
+        assert.ok(Math.abs(glyph.advanceWidth - body[index]!.advanceWidth) < 0.000001);
+        if (index < 16) assert.ok(Math.abs(glyph.matrix[4] - cell[0]!.matrix[4] - controls[1]!.origins[index]!) < 0.08,
+          `glyph ${index} retains the recorded WASM serif origin`);
+      }
+    }
+  });
+
+  test(`HTML unstyled cells restore serif after author overrides (${route})`, async () => {
+    const glyphs = await convert('<table><tr><td>WWii<span style="font-family:Arial">WWii</span>WWii</td><td><p>WWii</p></td></tr></table>', route);
+    const fonts = ["Times-Roman", "LiberationSans", "Times-Roman", "Times-Roman"];
+    assert.deepEqual(glyphs.map(glyph => [glyph.unicode, glyph.fontName, glyph.fontSize]),
+      fonts.flatMap(font => Array.from("WWii", character => [character, font, 12])));
+  });
+
+  for (const family of ["", "Arial", "Times New Roman"]) for (const size of [8, 12, 24])
+    test(`HTML ${family || "default"} cells retain ${size}pt author size and glyph metrics (${route})`, async () => {
+      const style = `font-size:${size}pt;${family ? `font-family:${family}` : ""}`;
+      const glyphs = await convert(`<p style="${style}">WWii</p><div style="${style}"><table><tr><td>WWii</td><td style="${style}"><p>WWii</p></td></tr></table></div>`, route);
+      assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "WWii".repeat(3));
+      for (const [index, glyph] of glyphs.entries()) {
+        assert.equal(glyph.fontSize, size);
+        assert.equal(glyph.fontName, family === "Arial" ? "LiberationSans" : family ? "LiberationSerif" : "Times-Roman");
+        assert.ok(Math.abs(glyph.advanceWidth - glyphs[index % 4]!.advanceWidth) < 0.000001);
+        assertSameOutline(glyph, glyphs[index % 4]!);
+      }
+    });
+
   test(`HTML cell families inherit, override and restore without leaking (${route})`, async () => {
     const glyphs = await convert('<div style="font-family:Courier New;font-size:12pt"><table><tr><td>WWii<span style="font-family:Arial">WWii<span style="font-family:Times New Roman">WWii</span>WWii</span>WWii</td><td style="font-family:Arial"><p style="font-family:Times New Roman">WWii<span style="font-family:Arial"><b><i>WWii</i></b></span>WWii</p><p>WWii</p></td><td>WWii</td></tr></table></div><table><tr><td>WWii</td></tr></table><p>WWii</p>', route);
     const fonts = ["LiberationMono", "LiberationSans", "LiberationSerif", "LiberationSans", "LiberationMono",
-      "LiberationSerif", "LiberationSans-BoldItalic", "LiberationSerif", "LiberationSans", "LiberationMono", "Helvetica", "Times-Roman"];
+      "LiberationSerif", "LiberationSans-BoldItalic", "LiberationSerif", "LiberationSans", "LiberationMono", "Times-Roman", "Times-Roman"];
     assert.deepEqual(glyphs.map(glyph => [glyph.unicode, glyph.fontName]),
       fonts.flatMap(font => Array.from("WWii", character => [character, font])));
     for (const [index, font] of fonts.entries()) {

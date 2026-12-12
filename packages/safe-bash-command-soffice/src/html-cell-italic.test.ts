@@ -48,14 +48,14 @@ for (const route of ["command", "file"] as const) {
     const display = await convert(`<table><tr><td><p> \tBefore <i> <em>Target</em> </i> After </p></td><td style="font-style:italic">Italic<span style="font-style:normal">Plain<i>Italic</i>Plain</span>Italic</td></tr><tr><td>Regular</td><td> <em>Italic</em> Plain </td></tr></table><p style="font-family:Arial">Body</p>`, route);
     const runs = [["Before ", false], ["Target ", true], ["After", false], ["Italic", true], ["Plain", false],
       ["Italic", true], ["Plain", false], ["Italic", true], ["Regular", false], ["Italic", true], [" PlainBody", false]] as const;
-    assert.deepEqual(display.glyphs.map(glyph => [glyph.unicode, glyph.fontName?.includes("Oblique")]),
+    assert.deepEqual(display.glyphs.map(glyph => [glyph.unicode, glyph.fontName?.includes("Italic")]),
       runs.flatMap(([text, italic]) => Array.from(text, character => [character, italic])));
   });
 
   test(`HTML cell keeps adjacent bold, italic and combined faces distinct (${route})`, async () => {
     const display = await convert('<table><tr><td><b>Bold<i>Both</i>Bold</b><i>Italic<b>Both</b>Italic</i>Plain</td></tr></table>', route);
-    const runs = [["Bold", "Helvetica-Bold"], ["Both", "Helvetica-BoldOblique"], ["Bold", "Helvetica-Bold"],
-      ["Italic", "Helvetica-Oblique"], ["Both", "Helvetica-BoldOblique"], ["Italic", "Helvetica-Oblique"], ["Plain", "Helvetica"]] as const;
+    const runs = [["Bold", "Times-Bold"], ["Both", "Times-BoldItalic"], ["Bold", "Times-Bold"],
+      ["Italic", "Times-Italic"], ["Both", "Times-BoldItalic"], ["Italic", "Times-Italic"], ["Plain", "Times-Roman"]] as const;
     assert.deepEqual(display.glyphs.map(glyph => [glyph.unicode, glyph.fontName]),
       runs.flatMap(([text, face]) => Array.from(text, character => [character, face])));
   });
@@ -66,7 +66,7 @@ for (const route of ["command", "file"] as const) {
     const display = await convert(`<table><tr><td><p>Before <i>Target</i></p>${image}<p><em>Italic</em> After</p></td><td>Plain</td></tr></table>`, route);
     assert.equal(display.images.length, 1);
     const runs = [["Before ", false], ["TargetItalic", true], [" AfterPlain", false]] as const;
-    assert.deepEqual(display.glyphs.map(glyph => [glyph.unicode, glyph.fontName?.includes("Oblique")]),
+    assert.deepEqual(display.glyphs.map(glyph => [glyph.unicode, glyph.fontName?.includes("Italic")]),
       runs.flatMap(([text, italic]) => Array.from(text, character => [character, italic])));
     const picture = display.images[0]!;
     assert.ok(display.glyphs[0]!.baselineY > picture.matrix[5] + picture.matrix[3]);

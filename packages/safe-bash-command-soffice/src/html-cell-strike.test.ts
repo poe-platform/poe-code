@@ -91,7 +91,7 @@ for (const route of ["command", "file"] as const) {
   }
 
   test(`HTML cell strike survives whitespace, resets, adjacent bold runs and cell boundaries (${route})`, async () => {
-    const display = await convert('<table style="font-size:12pt"><tr><td><b> Before <s> A&amp;B <span>C</span> </s> After </b></td>' +
+    const display = await convert('<table style="font-family:Arial;font-size:12pt"><tr><td><b> Before <s> A&amp;B <span>C</span> </s> After </b></td>' +
       '<td style="text-decoration:line-through">Strike<span style="text-decoration:none">Plain<s>Strike</s>Plain</span>Strike</td></tr>' +
       '<tr><td>Regular</td><td><i>Plain<s>Strike</s>Plain</i></td></tr></table>', route);
     assertStrikes(display, [["Before ", false], ["A&B C ", true], ["After", false], ["Strike", true], ["Plain", false],
@@ -100,7 +100,7 @@ for (const route of ["command", "file"] as const) {
 
   test(`HTML image-cell paragraphs preserve strike ranges (${route})`, async () => {
     const png = "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAV0lEQVR4nO3YwQ0AMAjDQNL9d6ZjRDK+BSKLH9npSGn4dWZ7DKYzmM5gOoPpDKYzmM5gOoPpDKbLTOe5tJvK7rkLG0xnMJ3BdAbTGUxnMJ3BdAbTGUz3AQ05BUysAyVDAAAAAElFTkSuQmCC";
-    const display = await convert(`<table style="font-size:12pt"><tr><td><p>Before <s>Target</s></p><img width="80" height="40" src="data:image/png;base64,${png}">` +
+    const display = await convert(`<table style="font-family:Arial;font-size:12pt"><tr><td><p>Before <s>Target</s></p><img width="80" height="40" src="data:image/png;base64,${png}">` +
       '<p><strike>Strike</strike> After</p></td><td>Plain</td></tr></table>', route);
     assert.equal(display.images.length, 1);
     assertStrikes(display, [["Before ", false], ["TargetStrike", true], [" AfterPlain", false]]);

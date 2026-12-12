@@ -2,6 +2,29 @@
 use super::super::uint;
 use super::{Matrix, ObjectId, Objects, PageSource, Value, pdf_text_layout::Draw};
 
+// Count compressed bytes needed for the image rows without expanding LZW phrases.
+fn lzw_image_size(input: &[u8], mut samples: usize, early_change: f64) -> usize {
+    let mut bits = crate::commands::codecs::MsbBitReader::new(input, 0);
+    let mut lengths = [0u16; 4096];
+    let (mut width, mut next, mut previous) = (9, 258, 0u16);
+    while samples > 0 {
+        let Ok(code) = bits.read_bits(width) else { break };
+        let code = code as usize;
+        if code == 257 { break; }
+        if code == 256 { width = 9; next = 258; previous = 0; continue; }
+        if code > next || code == next && previous == 0 { break; }
+        let length = if code < 256 { 1 } else if code == next { previous + 1 } else { lengths[code] };
+        samples = samples.saturating_sub(usize::from(length));
+        if previous > 0 && next < 4096 {
+            lengths[next] = previous + 1;
+            next += 1;
+            if width < 12 && next as f64 + early_change == f64::from(1 << width) { width += 1; }
+        }
+        previous = length;
+    }
+    bits.consumed_bytes()
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::commands::archive) enum ImageRead {
     List,
@@ -86,7 +109,7 @@ impl Image {
         mode: ImageRead,
         colors: Option<&Value<'_>>,
     ) -> Option<Option<Self>> {
-        let (id, dict, length, encoded) = match stream {
+        let (id, dict, mut length, encoded) = match stream {
             ImageStream::Object(id) => {
                 let (mut dict, cursor) = objects.object(id)?;
                 if dict.get(b"Subtype").and_then(Value::word) != Some(b"/Image") {
@@ -241,6 +264,25 @@ impl Image {
         let mono_extract =
             bits == 1 && components == 1 && matches!(mode, ImageRead::Extract { .. });
         let count = width.checked_mul(height)?;
+        if id.is_none() && mode == ImageRead::List && filters.len() == 1
+            && matches!(last.as_ref().and_then(Value::word), Some(b"/LZWDecode" | b"/LZW"))
+        {
+            let parms = match dict.get(b"DecodeParms") {
+                Some(v) => match objects.filter_value(v.clone())? {
+                    Value::Array(a) => a.first().and_then(|v| objects.filter_value(v.clone())),
+                    v => Some(v),
+                },
+                None => None,
+            };
+            let number = |key: &[u8], fallback| parms.as_ref().and_then(|p| p.get(key)).and_then(Value::number).unwrap_or(fallback);
+            let mut samples = height.checked_mul(width.checked_mul(components)?.checked_mul(bits)?.div_ceil(8))?;
+            let predictor = number(b"Predictor", 1.);
+            if predictor > 1. {
+                let row = (number(b"Columns", 1.) as usize).checked_mul(number(b"Colors", 1.) as usize)?.checked_mul(number(b"BitsPerComponent", 8.) as usize)?.div_ceil(8);
+                if row > 0 { samples = samples.div_ceil(row).checked_mul(row.checked_add(usize::from(predictor >= 10.))?)?; }
+            }
+            length = lzw_image_size(&encoded, samples, number(b"EarlyChange", 1.));
+        }
         let soft_mask = dict.get(b"SMask").and_then(Value::reference);
         let mut mask = soft_mask;
         let mut key = None;

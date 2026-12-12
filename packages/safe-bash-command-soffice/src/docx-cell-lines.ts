@@ -22,18 +22,24 @@ export class DocxCellLines {
   private emptyAscent = 0;
   private emptyDescent = 0;
   height = 0;
-  constructor(private readonly maximum: number, private readonly spacing?: DocxLineSpacing) {}
+  constructor(private readonly maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number) {}
   private line(start: number, end: number, width: number, size: number, descent: number) {
     if (!size) {
       size = this.emptyAscent || (this.spacing ? docxParagraphAscent(10) : 10);
       descent = this.emptyAscent ? this.emptyDescent : this.spacing ? Math.round(docxFontHeight(10) * 20) / 20 - size : 0;
     }
     const advance = this.spacing ? docxLineAdvance(size + descent, this.spacing) : size * 1.5;
+    // Writer's first paragraph line uses the paragraph style's proportional
+    // leading; directly formatted runs still supply the occupied ascent/descent.
+    const leadingAdjustment = this.spacing?.rule === "auto" && this.paragraphFontHeight !== undefined
+      ? advance - size - descent - (docxLineAdvance(this.paragraphFontHeight, this.spacing) - Math.round(this.paragraphFontHeight * 20) / 20) : 0;
     const ascent = this.spacing?.rule === "exact" ? advance * 4 / 5
       : size + (this.spacing?.rule === "atLeast" ? advance - size - descent : 0);
-    const top = this.height + ascent - 10;
-    this.height += advance;
-    return {start, end, width, top, height: this.spacing ? advance - ascent + 10 : 10 + Math.max(0, (size - 10) * 0.5)};
+    // Subsequent baselines use the current line's run leading. Paragraph-font
+    // leading stays in the occupied height, including after the final line.
+    const top = this.height + (this.height ? leadingAdjustment : 0) + ascent - 10;
+    this.height += advance - (this.height ? 0 : leadingAdjustment);
+    return {start, end, width, top, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
   *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number) {
     const ascent = imageHeight ?? (this.spacing ? docxParagraphAscent(size, bold, italic, family) : size);

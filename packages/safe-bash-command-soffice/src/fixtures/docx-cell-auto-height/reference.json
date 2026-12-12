@@ -1,0 +1,443 @@
+[
+  {
+    "name": "table-height-reduced-arial-8",
+    "following": 109.0999755859375,
+    "height": 25.8499755859375,
+    "sizes": [
+      12,
+      8,
+      12
+    ],
+    "baselines": [
+      83.25
+    ]
+  },
+  {
+    "name": "table-height-reduced-arial-12",
+    "following": 109.0999755859375,
+    "height": 25.8499755859375,
+    "sizes": [
+      12,
+      12,
+      12
+    ],
+    "baselines": [
+      83.25
+    ]
+  },
+  {
+    "name": "table-height-reduced-arial-24",
+    "following": 122.9000244140625,
+    "height": 39.6500244140625,
+    "sizes": [
+      12,
+      24,
+      12
+    ],
+    "baselines": [
+      94.54998779296875
+    ]
+  },
+  {
+    "name": "table-height-reduced-times-8",
+    "following": 109.0999755859375,
+    "height": 25.8499755859375,
+    "sizes": [
+      12,
+      8,
+      12
+    ],
+    "baselines": [
+      83.25
+    ]
+  },
+  {
+    "name": "table-height-reduced-times-12",
+    "following": 109.1500244140625,
+    "height": 25.8499755859375,
+    "sizes": [
+      12,
+      12,
+      12
+    ],
+    "baselines": [
+      83.25
+    ]
+  },
+  {
+    "name": "table-height-reduced-times-24",
+    "following": 122.9000244140625,
+    "height": 39.6500244140625,
+    "sizes": [
+      12,
+      24,
+      12
+    ],
+    "baselines": [
+      94.4000244140625
+    ]
+  },
+  {
+    "name": "table-height-reduced-mono-8",
+    "following": 109.0999755859375,
+    "height": 25.8499755859375,
+    "sizes": [
+      12,
+      8,
+      12
+    ],
+    "baselines": [
+      83.25
+    ]
+  },
+  {
+    "name": "table-height-reduced-mono-12",
+    "following": 110.1500244140625,
+    "height": 26.8499755859375,
+    "sizes": [
+      12,
+      12,
+      12
+    ],
+    "baselines": [
+      83.25
+    ]
+  },
+  {
+    "name": "table-height-reduced-mono-24",
+    "following": 122.5,
+    "height": 39.25,
+    "sizes": [
+      12,
+      24,
+      12
+    ],
+    "baselines": [
+      92
+    ]
+  },
+  {
+    "name": "cell-mark-height-arial-12",
+    "following": 122.9000244140625,
+    "height": 39.6500244140625,
+    "sizes": [
+      12,
+      24,
+      12
+    ],
+    "baselines": [
+      94.54998779296875
+    ]
+  },
+  {
+    "name": "cell-mark-height-arial-24",
+    "following": 122.9000244140625,
+    "height": 39.6500244140625,
+    "sizes": [
+      12,
+      24,
+      12
+    ],
+    "baselines": [
+      94.54998779296875
+    ]
+  },
+  {
+    "name": "cell-mark-height-times-12",
+    "following": 122.9000244140625,
+    "height": 39.6500244140625,
+    "sizes": [
+      12,
+      24,
+      12
+    ],
+    "baselines": [
+      94.4000244140625
+    ]
+  },
+  {
+    "name": "cell-mark-height-times-24",
+    "following": 122.9000244140625,
+    "height": 39.6500244140625,
+    "sizes": [
+      12,
+      24,
+      12
+    ],
+    "baselines": [
+      94.4000244140625
+    ]
+  },
+  {
+    "name": "cell-mark-height-mono-12",
+    "following": 122.5,
+    "height": 39.25,
+    "sizes": [
+      12,
+      24,
+      12
+    ],
+    "baselines": [
+      92
+    ]
+  },
+  {
+    "name": "cell-mark-height-mono-24",
+    "following": 122.5,
+    "height": 39.25,
+    "sizes": [
+      12,
+      24,
+      12
+    ],
+    "baselines": [
+      92
+    ]
+  },
+  {
+    "name": "cell-height-uniform-arial-runs",
+    "following": 122.9000244140625,
+    "height": 39.6500244140625,
+    "sizes": [
+      24,
+      24,
+      12
+    ],
+    "baselines": [
+      94.54998779296875
+    ]
+  },
+  {
+    "name": "cell-height-uniform-arial-normal",
+    "following": 124.95001220703125,
+    "height": 41.6500244140625,
+    "sizes": [
+      24,
+      24,
+      12
+    ],
+    "baselines": [
+      94.54998779296875
+    ]
+  },
+  {
+    "name": "cell-height-uniform-times-runs",
+    "following": 122.9000244140625,
+    "height": 39.6500244140625,
+    "sizes": [
+      24,
+      24,
+      12
+    ],
+    "baselines": [
+      94.4000244140625
+    ]
+  },
+  {
+    "name": "cell-height-uniform-times-normal",
+    "following": 124.95001220703125,
+    "height": 41.6500244140625,
+    "sizes": [
+      24,
+      24,
+      12
+    ],
+    "baselines": [
+      94.4000244140625
+    ]
+  },
+  {
+    "name": "cell-height-uniform-mono-runs",
+    "following": 122.5,
+    "height": 39.25,
+    "sizes": [
+      24,
+      24,
+      12
+    ],
+    "baselines": [
+      92
+    ]
+  },
+  {
+    "name": "cell-height-uniform-mono-normal",
+    "following": 124.54998779296875,
+    "height": 41.25,
+    "sizes": [
+      24,
+      24,
+      12
+    ],
+    "baselines": [
+      92
+    ]
+  },
+  {
+    "name": "auto-240-1",
+    "baselines": [
+      94.54999999999995
+    ],
+    "following": 120.85000000000002,
+    "height": 37.549999999999955,
+    "sizes": [
+      24,
+      24,
+      12
+    ]
+  },
+  {
+    "name": "auto-240-2",
+    "baselines": [
+      94.54999999999995,
+      122.14999999999998
+    ],
+    "following": 148.45000000000005,
+    "height": 65.14999999999998,
+    "sizes": [
+      24,
+      24,
+      24,
+      24,
+      12
+    ]
+  },
+  {
+    "name": "auto-276-1",
+    "baselines": [
+      94.54999999999995
+    ],
+    "following": 122.89999999999998,
+    "height": 39.64999999999998,
+    "sizes": [
+      24,
+      24,
+      12
+    ]
+  },
+  {
+    "name": "auto-276-2",
+    "baselines": [
+      94.54999999999995,
+      126.25
+    ],
+    "following": 154.60000000000002,
+    "height": 71.35000000000002,
+    "sizes": [
+      24,
+      24,
+      24,
+      24,
+      12
+    ]
+  },
+  {
+    "name": "auto-360-1",
+    "baselines": [
+      94.54999999999995
+    ],
+    "following": 127.70000000000005,
+    "height": 44.450000000000045,
+    "sizes": [
+      24,
+      24,
+      12
+    ]
+  },
+  {
+    "name": "auto-360-2",
+    "baselines": [
+      94.54999999999995,
+      135.95000000000005
+    ],
+    "following": 169.10000000000002,
+    "height": 85.85000000000002,
+    "sizes": [
+      24,
+      24,
+      24,
+      24,
+      12
+    ]
+  },
+  {
+    "name": "after",
+    "baselines": [
+      94.54999999999995
+    ],
+    "following": 132.89999999999998,
+    "height": 49.64999999999998,
+    "sizes": [
+      24,
+      24,
+      12
+    ]
+  },
+  {
+    "name": "exact-80",
+    "baselines": [
+      94.54999999999995
+    ],
+    "following": 163.25,
+    "height": 79.95000000000005,
+    "sizes": [
+      24,
+      24,
+      12
+    ]
+  },
+  {
+    "name": "minimum-20",
+    "baselines": [
+      94.54999999999995
+    ],
+    "following": 122.89999999999998,
+    "height": 39.64999999999998,
+    "sizes": [
+      24,
+      24,
+      12
+    ]
+  },
+  {
+    "name": "minimum-80",
+    "baselines": [
+      94.54999999999995
+    ],
+    "following": 163.25,
+    "height": 79.95000000000005,
+    "sizes": [
+      24,
+      24,
+      12
+    ]
+  },
+  {
+    "name": "padding",
+    "baselines": [
+      100.54999999999995
+    ],
+    "following": 132.89999999999998,
+    "height": 49.64999999999998,
+    "sizes": [
+      24,
+      24,
+      12
+    ]
+  },
+  {
+    "name": "mixed-lines",
+    "baselines": [
+      94.54999999999995,
+      112.89999999999998
+    ],
+    "following": 138.75,
+    "height": 55.450000000000045,
+    "sizes": [
+      24,
+      24,
+      12,
+      12,
+      12
+    ]
+  }
+]

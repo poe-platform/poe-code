@@ -1469,7 +1469,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               const paragraphs = new RetainedSpans(storage, signal);
               const retainParagraph = async (paragraph: OfficeElement) => {
-                const span = await text(paragraph, true, paragraph, false, true), bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
+                const span = await text(paragraph, true, paragraph, false, true), bytes = new Uint8Array(104), view = new DataView(bytes.buffer);
                 const spacingIndex = BigInt(paragraph.first) * 4n;
                 [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,
                   Number(await paragraphProperties?.alignments.get(BigInt(paragraph.first)) ?? 0n),
@@ -1480,6 +1480,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   Number(((await runProperties?.runs.get(BigInt(paragraph.name.start)) ?? 0n) >> 5n) & 2047n) / 2,
                   Number(await fonts?.runs.get(BigInt(paragraph.first * 3 + 1)) ?? 0n),
                   Number(await fonts?.runs.get(BigInt(paragraph.first * 3 + 2)) ?? 0n)].forEach((value, index) => view.setFloat64(index * 8, value));
+                const paragraphRun = await runProperties?.paragraphStyles.get(BigInt(paragraph.name.start)) ?? 0n;
+                const paragraphFamily = docxFontFamilies[Number(await fonts?.paragraphStyles.get(BigInt(paragraph.first * 3)) ?? 0n) - 1];
+                view.setFloat64(96, docxFontHeight(Number((paragraphRun >> 5n) & 2047n) / 2 || 11, Boolean(paragraphRun & 2n), Boolean(paragraphRun & 4n), paragraphFamily));
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };

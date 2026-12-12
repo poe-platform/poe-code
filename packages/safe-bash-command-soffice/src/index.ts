@@ -488,7 +488,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             if (nested || horizontal) {
               const value = text.slice(first), trim = value.length - value.trimStart().length;
               const {alignment, spacing} = paragraphProperties(paragraph);
-              layout.push({left, top, ...(nested ? {} : {margins, alignment: alignment === "both" ? undefined : alignment,
+              const font = styleFonts(paragraph, paragraph);
+              layout.push({left, top, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph)), ...(nested ? {} : {margins, alignment: alignment === "both" ? undefined : alignment,
                 lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.trim(),
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first - trim, end: span.end - first - trim}))});
             }
@@ -1631,7 +1632,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           if (!paragraph.margins) return [paragraph];
           const available = Math.max(1, (columnWidths?.[column] ?? colWidth) - (paragraph.margins[0] + paragraph.margins[1]));
-          const lines = new DocxCellLines(available, paragraph.lineSpacing), spans: ReturnType<DocxCellLines["finish"]>[] = [];
+          const lines = new DocxCellLines(available, paragraph.lineSpacing, paragraph.paragraphFontHeight), spans: ReturnType<DocxCellLines["finish"]>[] = [];
           let position = 0, styleIndex = 0;
           for (const character of paragraph.text) {
             while (paragraph.styles[styleIndex] && paragraph.styles[styleIndex]!.end <= position) styleIndex++;

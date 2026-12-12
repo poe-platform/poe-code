@@ -240,8 +240,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   async footnotes(snapshot: RetainedTextSnapshot, index: number): Promise<FootnoteLine[]> {
     const key = (snapshot.firstBlock + index) * 2, size = Number(await this.notes.get(BigInt(key + 1)) ?? 0n);
     if (!size) return [];
-    const position = Number(await this.notes.get(BigInt(key)));
-    return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
+    const position = Number(await this.notes.get(BigInt(key))), decoder = new TextDecoder();
+    let json = "";
+    for await (const bytes of this.read(position, size)) json += decoder.decode(bytes, {stream: true});
+    return JSON.parse(json + decoder.decode());
   }
   async addRectangle(rectangle: RetainedRectangle): Promise<void> {
     const dashOffset = 96 + (rectangle.corners?.length ?? 0) * 16;

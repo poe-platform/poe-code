@@ -1,3 +1,4 @@
+import {docxBidiBorderPaths} from "./docx-bidi-pdf.js";
 import { docxShadowPath } from "./docx-shadow.js";
 import { docxEmphasisPath, docxShadowOffset } from "./docx-font-height.js";
 import {docxEmbossPaths} from "./docx-emboss.js";
@@ -7,7 +8,7 @@ import { PdfWatermark } from "./pdf-watermark.js";
 import { courierPdfFont } from "./courier-pdf-font.js";
 import { docxWaveUnderline, docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
-import type { DocxShapedGlyph } from "./docx-bidi.js";
+import type { DocxShapedBorder, DocxShapedGlyph } from "./docx-bidi.js";
 import { ParsedCosDocument, serializeContentAst, embedTrueTypeFontInCos, type ParsedTrueTypeFont, type PdfPathSegment } from "@poe-code/pdf-ast";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
@@ -146,11 +147,16 @@ export class RetainedPdf {
     await this.fillOpacity(opacity);
     await this.append(`/Form${this.formCount++} Do\nQ\n`);
   }
-  async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]}, x: number, y: number): Promise<void> {
+  async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]}, x: number, y: number): Promise<void> {
     // A line form keeps PDFium from guessing vertical page flow from repeated
     // columns of individually positioned glyphs. Coordinates and fonts stay put.
     const page = this.page;
     this.page = new ByteChain(this.storage, this.signal);
+    for (const path of docxBidiBorderPaths(line.borders, x, y)) {
+      this.signal.throwIfAborted();
+      await this.append(serializeContentAst([path]));
+      await this.append("\n");
+    }
     await this.append(`BT\n1 0 0 1 ${x} ${y} Tm\n`);
     for (const glyph of line.glyphs) {
       this.signal.throwIfAborted();

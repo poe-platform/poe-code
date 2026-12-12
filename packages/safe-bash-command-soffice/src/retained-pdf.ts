@@ -1031,6 +1031,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const bytes = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
         while (measurementStyle && !measurementStyle.done && measurementStyle.value.start + measurementStyle.value.length <= position) measurementStyle = await measurementStyles!.next();
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
+        const measuredBorder = bidi ? undefined : active?.border;
         hasPageFields ||= !!active?.pageField;
         const bidiFont = bidi?.fontAt(position);
         const runSize = active?.math ? docxMathSize : bidiFont?.size ?? active?.size ?? size;
@@ -1068,8 +1069,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await words.set(BigInt(count * 9 + field), BigInt(value));
             count++; gapUnits = 0; gapPaintAdjustment = 0; whitespace = true; position += bytes; continue;
           }
-          if (!whitespace) { gapPosition = position; gapUnits = 0; gapPaintAdjustment = 0; gapBorder = packRunBorder(active?.border); }
-          else if (gapBorder !== packRunBorder(active?.border)) gapBorder = 0n;
+          if (!whitespace) { gapPosition = position; gapUnits = 0; gapPaintAdjustment = 0; gapBorder = packRunBorder(measuredBorder); }
+          else if (gapBorder !== packRunBorder(measuredBorder)) gapBorder = 0n;
           if (!whitespace || retainGaps) {
             const advance = sized ? (bidi ? bidi.widthAt(position) : measureFit(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100)) * unitScale : space;
             gapUnits += bodyFit ? advance : Math.ceil(advance);
@@ -1099,22 +1100,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (!bodyFit) units = Math.ceil(units);
           if (!afterSpace) units += kernUnits;
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
-          const clearance = active?.border ? active.border.width + active.border.space : 0;
-          const transition = sameRunBorder(wordBorder, active?.border) ? 0 : (wordBorder ? wordBorder.width + wordBorder.space : 0) + clearance;
+          const clearance = measuredBorder ? measuredBorder.width + measuredBorder.space : 0;
+          const transition = sameRunBorder(wordBorder, measuredBorder) ? 0 : (wordBorder ? wordBorder.width + wordBorder.space : 0) + clearance;
           if ((columns || sized) && wordBytes && wordUnits + units + (transition + clearance) * unitScale > maximum) {
             await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
             if (!afterSpace) units -= kernUnits;
           }
-          if (!wordBytes) firstBorder = active?.border;
-          if (!sameRunBorder(wordBorder, active?.border)) {
-            units += ((wordBorder ? wordBorder.width + wordBorder.space : 0) + (active?.border ? active.border.width + active.border.space : 0)) * unitScale;
+          if (!wordBytes) firstBorder = measuredBorder;
+          if (!sameRunBorder(wordBorder, measuredBorder)) {
+            units += ((wordBorder ? wordBorder.width + wordBorder.space : 0) + (measuredBorder ? measuredBorder.width + measuredBorder.space : 0)) * unitScale;
           }
-          wordBorder = active?.border;
+          wordBorder = measuredBorder;
           const borderClearance = active?.border ? active.border.width + active.border.space : 0;
           // Impress paints list labels against the body line without enlarging it.
           if (!active?.presentationMarker) {
             if (active?.border && !math && !image) {
-              const a = docxParagraphAscent(lineSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+              const a = docxParagraphAscent(lineSize, active.bold ?? heading, !!active.italic, active.fontFamily, bidiFont?.font);
               ascent = Math.max(ascent, a + borderClearance + ascentOffset);
               descent = Math.max(descent, runHeight - a + borderClearance);
               natural = Math.max(natural, runHeight + 2 * borderClearance);

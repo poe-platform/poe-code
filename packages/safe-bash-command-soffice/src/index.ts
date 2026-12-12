@@ -1303,6 +1303,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         for (const char of text) {
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
+          const measuredBorder = bidi ? undefined : active?.border;
           const math = active?.start === offset ? active.math : undefined, runSize = active?.math ? docxMathSize : active?.size ?? size;
           const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? char.toUpperCase() : char;
           const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
@@ -1325,8 +1326,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               line += (line ? " " : "") + "\t";
               space = 0; gapPaintAdjustment = 0; paintAdjustment = 0; whitespace = true; offset += char.length; continue;
             }
-            if (!whitespace) { gapPaintAdjustment = 0; space = 0; gap = ""; gapBorder = active?.border; }
-            else if (!sameRunBorder(gapBorder, active?.border)) gapBorder = undefined;
+            if (!whitespace) { gapPaintAdjustment = 0; space = 0; gap = ""; gapBorder = measuredBorder; }
+            else if (!sameRunBorder(gapBorder, measuredBorder)) gapBorder = undefined;
             if (!whitespace || active?.preserveSpace) {
               const advance = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : sized ? (measureFit(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + (active?.spaceExpansion ?? 0)) * unitScale : columns ? docxColumnTextWidth(" ", heading) : 1;
               space += bodyFit ? advance : Math.ceil(advance);
@@ -1342,14 +1343,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             let next = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? ((measureFit(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
             if (!bodyFit) next = Math.ceil(next);
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
-            const clearance = active?.border ? active.border.width + active.border.space : 0;
-            const transition = sameRunBorder(wordBorder, active?.border) ? 0 : (wordBorder ? wordBorder.width + wordBorder.space : 0) + clearance;
+            const clearance = measuredBorder ? measuredBorder.width + measuredBorder.space : 0;
+            const transition = sameRunBorder(wordBorder, measuredBorder) ? 0 : (wordBorder ? wordBorder.width + wordBorder.space : 0) + clearance;
             if ((columns || sized) && word && wordUnits + next + (transition + clearance) * unitScale > lineMaximum(lines.length === 0 && !line)) {
               finishWord(); lines.push(line); lineWidths.push((units + paintAdjustment) / unitScale); line = ""; units = 0; paintAdjustment = 0;
             }
-            if (!word) firstBorder = active?.border;
-            if (!sameRunBorder(wordBorder, active?.border)) wordUnits += ((wordBorder ? wordBorder.width + wordBorder.space : 0) + (active?.border ? active.border.width + active.border.space : 0)) * unitScale;
-            wordBorder = active?.border;
+            if (!word) firstBorder = measuredBorder;
+            if (!sameRunBorder(wordBorder, measuredBorder)) wordUnits += ((wordBorder ? wordBorder.width + wordBorder.space : 0) + (measuredBorder ? measuredBorder.width + measuredBorder.space : 0)) * unitScale;
+            wordBorder = measuredBorder;
             word += char; wordUnits += next;
             wordPaintAdjustment += glyphAdjustment + (afterSpace ? 0 : trackingAdjustment);
           }
@@ -1420,9 +1421,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const emphasis = glyph.style?.emphasis ? docxEmphasisMetrics(glyph.style.emphasis, glyph.size, false, false, undefined, glyph.font) : undefined;
             const a = emphasis?.ascent ?? docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
             const h = emphasis?.height ?? docxFontHeight(glyph.size, false, false, undefined, glyph.font);
-            ascent = Math.max(ascent, a + ascentOffset);
-            descent = Math.max(descent, h - a);
-            natural = Math.max(natural, h);
+            const clearance = glyph.style?.border ? glyph.style.border.width + glyph.style.border.space : 0;
+            ascent = Math.max(ascent, a + clearance + ascentOffset);
+            descent = Math.max(descent, h - a + clearance);
+            natural = Math.max(natural, h + 2 * clearance);
           }
         }
         if (covered < end) {
@@ -1493,7 +1495,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const gaps = line.split(" ").length - 1;
         const wordSpacing = alignment === "both" && gaps && lineIndex < lines.length - 1 && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
           ? Math.max(0, lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20)) / gaps : 0;
-        if (shaped) { drawDocxBidiLine(page, shaped.glyphs, lineLeft, y); offset = end; }
+        if (shaped) { drawDocxBidiLine(page, shaped, lineLeft, y); offset = end; }
         else if (!styles.length && !tabStops && !wordSpacing) page.drawText(line, {x: lineLeft, y, size, font, color});
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;

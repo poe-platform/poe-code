@@ -1,5 +1,6 @@
+import {sameRunBorder, type DocxRunBorder} from "./docx-run-border.js";
 import {docxFitSpacing} from "./docx-run-size.js";
-import {docxScript} from "./docx-font-height.js";
+import {docxFontHeight, docxParagraphAscent, docxScript} from "./docx-font-height.js";
 import createBidi, {type Bidi} from "bidi-js";
 import fontkit, {type Font, type GlyphRun} from "@pdf-lib/fontkit";
 import {PdfError, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
@@ -15,6 +16,11 @@ const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f |
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;
   style: T | undefined; skew: number; index: number; actualText?: string;
+}
+
+export interface DocxShapedBorder {
+  border: DocxRunBorder; left: number; right: number; top: number; bottom: number;
+  joinLeft: boolean; joinRight: boolean;
 }
 
 /** Resolve a paragraph once, then reorder and reshape only its wrapped lines.
@@ -52,7 +58,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily">>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export function docxBidiText<T extends Pick<Style, "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily">>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   let needed = direction === "rtl";
   for (const char of text) if (isComplexScript(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
@@ -97,7 +103,7 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
   const embedding = bidi.getEmbeddingLevels(text, direction);
   byteOffsets[text.length] = byte; indices.set(byte, text.length);
   const shape = (first: number, end: number) => {
-    const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number}[] = [];
+    const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; border?: DocxShapedBorder}[] = [];
     for (let start = first; start < end;) {
       signal.throwIfAborted();
       const {font, style, size, skew} = selected[start]!;
@@ -145,7 +151,27 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
         shift += gap;
       }
       x += shift;
-      runs.push({first: start, end: stop, glyphs, width: x});
+      let box: DocxShapedBorder | undefined;
+      const border = style?.border;
+      if (border && !border.style && glyphs.length) {
+        // RTL portions own both edges. LTR portions join matching logical
+        // neighbors, including the separate complex-script trailing space.
+        const joinLeft = !(level % 2) && start > first && sameRunBorder(border, selected[start - 1]?.style?.border);
+        const joinRight = !(level % 2) && stop < end && sameRunBorder(border, selected[stop]?.style?.border);
+        const clearance = border.width + border.space;
+        const left = joinLeft ? 0 : clearance, right = joinRight ? 0 : clearance;
+        const ascent = docxParagraphAscent(size, false, false, undefined, font);
+        box = {border, left: 0, right: x + left + right,
+          top: ascent + clearance, bottom: ascent - docxFontHeight(size, false, false, undefined, font) - clearance,
+          joinLeft, joinRight};
+        // Writer offsets the RTL paint origin by the reserved portion edges
+        // before applying its left border distance (SwTextPaintInfo::DrawText).
+        for (const glyph of glyphs) glyph.x += level % 2 ? left + 2 * right : left;
+        glyphs[0]!.advance += left;
+        glyphs[glyphs.length - 1]!.advance += right;
+        x += left + right;
+      }
+      runs.push({first: start, end: stop, glyphs, width: x, ...(box ? {border: box} : {})});
       start = stop;
     }
     return runs;
@@ -167,6 +193,7 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
       for (const run of runs) for (let i = run.first; i < run.end; i++) membership.set(i, run);
       const seen = new Set<typeof runs[number]>(), glyphs: DocxShapedGlyph<T>[] = [];
       let width = 0;
+      const borders: DocxShapedBorder[] = [];
       const order = Array.from({length: end - first}, (_, i) => first + i);
       for (const [a, b] of bidi.getReorderSegments(text, embedding, first, end - 1)) {
         for (let i = a!, j = b!; i < j; i++, j--) [order[i - first], order[j - first]] = [order[j - first]!, order[i - first]!];
@@ -176,6 +203,7 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
         if (seen.has(run)) continue;
         seen.add(run);
         for (const glyph of run.glyphs) if (glyph.index < logicalEnd) glyphs.push({...glyph, x: glyph.x + width});
+        if (run.border) borders.push({...run.border, left: run.border.left + width, right: run.border.right + width});
         width += run.width;
       }
       // Paint in logical order at visual coordinates, also helping readers that
@@ -188,7 +216,7 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
         const logical = text.slice(i ? glyph.index : first, glyphs[i + 1]?.index ?? logicalEnd);
         if (logical !== glyph.unicode) glyph.actualText = logical;
       }
-      return {text: text.slice(first, logicalEnd), glyphs, width,
+      return {text: text.slice(first, logicalEnd), glyphs, borders, width,
         anchor(byte: number) {
           let previous: DocxShapedGlyph<T> | undefined;
           for (const glyph of glyphs) {

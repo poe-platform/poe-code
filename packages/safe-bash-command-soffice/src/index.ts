@@ -1729,7 +1729,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         drawRow(rIdx, rIdx === 0 || newPage && !headerRows, rIdx === block.rows.length - 1 || y - rowHeight(rIdx) - (rIdx + 1 < block.rows.length ? rowHeight(rIdx + 1) : 22) - rowClearance < layout.bottom);
       }
       if (tablePage) tags?.wrap(tablePage, "Table", tableStart);
-      y -= 14;
+      // HTML rows already leave y at the next line origin. The next block
+      // applies its authored spacing; only other formats retain the default gap.
+      if (block.htmlCellPadding === undefined) y -= 14;
     } else if (block.kind === "image" && block.imageBytes) {
       const b = block.imageBytes;
       const isPng = b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;

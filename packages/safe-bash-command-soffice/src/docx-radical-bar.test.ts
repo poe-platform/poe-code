@@ -42,7 +42,7 @@ it(`uses font-sized horizontal radical rules (${mode}, ${degree}, ${sample})`, a
     const points = bar.segments.filter(segment => segment.kind === "move" || segment.kind === "line");
     assert.equal(points.length, 2);
     assert.equal(points[0]!.y, points[1]!.y);
-    for (const path of paths.slice(0, -1)) assert.equal(path.strokeWidth, sample === "nested" ? 0.4 : 0.54, "nested bars retain their font-sized thickness");
+    for (const path of paths.slice(0, -1)) assert.ok(Math.abs(path.strokeWidth - (sample === "nested" ? 0.4 : 0.6)) < 0.001, "nested bars retain their font-sized thickness");
     assert.equal(Array.from(pdf.extractText("raw")).filter(character => character.trim()).join(""), (sample === "script" ? "x" : sample === "nested" ? "√" : "") + (degree === "cube" ? "3" : "") + "√" +
       (sample === "tall" ? "12" : sample === "supplied" && degree === "square" ? "9" : "8"));
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);

@@ -66,7 +66,7 @@ it("preserves Unicode and font switches across storage chunks", async () => {
   assert.deepEqual(runs(output), [...text].map(char => [char, "Helvetica"]).concat([["B", "Carlito"], ["C", "Helvetica"]]));
 });
 
-for (const [font, family] of [["Courier New", "Courier"], ["Times New Roman", "Times-Roman"], ["Arial", "Helvetica"]]) {
+for (const [font, family] of [["Courier New", "Courier"], ["Times New Roman", "Times New Roman"], ["Arial", "Helvetica"]]) {
   it(`declares table-only ${font} and preserves the Arial control`, async () => {
     const output = await convert(`<w:tbl><w:tr><w:tc><w:p>${run("A", font)}</w:p></w:tc><w:tc><w:p>${run("B", "Arial")}</w:p></w:tc></w:tr></w:tbl>`);
     assert.ok(new TextDecoder().decode(output).includes(`${font};`));
@@ -76,5 +76,5 @@ for (const [font, family] of [["Courier New", "Courier"], ["Times New Roman", "T
 }
 it("declares a family first encountered in a later table cell after body text", async () => {
   const output = await convert(`<w:p>${run("A", "Arial")}</w:p><w:tbl><w:tr><w:tc><w:p>${run("B", "Arial")}</w:p></w:tc><w:tc><w:p>${run("C", "Courier New")}</w:p></w:tc></w:tr><w:tr><w:tc><w:p>${run("D", "Times New Roman")}</w:p></w:tc></w:tr></w:tbl>`);
-  assert.deepEqual(runs(output).filter(([text]) => text !== "\t"), [["A", "Helvetica"], ["B", "Helvetica"], ["C", "Courier"], ["D", "Times-Roman"]]);
+  assert.deepEqual(runs(output).filter(([text]) => text !== "\t"), [["A", "Helvetica"], ["B", "Helvetica"], ["C", "Courier"], ["D", "Times New Roman"]]);
 });

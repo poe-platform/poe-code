@@ -16,7 +16,7 @@ function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolve
   const key = resolved ?? `${family}:${style}`;
   let height = heights.get(key);
   if (height === undefined) {
-    const data = family === "NotoSerif" ? docxNotoSerifFontData : family === "Times-Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "Caladea" ? docxCaladeaFontData : family === "Carlito" ? pptxCarlitoFontData : calcFontData;
+    const data = family === "NotoSerif" ? docxNotoSerifFontData : family === "Times-Roman" || family === "Times New Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "Caladea" ? docxCaladeaFontData : family === "Carlito" ? pptxCarlitoFontData : calcFontData;
     const bytes = resolved?.bytes ?? readZipArchiveEntries(Uint8Array.from(atob(data[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
     const font = fontkit.create(bytes);
     const {yStrikeoutSize: strikeSize, yStrikeoutPosition: strikePosition} = font["OS/2"] as typeof font["OS/2"] & {yStrikeoutSize: number; yStrikeoutPosition: number};

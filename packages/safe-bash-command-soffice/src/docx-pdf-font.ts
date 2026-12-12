@@ -1,9 +1,10 @@
-import { cosArray, cosDict, cosName, cosNumber, parseTrueTypeFont, PdfDocument, PdfError, resolvePageFonts, encodeWinAnsiChar, type ParsedTrueTypeFont, type ResolvedPageFont } from "@poe-code/pdf-ast";
+import { calcSerifFontData } from "./calc-serif-font-data.js";
+import { decodeWinAnsiByte, measureStandard14TextWidth, cosArray, cosDict, cosName, cosNumber, parseTrueTypeFont, PdfDocument, PdfError, resolvePageFonts, encodeWinAnsiChar, type ParsedTrueTypeFont, type ResolvedPageFont } from "@poe-code/pdf-ast";
 import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { pptxCarlitoFontData } from "./pptx-carlito-font-data.js";
 import { docxCaladeaFontData } from "./docx-caladea-font-data.js";
 import { docxNotoSerifFontData } from "./docx-noto-serif-font-data.js";
-import type { DocxFontFamily } from "./docx-run-font.js";
+import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { calcFontData } from "./calc-font-data.js";
 import { calcMonoFontData } from "./calc-mono-font-data.js";
 import { docxMonoUnicodeFontData } from "./docx-mono-unicode-font-data.js";
@@ -13,12 +14,27 @@ const fonts = new Map<string, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
 export function docxEmbeddedFont(style: keyof typeof calcFontData, family?: DocxFontFamily): ParsedTrueTypeFont {
-  const data = family === "Courier" ? calcMonoFontData : family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
+  const data = family === "Times New Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
   const key = data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style;
   let font = fonts.get(key);
   if (!font) {
     const bytes = readZipArchiveEntries(Uint8Array.from(atob((style === "Unicode" && family === "Courier" ? docxMonoUnicodeFontData : data && style !== "Unicode" ? data[style] : calcFontData[style]).zip), char => char.charCodeAt(0))).get("font.ttf")!;
-    font = parseTrueTypeFont(bytes); fonts.set(key, font);
+    font = parseTrueTypeFont(bytes);
+    if (family === "Times New Roman" && style !== "Unicode") {
+      // Keep the existing WinAnsi advances, including symbols whose Liberation
+      // metrics differ from the standard face, while embedding the matching outlines.
+      const parsed = font, widths = new Map<number, number>();
+      const name = docxFontName(family, style === "Bold" || style === "BoldItalic", style === "Italic" || style === "BoldItalic");
+      for (let code = 32; code < 256; code++) {
+        const character = decodeWinAnsiByte(code), gid = parsed.getGlyphId(character.codePointAt(0)!);
+        if (gid) widths.set(gid, measureStandard14TextWidth(character, name, 1000));
+      }
+      font = {...parsed,
+        getAdvanceWidth1000(cp) {return widths.get(parsed.getGlyphId(cp)) ?? parsed.getAdvanceWidth1000(cp);},
+        getAdvanceWidthUnits(gid) {return widths.has(gid) ? widths.get(gid)! * parsed.unitsPerEm / 1000 : parsed.getAdvanceWidthUnits(gid);}
+      };
+    }
+    fonts.set(key, font);
   }
   return font;
 }
@@ -35,7 +51,7 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
     cp >= 0x370 && cp <= 0x52f && !(cp >= 0x483 && cp <= 0x489) ||
     cp >= 0x1e00 && cp <= 0x1fff || cp >= 0x2010 && cp <= 0x2027 || cp >= 0x2030 && cp <= 0x2bff;
   if (simple) {
-    if (family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
+    if (family !== "Times New Roman" && family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
     const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
     let font = docxEmbeddedFont(style, family);
     if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) {

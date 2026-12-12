@@ -1,6 +1,6 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
-export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito", "NotoSerif"] as const;
+export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito", "NotoSerif", "Times New Roman"] as const;
 export type DocxFontFamily = typeof docxFontFamilies[number];
 
 export function docxThemeFont(name: string | undefined, fallback: string | undefined, theme?: {major?: string | undefined; minor?: string | undefined}): string | undefined {
@@ -20,7 +20,8 @@ export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string,
       case "calibri": case "calibri light": case "carlito": return "Carlito";
       case "courier new": case "courier": case "liberation mono": return "Courier";
       case "cambria": case "caladea": return "Caladea";
-      case "times new roman": case "times": case "times-roman": case "liberation serif": return "Times-Roman";
+      case "times new roman": return "Times New Roman";
+      case "times": case "times-roman": case "liberation serif": return "Times-Roman";
       default: throw new Error("Unsupported DOCX run font family");
     }
   };
@@ -30,7 +31,7 @@ export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string,
 }
 
 export function docxFontName(family: DocxFontFamily = "Helvetica", bold = false, italic = false) {
-  if (family === "Times-Roman") return bold ? italic ? "Times-BoldItalic" : "Times-Bold" : italic ? "Times-Italic" : "Times-Roman";
+  if (family === "Times-Roman" || family === "Times New Roman") return bold ? italic ? "Times-BoldItalic" : "Times-Bold" : italic ? "Times-Italic" : "Times-Roman";
   if (family === "Courier") return bold ? italic ? "Courier-BoldOblique" : "Courier-Bold" : italic ? "Courier-Oblique" : "Courier";
   return bold ? italic ? "Helvetica-BoldOblique" : "Helvetica-Bold" : italic ? "Helvetica-Oblique" : "Helvetica";
 }

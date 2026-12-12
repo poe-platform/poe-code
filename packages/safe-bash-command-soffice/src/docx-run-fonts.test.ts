@@ -73,7 +73,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.equal(glyphs[offset]!.fontName, "Helvetica");
   });
 
-  for (const [name, font] of [["font-mono", "Courier"], ["font-serif", "Times-Roman"], ["baseline", "Carlito-Regular"], ["control-bold", "Carlito-Bold"], ["control-italic", "Carlito-Italic"]])
+  for (const [name, font] of [["font-mono", "Courier"], ["font-serif", "LiberationSerif"], ["baseline", "Carlito-Regular"], ["control-bold", "Carlito-Bold"], ["control-italic", "Carlito-Italic"]])
     it(`preserves actual glyph fonts in supplied ${name} fixture (${mode})`, async () => {
       const input = new Uint8Array(readFileSync(new URL(`./fixtures/run-fonts/${name}.docx`, import.meta.url)));
       const result = await convert(input);
@@ -85,9 +85,9 @@ for (const mode of ["command", "async", "sync"] as const) {
   it(`preserves DOCX run families, style variants, resets and real advances (${mode})`, async () => {
     const runs = [
       ["Before ", "", "Helvetica"], ["Target", face("Courier New"), "Courier"], [" After ", "", "Helvetica"],
-      ["Serif", face("Times New Roman"), "Times-Roman"], ["Bold", face("Courier New") + '<w:b/>', "Courier-Bold"],
-      ["Italic", face("Times New Roman") + '<w:i/>', "Times-Italic"], ["Both", face("Courier New") + '<w:b/><w:i/>', "Courier-BoldOblique"],
-      ["Reset", face("Times New Roman") + '<w:b w:val="0"/><w:i w:val="false"/>', "Times-Roman"],
+      ["Serif", face("Times New Roman"), "LiberationSerif"], ["Bold", face("Courier New") + '<w:b/>', "Courier-Bold"],
+      ["Italic", face("Times New Roman") + '<w:i/>', "LiberationSerif-Italic"], ["Both", face("Courier New") + '<w:b/><w:i/>', "Courier-BoldOblique"],
+      ["Reset", face("Times New Roman") + '<w:b w:val="0"/><w:i w:val="false"/>', "LiberationSerif"],
       ["Sans", face("Arial"), "Helvetica"], ["café €", face("Courier New"), "Courier"], ["End", "", "Helvetica"]
     ] as const;
     const result = await convert(document(`<w:p>${runs.map(([text, properties]) => run(text, properties)).join("")}</w:p>`));
@@ -98,12 +98,12 @@ for (const mode of ["command", "async", "sync"] as const) {
     for (const [text, , font] of runs) {
       for (const char of text) {
         assert.ok(Math.abs(glyphs[offset++]!.matrix[4] - x) < 0.002, `${font} ${char}: expected x=${x}`);
-        x += measureStandard14TextWidth(char, font, 11);
+        x += measureStandard14TextWidth(char, font === "LiberationSerif" ? "Times-Roman" : font === "LiberationSerif-Italic" ? "Times-Italic" : font, 11);
       }
     }
   });
 
-  for (const [name, font] of [["courier", "Courier"], ["times", "Times-Roman"], ["arial", "Helvetica"]] as const)
+  for (const [name, font] of [["courier", "Courier"], ["times", "LiberationSerif"], ["arial", "Helvetica"]] as const)
     it(`preserves table run fonts from the WASM ${name} fixture (${mode})`, async () => {
       const result = await convert(new Uint8Array(readFileSync(new URL(`./fixtures/run-fonts/docx-cell-${name}.docx`, import.meta.url))));
       assert.equal(result.exitCode, 0, result.stderr);
@@ -117,7 +117,7 @@ for (const mode of ["command", "async", "sync"] as const) {
 
   for (const aligned of [false, true]) it(`preserves mixed table families and sizes (${mode}, aligned=${aligned})`, async () => {
     const runs = [
-      ["Mi", "Courier New", "Courier", 12], ["Serif", "Times New Roman", "Times-Roman", 16],
+      ["Mi", "Courier New", "Courier", 12], ["Serif", "Times New Roman", "LiberationSerif", 16],
       ["Sans", "Arial", "Helvetica", 10], ["Cambria", "Cambria", "Caladea-Regular", 12],
       ["Calibri", "Calibri", "Carlito-Regular", 14], ["Aptos", "Aptos", "NotoSerif-Regular", 12]
     ] as const;
@@ -150,10 +150,10 @@ for (const mode of ["command", "async", "sync"] as const) {
       run("Before") + run("Target", '<w:rStyle w:val="Inherited"/>') + run("Reset", '<w:rStyle w:val="Inherited"/>' + face("Arial")) + run("After") + '</w:p>', styles));
     assert.equal(result.exitCode, 0, result.stderr);
     const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs;
-    assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), [["Default", "Courier"], ["Before", "Times-Roman"], ["Target", "Courier"], ["Reset", "Helvetica"], ["After", "Times-Roman"]].flatMap(([text, font]) => Array.from(text!, char => [char, font])));
+    assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), [["Default", "Courier"], ["Before", "LiberationSerif"], ["Target", "Courier"], ["Reset", "Helvetica"], ["After", "LiberationSerif"]].flatMap(([text, font]) => Array.from(text!, char => [char, font])));
     const defaults = await convert(document(`<w:p>${run("Default")}${run("Reset", face("Arial"))}${run("After")}</w:p>`, styles.slice(0, styles.indexOf('<w:style'))));
     assert.equal(defaults.exitCode, 0, defaults.stderr);
-    assert.deepEqual(PdfDocument.load(defaults.output).getPage(0).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontName]), [["Default", "Times-Roman"], ["Reset", "Helvetica"], ["After", "Times-Roman"]].flatMap(([text, font]) => Array.from(text!, char => [char, font])));
+    assert.deepEqual(PdfDocument.load(defaults.output).getPage(0).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontName]), [["Default", "LiberationSerif"], ["Reset", "Helvetica"], ["After", "LiberationSerif"]].flatMap(([text, font]) => Array.from(text!, char => [char, font])));
   });
 
   it(`wraps monospace text using its actual width and preserves fonts across pages (${mode})`, async () => {
@@ -163,7 +163,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.equal(pdf.pageCount, 2);
     assert.equal(first.filter(g => g.unicode === "i" && g.baselineY === first[0]!.baselineY).length, 76);
     assert.ok(first.filter(g => g.unicode === "i").every(g => g.fontName === "Courier"));
-    assert.deepEqual(pdf.getPage(1).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontName]), [["After", "Times-Roman"], ["Reset", "Helvetica"]].flatMap(([text, font]) => Array.from(text!, char => [char, font])));
+    assert.deepEqual(pdf.getPage(1).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontName]), [["After", "LiberationSerif"], ["Reset", "Helvetica"]].flatMap(([text, font]) => Array.from(text!, char => [char, font])));
   });
 
   for (const properties of ['<w:rFonts w:ascii="Unknown Font"/>', '<w:rFonts w:asciiTheme="minorHAnsi"/>', '<w:rFonts w:ascii="Courier New" w:hAnsi="Times New Roman"/>'])
@@ -174,7 +174,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     });
 }
 
-for (const family of ["Courier New", "Cambria", "Calibri", "Aptos"]) for (const failure of ["input limit", "output limit", "cancel"] as const)
+for (const family of ["Courier New", "Cambria", "Calibri", "Aptos", "Times New Roman"]) for (const failure of ["input limit", "output limit", "cancel"] as const)
 it(`preserves ${family} DOCX and existing PDF on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const input = document(`<w:p>${run("Target", face(family))}</w:p>`), previous = encode("existing PDF");

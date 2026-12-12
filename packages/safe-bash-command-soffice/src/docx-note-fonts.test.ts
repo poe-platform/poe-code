@@ -32,7 +32,7 @@ for (const mode of ["sync", "command"] as const) for (const kind of ["footnote",
     const mono = text.indexOf("Mono"), reset = text.indexOf("Reset");
     for (let index = mono; index < reset; index++)
       assert.ok(Math.abs(glyphs[index + 1]!.matrix[4] - glyphs[index]!.matrix[4] - 6.6) < 0.002, "Courier advances must determine the next run position");
-    for (const [word, family] of [["Sans", "Helvetica"], ["Mono", "Courier"], ["Reset", "Helvetica"], ["Default", "Times-Roman"]]) {
+    for (const [word, family] of [["Sans", "Helvetica"], ["Mono", "Courier"], ["Reset", "Helvetica"], ["Default", "LiberationSerif"]]) {
       const start = text.indexOf(word!);
       assert.ok(start >= 0, text);
       assert.ok(glyphs.slice(start, start + word!.length).every(g => g.fontName === family), `${word}: ${glyphs.slice(start, start + word!.length).map(g => g.fontName)}`);

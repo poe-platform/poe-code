@@ -76,7 +76,7 @@ export class RetainedPdf {
   private imageCount = 0;
   private pageImageFirst = 0;
   pageCount = 0;
-  constructor(private readonly storage: PagedStorage, private readonly context: RetainedSofficeContext, tagged = false) {
+  constructor(private readonly storage: PagedStorage, private readonly context: RetainedSofficeContext, tagged = false, private readonly archival = false) {
     this.signal = context.signal;
     this.tags = tagged ? new RetainedPdfTags(storage, this.signal) : undefined;
     this.destinations = new SpanMap(storage, this.signal);
@@ -154,6 +154,7 @@ export class RetainedPdf {
     await this.append(`ET\n/ShapedLine${this.shapedLineCount++} Do\nBT\n`);
   }
   async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont): Promise<number> {
+    if (this.archival && family === "Times New Roman") family = "Times-Roman";
     // Preserve standard faces; embed supported Unicode and validate CJK coverage.
     const name = docxFontName(typeof family === "object" ? undefined : family, heading, italic);
     const font = family && family !== "Helvetica" ? name : italic ? heading ? "BoldItalic" : "Italic" : heading ? "Heading" : "Body";

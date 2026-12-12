@@ -29,8 +29,8 @@
     "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.34",
-    "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.1",
+    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.37",
+    "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.11",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "poeCode": {
@@ -47,7 +47,7 @@
     }
   },
   "devDependencies": {
-    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
-    "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.20"
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.17",
+    "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.21"
   }
 }

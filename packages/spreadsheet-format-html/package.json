@@ -29,8 +29,8 @@
     "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.34",
-    "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.1",
+    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.37",
+    "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.11",
     "htmlparser2": "^10.0.0"
   },
   "poeCode": {

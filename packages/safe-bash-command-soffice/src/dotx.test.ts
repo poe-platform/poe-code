@@ -55,7 +55,11 @@ for (const route of ["command", "async", "sync"] as const) {
         const html = new TextDecoder().decode(result.output);
         assert.ok(html.includes("Test"));
         assert.ok(!html.includes("[Content_Types].xml"));
-      } else assert.equal(format === "cat" ? result.stdout : new TextDecoder("utf-8", {ignoreBOM: true}).decode(result.output), "\uFEFFTest\n");
+      } else {
+        // The supplied template ends with an empty paragraph, preserved by retained text exports.
+        const expected = input === template && route !== "sync" ? "\uFEFFTest\n\n" : "\uFEFFTest\n";
+        assert.equal(format === "cat" ? result.stdout : new TextDecoder("utf-8", {ignoreBOM: true}).decode(result.output), expected);
+      }
     });
 
   const unsupported = createStoredZipArchive({"word/document.xml": encode(docxDocumentPrefix + '<w:p><w:r><w:rPr><w:color w:val="red"/></w:rPr><w:t>Test</w:t></w:r></w:p>' + docxDocumentSuffix)});

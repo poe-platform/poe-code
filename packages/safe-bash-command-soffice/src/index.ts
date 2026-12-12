@@ -318,7 +318,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
               const inherited = styleFonts(paragraph, run);
               const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
-              lines.add(text, {highlight: inherited.highlight, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
+              lines.add(text, {color: inherited.color, highlight: inherited.highlight, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
             }
           }
           noteLineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
@@ -336,7 +336,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const highlight = inherited.highlight;
             for (const node of run.children) {
               if (kind === "endnote" && node.localName === "endnoteRef") {
-                styles.push({start: text.length, end: text.length + marker.length, highlight, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size});
+                styles.push({start: text.length, end: text.length + marker.length, highlight, color: inherited.color, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size});
                 text += marker; continue;
               }
               if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }

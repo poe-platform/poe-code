@@ -1029,6 +1029,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const labelRun = (await labelRuns.get(BigInt(note.position)))!;
           const labelSize = Number((labelRun >> 5n) & 2047n) / 2, labelBold = Boolean(labelRun & 2n), labelItalic = Boolean(labelRun & 4n);
           const labelFamily = Number(await labelFamilies.get(BigInt(note.position)));
+          const labelRgb = (labelRun >> 17n) & 33554431n;
+          const labelColor = labelRgb ? (Number(labelRgb) - 1).toString(16).padStart(6, "0") : undefined;
           const labelHighlight = Object.values(docxNoteHighlightColors)[Number((labelRun >> 43n) & 31n) - 1];
           if (kind === "endnote") {
             let markerOffset = 0;
@@ -1049,6 +1051,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const shifted = new RetainedSpans(storage, signal), label = new Uint8Array(112), labelView = new DataView(label.buffer);
             labelView.setFloat64(0, markerOffset); labelView.setFloat64(8, marker.length); labelView.setFloat64(16, Number(labelBold)); labelView.setFloat64(24, Number(labelItalic)); labelView.setFloat64(72, labelSize); label[89] = labelFamily; label[86] = Number(Boolean(labelRun & (1n << 42n)));
             if (labelHighlight) { label[88] = 2; labelView.setUint32(48, parseInt(labelHighlight, 16)); }
+            if (labelColor) label.set(encoder.encode(labelColor), 80);
             await shifted.add({position: await storage.append(label), size: label.length});
             for (let offset = 0; offset < source.size; offset += 112) {
               signal.throwIfAborted();
@@ -1068,7 +1071,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             lines.setIndent({left: indentView.getFloat64(8), firstLine: indentView.getFloat64(16), right: indentView.getFloat64(24)});
             const alignment = indentView.getFloat64(0);
             lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : "left";
-            lines.add(marker, {highlight: labelHighlight, bold: labelBold, italic: labelItalic, strike: Boolean(labelRun & (1n << 42n)), fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
+            lines.add(marker, {color: labelColor, highlight: labelHighlight, bold: labelBold, italic: labelItalic, strike: Boolean(labelRun & (1n << 42n)), fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
             const styles = (await noteStyles.get(key))!;
             let cursor = 0, paragraph = 0, firstLine = 0;
             const finishParagraph = async () => {

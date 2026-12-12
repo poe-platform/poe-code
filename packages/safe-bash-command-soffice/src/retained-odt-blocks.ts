@@ -1,6 +1,7 @@
-import { DocxStoryLines } from "./docx-stories.js";
+import { footnoteHeight, type FootnoteLine } from "./docx-footnotes.js";
+import { DocxStoryLines, type DocxStoryStyle } from "./docx-stories.js";
 import { retainOdtComment } from "./retained-odt-comments.js";
-import { docxFontDescent, rtfSuperscript } from "./docx-font-height.js";
+import { docxFontDescent, docxParagraphAscent, rtfSuperscript } from "./docx-font-height.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { odpCellBorders, type OdpCellBorders } from "./odp-cell-borders.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -14,7 +15,7 @@ import { RetainedSpans } from "./retained-spans.js";
 import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
 import { retainOdtColors } from "./retained-odt-colors.js";
-import { retainOdtFamilies } from "./retained-odt-families.js";
+import { retainOdtFamilies, odtFontFamily } from "./retained-odt-families.js";
 import { retainOdtTabs } from "./retained-odt-tabs.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
 import { retainOdtSpacing } from "./retained-odt-spacing.js";
@@ -276,9 +277,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   let tableFrame: typeof textFrame;
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
   let endnotesStarted = false;
-  const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false): Promise<SofficeSnapshot & {styles: SofficeSnapshot; trim: number; hasTabs: boolean; notes: string[]; bookmarks: SofficeSnapshot}> => {
+  const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false): Promise<SofficeSnapshot & {styles: SofficeSnapshot; trim: number; hasTabs: boolean; notes: FootnoteLine[]; bookmarks: SofficeSnapshot}> => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal), bookmarks = new RetainedSpans(storage, signal);
-    const notes: string[] = [];
+    const notes: FootnoteLine[] = [];
     let {size, bold, italic, underline, strike, textPosition, hidden} = await font(element, "paragraph");
     if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
@@ -344,30 +345,57 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const endnote = kind === "endnote";
           if (!endnote && (cell || textFrame)) throw new Error("Unsupported ODT footnote reference location");
           const margins = blocks.pageSize.margins;
-          const lines = new DocxStoryLines(blocks.pageSize.width - (margins?.left ?? 54) - (margins?.right ?? 54), blocks.pageSize.height);
+          const lines = new DocxStoryLines(blocks.pageSize.width - (margins?.left ?? 54) - (margins?.right ?? 54) - 17, blocks.pageSize.height);
           for await (const marker of index.elements(note.open + 1, note.end, ["note-citation"])) {
             citation = await text(marker.open + 1, marker.end);
           }
           if (!citation?.size || citation.size > 4096) throw new Error("Invalid ODT note citation");
           if (endnote) { noteEnd = note.end; break; }
-          lines.add(new TextDecoder().decode(await storage.read(citation.position, citation.size)) + " ");
+          let marker: ({text: string; x: number} & DocxStoryStyle) | undefined;
           for await (const body of index.elements(note.open + 1, note.end, ["note-body"])) {
             for await (const nested of index.elements(body.open + 1, body.end, ["note"], true)) {
               throw new Error(`Unsupported nested ODT footnote at ${nested.open}`);
             }
             for await (const paragraph of index.elements(body.open + 1, body.end, ["p", "h"])) {
               const span = await formattedText(paragraph.open + 1, paragraph.end, false, paragraph);
-              const decoder = new TextDecoder();
-              for (let offset = 0; offset < span.size; offset += 16384) {
-                await yieldTurn(signal);
-                lines.add(decoder.decode(await storage.read(span.position + offset, Math.min(16384, span.size - offset)), {stream: true}));
+              const resolved = await font(paragraph, "paragraph");
+              const face = resolved.face && resolved.face.size <= 4096 ? new TextDecoder().decode(await storage.read(resolved.face.position, resolved.face.size)) : undefined;
+              const base: DocxStoryStyle = {size: resolved.size ?? bodyFontSize, bold: !!resolved.bold, italic: !!resolved.italic,
+                underline: !!resolved.underline, strike: !!resolved.strike, fontFamily: odtFontFamily(face)};
+              marker ??= {text: new TextDecoder().decode(await storage.read(citation.position, citation.size)), x: 0, ...base};
+              const add = async (start: number, end: number, style: DocxStoryStyle) => {
+                const decoder = new TextDecoder();
+                for (let offset = start; offset < end; offset += 16384) {
+                  await yieldTurn(signal);
+                  lines.add(decoder.decode(await storage.read(span.position + offset, Math.min(16384, end - offset)), {stream: true}), style);
+                }
+                lines.add(decoder.decode(), style);
+              };
+              let offset = 0;
+              for await (const style of blocks.readStyles(span.styles.position, span.styles.size, -span.trim)) {
+                const start = Math.max(0, style.start), end = Math.min(span.size, style.start + style.length);
+                if (end <= start) continue;
+                await add(offset, start, base);
+                await add(start, end, {...base, ...style, size: style.size ?? base.size!, underline: !!style.underline, strike: !!style.strike});
+                offset = end;
               }
-              lines.add(decoder.decode()); lines.endLine();
+              await add(offset, span.size, base);
+              lines.endLine();
             }
           }
           if (!lines.lines.length) lines.endLine();
-          notes.push(...lines.lines.map(line => line.runs.map(run => "text" in run ? run.text : "").join("")));
-          if (notes.length * 15 > blocks.pageSize.height) throw new Error("Unsupported ODT footnotes: notes do not fit on page");
+          for (const [index, line] of lines.lines.entries()) {
+            // Writer's default footnote has a 6mm hanging indent, rounded to twips.
+            for (const run of line.runs) run.x += 17;
+            if (index === 0 && marker) line.runs.unshift(marker);
+            let ascent = 0, descent = 0;
+            for (const run of line.runs) if ("text" in run) {
+              ascent = Math.max(ascent, docxParagraphAscent(run.size ?? bodyFontSize, run.bold, run.italic, run.fontFamily));
+              descent = Math.max(descent, Math.round(docxFontDescent(run.size ?? bodyFontSize, run.bold, run.italic, run.fontFamily) * 20) / 20);
+            }
+            notes.push({...line, height: ascent + descent || line.height, descent});
+          }
+          if (footnoteHeight(notes) > blocks.pageSize.height) throw new Error("Unsupported ODT footnotes: notes do not fit on page");
           noteEnd = note.end; break;
         }
       }

@@ -353,7 +353,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
         date: {position: view.getFloat64(48), size: view.getFloat64(56)}, contents: {position: view.getFloat64(96), size: view.getFloat64(104)}};
     }
   }
-  private async *readStyles(position: number, size: number, shift: number) {
+  async *readStyles(position: number, size: number, shift: number) {
     for (let offset = 0; offset < size; offset += 112) {
       this.signal.throwIfAborted();
       const bytes = await this.storage.read(position + offset, 112), view = new DataView(bytes.buffer, bytes.byteOffset, 112);

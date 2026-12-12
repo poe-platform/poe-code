@@ -39,11 +39,12 @@ for (const route of ["command", "file"] as const) test(`ODT footnotes retain ref
     assert.equal(body[offset + 1]!.baselineY, body[offset - 1]!.baselineY);
   }
   const bottom = first.filter(g => g.baselineY < 100);
-  assert.equal(bottom.map(g => g.unicode).join(""), "1 FIRST NOTE2 SECOND NOTE");
+  assert.equal(bottom.map(g => g.unicode).join(""), "1FIRST NOTE2SECOND NOTE");
   assert.ok(bottom[0]!.baselineY > bottom.at(-1)!.baselineY);
   const last = pdf.getPage(pdf.pageCount - 1);
   assert.ok(last.evaluateDisplayList().glyphs.filter(g => g.baselineY > 100).map(g => g.unicode).join("").includes("Later3reference."));
-  assert.ok(last.extractText().includes("3 LATER NOTE"));
+  assert.ok(last.extractText().includes("LATER NOTE"));
+  assert.equal(last.evaluateDisplayList().glyphs.filter(g => g.baselineY < 100).map(g => g.unicode).join(""), "3LATER NOTE");
   assert.ok(!pdf.getPage(0).extractText().includes("LATER NOTE"));
 });
 
@@ -52,7 +53,7 @@ for (const route of ["command", "file"] as const) test(`ODT supplied footnote ke
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   const body = glyphs.filter(g => g.baselineY > 100), note = glyphs.filter(g => g.baselineY < 100);
   assert.equal(body.map(g => g.unicode).join(""), "Before 1after.Second body paragraph.");
-  assert.equal(note.map(g => g.unicode).join(""), "1 FOOTNOTE MARKER");
+  assert.equal(note.map(g => g.unicode).join(""), "1FOOTNOTE MARKER");
   assert.ok(Math.abs(body[0]!.baselineY - body[14]!.baselineY - 13.8) < 0.001);
   assert.ok(body[7]!.fontSize < body[0]!.fontSize);
   assert.ok(body[7]!.baselineY > body[0]!.baselineY);
@@ -70,4 +71,55 @@ for (const failure of ["input limit", "output limit", "cancellation"] as const) 
   error => failure === "cancellation" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
   assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+});
+
+// Recorded LibreOffice WASM baselines, measured from the top of a 792pt page.
+// The sans and serif faces use the corresponding Standard 14 metric substitute.
+for (const route of ["command", "file"] as const) for (const variant of ["input", "two", "later", "serif18"] as const)
+  test(`ODT footnote story retains authored font and measured placement (${variant}, ${route})`, async () => {
+    const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-footnote/${variant}.odt`, import.meta.url))), route);
+    assert.equal(pdf.pageCount, variant === "later" ? 2 : 1);
+    for (let page = 0; page < pdf.pageCount; page++) {
+      const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
+      const notes = glyphs.filter(glyph => glyph.baselineY < 100);
+      const expected = variant === "serif18" ? [734.1] : variant === "two" ? [721.65, 735.45] : [735.45];
+      const baselines = [...new Set(notes.map(glyph => glyph.baselineY))];
+      assert.equal(baselines.length, expected.length);
+      for (const [index, top] of expected.entries()) {
+        const baseline = baselines[index]!;
+        assert.ok(Math.abs(792 - baseline - top) <= 0.1, `expected baseline ${top}, got ${792 - baseline}`);
+        const line = notes.filter(glyph => glyph.baselineY === baseline);
+        assert.equal(line.map(glyph => glyph.unicode).join(""), `${page + index + 1}FOOTNOTE ${page + index ? "SECOND" : "MARKER"}`);
+        assert.ok(line.every(glyph => glyph.fontSize === (variant === "serif18" ? 18 : 12)));
+        assert.ok(line.every(glyph => glyph.fontName === (variant === "serif18" ? "Times-Roman" : "Helvetica")));
+        assert.ok(Math.abs(line[1]!.bbox[0] - line[0]!.bbox[0] - 17) < 0.15);
+      }
+      const body = glyphs.filter(glyph => glyph.baselineY > 100);
+      assert.ok(Math.abs(792 - body[0]!.baselineY - 65.25) < 0.1);
+      const marker = body.find(glyph => glyph.unicode === String(page + 1))!;
+      assert.equal(marker.fontSize, 7);
+      assert.ok(marker.baselineY > body[0]!.baselineY);
+    }
+  });
+
+for (const route of ["command", "file"] as const) test(`ODT footnote retains inherited paragraph and inline styles (${route})`, async () => {
+  const input = createStoredZipArchive({"content.xml": encode(`<office:document-content ${namespaces}>
+    <office:automatic-styles>
+      <style:style style:name="Base" style:family="paragraph"><style:text-properties fo:font-family="Times New Roman" fo:font-size="18pt"/></style:style>
+      <style:style style:name="Note" style:family="paragraph" style:parent-style-name="Base"/>
+      <style:style style:name="Emphasis" style:family="text"><style:text-properties fo:font-family="Arial" fo:font-size="12pt" fo:font-weight="bold" fo:font-style="italic" fo:color="#ff0000"/></style:style>
+    </office:automatic-styles>
+    <office:body><office:text><text:p>Body<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation>
+      <text:note-body><text:p text:style-name="Note">Serif <text:span text:style-name="Emphasis">red</text:span> serif</text:p><text:p text:style-name="Note">Second line</text:p></text:note-body>
+    </text:note>after.</text:p></office:text></office:body></office:document-content>`)});
+  const pdf = await convert(input, route);
+  const note = pdf.getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY < 100);
+  assert.equal(note.map(glyph => glyph.unicode).join(""), "1Serif red serifSecond line");
+  const emphasized = note.slice(7, 10);
+  assert.equal(emphasized.map(glyph => glyph.unicode).join(""), "red");
+  assert.ok(emphasized.every(glyph => glyph.fontName === "Helvetica-BoldOblique" && glyph.fontSize === 12));
+  assert.ok(emphasized.every(glyph => glyph.color.r === 1 && glyph.color.g === 0 && glyph.color.b === 0));
+  assert.ok([...note.slice(0, 7), ...note.slice(10)].every(glyph => glyph.fontName === "Times-Roman" && glyph.fontSize === 18));
+  assert.ok(note[0]!.baselineY > note.at(-1)!.baselineY);
+  assert.equal(note[1]!.bbox[0], note[16]!.bbox[0]);
 });

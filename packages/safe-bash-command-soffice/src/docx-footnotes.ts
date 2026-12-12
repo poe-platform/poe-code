@@ -1,6 +1,6 @@
 import type { DocxStoryLine } from "./docx-stories.js";
 
-export type FootnoteLine = string | DocxStoryLine<never>;
+export type FootnoteLine = string | (DocxStoryLine<never> & {descent?: number});
 
 /** Reject structures whose visible content we cannot lay out. */
 export function validateNoteElement(name: string, kind: "footnote" | "endnote", value?: string): void {
@@ -19,14 +19,15 @@ export function footnoteHeight(lines: readonly FootnoteLine[]): number {
   return lines.reduce((height, line) => height + (typeof line === "string" ? 15 : line.height), 0);
 }
 
-/** Anchor the final baseline at the bottom margin, respecting adjacent sizes. */
+/** ODT anchors the final font descent; DOCX retains its baseline anchor. */
 export function footnoteBaselines(lines: readonly FootnoteLine[], bottom: number): number[] {
   const baselines = new Array<number>(lines.length);
   let y = bottom, nextAscent = 0;
   for (let index = lines.length - 1; index >= 0; index--) {
     const line = lines[index]!;
-    const descent = typeof line === "string" ? 11 * 0.25 : line.runs.reduce((maximum, run) => "text" in run ? Math.max(maximum, (run.size ?? 11) * 0.25) : maximum, 0);
+    const descent = typeof line === "string" ? 11 * 0.25 : line.descent ?? line.runs.reduce((maximum, run) => "text" in run ? Math.max(maximum, (run.size ?? 11) * 0.25) : maximum, 0);
     if (index < lines.length - 1) y += nextAscent + descent;
+    else if (typeof line !== "string" && line.descent !== undefined) y += descent;
     baselines[index] = y;
     nextAscent = (typeof line === "string" ? 15 : line.height) - descent;
   }

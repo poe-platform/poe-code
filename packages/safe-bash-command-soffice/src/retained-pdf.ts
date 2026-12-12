@@ -18,7 +18,7 @@ import { docxSmallCaps } from "./docx-small-caps.js";
 import { docxRunWidth } from "./docx-run-size.js";
 import { docxBidiParagraph } from "./docx-bidi.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
-import { docxStoryLayout } from "./docx-stories.js";
+import { docxStoryLayout, type DocxStoryStyle } from "./docx-stories.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { useTaggedPdf } from "./pdf-tags.js";
@@ -89,8 +89,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     for (const [index, line] of pageNotes.entries()) {
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;
-        await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left + run.x} ${baselines[index]!} Tm\n`);
-        await pdf.text(run.text, false, "size" in run ? run.size ?? 11 : 11, false, "fontFamily" in run ? run.fontFamily : undefined); await pdf.append("ET\nQ\n");
+        const style: DocxStoryStyle = run, size = style.size ?? 11, baseline = baselines[index]!;
+        const color = style.color ?? "000000";
+        const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
+        await pdf.append(`q\n${rgb} rg\nBT\n1 0 0 1 ${left + run.x} ${baseline} Tm\n`);
+        const advance = await pdf.text(run.text, !!style.bold, size, style.italic, style.fontFamily);
+        await pdf.append("ET\n");
+        if (style.underline) {
+          const bottom = baseline - size * 13 / 120;
+          await pdf.append(`${rgb} RG\n${size * 0.05} w\n${left + run.x} ${bottom} m ${left + run.x + advance} ${bottom} l S\n`);
+        }
+        if (style.strike) {
+          const metrics = docxFontStrike(size, !!style.bold, !!style.italic, style.fontFamily);
+          const y = baseline + Math.round(metrics.offset * 20) / 20;
+          await pdf.append(`${rgb} RG\n${Math.round(metrics.width * 20) / 20} w\n${left + run.x} ${y} m ${left + run.x + advance} ${y} l S\n`);
+        }
+        await pdf.append("Q\n");
       }
     }
     pageNotes = [];

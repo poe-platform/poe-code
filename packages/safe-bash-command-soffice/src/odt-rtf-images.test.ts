@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { encodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries } from "./index.js";
@@ -104,4 +105,58 @@ for (const failure of ["output budget", "input budget", "cancellation", "invalid
   assert.deepEqual(await readFuseFile(fs, "/doc.rtf"), previous);
   assert.deepEqual(await readFuseFile(fs, "/doc.odt"), input);
   assert.equal((await readFuseDirectory(fs, "/")).length, 2);
+});
+
+const jpegDocument = new Uint8Array(readFileSync(new URL("./fixtures/odt-rtf-jpeg.odt", import.meta.url)));
+const jpeg = [...readZipArchiveEntries(jpegDocument)].find(([name]) => name.startsWith("Pictures/"))![1];
+
+test("ODT RTF retains the original JPEG, authored dimensions and marker text", async () => {
+  const { fs, run, error } = await convert(jpegDocument);
+  assert.equal((await run()).exitCode, 0, error());
+  const rtf = new TextDecoder().decode(await readFuseFile(fs, "/doc.rtf"));
+  assert.ok(rtf.includes("\\jpegblip\\picw40\\pich40\\picwgoal720\\pichgoal720 " + Buffer.from(jpeg).toString("hex")));
+  assert.ok(rtf.includes("HEADER preserved"));
+  assert.ok(rtf.includes("ROUNDTRIP marker"));
+  assert.deepEqual(await readFuseFile(fs, "/doc.odt"), jpegDocument);
+});
+
+for (const [name, bytes] of [
+  ["truncated scan", jpeg.subarray(0, jpeg.length - 20)],
+  ["missing end marker", jpeg.subarray(0, jpeg.length - 2)],
+  ["invalid frame", Uint8Array.of(255, 216, 255, 217)]
+] as const) test(`ODT RTF rejects JPEG ${name} atomically`, async () => {
+  const input = document(undefined, bytes), { fs, run, previous } = await convert(input);
+  assert.equal((await run()).exitCode, 1);
+  assert.deepEqual(await readFuseFile(fs, "/doc.rtf"), previous);
+  assert.deepEqual(await readFuseFile(fs, "/doc.odt"), input);
+  assert.equal((await readFuseDirectory(fs, "/")).length, 2);
+});
+
+for (const cancel of [false, true]) test(`ODT RTF streams a large JPEG with bounded reads (cancel=${cancel})`, async t => {
+  // Large legal APP segments ensure the image cannot fit in one read window.
+  const segment = new Uint8Array(60004);
+  segment.set([255, 239, 234, 98]);
+  const large = Buffer.concat([jpeg.subarray(0, 2), segment, segment, jpeg.subarray(2)]);
+  const input = document(undefined, large), controller = new AbortController();
+  const { fs, run, previous, error } = await convert(input, undefined, controller.signal);
+  const read = PagedStorage.prototype.read;
+  let largestRead = 0, cancelled = false;
+  t.mock.method(PagedStorage.prototype, "read", async function (this: PagedStorage, position: number, length: number) {
+    largestRead = Math.max(largestRead, length);
+    const bytes = await read.call(this, position, length);
+    if (cancel && bytes[0] === 255 && bytes[1] === 216) {
+      cancelled = true; controller.abort(new Error("cancel JPEG"));
+    }
+    return bytes;
+  });
+  if (cancel) {
+    await assert.rejects(run);
+    assert.ok(cancelled);
+    assert.deepEqual(await readFuseFile(fs, "/doc.rtf"), previous);
+  } else {
+    assert.equal((await run()).exitCode, 0, error());
+    assert.ok(new TextDecoder().decode(await readFuseFile(fs, "/doc.rtf")).includes(large.toString("hex")));
+  }
+  assert.ok(largestRead <= 65536, `largest read: ${largestRead}`);
+  assert.deepEqual(await readFuseFile(fs, "/doc.odt"), input);
 });

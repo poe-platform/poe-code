@@ -1,3 +1,4 @@
+import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { RetainedTextBlocks, RetainedImage, RetainedTable } from "./retained-blocks.js";
@@ -40,11 +41,20 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   const picture = async (image: RetainedImage) => {
     if (image.pagePosition) throw new Error("Unsupported ODT-to-RTF positioned image");
     const header = await storage.read(image.position, Math.min(24, image.size));
-    if (header.length !== 24 || ![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82].every((byte, at) => header[at] === byte))
-      throw new Error("Unsupported ODT-to-RTF image format: expected PNG");
-    const view = new DataView(header.buffer, header.byteOffset, header.byteLength), width = view.getUint32(16), height = view.getUint32(20);
-    if (!width || !height) throw new Error("Invalid ODT-to-RTF PNG dimensions");
-    await append(`{\\pict\\pngblip\\picw${width}\\pich${height}\\picwgoal${Math.round(image.width * 20)}\\pichgoal${Math.round(image.height * 20)} `);
+    let width: number, height: number, format: string;
+    if (header[0] === 255 && header[1] === 216) {
+      const end = await storage.read(image.position + image.size - 2, 2);
+      if (end[0] !== 255 || end[1] !== 217) throw new Error("Truncated ODT-to-RTF JPEG");
+      const decoded = await decodeJpegToStorage({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, storage, signal);
+      width = decoded.width; height = decoded.height; format = "jpegblip";
+    } else {
+      if (header.length !== 24 || ![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82].every((byte, at) => header[at] === byte))
+        throw new Error("Unsupported ODT-to-RTF image format: expected PNG or JPEG");
+      const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+      width = view.getUint32(16); height = view.getUint32(20); format = "pngblip";
+      if (!width || !height) throw new Error("Invalid ODT-to-RTF PNG dimensions");
+    }
+    await append(`{\\pict\\${format}\\picw${width}\\pich${height}\\picwgoal${Math.round(image.width * 20)}\\pichgoal${Math.round(image.height * 20)} `);
     for (let offset = 0; offset < image.size; offset += 4096) {
       signal.throwIfAborted();
       const bytes = await storage.read(image.position + offset, Math.min(4096, image.size - offset));

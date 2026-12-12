@@ -97,3 +97,27 @@ for (const failure of ["output limit", "cancellation"] as const) it(`keeps sourc
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
   } finally { await fs.destroy(); }
 });
+
+// LibreOffice WASM clamps 8pt tracking to -26 integer twips before PDF rounding.
+for (const route of ["command", "file", "async", "sync"] as const)
+it(`clamps small-font contraction in integer twips (${route})`, async () => {
+  const outputs = [];
+  for (const spacing of [-40, -26]) {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-character-spacing/tracking-clamp-next-body-arial-${spacing}-long.docx`, import.meta.url)));
+    outputs.push(await convert(input, route));
+  }
+  // The supplied WASM outputs are identical, including adjacent unspaced runs.
+  assert.deepEqual(outputs[0], outputs[1]);
+  const glyphs = outputs[0]!;
+  assert.equal(glyphs.map(g => g.unicode).join(""), `Before ${"H".repeat(60)} AfterSecond body paragraph.`);
+  const letters = glyphs.filter(g => g.unicode === "H");
+  for (const glyph of letters) {
+    assert.equal(glyph.fontSize, 8);
+    assert.equal(glyph.baselineY, letters[0]!.baselineY);
+    assert.deepEqual(glyph.matrix.slice(0, 4), [1, 0, 0, 1]);
+  }
+  for (const glyph of glyphs.filter(g => g.unicode !== "H")) assert.equal(glyph.fontSize, 12);
+  // Existing raw-font advance rounding contributes 0.3356pt over 59 advances.
+  const distance = letters.at(-1)!.matrix[4] - letters[0]!.matrix[4];
+  assert.ok(Math.abs(distance - 263.9844) < 0.36, `condensed span: ${distance}`);
+});

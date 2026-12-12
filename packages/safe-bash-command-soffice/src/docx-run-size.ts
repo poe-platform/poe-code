@@ -36,7 +36,8 @@ export function docxRunScale(value: string): number {
 }
 
 export function docxCharacterSpacing(twips: number | undefined, size: number): number {
-  const points = Math.max((twips ?? 0) / 20, -size / 6);
+  // Writer clamps contraction to one sixth of the font height in integer twips.
+  const points = Math.max(twips ?? 0, -Math.trunc(size * 20 / 6)) / 20;
   // Writer emits integer PDF text adjustments in thousandths of the font size.
   return Math.trunc(points * 1000 / size) * size / 1000;
 }

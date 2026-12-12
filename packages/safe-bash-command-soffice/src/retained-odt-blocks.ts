@@ -710,6 +710,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         return value === true || value === "true";
       };
       const exportNotes = enabled("ExportNotesPages"), onlyNotes = exportNotes && enabled("ExportOnlyNotesPages");
+      blocks.slidesAndNotes = exportNotes && !onlyNotes;
       let slides = 0;
       // Impress exports all ordinary slides before the corresponding notes pages.
       for (const notes of exportNotes ? onlyNotes ? [true] : [false, true] : [false]) {

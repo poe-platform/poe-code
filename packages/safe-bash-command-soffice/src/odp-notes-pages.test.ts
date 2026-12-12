@@ -75,3 +75,19 @@ it("uses the notes master layout and keeps an empty notes page for a slide witho
     assert.equal(pdf.getPage(i).width, 600); assert.equal(pdf.getPage(i).height, 800);
   }
 });
+
+// Recorded LibreOffice WASM 24.8 output: select slides separately in each pass.
+const rangeFixture = new Uint8Array(readFileSync(new URL("./fixtures/notes-pages/range.odp", import.meta.url)));
+for (const mode of ["slides", "both", "notes"] as const)
+for (const [range, order] of [["", [1, 2, 3]], ["2", [2]], ["1,3", [1, 3]], ["3,1", [3, 1]]] as const)
+  it(`preserves ODP page selection and dimensions (${mode}, range=${range || "all"})`, async () => {
+    const filter = mode === "both" ? enabled : mode === "notes" ? only : {};
+    const pdf = (await convert({...filter, PageRange: {type: "string", value: range}}, undefined, rangeFixture))!;
+    const passes = mode === "both" ? ["slides", "notes"] : [mode];
+    assert.equal(pdf.pageCount, order.length * passes.length);
+    for (const [pass, kind] of passes.entries()) for (const [index, slide] of order.entries()) {
+      const page = pdf.getPage(pass * order.length + index);
+      assert.equal(page.extractText().trim(), `${kind === "notes" ? "SPEAKER NOTE" : "SLIDE"} ${slide}`);
+      assert.deepEqual([page.width, page.height], kind === "notes" ? [612, 792] : [720, 540]);
+    }
+  });

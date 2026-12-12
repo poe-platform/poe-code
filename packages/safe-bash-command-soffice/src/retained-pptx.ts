@@ -5,7 +5,6 @@ import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
 import { pptxTableCellBorders, pptxTableCellFill, pptxTableStyle } from "./pptx-table-style.js";
 import { pptxTextStyles } from "./pptx-text-styles.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
-import { pdfPageIndices } from "./pdf-filter.js";
 import { usePdfa } from "./pdfa.js";
 import { RetainedSlide, SlideRecords, renderRetainedSlide } from "./retained-slide.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
@@ -1038,12 +1037,6 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     }
   }
   if(markup)await result.add(await literal(html?'</body></html>\n':docxDocumentSuffix));
-  let filterOptions = output?.filterOptions;
-  const range = option('PageRange');
-  if (pdf && exportNotes && !onlyNotes && typeof range === 'string' && range.trim()) {
-    const slides = pdf.pageCount/2, selected = pdfPageIndices(range,slides);
-    filterOptions = JSON.stringify({...filter,PageRange:[...selected.map(page=>page+1),...selected.map(page=>page+slides+1)].join(',')});
-  }
-  if(pdf){const archive=await pdf.save({creator:"LibreOffice Impress (@poe-code/pdf-ast)",width:slideCx/12700,height:slideCy/12700,filterOptions}),position=storage.allocate(archive.size);let written=0;for await(const bytes of archive.read()){await storage.write(position+written,bytes);written+=bytes.length;}return {position,size:archive.size};}
+  if(pdf){const archive=await pdf.save({creator:"LibreOffice Impress (@poe-code/pdf-ast)",width:slideCx/12700,height:slideCy/12700,filterOptions:output?.filterOptions,slidesAndNotes:exportNotes&&!onlyNotes}),position=storage.allocate(archive.size);let written=0;for await(const bytes of archive.read()){await storage.write(position+written,bytes);written+=bytes.length;}return {position,size:archive.size};}
   return result.finish();
 }

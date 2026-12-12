@@ -36,6 +36,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   doNotExpandShiftReturn = false;
   hasUnsupportedOdtTable = false;
   hasComments = false;
+  slidesAndNotes = false;
   pageBackground?: string | undefined;
   slideBackground: string | undefined;
   private readonly slideBackgrounds: IntegerTable;

@@ -19,6 +19,7 @@ export interface RetainedParagraphBox {
 }
 
 export interface RetainedTextBlocks {
+  readonly slidesAndNotes?: boolean;
   readonly documentKeywords?: {position: number; size: number} | undefined;
   readonly documentSubject?: {position: number; size: number} | undefined;
   readonly documentAuthor?: {position: number; size: number} | undefined;

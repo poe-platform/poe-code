@@ -1276,5 +1276,5 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     await yieldTurn(signal);
   });
-  return pdf.save({width, height, title, subject: text.documentSubject, keywords: text.documentKeywords, author: text.documentAuthor, creator: "LibreOffice 24.8 (@poe-code/pdf-ast)", filterOptions});
+  return pdf.save({width, height, title, subject: text.documentSubject, keywords: text.documentKeywords, author: text.documentAuthor, creator: "LibreOffice 24.8 (@poe-code/pdf-ast)", filterOptions, slidesAndNotes: text.slidesAndNotes});
 }

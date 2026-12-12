@@ -98,7 +98,12 @@ for (const notesOnly of [false, true]) it(`applies page range to matching slides
   const pdf = await convert(deck(), {...notesOnly ? only : enabled, PageRange: {type: "string", value: "2,1"}});
   assert.equal(pdf.pageCount, notesOnly ? 2 : 4);
   const expected = notesOnly ? [1, 2] : [1, 2, 1, 2];
-  expected.forEach((id, index) => assert.ok(pdf.getPage(index).extractText().includes(`SLIDE ${id}`)));
+  expected.forEach((id, index) => {
+    const page = pdf.getPage(index), notes = notesOnly || index >= 2;
+    assert.ok(page.extractText().includes(`SLIDE ${id}`));
+    assert.equal(page.extractText().includes(`SPEAKER ${id}`), notes);
+    assert.deepEqual([page.width, page.height], notes ? [600, 800] : [720, 540]);
+  });
   const second = await convert(deck(), {...notesOnly ? only : enabled, PageRange: "2"});
   assert.equal(second.pageCount, notesOnly ? 1 : 2);
   assert.ok(!second.extractText().includes("SLIDE 2"));

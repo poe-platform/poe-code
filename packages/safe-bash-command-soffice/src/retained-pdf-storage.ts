@@ -330,7 +330,7 @@ export class RetainedPdf {
     }
     await this.append(`${formatPdfNumber(width)} 0 0 ${formatPdfNumber(height)} ${formatPdfNumber(x)} ${formatPdfNumber(y)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
   }
-  async save(options: {subject?: {position: number; size: number} | undefined; keywords?: {position: number; size: number} | undefined; author?: {position: number; size: number} | undefined; title?: string | { position: number; size: number } | undefined; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
+  async save(options: {subject?: {position: number; size: number} | undefined; keywords?: {position: number; size: number} | undefined; author?: {position: number; size: number} | undefined; title?: string | { position: number; size: number } | undefined; creator: string; width?: number; height?: number; filterOptions?: string | undefined; slidesAndNotes?: boolean | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const pageSize = this.pageSize.bind(this);
     const {destinations, links, pageLinks} = this;
     const {storage, context, signal, encoder, pages, shapedLines, shapedLineCount, images, pageImages, imageCount, pageCount, unicodeMappings, annotations, pageAnnotations, pageGraphicsStates, standardFonts, embeddedFonts, outlines, tags} = this;
@@ -362,7 +362,10 @@ export class RetainedPdf {
       if (bookmarks === false || bookmarks === "false") outlineCount = 0;
       const range = unwrap("PageRange"), requestedVersion = unwrap("SelectPdfVersion");
       if (typeof range === "string" && range.trim()) {
-        selectedPages = pdfPageIndices(range, pageCount);
+        const slides = options.slidesAndNotes ? pageCount / 2 : pageCount;
+        selectedPages = pdfPageIndices(range, slides);
+        // Impress applies the same source-slide range to both export passes.
+        if (options.slidesAndNotes) selectedPages = [...selectedPages, ...selectedPages.map(page => page + slides)];
         outputPages = selectedPages.length;
         copied = outputPages !== pageCount || selectedPages.some((page, index) => page !== index);
       }

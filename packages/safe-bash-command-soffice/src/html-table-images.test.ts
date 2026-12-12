@@ -71,7 +71,7 @@ it("fits wide cell pictures proportionally and places following text below the f
   assert.ok(before.baselineY > picture.matrix[5] + picture.matrix[3]);
   assert.ok(after.baselineY < picture.matrix[5]);
 });
-it("places cell pictures below wrapped text and preserves the next row's columns", async () => {
+it("keeps cell pictures inline with wrapped text and preserves the next row's columns", async () => {
   const row = `<tr><td>${"Before ".repeat(20)}${image}After</td><td>Beside</td></tr>`;
   const pdf = (await convert(`<table>${row.repeat(2)}</table>`))!;
   const display = pdf.getPage(0).evaluateDisplayList();
@@ -79,8 +79,10 @@ it("places cell pictures below wrapped text and preserves the next row's columns
   for (const [index, picture] of display.images.entries()) {
     const before = display.glyphs.filter(glyph => glyph.unicode === "B").slice(index * 21, index * 21 + 20);
     assert.ok(before[0]!.baselineY > before.at(-1)!.baselineY);
-    assert.ok(before.at(-1)!.baselineY > picture.matrix[5] + 30);
-    assert.ok(display.glyphs.filter(glyph => glyph.unicode === "A")[index]!.baselineY < picture.matrix[5]);
+    assert.ok(before.at(-1)!.baselineY >= picture.matrix[5]);
+    const after = display.glyphs.filter(glyph => glyph.unicode === "A")[index]!;
+    assert.equal(after.baselineY, picture.matrix[5]);
+    assert.equal(after.matrix[4], picture.matrix[4] + picture.matrix[0]);
   }
 });
 it("rejects malformed embedded cell images without replacing output", async () => {

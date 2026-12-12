@@ -24,7 +24,7 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
         // Writer's HTML auto-layout measures on a 96dpi device with integer pixel
         // font heights (VCL ImplNewFont / FreetypeFont). Keep PDF run sizes intact.
         const measuredSize = available === undefined ? size : Math.max(1, Math.round(size / 0.75)) * 0.75;
-        const width = docxRunWidth(character, measuredSize, !!active?.bold, !!active?.italic, active?.fontFamily);
+        const width = active?.image ? active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0) : docxRunWidth(character, measuredSize, !!active?.bold, !!active?.italic, active?.fontFamily);
         if (" \t\r\n".includes(character)) word = 0;
         else word += width;
         line = "\r\n".includes(character) ? 0 : line + width;

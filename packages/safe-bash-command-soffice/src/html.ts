@@ -351,7 +351,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       while (table.styles[styleIndex] && table.styles[styleIndex]!.end <= index) styleIndex++;
       const active = table.styles[styleIndex], previous = styles.at(-1);
       if (active && active.start <= index) {
-        if (previous?.end === text.length && previous.uri === active.uri && previous.color === active.color && previous.bold === active.bold && previous.italic === active.italic && previous.fontFamily === active.fontFamily && previous.size === active.size && previous.underline === active.underline && previous.strike === active.strike) previous.end++;
+        if (!active.image && !previous?.image && previous?.end === text.length && previous.uri === active.uri && previous.color === active.color && previous.bold === active.bold && previous.italic === active.italic && previous.fontFamily === active.fontFamily && previous.size === active.size && previous.underline === active.underline && previous.strike === active.strike) previous.end++;
         else styles.push({...active, start: text.length, end: text.length + 1});
       }
       text += space ? " " : character;
@@ -364,8 +364,15 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       const paragraphs = table.paragraphs.at(-1)!.at(-1)!, previous = paragraphs.at(-1);
       // Carry the gap between imported blocks separately from their measured lines.
       const before = table.top - (previous ? previous.top + (previous.image?.height ?? 15) : 0);
-      paragraphs.push({left: 0, top: table.top, before, ...content, margins: [table.padding, table.padding], lineSpacing: table.lineSpacing ?? {line: 240, rule: "auto"}});
-      table.top += 15;
+      if (content.styles.every(style => style.image) && content.text === "\ufffc".repeat(content.styles.length)) {
+        for (const [index, style] of content.styles.entries()) {
+          paragraphs.push({left: 0, top: table.top, before: index ? 0 : before, after: 283 / 20, text: "", styles: [], image: style.image!});
+          table.top += style.image!.height;
+        }
+      } else {
+        paragraphs.push({left: 0, top: table.top, before, ...content, margins: [table.padding, table.padding], lineSpacing: table.lineSpacing ?? {line: 240, rule: "auto"}});
+        table.top += 15;
+      }
     }
     table.offset = table.cell?.length ?? 0;
     table.styleOffset = table.styles.length;
@@ -528,14 +535,10 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       } else if (tag === "img" && !exit && images && table.cell !== undefined && "attrs" in node) {
         const image = htmlDataImage(node.attrs);
         if (image) {
-          flushCell(table);
-          const paragraphs = table.paragraphs.at(-1)!.at(-1)!, previous = paragraphs.at(-1);
-          const before = table.top - (previous ? previous.top + (previous.image?.height ?? 15) : 0);
-          // Anchored graphics retain the HTML paragraph's 5mm lower spacing,
-          // including when no explicit p surrounds the image.
-          paragraphs.push({left: 0, top: table.top, before, after: 283 / 20, text: "", styles: [],
-            image: {bytes: image.imageBytes!, width: image.width!, height: image.height!}});
-          table.top += image.height!;
+          table.styles.push({start: table.cell.length, end: table.cell.length + 1, bold: false, italic: false,
+            size: style.size ?? 12, fontFamily: style.fontFamily ?? "Times-Roman",
+            image: {bytes: image.imageBytes!, width: image.width!, height: image.height!, margins: image.imageMargins}});
+          table.cell += "\uFFFC";
         }
       } else if (tag === "br" && !exit) append("\n", style);
       else if (boundaries.has(tag)) {

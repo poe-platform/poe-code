@@ -224,9 +224,9 @@ test("HTML cell underline ranges survive whitespace, resets, images and followin
   const png = Buffer.from(encodePng({width: 1, height: 1, data: new Uint8Array([255, 0, 0, 255])})).toString("base64");
   const body = `<table><tr><td><u> A<span>  B</span><span style="text-decoration:none"> C </span>D</u><img src="data:image/png;base64,${png}"> <u>E</u> F</td><td>G</td></tr><tr><td>H</td></tr></table>`;
   const [block] = parseHtmlBlocks(body, true);
-  assert.deepEqual(block!.rows, [["A B C D E F", "G"], ["H"]]);
+  assert.deepEqual(block!.rows, [["A B C D\ufffc E F", "G"], ["H"]]);
   assert.deepEqual(block!.cellParagraphs![0]![0]!.filter(p => !p.image).map(p =>
-    p.styles.filter(s => s.underline).map(s => p.text.slice(s.start, s.end))), [["A B", "D"], ["E"]]);
+    p.styles.filter(s => s.underline).map(s => p.text.slice(s.start, s.end))), [["A B", "D", "E"]]);
   const [page] = await convert(body, "command");
   assert.equal(page!.images.length, 1);
   for (const glyph of page!.glyphs.filter(g => g.unicode !== " ")) {

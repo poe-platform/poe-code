@@ -35,9 +35,9 @@ export class DocxCellLines {
     this.height += advance;
     return {start, end, width, top, height: this.spacing ? advance - ascent + 10 : 10 + Math.max(0, (size - 10) * 0.5)};
   }
-  *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily) {
-    const ascent = this.spacing ? docxParagraphAscent(size, bold, italic, family) : size;
-    const descent = this.spacing ? Math.round(docxFontHeight(size, bold, italic, family) * 20) / 20 - ascent : 0;
+  *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number) {
+    const ascent = imageHeight ?? (this.spacing ? docxParagraphAscent(size, bold, italic, family) : size);
+    const descent = imageHeight === undefined && this.spacing ? Math.round(docxFontHeight(size, bold, italic, family) * 20) / 20 - ascent : 0;
     this.emptyAscent = ascent;
     this.emptyDescent = descent;
     if (character === '\n' || character === '\r') {

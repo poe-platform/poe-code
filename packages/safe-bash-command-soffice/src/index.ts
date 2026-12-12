@@ -1507,7 +1507,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const paragraphs: NonNullable<DocBlock["cellParagraphs"]>[number][number] = block.cellParagraphs?.[rowIndex]?.[column]?.length
           ? block.cellParagraphs[rowIndex]![column]!
           : !block.htmlAutoWidth && (block.cellDirections?.[rowIndex]?.[column] || !block.cellStyles?.[rowIndex]?.[column]?.some(style => style.size !== undefined || style.highlight)) ? [] : [{left: 0, top: 0, text, styles: block.cellStyles?.[rowIndex]?.[column] ?? [], margins: [cellPadding, cellPadding]}];
-        let extraTop = 0, paragraphTop = 0, previousAfter = 0;
+        // Inline graphics supply their own ascent; the page cursor already
+        // reserves the body baseline inset for the cell's first paragraph.
+        let extraTop = 0, paragraphTop = twipSpacing && paragraphs[0]?.styles.some(style => style.image) ? -layout.baselineInset : 0, previousAfter = 0;
         return paragraphs.flatMap(paragraph => {
           if (paragraph.image) {
             const scale = Math.min(1, Math.max(1, (columnWidths?.[column] ?? colWidth) - cellPadding * 2) / paragraph.image.width);
@@ -1526,7 +1528,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const character of paragraph.text) {
             while (paragraph.styles[styleIndex] && paragraph.styles[styleIndex]!.end <= position) styleIndex++;
             const next = paragraph.styles[styleIndex], active = next && next.start <= position ? next : undefined;
-            spans.push(...lines.add(character, character.length, docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily), active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily));
+            const image = active?.image;
+            const advance = image ? image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0) : docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily);
+            spans.push(...lines.add(character, character.length, advance, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily,
+              image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : undefined));
             position += character.length;
           }
           spans.push(lines.finish());
@@ -1653,9 +1658,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
             const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
             const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length);
-            const value = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : cellText.slice(offset, end), font = runFont(active?.fontFamily, active?.bold, active?.italic, value);
+            const value = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : active?.image ? "" : cellText.slice(offset, end), font = runFont(active?.fontFamily, active?.bold, active?.italic, value);
             const y = paragraph.top !== undefined ? rowTop - 16 - paragraph.top - offsetY : direction ? 0 : vertical ? rowTop - 16 - offsetY : exact || cellParagraphs?.[rIdx]?.some(cell => cell.length) ? rowTop - 16 : rowBottom + 6;
             const size = active?.size ?? 10;
+            if (active?.image) {
+              const image = active.image;
+              page.drawImage(doc.embedPng(image.bytes), {x: x + (image.margins?.left ?? 0), y: y + (image.margins?.bottom ?? 0), width: image.width, height: image.height});
+              x += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
+              offset = end; draws++;
+              continue;
+            }
             if (active?.highlight) {
               const {ascent, descent} = docxHighlightMetrics(size, !!active.bold, !!active.italic, active.fontFamily);
               page.drawRect({x, y: y - descent, width: font.widthOfTextAtSize(value, size), height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
@@ -2649,6 +2661,7 @@ function* runSofficeSteps(
             for (const style of block.styles ?? []) if (style.image) style.image.bytes = yield* renderHtmlSvg(style.image.bytes);
             for (const row of block.cellParagraphs ?? []) for (const cell of row) for (const paragraph of cell) {
               if (paragraph.image) paragraph.image.bytes = yield* renderHtmlSvg(paragraph.image.bytes);
+              for (const style of paragraph.styles) if (style.image) style.image.bytes = yield* renderHtmlSvg(style.image.bytes);
             }
           }
           // Writer HTML uses 2cm left and 1cm right/top/bottom page margins, in twips.

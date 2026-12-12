@@ -47,7 +47,7 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
       for (const [index, line] of covered.entries()) {
         // Liberation Sans device-rounded geometry: single center/width and double centers/width.
         const metrics = new Map([[11, [1.2, 0.6, 0.8, 2.1, 0.4]], [18, [2, 1, 1.4, 3.2, 0.6]],
-          [20, [2.2, 1.1, 1.5, 3.6, 0.7]], [7.15, [0.8, 0.4, 0.5, 1.4, 0.2]]]).get(glyph.fontSize)!;
+          [20, [2.2, 1.1, 1.5, 3.6, 0.7]], [6.4, [0.8, 0.4, 0.5, 1.4, 0.2]], [7.15, [0.8, 0.4, 0.5, 1.4, 0.2]]]).get(glyph.fontSize)!;
         const width = covered.length === 1 ? metrics[1]! : metrics[4]!;
         const offset = covered.length === 1 ? metrics[0]! : metrics[2 + index]!;
         assert.ok(Math.abs(line.width - width) < 0.001);

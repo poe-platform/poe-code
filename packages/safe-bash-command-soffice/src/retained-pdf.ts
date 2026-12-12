@@ -6,7 +6,7 @@ import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { cosString, formatPdfNumber, serializeCosNodeBytes } from "@poe-code/pdf-ast";
-import { odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
+import { docxScript, odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
 import { formatCounter } from "./retained-docx-numbering.js";
@@ -874,7 +874,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           ? frameMetrics.height
           : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
         const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? character.toUpperCase() : character;
-        const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
+        const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         const kern = continuesRunKerning(previousStyle, active) && active && !active.math && !active.image && !active.pageField
           && !previousStyle?.math && !previousStyle?.image && !previousStyle?.pageField
           && active.verticalAlign === previousStyle?.verticalAlign && active.smallCaps === previousStyle?.smallCaps && !bidi
@@ -1202,7 +1202,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (!wave) return;
         const {active, left, right, rise, paint} = wave;
         await pdf.append(`ET\nq\n${paint} RG\n`);
-        await pdf.waveUnderline(left, right, y + rise, (active.size ?? size) * (active.verticalAlign ? 0.65 : 1), active.bold ?? heading, !!active.italic, active.fontFamily);
+        await pdf.waveUnderline(left, right, y + rise, docxScript(active.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size, active.bold ?? heading, !!active.italic, active.fontFamily);
         await pdf.append(`Q\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
         wave = undefined;
       };
@@ -1213,7 +1213,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           else wave = {active, left: runLeft, right: runRight, rise, paint};
         }
         const runSize = active.size ?? size;
-        const paintSize = active.verticalAlign ? runSize * 0.65 : runSize;
+        const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size;
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const strike = active.fontStrike ? docxFontStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : active.strike === true ? docxSingleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
@@ -1247,8 +1247,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
           hasRevision ||= !!active?.revision;
-          const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
-          const rise = active?.baselineRise ?? (active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
+          const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size;
+          const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).baselineRise;
           const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), docxRunWidth(".", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
           if (active?.underlineTab && active.underline === 1) {
             const color = active.color;
@@ -1303,7 +1303,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             paintedStyle = active;
             if (range.space) {
-              const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
+              const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size;
               const kern = kernEnabled ? runKerning(paintedCharacter, " ", previousPaintedStyle?.bold ?? heading, !!previousPaintedStyle?.italic, previousPaintedStyle?.fontFamily) * paintedSize : 0;
               if (kern) { x += kern; await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`); }
               paintedCharacter = " "; paintedSize = paintSize;
@@ -1377,8 +1377,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               x += math.width * runSize;
               await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
             } else {
-              const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
-              const rise = active?.baselineRise ?? (active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
+              const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size;
+              const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).baselineRise;
               if (rise) await pdf.append(`${rise} Ts\n`);
               let firstCharacter = true;
               const draw = async (value: string) => {
@@ -1436,7 +1436,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
             }
             if ((active?.underline || active?.strike) && !active.math && !active.image) {
-              const rise = range.space ? 0 : active.baselineRise ?? (active.verticalAlign === "superscript" ? runSize * 0.35 : active.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
+              const rise = range.space ? 0 : active.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).baselineRise;
               await decorate(active, runLeft, x, rise, paint, range.space);
             }
             if (link) link.right = x;
@@ -1455,7 +1455,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
           const next = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
-          const paintSize = (active?.size ?? size) * (active?.verticalAlign ? 0.65 : 1);
+          const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size;
           const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (next - offset);
           if (active && ((!frame && retainGaps) || active.revision) && (active.underline || active.strike) && !active.math && !active.image) {
             hasRevision ||= !!active.revision;

@@ -1,3 +1,4 @@
+import {docxScript} from "./docx-font-height.js";
 import createBidi, {type Bidi} from "bidi-js";
 import fontkit, {type Font, type GlyphRun} from "@pdf-lib/fontkit";
 import {PdfError, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
@@ -60,7 +61,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
     const font = typeof simple !== "string" ? simple : simple === "standard"
       ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : docxEmbeddedFont("Unicode", style?.fontFamily);
     if (!control(cp) && !font.getGlyphId(cp) && char.trim()) throw new PdfError("E_CAPABILITY", `Word PDF has no supported font for U+${cp.toString(16).toUpperCase()}`);
-    const size = (style?.size ?? (heading ? 18 : 11)) * (style?.verticalAlign ? 0.65 : 1);
+    const size = docxScript(style?.size ?? (heading ? 18 : 11), style?.verticalAlign, bold, italic, style?.fontFamily).size;
     indices.set(byte, i);
     for (let j = 0; j < char.length; j++) {byteOffsets[i + j] = byte; selected[i + j] = {font, style, size};}
     byte += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4; i += char.length;

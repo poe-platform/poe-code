@@ -1,3 +1,4 @@
+import {docxScript} from "./docx-font-height.js";
 import { PdfWatermark } from "./pdf-watermark.js";
 import { courierPdfFont } from "./courier-pdf-font.js";
 import { docxWaveUnderline, docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
@@ -139,7 +140,7 @@ export class RetainedPdf {
       if (!resource) {resource = {name: `Embedded${this.embeddedFonts.size}`, glyphs: new Map()}; this.embeddedFonts.set(glyph.font, resource);}
       resource.glyphs.set(glyph.id, glyph.unicode);
       const style = glyph.style, size = style?.size ?? glyph.size;
-      const rise = style?.baselineRise ?? (style?.verticalAlign === "superscript" ? size * 0.35 : style?.verticalAlign === "subscript" ? -size * 0.2 : 0);
+      const rise = style?.baselineRise ?? docxScript(size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily).baselineRise;
       const left = x + glyph.x, bottom = y + glyph.y + rise;
       if (style?.highlight) {
         const highlight = style.highlight;

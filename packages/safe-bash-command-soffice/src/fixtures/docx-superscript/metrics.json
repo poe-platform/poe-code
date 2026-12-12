@@ -1,0 +1,146 @@
+[
+  {
+    "name": "arial-8-baseline",
+    "size": 8.0,
+    "rise": 0.0,
+    "bodyY": 83.25,
+    "nextY": 109.1,
+    "advance": 8.67
+  },
+  {
+    "name": "arial-8-superscript",
+    "size": 4.6,
+    "rise": 3.1,
+    "bodyY": 83.25,
+    "nextY": 109.1,
+    "advance": 6.37
+  },
+  {
+    "name": "arial-12-baseline",
+    "size": 12.0,
+    "rise": 0.0,
+    "bodyY": 83.25,
+    "nextY": 109.1,
+    "advance": 11.32
+  },
+  {
+    "name": "arial-12-superscript",
+    "size": 7.0,
+    "rise": 4.75,
+    "bodyY": 83.25,
+    "nextY": 109.1,
+    "advance": 7.97
+  },
+  {
+    "name": "arial-24-baseline",
+    "size": 24.0,
+    "rise": 0.0,
+    "bodyY": 94.55,
+    "nextY": 124.95,
+    "advance": 19.32
+  },
+  {
+    "name": "arial-24-superscript",
+    "size": 13.9,
+    "rise": 9.45,
+    "bodyY": 94.55,
+    "nextY": 124.95,
+    "advance": 12.57
+  },
+  {
+    "name": "times-8-baseline",
+    "size": 8.0,
+    "rise": 0.0,
+    "bodyY": 83.25,
+    "nextY": 109.1,
+    "advance": 9.12
+  },
+  {
+    "name": "times-8-superscript",
+    "size": 4.6,
+    "rise": 3.15,
+    "bodyY": 83.25,
+    "nextY": 109.1,
+    "advance": 6.62
+  },
+  {
+    "name": "times-12-baseline",
+    "size": 12.0,
+    "rise": 0.0,
+    "bodyY": 83.25,
+    "nextY": 109.15,
+    "advance": 11.97
+  },
+  {
+    "name": "times-12-superscript",
+    "size": 7.0,
+    "rise": 4.7,
+    "bodyY": 83.25,
+    "nextY": 109.15,
+    "advance": 8.32
+  },
+  {
+    "name": "times-24-baseline",
+    "size": 24.0,
+    "rise": 0.0,
+    "bodyY": 94.4,
+    "nextY": 124.95,
+    "advance": 20.67
+  },
+  {
+    "name": "times-24-superscript",
+    "size": 13.9,
+    "rise": 9.4,
+    "bodyY": 94.4,
+    "nextY": 124.95,
+    "advance": 13.37
+  },
+  {
+    "name": "mono-8-baseline",
+    "size": 8.0,
+    "rise": 0.0,
+    "bodyY": 83.25,
+    "nextY": 109.1,
+    "advance": 8.12
+  },
+  {
+    "name": "mono-8-superscript",
+    "size": 4.6,
+    "rise": 2.9,
+    "bodyY": 83.25,
+    "nextY": 109.1,
+    "advance": 6.07
+  },
+  {
+    "name": "mono-12-baseline",
+    "size": 12.0,
+    "rise": 0.0,
+    "bodyY": 83.25,
+    "nextY": 110.3,
+    "advance": 10.52
+  },
+  {
+    "name": "mono-12-superscript",
+    "size": 7.0,
+    "rise": 4.2,
+    "bodyY": 83.25,
+    "nextY": 110.3,
+    "advance": 7.47
+  },
+  {
+    "name": "mono-24-baseline",
+    "size": 24.0,
+    "rise": 0.0,
+    "bodyY": 92.0,
+    "nextY": 124.5,
+    "advance": 17.72
+  },
+  {
+    "name": "mono-24-superscript",
+    "size": 13.9,
+    "rise": 8.4,
+    "bodyY": 92.0,
+    "nextY": 124.5,
+    "advance": 11.67
+  }
+]

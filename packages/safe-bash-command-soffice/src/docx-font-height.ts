@@ -158,6 +158,13 @@ export function rtfSubscript(size: number, bold: boolean, italic: boolean, famil
   return {size: reduced, baselineRise: (Math.round(reduced * descent * 10) - Math.round(size * descent * 10)) / 10};
 }
 
+/** Ordinary Word scripts share one paint size across measurement, glyphs and decoration. */
+export function docxScript(size: number, alignment: "superscript" | "subscript" | undefined, bold = false, italic = false, family: DocxFontFamily = "Helvetica") {
+  if (alignment === "subscript") return {size: size * 0.65, baselineRise: -size * 0.2};
+  if (alignment === "superscript") return rtfSuperscript(size, bold, italic, family);
+  return {size, baselineRise: 0};
+}
+
 /** Single strike position and thickness from the selected face's OS/2 metrics. */
 export function docxFontStrike(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
   const font = metrics(bold, italic, family, resolved);

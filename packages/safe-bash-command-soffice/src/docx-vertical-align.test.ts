@@ -55,8 +55,8 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) for (const alignment o
     assert.equal(glyphs.map(g => g.unicode).join(""), "BeforeTargetResetAfter");
     assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(12)].every(g => g.baselineY === 720 && g.fontSize === 11));
     for (const glyph of glyphs.slice(6, 12)) {
-      assert.equal(glyph.fontSize, alignment === "baseline" ? 11 : 7.15);
-      assert.equal(glyph.baselineY, alignment === "superscript" ? 723.85 : alignment === "subscript" ? 717.8 : 720);
+      assert.equal(glyph.fontSize, alignment === "baseline" ? 11 : alignment === "superscript" ? 6.4 : 7.15);
+      assert.equal(glyph.baselineY, alignment === "superscript" ? 724.45 : alignment === "subscript" ? 717.8 : 720);
     }
   });
 }

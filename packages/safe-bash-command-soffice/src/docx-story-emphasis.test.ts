@@ -7,6 +7,7 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import { renderDocxStory } from "./docx-stories.js";
 import measurements from "./fixtures/docx-story-emphasis/metrics.json" with {type: "json"};
+import scriptMeasurements from "./fixtures/docx-story-emphasis-script/metrics.json" with {type: "json"};
 
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -63,6 +64,35 @@ it(`retains DOCX story emphasis ${sample.name} (${route})`, async () => {
     const bounds = [Math.min(...points.map(p => p[0]!)), Math.min(...points.map(p => p[1]!)), Math.max(...points.map(p => p[0]!)), Math.max(...points.map(p => p[1]!))];
     for (let edge = 0; edge < 4; edge++) close(bounds[edge]!, sample.marks[index]![edge]!, "mark ink bounds", 0.2);
     assert.equal(mark.segments.filter(s => s.kind === "close").length, sample.name.endsWith("circle") ? 2 : 1, "circle has an open center");
+  }
+});
+
+// Paired automatic-script controls from the same recorded WASM build.
+for (const route of ["command", "file", "async", "sync"] as const) for (const sample of scriptMeasurements)
+it(`retains DOCX story script emphasis ${sample.name} (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-emphasis-script/${sample.name}.docx`, import.meta.url)));
+  const {glyphs, paths} = await convert(input, route);
+  const marked = glyphs.filter(g => g.unicode === "H");
+  assert.equal(marked.length, 4);
+  const story = glyphs.filter(g => sample.name.startsWith("header") ? g.baselineY > 720 : g.baselineY < 100);
+  assert.equal(story.map(g => g.unicode).join(""), "Before HH HH After");
+  for (const glyph of story.filter(g => g.fontSize !== sample.size)) {
+    assert.equal(glyph.fontSize, 12, "neighboring text keeps its font size");
+    close(glyph.baselineY, sample.storyY, "neighboring story baseline", 0.051);
+  }
+  close(glyphs.find(g => g.unicode === "X")!.baselineY, sample.bodyY, "body clearance", 0.051);
+  close(glyphs.find(g => g.unicode === "S")!.baselineY, sample.nextY, "following body paragraph", 0.051);
+  for (const [index, glyph] of marked.entries()) {
+    assert.equal(glyph.fontSize, sample.size, "emphasis does not change script size");
+    close(glyph.baselineY, sample.baseline, "script baseline including emphasis", 0.051);
+    close(glyph.matrix[4]!, sample.glyphX[index]!, "glyph origin and advance", 0.15);
+  }
+  assert.equal(paths.length, sample.marks.length, "spaces and neighboring runs remain unmarked");
+  for (const [index, mark] of paths.entries()) {
+    assert.deepEqual(mark.fillColor, marked[index]!.color);
+    const points = mark.segments.flatMap(segment => "x" in segment ? [[segment.x, segment.y]] : []);
+    const bounds = [Math.min(...points.map(p => p[0]!)), Math.min(...points.map(p => p[1]!)), Math.max(...points.map(p => p[0]!)), Math.max(...points.map(p => p[1]!))];
+    for (let edge = 0; edge < 4; edge++) close(bounds[edge]!, sample.marks[index]![edge]!, "script mark ink bounds", 0.2);
   }
 });
 

@@ -761,7 +761,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
             style.baselineRise = docxPosition(style.position, style.size ?? 11, style.bold, style.italic, style.fontFamily).baselineRise;
           } else if (inherited.verticalAlign) {
             style.escapementSize = style.size ?? 11;
-            Object.assign(style, docxScript(style.size ?? 11, inherited.verticalAlign, style.bold, style.italic, style.fontFamily));
+            Object.assign(style, docxScript(style.size ?? 11, inherited.verticalAlign, style.bold, style.italic, style.fontFamily, style.emphasis));
           }
         }
         if (element.localName === "drawing") {

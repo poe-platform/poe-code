@@ -149,8 +149,7 @@
       "category": "capabilities",
       "tasks": [
         "format-provider-registry",
-        "unassigned",
-        "canonical-differential-corpus"
+        "unassigned"
       ],
       "unit": "source-register obligations; not distinct semantic features",
       "implemented": 0,
@@ -603,52 +602,6 @@
     "futureExplicitAuthorization": "Atomic owned-file Conventional Commits on main; manually run appropriate checks; push directly to main only when explicitly requested; monitor GitHub publication to success before claiming release.",
     "readmeEdited": false,
     "branch": "main"
-  },
-  "canonicalDifferential": {
-    "register": "docs/ssconvert/canonical-differential-register.json",
-    "verification": "docs/ssconvert/canonical-differential-verification.json",
-    "denominator": 2364,
-    "categories": {
-      "option": 320,
-      "short-option": 70,
-      "parser": 11,
-      "action-precedence": 72,
-      "help": 16,
-      "group-alias": 69,
-      "file_opener": 20,
-      "file_saver": 27,
-      "solver": 3,
-      "function-manifest": 651,
-      "function-descriptor": 653,
-      "property": 192,
-      "analysis": 31,
-      "workbook-profile": 6,
-      "print-chart": 19,
-      "upstream-research": 204
-    },
-    "stateCounts": {
-      "unmeasured": 2364
-    },
-    "versionProfile": "blocked",
-    "implemented": 0,
-    "failed": 0,
-    "unmeasured": 2364,
-    "unsupported": 0,
-    "unit": "declared canonical differential obligations, overlapping manifest/descriptor requirements; not exhaustive state space",
-    "verificationHistorical": {
-      "passed": 0,
-      "missing": 2363,
-      "blocked": 1,
-      "mismatched": 0
-    },
-    "blocker": "F-current-candidate-differential",
-    "nativeProfileStatus": "blocked; retained Linux oracle cannot execute on Darwin and Docker was unavailable in canonical capture",
-    "censusBinding": {
-      "recordedSha256": "1e602015a9a35ac250c6b18a9f7a3ef60f4f23e1570fe88b1e2052dd25a36420",
-      "currentSha256": "61e6106d6457c4c6bfea3eff24e3ee87c05fd278b9e6347701524f6ca1016632",
-      "matches": false,
-      "note": "Audit adds qualification metadata to current coverage.json. Historical canonical receipt remains unchanged and does not certify it."
-    }
   },
   "currentUnitCaseEvidence": {
     "countingRule": "Each passed file assigned once by path family; root engine/public/canonical files counted as capabilities. Category counts are executed unit cases, not source semantic feature passes.",

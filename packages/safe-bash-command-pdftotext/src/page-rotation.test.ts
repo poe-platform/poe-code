@@ -1,4 +1,4 @@
-import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument, cosArray, cosNumber, cosDict, cosName, cosString, dictGet, dictSet } from "@poe-code/pdf-ast";
@@ -38,6 +38,7 @@ async function extract(input: Uint8Array, flags: string[], retained: boolean) {
     stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
   });
   assert.equal(result.exitCode, 0);
+  assert.deepEqual(await readFuseFile(fs, "/input.pdf"), input);
   assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   return Buffer.concat(chunks).toString();
 }
@@ -101,6 +102,7 @@ async function html(input: Uint8Array, flags: string[], retained: boolean) {
     stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
   });
   assert.equal(result.exitCode, 0);
+  assert.deepEqual(await readFuseFile(fs, "/input.pdf"), input);
   assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   return Buffer.concat(chunks).toString();
 }
@@ -123,5 +125,22 @@ for (const retained of [false, true]) for (const flags of [["-xml"], ["-xml", "-
       A: cosDict({ S: cosName("URI"), URI: cosString("https://example.test/report") }) })]));
     const output = await html(doc.save(), flags, retained);
     assert.ok(output.includes('<a href="https://example.test/report">Landscape Report Title</a>'));
+  });
+}
+
+// Recorded Poppler output for adjacent lines: composing turns never adds a paragraph.
+// Large-gap controls preserve existing paragraph order; native reverses distant upward runs.
+for (const retained of [false, true]) for (const matrix of ["1 0 0 1", "0 1 -1 0", "-1 0 0 -1", "0 -1 1 0"]) {
+  for (const gap of [12, 50]) for (const raw of [false, true]) it(`preserves combined rotation spacing (${matrix}, gap=${gap}, raw=${raw}, retained=${retained})`, async () => {
+    const doc = PdfDocument.create(), page = doc.addPage([200, 200]);
+    dictSet(page.pageDict, "MediaBox", cosArray([-100, -100, 100, 100].map(value => cosNumber(value))));
+    page.setRotation(90);
+    const font = doc.cos.allocateObject(cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Helvetica") }));
+    dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F1: font }) }));
+    page.setRawContentStream(`q ${matrix} 0 0 cm BT /F1 10 Tf 0 0 Td (FIRST WORD) Tj 0 -${gap} Td (SECOND LINE) Tj 0 ${gap + 120} Td (OUTSIDE) Tj ET Q`);
+    const input = doc.save(), before = input.slice();
+    assert.equal(await extract(input, raw ? ["-raw"] : [], retained),
+      raw ? "FIRST WORD\nSECOND LINE\f" : `FIRST WORD${gap === 12 ? "\n" : "\n\n"}SECOND LINE\n\n\f`);
+    assert.deepEqual(input, before);
   });
 }

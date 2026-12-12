@@ -1,7 +1,7 @@
 import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { streamBidiText } from "./bidi-text-stream.js";
 import { textDirectionBalance } from "./bidi-text.js";
-import { continuesTextFlow } from "./text-flow.js";
+import { continuesTextFlow, textFlowBox } from "./text-flow.js";
 import {PdfTextRecordOrder} from "./text-record-order.js";
 import {logicalTextGlyphs} from "./logical-text-glyphs.js";
 import {orderedTextGlyphs,type PdfOrderedTextGlyph} from "./ordered-text-glyphs.js";
@@ -127,9 +127,9 @@ export class PdfRawTextIndex {
     const sorted=ordered?orderedTextGlyphs(source,backing,this.storage,orderOptions):undefined;
     const input=sorted?(this.options.mode === "logical"?logicalTextGlyphs(sorted,backing,this.storage,orderOptions):sorted):source;
     type Box = [number, number, number, number];
-    type Line = { vertical: boolean; type3Size: number | undefined; baseline: number; firstWord: number; lastWord: number; count: number; bbox?: Box; fontSize: number; prefix: string; prefixStarted: boolean };
-    type Block = { kind: number; firstLine: number; count: number; bbox: Box };
-    let line: Line | undefined, block: Block | undefined, previousLine: { bbox: Box; baseline: number; fontSize: number } | undefined;
+    type Line = { direction: ReturnType<typeof textDirection>; vertical: boolean; type3Size: number | undefined; baseline: number; firstWord: number; lastWord: number; count: number; bbox?: Box; fontSize: number; prefix: string; prefixStarted: boolean };
+    type Block = { direction: ReturnType<typeof textDirection>; kind: number; firstLine: number; count: number; bbox: Box };
+    let line: Line | undefined, block: Block | undefined, previousLine: { direction: ReturnType<typeof textDirection>; bbox: Box; baseline: number; fontSize: number } | undefined;
     let word: { first: PdfTextGeometry; position: number; start: number; units: number; bbox: Box; fontSize: number; fontPosition:number; fontUnits:number; color: PdfRgbColor; firstRun: number; lastRun: number; runCount: number } | undefined;
     let run: { htmlTransform: ReturnType<typeof htmlTextTransform>; htmlBBox: Box; htmlAnchor: readonly [number, number] | undefined; start: number; units: number; bbox: Box; fontSize: number; fontPosition: number; fontUnits: number; color: PdfRgbColor } | undefined;
     let previousGlyph: PdfTextGeometry | undefined, previousSpace = false;
@@ -165,7 +165,7 @@ export class PdfRawTextIndex {
     const flushBlock = async () => {
       if (!block) return;
       if (this.blockCount >= maximum(this.options.maxBlocks)) throw new PdfError("E_LIMIT", "PDF text block limit exceeded");
-      const position = this.allocate(64); await this.writeRecord(position, [0, block.firstLine, block.count, ...block.bbox, block.kind]);
+      const position = this.allocate(80); await this.writeRecord(position, [0, block.firstLine, block.count, ...block.bbox, block.kind, block.direction.ux, block.direction.uy]);
       await this.link(lastBlock, position); this.firstBlock ||= position; lastBlock = position; this.blockCount++; block = undefined;
     };
     const flushLine = async () => {
@@ -175,16 +175,18 @@ export class PdfRawTextIndex {
       const position = this.allocate(72); await this.writeRecord(position, [0, line.firstWord, line.count, ...line.bbox!, line.baseline, Number(line.vertical)]);
       await this.link(lastLine, position); lastLine = position; lineCount++;
       const prefix = line.prefix, kind = line.fontSize >= 15 ? 1 : prefix.startsWith("•") || ((prefix.startsWith("-") || prefix.startsWith("*")) && (prefix[1] === " " || prefix[1] === "\t")) ? 2 : 0;
-      const gap = previousLine ? previousLine.baseline - line.baseline : 0;
+      const gap = previousLine ? previousLine.direction.normal - line.direction.normal : 0;
+      const box = textFlowBox(line.bbox!, line.direction);
+      const previousBox = previousLine && textFlowBox(previousLine.bbox, previousLine.direction);
+      const sameDirection = previousLine && previousLine.direction.ux * line.direction.ux + previousLine.direction.uy * line.direction.uy > 0.85;
       const sameKind = block?.kind === kind && (kind === 0 || (ordered && kind === 1 && line.fontSize === previousLine?.fontSize));
       const midpoint = (this.options.pageWidth ?? 0) / 2;
       const belowSpanningTitle = this.options.mode === "logical" && previousLine && previousLine.bbox[0] < midpoint - 18 && previousLine.bbox[2] > midpoint + 18 && line.bbox![2] <= midpoint + 18 && gap > 0 && gap <= previousLine.fontSize * 3;
-      const sameBlock = (belowSpanningTitle || sameKind && previousLine && (line.type3Size!==undefined ? gap >= 0 : gap > 0) && gap <= previousLine.fontSize * 1.9 && Math.abs(line.bbox![0] - previousLine.bbox[0]) < previousLine.fontSize * 5)
-        && (!this.options.textTransform || this.options.textTransform[0] === 1
-          || previousLine && continuesTextFlow(previousLine.bbox, previousLine.fontSize, line.bbox!, line.fontSize, this.options.textTransform));
-      if (!sameBlock) { await flushBlock(); block = { kind, firstLine: position, count: 1, bbox: line.bbox! }; }
+      const sameBlock = sameDirection && (belowSpanningTitle || sameKind && previousLine && (line.type3Size!==undefined ? gap >= 0 : gap > 0) && gap <= previousLine.fontSize * 1.9 && Math.abs(box[0] - previousBox![0]) < previousLine.fontSize * 5)
+        && (line.direction.ux === 1 || continuesTextFlow(previousBox!, previousLine!.fontSize, box, line.fontSize));
+      if (!sameBlock) { await flushBlock(); block = { direction: line.direction, kind, firstLine: position, count: 1, bbox: line.bbox! }; }
       else { block!.count++; block!.bbox = mergeBBox(block!.bbox, line.bbox!); }
-      previousLine = { bbox: line.bbox!, baseline: line.baseline, fontSize: line.type3Size ?? line.fontSize }; line = undefined;
+      previousLine = { direction: line.direction, bbox: line.bbox!, baseline: line.baseline, fontSize: line.type3Size ?? line.fontSize }; line = undefined;
     };
     const accents = new PdfTextAccentNormalizer();
     const accept = async (glyph: PdfRawTextGlyph) => {
@@ -203,7 +205,7 @@ export class PdfRawTextIndex {
             || !sameTextLine(lastGlyph!, glyph, true, this.options.preserveMirroredOrder))) await flushLine();
         const geometry: PdfTextGeometry = { matrix: [...glyph.matrix], ...(glyph.vertical ? {vertical:true} : {}), bbox: [...glyph.bbox], baselineY: glyph.baselineY, fontSize: glyph.fontSize, advanceWidth: glyph.advanceWidth };
         if (!line) { lineReference = geometry; lastGlyph = geometry; }
-        line ??= { vertical: glyph.vertical === true, type3Size: ordered && (glyph as PdfOrderedTextGlyph).wordStart!==undefined ? glyph.type3FontSize : undefined, baseline: glyph.baselineY, firstWord: 0, lastWord: 0, count: 0, fontSize: 12, prefix: "", prefixStarted: false };
+        line ??= { direction, vertical: glyph.vertical === true, type3Size: ordered && (glyph as PdfOrderedTextGlyph).wordStart!==undefined ? glyph.type3FontSize : undefined, baseline: glyph.baselineY, firstWord: 0, lastWord: 0, count: 0, fontSize: 12, prefix: "", prefixStarted: false };
         // Match buffered layout: use body text, not a leading raised marker.
         if (this.options.mode === "layout" && glyph.fontSize > lineReference!.fontSize) {
           lineReference = geometry;
@@ -323,8 +325,8 @@ export class PdfRawTextIndex {
   }
   async *blocks(): AsyncGenerator<PdfStoredTextBlock, void, void> {
     this.assertOpen();
-    let previous: PdfRect | undefined, previousFontSize = 0, flowIndex = 0;
-    for await (const block of this.records(this.firstBlock, this.blockCount)) {
+    let previous: PdfRect | undefined, previousDirection: { ux: number; uy: number } | undefined, previousFontSize = 0, flowIndex = 0;
+    for await (const block of this.records(this.firstBlock, this.blockCount, 80)) {
       let fontSize = 12, lastFontSize = 12, index = 0;
       let lastBox: PdfRect = bounds(block);
       for await (const line of this.lines(block[1]!, block[2]!)) {
@@ -335,8 +337,11 @@ export class PdfRawTextIndex {
         lastBox = line.bbox; index++;
       }
       const bbox = bounds(block);
-      if (previous && !continuesTextFlow(previous, previousFontSize, bbox, fontSize, this.options.textTransform)) flowIndex++;
-      previous = lastBox; previousFontSize = lastFontSize;
+      const direction = { ux: block[8]!, uy: block[9]! };
+      if (previous && (previousDirection!.ux * direction.ux + previousDirection!.uy * direction.uy <= 0.85
+        || !continuesTextFlow(previous, previousFontSize, textFlowBox(bbox, direction), fontSize))) flowIndex++;
+      previousDirection = direction;
+      previous = textFlowBox(lastBox, direction); previousFontSize = lastFontSize;
       yield {
         kind: block[7] === 1 ? "heading" : block[7] === 2 ? "list-item" : "paragraph", bbox, flowIndex,
         lines: () => this.lines(block[1]!, block[2]!),

@@ -38,9 +38,9 @@ for (const mode of ["raw", "bbox", "logical", "layout"] as const) for (const [in
 });
 
 it.each([32768, 131072].flatMap(length => [false, true].map(stored => ({ length, stored }))))("stores a $length-character word with scalar external payload backing (stored=$stored)", async ({ length, stored }) => {
-  const header = new Uint8Array(192), textStart = 72, textEnd = textStart + length * 2;
+  const header = new Uint8Array(216), textStart = 72, textEnd = textStart + length * 2;
   let size = 0, opens = 0, closes = 0, pending = 0, peak = 0;
-  const meta = (position: number) => position >= 8 && position < 72 ? position - 8 : position >= textEnd && position < textEnd + 128 ? 64 + position - textEnd : -1;
+  const meta = (position: number) => position >= 8 && position < 72 ? position - 8 : position >= textEnd && position < textEnd + 152 ? 64 + position - textEnd : -1;
   const value = (position: number) => { const index = meta(position); return index >= 0 ? header[index]! : position >= textStart && position < textEnd ? (position % 2 ? 97 : 0) : 0; };
   const fs = anonymousFileSystem({
     create() { opens++; return null; }, size: () => size,

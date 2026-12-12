@@ -1,6 +1,6 @@
 import { formatBidiText, textDirectionBalance } from "./bidi-text.js";
 import { numericTextPart, logicalLineGeometry, logicalTextOrder, type LogicalOrderReply } from "./logical-text-order.js";
-import { continuesTextFlow } from "./text-flow.js";
+import { continuesTextFlow, textFlowBox } from "./text-flow.js";
 import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
 import { PdfTextRuns, compareTextRuns, type PdfTextRunGlyph, textDirection, sameTextLine, textWordBreak, PdfTextWordSpacing, PdfTextGlyphOrder, mergeBBox, mergeWordBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
 import type {
@@ -251,15 +251,18 @@ function isBulletPrefixedLine(str: string): boolean {
       continue;
     }
     const prevLine = prevBlock.lines[prevBlock.lines.length - 1]!;
-    const vGap = prevLine.baselineY - line.baselineY;
+    const previousDirection = textDirection(prevLine.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
+    const direction = textDirection(line.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
+    const previousBox = textFlowBox(prevLine.bbox, previousDirection), box = textFlowBox(line.bbox, direction);
+    const sameDirection = previousDirection.ux * direction.ux + previousDirection.uy * direction.uy > 0.85;
+    const vGap = previousDirection.normal - direction.normal;
     const avgSize = prevLine.words[0]?.fontSize ?? 12;
-    const sameColumn = Math.abs(line.bbox[0] - prevLine.bbox[0]) < avgSize * 5;
+    const sameColumn = Math.abs(box[0] - previousBox[0]) < avgSize * 5;
     const sameKind = prevBlock.kind === lineKind && (lineKind === "paragraph"
       || (options.mode !== "raw" && lineKind === "heading" && lineFontSize === prevLine.words[0]?.fontSize));
     const belowSpanningTitle = options.mode === "logical" && prevLine.bbox[0] < displayList.width / 2 - 18 && prevLine.bbox[2] > displayList.width / 2 + 18 && line.bbox[2] <= displayList.width / 2 + 18 && vGap > 0 && vGap <= avgSize * 3;
-    if ((belowSpanningTitle || (sameKind && (type3 ? vGap >= 0 : vGap > 0) && vGap <= avgSize * 1.9 && sameColumn))
-      && (!options.textTransform || options.textTransform[0] === 1
-        || continuesTextFlow(prevLine.bbox, avgSize, line.bbox, lineFontSize, options.textTransform))) {
+    if (sameDirection && (belowSpanningTitle || (sameKind && (type3 ? vGap >= 0 : vGap > 0) && vGap <= avgSize * 1.9 && sameColumn))
+      && (direction.ux === 1 || continuesTextFlow(previousBox, avgSize, box, lineFontSize))) {
       prevBlock.lines.push(line);
       blocks[blocks.length - 1] = {
         ...prevBlock,
@@ -273,8 +276,13 @@ function isBulletPrefixedLine(str: string): boolean {
   let flowIndex = 0;
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i]!, previous = blocks[i - 1];
-    if (previous && !continuesTextFlow(previous.lines.at(-1)!.bbox, previous.lines.at(-1)!.words[0]?.fontSize ?? 12,
-      block.bbox, block.lines[0]?.words[0]?.fontSize ?? 12, options.textTransform)) flowIndex++;
+    if (previous) {
+      const last = previous.lines.at(-1)!, first = block.lines[0]!;
+      const a = textDirection(last.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
+      const b = textDirection(first.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
+      if (a.ux * b.ux + a.uy * b.uy <= 0.85 || !continuesTextFlow(textFlowBox(last.bbox, a), last.words[0]?.fontSize ?? 12,
+        textFlowBox(block.bbox, b), first.words[0]?.fontSize ?? 12)) flowIndex++;
+    }
     blocks[i] = { ...block, flowIndex };
   }
 

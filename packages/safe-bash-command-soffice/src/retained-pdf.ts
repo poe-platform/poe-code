@@ -2,7 +2,7 @@ import type { DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { cosString, formatPdfNumber, serializeCosNodeBytes } from "@poe-code/pdf-ast";
-import { docxHighlightMetrics, docxFontHeight, docxFontAscent, docxParagraphAscent, docxDoubleStrikeWidth, docxFontStrike } from "./docx-font-height.js";
+import { docxHighlightMetrics, docxFontHeight, docxFontAscent, docxFontDescent, docxParagraphAscent, docxDoubleStrikeWidth, docxFontStrike } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
@@ -98,8 +98,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   };
   // Reverse measurement accumulates each chain once in caller storage. Oversized
   // chains still take linear work and never retry pagination.
-  const keeps = new IntegerTable(storage);
-  for (const measuring of text.hasKeepNext || text.hasKeepLines ? [true, false] : [false]) {
+  const keeps = new IntegerTable(storage), frameHeights = new IntegerTable(storage);
+  for (const measuring of text.hasKeepNext || text.hasKeepLines || text.hasAlignedTextFrames ? [true, false] : [false]) {
   sectionIndex = initialSize.sectionIndex ?? 0; sectionStart = 1;
   stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
   currentSize = initialSize;
@@ -111,9 +111,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   ({contentWidth, left} = layout);
   y = layout.top;
   for (let block = measuring ? snapshot.count - 1 : 0; measuring ? block >= 0 : block < snapshot.count; block += measuring ? -1 : 1) {
+    const frame = await text.textFrame?.(snapshot, block);
+    const alignedFrame = frame?.verticalAlign === "middle" || frame?.verticalAlign === "bottom";
     const keepNext = text.hasKeepNext && await text.keepNext?.(snapshot, block);
     const keepLines = text.hasKeepLines && await text.keepLines?.(snapshot, block);
-    if (measuring && !(keepLines || keepNext || block > 0 && await text.keepNext?.(snapshot, block - 1))) continue;
+    if (measuring && !(alignedFrame || keepLines || keepNext || block > 0 && await text.keepNext?.(snapshot, block - 1))) continue;
     signal.throwIfAborted();
     const dimensions = await text.pageSizeAt?.(snapshot, block);
     if (dimensions && !sameDocxPageSize(dimensions, currentSize)) {
@@ -449,11 +451,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       y -= 14; continue;
     }
-    const frame = await text.textFrame?.(snapshot, block);
     const flowY = y;
     if (frame) {
       left = frame.x; contentWidth = frame.width;
       y = frame.first ? height - frame.y : frameY;
+      if (!measuring && frame.first && alignedFrame) {
+        const free = Math.max(0, frame.height - Number(await frameHeights.get(BigInt(block))) / 1_000_000);
+        y -= frame.verticalAlign === "middle" ? free / 2 : free;
+      }
     }
     const heading = await text.isHeading(snapshot, block), columns = stories?.columnGap !== undefined;
     const bidi = await docxBidiParagraph(text, snapshot, block, heading, signal);
@@ -524,6 +529,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
         hasPageFields ||= !!active?.pageField;
         const runSize = active?.math ? docxMathSize : active?.size ?? size;
+        // Impress line boxes exclude external font leading.
+        const runHeight = frame
+          ? docxFontAscent(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) + docxFontDescent(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily)
+          : docxFontHeight(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily);
         const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? character.toUpperCase() : character;
         const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         if (!character.trim() && !active?.preserveSpace) {
@@ -545,7 +554,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await words.set(BigInt(count * 9), BigInt(position));
             await words.set(BigInt(count * 9 + 1), 0n);
             await words.set(BigInt(count * 9 + 2), 0n);
-            await words.set(BigInt(count * 9 + 8), BigInt(Math.round(docxFontHeight(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * 1_000_000)));
+            await words.set(BigInt(count * 9 + 8), BigInt(Math.round(runHeight * 1_000_000)));
             await words.set(BigInt(count * 9 + 7), 0n); count++;
           }
         }
@@ -557,7 +566,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if ((columns || sized) && wordBytes && wordUnits + units > maximum) {
             await finishWord(); gapUnits = 0; gapPosition = position;
           }
-          natural = Math.max(natural, docxFontHeight(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily), math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
+          natural = Math.max(natural, runHeight, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
           ascent = Math.max(ascent, frame ? docxFontAscent(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily)
             : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, textAscent, textDescent)) : docxParagraphAscent(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) + ascentOffset);
           descent = Math.max(descent, math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : (active?.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25) * runSize);
@@ -620,7 +629,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (end > first && space) gaps++;
         units += (end > first ? space : 0) + next; end++;
       }
-      natural ||= docxFontHeight(paragraphStyle?.size ?? size, heading || !!paragraphStyle?.bold, !!paragraphStyle?.italic, paragraphStyle?.fontFamily);
+      natural ||= (frame ? docxFontAscent(paragraphStyle?.size ?? size, heading || !!paragraphStyle?.bold, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) + docxFontDescent(paragraphStyle?.size ?? size, heading || !!paragraphStyle?.bold, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) : docxFontHeight(paragraphStyle?.size ?? size, heading || !!paragraphStyle?.bold, !!paragraphStyle?.italic, paragraphStyle?.fontFamily));
       if (!ascent && !frame) ascent = docxParagraphAscent(paragraphStyle?.size ?? size, heading || !!paragraphStyle?.bold, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) + ascentOffset;
       const extraAbove = ascent - size, extraBelow = descent - size * 0.25;
       if ((extraAbove || extraBelow) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
@@ -786,6 +795,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // A consumed boundary still starts a line, even at the end of the block.
     } while (end < count);
     if (measuring) {
+      if (alignedFrame) {
+        const next = block + 1 < snapshot.count ? await text.textFrame?.(snapshot, block + 1) : undefined;
+        const following = next && !next.first ? await frameHeights.get(BigInt(block + 1)) ?? 0n : 0n;
+        await frameHeights.set(BigInt(block), BigInt(Math.round(measuredHeight * 1_000_000)) + following);
+      }
       if (keepNext && nextNeeded) {
         const following = await text.paragraphSpacing?.(snapshot, block + 1);
         measuredNeed = Math.max(measuredNeed, measuredHeight + Math.max(spacing?.after ?? (heading ? 4 : 5), following?.before ?? 0) + nextNeeded);

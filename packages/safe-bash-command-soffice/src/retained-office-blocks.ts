@@ -44,6 +44,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly directions: IntegerTable;
   private readonly keptLines: IntegerTable;
   private readonly keeps: IntegerTable;
+  hasAlignedTextFrames = false;
   hasKeepNext = false;
   private readonly textFrames: IntegerTable;
   private readonly fills: IntegerTable;
@@ -197,17 +198,19 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), 48), view = new DataView(bytes.buffer, bytes.byteOffset, 48);
     return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), color: view.getFloat64(32), opacity: view.getFloat64(40)};
   }
-  async setTextFrame(frame: {x: number; y: number; width: number; height: number; first: boolean}): Promise<void> {
-    const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
+  async setTextFrame(frame: {x: number; y: number; width: number; height: number; first: boolean; verticalAlign?: string | undefined}): Promise<void> {
+    const bytes = new Uint8Array(48), view = new DataView(bytes.buffer);
     [frame.x, frame.y, frame.width, frame.height, Number(frame.first)].forEach((value, index) => view.setFloat64(index * 8, value));
+    view.setFloat64(40, frame.verticalAlign === "middle" ? 1 : frame.verticalAlign === "bottom" ? 2 : 0);
+    this.hasAlignedTextFrames ||= !!view.getFloat64(40);
     const position = await this.storage.append(bytes);
     await this.textFrames.set(BigInt(this.count), BigInt(position) + 1n);
   }
   async textFrame(snapshot: RetainedTextSnapshot, index: number) {
     const pointer = await this.textFrames.get(BigInt(snapshot.firstBlock + index));
     if (!pointer) return undefined;
-    const bytes = await this.storage.read(Number(pointer - 1n), 40), view = new DataView(bytes.buffer, bytes.byteOffset, 40);
-    return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), first: !!view.getFloat64(32)};
+    const bytes = await this.storage.read(Number(pointer - 1n), 48), view = new DataView(bytes.buffer, bytes.byteOffset, 48);
+    return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), first: !!view.getFloat64(32), verticalAlign: view.getFloat64(40) === 1 ? "middle" : view.getFloat64(40) === 2 ? "bottom" : undefined};
   }
   async setOdtList(list: NonNullable<OdtListElement["list"]>): Promise<void> {
     const bytes = new TextEncoder().encode(JSON.stringify(list));

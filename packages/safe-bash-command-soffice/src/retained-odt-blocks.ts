@@ -41,6 +41,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   };
   const pageStyles = new SpanMap(storage, signal);
   const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal), tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
+  let defaultVerticalAlign: string | undefined;
   let defaultFill: {fill?: string | undefined; fillColor?: string | undefined; opacity?: string | undefined} = {};
   let defaultStroke: {stroke?: string | undefined; color?: string | undefined; width?: string | undefined} = {};
   let styleCount = 0, defaults: OdtImageMargins = {}, defaultPadding: OdtImageMargins = {}, defaultCellPadding: OdtImageMargins = {};
@@ -73,11 +74,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (family !== "graphic" && family !== "table-cell" && family !== "drawing-page") continue;
       const attributes = new Map<string, string>();
       for await (const properties of source.elements(style.open + 1, style.end, [`${family}-properties`], true)) {
-        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "opacity", "stroke", "stroke-color", "stroke-width"]) {
+        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "opacity", "stroke", "stroke-color", "stroke-width", "textarea-vertical-align"]) {
           const value = await attribute(properties, name, 64, source);
           if (value !== undefined) attributes.set(name, value);
         }
       }
+      const verticalAlign = attributes.get("textarea-vertical-align");
       const fill = {fill: attributes.get("fill"), fillColor: attributes.get("fill-color"), opacity: attributes.get("opacity")};
       const stroke = {stroke: attributes.get("stroke"), color: attributes.get("stroke-color"), width: attributes.get("stroke-width")};
       const margins = odtGraphicMargins(attributes);
@@ -85,13 +87,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (await source.name(style.name) === "default-style") {
         if (family === "drawing-page") continue;
         if (family === "table-cell") defaultCellPadding = padding;
-        else { defaults = margins; defaultPadding = padding; defaultFill = fill; defaultStroke = stroke; }
+        else { defaultVerticalAlign = verticalAlign; defaults = margins; defaultPadding = padding; defaultFill = fill; defaultStroke = stroke; }
         continue;
       }
       const name = await attribute(style, "name", 4096, source);
       if (name === undefined) continue;
       const parent = await attribute(style, "parent-style-name", 4096, source);
-      const value = new TextEncoder().encode(JSON.stringify({margins, padding, parent, ...fill, stroke: stroke.stroke, strokeColor: stroke.color, strokeWidth: stroke.width}));
+      const value = new TextEncoder().encode(JSON.stringify({margins, padding, parent, verticalAlign, ...fill, stroke: stroke.stroke, strokeColor: stroke.color, strokeWidth: stroke.width}));
       const position = await storage.append(value);
       await (family === "drawing-page" ? pageStyles : family === "graphic" ? graphicStyles : cellStyles).set(await key(name), {position, size: value.length}); styleCount++;
     }
@@ -106,6 +108,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       result = {...style[field], ...result}; name = style.parent;
     }
     return {...(cell ? defaultCellPadding : field === "padding" ? defaultPadding : defaults), ...result};
+  };
+  const verticalAlign = async (name: string | undefined): Promise<string | undefined> => {
+    let remaining = styleCount + 1;
+    while (name !== undefined) {
+      if (!remaining--) throw new Error("Cyclic ODT style inheritance");
+      const span = await graphicStyles.get(await key(name));
+      if (!span) break;
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {verticalAlign?: string; parent?: string};
+      if (style.verticalAlign !== undefined) return style.verticalAlign;
+      name = style.parent;
+    }
+    return defaultVerticalAlign;
   };
   const line = async (element: OfficeElement) => {
     let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
@@ -171,7 +185,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (token.kind === "text") yield* xml.read(token.range);
     }
   })(), signal);
-  let textFrame: {x: number; y: number; width: number; height: number; first: boolean} | undefined;
+  let textFrame: {x: number; y: number; width: number; height: number; first: boolean; verticalAlign?: string | undefined} | undefined;
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
   const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false) => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
@@ -430,7 +444,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             const position = odtFramePosition(await attribute(element, "x"), await attribute(element, "y"), await attribute(element, "transform", 4096));
             textFrame = {x: position.x + left, y: position.y + top,
               width: odtLength(width) - left - (padding.right ?? 72 / 2.54 / 4),
-              height: odtLength(height) - top - (padding.bottom ?? 72 / 2.54 / 8), first: true};
+              height: odtLength(height) - top - (padding.bottom ?? 72 / 2.54 / 8), first: true,
+              verticalAlign: await verticalAlign(await attribute(element, "style-name", 4096))};
             if (textFrame.width <= 0 || textFrame.height <= 0) throw new Error("Invalid ODP text frame dimensions");
           }
           for await (const child of index.elements(element.open + 1, element.end, ["p", "h", "table"], true)) yield child;

@@ -1,6 +1,7 @@
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { OdtDocxParts } from "./retained-odt-docx-parts.js";
-import { SpanMap } from "./retained-office-xml.js";
+import { OfficeXml, SpanMap } from "./retained-office-xml.js";
+import { retainOdtLists } from "./retained-odt-lists.js";
 import { retainOdtBlocks } from "./retained-odt-blocks.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
@@ -15,7 +16,7 @@ import { retainOdtHeader } from "./retained-odt-header.js";
 import { retainOdtDocxRuns, type OdtDocxRuns } from "./retained-odt-docx-runs.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
-interface OdtOutput { readonly paragraphSeparator?: string; readonly htmlTitle?: string; readonly docx?: OdtDocxParts; readonly blocks?: RetainedOfficeBlocks; readonly bodyFontSize?: number }
+interface OdtOutput { readonly paragraphSeparator?: string; readonly numberedText?: boolean; readonly htmlTitle?: string; readonly docx?: OdtDocxParts; readonly blocks?: RetainedOfficeBlocks; readonly bodyFontSize?: number }
 
 /** ODT/ODS/ODP text, HTML and WordprocessingML: values and output spans stay in caller storage. */
 export async function retainOdtText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, options: OdtOutput = {}): Promise<SofficeSnapshot> {
@@ -29,10 +30,10 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) {
         signal.throwIfAborted();
-        if (entry.name === "content.xml" || options.blocks || options.docx) { await storage.append(bytes); size += bytes.length; }
+        if (entry.name === "content.xml" || options.numberedText && entry.name === "styles.xml" || options.blocks || options.docx) { await storage.append(bytes); size += bytes.length; }
       }
       if (entry.name === "content.xml") content = { position, size };
-      if ((options.blocks || options.docx) && entry.name === "styles.xml") styles = { position, size };
+      if ((options.numberedText || options.blocks || options.docx) && entry.name === "styles.xml") styles = { position, size };
       if (options.blocks || options.docx) {
         const name = new TextEncoder().encode(entry.name);
         await resources.set({position: await storage.append(name), size: name.length}, {position, size});
@@ -106,13 +107,35 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       if (page.pageSize.margins) section += `<w:pgMar ${Object.entries(page.pageSize.margins).map(([name, points]) => `w:${name}="${Math.round(points * 20)}"`).join(" ")} w:gutter="0"/>`;
       if (section) section = `<w:sectPr>${section}</w:sectPr>`;
     }
-    const result = await extract(xml, storage, signal, options, resources, section, runs, paragraphs, lists);
+    let prefixes: IntegerTable | undefined;
+    if (options.numberedText) {
+      const styleXml = styles ? await open(styles) : undefined;
+      try {
+        const content = new OfficeXml(xml, storage, signal), definitions = styleXml ? new OfficeXml(styleXml, storage, signal) : undefined;
+        await content.retain();
+        if (definitions) await definitions.retain();
+        const walk = await retainOdtLists(content, definitions, storage, signal);
+        prefixes = new IntegerTable(storage);
+        for await (const paragraph of walk(0, content.count)) {
+          const list = paragraph.list;
+          if (!list?.numbering || !["p", "h"].includes(await content.name(paragraph.name))) continue;
+          // TXT uses four spaces per list level and one space after the label,
+          // independently of the document's tab stops and layout separator.
+          const label = list.numbering.separator ? list.label.slice(0, -list.numbering.separator.length) : list.label;
+          const bytes = new TextEncoder().encode("    ".repeat(list.numbering.level + 1) + label + " ");
+          const position = await storage.append(bytes);
+          await prefixes.set(BigInt(paragraph.name.start * 2), BigInt(position));
+          await prefixes.set(BigInt(paragraph.name.start * 2 + 1), BigInt(bytes.length));
+        }
+      } finally { await styleXml?.close(); }
+    }
+    const result = await extract(xml, storage, signal, options, resources, section, runs, paragraphs, lists, prefixes);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   let count = 0, size = 0, blocks = 0;
@@ -358,7 +381,12 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         } else if (docx) {
           await paragraphStart(tag, next.value); await markup("<w:r><w:t>");
           await add(await escaped(block)); await markup("</w:t></w:r></w:p>");
-        } else { if (blocks) await add(separator); await add(block); }
+        } else {
+          if (blocks) await add(separator);
+          const prefixSize = Number(await prefixes?.get(BigInt(next.value.range.start * 2 + 1)) ?? 0n);
+          if (prefixSize) await add({position: Number(await prefixes!.get(BigInt(next.value.range.start * 2))), size: prefixSize});
+          await add(block);
+        }
         blocks++;
       }
     }

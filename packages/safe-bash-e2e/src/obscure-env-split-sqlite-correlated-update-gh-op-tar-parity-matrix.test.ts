@@ -80,18 +80,24 @@ describe("obscure env -C/-S, sqlite3 correlated UPDATE & -json, gh/op workflows,
              SET score = score + (SELECT extra FROM bonus WHERE bonus.tag = items.tag);
         "
         sqlite3 -json /workspace/json_mode.db "SELECT id, tag, score FROM items ORDER BY id;"
-        sqlite3 -json /workspace/json_mode.db "SELECT id FROM items WHERE id > 999;"
       `);
       assert.equal(res.exitCode, 0, res.stderr);
+      assert.equal(res.stderr, "");
       assert.equal(
         res.stdout,
         [
           '[{"id":1,"tag":"a","score":15},',
           '{"id":2,"tag":"b","score":35},',
-          '{"id":3,"tag":"a","score":35}]',
-          "[]"
+          '{"id":3,"tag":"a","score":35}]'
         ].join("\n") + "\n"
       );
+
+      const empty = await h.exec(
+        'sqlite3 -json /workspace/json_mode.db "SELECT id FROM items WHERE id > 999;"'
+      );
+      assert.equal(empty.exitCode, 0, empty.stderr);
+      assert.equal(empty.stderr, "");
+      assert.equal(empty.stdoutBytes.byteLength, 0);
     });
   });
 

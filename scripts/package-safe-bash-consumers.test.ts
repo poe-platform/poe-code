@@ -44,28 +44,31 @@ it("executes wget through the built portable package", async () => {
   await import("data:text/javascript;base64," + Buffer.from(consumer.outputFiles[0]!.text).toString("base64"));
 });
 
-it.each(["private-command", "sed", "expr", "html-to-markdown", "find", "xq"])(
-  "executes %s through the built portable package without Buffer", async command => {
-    const consumer = await build({
-      stdin: { contents: readFileSync(new URL(`./fixtures/safe-packages-${command}.mjs`, import.meta.url), "utf8"), resolveDir: directory },
-      bundle: true, write: false, platform: "browser", format: "cjs", target: "es2022", metafile: true,
-      plugins: [{ name: "consumer-fixtures", setup(builder) {
-        builder.onResolve({ filter: /^\.\/safe-packages-/ }, args => ({
-          path: fileURLToPath(new URL("./fixtures/" + args.path.slice(2), import.meta.url)), namespace: "fixture"
-        }));
-        builder.onLoad({ filter: /.*/, namespace: "fixture" }, args => ({
-          contents: readFileSync(args.path, "utf8"), resolveDir: directory
-        }));
-      } }]
-    });
-    expect(Object.values(consumer.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
+it("executes standalone command consumers through the built portable package without Buffer", async () => {
+  const commands = ["private-command", "sed", "expr", "html-to-markdown", "find", "xq"];
+  const consumer = await build({
+    entryPoints: commands.map(command => `./safe-packages-${command}.mjs`),
+    outdir: "/memory/consumers",
+    bundle: true, write: false, platform: "browser", format: "cjs", target: "es2022", metafile: true,
+    plugins: [{ name: "consumer-fixtures", setup(builder) {
+      builder.onResolve({ filter: /^\.\/safe-packages-/ }, args => ({
+        path: fileURLToPath(new URL("./fixtures/" + args.path.slice(2), import.meta.url)), namespace: "fixture"
+      }));
+      builder.onLoad({ filter: /.*/, namespace: "fixture" }, args => ({
+        contents: readFileSync(args.path, "utf8"), resolveDir: directory
+      }));
+    } }]
+  });
+  expect(Object.values(consumer.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
+  for (const command of commands) {
+    const output = consumer.outputFiles.find(file => path.basename(file.path) === `safe-packages-${command}.js`)!;
     const sandbox = createContext({ URL, atob, btoa, TextEncoder, TextDecoder, TypeError,
       Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream,
       AbortController, AbortSignal, setTimeout, clearTimeout, queueMicrotask,
       structuredClone, crypto: globalThis.crypto, performance });
-    await runInContext(`(async () => { const module = { exports: {} }; ${consumer.outputFiles[0]!.text}; await module.exports.verification; })()`, sandbox);
+    await runInContext(`(async () => { const module = { exports: {} }; ${output.text}; await module.exports.verification; })()`, sandbox);
   }
-);
+});
 
 it("executes mdq Markdown and typed JSON queries through the built portable package", async () => {
   const consumer = await build({ stdin: { contents: `

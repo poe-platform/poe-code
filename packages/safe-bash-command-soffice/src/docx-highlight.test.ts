@@ -111,7 +111,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     }
   });
 
-  it(`fits highlighted backgrounds to sized and raised text while retaining decorations (${mode})`, async () => {
+  it(`retains full text-portion backgrounds behind raised text and its decorations (${mode})`, async () => {
     const properties = yellow + '<w:sz w:val="40"/><w:vertAlign w:val="superscript"/><w:b/><w:u w:val="single"/><w:strike/><w:color w:val="FF0000"/>';
     const result = await convert(document(`<w:p>${run("Before")}${run("Target", properties)}${run("After")}</w:p>`));
     assert.equal(result.exitCode, 0, result.stderr);
@@ -126,9 +126,12 @@ for (const mode of ["command", "async", "sync"] as const) {
     const rect = bounds(fills[0]!);
     assert.ok(Math.abs(rect[0]! - target[0]!.matrix[4]) < 0.00001);
     assert.ok(Math.abs(rect[2]! - display.glyphs[12]!.matrix[4]) < 0.00001, "highlight ends where the following unhighlighted run starts");
-    // Twip-rounded Liberation Sans Bold metrics at 11.6pt, including the highlight's final twip.
-    assert.ok(Math.abs(rect[1]! - (target[0]!.baselineY - 2.4)) < 0.00001);
-    assert.ok(Math.abs(rect[3]! - (target[0]!.baselineY + 10.9)) < 0.00001);
+    const baseline = await convert(document(`<w:p>${run("Before")}${run("Target", properties.replace('<w:vertAlign w:val="superscript"/>', ""))}${run("After")}</w:p>`));
+    assert.equal(baseline.exitCode, 0, baseline.stderr);
+    const control = PdfDocument.load(baseline.output).getPage(0).evaluateDisplayList();
+    const full = bounds(control.paths.find(p => p.fillColor)!);
+    // Background metrics retain the original 20pt portion and the paragraph baseline.
+    for (const edge of [1, 3]) assert.ok(Math.abs(rect[edge]! - display.glyphs[0]!.baselineY - (full[edge]! - control.glyphs[0]!.baselineY)) < 0.00001);
   });
 
   for (const alignment of ["superscript", "subscript"]) it(`keeps highlighted spaces on the ${alignment} baseline (${mode})`, async () => {

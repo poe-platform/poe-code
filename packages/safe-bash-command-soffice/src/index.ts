@@ -1554,8 +1554,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const expansion = (active?.spaceExpansion ?? 0) + Math.max(0, tracking);
               const advance = font.widthOfTextAtSize(" ", spaceSize) * (active?.horizontalScale ?? 100) / 100 + expansion + beforeSpace + afterSpace;
               if (active?.highlight) {
-                const {ascent, descent} = docxHighlightMetrics(spaceSize, active.bold, !!active.italic, active.fontFamily);
-                page.drawRect({x, y: y + rise - descent, width: advance, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
+                const portionSize = active.escapementSize ?? (active.verticalAlign ? active.size ?? size : spaceSize);
+                const portionRise = active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
+                const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold, !!active.italic, active.fontFamily);
+                page.drawRect({x, y: y + portionRise - descent, width: advance, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
               }
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
@@ -1654,8 +1656,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
                 for (const segment of active?.smallCaps ? docxSmallCaps(part, paintSize) : [{text: part, size: paintSize}]) {
                   if (active?.highlight) {
-                    const {ascent, descent} = docxHighlightMetrics(segment.size, active.bold, !!active.italic, active.fontFamily);
-                    page.drawRect({x, y: y + rise - descent, width: font.widthOfTextAtSize(segment.text, segment.size) * (active?.horizontalScale ?? 100) / 100, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
+                    const portionSize = active.escapementSize ?? (active.verticalAlign ? runSize : segment.size);
+                    const portionRise = active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
+                    const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold, !!active.italic, active.fontFamily);
+                    page.drawRect({x, y: y + portionRise - descent, width: font.widthOfTextAtSize(segment.text, segment.size) * (active?.horizontalScale ?? 100) / 100, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
                   }
                   const tracking = docxCharacterSpacing(active?.characterSpacing, segment.size);
                   if (tracking < 0 && previousSpacing === active?.characterSpacing) x += tracking;

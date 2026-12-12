@@ -1455,8 +1455,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         link = undefined;
       };
-      const highlight = async (width: number, size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, color: boolean | string, rise = 0) => {
-        const {ascent, descent} = docxHighlightMetrics(size, bold, italic, family);
+      const highlight = async (width: number, active: NonNullable<typeof paragraphStyle>, paintSize: number, rise: number) => {
+        // Escapement changes glyphs, but the background retains the original text portion.
+        const portionSize = active.escapementSize ?? (active.verticalAlign ? active.size ?? size : paintSize);
+        if (active.escapementSize !== undefined || active.verticalAlign) rise = 0;
+        const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+        const color = active.highlight;
         await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${x} ${y + rise - descent} ${width} ${ascent + descent} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
       };
       let wave: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; rise: number; paint: string} | undefined;
@@ -1582,7 +1586,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const drawSpaces = async (value: string) => {
                   for (const character of value) {
                     const before = tracking < 0 && previous?.characterSpacing === active?.characterSpacing ? tracking : 0;
-                    if (active?.highlight) await highlight(docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) * scale + before + Math.max(0, tracking), paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
+                    if (active?.highlight) await highlight(docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) * scale + before + Math.max(0, tracking), active, paintSize, rise);
                     x += before;
                     await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
                     x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily)) * scale;
@@ -1604,7 +1608,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 let spaceOffset = offset;
                 for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                   const value = decoder.decode(bytes, {stream: true});
-                  if (active?.highlight && !(endnoteSeparator !== undefined && wordSpacing)) await highlight(docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) * scale, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
+                  if (active?.highlight && !(endnoteSeparator !== undefined && wordSpacing)) await highlight(docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) * scale, active, paintSize, rise);
                   if (endnoteSeparator !== undefined && wordSpacing) {
                     for (const character of value) {
                       const point = character.codePointAt(0)!;
@@ -1614,7 +1618,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         ? !active || active.start + active.length > spaceOffset + length ? Math.floor(twips / 2) : twips : 0;
                       const beforeSpace = -Math.trunc(-before / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
                       const afterSpace = -Math.trunc(-(twips - before) / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
-                      if (active?.highlight) await highlight(docxRunWidth(character, paintSize, active.bold, !!active.italic, active.fontFamily) + beforeSpace + afterSpace, paintSize, active.bold, !!active.italic, active.fontFamily, active.highlight, rise);
+                      if (active?.highlight) await highlight(docxRunWidth(character, paintSize, active.bold, !!active.italic, active.fontFamily) + beforeSpace + afterSpace, active, paintSize, rise);
                       x += beforeSpace;
                       await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
                       x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily)) * scale;
@@ -1633,7 +1637,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 x += (await pdf.text(decoder.decode(), active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily)) * scale;
               }
               if (end === limit && wordSpacing && endnoteSeparator === undefined) {
-                if (active?.highlight) await highlight(wordSpacing, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
+                if (active?.highlight) await highlight(wordSpacing, active, paintSize, rise);
                 x += wordSpacing;
               }
               if (runBox) runBox.right = x - Math.max(0, tracking);
@@ -1708,7 +1712,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       width += Math.max(0, tracking) + (tracking < 0 && previous && previousStyle?.characterSpacing === active.characterSpacing ? tracking : 0);
                       previous = character; enabled = !!active.autoKerning; previousStyle = active; previousSize = part.size;
                     }
-                    await highlight(width, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
+                    await highlight(width, active, part.size, rise);
                   }
                   if (active && (active.emphasis || tracking || active.autoKerning || kernEnabled)) {
                     let run = "";

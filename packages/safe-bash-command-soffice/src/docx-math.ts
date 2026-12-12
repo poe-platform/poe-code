@@ -1,6 +1,7 @@
 import { cosDict, cosName, PdfDocument, resolvePageFonts, measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
+import { docxRunSize } from "./docx-run-size.js";
 import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
 import { docxFontAscent, docxFontHeight, docxFontInkAscent, docxParagraphAscent, docxMathTextBounds, docxMathNumeralLayout } from "./docx-font-height.js";
 
@@ -10,10 +11,13 @@ export const docxMathFont = "Times-Roman";
 
 interface MathElement {
   localName: string;
+  namespace?: string;
   text: string;
   children: readonly MathElement[];
-  attributes: readonly { localName: string; value: string }[];
+  attributes: readonly { localName: string; namespace?: string; value: string }[];
 }
+
+const wordNamespaces = ["http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main"];
 
 /** Coordinates are in ems, relative to the equation baseline and its independent base size. */
 export interface DocxMathBox {
@@ -214,6 +218,16 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       for (const child of node.children) {
         if (child.localName === "t") continue;
         if (child.localName !== "rPr") unsupported("math run properties or content");
+        if (wordNamespaces.includes(child.namespace ?? "")) {
+          for (const property of child.children) {
+            const value = property.attributes.find(attribute => attribute.localName === "val" && wordNamespaces.includes(attribute.namespace ?? ""));
+            if (property.localName !== "sz" || !wordNamespaces.includes(property.namespace ?? "") || property.children.length || !value)
+              unsupported("Word math run properties");
+            // Writer consumes Word's run size but retains SmFormat's 12pt math.
+            docxRunSize(value.value);
+          }
+          continue;
+        }
         for (const property of child.children) {
           const value = property.attributes.find(attribute => attribute.localName === "val")?.value ?? "1";
           // The pinned LibreOffice WASM accepts these styles with the default variable face.
@@ -597,22 +611,53 @@ export function docxMathBox(root: MathElement): DocxMathBox {
 /** Read only one bounded equation from the retained token index. */
 export async function retainedDocxMath(xml: OfficeXml, element: OfficeElement): Promise<DocxMathBox> {
   if (element.body.length > 32768 || element.end - element.first > 4096) unsupported("equation XML exceeds the bounded profile");
-  const stack: (MathElement & {children: MathElement[]; attributes: {localName: string; value: string}[]})[] = [];
-  let root: MathElement | undefined, attribute = "", bytes = 0;
+  const stack: (MathElement & {first: number; children: MathElement[]; attributes: {localName: string; namespace?: string; value: string}[]})[] = [];
+  // Resolve only run-property names. Walk the retained index backwards through
+  // ancestor scopes, skipping closed siblings without retaining their content.
+  const shortValue = async (range: {start: number; length: number}, attribute = false) => {
+    if (range.length > 128) return "";
+    let value = "";
+    const decoder = new TextDecoder();
+    for await (const bytes of xml.xml.value(range, attribute)) value += decoder.decode(bytes, {stream: true});
+    return value + decoder.decode();
+  };
+  const namespace = async (first: number, nameIndex = first) => {
+    const name = await shortValue((await xml.token(nameIndex)).range);
+    if (!name) return "";
+    const colon = name.indexOf(":");
+    if (colon < 0 && nameIndex !== first) return "";
+    const declaration = colon < 0 ? "xmlns" : `xmlns:${name.slice(0, colon)}`;
+    let end = first + 1, depth = 0;
+    while (end <= element.end && (await xml.token(end)).kind !== "start-end") end++;
+    for (let index = end - 1; index >= 0; index--) {
+      const token = await xml.token(index);
+      if (token.kind === "end-name" || token.kind === "start-end" && token.empty) depth++;
+      else if (token.kind === "start-name" && depth) depth--;
+      else if (!depth && token.kind === "attribute-name" && await shortValue(token.range) === declaration)
+        return shortValue((await xml.token(index + 1)).range, true);
+    }
+    return "";
+  };
+  let root: MathElement | undefined, attribute = "", attributeNamespace = "", bytes = 0;
   for (let index = element.first; index <= element.end; index++) {
     const token = await xml.token(index);
     if ((bytes += token.range.length) > 32768) unsupported("equation XML exceeds the bounded profile");
     if (token.kind === "start-name") {
       if (stack.length >= 17) unsupported("equation nesting exceeds 16 levels");
-      const node = {localName: await xml.name(token.range), children: [] as MathElement[], text: "", attributes: [] as {localName: string; value: string}[]};
+      const localName = await xml.name(token.range);
+      const node = {localName, first: index, namespace: ["rPr", "sz"].includes(localName) ? await namespace(index) : "",
+        children: [] as MathElement[], text: "", attributes: [] as {localName: string; namespace?: string; value: string}[]};
       stack.at(-1)?.children.push(node); root ??= node; stack.push(node);
-    } else if (token.kind === "attribute-name") attribute = await xml.name(token.range);
+    } else if (token.kind === "attribute-name") {
+      attribute = await xml.name(token.range);
+      attributeNamespace = stack.at(-1)?.localName === "sz" ? await namespace(stack.at(-1)!.first, index) : "";
+    }
     else if (token.kind === "attribute-value" || token.kind === "text" || token.kind === "cdata") {
       let value = "";
       const decoder = new TextDecoder();
       for await (const bytes of xml.xml.value(token.range, token.kind === "attribute-value")) value += decoder.decode(bytes, {stream: true});
       value += decoder.decode();
-      if (token.kind === "attribute-value") stack.at(-1)?.attributes.push({localName: attribute, value});
+      if (token.kind === "attribute-value") stack.at(-1)?.attributes.push({localName: attribute, namespace: attributeNamespace, value});
       else if (stack.length) stack.at(-1)!.text += value;
     } else if (token.kind === "end-name" || token.kind === "start-end" && token.empty) stack.pop();
   }

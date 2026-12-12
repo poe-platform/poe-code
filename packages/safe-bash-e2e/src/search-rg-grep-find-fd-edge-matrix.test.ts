@@ -332,9 +332,9 @@ describe("safe-bash e2e: search (rg, grep, find, fd) edge matrix", () => {
         assert.equal(rNul.exitCode, 0);
         assert.equal(rNul.stdout, "rec2_hit\nrec3_hit\n");
 
-        const rNullFile = await h.exec("grep -l -Z 'hit' /nul.dat | od -An -tx1 | tr -s ' '");
+        const rNullFile = await h.exec("grep -a -l -Z 'hit' /nul.dat");
         assert.equal(rNullFile.exitCode, 0);
-        assert.ok(rNullFile.stdout.includes("00"));
+        assert.equal(rNullFile.stdout, "/nul.dat\0");
 
         const rBinIgnore = await h.exec("grep -I 'match' /bin.dat");
         assert.equal(rBinIgnore.exitCode, 1);

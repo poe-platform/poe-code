@@ -37,6 +37,7 @@ export interface RetainedTextBlocks {
   indent?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined>;
   lineSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxLineSpacing | undefined>;
   readonly hasKeepLines?: boolean;
+  widowControl?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   keepLines?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<FootnoteLine[]>;
   alignment?(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | "both" | undefined>;

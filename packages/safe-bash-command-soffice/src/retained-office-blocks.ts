@@ -49,6 +49,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly notes: IntegerTable;
   private readonly lineSpacings: IntegerTable;
   private readonly directions: IntegerTable;
+  private readonly widows: IntegerTable;
   private readonly keptLines: IntegerTable;
   private readonly keeps: IntegerTable;
   hasAlignedTextFrames = false;
@@ -82,6 +83,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.textFrames = new IntegerTable(storage);
     this.odtLists = new IntegerTable(storage);
     this.directions = new IntegerTable(storage);
+    this.widows = new IntegerTable(storage);
     this.images = new IntegerTable(storage);
     this.cellImages = new IntegerTable(storage);
     this.cellLayouts = new IntegerTable(storage);
@@ -292,6 +294,16 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   }
   async keepLines(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.keptLines.get(BigInt(snapshot.firstBlock + index)) === 1n;
+  }
+  async setWidowControl(first: number, end: number): Promise<void> {
+    for (let index = first; index < end; index++) {
+      this.signal.throwIfAborted();
+      await this.widows.set(BigInt(index), 1n);
+      if ((index - first + 1) % 256 === 0) await yieldTurn(this.signal);
+    }
+  }
+  async widowControl(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
+    return await this.widows.get(BigInt(snapshot.firstBlock + index)) === 1n;
   }
   async setLineSpacing(first: number, end: number, value: DocxLineSpacing | undefined): Promise<void> {
     if (value === undefined) return;

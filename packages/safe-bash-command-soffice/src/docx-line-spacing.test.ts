@@ -32,7 +32,7 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 const document = (body: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
-const paragraph = (text: string, properties = "", runProperties = "") => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr>${runProperties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+const paragraph = (text: string, properties = "", runProperties = "") => `<w:p><w:pPr><w:widowControl w:val="0"/>${properties}</w:pPr><w:r><w:rPr>${runProperties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
 
 for (const route of routes) {
   for (const name of ["baseline", "double", "page-break"]) it(`preserves supplied DOCX line spacing and page-break control (${route}, ${name})`, async () => {
@@ -87,11 +87,11 @@ for (const route of ["sync", "soffice"] as const) {
     }
   });
   it(`paginates double-spaced lines without losing text (${route})`, async () => {
-    const body = paragraph("Filler").repeat(34) + paragraph("A</w:t><w:br/><w:t>B</w:t><w:br/><w:t>C", '<w:spacing w:line="480"/>') + paragraph("D</w:t><w:br/><w:t>E");
+    const body = paragraph("Filler").repeat(34) + paragraph("A</w:t><w:br/><w:t>B</w:t><w:br/><w:t>C", '<w:spacing w:before="380" w:line="480"/>') + paragraph("D</w:t><w:br/><w:t>E");
     const pages = await convert(document(body), route);
     assert.equal(pages.length, 2);
     assert.equal(pages.flat().map(g => g.unicode).join(""), "Filler".repeat(34) + "ABCDE");
-    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => Math.round(g.baselineY * 100) / 100), [119.9, 94.6]);
+    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => Math.round(g.baselineY * 100) / 100), [105.9, 80.6]);
     assert.deepEqual(pages[1]!.map(g => Math.round(g.baselineY * 100) / 100), [720, 689.7, 677.05]);
   });
 }

@@ -681,9 +681,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let style = await styles?.next();
     const nextSize = measuring && block + 1 < snapshot.count ? await text.pageSizeAt?.(snapshot, block + 1) : undefined;
     const nextNeeded = measuring && (!nextSize || sameDocxPageSize(nextSize, currentSize)) ? Number(await keeps.get(BigInt(block + 1))) / 1_000_000 : 0;
-    let first = 0, end = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
-    do {
-      end = first;
+    const measuredLines = !!text.pageSize || !!text.pageSizeAt || !!spacingRule || !!frame || columns;
+    const measureLine = async (first: number, firstLine: boolean) => {
+      let end = first;
       let units = 0, ascent = 0, descent = size * 0.25, natural = 0, gaps = 0, hasTab = false;
       while (end < count) {
         if (await words.get(BigInt(end * 9 + 7))) {
@@ -712,17 +712,43 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
       const border = end === count ? bottomBorder : undefined;
       const borderHeight = border ? border.space + border.width : 0;
-      const lineNeeded = (spacingRule?.rule === "exact" ? advance * 4 / 5 - size + descent : advance + (heading ? 2 : 1)) + borderHeight;
+      const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
+        : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
+      // y is the default-font baseline, not the top of the line box. Reserve
+      // the painted descent after shifting to this line's actual baseline.
+      // Unmeasured plain-text layouts retain their fixed-grid pagination.
+      const lineNeeded = (measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1)) + borderHeight;
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
+      const next = end < count && await words.get(BigInt(end * 9 + 2)) === 0n ? end + 1 : end;
+      return {end, next, units, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded};
+    };
+    const widowControl = !frame && await text.widowControl?.(snapshot, block);
+    let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
+    let currentLine: Awaited<ReturnType<typeof measureLine>> | undefined = await measureLine(first, firstLine);
+    while (currentLine) {
+      const {end, units, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded}: Awaited<ReturnType<typeof measureLine>> = currentLine;
+      const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false) : undefined;
+      let protectedNeed = lineNeeded;
+      if (widowControl && following && (firstLine || following.end === count)) {
+        protectedNeed = Math.max(lineNeeded, advance + borderHeight + following.lineNeeded);
+        // Three lines cannot split without leaving either a widow or an orphan.
+        if (firstLine && following.end < count) {
+          const third = await measureLine(following.next, false);
+          if (third.end === count) protectedNeed = Math.max(protectedNeed, advance + borderHeight + following.advance + following.borderHeight + third.lineNeeded);
+        }
+        if (protectedNeed > layout.top - bodyBottom()) protectedNeed = lineNeeded;
+      }
       if (measuring) {
-        if (keepLines || keepNext && nextNeeded || firstLine) measuredNeed = Math.max(measuredNeed, measuredHeight + lineNeeded);
+        if (keepLines || keepNext && nextNeeded || firstLine) measuredNeed = Math.max(measuredNeed, measuredHeight + protectedNeed);
         measuredHeight += advance + borderHeight;
-        first = end < count && await words.get(BigInt(end * 9 + 2)) === 0n ? end + 1 : end;
+        first = currentLine.next;
         firstLine = false;
+        currentLine = following;
         await yieldTurn(signal);
         continue;
       }
-      if (!frame && y - lineNeeded < bodyBottom()) await nextColumn();
+      const remaining = y - protectedNeed - bodyBottom();
+      if (!frame && (measuredLines ? Math.round(remaining * 1_000_000) : remaining) < 0) await nextColumn();
       if (frame && firstLine) y -= size;
       if (firstLine) {
         if (outline) await pdf.outline(outline.level, outline.title, y);
@@ -736,8 +762,6 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Minimum leading belongs above the natural line; exact lines use a
       // four-fifths ascent. Restore this displacement after painting so the
       // next line/paragraph still starts at the line-box advance.
-      const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
-        : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
       y -= extraAbove + baselineOffset;
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0 0 0";
       let paint = defaultPaint;
@@ -904,11 +928,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const borderY = y - descent - border.space - border.width / 2;
         await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${columnLeft() + contentWidth} ${borderY} l\nS\nQ\n`);
       }
-      y -= advance - extraAbove - baselineOffset + borderHeight; first = end < count && await words.get(BigInt(end * 9 + 2)) === 0n ? end + 1 : end;
+      y -= advance - extraAbove - baselineOffset + borderHeight; first = currentLine.next;
+      currentLine = following;
       firstLine = false;
       await yieldTurn(signal);
       // A consumed boundary still starts a line, even at the end of the block.
-    } while (end < count);
+    }
     if (measuring) {
       if (alignedFrame) {
         const next = block + 1 < snapshot.count ? await text.textFrame?.(snapshot, block + 1) : undefined;

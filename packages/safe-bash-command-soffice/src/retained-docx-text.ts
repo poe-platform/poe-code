@@ -1425,6 +1425,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks) await documentBlocks.setOutline(firstBlock!, documentBlocks.snapshot().count, Number(await outlineLevels?.get(BigInt(block.first)) ?? 0n));
         if (documentBlocks && keepNext) await documentBlocks.setKeepNext(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks && keepLines) await documentBlocks.setKeepLines(firstBlock!, documentBlocks.snapshot().count);
+        if (documentBlocks && await paragraphProperties?.widows.get(BigInt(block.first)))
+          await documentBlocks.setWidowControl(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks) await documentBlocks.setLineSpacing(firstBlock!, documentBlocks.snapshot().count, lineSpacing);
         if (documentBlocks) await documentBlocks.setDirection(firstBlock!, documentBlocks.snapshot().count,
           await paragraphProperties?.directions.get(BigInt(block.first)) === 1n);

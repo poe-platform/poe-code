@@ -467,6 +467,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (inherited & 8n) {
           bold = Boolean(inherited & 2n); italic = Boolean(inherited & 4n);
+          if (table) strike = await runProperties?.doubleStrikes.get(BigInt(run.name.start)) ? "double" : Boolean(inherited & (1n << 42n));
           const alignment = (inherited >> 50n) & 3n;
           verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
           const rgb = (inherited >> 17n) & 33554431n;

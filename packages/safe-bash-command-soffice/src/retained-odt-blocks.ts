@@ -830,9 +830,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                 if (opacity === 0) fillColor = undefined;
               }
               if (fillColor !== undefined || ellipseStroke) {
-                const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
+                const radius = await attribute(element, "r"), radiusX = await attribute(element, "rx"), radiusY = await attribute(element, "ry");
+                const centered = radius !== undefined || radiusX !== undefined || radiusY !== undefined;
+                const width = centered ? 2 * odtLength(radius ?? radiusX ?? "0pt") : odtLength(await attribute(element, "width"));
+                const height = centered ? 2 * odtLength(radius ?? radiusY ?? "0pt") : odtLength(await attribute(element, "height"));
                 if (width < 0 || height < 0) throw new Error("Invalid ODP ellipse dimensions");
-                if (width && height) await blocks.addEllipse({x: odtLength(await attribute(element, "x") ?? "0pt"), y: odtLength(await attribute(element, "y") ?? "0pt"), width, height, fill: fillColor, stroke: ellipseStroke, opacity});
+                const x = odtLength(await attribute(element, centered ? "cx" : "x") ?? "0pt") - (centered ? width / 2 : 0);
+                const y = odtLength(await attribute(element, centered ? "cy" : "y") ?? "0pt") - (centered ? height / 2 : 0);
+                if (width && height) await blocks.addEllipse({x, y, width, height, fill: fillColor, stroke: ellipseStroke, opacity});
               }
               continue;
             }

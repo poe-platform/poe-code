@@ -18,6 +18,7 @@ import { retainOdtTabs } from "./retained-odt-tabs.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
 import { retainOdtSpacing } from "./retained-odt-spacing.js";
 import { retainOdtLists, type OdtListElement } from "./retained-odt-lists.js";
+import { retainOdtInsertions } from "./retained-odt-insertions.js";
 import { odtLength } from "./odt-length.js";
 import { odtFramePosition } from "./odt-frame-position.js";
 import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
@@ -28,6 +29,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   await index.retain();
   const definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
   if (definitions) await definitions.retain();
+  const insertions = await retainOdtInsertions(index, storage, signal);
   const font = await retainOdtFonts(index, definitions, storage, signal);
   const colors = await retainOdtColors(index, definitions, storage, signal);
   const backgrounds = await retainOdtColors(index, definitions, storage, signal, "background-color");
@@ -439,19 +441,20 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const family = await families.get(BigInt(at));
         const background = await backgrounds.get(BigInt(at));
         const runPosition = citation ? 58 : textPosition;
+        const runUnderline = underline || !!await insertions.get(BigInt(at));
         const runStrike = !!resume || strike;
         if (runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || underline || runStrike || color || (background && background <= 0x1000000n) || family || uri) {
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
           bytes[86] = Number(runStrike ?? false);
-          bytes[87] = Number(underline ?? false);
+          bytes[87] = Number(runUnderline);
           if (background && background <= 0x1000000n) {
             // ODF text runs have no math payload; retain RGB in its unused slot.
             bytes[88] = 2; view.setUint32(48, Number(background) - 1);
           }
           // Writer single underlines sit 13/120 em below the baseline; strikes use font metrics.
-          bytes[90] = (counted ? 2 : 0) | (underline ? 16 : 0) | (runStrike ? 32 : 0);
+          bytes[90] = (counted ? 2 : 0) | (runUnderline ? 16 : 0) | (runStrike ? 32 : 0);
           if (runPosition) {
             const base = size ?? (heading ? 18 : bodyFontSize);
             const face = docxFontFamilies[Number(family ?? 0n) - 1] ?? "Helvetica";

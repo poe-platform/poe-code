@@ -294,6 +294,16 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const bytes = await this.storage.read(pointer + 64, count * 24), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     return Array.from({length: count}, (_, i) => ({position: view.getFloat64(i * 24), alignment: docxTabAlignments[view.getFloat64(i * 24 + 8)]!, leader: view.getFloat64(i * 24 + 16) ? "dot" : undefined}));
   }
+  async setImageAlignment(first: number, end: number, alignment: bigint): Promise<void> {
+    for (let index = first; index < end; index++) {
+      await yieldTurn(this.signal);
+      const block = BigInt(index * 4);
+      if (await this.blocks.get(block) !== 3n) continue;
+      const bytes = new Uint8Array(64);
+      new DataView(bytes.buffer).setFloat64(24, Number(alignment));
+      await this.blocks.set(block + 3n, BigInt(await this.storage.append(bytes)));
+    }
+  }
   async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | "both" | undefined> {
     const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));
     if (!pointer) return undefined;

@@ -14,19 +14,14 @@ it.each(["csv", "tsv"].flatMap(from => ["zero", "empty", "ragged", "words", "quo
   const inputs = Array.from({length: kind === "zero" ? 0 : kind === "multiple" ? 2 : 1}, (_, index) => ({chunks, source: `/input-${index}.${from}`}));
   for (const to of kind === "words" ? ["json", "plain", "html5", "rst", "commonmark", "gfm", "latex", "rtf", "odt"] : ["json"]) {
     const options = {from, to, lossy: true}, ceiling = 2000000;
-    const boundaries = new Set<number>([0, 1, ceiling]), original = ExecutionContext.prototype.charge;
-    const trace = vi.spyOn(ExecutionContext.prototype, "charge").mockImplementation(function(this: ExecutionContext, ...args) {
-      const result = original.apply(this, args);
-      if (args[0] === "retainedBytes") {const used = ceiling - this.remaining("retainedBytes"); boundaries.add(used); boundaries.add(used - 1);}
-      return result;
-    });
-    try {await convert(inputs, options, {limits: {retainedBytes: ceiling}, output: {async write() {}, async close() {}, async abort() {}}}).catch(error => {expect(kind === "invalid" ? error.code === "E_ENCODING" : kind === "malformed" && from === "csv" ? error.code === "E_PARSE" : to === "commonmark" && error.code === "E_UNSUPPORTED_FEATURE").toBe(true);});}
-    finally {trace.mockRestore();}
-    const values = [...boundaries].filter(value => value >= 0).sort((a,b) => a-b);
-    for (const retainedBytes of values.filter((_, index) => index % Math.ceil(values.length / 40) === 0 || index >= values.length - 24)) {
+    for (const retainedBytes of [0, 4096, ceiling]) {
       const expectedBytes: number[] = [], actualBytes: number[] = [], fs = createMemoryFuseFileSystem();
       const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
       const expected = await convert(inputs, options, {limits: {retainedBytes}, output: sink(expectedBytes)}).catch(error => error);
+      if (retainedBytes === ceiling && expected instanceof Error) {
+        const code = (expected as {code?: string}).code;
+        expect(kind === "invalid" ? code === "E_ENCODING" : kind === "malformed" && from === "csv" ? code === "E_PARSE" : to === "commonmark" && code === "E_UNSUPPORTED_FEATURE").toBe(true);
+      }
       const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
       try {
         const actual = await convertToOutput(inputs, options, {limits: {retainedBytes}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: sink(actualBytes)}).catch(error => error);

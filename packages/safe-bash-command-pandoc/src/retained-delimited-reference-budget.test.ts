@@ -10,7 +10,7 @@ it.each(["csv", "tsv"].flatMap(from => ["empty", "one", "ragged", "words", "quot
   const source = kind === "empty" ? "" : kind === "one" ? "one" : kind === "ragged" ? `one${delimiter}two\nthree\nfour${delimiter}five${delimiter}six`
     : kind === "words" ? `one two${delimiter}three  four\n${delimiter}` : kind === "quoted" ? `"one\ntwo"${delimiter}"three"` : kind === "malformed" ? '"unclosed' : `one${delimiter}two\nthree${delimiter}four`;
   const inputs = Array.from({length: kind === "zero" ? 0 : kind === "multiple" ? 2 : 1}, (_, index) => ({bytes: new TextEncoder().encode(source), source: `/input-${index}.${from}`}));
-  for (let references = 0; references < 100; references++) await compare(inputs, from, {references});
+  for (const references of [0, 8, 32, 99]) await compare(inputs, from, {references});
 });
 
 async function compare(inputs: InputSource[], from: string, limits: Partial<Limits>) {

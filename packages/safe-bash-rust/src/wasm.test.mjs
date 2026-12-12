@@ -6595,9 +6595,9 @@ test("Wasm fs.link retains inode identity and reports the failing operand", asyn
     await linkFusePath(fs, "/sym", "/alias-sym");
     assert.equal((await statFusePath(fs, "/alias-sym", {followFinal:false})).ino, (await statFusePath(fs, "/sym", {followFinal:false})).ino);
     assert.equal(await readlinkFusePath(fs, "/alias-sym"), "absent");
-    await assert.rejects(linkFusePath(fs, "/missing", "/new"), {code:"ENOENT",syscall:"fuse",path:"/missing"});
-    await assert.rejects(linkFusePath(fs, "/src/f", "/missing/new"), {code:"ENOENT",syscall:"fuse",path:undefined});
-    await assert.rejects(linkFusePath(fs, "/src/f", "/keep"), {code:"EEXIST",syscall:"fuse",path:undefined,dest:undefined});
+    await assert.rejects(linkFusePath(fs, "/missing", "/new"), {code:"ENOENT",syscall:"lookup",path:"/missing"});
+    await assert.rejects(linkFusePath(fs, "/src/f", "/missing/new"), {code:"ENOENT",syscall:"lookup",path:undefined});
+    await assert.rejects(linkFusePath(fs, "/src/f", "/keep"), {code:"EEXIST",syscall:"link",path:undefined,dest:undefined});
     await assert.rejects(linkFusePath(fs, "/keep", "/new", {signal:AbortSignal.abort()}), {name:"AbortError"});
     await assert.rejects(linkFusePath(fs, "/keep", "/" + "é".repeat(128)), {code:"ENAMETOOLONG"});
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/keep")).toString(), "original");

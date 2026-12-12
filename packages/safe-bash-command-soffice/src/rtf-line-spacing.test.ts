@@ -81,8 +81,9 @@ for (const route of routes) {
   });
 
   it(`retains proportional spacing across many wrapped lines without drift (${route})`, async () => {
-    const body = Array(200).fill("Word").join(" ");
-    const pages = await convert(String.raw`\sl360\slmult1 ${body}`, route);
+    // A narrow page keeps many wrapped lines without a large glyph payload.
+    const body = Array(12).fill("Word").join(" ");
+    const pages = await convert(String.raw`\paperw3840\sl360\slmult1 ${body}`, route);
     assert.equal(pages.length, 1);
     const lines = pages[0]!;
     assert.ok(lines.length > 10);

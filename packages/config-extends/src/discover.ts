@@ -1,4 +1,4 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { path } from "./paths.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import type { ResolveOptions } from "./types.js";

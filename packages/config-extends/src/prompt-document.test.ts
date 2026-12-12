@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { resolvePromptDocument } from "./prompt-document.js";
-import { symlinkFusePath, renameFusePath, mkdirFusePath, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
-import { createFs as createMemFs } from "../../../tests/helpers/fuse-filesystem.js";
+import { symlinkFusePath, renameFusePath, mkdirFusePath, writeFuseFile } from '@poe-platform/safe-fs/runtime-core';
+import { createFs as createMemFs } from "../tests/filesystem.js";
 
 const { open } = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('#config-extends-filesystem', () => ({ openDefaultFileSystem: open }));

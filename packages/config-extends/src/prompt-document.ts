@@ -1,6 +1,6 @@
 import { openDefaultFileSystem } from "#config-extends-filesystem";
-import type { FuseFileSystem, ResolvedFusePath } from "@poe-code/safe-fs/contracts";
-import { readFuseFile, resolveFusePath, rootFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem, ResolvedFusePath } from "@poe-platform/safe-fs/contracts";
+import { readFuseFile, resolveFusePath, rootFuseFileSystem } from "@poe-platform/safe-fs/runtime-core";
 import { path } from "./paths.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { resolveDocuments } from "./resolve.js";

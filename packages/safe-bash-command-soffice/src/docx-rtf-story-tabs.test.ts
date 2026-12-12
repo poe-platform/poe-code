@@ -34,7 +34,8 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 async function inspect(bytes: Uint8Array) {
-  const paragraphs: {story: string; stops: number[]; text: string}[] = [], groups: string[] = [];
+  const paragraphs: {story: string; stops: number[]; decimalStops?: number[]; text: string}[] = [], groups: string[] = [];
+  let decimal = false;
   let story = "body", current: typeof paragraphs[number] | undefined;
   for await (const token of tokenizeRtf(toByteSource(bytes), {signal: new AbortController().signal})) {
     if (token.kind === "open") groups.push(story);
@@ -43,7 +44,12 @@ async function inspect(bytes: Uint8Array) {
     if (token.kind !== "control") continue;
     if (token.name === "header" || token.name === "footer") story = token.name;
     if (token.name === "pard") current = {story, stops: [], text: ""};
-    if (token.name === "tx") current!.stops.push(token.parameter!);
+    if (token.name === "tqdec") decimal = true;
+    if (token.name === "tx") {
+      current!.stops.push(token.parameter!);
+      if (decimal) (current!.decimalStops ??= []).push(token.parameter!);
+      decimal = false;
+    }
     if (token.name === "tab") current!.text += "\t";
     if (token.name === "par") { paragraphs.push(current!); current = undefined; }
   }
@@ -97,14 +103,14 @@ it("ignores historical paragraph tab stops", async () => {
   const paragraphs = await inspect(await convert(document(header, ""), "command"));
   assert.deepEqual(paragraphs[0], {story: "header", stops: [1440], text: "Left\tRight"});
 });
-for (const failure of ["output limit", "cancel publication", "too many stops"] as const) it(`preserves tabbed source and existing output on ${failure}`, async () => {
+for (const alignment of ["left", "decimal"]) for (const failure of ["output limit", "cancel publication", "too many stops"] as const) it(`preserves ${alignment}-tabbed source and existing output on ${failure}`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
     if (failure === "cancel publication") controller.abort();
     return backing.publish!(...args);
   }};
   try {
-    const input = document(paragraph("Left\tRight", Array.from({length: failure === "too many stops" ? 65 : 1}, (_, index) => tab(1440 + index)).join("")), "");
+    const input = document(paragraph("Left\tRight", Array.from({length: failure === "too many stops" ? 65 : 1}, (_, index) => tab(1440 + index, alignment)).join("")), "");
     const previous = encode("previous RTF");
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.rtf", previous);
     const operation = runSofficeFileCli(["--convert-to", "rtf", "/input.docx"], {filesystem: fs, signal: controller.signal,
@@ -115,3 +121,29 @@ for (const failure of ["output limit", "cancel publication", "too many stops"] a
     assert.deepEqual(await readFuseFile(fs, "/input.rtf"), previous);
   } finally {await backing.destroy();}
 });
+
+for (const route of ["command", "file"] as const) for (const kind of ["header", "footer"]) {
+  it(`retains the supplied decimal anchor in ${kind} (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-tabs/docx-rtf-story-tabs-${kind}-decimal.docx`, import.meta.url)));
+    // Recorded LibreOffice WASM reimport places the decimal at 90.1 + 144 = 234.1pt.
+    const paragraphs = await inspect(await convert(input, route));
+    assert.deepEqual(paragraphs.find(part => part.story === kind),
+      {story: kind, stops: [2880], decimalStops: [2880], text: "Left\t123.45"});
+  });
+  it(`keeps decimal tabs editable across inheritance, overrides and resets in ${kind} (${route})`, async () => {
+    const styles = `<w:docDefaults><w:pPrDefault><w:pPr><w:tabs>${tab(2880, "decimal")}</w:tabs></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:tabs>${tab(2880, "left")}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/><w:pPr><w:tabs>${tab(2880, "decimal")}</w:tabs></w:pPr></w:style>`;
+    const story = paragraph("A\t123.45", tab(2880, "decimal"), "Base")
+      + paragraph("B\t1.23456", "", "Child") + paragraph("C\t12345.6")
+      + paragraph("D\t123,45", "", "Child")
+      + paragraph("E\tLeft", tab(2880), "Child")
+      + paragraph("F\tDefault", tab(2880, "clear"), "Child")
+      + paragraph("G\tDecimal\tLeft", tab(4320));
+    const paragraphs = (await inspect(await convert(document(kind === "header" ? story : "", kind === "footer" ? story : "", styles), route))).filter(part => part.story === kind);
+    assert.deepEqual(paragraphs, [
+      ...["A\t123.45", "B\t1.23456", "C\t12345.6", "D\t123,45"].map(text => ({story: kind, stops: [2880], decimalStops: [2880], text})),
+      {story: kind, stops: [2880], text: "E\tLeft"},
+      {story: kind, stops: [], text: "F\tDefault"},
+      {story: kind, stops: [2880, 4320], decimalStops: [2880], text: "G\tDecimal\tLeft"}
+    ]);
+  });
+}

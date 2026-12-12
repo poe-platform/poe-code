@@ -759,11 +759,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const before = await properties.spacing.get(spacingKey), after = await properties.spacing.get(spacingKey + 1n);
                   const line = await properties.spacing.get(spacingKey + 2n), rule = await properties.spacing.get(spacingKey + 3n);
                   const alignment = await properties.alignments.get(key);
-                  const tabPosition = await properties.tabStops.get(key), tabStops: number[] = [];
+                  const tabPosition = await properties.tabStops.get(key), tabStops: DocxTabStop[] = [];
                   if (tabPosition !== undefined) {
                     const position = Number(tabPosition), count = (await storage.read(position, 1))[0]!;
-                    const bytes = await storage.read(position + 1, count * 8), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-                    for (let index = 0; index < count; index++) tabStops.push(view.getFloat64(index * 8));
+                    const bytes = await storage.read(position + 1, count * 9), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+                    for (let index = 0; index < count; index++) tabStops.push({position: view.getFloat64(index * 9) / 20, alignment: bytes[index * 9 + 8] === 1 ? "decimal" : "left"});
                   }
                   const paragraphRun = await storyRuns?.paragraphStyles.get(BigInt(token.range.start)) ?? 0n;
                   const fontPosition = Number(await storyFonts?.paragraphStyles.get(key * 3n + 1n) ?? 0n);
@@ -776,7 +776,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       bold: Boolean(paragraphRun & 2n), italic: Boolean(paragraphRun & 4n)
                     }} : {}),
                     alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
-                    ...(tabStops.length ? {tabStopsTwips: tabStops} : {}),
+                    ...(tabStops.length ? {tabStops} : {}),
                     ...(before === undefined ? {} : {before: Number(before - 1n) / 20}),
                     ...(after === undefined ? {} : {after: Number(after - 1n) / 20}),
                     ...(line === undefined ? {} : {lineSpacing: {line: Number(line), rule: rule === 1n ? "exact" : rule === 2n ? "atLeast" : "auto"}})

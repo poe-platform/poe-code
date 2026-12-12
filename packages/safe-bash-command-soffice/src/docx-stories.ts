@@ -11,7 +11,7 @@ import { resolvePath } from "@poe-code/safe-fs/core";
 import { DocxStoryTable } from "./docx-story-table.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
-import { nextDocxTab } from "./docx-tab-stops.js";
+import { nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 
 export interface DocxStoryStyle { autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
@@ -41,7 +41,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-type DocxStoryPart<Image> = {paragraphFont?: Pick<DocxStoryStyle, "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStopsTwips?: number[]} | ({text: string} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
+type DocxStoryPart<Image> = {paragraphFont?: Pick<DocxStoryStyle, "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 /** Only pagination fields are interpreted; cached results never enter the story. */

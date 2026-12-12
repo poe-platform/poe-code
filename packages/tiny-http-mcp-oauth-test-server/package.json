@@ -33,7 +33,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.2",
+    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.14",
     "tiny-http-mcp-server": "*",
     "tiny-oauth-test-server": "npm:@poe-platform/tiny-oauth-test-server@0.1.1"
   },

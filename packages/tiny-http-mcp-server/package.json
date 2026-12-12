@@ -70,8 +70,8 @@
     "tiny-oauth-test-server"
   ],
   "optionalDependencies": {
-    "auth-store": "npm:@poe-platform/auth-store@0.0.2",
-    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.2",
+    "auth-store": "npm:@poe-platform/auth-store@0.0.13",
+    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.14",
     "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
     "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1"

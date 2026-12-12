@@ -187,7 +187,7 @@
     "tiny-http-mcp-server": "*",
     "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2",
     "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",
-    "auth-store": "npm:@poe-platform/auth-store@0.0.2",
+    "auth-store": "npm:@poe-platform/auth-store@0.0.13",
     "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.1"
   },
   "devDependencies": {

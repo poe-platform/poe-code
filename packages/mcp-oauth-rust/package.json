@@ -24,7 +24,7 @@
     "auth-store-rust": "*",
     "jose": "6.2.3",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
-    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.2",
+    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.14",
     "tiny-http-mcp-server": "*",
     "tsx": ">=4.21.0",
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
@@ -47,6 +47,6 @@
     "directory": "packages/mcp-oauth-rust"
   },
   "dependencies": {
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   }
 }

@@ -47,13 +47,16 @@ export function pptxFontLineHeight(size: number, bold: boolean, italic: boolean,
   return (Math.round(ascent * scale) + Math.round(descent * scale)) * 72 / 96;
 }
 /** Impress rounds the font size and metrics on its 600 dpi reference device.
- * Keep device points until line maxima are combined, then convert the whole
- * line height to hundredths of a millimetre (not each metric separately). */
+ * Map ascent and descent separately to integer hundredths of a millimetre
+ * before combining line maxima, as OutputDevice::GetFontMetric does. The
+ * text portion also retains the independently mapped total device height. */
 export function odpFontMetrics(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica") {
   const {font} = metrics(bold, italic, family);
   const scale = Math.round(size * 600 / 72) / font.unitsPerEm;
-  return {ascent: Math.round(font.ascent * scale) * 72 / 600,
-    descent: Math.round(-font.descent * scale) * 72 / 600};
+  const ascent = Math.round(font.ascent * scale), descent = Math.round(-font.descent * scale);
+  return {ascent: Math.round(ascent * 2540 / 600) * 72 / 2540,
+    descent: Math.round(descent * 2540 / 600) * 72 / 2540,
+    height: Math.round((ascent + descent) * 2540 / 600) * 72 / 2540};
 }
 
 export function docxFontAscent(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica"): number {

@@ -1,6 +1,7 @@
 [
   {
     "id": "odp-frame-pitch-next-arial-8-paragraphs",
+    "fontSize": 8.0,
     "baselines": [
       46.857,
       55.871,
@@ -16,6 +17,7 @@
   },
   {
     "id": "odp-frame-pitch-next-arial-8-breaks",
+    "fontSize": 8.0,
     "baselines": [
       46.857,
       55.871,
@@ -31,6 +33,7 @@
   },
   {
     "id": "odp-frame-pitch-next-arial-18-paragraphs",
+    "fontSize": 18.0,
     "baselines": [
       55.871,
       76.025,
@@ -46,6 +49,7 @@
   },
   {
     "id": "odp-frame-pitch-next-arial-18-breaks",
+    "fontSize": 18.0,
     "baselines": [
       55.871,
       76.025,
@@ -61,6 +65,7 @@
   },
   {
     "id": "odp-frame-pitch-next-arial-36-paragraphs",
+    "fontSize": 36.0,
     "baselines": [
       72.17,
       112.479,
@@ -76,6 +81,7 @@
   },
   {
     "id": "odp-frame-pitch-next-arial-36-breaks",
+    "fontSize": 36.0,
     "baselines": [
       72.17,
       112.479,
@@ -91,6 +97,7 @@
   },
   {
     "id": "odp-frame-pitch-next-times-8-paragraphs",
+    "fontSize": 8.0,
     "baselines": [
       46.743,
       55.616,
@@ -106,6 +113,7 @@
   },
   {
     "id": "odp-frame-pitch-next-times-8-breaks",
+    "fontSize": 8.0,
     "baselines": [
       46.743,
       55.616,
@@ -121,6 +129,7 @@
   },
   {
     "id": "odp-frame-pitch-next-times-18-paragraphs",
+    "fontSize": 18.0,
     "baselines": [
       55.616,
       75.543,
@@ -136,6 +145,7 @@
   },
   {
     "id": "odp-frame-pitch-next-times-18-breaks",
+    "fontSize": 18.0,
     "baselines": [
       55.616,
       75.543,
@@ -151,6 +161,7 @@
   },
   {
     "id": "odp-frame-pitch-next-times-36-paragraphs",
+    "fontSize": 36.0,
     "baselines": [
       71.575,
       111.402,
@@ -166,6 +177,7 @@
   },
   {
     "id": "odp-frame-pitch-next-times-36-breaks",
+    "fontSize": 36.0,
     "baselines": [
       71.575,
       111.402,
@@ -181,6 +193,7 @@
   },
   {
     "id": "odp-frame-pitch-next-courier-8-paragraphs",
+    "fontSize": 8.0,
     "baselines": [
       46.261,
       55.389,
@@ -196,6 +209,7 @@
   },
   {
     "id": "odp-frame-pitch-next-courier-8-breaks",
+    "fontSize": 8.0,
     "baselines": [
       46.261,
       55.389,
@@ -211,6 +225,7 @@
   },
   {
     "id": "odp-frame-pitch-next-courier-18-paragraphs",
+    "fontSize": 18.0,
     "baselines": [
       54.539,
       74.948,
@@ -226,6 +241,7 @@
   },
   {
     "id": "odp-frame-pitch-next-courier-18-breaks",
+    "fontSize": 18.0,
     "baselines": [
       54.539,
       74.948,
@@ -241,6 +257,7 @@
   },
   {
     "id": "odp-frame-pitch-next-courier-36-paragraphs",
+    "fontSize": 36.0,
     "baselines": [
       69.534,
       110.324,
@@ -256,6 +273,7 @@
   },
   {
     "id": "odp-frame-pitch-next-courier-36-breaks",
+    "fontSize": 36.0,
     "baselines": [
       69.534,
       110.324,
@@ -267,6 +285,486 @@
       355.068,
       395.858,
       436.649
+    ]
+  },
+  {
+    "id": "format-adj-pitch-arial-11.5-normal",
+    "fontSize": 11.5,
+    "baselines": [
+      49.975,
+      62.816,
+      75.657,
+      88.498,
+      101.339,
+      114.18,
+      127.02,
+      139.861,
+      152.702,
+      165.543
+    ]
+  },
+  {
+    "id": "format-adj-pitch-arial-11.5-bold",
+    "fontSize": 11.5,
+    "baselines": [
+      49.975,
+      62.816,
+      75.657,
+      88.498,
+      101.339,
+      114.18,
+      127.02,
+      139.861,
+      152.702,
+      165.543
+    ]
+  },
+  {
+    "id": "format-adj-pitch-arial-11.5-italic",
+    "fontSize": 11.5,
+    "baselines": [
+      49.975,
+      62.816,
+      75.657,
+      88.498,
+      101.339,
+      114.18,
+      127.02,
+      139.861,
+      152.702,
+      165.543
+    ]
+  },
+  {
+    "id": "format-adj-pitch-arial-27-normal",
+    "fontSize": 27.0,
+    "baselines": [
+      64.035,
+      94.28,
+      124.526,
+      154.772,
+      185.017,
+      215.263,
+      245.509,
+      275.754,
+      306.0,
+      336.246
+    ]
+  },
+  {
+    "id": "format-adj-pitch-arial-27-bold",
+    "fontSize": 27.0,
+    "baselines": [
+      64.035,
+      94.28,
+      124.526,
+      154.772,
+      185.017,
+      215.263,
+      245.509,
+      275.754,
+      306.0,
+      336.246
+    ]
+  },
+  {
+    "id": "format-adj-pitch-arial-27-italic",
+    "fontSize": 27.0,
+    "baselines": [
+      64.035,
+      94.28,
+      124.526,
+      154.772,
+      185.017,
+      215.263,
+      245.509,
+      275.754,
+      306.0,
+      336.246
+    ]
+  },
+  {
+    "id": "format-adj-pitch-times-11.5-normal",
+    "fontSize": 11.5,
+    "baselines": [
+      49.861,
+      62.702,
+      75.543,
+      88.384,
+      101.225,
+      114.066,
+      126.907,
+      139.748,
+      152.589,
+      165.43
+    ]
+  },
+  {
+    "id": "format-adj-pitch-times-11.5-bold",
+    "fontSize": 11.5,
+    "baselines": [
+      49.861,
+      62.702,
+      75.543,
+      88.384,
+      101.225,
+      114.066,
+      126.907,
+      139.748,
+      152.589,
+      165.43
+    ]
+  },
+  {
+    "id": "format-adj-pitch-times-11.5-italic",
+    "fontSize": 11.5,
+    "baselines": [
+      49.861,
+      62.702,
+      75.543,
+      88.384,
+      101.225,
+      114.066,
+      126.907,
+      139.748,
+      152.589,
+      165.43
+    ]
+  },
+  {
+    "id": "format-adj-pitch-times-27-normal",
+    "fontSize": 27.0,
+    "baselines": [
+      63.666,
+      93.657,
+      123.647,
+      153.638,
+      183.628,
+      213.619,
+      243.609,
+      273.6,
+      303.591,
+      333.581
+    ]
+  },
+  {
+    "id": "format-adj-pitch-times-27-bold",
+    "fontSize": 27.0,
+    "baselines": [
+      63.666,
+      93.657,
+      123.647,
+      153.638,
+      183.628,
+      213.619,
+      243.609,
+      273.6,
+      303.591,
+      333.581
+    ]
+  },
+  {
+    "id": "format-adj-pitch-times-27-italic",
+    "fontSize": 27.0,
+    "baselines": [
+      63.666,
+      93.657,
+      123.647,
+      153.638,
+      183.628,
+      213.619,
+      243.609,
+      273.6,
+      303.591,
+      333.581
+    ]
+  },
+  {
+    "id": "format-adj-pitch-courier-11.5-normal",
+    "fontSize": 11.5,
+    "baselines": [
+      49.153,
+      62.249,
+      75.345,
+      88.441,
+      101.537,
+      114.633,
+      127.729,
+      140.825,
+      153.921,
+      167.017
+    ]
+  },
+  {
+    "id": "format-adj-pitch-courier-11.5-bold",
+    "fontSize": 11.5,
+    "baselines": [
+      49.153,
+      62.249,
+      75.345,
+      88.441,
+      101.537,
+      114.633,
+      127.729,
+      140.825,
+      153.921,
+      167.017
+    ]
+  },
+  {
+    "id": "format-adj-pitch-courier-11.5-italic",
+    "fontSize": 11.5,
+    "baselines": [
+      49.153,
+      62.249,
+      75.345,
+      88.441,
+      101.537,
+      114.633,
+      127.729,
+      140.825,
+      153.921,
+      167.017
+    ]
+  },
+  {
+    "id": "format-adj-pitch-courier-27-normal",
+    "fontSize": 27.0,
+    "baselines": [
+      61.994,
+      92.608,
+      123.222,
+      153.836,
+      184.45,
+      215.065,
+      245.679,
+      276.293,
+      306.907,
+      337.521
+    ]
+  },
+  {
+    "id": "format-adj-pitch-courier-27-bold",
+    "fontSize": 27.0,
+    "baselines": [
+      61.994,
+      92.608,
+      123.222,
+      153.836,
+      184.45,
+      215.065,
+      245.679,
+      276.293,
+      306.907,
+      337.521
+    ]
+  },
+  {
+    "id": "format-adj-pitch-courier-27-italic",
+    "fontSize": 27.0,
+    "baselines": [
+      61.994,
+      92.608,
+      123.222,
+      153.836,
+      184.45,
+      215.065,
+      245.679,
+      276.293,
+      306.907,
+      337.521
+    ]
+  },
+  {
+    "id": "format-reduced-pitch-arial-10",
+    "fontSize": 10.0,
+    "baselines": [
+      48.557,
+      59.726,
+      70.894,
+      82.063,
+      93.231,
+      104.4,
+      115.569,
+      126.737,
+      137.906,
+      149.074
+    ]
+  },
+  {
+    "id": "format-reduced-pitch-arial-11",
+    "fontSize": 11.0,
+    "baselines": [
+      49.493,
+      61.739,
+      73.984,
+      86.23,
+      98.476,
+      110.721,
+      122.967,
+      135.213,
+      147.458,
+      159.704
+    ]
+  },
+  {
+    "id": "format-reduced-pitch-arial-13",
+    "fontSize": 13.0,
+    "baselines": [
+      51.307,
+      65.82,
+      80.334,
+      94.847,
+      109.361,
+      123.874,
+      138.387,
+      152.901,
+      167.414,
+      181.928
+    ]
+  },
+  {
+    "id": "format-reduced-pitch-arial-14.5",
+    "fontSize": 14.5,
+    "baselines": [
+      52.753,
+      69.08,
+      85.408,
+      101.735,
+      118.063,
+      134.391,
+      150.718,
+      167.046,
+      183.373,
+      199.701
+    ]
+  },
+  {
+    "id": "format-reduced-pitch-times-10",
+    "fontSize": 10.0,
+    "baselines": [
+      48.416,
+      59.443,
+      70.469,
+      81.496,
+      92.523,
+      103.55,
+      114.576,
+      125.603,
+      136.63,
+      147.657
+    ]
+  },
+  {
+    "id": "format-reduced-pitch-times-11",
+    "fontSize": 11.0,
+    "baselines": [
+      49.38,
+      61.625,
+      73.871,
+      86.117,
+      98.362,
+      110.608,
+      122.854,
+      135.099,
+      147.345,
+      159.591
+    ]
+  },
+  {
+    "id": "format-reduced-pitch-times-13",
+    "fontSize": 13.0,
+    "baselines": [
+      51.052,
+      65.339,
+      79.625,
+      93.912,
+      108.198,
+      122.485,
+      136.772,
+      151.058,
+      165.345,
+      179.631
+    ]
+  },
+  {
+    "id": "format-reduced-pitch-times-14.5",
+    "fontSize": 14.5,
+    "baselines": [
+      52.498,
+      68.57,
+      84.643,
+      100.715,
+      116.787,
+      132.86,
+      148.932,
+      165.005,
+      181.077,
+      197.15
+    ]
+  },
+  {
+    "id": "format-reduced-pitch-courier-10",
+    "fontSize": 10.0,
+    "baselines": [
+      47.82,
+      59.102,
+      70.384,
+      81.666,
+      92.948,
+      104.23,
+      115.512,
+      126.794,
+      138.076,
+      149.357
+    ]
+  },
+  {
+    "id": "format-reduced-pitch-courier-11",
+    "fontSize": 11.0,
+    "baselines": [
+      48.784,
+      61.398,
+      74.013,
+      86.627,
+      99.241,
+      111.855,
+      124.469,
+      137.083,
+      149.698,
+      162.312
+    ]
+  },
+  {
+    "id": "format-reduced-pitch-courier-13",
+    "fontSize": 13.0,
+    "baselines": [
+      50.343,
+      64.97,
+      79.597,
+      94.224,
+      108.85,
+      123.477,
+      138.104,
+      152.731,
+      167.357,
+      181.984
+    ]
+  },
+  {
+    "id": "format-reduced-pitch-courier-14.5",
+    "fontSize": 14.5,
+    "baselines": [
+      51.676,
+      68.117,
+      84.557,
+      100.998,
+      117.439,
+      133.88,
+      150.321,
+      166.762,
+      183.203,
+      199.644
     ]
   }
 ]

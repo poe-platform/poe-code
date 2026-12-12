@@ -795,7 +795,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const frameMetrics = frame ? odpFontMetrics(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : undefined;
         // Impress line boxes exclude external font leading.
         const runHeight = frameMetrics
-          ? frameMetrics.ascent + frameMetrics.descent
+          ? frameMetrics.height
           : docxFontHeight(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
         const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? character.toUpperCase() : character;
         const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
@@ -929,7 +929,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (frame) {
         if (!ascent) {
           const fallback = odpFontMetrics(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily);
-          ascent = fallback.ascent; descent = fallback.descent;
+          ascent = fallback.ascent; descent = fallback.descent; natural = Math.max(natural, fallback.height);
         }
         natural = Math.round(Math.max(natural, ascent + descent) * 2540 / 72) * 72 / 2540;
         ascent = Math.round(ascent * 2540 / 72) * 72 / 2540;

@@ -7754,7 +7754,10 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         if !no_warn { outcome.stderr.insert_str(0, &warnings); }
         return outcome;
     }
-    let inspection = if check_mode || show_lin || check_lin {
+    let mut original_bytes = if empty_input { pdf_reader::empty_pdf(budget.limits.max_output_bytes) }
+        else { primary_arg.as_deref().and_then(read) };
+    let inspection = if check_mode || (show_lin || check_lin)
+        && original_bytes.as_deref().is_some_and(pdf_reader::is_linearized) {
         pdf_reader::RecoveryInspection::All { pages: true }
     } else if show_pages {
         pdf_reader::RecoveryInspection::Pages
@@ -7764,13 +7767,11 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         } else { pdf_reader::RecoveryInspection::Pages }
     } else if let Some(spec) = show_object.as_deref() {
         pdf_reader::RecoveryInspection::Object(spec)
-    } else if show_npages || show_xref || show_enc || json_version.is_some() && json_keys.iter().all(|key| key == "encrypt") {
+    } else if show_lin || check_lin || show_npages || show_xref || show_enc || json_version.is_some() && json_keys.iter().all(|key| key == "encrypt") {
         pdf_reader::RecoveryInspection::Index
     } else {
         pdf_reader::RecoveryInspection::All { pages: !edits.selections.is_empty() || !edits.rotations.is_empty() || edits.linearize || edits.split_pages.is_some() || edits.inline_images.is_some() || edits.prune_resources || edits.flatten_annotations.is_some() || edits.flatten_rotation || !edits.layers.is_empty() || !edits.label_specs.is_empty() || edits.generate_appearances }
     };
-    let mut original_bytes = if empty_input { pdf_reader::empty_pdf(budget.limits.max_output_bytes) }
-        else { primary_arg.as_deref().and_then(read) };
     let mut warnings = String::new();
     if !empty_input && !json_input {
         if let Some(input) = primary_arg.as_deref() && let Some(bytes) = &original_bytes && !is_legacy_pdf(bytes) {

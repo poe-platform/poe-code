@@ -3,6 +3,47 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
+fn non_linearized_checks_do_not_recover_unrelated_content_streams() {
+    use mcp_protocol_rust::json::{self, Value};
+    use safe_bash_rust::commands::archive::base64_decode;
+    let fixture = json::parse(include_bytes!("fixtures/stream-recovery.json"), Default::default()).unwrap();
+    let Value::String(encoded) = fixture.get("cases").unwrap().get("short").unwrap().get("pdf").unwrap() else { panic!() };
+    let original = base64_decode(&String::from_utf16(encoded).unwrap()).unwrap();
+    let length = original.windows(b"/Length 1".len()).position(|bytes| bytes == b"/Length 1").unwrap() + b"/Length ".len();
+    // QPDF 12.4.2 accepts both lengths: the final newline may be outside the stream.
+    for declared in *b"134" {
+        let mut bytes = original.clone();
+        bytes[length] = declared;
+        let fs = Arc::new(MemoryVfs::new());
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.pdf", &bytes, &Default::default())).unwrap();
+        let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions { cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default() });
+        for zero in ["", " --warning-exit-0"] {
+            for flags in ["--check-linearization", "--show-linearization"] {
+                let result = shell.exec(&format!("qpdf in.pdf {flags}{zero}")).unwrap();
+                assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "in.pdf is not linearized\n", ""), "length={declared}/{flags}/{zero}");
+            }
+            for flags in ["--check", "--check --check-linearization", "--show-object=4 --raw-stream-data", "--check-linearization --show-object=4 --raw-stream-data"] {
+                let result = shell.exec(&format!("qpdf in.pdf {flags}{zero}")).unwrap();
+                let damaged = declared == b'1';
+                // A combined text report and raw stream is a separate fatal routing error.
+                let combined = flags.starts_with("--check-linearization --show-object");
+                assert_eq!(result.exit_code, if combined { 2 } else if damaged && zero.is_empty() { 3 } else { 0 }, "{flags}/{zero}: {result:?}");
+                assert_eq!(result.stderr.contains("Recovered stream length"), damaged, "{flags}/{zero}: {result:?}");
+            }
+        }
+        assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(), bytes);
+        // A stream that cannot be recovered must not prevent this inspection either.
+        let end = bytes.windows(b"endstream".len()).position(|bytes| bytes == b"endstream").unwrap();
+        bytes[end] = b'x';
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.pdf", &bytes, &Default::default())).unwrap();
+        for flags in ["--check-linearization", "--show-linearization"] {
+            let result = shell.exec(&format!("qpdf in.pdf {flags}")).unwrap();
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "in.pdf is not linearized\n", ""), "unrecoverable length={declared}/{flags}");
+        }
+    }
+}
+
+#[test]
 fn linearization_check_and_show_match_native_hint_diagnostics() {
     use mcp_protocol_rust::json::{self, Value};
     use safe_bash_rust::commands::archive::base64_decode;

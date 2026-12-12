@@ -131,6 +131,7 @@ impl<'a> PageSource<'a> {
     pub(in crate::commands::archive) fn qpdf_linearization(
         &mut self, input: &str, show: bool, warnings: &mut String,
     ) -> Option<String> {
+        if !super::super::is_linearized(self.objects.bytes) { return Some(format!("{input} is not linearized\n")); }
         let Some(dict) = self.validate_objects()? else { return Some(format!("{input} is not linearized\n")); };
         let before = warnings.len();
         linearization_report::check(self, input, &dict, show, warnings)?;

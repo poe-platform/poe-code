@@ -1017,6 +1017,18 @@ fn unauthenticated_index(bytes: &[u8]) -> Result<(Objects<'_>, Value<'_>), &'sta
     }
 }
 
+// QPDF recognizes linearization from the first object after the PDF header.
+// Reading that dictionary must not touch unrelated objects or content streams.
+pub(super) fn is_linearized(bytes: &[u8]) -> bool {
+    let Some(header) = bytes[..bytes.len().min(1024)].windows(5).position(|w| w == b"%PDF-") else { return false; };
+    let mut cursor = Cursor(&bytes[header..]);
+    if cursor.object_header().is_none() { return false; }
+    let Some(dict) = cursor.value(0, &mut bytes.len(), false) else { return false; };
+    cursor.word() == Some(b"endobj")
+        && dict.get(b"Linearized").and_then(Value::number).is_some_and(|n| n.floor() == 1.)
+        && dict.get(b"L").and_then(Value::number) == Some((bytes.len() - header) as f64)
+}
+diff --git a/packages/safe-bash-rust/tests/qpdf_linearization.rs b/packages/safe-bash-rust/tests/qpdf_linearization.rs
 #[derive(Clone, Copy)]
 pub(super) enum RecoveryInspection<'a> {
     Index,

@@ -1,13 +1,14 @@
 import { workerdBundle } from "./workerd-bundle.fixture.js";
 import {builtinModules} from "node:module";
 import path from "node:path";
-import {build} from "esbuild";
+import {build, type BuildResult} from "esbuild";
 import {Miniflare} from "miniflare";
-import {expect,it} from "vitest";
+import {beforeAll,expect,it} from "vitest";
 
-it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mode,fault}))))("shares external VFS across Sips, Shuf and Lua Pandoc in workerd ($mode, $fault)",async ({mode,fault})=>{
+let bundle: BuildResult;
+beforeAll(async()=>{
   const builtins=new Set(builtinModules.flatMap(name=>[name,`node:${name}`]));
-  const bundle=await build({stdin:{resolveDir:path.resolve("packages/safe-bash"),contents:`
+  bundle=await build({stdin:{resolveDir:path.resolve("packages/safe-bash"),contents:`
     export * as pandoc from "safe-bash-command-pandoc";
     export {createPandocCommand} from "safe-bash-command-pandoc/command";
     export * as sips from "safe-bash-command-sips";
@@ -22,6 +23,9 @@ it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mo
       return undefined;
     });}}]});
   expect(Object.keys(bundle.metafile!.inputs).filter(path=>path.includes("/src/"))).toEqual([]);
+},60000);
+
+it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mode,fault}))))("shares external VFS across Sips, Shuf and Lua Pandoc in workerd ($mode, $fault)",async ({mode,fault})=>{
   const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,r2Buckets:["PAGES"],...workerdBundle(bundle, `
     export default {async fetch(request,env){
       const [mode,fault]=new URL(request.url).pathname.slice(1).split('/'),encoder=new TextEncoder(),decoder=new TextDecoder();

@@ -609,7 +609,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           box.bars.push({x: border, y: axis, width: width - 2 * border, border, thickness: size * 0.05});
         }
       } else {
-        const base = visit(children[0]!, size);
+        const base = visit(children[0]!, size), baseBounds = mathBounds(base);
         place(base, 0, 0);
         for (const child of children.slice(1)) {
           // Writer's index size is 60%; stop shrinking once the parent is
@@ -628,7 +628,10 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           const y = child.localName === "sup"
             ? Math.max(top - (script.alignTop ?? script.ascent) + size * 0.2, bottom + (top - bottom) * 0.4 + script.descent)
             : -Math.max(size * 0.25, base.descent) - script.ascent * 0.5;
-          place(script, base.width + size * 0.05, y);
+          // SmRect::AlignTo(Right) joins the operands' italic rectangles.
+          // mathBounds already includes the inclusive right edge and borders,
+          // including nested fraction rules and the script's negative bearing.
+          place(script, baseBounds.right - mathBounds(script).left, y);
         }
         box.alignTop = base.alignTop ?? base.ascent;
         box.alignBottom = base.alignBottom ?? -base.descent;

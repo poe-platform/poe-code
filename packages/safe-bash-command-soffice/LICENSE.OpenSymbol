@@ -1,6 +1,6 @@
 OpenSymbol 102.12, LibreOffice contributors (MPL 2.0).
 
-This package contains a subset of the +, minus, equality, division slash, summation and product glyphs. The minus
+This package contains a subset of the +, minus, equality, division slash, summation, product and integral glyphs. The minus
 outline is duplicated for source ASCII hyphens so PDF selection preserves both
 Unicode minus and hyphen characters. Subsetting used fonttools 4.60.2.
 

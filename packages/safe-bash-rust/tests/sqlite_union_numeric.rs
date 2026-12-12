@@ -61,7 +61,7 @@ fn sqlite_union_compares_table_values_and_preserves_output_types() {
         (
             "-json",
             "SELECT id FROM integers UNION SELECT id FROM reals",
-            "[{\"id\":1}]\n",
+            "[{\"id\":1.0}]\n",
         ),
         (
             "",

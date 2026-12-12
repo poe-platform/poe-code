@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import {cryptPassword, formatCryptPassword} from "./crypt.js";
@@ -49,12 +48,21 @@ test("formatted Rust password hashing rejects malformed input and excessive roun
   assert.equal(new TextDecoder().decode(output), "$1$salt$qJH7.N4xYta3aEG/dfqo/0");
 });
 
-test("Rust crypt hashes match OpenSSL and keep concurrent calls separate", async () => {
-  const cases = ["1", "apr1", "5", "6"].flatMap(mode => ["password", "Zażółć"].map(password => ({mode, password})));
-  await Promise.all(cases.map(async ({mode, password}) => {
+test("Rust crypt hashes match recorded OpenSSL outputs and keep concurrent calls separate", async () => {
+  // OpenSSL 3.0.13: openssl passwd -<mode> -salt salt <password>.
+  const cases = [
+    {mode: "1", password: "password", expected: "$1$salt$qJH7.N4xYta3aEG/dfqo/0"},
+    {mode: "1", password: "Zażółć", expected: "$1$salt$9Y/lrtaKDUa4mVPQ6lRzX0"},
+    {mode: "apr1", password: "password", expected: "$apr1$salt$Xxd1irWT9ycqoYxGFn4cb."},
+    {mode: "apr1", password: "Zażółć", expected: "$apr1$salt$jy4W65Pf0m46HcWzRviXc1"},
+    {mode: "5", password: "password", expected: "$5$salt$Gcm6FsVtF/Qa77ZKD.iwsJlCVPY0XSMgLJL0Hnww/c1"},
+    {mode: "5", password: "Zażółć", expected: "$5$salt$vD4PjovllRSaSvl0E5rIiDs1VVR1uxu6mPIWPT9BHY6"},
+    {mode: "6", password: "password", expected: "$6$salt$IxDD3jeSOb5eB1CX5LBsqZFVkJdido3OUILO5Ifz5iwMuTS4XMS130MTSuDDl3aCI6WouIL9AjRbLCelDCy.g."},
+    {mode: "6", password: "Zażółć", expected: "$6$salt$AdWmeIhFo1WIotYDkmpRMSs8iaCaoaB/iMd1dRk7DhWpDqsUI1pFk3CzCBkCCzL177JIUhVDM9SH7azYAHAvz/"},
+  ];
+  await Promise.all(cases.map(async ({mode, password, expected}) => {
     const rounds = mode === "1" || mode === "apr1" ? 1000 : 5000;
     const actual = await cryptPassword(mode, new TextEncoder().encode(password), new TextEncoder().encode("salt"), rounds, new AbortController().signal);
-    const expected = execFileSync("openssl", ["passwd", `-${mode}`, "-salt", "salt", password], {encoding: "utf8"}).trim();
     assert.equal(`$${mode}$salt$${actual}`, expected);
   }));
 });
@@ -74,14 +82,23 @@ test("Rust crypt rounds yield and preserve cancellation reasons", async () => {
 });
 
 test("Rust crypt preserves long passwords and custom SHA rounds", async () => {
-  for (const mode of ["1", "5", "6"]) {
-    for (const length of [65, 129, 255]) {
-      const password = "p".repeat(length);
-      const rounds = mode === "1" ? 1000 : 1001;
-      const salt = mode === "1" ? "salt" : "rounds=1001$salt";
-      const expected = execFileSync("openssl", ["passwd", `-${mode}`, "-salt", salt, password], {encoding: "utf8"}).trim().split("$").at(-1);
-      assert.equal(await cryptPassword(mode, new TextEncoder().encode(password), new TextEncoder().encode("salt"), rounds, new AbortController().signal), expected, `${mode}/${length}`);
-    }
+  // OpenSSL 3.0.13: openssl passwd -<mode> -salt <salt> <password>.
+  // Salt is salt for MD5 and rounds=1001$salt for SHA; password is p repeated length times.
+  const cases = [
+    {mode: "1", length: 65, expected: "Mani.MYoVTi/v6zx5sEVN0"},
+    {mode: "1", length: 129, expected: "ooO25RnWmmxwkVH7WEh2S."},
+    {mode: "1", length: 255, expected: "lPLFVMmdKFg6pNXs3isTw/"},
+    {mode: "5", length: 65, expected: "wt/zpGvsqloSHwdaLIcdSAyAoaw8l6ksiVJNB.XCs5."},
+    {mode: "5", length: 129, expected: "e3yhHKvTtCUerifKYO2Vix6uwMlulLGRY0p85RAuPvD"},
+    {mode: "5", length: 255, expected: "w.Fm7eEcN6VCiTUAGMTSdNWlTSnZVxZbUVi4HrZTFT5"},
+    {mode: "6", length: 65, expected: "fSVxMmKySWbV4hWLZSbYChS.2zqsxBCaXZ.WwlgaxcUmr25ZBNyLkss/y9AZ8BTqucYb8Af94dkb7gd5xHcX.1"},
+    {mode: "6", length: 129, expected: "Ee8B9DR1HO0EPxmdfm3x9zK.VhIOl4fRY0.7oNmj7Gwq./kxwfcrbh4/ZVCEs97BObC71xRtKhPqxVW9F5MOY1"},
+    {mode: "6", length: 255, expected: "KKDcMV39mYHXgH4SRxQnWiAvcvBoKvwDXjABZaN2Hac1KoB9vjNG6OKRaC0tl/Fc.cHx4SiGFUFKRyvoTUYxk1"},
+  ];
+  for (const {mode, length, expected} of cases) {
+    const password = "p".repeat(length);
+    const rounds = mode === "1" ? 1000 : 1001;
+    assert.equal(await cryptPassword(mode, new TextEncoder().encode(password), new TextEncoder().encode("salt"), rounds, new AbortController().signal), expected, `${mode}/${length}`);
   }
 });
 

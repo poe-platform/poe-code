@@ -9,7 +9,8 @@ import * as epubXml from "./epub-xml.js";
 
 afterEach(() => vi.restoreAllMocks());
 
-it.each(["html5", "latex", "rtf", "odt", "rst", "commonmark", "gfm", "json"].flatMap(to => ["standalone", "fragment", "rtl", "override", "empty", "long", "lua", "json-filter", "media", "notes"].map(mode => ({to, mode}))))("retains EPUB sidecars through $to output ($mode)", async ({to, mode}) => {
+// Standalone already includes notes except for RTF and ODT.
+it.each(["html5", "latex", "rtf", "odt", "rst", "commonmark", "gfm", "json"].flatMap(to => ["standalone", "fragment", "rtl", "override", "empty", "long", "lua", "json-filter", "media", "notes"].filter(mode => mode !== "notes" || ["rtf", "odt"].includes(to)).map(mode => ({to, mode}))))("retains EPUB sidecars through $to output ($mode)", async ({to, mode}) => {
   const encoder = new TextEncoder(), signal = new AbortController().signal;
   const codec = createZipCodec({compression: createCompressionCodec(), yieldTurn: async () => {}, fail(message) {throw new Error(message);}});
   const limits = {maxArchiveBytes: Infinity, maxEntryBytes: Infinity, maxTotalBytes: Infinity, maxMembers: Infinity, maxPathBytes: Infinity, maxDepth: Infinity, maxPaxBytes: Infinity, maxTextBytes: Infinity, chunkSize: 4096};

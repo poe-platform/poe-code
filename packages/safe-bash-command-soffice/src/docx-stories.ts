@@ -153,7 +153,7 @@ export class DocxStoryContent<Image = never> {
   }
 }
 
-export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics: boolean | "ascent" = false, measure = docxRunWidth, paragraphSpacing = false): DocxStoryLine<Image>[] {
+export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth, paragraphSpacing = false): DocxStoryLine<Image>[] {
   const result: DocxStoryLine<Image>[] = [];
   let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics, measure), usedHeight = 0;
   let paragraphStart = 0, before = 0, after = 0;
@@ -278,7 +278,7 @@ export class DocxStoryLines<Image = never> {
   private lineHeight = 0;
   private usedHeight = 0;
   private style: DocxStoryStyle = {};
-  constructor(private readonly maximum: number, private readonly height: number, firstLine = 0, private readonly fontMetrics: boolean | "ascent" = false, private readonly measure = docxRunWidth) {
+  constructor(private readonly maximum: number, private readonly height: number, firstLine = 0, private readonly fontMetrics = false, private readonly measure = docxRunWidth) {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
     if (firstLine >= maximum) throw new Error("Unsupported DOCX paragraph indent: no text width");
     this.width = firstLine; this.textX = firstLine;
@@ -522,9 +522,9 @@ export class DocxStoryLines<Image = never> {
         ascent = docxParagraphAscent(11);
         descent = docxFontHeight(11) - ascent;
       }
-      // DOCX anchoring retains its existing line advances and body reservation.
-      // Imported RTF also resolves the complete line box and spacing.
-      if (this.fontMetrics === true || this.runs.some(run => "text" in run && run.position)) {
+      // Both DOCX and imported RTF apply authored spacing to resolved font
+      // bounds. Proportional leading changes pitch without moving the ascent.
+      if (this.fontMetrics || this.runs.some(run => "text" in run && run.position)) {
         const natural = ascent + descent;
         height = docxLineAdvance(natural, this.lineSpacing);
         if (this.lineSpacing?.rule === "exact") ascent = Math.trunc(height * 20 * 4 / 5) / 20;
@@ -548,13 +548,13 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   const contentWidth = stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2);
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
-  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, stories.headerFontMetrics ? "ascent" : stories.headerAscent !== undefined);
+  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined);
   const footerSpacing = stories.footerDescent === undefined && stories.footerMinHeight === undefined;
-  const footerMetrics = stories.footerDescent !== undefined ? true
-    : stories.footerMinHeight === undefined && !selected.footer.some(part => "row" in part) ? "ascent" : false;
+  const footerMetrics = stories.footerDescent !== undefined
+    || stories.footerMinHeight === undefined && !selected.footer.some(part => "row" in part);
   const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics, docxRunWidth, footerSpacing);
   // Reserve the widest page number before placing body content.
-  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, stories.headerFontMetrics ? "ascent" : stories.headerAscent !== undefined);
+  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined);
   const headerHeight = reservedHeader.reduce((sum, line) => sum + line.height, 0);
   const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, footerMetrics, docxRunWidth, footerSpacing).reduce((sum, line) => sum + line.height, 0);
   // Anchor imported RTF headers using the resolved first line, including scripts,
@@ -602,7 +602,7 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   }
   const baselineInset = 11;
   let headerBottom = headerHeight ? headerY - headerHeight - 16 + baselineInset : height;
-  if (reservedHeader.length && stories.headerAscent !== undefined) {
+  if (reservedHeader.length && (stories.headerAscent !== undefined || stories.headerFontMetrics && !selected.header.some(part => "row" in part))) {
     const last = reservedHeader.at(-1)!;
     let descent = 0;
     for (const run of last.runs) if ("text" in run) {
@@ -708,7 +708,11 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
             ...(font.size === undefined ? {} : {size: font.size}), bold: font.bold, italic: font.italic,
             sourceFontFamily: fonts.resolve(element, element)
           }});
-        } else if (element.localName === "p") content.parts.push({alignment: "left", tabStops: properties(element).tabStops});
+        } else if (element.localName === "p") {
+          const {spacing, tabStops} = properties(element);
+          const lineSpacing = docxLineSpacing(spacing[2], spacing[3]);
+          content.parts.push({alignment: "left", tabStops, ...(lineSpacing ? {lineSpacing} : {})});
+        }
         if (element.localName === "pPr" || element.localName === "rPr") return;
         if (element.localName === "r") {
           const inherited = styleFonts(paragraph, element);

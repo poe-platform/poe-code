@@ -65,7 +65,8 @@ it(`anchors only the first of two differently sized DOCX header lines (${first}p
   const baseline = measurements.find(m => m.family === "Arial" && m.size === first)!.baseline;
   for (const edge of [18, 36]) {
     const glyphs = await convert(input("Arial", first, first === 8 ? 24 : 8, edge), route);
-    const header = glyphs.filter(g => g.baselineY > 720);
+    const bodyTop = glyphs.find(g => g.unicode === "B")!.baselineY;
+    const header = glyphs.filter(g => g.baselineY > bodyTop);
     assert.equal(header.map(g => g.unicode).join(""), "HH HHSecond");
     near(792 - header[0]!.baselineY, baseline + edge - 36);
     assert.ok(header[5]!.baselineY < header[0]!.baselineY);

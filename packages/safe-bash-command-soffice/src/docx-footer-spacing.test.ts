@@ -40,7 +40,7 @@ async function convert(input: Uint8Array, route: string) {
     assert.deepEqual(input, original);
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
-    return pdf.getPage(0).evaluateDisplayList().glyphs.map(g => ({text: g.unicode, x: g.matrix[4], y: g.baselineY, font: g.fontName, size: g.fontSize}));
+    return pdf.getPage(0).evaluateDisplayList().glyphs.map(g => ({text: g.unicode, x: g.matrix[4], y: Math.round(g.baselineY * 1000000) / 1000000, font: g.fontName, size: g.fontSize}));
   } finally {await fs.destroy();}
 }
 

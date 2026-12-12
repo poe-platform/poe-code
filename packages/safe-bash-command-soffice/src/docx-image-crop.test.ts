@@ -134,7 +134,7 @@ for (const mode of ["command", "libreoffice", "retained", "async", "sync"] as co
     const top = page.height - image.clipRect![3];
     for (const x of [55, 126, 196]) {
       const offset = (Math.floor(top + 36) * raster.width + x) * 4;
-      assert.deepEqual([...raster.data.subarray(offset, offset + 3)], flip.includes("flipH") ? [255, 0, 0] : [0, 0, 255]);
+      assert.deepEqual([...raster.data.subarray(offset, offset + 3)], flip.includes("flipH") && !flip.includes("flipV") ? [255, 0, 0] : [0, 0, 255]);
     }
   });
 
@@ -153,7 +153,7 @@ for (const mode of ["command", "libreoffice", "retained", "async", "sync"] as co
     assert.ok(Math.abs(rect[3] - rect[1] - 144) < 0.00001);
     const raster = decodePngImage(page.renderToPng({scale: 1}));
     const offset = (Math.floor(page.height - (rect[1] + rect[3]) / 2) * raster.width + Math.floor((rect[0] + rect[2]) / 2)) * 4;
-    assert.deepEqual([...raster.data.subarray(offset, offset + 3)], flip.includes("flipH") ? [255, 0, 0] : [0, 0, 255]);
+    assert.deepEqual([...raster.data.subarray(offset, offset + 3)], flip.includes("flipH") && !flip.includes("flipV") ? [255, 0, 0] : [0, 0, 255]);
   });
 
   for (const attributes of ['l="-"', 'l="+"', 'l="--1"', 'l="-1.5"', 'l="-2147483649"', 'l="2147483648"', 'l="-10000" r="110000"', 'l="100000"', 'l="50000" r="50000"', 't="75000" b="25000"', 'l="NaN"', 'l="Infinity"', 'l="1e3"', 'l="0x10"', 'l=""', 'l="1.5"', 'l="50%"', `l="${"9".repeat(65)}"`])

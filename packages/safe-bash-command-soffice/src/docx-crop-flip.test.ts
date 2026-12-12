@@ -98,3 +98,56 @@ it(`uses Writer crop/reflection order in ${location} content`, async () => {
   entries["word/document.xml"] = encode(`<w:document${namespaces}><w:body>${body}</w:body></w:document>`);
   checkColors(await convert(createStoredZipArchive(entries)), 1 / 3);
 });
+
+// Samples recorded from the same LibreOffice WASM build above, inside its
+// 72x36-point frame. Both reflections preserve the source crop edges; the
+// horizontal-only Writer path exchanges them. W records negative crop margins.
+const columns = [0.04, 0.12, 0.25, 0.35, 0.44, 0.55, 0.65, 0.78, 0.90, 0.97];
+const rows = [0.04, 0.12, 0.25, 0.45, 0.60, 0.75, 0.88, 0.97];
+const colors: Record<string, readonly number[]> = {R: [255, 0, 0], G: [0, 255, 0], B: [0, 0, 255], Y: [255, 255, 0], W: [255, 255, 255]};
+for (const [name, crop, flip, samples] of [
+  ["mixed-h", "l=\"10000\" r=\"25000\" t=\"10000\" b=\"20000\"", "h", "GGGGGGRRRR GGGGGGRRRR GGGGGGRRRR GGGGGGRRRR YYYYYYBBBB YYYYYYBBBB YYYYYYBBBB YYYYYYBBBB"],
+  ["mixed-hv", "l=\"10000\" r=\"25000\" t=\"10000\" b=\"20000\"", "hv", "YYYYBBBBBB YYYYBBBBBB YYYYBBBBBB GGGGRRRRRR GGGGRRRRRR GGGGRRRRRR GGGGRRRRRR GGGGRRRRRR"],
+  ["mixed-none", "l=\"10000\" r=\"25000\" t=\"10000\" b=\"20000\"", "none", "RRRRRRGGGG RRRRRRGGGG RRRRRRGGGG RRRRRRGGGG BBBBBBYYYY BBBBBBYYYY BBBBBBYYYY BBBBBBYYYY"],
+  ["mixed-v", "l=\"10000\" r=\"25000\" t=\"10000\" b=\"20000\"", "v", "BBBBBBYYYY BBBBBBYYYY BBBBBBYYYY RRRRRRGGGG RRRRRRGGGG RRRRRRGGGG RRRRRRGGGG RRRRRRGGGG"],
+  ["outset-h", "l=\"-10000\" r=\"-20000\" t=\"-10000\" b=\"-20000\"", "h", "WWWWWWWWWW WGGGGRRRWW WGGGGRRRWW WGGGGRRRWW WYYYYBBBWW WYYYYBBBWW WWWWWWWWWW WWWWWWWWWW"],
+  ["outset-hv", "l=\"-10000\" r=\"-20000\" t=\"-10000\" b=\"-20000\"", "hv", "WWWWWWWWWW WWWWWWWWWW WWYYYBBBBW WWYYYBBBBW WWGGGRRRRW WWGGGRRRRW WWGGGRRRRW WWWWWWWWWW"],
+  ["outset-none", "l=\"-10000\" r=\"-20000\" t=\"-10000\" b=\"-20000\"", "none", "WWWWWWWWWW WRRRRGGGWW WRRRRGGGWW WRRRRGGGWW WBBBBYYYWW WBBBBYYYWW WWWWWWWWWW WWWWWWWWWW"],
+  ["outset-v", "l=\"-10000\" r=\"-20000\" t=\"-10000\" b=\"-20000\"", "v", "WWWWWWWWWW WWWWWWWWWW WBBBBYYYWW WBBBBYYYWW WRRRRGGGWW WRRRRGGGWW WRRRRGGGWW WWWWWWWWWW"],
+  ["left-hv", "l=\"25000\"", "hv", "YYYYYYYBBB YYYYYYYBBB YYYYYYYBBB YYYYYYYBBB GGGGGGGRRR GGGGGGGRRR GGGGGGGRRR GGGGGGGRRR"],
+  ["left-none", "l=\"25000\"", "none", "RRRGGGGGGG RRRGGGGGGG RRRGGGGGGG RRRGGGGGGG BBBYYYYYYY BBBYYYYYYY BBBYYYYYYY BBBYYYYYYY"],
+  ["plain-hv", "", "hv", "YYYYYBBBBB YYYYYBBBBB YYYYYBBBBB YYYYYBBBBB GGGGGRRRRR GGGGGRRRRR GGGGGRRRRR GGGGGRRRRR"],
+  ["plain-none", "", "none", "RRRRRGGGGG RRRRRGGGGG RRRRRGGGGG RRRRRGGGGG BBBBBYYYYY BBBBBYYYYY BBBBBYYYYY BBBBBYYYYY"],
+  ["top-hv", "t=\"25000\"", "hv", "YYYYYBBBBB YYYYYBBBBB YYYYYBBBBB YYYYYBBBBB YYYYYBBBBB GGGGGRRRRR GGGGGRRRRR GGGGGRRRRR"],
+  ["top-none", "t=\"25000\"", "none", "RRRRRGGGGG RRRRRGGGGG RRRRRGGGGG BBBBBYYYYY BBBBBYYYYY BBBBBYYYYY BBBBBYYYYY BBBBBYYYYY"]
+] as const) it(`matches recorded Writer color placement for ${name}`, async () => {
+  const entries = readZipArchiveEntries(fixture("left"));
+  entries.set("word/document.xml", encode(decode(entries.get("word/document.xml"))
+    .replace('<a:srcRect l="25000"/>', `<a:srcRect ${crop}/>`)
+    .replace('flipH="1"', `flipH="${flip.includes("h") ? 1 : 0}" flipV="${flip.includes("v") ? 1 : 0}"`)));
+  const pdf = await convert(createStoredZipArchive(Object.fromEntries(entries)));
+  assert.equal(pdf.pageCount, 1);
+  const page = pdf.getPage(0), display = page.evaluateDisplayList();
+  assert.equal(display.images.length, 1);
+  const image = display.images[0]!;
+  assert.equal(image.matrix[0] < 0, flip.includes("h"));
+  assert.equal(image.matrix[3] < 0, flip.includes("v"));
+  assert.deepEqual(image.decodedRgba, decodePngImage(entries.get("word/media/image1.png")!).data, "retain original pixels");
+  const frame = image.clipRect ?? [
+    Math.min(image.matrix[4], image.matrix[4] + image.matrix[0]), Math.min(image.matrix[5], image.matrix[5] + image.matrix[3]),
+    Math.max(image.matrix[4], image.matrix[4] + image.matrix[0]), Math.max(image.matrix[5], image.matrix[5] + image.matrix[3])
+  ];
+  assert.ok(Math.abs(frame[2]! - frame[0]! - 72) < 0.001, "preserve frame width");
+  assert.ok(Math.abs(frame[3]! - frame[1]! - 36) < 0.001, "preserve frame height");
+  const left = frame[0]!, top = page.height - frame[3]!, x = Math.floor(left * 4), y = Math.floor(top * 4);
+  const raster = page.renderToBitmap({scale: 4, hideText: true, cropRect: {x, y, width: 289, height: 145}});
+  const expectedRows = samples.split(" ");
+  for (const [rowIndex, row] of rows.entries()) for (const [columnIndex, column] of columns.entries()) {
+    const offset = ((Math.floor((top + row * 36) * 4) - y) * raster.width + Math.floor((left + column * 72) * 4) - x) * 4;
+    const expected = colors[expectedRows[rowIndex]![columnIndex]!]!;
+    for (let channel = 0; channel < 3; channel++) assert.ok(Math.abs(raster.data[offset + channel]! - expected[channel]!) < 25,
+      `${name} at ${column},${row}: ${[...raster.data.subarray(offset, offset + 3)]}, expected ${expected}`);
+  }
+  assert.ok(display.glyphs.every(glyph => !glyph.clipPaths?.length && !glyph.clipRect), "restore clipping before text");
+  assert.ok(pdf.extractText().includes("Before") && pdf.extractText().includes("After"));
+});

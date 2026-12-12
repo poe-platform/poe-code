@@ -89,7 +89,7 @@ jobs:
         run: |-
           mkdir -p out/safe-fs
           artifact="npm-package-safe-fs-$GITHUB_SHA-$GITHUB_RUN_ATTEMPT"
-          for attempt in $(seq 1 360); do
+          for _attempt in $(seq 1 360); do
             available=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq "any(.artifacts[]; .name == \"$artifact\")" 2> out/safe-fs/download.log) || available=
             if [ "$available" = true ] && gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir out/safe-fs >> out/safe-fs/download.log 2>&1; then
               node --input-type=module <<'NODE'

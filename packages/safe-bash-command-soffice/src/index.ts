@@ -934,7 +934,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, archival = false}: {width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: DocxPageBorders | undefined; tagged?: boolean; archival?: boolean} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, archival = false, twipSpacing = false}: {width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: DocxPageBorders | undefined; tagged?: boolean; archival?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const embeddedFonts = new Map<Uint8Array, ReturnType<typeof doc.embedFont>>();
   let cjkFont: ReturnType<typeof doc.embedFont> | undefined;
@@ -1256,6 +1256,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (link) page.addLinkAnnotation({uri: link.uri, rect: [link.left, y - descent, link.right, y + ascent]});
             link = undefined;
           };
+          let spacingLoss = 0, paintStyleIndex = styleIndex;
           const words = line.split(" ");
           for (const [index, word] of words.entries()) {
             if (tabStops && word === "\t") {
@@ -1279,14 +1280,23 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
               const spaceSize = sized ? (active?.size ?? size) * (active?.verticalAlign ? 0.65 : 1) : size;
               if (sized) font = runFont(active?.fontFamily, heading || active?.bold, active?.italic);
+              // Writer paints each styled portion at its layout origin. Within
+              // a portion it uses whole-twip spacing and integer PDF adjustments.
+              if (paintStyleIndex !== styleIndex) { x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex; }
+              const spacingTwips = twipSpacing ? Math.floor(wordSpacing * 20) : 0;
+              const beforeTwips = !active || active.start < offset
+                ? !active || active.end > text.indexOf(word, offset) ? Math.floor(spacingTwips / 2) : spacingTwips : 0;
+              const beforeSpace = -Math.trunc(-beforeTwips / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000;
+              const afterSpace = twipSpacing ? -Math.trunc(-(spacingTwips - beforeTwips) / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000 : wordSpacing;
+              const advance = font.widthOfTextAtSize(" ", spaceSize) + beforeSpace + afterSpace;
               if (active?.highlight) {
                 const {ascent, descent} = docxHighlightMetrics(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily);
-                page.drawRect({x, y: y - descent, width: font.widthOfTextAtSize(" ", spaceSize) + wordSpacing, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
+                page.drawRect({x, y: y - descent, width: advance, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
               }
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
-              page.drawText(" ", {x, y, size: spaceSize, font, color: spaceColor});
-              const advance = font.widthOfTextAtSize(" ", spaceSize) + wordSpacing;
+              page.drawText(" ", {x: x + beforeSpace, y, size: spaceSize, font, color: spaceColor});
+              spacingLoss += wordSpacing - beforeSpace - afterSpace;
               const underline = active?.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
               const underlinePaint = active?.underlineColor;
               const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
@@ -1305,6 +1315,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const style = styles[styleIndex];
               const active = style && style.start <= offset ? style : undefined;
+              if (paintStyleIndex !== styleIndex) { x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex; }
               let end = Math.min(limit, active ? active.end : style?.start ?? limit);
               // Keep standard-font spans intact and paint Unicode with its own
               // embedded face, matching the character metrics used for layout.
@@ -1684,7 +1695,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   finishNotes();
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && doc.pageCount > storyPageCount)
-    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, archival}, doc.pageCount);
+    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, archival, twipSpacing}, doc.pageCount);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let index = 0; stories && index < doc.pageCount; index++) {
     const page = doc.getPage(index), number = pageNumbers[index]!, pageNumberFormat = pageNumberFormats[index]!;
@@ -1692,7 +1703,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const before = docxStoryLayout(page.width, page.height, stories, index + 1, storyPageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     const after = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
-      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, archival}, doc.pageCount);
+      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, archival, twipSpacing}, doc.pageCount);
   }
   if (stories) for (let index = 0; index < doc.pageCount; index++) {
     yield;
@@ -2561,7 +2572,7 @@ function* runSofficeSteps(
           const stories: DocxStories[] | undefined = isHtml ? [{header: [], footer: [],
             margins: {left: 1134 / 20, right: 567 / 20, top: 567 / 20, bottom: 567 / 20, header: 0, footer: 0}}] : preserveEmptyLines ? [plainTextStories] : undefined;
           if (!isHtml) for (const block of blocks) if (block.text?.includes("\t")) block.tabStops = plainTextTabStops(docxStoryLayout(612, 792, stories?.[0]).contentWidth);
-          outBytes = yield* renderBlocksToPdf(blocks, stem, {stories, tagged: useTaggedPdf(filterOpts), archival: usePdfa(filterOpts)});
+          outBytes = yield* renderBlocksToPdf(blocks, stem, {stories, tagged: useTaggedPdf(filterOpts), archival: usePdfa(filterOpts), twipSpacing: isHtml});
         }
         else if (targetExt === "docx") outBytes = buildDocxFromBlocks(blocks);
         else if (targetExt === "html") outBytes = renderBlocksToHtml(blocks, stem);

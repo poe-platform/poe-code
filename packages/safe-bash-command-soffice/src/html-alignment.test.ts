@@ -120,18 +120,19 @@ for (const words of [Array(28).fill("Alpha").join(" "), Array(6).fill("Alpha Bet
     assert.deepEqual(justified!.at(-1), left!.at(-1), "final or single line is unchanged");
     if (justified!.length === 1) return;
     const first = justified![0]!;
-    assert.ok(Math.abs(first.at(-1)!.bbox[2] - 583.65) < 0.02, "non-final line fills content width, including a manual break");
+    assert.ok(first.at(-1)!.bbox[2] > left![0]!.at(-1)!.bbox[2], "non-final line expands, including a manual break");
+    assert.ok(first.at(-1)!.bbox[2] <= 583.66, "rounded spacing stays within the content width");
     const origins = first.filter((g, i) => g.unicode !== " " && (i === 0 || first[i - 1]!.unicode === " ")).map(g => g.bbox[0]);
     const control = left![0]!.filter((g, i, line) => g.unicode !== " " && (i === 0 || line[i - 1]!.unicode === " ")).map(g => g.bbox[0]);
     if (words.includes("<br>")) return;
     assert.equal(origins.length, 15);
     // Recorded LibreOffice 24.8 WASM origins from the supplied Arial 12pt controls.
-    // Helvetica advances and WASM gap rounding differ slightly (up to 1.01pt
-    // over 14 gaps); compare absolute origins and the left-control expansion.
+    // Separate ordinary font-advance residuals from the spacing adjustment.
+    // The full line stays within the measured font residual plus one twip.
     const reference = words.startsWith("Alpha Alpha") ? [552.22, 532.744] : [539.968, 536.632];
-    assert.ok(Math.abs(origins.at(-1)! - reference[0]!) < 1.1);
-    assert.ok(Math.abs(control.at(-1)! - reference[1]!) < 1);
-    assert.ok(Math.abs((origins.at(-1)! - control.at(-1)!) - (reference[0]! - reference[1]!)) < 1);
+    assert.ok(Math.abs(origins.at(-1)! - reference[0]!) < 0.35);
+    assert.ok(Math.abs(control.at(-1)! - reference[1]!) < 0.3);
+    assert.ok(Math.abs((origins.at(-1)! - control.at(-1)!) - (reference[0]! - reference[1]!)) < 0.35);
     const added = origins.map((x, i) => x - control[i]!);
     for (let i = 1; i < added.length; i++) assert.ok(Math.abs(added[i]! - i * added[1]!) < 0.001, "only word gaps expand uniformly");
   });

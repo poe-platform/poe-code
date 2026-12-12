@@ -470,18 +470,20 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     return {x1: view.getFloat64(0), y1: view.getFloat64(8), x2: view.getFloat64(16), y2: view.getFloat64(24), width: view.getFloat64(32), color: view.getFloat64(40), opacity: view.getFloat64(48), dash: Array.from({length: count}, (_, at) => view.getFloat64(56 + at * 8))};
   }
   async addEllipse(ellipse: RetainedEllipse): Promise<void> {
-    const bytes = new Uint8Array(72), view = new DataView(bytes.buffer);
-    for (const [index, value] of [ellipse.x, ellipse.y, ellipse.width, ellipse.height, ellipse.fill ?? NaN, ellipse.stroke?.color ?? NaN, ellipse.stroke?.width ?? 0, ellipse.opacity, ellipse.stroke?.opacity ?? 1].entries()) view.setFloat64(index * 8, value);
-    await this.record(7, await this.storage.append(bytes), 0, 0);
+    const dash = ellipse.stroke?.dash ?? [];
+    const bytes = new Uint8Array(72 + dash.length * 8), view = new DataView(bytes.buffer);
+    for (const [index, value] of [ellipse.x, ellipse.y, ellipse.width, ellipse.height, ellipse.fill ?? NaN, ellipse.stroke?.color ?? NaN, ellipse.stroke?.width ?? 0, ellipse.opacity, ellipse.stroke?.opacity ?? 1, ...dash].entries()) view.setFloat64(index * 8, value);
+    await this.record(7, await this.storage.append(bytes), dash.length, 0);
   }
   async ellipse(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedEllipse | undefined> {
     const block = (snapshot.firstBlock + index) * 4;
     if (await this.blocks.get(BigInt(block)) !== 7n) return undefined;
-    const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), 72);
-    const view = new DataView(bytes.buffer, bytes.byteOffset, 72);
+    const count = Number(await this.blocks.get(BigInt(block + 2)));
+    const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), 72 + count * 8);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const fill = view.getFloat64(32), color = view.getFloat64(40);
     return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24),
-      fill: Number.isNaN(fill) ? undefined : fill, stroke: Number.isNaN(color) ? undefined : {color, width: view.getFloat64(48), opacity: view.getFloat64(64)}, opacity: view.getFloat64(56)};
+      fill: Number.isNaN(fill) ? undefined : fill, stroke: Number.isNaN(color) ? undefined : {color, width: view.getFloat64(48), opacity: view.getFloat64(64), dash: Array.from({length: count}, (_, at) => view.getFloat64(72 + at * 8))}, opacity: view.getFloat64(56)};
   }
   async addImage(span: SofficeSnapshot, width: number, height: number, rotation: number, flipHorizontal = false, flipVertical = false, crop?: RetainedImage["crop"], pagePosition?: RetainedImage["pagePosition"], cellTextOffset?: number, margins?: RetainedImage["margins"], continues = false, alt?: SofficeSnapshot): Promise<void> {
     const pointer = this.storage.allocate(144), bytes = new Uint8Array(144), view = new DataView(bytes.buffer);

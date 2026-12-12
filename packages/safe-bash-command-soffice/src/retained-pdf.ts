@@ -219,14 +219,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         if (stroke) {
           await pdf.append(`${[16, 8, 0].map(shift => (stroke.color >> shift & 255) / 255).join(" ")} RG\n${stroke.width} w\n`);
+          await pdf.append(`[${stroke.dash.join(" ")}] 0 d\n`);
           if (stroke.opacity < 1) await pdf.strokeOpacity(stroke.opacity);
         }
         // Keep the path in page coordinates so a non-circular ellipse has a uniform stroke.
         const k = 4 * (Math.sqrt(2) - 1) / 3, rx = w / 2, ry = h / 2;
         const cx = x + rx, cy = height - y - ry;
+        // Start at the bottom and trace leftward to preserve ODF dash placement.
         // Paint separately so a translucent outline composites over the fill.
         for (const paint of fill !== undefined && stroke && stroke.opacity < 1 ? ["f", "S"] : [stroke ? fill === undefined ? "S" : "B" : "f"])
-          await pdf.append(`${cx + rx} ${cy} m\n${cx + rx} ${cy + k * ry} ${cx + k * rx} ${cy + ry} ${cx} ${cy + ry} c\n${cx - k * rx} ${cy + ry} ${cx - rx} ${cy + k * ry} ${cx - rx} ${cy} c\n${cx - rx} ${cy - k * ry} ${cx - k * rx} ${cy - ry} ${cx} ${cy - ry} c\n${cx + k * rx} ${cy - ry} ${cx + rx} ${cy - k * ry} ${cx + rx} ${cy} c\nh ${paint}\n`);
+          await pdf.append(`${cx} ${cy - ry} m\n${cx - k * rx} ${cy - ry} ${cx - rx} ${cy - k * ry} ${cx - rx} ${cy} c\n${cx - rx} ${cy + k * ry} ${cx - k * rx} ${cy + ry} ${cx} ${cy + ry} c\n${cx + k * rx} ${cy + ry} ${cx + rx} ${cy + k * ry} ${cx + rx} ${cy} c\n${cx + rx} ${cy - k * ry} ${cx + k * rx} ${cy - ry} ${cx} ${cy - ry} c\nh ${paint}\n`);
         await pdf.append("Q\n");
       }
       continue;

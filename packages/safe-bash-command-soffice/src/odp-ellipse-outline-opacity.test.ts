@@ -41,7 +41,7 @@ it(`renders recorded ellipse outline ${name} (${route})`, async () => {
     assert.deepEqual(paths[0]!.strokeColor, {r: 0, g: 0, b: 1});
     assert.equal(paths[0]!.strokeWidth, 6);
     assert.equal(paths[0]!.strokeAlpha, opacity);
-    assert.deepEqual(paths[0]!.segments[0], {kind: "move", x: 216, y: 432});
+    assert.deepEqual(paths[0]!.segments[0], {kind: "move", x: 144, y: 396});
     assert.equal(paths[0]!.segments.filter(segment => segment.kind === "cubic").length, 4);
   }
   const raster = decodePngImage(page.renderToPng({scale: 2}));

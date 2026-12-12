@@ -101,12 +101,9 @@ describe("obscure read mapfile readarray fd delim ifs callback parity matrix", (
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
-      "t0_in=0|V=keep\nt0_ro=0|V=keep\nt0_wo=1|V=keep\nt0_cl=1|V=keep\n",
+      "t0_in=0|V=keep\nt0_ro=0|V=keep\nt0_wo=0|V=keep\nt0_cl=1|V=keep\n",
     );
-    assert.equal(
-      r.stderr,
-      "shell: line 3: read: descriptor readiness unavailable through this extension API\n",
-    );
+    assert.equal(r.stderr, "");
   });
 
   test("7. read -u descriptor aliasing (4<&3), source close retention (3<&-), source rebind (3>/dev/null), and move (4<&3-)", async () => {

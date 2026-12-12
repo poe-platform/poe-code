@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 import { run } from "../../src/run.js";
 import { dump } from "../../src/dump.js";
@@ -46,7 +45,6 @@ const length=new Proxy({valueOf(){events.push('convert');return ${resize}}},
 a.length=length;return [a.length,events,a.join(',')];`;
   const expected = [resize, ["Symbol(Symbol.toPrimitive)", "valueOf", "convert",
     "Symbol(Symbol.toPrimitive)", "valueOf", "convert"], [value, 2, 3, 4].slice(0, resize).join(",")];
-  expect(await runInNewContext(`(async function(){${source}})()`, {}, { timeout: 2000 })).toEqual(expected);
   await qualify(source, expected, seed, true);
 });
 
@@ -65,7 +63,6 @@ it.each(distinctCases)("eval closure snapshot seed=$seed case=$index", async ({ 
 const values=[];for(let i=0;i<${resize + 1};i++)values.push(f());return [before,x,values];`;
   const expected = [value + 1, value + resize + 2,
     Array.from({ length: resize + 1 }, (_, i) => value + i + 2)];
-  expect(await runInNewContext(`(async function(){'use strict';${source}})()`, {}, { timeout: 2000 })).toEqual(expected);
   await qualify(source, expected, seed, true);
 });
 

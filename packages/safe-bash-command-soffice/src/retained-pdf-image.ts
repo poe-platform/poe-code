@@ -1,6 +1,7 @@
-import { encodeJpegFromStorage, decodePngToStorage, decodeJpegToStorage, resampleStoredImage } from "@poe-code/image-ast";
+import { encodeJpegFromStorage, decodePngToStorage, decodeJpegToStorage } from "@poe-code/image-ast";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { resamplePdfImage } from "./retained-image-resample.js";
 import type { RetainedImage } from "./retained-blocks.js";
 
 /** Image samples and encoded payloads remain in the document's caller backing. */
@@ -65,7 +66,7 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     if (decoded.space === "cmyk") decoded = {...decoded, space: "srgb", channels: 3};
   } else return undefined;
   const reduced = dimensions(decoded.width, decoded.height);
-  if (reduced.width !== decoded.width || reduced.height !== decoded.height) decoded = await resampleStoredImage(decoded, storage, reduced, signal);
+  if (reduced.width !== decoded.width || reduced.height !== decoded.height) decoded = await resamplePdfImage(decoded, storage, reduced, signal);
   const jpeg = !lossless && decoded.width >= 32 && decoded.height >= 32;
   const count = decoded.width * decoded.height, rgb = storage.allocate(count * 3), alpha = storage.allocate(count);
   let transparent = false;

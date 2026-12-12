@@ -131,7 +131,12 @@
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
     },
-    "outputPages": 0
+    "outputPages": 0,
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -149,6 +154,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -168,7 +178,12 @@
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
     },
-    "replacementPages": 0
+    "replacementPages": 0,
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -186,6 +201,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -479,7 +499,12 @@
     "flags": "out.pdf",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -487,7 +512,12 @@
     "flags": "--split-pages out.pdf",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -495,7 +525,12 @@
     "flags": "--replace-input",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -503,7 +538,12 @@
     "flags": "--pages . 1 -- out.pdf",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -563,7 +603,12 @@
     "flags": "--qdf out.pdf",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -571,7 +616,12 @@
     "flags": "--linearize out.pdf",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -579,7 +629,12 @@
     "flags": "--warning-exit-0 --show-npages",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -600,7 +655,12 @@
     "flags": "--show-object=1",
     "status": 0,
     "stdout": "PDwgL1BhZ2VzIDIgMCBSIC9UeXBlIC9Cb2d1cyA+Pgo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "PDwgL1BhZ2VzIDIgMCBSIC9UeXBlIC9DYXRhbG9nID4+Cg==",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -631,6 +691,11 @@
       "status": 0,
       "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0JvZ3VzIiwKICAgICAgICAgICIvUGFnZXMiOiAiMiAwIFIiCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjIgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVHlwZSI6ICIvUGFnZXMiLAogICAgICAgICAgIi9LaWRzIjogW10sCiAgICAgICAgICAiL0NvdW50IjogMAogICAgICAgIH0KICAgICAgfSwKICAgICAgIm9iajozIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1RpdGxlIjogInU6aW5mbyIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJ0cmFpbGVyIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvU2l6ZSI6IDQsCiAgICAgICAgICAiL1Jvb3QiOiAiMSAwIFIiCiAgICAgICAgfQogICAgICB9CiAgICB9CiAgXQp9Cg==",
       "stderr": ""
+    },
+    "native": {
+      "status": 3,
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1BhZ2VzIjogIjIgMCBSIiwKICAgICAgICAgICIvVHlwZSI6ICIvQ2F0YWxvZyIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9Db3VudCI6IDAsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvVHlwZSI6ICIvUGFnZXMiCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9Sb290IjogIjEgMCBSIiwKICAgICAgICAgICIvU2l6ZSI6IDQKICAgICAgICB9CiAgICAgIH0KICAgIH0KICBdCn0K",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -653,7 +718,12 @@
     "outputPages": 0,
     "status": 0,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -661,7 +731,12 @@
     "flags": "--split-pages out.pdf",
     "status": 0,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -682,7 +757,12 @@
     "flags": "--show-object=1 --warning-exit-0",
     "status": 0,
     "stdout": "PDwgL1BhZ2VzIDIgMCBSIC9UeXBlIC9Cb2d1cyA+Pgo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 0,
+      "stdout": "PDwgL1BhZ2VzIDIgMCBSIC9UeXBlIC9DYXRhbG9nID4+Cg==",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -729,7 +809,12 @@
     "flags": "--show-object=1",
     "status": 0,
     "stdout": "PDwgL1BhZ2VzIDIgMCBSID4+Cg==",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "PDwgL1BhZ2VzIDIgMCBSIC9UeXBlIC9DYXRhbG9nID4+Cg==",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -760,6 +845,11 @@
       "status": 0,
       "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1BhZ2VzIjogIjIgMCBSIgogICAgICAgIH0KICAgICAgfSwKICAgICAgIm9iajoyIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL1BhZ2VzIiwKICAgICAgICAgICIvS2lkcyI6IFtdLAogICAgICAgICAgIi9Db3VudCI6IDAKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MyAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UaXRsZSI6ICJ1OmluZm8iCiAgICAgICAgfQogICAgICB9LAogICAgICAidHJhaWxlciI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1NpemUiOiA0LAogICAgICAgICAgIi9Sb290IjogIjEgMCBSIgogICAgICAgIH0KICAgICAgfQogICAgfQogIF0KfQo=",
       "stderr": ""
+    },
+    "native": {
+      "status": 3,
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1BhZ2VzIjogIjIgMCBSIiwKICAgICAgICAgICIvVHlwZSI6ICIvQ2F0YWxvZyIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9Db3VudCI6IDAsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvVHlwZSI6ICIvUGFnZXMiCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9Sb290IjogIjEgMCBSIiwKICAgICAgICAgICIvU2l6ZSI6IDQKICAgICAgICB9CiAgICAgIH0KICAgIH0KICBdCn0K",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -782,7 +872,12 @@
     "outputPages": 0,
     "status": 0,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -790,7 +885,12 @@
     "flags": "--split-pages out.pdf",
     "status": 0,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -811,7 +911,12 @@
     "flags": "--show-object=1 --warning-exit-0",
     "status": 0,
     "stdout": "PDwgL1BhZ2VzIDIgMCBSID4+Cg==",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 0,
+      "stdout": "PDwgL1BhZ2VzIDIgMCBSIC9UeXBlIC9DYXRhbG9nID4+Cg==",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",

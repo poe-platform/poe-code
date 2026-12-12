@@ -104,3 +104,39 @@ it(`preserves source and existing output on note size ${failure}`, async () => {
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
 });
+
+for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
+it(`${kind} preserves authored label spacing and glyph advances (${mode})`, async () => {
+  const advances: number[] = [];
+  // Recorded LibreOffice WASM 24.8.8 note-line advances for the six spacing controls.
+  const reference = kind === "footnote" ? [6.65, 9.974, 13.298] : [2.65, 5.974, 9.298];
+  for (const spaces of [0, 1, 2]) {
+    const pdf = await convert(fixture(kind, run(" ".repeat(spaces) + "NOTE")), mode);
+    const page = pdf.getPage(pdf.pageCount - 1), glyphs = page.evaluateDisplayList().glyphs;
+    const body = glyphs.find(glyph => glyph.unicode === "N")!;
+    const line = glyphs.filter(glyph => glyph.baselineY === body.baselineY);
+    assert.equal(line.map(glyph => glyph.unicode).join(""), (kind === "footnote" ? "1" : "i") + " ".repeat(spaces) + "NOTE");
+    advances.push(body.matrix[4]! - line[0]!.matrix[4]!);
+    assert.ok(Math.abs(advances[spaces]! - reference[spaces]!) < 0.05);
+    assert.ok(pdf.getPage(0).extractText().includes("Body"));
+  }
+  assert.ok(Math.abs(advances[1]! - advances[0]! - 3.336) < 0.02);
+  assert.ok(Math.abs(advances[2]! - advances[1]! - 3.336) < 0.02);
+});
+
+for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
+it(`${kind} trims default XML whitespace before retaining note spacing (${mode})`, async () => {
+  const pdf = await convert(fixture(kind, '<w:r><w:t xml:space="default">  NOTE  </w:t></w:r>'), mode);
+  const glyphs = pdf.getPage(pdf.pageCount - 1).evaluateDisplayList().glyphs;
+  const body = glyphs.find(glyph => glyph.unicode === "N")!;
+  assert.equal(glyphs.filter(glyph => glyph.baselineY === body.baselineY).map(glyph => glyph.unicode).join(""), (kind === "footnote" ? "1" : "i") + "NOTE");
+});
+
+for (const mode of ["command", "sync"] as const)
+it(`wraps preserved endnote spaces without an explicit font or size (${mode})`, async () => {
+  const pdf = await convert(fixture("endnote", run("Note text ".repeat(40) + "END"), "", "", 3600), mode);
+  assert.ok(pdf.pageCount > 1);
+  assert.ok(pdf.getPage(pdf.pageCount - 1).extractText().includes("END"));
+  for (let i = 0; i < pdf.pageCount; i++)
+    assert.ok(pdf.getPage(i).evaluateDisplayList().glyphs.every(glyph => glyph.bbox[2] < 110));
+});

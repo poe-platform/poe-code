@@ -40,7 +40,7 @@ for (const kind of ["footnote", "endnote"] as const) {
     const body = pdf.getPage(0).evaluateDisplayList().glyphs;
     const glyphs = Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).evaluateDisplayList().glyphs).flat();
     const marker = kind === "footnote" ? "1" : "i";
-    const noteText = `${marker} ${kind.toUpperCase()} MARKER`;
+    const noteText = `${marker}${kind.toUpperCase()} MARKER`;
     assert.equal(glyphs.map(g => g.unicode).join(""), `Before ${marker}after.Second body paragraph.${noteText}`);
     const before = body[0]!, reference = body[7]!, after = body[8]!;
     assert.equal(reference.fontSize, 7);
@@ -72,7 +72,7 @@ for (const kind of ["footnote", "endnote"] as const) {
         }
         assert.equal(after.fontSize, size);
         assert.equal(after.baselineY, before.baselineY);
-        assert.ok(text.includes(`${marker} Note ${i + 1} [unchanged].`));
+        assert.ok(text.includes(`${marker}Note ${i + 1} [unchanged].`));
       }
       if (kind === "endnote") {
         const repeated = glyphs[text.indexOf("Againiafter.") + 5]!;

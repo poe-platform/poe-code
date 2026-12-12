@@ -45,7 +45,7 @@ for (const mode of ["sync", "command"] as const) {
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0), text = page.extractText().replaceAll("[", "").replaceAll("]", "");
     assert.ok(text.includes("Before i") && text.includes("after."), text);
-    assert.ok(text.indexOf("Second body paragraph.") < text.indexOf("i ENDNOTE MARKER"), text);
+    assert.ok(text.indexOf("Second body paragraph.") < text.indexOf("iENDNOTE MARKER"), text);
     const baselines = [...new Set(page.evaluateDisplayList().glyphs.filter(glyph => glyph.fontSize >= 10).map(glyph => glyph.baselineY))];
     assert.equal(baselines.length, 3);
     assert.ok(baselines[0]! > baselines[1]! && baselines[1]! > baselines[2]!);
@@ -114,24 +114,24 @@ for (const mode of ["sync", "command"] as const) {
       assert.equal(pdf.pageCount, 2);
       const first = pdf.getPage(0).extractText().replaceAll("[", "").replaceAll("]", ""), second = pdf.getPage(1).extractText().replaceAll("[", "").replaceAll("]", "");
       assert.ok(first.includes("Body 12.i") && second.includes("Body 7.ii"));
-      assert.equal(first.includes("i Note 12."), placement === "sectEnd");
-      assert.equal(second.includes("i Note 12."), placement === "docEnd");
-      assert.ok(second.includes("ii Note 7."));
-      if (placement === "docEnd") assert.ok(second.indexOf("Body 7.") < second.indexOf("i Note 12.") && second.indexOf("i Note 12.") < second.indexOf("ii Note 7."));
+      assert.equal(first.includes("iNote 12."), placement === "sectEnd");
+      assert.equal(second.includes("iNote 12."), placement === "docEnd");
+      assert.ok(second.includes("iiNote 7."));
+      if (placement === "docEnd") assert.ok(second.indexOf("Body 7.") < second.indexOf("iNote 12.") && second.indexOf("iNote 12.") < second.indexOf("iiNote 7."));
     });
   }
 
   for (const enabled of [true, false]) it(`honors endnote pageBreakBefore=${enabled} (${mode})`, async () => {
     const pdf = await convert(document(paragraph(reference(1)) + "<w:sectPr/>", note(1, undefined, `<w:pageBreakBefore w:val="${enabled ? 1 : 0}"/>`)));
     assert.equal(pdf.pageCount, enabled ? 2 : 1);
-    assert.ok(pdf.getPage(pdf.pageCount - 1).extractText().replaceAll("[", "").replaceAll("]", "").includes("i Note 1."));
+    assert.ok(pdf.getPage(pdf.pageCount - 1).extractText().replaceAll("[", "").replaceAll("]", "").includes("iNote 1."));
     assert.equal(pdf.getPage(0).extractText().replaceAll("[", "").replaceAll("]", "").includes("Note 1."), !enabled);
   });
 
   it(`keeps an authored page break inside an endnote (${mode})`, async () => {
     const pdf = await convert(document(paragraph(reference(1)) + "<w:sectPr/>", note(1, '<w:endnoteRef/><w:t>Before break.</w:t><w:br w:type="page"/><w:t>After break.</w:t>')));
     assert.equal(pdf.pageCount, 2);
-    assert.ok(pdf.getPage(0).extractText().replaceAll("[", "").replaceAll("]", "").includes("i Before break."));
+    assert.ok(pdf.getPage(0).extractText().replaceAll("[", "").replaceAll("]", "").includes("iBefore break."));
     assert.ok(!pdf.getPage(0).extractText().replaceAll("[", "").replaceAll("]", "").includes("After break."));
     assert.equal(pdf.getPage(1).extractText().replaceAll("[", "").replaceAll("]", "").trim(), "After break.");
   });
@@ -141,7 +141,7 @@ for (const mode of ["sync", "command"] as const) {
     const pdf = await convert(document(paragraph(reference(1)) + "<w:sectPr/>", note(1, contents)));
     assert.equal(pdf.pageCount, 3);
     assert.equal(pdf.getPage(0).extractText().replaceAll("[", "").replaceAll("]", "").trim(), "Body 1.i");
-    assert.equal(pdf.getPage(1).extractText().replaceAll("[", "").replaceAll("]", "").trim(), "i First note line.");
+    assert.equal(pdf.getPage(1).extractText().replaceAll("[", "").replaceAll("]", "").trim(), "iFirst note line.");
     assert.equal(pdf.getPage(2).extractText().replaceAll("[", "").replaceAll("]", "").trim(), "Continuation.");
     const glyphs = pdf.getPage(2).evaluateDisplayList().glyphs;
     assert.ok(glyphs.length && glyphs.every(glyph => glyph.fontName === "LiberationMono"));
@@ -154,9 +154,9 @@ for (const mode of ["sync", "command"] as const) {
     const pdf = await convert(document(body, note(7) + note(12)));
     assert.equal(pdf.pageCount, 3);
     assert.ok(!pdf.getPage(0).extractText().replaceAll("[", "").replaceAll("]", "").includes("Note"));
-    assert.ok(pdf.getPage(1).extractText().replaceAll("[", "").replaceAll("]", "").includes("ii Note 7."));
+    assert.ok(pdf.getPage(1).extractText().replaceAll("[", "").replaceAll("]", "").includes("iiNote 7."));
     const last = pdf.getPage(2), text = last.extractText().replaceAll("[", "").replaceAll("]", "");
-    assert.ok(text.includes("Final section.i") && text.includes("i Note 12."));
+    assert.ok(text.includes("Final section.i") && text.includes("iNote 12."));
     assert.ok(!text.includes("Note 7."));
     assert.ok(last.evaluateDisplayList().glyphs.every(glyph => glyph.bbox[0] >= 143));
   });
@@ -167,7 +167,7 @@ for (const mode of ["sync", "command"] as const) {
     assert.equal(pdf.pageCount, 2);
     assert.ok(pdf.getPage(0).extractText().replaceAll("[", "").replaceAll("]", "").includes("Body filler."));
     assert.ok(!pdf.getPage(0).extractText().replaceAll("[", "").replaceAll("]", "").includes("Note 1."));
-    assert.equal(pdf.getPage(1).extractText().replaceAll("[", "").replaceAll("]", "").trim(), "i Note 1.");
+    assert.equal(pdf.getPage(1).extractText().replaceAll("[", "").replaceAll("]", "").trim(), "iNote 1.");
     assert.equal(pdf.getPage(1).height, 200);
   });
 }

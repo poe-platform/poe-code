@@ -81,7 +81,7 @@ for (const mode of modes) {
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0), text = page.extractText();
     assert.ok(text.includes("Result confirmed.1"), text);
-    assert.ok(text.includes("1 Evidence verified by Ada."), text);
+    assert.ok(text.includes("1Evidence verified by Ada."), text);
     const baseline = Math.min(...page.evaluateDisplayList().glyphs.map(glyph => glyph.baselineY));
     assert.ok(baseline > 72 && baseline < 80);
   });
@@ -95,7 +95,7 @@ for (const mode of modes) {
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0), text = page.extractText();
-    for (const expected of ["1 Evidence verified by Ada.", "2 Second evidence.", "Company footer"]) assert.ok(text.includes(expected), text);
+    for (const expected of ["1Evidence verified by Ada.", "2Second evidence.", "Company footer"]) assert.ok(text.includes(expected), text);
     const baselines = [...new Set(page.evaluateDisplayList().glyphs.map(glyph => glyph.baselineY))].sort((a,b) => a-b);
     assert.ok(baselines[1]! - baselines[0]! >= 20);
     assert.ok(Math.abs(baselines[2]! - baselines[1]! - 12.65) < 0.001);

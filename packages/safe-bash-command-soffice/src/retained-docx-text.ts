@@ -978,7 +978,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               for await (const bytes of read(note)) {
                 const index = bytes.indexOf(0);
                 if (index < 0) yield bytes;
-                else { markerOffset = offset + index; yield bytes.subarray(0, index); yield encoder.encode(marker + " "); yield bytes.subarray(index + 1); }
+                else { markerOffset = offset + index; yield bytes.subarray(0, index); yield encoder.encode(marker); yield bytes.subarray(index + 1); }
                 offset += bytes.length;
               }
             })());
@@ -988,13 +988,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const sectionEnd = placement === "sectEnd";
             const key = await literal(`${sectionEnd ? sectionIndex : "document"}:${sectionEnd ? sectionEndnoteCount++ : endnoteCount++}`), source = (await noteStyles.get(await literal(id)))!;
             const shifted = new RetainedSpans(storage, signal), label = new Uint8Array(112), labelView = new DataView(label.buffer);
-            labelView.setFloat64(0, markerOffset); labelView.setFloat64(8, marker.length + 1); labelView.setFloat64(72, labelSize); label[89] = labelFamily;
+            labelView.setFloat64(0, markerOffset); labelView.setFloat64(8, marker.length); labelView.setFloat64(72, labelSize); label[89] = labelFamily;
             await shifted.add({position: await storage.append(label), size: label.length});
             for (let offset = 0; offset < source.size; offset += 112) {
               signal.throwIfAborted();
               const bytes = await storage.read(source.position + offset, 112), view = new DataView(bytes.buffer, bytes.byteOffset, 112);
               if (!bytes[89] && !view.getFloat64(72)) continue;
-              view.setFloat64(0, view.getFloat64(0) + (view.getFloat64(0) > markerOffset ? marker.length : 0));
+              view.setFloat64(0, view.getFloat64(0) + (view.getFloat64(0) > markerOffset ? marker.length - 1 : 0));
               await shifted.add({position: await storage.append(bytes), size: 112});
             }
             await endnotes.set(key, content); await endnoteStyles.set(key, await shifted.finish());
@@ -1003,7 +1003,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           const lines = new DocxStoryLines(layout.contentWidth, documentBlocks.pageSize.height);
           try {
-            lines.add(marker + " ", {fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
+            lines.add(marker, {fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
             const styles = (await noteStyles.get(key))!;
             const paragraphs = (await noteParagraphs.get(key))!;
             let cursor = 0, paragraph = 0, firstLine = 0;

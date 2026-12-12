@@ -296,7 +296,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const lines = kind === "footnote" ? new DocxStoryLines(contentWidth, height) : undefined;
       try {
         if (lines) {
-          text = marker + " ";
+          text = marker;
           for (const paragraph of pptxElements(note, "p")) for (const run of pptxElements(paragraph, "r")) {
             if (pptxElements(run, "footnoteRef").next().done) continue;
             const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
@@ -319,13 +319,20 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : styleFonts(paragraph, run).size;
             for (const node of run.children) {
               if (kind === "endnote" && node.localName === "endnoteRef") {
-                styles.push({start: text.length, end: text.length + marker.length + 1, bold: false, italic: false, fontFamily, size});
-                text += marker + " "; continue;
+                styles.push({start: text.length, end: text.length + marker.length, bold: false, italic: false, fontFamily, size});
+                text += marker; continue;
               }
               if (kind === "endnote" && node.localName === "br") { flush(); destination.push({kind: "pageBreak"}); continue; }
               if (node.localName !== "t") continue;
-              if (fontFamily || size !== undefined) styles.push({start: text.length, end: text.length + node.text.length, bold: false, italic: false, fontFamily, size});
-              text += node.text; lines?.add(node.text, {fontFamily, ...(size === undefined ? {} : {size})});
+              const space = [node, run, paragraph, note, part].map(element => element.attributes.find(attr => attr.name === "xml:space")?.value).find(value => value === "preserve" || value === "default");
+              let start = 0, end = node.text.length;
+              if (space !== "preserve") {
+                while (start < end && " \t\r\n".includes(node.text[start]!)) start++;
+                while (end > start && " \t\r\n".includes(node.text[end - 1]!)) end--;
+              }
+              const value = node.text.slice(start, end);
+              styles.push({preserveSpace: space === "preserve", start: text.length, end: text.length + value.length, bold: false, italic: false, fontFamily, size});
+              text += value; lines?.add(value, {fontFamily, ...(size === undefined ? {} : {size})});
             }
           }
           if (kind === "endnote") {
@@ -1094,7 +1101,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       const alignment = block.alignment, unitScale = alignment ? 1_000_000 : 1000;
       const tabStops = block.tabStops?.length ? block.tabStops : undefined;
-      const columns = stories?.columnGap !== undefined, sized = !!tabStops || !!stories || alignment !== undefined || styles.some(style => style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined);
+      const columns = stories?.columnGap !== undefined, sized = !!tabStops || !!stories || alignment !== undefined || styles.some(style => style.preserveSpace || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined);
       const maximum = columns || sized ? Math.floor(layout.contentWidth * unitScale) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
       // Scan only the following tab-delimited span; do not buffer it or cross a hard break.
       const measureTab = (start: number, styleIndex: number) => {
@@ -1107,7 +1114,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const runSize = active?.math ? docxMathSize : active?.size ?? size;
           const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? char.toUpperCase() : char;
           const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
-          if (!char.trim()) {
+          if (!char.trim() && !active?.preserveSpace) {
             if (width && !whitespace) gap = docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily);
             whitespace = true;
           } else {
@@ -1130,12 +1137,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       else if (sized || block.indent || styles.some(style => style.math)) {
         lines = [];
         let line = "", word = "", units = 0, wordUnits = 0, offset = 0, styleIndex = 0;
-        let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false;
+        let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false, gap = " ";
         const finishWord = () => {
           if (!word) return;
           if (line && units + space + wordUnits > lineMaximum(lines.length === 0)) { lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
           units += (line ? space : 0) + wordUnits;
-          line += (line ? " " : "") + word; word = ""; wordUnits = 0;
+          line += (line ? gap : "") + word; word = ""; wordUnits = 0;
         };
         for (const char of text) {
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
@@ -1151,7 +1158,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               line += (line ? " " : "") + "\t";
               space = 0; whitespace = true; offset += char.length; continue;
             }
-            if (sized && !whitespace) space = Math.ceil(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale);
+            if (!whitespace) { space = 0; gap = ""; }
+            if (!whitespace || active?.preserveSpace) {
+              space += sized ? Math.ceil(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(" ", heading) : 1;
+              gap += " ";
+            }
             whitespace = true;
             if (char === "\n") { manualBreaks.add(lines.length); lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
           } else {

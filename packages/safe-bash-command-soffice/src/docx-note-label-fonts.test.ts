@@ -39,11 +39,11 @@ for (const kind of ["footnote", "endnote"] as const) for (const route of ["comma
     const glyphs = Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList().glyphs).flat();
     const text = glyphs.map(glyph => glyph.unicode).join("");
     const markers = kind === "footnote" ? ["1", "2", "3", "4"] : ["i", "ii", "iii", "iv"];
-    assert.equal(text, "Body" + markers.join("") + notes.map((note, index) => `${markers[index]} ${note.text}`).join(""));
+    assert.equal(text, "Body" + markers.join("") + notes.map((note, index) => `${markers[index]}${note.text}`).join(""));
     for (const [index, note] of notes.entries()) {
-      const marker = markers[index]!, start = text.indexOf(`${marker} ${note.text}`);
+      const marker = markers[index]!, start = text.indexOf(`${marker}${note.text}`);
       assert.deepEqual(glyphs.slice(start, start + marker.length).map(glyph => glyph.fontName), Array(marker.length).fill(note.expected), note.text);
-      const body = glyphs.slice(start + marker.length + 1, start + marker.length + 1 + note.text.length);
+      const body = glyphs.slice(start + marker.length, start + marker.length + note.text.length);
       assert.ok(body.every(glyph => glyph.fontName === "LiberationMono"), note.text);
     }
   });

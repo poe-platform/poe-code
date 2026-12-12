@@ -872,7 +872,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         style.autoKerning = Boolean((inherited ?? 0n) & 65536n);
                         const alignment = (inherited ?? 0n) >> 50n & 3n;
                         const verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
-                        if (verticalAlign) painted = {...style, fontFamily, ...docxScript(style.size ?? 11, verticalAlign, style.bold, style.italic, fontFamily)};
+                        if (verticalAlign) painted = {...style, fontFamily, escapementSize: style.size ?? 11, ...docxScript(style.size ?? 11, verticalAlign, style.bold, style.italic, fontFamily)};
                       }
                       const add = (text: string) => name === "t" ? content.add(text, painted) : content.instruction(text);
                       const span = name === "t" ? await runText(story, element) : await retainXmlText(storage, story.xml.read(element.body), signal, false);

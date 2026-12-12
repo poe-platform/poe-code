@@ -72,3 +72,27 @@ it(`DOCX superscript stories preserve source and output on ${failure}`, async ()
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
   } finally { await fs.destroy(); }
 });
+
+// Compact glyph records from the attached actual WASM PDFs, with PDF coordinates.
+for (const route of ["command", "file", "async", "sync"] as const)
+it(`DOCX footer scripts retain source font bounds (${route})`, async () => {
+  const cases: {name: string; glyphs: {text: string; x: number; y: number; size: number}[]}[] = JSON.parse(
+    await readFile(new URL("./fixtures/docx-story-superscript/source-bounds-wasm.json", import.meta.url), "utf8"));
+  for (const fixture of cases) {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-superscript/${fixture.name}.docx`, import.meta.url)));
+    const glyphs = (await convert(input, route)).filter(g => g.unicode.trim());
+    // PDF content order differs; compare the story and body independently.
+    for (const footer of [true, false]) {
+      const actual = glyphs.filter(g => (g.baselineY < 100) === footer);
+      const expected = fixture.glyphs.filter(g => (g.y < 100) === footer);
+      assert.equal(actual.map(g => g.unicode).join(""), expected.map(g => g.text).join(""));
+      for (const [index, glyph] of actual.entries()) {
+        const reference = expected[index]!;
+        close(glyph.baselineY, reference.y, `${fixture.name} ${glyph.unicode} baseline`, 0.11);
+        close(glyph.fontSize, reference.size, `${fixture.name} ${glyph.unicode} size`, 0.01);
+        // Ordinary baseline controls have an independent font-family fallback difference.
+        if (fixture.name.endsWith("superscript")) close(glyph.matrix[4]!, reference.x, `${fixture.name} ${glyph.unicode} advance`, 0.2);
+      }
+    }
+  }
+});

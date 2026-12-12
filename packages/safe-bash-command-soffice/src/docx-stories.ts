@@ -105,7 +105,7 @@ export class DocxStoryContent<Image = never> {
     if (!text) return;
     this.bounds.add(text, style);
     const last = this.parts.at(-1);
-    if (last && "text" in last && last.spaceExpansion === style.spaceExpansion && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
+    if (last && "text" in last && last.escapementSize === style.escapementSize && last.spaceExpansion === style.spaceExpansion && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
   simple(instruction: string, style: DocxStoryStyle = {}): void {
@@ -495,6 +495,7 @@ export class DocxStoryLines<Image = never> {
     if (this.fontMetrics) {
       // Adjacent baselines span this line's descent and the next line's ascent.
       // Resolve both from the complete line, including raised text and images.
+      // Automatic DOCX scripts retain at least the original font bounds.
       ascent = 0;
       let descent = 0;
       for (const run of this.runs) {
@@ -502,8 +503,9 @@ export class DocxStoryLines<Image = never> {
           const size = run.size ?? 11, rise = run.baselineRise ?? 0;
           const family = run.fontFamily ?? docxRunFont(run.sourceFontFamily);
           const above = docxParagraphAscent(size, run.bold, run.italic, family);
-          ascent = Math.max(ascent, above + rise);
-          descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, family) - above - rise);
+          ascent = Math.max(ascent, above + rise, run.escapementSize === undefined ? 0 : docxParagraphAscent(run.escapementSize, run.bold, run.italic, family));
+          descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, family) - above - rise,
+            run.escapementSize === undefined ? 0 : docxFontHeight(run.escapementSize, run.bold, run.italic, family) - docxParagraphAscent(run.escapementSize, run.bold, run.italic, family));
         } else ascent = Math.max(ascent, run.height);
       }
       if (!this.runs.length) {
@@ -557,7 +559,8 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   let footerDescent = 0;
   if (footerMetrics) for (const run of footer.at(-1)?.runs ?? []) if ("text" in run)
     footerDescent = Math.max(footerDescent, Math.round(docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily ?? docxRunFont(run.sourceFontFamily)) * 20) / 20
-      - (run.baselineRise ?? 0));
+      - (run.baselineRise ?? 0),
+      run.escapementSize === undefined ? 0 : Math.round(docxFontDescent(run.escapementSize, run.bold, run.italic, run.fontFamily ?? docxRunFont(run.sourceFontFamily)) * 20) / 20);
   // DOCX proportional paragraph leading is based on the paragraph-mark font.
   // It remains below the final baseline even when its runs change font size.
   let footerLeading = 0;
@@ -596,7 +599,9 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     for (const run of last.runs) if ("text" in run) {
       const size = run.size ?? 11;
       descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, run.fontFamily)
-        - docxParagraphAscent(size, run.bold, run.italic, run.fontFamily) - (run.baselineRise ?? 0));
+        - docxParagraphAscent(size, run.bold, run.italic, run.fontFamily) - (run.baselineRise ?? 0),
+        run.escapementSize === undefined ? 0 : docxFontHeight(run.escapementSize, run.bold, run.italic, run.fontFamily)
+          - docxParagraphAscent(run.escapementSize, run.bold, run.italic, run.fontFamily));
     }
     // Reserve the rendered line boxes from the unrounded header top. Imported
     // ascent can include larger runs that wrapped onto later lines.
@@ -708,6 +713,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
           }
           if (inherited.verticalAlign) {
             style.fontFamily = fonts.resolve(paragraph, element);
+            style.escapementSize = style.size ?? 11;
             Object.assign(style, docxScript(style.size ?? 11, inherited.verticalAlign, style.bold, style.italic, style.fontFamily));
           }
         }

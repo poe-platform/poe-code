@@ -56,11 +56,28 @@ for (const route of ["command", "async", "sync"] as const) {
         assert.ok(html.includes("Test"));
         assert.ok(!html.includes("[Content_Types].xml"));
       } else {
-        // The supplied template ends with an empty paragraph, preserved by retained text exports.
-        const expected = input === template && route !== "sync" ? "\uFEFFTest\n\n" : "\uFEFFTest\n";
+        // The supplied template ends with an explicit empty paragraph.
+        const expected = input === template ? "\uFEFFTest\n\n" : "\uFEFFTest\n";
         assert.equal(format === "cat" ? result.stdout : new TextDecoder("utf-8", {ignoreBOM: true}).decode(result.output), expected);
       }
     });
+
+  for (const emptyParagraphs of [0, 1, 2])
+    for (const name of ["docx", "dotx", "DoTx"])
+      for (const format of ["txt", "cat"])
+        it(`${route} preserves ${emptyParagraphs} trailing empty ${name} paragraphs in ${format}`, async () => {
+          const input = createStoredZipArchive({
+            ...Object.fromEntries(Object.entries(docxMetadata).map(([path, text]) => [path, encode(text)])),
+            "word/document.xml": encode(docxDocumentPrefix + "<w:p><w:r><w:t>Test</w:t></w:r></w:p>" + "<w:p/>".repeat(emptyParagraphs) + docxDocumentSuffix)
+          });
+          const result = await convert(input, name, format);
+          assert.equal(result.exitCode, 0, result.stderr);
+          assert.equal(result.stderr, "");
+          // Recorded LibreOffice bytes: BOM + Test + one LF per paragraph.
+          assert.deepEqual(format === "cat" ? encode(result.stdout) : result.output,
+            encode("\uFEFFTest" + "\n".repeat(emptyParagraphs + 1)));
+          if (format === "cat") assert.deepEqual(result.output, previous);
+        });
 
   const unsupported = createStoredZipArchive({"word/document.xml": encode(docxDocumentPrefix + '<w:p><w:r><w:rPr><w:color w:val="red"/></w:rPr><w:t>Test</w:t></w:r></w:p>' + docxDocumentSuffix)});
   for (const [kind, input] of [["invalid ZIP", encode("not a ZIP")], ["missing Word part", createStoredZipArchive({"unrelated.xml": encode("<other/>")})], ["unsupported formatting", unsupported]] as const)

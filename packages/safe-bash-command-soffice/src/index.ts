@@ -687,7 +687,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, smallCaps, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, uri})));
       }
       flush();
-      if (pdf && blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill});
+      if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill});
       const level = pdf ? outlineLevel(element) : undefined;
       if (level) {
         const paragraphs = blocks.slice(firstBlock).filter(block => block.kind === "heading" || block.kind === "paragraph");

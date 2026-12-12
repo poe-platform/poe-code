@@ -172,9 +172,6 @@ jobs:
       - name: Use the published shared command runtime
         if: inputs.package != 'safe-fs'
         run: node scripts/isolated-package.mjs shared-runtime "$PACKAGE"
-      - name: Install Rust WebAssembly target
-        if: hashFiles(format('packages/{0}/Cargo.toml', inputs.package)) != ''
-        run: rustup target add wasm32-unknown-unknown
       - name: Install native filesystem headers
         if: inputs.package == 'safe-fs'
         run: |
@@ -192,6 +189,7 @@ jobs:
             }}-node${{ steps.node.outputs.node-version }}-${{ github.sha }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-github-package-${{
             inputs.package }}-node${{ steps.node.outputs.node-version }}-
+        if: inputs.package != 'safe-fs'
       - name: Build, lint, and test this package
         run: |-
           if [ "$PACKAGE" = safe-bash ]; then

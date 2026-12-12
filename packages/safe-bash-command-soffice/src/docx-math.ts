@@ -615,6 +615,11 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           // Writer's index size is 60%; stop shrinking once the parent is
           // at or below one third of the equation's normalized base size.
           const script = visit(child, size > 1 / 3 ? size * 0.6 : size);
+          // PDFWriterImpl::drawLayout exports the selected integer pixel font
+          // height. Its PDF1 reference device is 720 DPI (0.1pt per pixel).
+          // Quantize emitted script glyphs after recursive layout so PDF
+          // rounding does not feed back into the 60% scale or stopping test.
+          for (const run of script.runs) run.size = Math.round(run.size * docxMathSize * 10) / (docxMathSize * 10);
           // SmSubSupNode aligns the script's text top to the body's text
           // top, raises it by 20% of the body font, then keeps its complete
           // rectangle above the 40% separation line. Tall fractions therefore

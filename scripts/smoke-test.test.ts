@@ -1,11 +1,12 @@
 import type { ExecSyncOptions } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import ts from "@typescript/native";
 import { Volume } from "memfs";
 
 const originalArguments = process.argv;
 const originalExitCode = process.exitCode;
+const rootManifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const stageRootPackage = vi.fn();
 const volume = new Volume();
 const execSync = vi.fn<(command: string, options?: ExecSyncOptions) => string>();
@@ -77,7 +78,7 @@ describe("packed smoke build selection", () => {
       const manifest = JSON.parse(String(volume.readFileSync(directory + "/package.json", "utf8")));
       expect(manifest.dependencies).toEqual({
         "poe-code": "file:/smoke-owned/pack/poe-code.tgz",
-        typescript: `https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz`,
+        typescript: rootManifest.devDependencies.typescript,
         "@types/node": expect.stringContaining("https://registry.npmjs.org/@types/node/-/node-")
       });
       expect(String(volume.readFileSync(directory + "/.npmrc", "utf8"))).toBe(
@@ -137,7 +138,7 @@ describe("packed smoke build selection", () => {
     expect(spawnSync).toHaveBeenCalledWith("/smoke-owned/sdk/bun/node_modules/.bin/poe-code", ["--version"], expect.any(Object));
   });
 
-  it.each(["node_modules/typescript/bin/tsc", "root-fuse-consumer.mjs"])(
+  it.each(["node_modules/typescript/bin/tsc6", "root-fuse-consumer.mjs"])(
     "rejects an installed consumer when %s fails", async target => {
       spawnSync.mockImplementation((_binary: string, args: string[]) => ({
         status: args.some(argument => argument.endsWith(target)) ? 1 : 0, stdout: "", stderr: ""
@@ -159,6 +160,17 @@ describe("packed smoke build selection", () => {
       const directory = `/smoke-owned/sdk/${installer}`;
       expect(spawnSync).toHaveBeenCalledWith(process.execPath,
         ["--permission", "--allow-fs-read=" + directory, directory + "/root-fuse-consumer.mjs"],
+        expect.objectContaining({ cwd: directory }));
+    }
+  });
+
+  it("confines FUSE compilation reads and emitted files to each installed consumer", async () => {
+    await import("./smoke-test.js");
+    for (const installer of ["npm", "bun"]) {
+      const directory = `/smoke-owned/sdk/${installer}`;
+      expect(spawnSync).toHaveBeenCalledWith(process.execPath,
+        ["--permission", "--allow-fs-read=" + directory, "--allow-fs-write=" + directory,
+          directory + "/node_modules/typescript/bin/tsc6", "-p", "tsconfig.json"],
         expect.objectContaining({ cwd: directory }));
     }
   });

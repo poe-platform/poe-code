@@ -5,7 +5,6 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { parse } from "shell-quote";
-import ts from "@typescript/native";
 import { stageRootPackage } from "./stage-root-package.mjs";
 
 // ── Smoke test commands ──────────────────────────────────────
@@ -79,6 +78,7 @@ async function install(): Promise<InstallContext> {
     }
 
     console.log("Installing in temporary consumers...");
+    const rootManifest = JSON.parse(readFileSync(path.join(rootDir, "package.json"), "utf8"));
     const nodeTypes = JSON.parse(readFileSync(new URL("../node_modules/@types/node/package.json", import.meta.url), "utf8"));
     writeFileSync(path.join(sdkProjectDir, "empty.npmrc"), "");
     for (const installer of ["npm", "bun"]) {
@@ -89,7 +89,7 @@ async function install(): Promise<InstallContext> {
         type: "module",
         dependencies: {
           "poe-code": "file:" + tarball,
-          typescript: `https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz`,
+          typescript: rootManifest.devDependencies.typescript,
           "@types/node": `https://registry.npmjs.org/@types/node/-/node-${nodeTypes.version}.tgz`
         }
       }));
@@ -300,8 +300,10 @@ function runFuseConsumerSmoke(sdkProjectDir: string): boolean {
     },
     files: ["root-fuse-consumer.mts"]
   }));
+  // The JavaScript compiler obeys Node's filesystem permissions; the native compiler does not.
   for (const [label, args] of [
-    ["FUSE consumer types", [path.join(sdkProjectDir, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json"]],
+    ["FUSE consumer types", ["--permission", "--allow-fs-read=" + sdkProjectDir, "--allow-fs-write=" + sdkProjectDir,
+      path.join(sdkProjectDir, "node_modules/typescript/bin/tsc6"), "-p", "tsconfig.json"]],
     ["FUSE consumer runtime", ["--permission", "--allow-fs-read=" + sdkProjectDir, path.join(sdkProjectDir, "root-fuse-consumer.mjs")]]
   ] as const) {
     const result = spawnSync(process.execPath, args, {

@@ -37,7 +37,7 @@ export interface DocBlock {
   alignment?: "center" | "right" | "both" | undefined;
   doNotExpandShiftReturn?: boolean;
   preformatted?: boolean;
-  styles?: { start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean | "double"; fontStrike?: boolean; underline?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; baselineRise?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined }[];
+  styles?: { start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean | "double"; fontStrike?: boolean; underline?: number | undefined; underlineOffset?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; baselineRise?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined }[];
   rows?: string[][];
   cellVerticals?: DocxCellVertical[][];
   cellColSpans?: number[][];
@@ -67,7 +67,7 @@ const hidden = new Set(["head", "script", "style", "template"]);
 const boundaries = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
 const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
-type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment">;
+type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike" | "underline"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment">;
 
 function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
   const declarations = parseCss(style, { context: "declarationList" });
@@ -105,7 +105,9 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
       const lines = values.map(value => value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : "");
       if (!lines.length || lines.some(line => !["none", "underline", "overline", "line-through", "blink"].includes(line)) ||
         new Set(lines).size !== lines.length || lines.includes("none") && lines.length !== 1) return;
-      // Change only strike; the other decoration properties remain independently scoped.
+      // Writer imports each decoration independently; none explicitly clears them.
+      if (lines.includes("underline")) result.underline = 1;
+      else if (lines.includes("none")) result.underline = 0;
       if (lines.includes("line-through")) result.strike = true;
       else if (lines.includes("none")) result.strike = false;
       if (declaration.important) important.add(property);
@@ -203,7 +205,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           const active = styles[styleIndex];
           const previous = normalized.at(-1);
           if (active && active.start <= offset) {
-            if (previous?.bold === active.bold && previous?.italic === active.italic && previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.strike === active.strike && previous?.end === outputOffset) previous.end++;
+            if (previous?.bold === active.bold && previous?.italic === active.italic && previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.strike === active.strike && previous?.underline === active.underline && previous?.end === outputOffset) previous.end++;
             else normalized.push({ ...active, start: outputOffset, end: outputOffset + 1 });
           }
           outputOffset++;
@@ -232,11 +234,13 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (table.cell !== undefined) table.cell += value;
     } else {
       if (kind === "paragraph" && !preformatted) style = { size: 12, fontFamily: "Times-Roman", ...style };
-      if ((style.bold !== undefined || style.italic !== undefined || style.fontFamily || style.color || style.size !== undefined || style.verticalAlign || style.uri || style.strike) && value) {
+      if ((style.bold !== undefined || style.italic !== undefined || style.fontFamily || style.color || style.size !== undefined || style.verticalAlign || style.uri || style.strike || style.underline) && value) {
         const { verticalAlign, ...run } = style;
         const size = style.size ?? (kind === "heading" ? 18 : 11);
         // Writer HTML uses HTML_ESC_PROP=80, HTML_ESC_SUPER=33 and HTML_ESC_SUB=-8, in twips.
         styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...run, ...(style.strike ? { fontStrike: true } : {}),
+          // Writer single underlines sit 13/120 em below the baseline.
+          ...(style.underline ? { underlineOffset: -13 / 120 } : {}),
           ...(verticalAlign ? { size: Math.round(size * 0.8 * 20) / 20,
             baselineRise: Math.round(docxFontHeight(size, kind === "heading") * (verticalAlign === "superscript" ? 0.33 : -0.08) * 20) / 20 } : {}) });
       }
@@ -257,6 +261,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     if (!exit && (tag === "b" || tag === "strong")) style = { ...style, bold: true };
     if (!exit && (tag === "i" || tag === "em")) style = { ...style, italic: true };
     if (!exit && (tag === "s" || tag === "strike")) style = { ...style, strike: true };
+    if (tag === "u" && !exit) style = { ...style, underline: 1 };
     if (attribute !== undefined) style = inlineStyle(attribute, style);
     if (tag === "a" && !exit && "attrs" in node) {
       const uri = node.attrs.find(attr => attr.name === "href")?.value;

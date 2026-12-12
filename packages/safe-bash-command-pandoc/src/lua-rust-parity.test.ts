@@ -5,7 +5,8 @@ import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile 
 import {createPandocCommand} from "./command.js";
 import runtime from "./fengari.generated.js";
 
-// This suite checks Lua semantics; lua-storage.test.ts covers paged I/O.
+// Keep CLI/filter wiring and representative library cases here. lua-native.test.ts
+// and lua-machine.test.ts cover interpreter semantics; lua-storage.test.ts covers I/O.
 vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
   const actual = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
   return { ...actual, PagedStorage: class {

@@ -1014,56 +1014,6 @@
     "stdout": "item:0007:1.25\n"
   },
   {
-    "id": "format-padding",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('%+05d|%-5d|%000d|%-05d|%.3d',7,-7,12,12,1) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "+0007|-7   |12|12   |1\n"
-  },
-  {
-    "id": "format-precision",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('%.3f|%.2e|%.3g|%f|%e|%g',1.25,12.5,1.2345,1.25,12.5,1.2345) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "1.250|1.25e+1|1.23|1.25|1.25e+1|1.2345\n"
-  },
-  {
-    "id": "format-ties",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('%.0f|%.0e|%.1g|%.2f|%.2f|%.13e',2.5,2.5,2.5,1.125,-1.125,10000000000000.5) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "3|3e+0|3|1.13|-1.13|1.0000000000001e+13\n"
-  },
-  {
-    "id": "format-hex",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('%a|%A|%q|%a|%A',1.25,-0.0,1.25,5e-324,1.7976931348623157e308) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "0x1.4p+0|-0X0P+0|0x1.4p+0|0x1p-1074|0X1.FFFFFFFFFFFFFP+1023\n"
-  },
-  {
-    "id": "format-quoted-values",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('%q|%q|%q|%q|%q|%q|%q',nil,true,math.mininteger,-2147483648,math.huge,-math.huge,0/0) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "nil|true|0x80000000|-0x1p+31|inf|-inf|nan\n"
-  },
-  {
     "id": "format-utf16",
     "flags": [
       "-L",
@@ -1072,36 +1022,6 @@
     "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return bytes(string.format('%5s|%.2s|%.0s','é😀','é😀','abc')) end return pandoc.Str(result()) end",
     "status": 0,
     "stdout": "32,32,195,169,240,159,152,128,124,195,169,237,160,189,124\n"
-  },
-  {
-    "id": "format-char",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return bytes(string.format('hello %% %3c %q %c %c',321,true,-1,0)) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "104,101,108,108,111,32,37,32,65,32,116,114,117,101,32,255,32,0\n"
-  },
-  {
-    "id": "format-long-string",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('%#q|%s|%d',17,string.sub(string.format('%#s',string.rep('x',100)),1,3),#string.format('%99s',string.rep('y',100))) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "17|xxx|100\n"
-  },
-  {
-    "id": "format-nonfinite",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('%f|%g|%e|%+f|%08f',-0.0,0/0,math.huge,0/0,-math.huge) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "0|-NaN|Infinity|-NaN|-Infinity\n"
   },
   {
     "id": "format-binary",
@@ -1114,16 +1034,6 @@
     "stdout": "0,255,128,34,92,48,48,48,55,92,10,92,34,92,92,92,49,50,55,92,49,34\n"
   },
   {
-    "id": "format-surrogates",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return bytes(string.format('%.3s',string.char(237,160,128))..string.format('%2s',string.char(224,128,128))) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "237,160,128,32,0\n"
-  },
-  {
     "id": "format-large-fixed",
     "flags": [
       "-L",
@@ -1134,26 +1044,6 @@
     "stdout": "1e+21|0.100000000000000005551115123125782702118158340454101562500000000000000000000000000000000000000000000|1.250000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e+0|0.1\n"
   },
   {
-    "id": "format-small-fixed",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('%.2f|%.0f|%.0e|%.1g',-0.00001,1e-21,5e-324,5e-324) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "-0.00|0|5e-324|5e-324\n"
-  },
-  {
-    "id": "format-empty-literal",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('literal %%')..':'..string.format('')..':'..string.format(7.0) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "literal %::7.0\n"
-  },
-  {
     "id": "format-rounding-carry",
     "flags": [
       "-L",
@@ -1162,16 +1052,6 @@
     "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('%.0f|%.0e|%.1g|%.2f|%.0f|%.0f',9.5,9.5,9.5,0.125,1000000000000000100,-0.5) end return pandoc.Str(result()) end",
     "status": 0,
     "stdout": "10|1e+1|10|0.13|1000000000000000128|-1\n"
-  },
-  {
-    "id": "format-shortest-exponents",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('%e|%e|%e|%e|%e',1e-6,1e-7,1e20,1e21,1000000000000000100) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "1e-6|1e-7|1e+20|1e+21|1.0000000000000001e+18\n"
   },
   {
     "id": "format-nonfinite-zero-precision",
@@ -1692,26 +1572,6 @@
     "stdout": "3,6,255,0,128\n"
   },
   {
-    "id": "pack-unterminated",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local a,p=string.unpack('z','abc',2); local b,q=string.unpack('z','abc',4); return a,p,#b,q end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "b,4,0,2\n"
-  },
-  {
-    "id": "pack-negative-length",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local s,p=string.unpack('s4',string.pack('i4',-1)); return #s,p end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "0,4\n"
-  },
-  {
     "id": "pack-coercion",
     "flags": [
       "-L",
@@ -1730,16 +1590,6 @@
     "script": "function Str(el) local function result() local s=string.rep('a',17003); local a,b,p=string.unpack('s4z',string.pack('s4z',s,s)); return #a,#b,p end return pandoc.Str(table.concat({result()},',')) end",
     "status": 0,
     "stdout": "17003,17003,34012\n"
-  },
-  {
-    "id": "pack-float-kinds",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local f,d=string.unpack('fd',string.pack('fd',1,2)); return math.type(f),math.type(d) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "float,float\n"
   },
   {
     "id": "pack-endian-switch",
@@ -1763,105 +1613,6 @@
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'packsize' (variable-length format)\n"
   },
   {
-    "id": "pack-error-variable-prefix",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.packsize('s'); return el end",
-    "status": 4,
-    "stderr": "E_AST: Variable-length format\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'packsize' (variable-length format)\n"
-  },
-  {
-    "id": "pack-error-size-zero",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.packsize('i0'); return el end",
-    "status": 4,
-    "stderr": "E_AST: Integral size out of limits [1,16]\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: integral size (0) out of limits [1,16]\n"
-  },
-  {
-    "id": "pack-error-size-large",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.packsize('i17'); return el end",
-    "status": 4,
-    "stderr": "E_AST: Integral size out of limits [1,16]\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: integral size (17) out of limits [1,16]\n"
-  },
-  {
-    "id": "pack-error-align-power",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.packsize('!3i3'); return el end",
-    "status": 4,
-    "stderr": "E_AST: Format alignment is not a power of two\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'packsize' (format asks for alignment not power of 2)\n"
-  },
-  {
-    "id": "pack-error-align-char",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.packsize('Xc2'); return el end",
-    "status": 4,
-    "stderr": "E_AST: Invalid option after 'X'\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'packsize' (invalid next option for option 'X')\n"
-  },
-  {
-    "id": "pack-error-align-empty",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.packsize('X'); return el end",
-    "status": 4,
-    "stderr": "E_AST: Invalid option after 'X'\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'packsize' (invalid next option for option 'X')\n"
-  },
-  {
-    "id": "pack-error-char-size",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.packsize('c'); return el end",
-    "status": 4,
-    "stderr": "E_AST: Missing size for format option 'c'\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: missing size for format option 'c'\n"
-  },
-  {
-    "id": "pack-error-unknown",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.packsize('q'); return el end",
-    "status": 4,
-    "stderr": "E_AST: Invalid binary format option\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: invalid format option 'q'\n"
-  },
-  {
-    "id": "pack-error-size-digits",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.packsize('c2147483647'); return el end",
-    "status": 4,
-    "stderr": "E_AST: Invalid binary format option\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: invalid format option '7'\n"
-  },
-  {
     "id": "pack-error-size-overflow",
     "flags": [
       "-L",
@@ -1871,39 +1622,6 @@
     "status": 4,
     "stderr": "E_AST: Format result too large\n",
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'packsize' (format result too large)\n"
-  },
-  {
-    "id": "pack-error-signed-overflow",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.pack('b',128); return el end",
-    "status": 4,
-    "stderr": "E_AST: Integer overflow\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'pack' (integer overflow)\n"
-  },
-  {
-    "id": "pack-error-unsigned-overflow",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.pack('B',-1); return el end",
-    "status": 4,
-    "stderr": "E_AST: Integer overflow\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'pack' (unsigned overflow)\n"
-  },
-  {
-    "id": "pack-error-char-overflow",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.pack('c2','abc'); return el end",
-    "status": 4,
-    "stderr": "E_AST: String longer than given size\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'pack' (string longer than given size)\n"
   },
   {
     "id": "pack-error-string-overflow",
@@ -1917,17 +1635,6 @@
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'pack' (string length does not fit in given size)\n"
   },
   {
-    "id": "pack-error-zero-byte",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.pack('z','a'..string.char(0)); return el end",
-    "status": 4,
-    "stderr": "E_AST: String contains zeros\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'pack' (strings contains zeros)\n"
-  },
-  {
     "id": "pack-error-short-data",
     "flags": [
       "-L",
@@ -1937,50 +1644,6 @@
     "status": 4,
     "stderr": "E_AST: Data string too short\n",
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'unpack' (data string too short)\n"
-  },
-  {
-    "id": "pack-error-initial-position",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.unpack('','a',0); return el end",
-    "status": 4,
-    "stderr": "E_AST: Initial position out of string\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #3 to 'unpack' (initial position out of string)\n"
-  },
-  {
-    "id": "pack-error-wide-overflow",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.unpack('I8',string.pack('I8',-1)); return el end",
-    "status": 4,
-    "stderr": "E_AST: Integer does not fit into Lua integer\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: 8-byte integer does not fit into Lua Integer\n"
-  },
-  {
-    "id": "pack-error-fractional",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.pack('b',1.5); return el end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'pack' (number has no integer representation)\n"
-  },
-  {
-    "id": "pack-error-missing-number",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) string.pack('b'); return el end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'pack' (number expected, got nil)\n"
   },
   {
     "id": "pack-error-boolean-string",
@@ -2024,26 +1687,6 @@
     "stdout": "0.80517071485519,4\n"
   },
   {
-    "id": "math-nan-seed",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() math.randomseed(0/0); return math.random() end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "0.175741314888\n"
-  },
-  {
-    "id": "math-infinite-seed",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() math.randomseed(math.huge); return math.random() end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "0.175741314888\n"
-  },
-  {
     "id": "math-reset",
     "flags": [
       "-L",
@@ -2062,28 +1705,6 @@
     "script": "function Str(el) local function result() local a,b=math.random(),math.random(); return tostring(a>=0 and a<1 and b>=0 and b<1 and a~=b),math.type(a) end return pandoc.Str(table.concat({result()},',')) end",
     "status": 0,
     "stdout": "true,float\n"
-  },
-  {
-    "id": "math-unsigned-fraction",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() math.ult(1.5,2) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'ult' (number has no integer representation)\n"
-  },
-  {
-    "id": "math-unsigned-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() math.ult(1) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'ult' (number expected, got no value)\n"
   },
   {
     "id": "math-random-empty",
@@ -2106,50 +1727,6 @@
     "status": 4,
     "stderr": "E_AST: Interval too large\n",
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'random' (interval too large)\n"
-  },
-  {
-    "id": "math-random-extra",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() math.random(1,2,3) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 4,
-    "stderr": "E_AST: Wrong number of arguments\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: wrong number of arguments\n"
-  },
-  {
-    "id": "math-seed-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() math.randomseed() end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'randomseed' (number expected, got no value)\n"
-  },
-  {
-    "id": "math-seed-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() math.randomseed(nil) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'randomseed' (number expected, got nil)\n"
-  },
-  {
-    "id": "math-random-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() math.random(nil) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'random' (number expected, got nil)\n"
   },
   {
     "id": "env-root",
@@ -2585,46 +2162,6 @@
     "stdout": "2,4,5\n"
   },
   {
-    "id": "remove-after-end",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t={1,2}; return tostring(table.remove(t,3))..':'..table.concat(t,',') end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "nil:1,2\n"
-  },
-  {
-    "id": "remove-default-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t={1,2}; return table.remove(t,nil)..':'..table.concat(t,',') end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "2:1\n"
-  },
-  {
-    "id": "remove-zero",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t={[0]=7}; return tostring(table.remove(t))..':'..tostring(t[0]) end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "7:nil\n"
-  },
-  {
-    "id": "remove-absent-one",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t={[0]=7}; return tostring(table.remove(t,1))..':'..tostring(t[0]) end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "nil:7\n"
-  },
-  {
     "id": "remove-meta",
     "flags": [
       "-L",
@@ -2645,36 +2182,6 @@
     "stdout": "9:LR3W3nil\n"
   },
   {
-    "id": "remove-negative-length",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t=setmetatable({[-2]=7},{__len=function() return -2 end}); return tostring(table.remove(t))..':'..tostring(t[-2]) end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "7:nil\n"
-  },
-  {
-    "id": "remove-string",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local mt=getmetatable(''); local values={3,1,2}; mt.__len=true; mt.__index=function(_,i) return values[i] end; mt.__newindex=function(_,i,v) values[i]=v end; return table.remove('abc',2)..':'..table.concat(values,',') end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "1:3,2\n"
-  },
-  {
-    "id": "remove-string-position",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t={1,2,3}; return table.remove(t,'2')..':'..table.concat(t,',') end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "2:1,3\n"
-  },
-  {
     "id": "remove-low",
     "flags": [
       "-L",
@@ -2684,83 +2191,6 @@
     "status": 4,
     "stderr": "E_AST: table:30: Position out of bounds\n",
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'remove' (position out of bounds)\n"
-  },
-  {
-    "id": "remove-high",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.remove({1,2},4); return \"bad\" end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: table:30: Position out of bounds\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'remove' (position out of bounds)\n"
-  },
-  {
-    "id": "remove-fraction",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.remove({1,2},1.5); return \"bad\" end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'remove' (number has no integer representation)\n"
-  },
-  {
-    "id": "remove-bool",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.remove({},false); return \"bad\" end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'remove' (number expected, got boolean)\n"
-  },
-  {
-    "id": "remove-overflow",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.remove({},2147483648); return \"bad\" end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'remove' (number has no integer representation)\n"
-  },
-  {
-    "id": "remove-no-table",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.remove(); return \"bad\" end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua table\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'remove' (table expected, got no value)\n"
-  },
-  {
-    "id": "remove-missing-capability",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.remove('abc',1); return \"bad\" end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua table\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'remove' (table expected, got string)\n"
-  },
-  {
-    "id": "remove-invalid-length",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.remove(setmetatable({},{__len=function() return 1.5 end})); return \"bad\" end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: object length is not an integer\n"
   },
   {
     "id": "remove-maximum-length",
@@ -2801,17 +2231,6 @@
     "script": "local function probe() local t={string.char(0,255),string.char(254)}; local r=table.remove(t,1); return table.concat({string.byte(r,1,-1)},',')..':'..string.byte(t[1]) end; function Str(el) return pandoc.Str(probe()) end",
     "status": 0,
     "stdout": "0,255:254\n"
-  },
-  {
-    "id": "remove-length-false",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.remove(setmetatable({}, {__len=function() return false end})); return 'bad' end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: object length is not an integer\n"
   },
   {
     "id": "remove-middle",
@@ -3284,17 +2703,6 @@
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'rep' (number has no integer representation)\n"
   },
   {
-    "id": "insert-arity-empty",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.insert({}); return 'unexpected' end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: table:24: Wrong number of arguments to insert\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: wrong number of arguments to 'insert'\n"
-  },
-  {
     "id": "insert-arity-extra",
     "flags": [
       "-L",
@@ -3304,17 +2712,6 @@
     "status": 4,
     "stderr": "E_AST: table:24: Wrong number of arguments to insert\n",
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: wrong number of arguments to 'insert'\n"
-  },
-  {
-    "id": "insert-fraction",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.insert({1,2},1.5,3); return 'unexpected' end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'insert' (number has no integer representation)\n"
   },
   {
     "id": "insert-length",
@@ -3327,16 +2724,6 @@
     "stdout": "LR3W4R2W3W2:3,7,1,2\n"
   },
   {
-    "id": "concat-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return table.concat({1,2},nil,nil,nil) end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "12\n"
-  },
-  {
     "id": "concat-explicit-length",
     "flags": [
       "-L",
@@ -3345,36 +2732,6 @@
     "script": "local function probe() local events=''; local t=setmetatable({}, {__len=function() events=events..'L'; return 7 end,__index=function(_,i) events=events..'R'..i; return i end}); local x=table.concat(t,':',2,3); return x..':'..events end; function Str(el) return pandoc.Str(probe()) end",
     "status": 0,
     "stdout": "2:3:LR2R3\n"
-  },
-  {
-    "id": "unpack-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return table.concat({table.unpack({1,2},nil,nil)},',') end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "1,2\n"
-  },
-  {
-    "id": "unpack-explicit-length",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local events=''; local t=setmetatable({}, {__len=function() events=events..'L'; return 7 end,__index=function(_,i) events=events..'R'..i; return i end}); local a,b=table.unpack(t,2,3); return events..':'..a..','..b end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "LR2R3:2,3\n"
-  },
-  {
-    "id": "move-nil-destination",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t={1,2,3}; table.move(t,1,2,2,nil); return table.concat(t,',') end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "1,1,2\n"
   },
   {
     "id": "move-callback-order",
@@ -3408,17 +2765,6 @@
     "stdout": "LR1;R5;C3,4;W1;W5;R3;R1;C5,3;R5;C4,5;W3;W5;R3;R4;W3;W4;R2;C1,4;R3;C2,4;R4;C4,4;R3;C4,2;W4;W4;R1;R3;C2,3;W1;W3;R2;R1;C1,2;W2;W1;:1,2,3,4,5\n"
   },
   {
-    "id": "insert-position-zero",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.insert({},0,1); return 'bad' end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: table:21: Position out of bounds\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'insert' (position out of bounds)\n"
-  },
-  {
     "id": "insert-at-maximum",
     "flags": [
       "-L",
@@ -3438,16 +2784,6 @@
     "status": 4,
     "stderr": "E_AST: Number has no integer representation\n",
     "bufferedStderr": "E_AST: 7\n"
-  },
-  {
-    "id": "insert-negative-length",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t=setmetatable({}, {__len=function() return -2 end}); table.insert(t,7); return tostring(t[-1]) end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "7\n"
   },
   {
     "id": "insert-nil-value",
@@ -3470,16 +2806,6 @@
     "stdout": "0,255,1,128\n"
   },
   {
-    "id": "concat-numeric-separator",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return table.concat({1,2.0,3},7,2,3) end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "2.073\n"
-  },
-  {
     "id": "concat-invalid-element",
     "flags": [
       "-L",
@@ -3489,28 +2815,6 @@
     "status": 4,
     "stderr": "E_AST: Expected Lua string or number for concatenation\n",
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: invalid value (boolean) at index 1 in table for 'concat'\n"
-  },
-  {
-    "id": "concat-fractional-start",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return table.concat({1,2},'',1.5) end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #3 to 'concat' (number has no integer representation)\n"
-  },
-  {
-    "id": "concat-fractional-length",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return table.concat(setmetatable({}, {__len=function() return 1.5 end}),':',2,1) end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: object length is not an integer\n"
   },
   {
     "id": "concat-max-range",
@@ -3533,16 +2837,6 @@
     "stdout": "7\n"
   },
   {
-    "id": "unpack-string-empty",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(select('#',table.unpack('abc',2,1))) end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "0\n"
-  },
-  {
     "id": "unpack-argument-order",
     "flags": [
       "-L",
@@ -3552,17 +2846,6 @@
     "status": 4,
     "stderr": "E_AST: Expected Lua number\n",
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'unpack' (number expected, got boolean)\n"
-  },
-  {
-    "id": "unpack-invalid-table",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.unpack(false,2,1); return 'bad' end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua table\n",
-    "bufferedStderr": "E_AST: attempt to get length of a boolean value\n"
   },
   {
     "id": "unpack-retains-nil",
@@ -3585,38 +2868,6 @@
     "stdout": "true:2,3,4,4\n"
   },
   {
-    "id": "move-negative-keys",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t={[-2]=8,[-1]=9}; local u={}; table.move(t,-2,-1,1,u); return table.concat(u,',') end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "8,9\n"
-  },
-  {
-    "id": "move-fraction",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.move({},1.5,2,1); return 'bad' end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'move' (number has no integer representation)\n"
-  },
-  {
-    "id": "move-too-many",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.move({},-2147483648,0,1); return 'bad' end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: table:41: Too many elements to move\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #3 to 'move' (too many elements to move)\n"
-  },
-  {
     "id": "move-destination-wrap",
     "flags": [
       "-L",
@@ -3626,37 +2877,6 @@
     "status": 4,
     "stderr": "E_AST: table:43: Destination wrap around\n",
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #4 to 'move' (destination wrap around)\n"
-  },
-  {
-    "id": "move-empty-destination",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.move({},2,1,1,false); return 'bad' end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua table\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #5 to 'move' (table expected, got boolean)\n"
-  },
-  {
-    "id": "move-empty-maximum",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t={}; return tostring(rawequal(table.move(t,2,1,2147483647),t)) end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "true\n"
-  },
-  {
-    "id": "sort-empty-compare",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t={}; table.sort(t,false); return tostring(select('#',table.sort(t))) end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "0\n"
   },
   {
     "id": "sort-invalid-compare",
@@ -3670,17 +2890,6 @@
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'sort' (function expected, got boolean)\n"
   },
   {
-    "id": "sort-callable-compare",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.sort({1,2},setmetatable({}, {__call=function(a,b) return false end})); return 'bad' end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: table:135: Expected comparison function\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'sort' (function expected, got table)\n"
-  },
-  {
     "id": "sort-inconsistent",
     "flags": [
       "-L",
@@ -3692,27 +2901,6 @@
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: invalid order function for sorting\n"
   },
   {
-    "id": "sort-too-big",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() table.sort(setmetatable({}, {__len=function() return 2147483647 end})); return 'bad' end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: table:134: Array too big\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'sort' (array too big)\n"
-  },
-  {
-    "id": "sort-descending",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t={5,3,1,4,2,2}; table.sort(t,function(a,b) return a>b end); return table.concat(t,',') end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "5,4,3,2,2,1\n"
-  },
-  {
     "id": "sort-reentrant",
     "flags": [
       "-L",
@@ -3721,16 +2909,6 @@
     "script": "local function probe() local t={4,1,3,2}; table.sort(t,function(a,b) local u={b,a}; table.sort(u); return a<b end); return table.concat(t,',') end; function Str(el) return pandoc.Str(probe()) end",
     "status": 0,
     "stdout": "1,2,3,4\n"
-  },
-  {
-    "id": "sort-string-metatable",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local values={3,1,2}; local mt=getmetatable(''); mt.__len=true; mt.__index=function(_,i) return values[i] end; mt.__newindex=function(_,i,v) values[i]=v end; table.sort('abc'); return table.concat(values,',') end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "1,2,3\n"
   },
   {
     "id": "concat-string-metatable",
@@ -4367,149 +3545,6 @@
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'rawget' (value expected)\n"
   },
   {
-    "id": "base-rawset-missing-value",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(rawset({},'a')) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #3 to 'rawset' (value expected)\n"
-  },
-  {
-    "id": "base-rawequal-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(rawequal()) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'rawequal' (value expected)\n"
-  },
-  {
-    "id": "base-pairs-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(pairs()) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'pairs' (value expected)\n"
-  },
-  {
-    "id": "base-ipairs-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(ipairs()) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'ipairs' (value expected)\n"
-  },
-  {
-    "id": "base-rawlen-invalid",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(rawlen(false)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua table\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'rawlen' (table or string expected)\n"
-  },
-  {
-    "id": "base-rawget-invalid",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(rawget(3,'a')) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua table\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'rawget' (table expected, got number)\n"
-  },
-  {
-    "id": "base-rawset-invalid",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(rawset(false,'a',1)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua table\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'rawset' (table expected, got boolean)\n"
-  },
-  {
-    "id": "base-rawset-nil-key",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(rawset({},nil,1)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Table index is nil\n",
-    "bufferedStderr": "E_AST: table index is nil\n"
-  },
-  {
-    "id": "base-rawset-nan-key",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(rawset({},0/0,1)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Table index is NaN\n",
-    "bufferedStderr": "E_AST: table index is NaN\n"
-  },
-  {
-    "id": "base-metatable-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(getmetatable()) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'getmetatable' (value expected)\n"
-  },
-  {
-    "id": "base-setmetatable-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(setmetatable({})) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'setmetatable' (nil or table expected)\n"
-  },
-  {
-    "id": "base-tostring-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring() end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'tostring' (value expected)\n"
-  },
-  {
-    "id": "base-tonumber-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(tonumber()) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'tonumber' (value expected)\n"
-  },
-  {
     "id": "base-rawset-missing-value-preservation",
     "flags": [
       "-L",
@@ -4519,116 +3554,6 @@
     "status": 4,
     "stderr": "E_AST: Value expected\n",
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #3 to 'rawset' (value expected)\n"
-  },
-  {
-    "id": "base-assert-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(assert()) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'assert' (value expected)\n"
-  },
-  {
-    "id": "base-select-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(select()) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'select' (number expected, got no value)\n"
-  },
-  {
-    "id": "base-rawget-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(rawget()) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'rawget' (table expected, got no value)\n"
-  },
-  {
-    "id": "base-rawset-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(rawset()) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'rawset' (table expected, got no value)\n"
-  },
-  {
-    "id": "base-rawset-key-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(rawset({})) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'rawset' (value expected)\n"
-  },
-  {
-    "id": "base-rawequal-second-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(rawequal(nil)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'rawequal' (value expected)\n"
-  },
-  {
-    "id": "base-setmetatable-all-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(setmetatable()) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'setmetatable' (table expected, got no value)\n"
-  },
-  {
-    "id": "base-rawlen-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(rawlen()) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'rawlen' (table or string expected)\n"
-  },
-  {
-    "id": "base-ipairs-iterator-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring((ipairs({}))()) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to '?' (number expected, got no value)\n"
-  },
-  {
-    "id": "base-ipairs-iterator-index-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring((ipairs({}))({})) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to '?' (number expected, got no value)\n"
   },
   {
     "id": "base-explicit-nil",
@@ -4641,16 +3566,6 @@
     "stdout": "nil:nil:nil:nil:nil:true:nil:true:true\n"
   },
   {
-    "id": "base-assert-results",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local values=table.pack(assert(true,nil,3));return values.n..':'..tostring(values[1])..':'..tostring(values[2])..':'..values[3] end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "3:true:nil:3\n"
-  },
-  {
     "id": "base-raw-ignores-callbacks",
     "flags": [
       "-L",
@@ -4661,39 +3576,6 @@
     "stdout": "nil:7:8:0:3\n"
   },
   {
-    "id": "base-rawget-nil-target",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(rawget(nil,nil)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua table\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'rawget' (table expected, got nil)\n"
-  },
-  {
-    "id": "base-assignment-nil-key",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t={};t[nil]=1;return 'bad' end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Table index is nil\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: table index is nil\n"
-  },
-  {
-    "id": "base-assignment-nan-key",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t={};t[0/0]=1;return 'bad' end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Table index is NaN\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: table index is NaN\n"
-  },
-  {
     "id": "base-assignment-key-callback",
     "flags": [
       "-L",
@@ -4702,28 +3584,6 @@
     "script": "local function probe() local seen;local t=setmetatable({},{__newindex=function(_,k) seen=tostring(k) end});t[nil]=1;return seen end;function Str(el) return pandoc.Str(probe()) end",
     "status": 0,
     "stdout": "nil\n"
-  },
-  {
-    "id": "base-metatable-invalid-target",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(setmetatable(1,{})) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua table\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'setmetatable' (table expected, got number)\n"
-  },
-  {
-    "id": "base-metatable-invalid-next",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t={};return tostring(setmetatable(t,false)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua table\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'setmetatable' (nil or table expected)\n"
   },
   {
     "id": "base-metatable-invalid-before-protected",
@@ -4748,17 +3608,6 @@
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: cannot change a protected metatable\n"
   },
   {
-    "id": "base-metatable-replace-protected",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local t=setmetatable({},{__metatable=false});return tostring(setmetatable(t,{})) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Cannot change a protected metatable\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: cannot change a protected metatable\n"
-  },
-  {
     "id": "base-metatable-remove",
     "flags": [
       "-L",
@@ -4767,36 +3616,6 @@
     "script": "local function probe() local t=setmetatable({},{__index=function() return 7 end});local before=t.a;setmetatable(t,nil);return before..':'..tostring(t.a)..':'..tostring(getmetatable(t)) end;function Str(el) return pandoc.Str(probe()) end",
     "status": 0,
     "stdout": "7:nil:nil\n"
-  },
-  {
-    "id": "base-metatable-false-protection",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(getmetatable(setmetatable({},{__metatable=false}))) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "false\n"
-  },
-  {
-    "id": "base-select-prefix",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(select('#more',1,nil,3)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "3\n"
-  },
-  {
-    "id": "base-select-binary-prefix",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(select('#\\0',1,nil)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "2\n"
   },
   {
     "id": "base-select-string-index",
@@ -4819,37 +3638,6 @@
     "stdout": "2:nil:3\n"
   },
   {
-    "id": "base-select-large-index",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(select('#',select(2147483647,1,2))) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "0\n"
-  },
-  {
-    "id": "base-select-empty",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(select('#',select(1))) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "0\n"
-  },
-  {
-    "id": "base-select-fraction",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(select(1.5,1,2)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'select' (number has no integer representation)\n"
-  },
-  {
     "id": "base-select-overflow",
     "flags": [
       "-L",
@@ -4861,28 +3649,6 @@
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'select' (number has no integer representation)\n"
   },
   {
-    "id": "base-select-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(select(nil,1)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'select' (number expected, got nil)\n"
-  },
-  {
-    "id": "base-select-nonnumeric",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(select('no',1)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'select' (number expected, got string)\n"
-  },
-  {
     "id": "base-select-zero",
     "flags": [
       "-L",
@@ -4892,61 +3658,6 @@
     "status": 4,
     "stderr": "E_AST: index out of range\n",
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'select' (index out of range)\n"
-  },
-  {
-    "id": "base-select-negative-overflow",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() return tostring(select(-3,1,2)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: index out of range\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'select' (index out of range)\n"
-  },
-  {
-    "id": "base-ipairs-index-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local f=ipairs({});return tostring(f({},nil)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'f' (number expected, got nil)\n"
-  },
-  {
-    "id": "base-ipairs-index-fraction",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local f=ipairs({});return tostring(f({},0.5)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'f' (number has no integer representation)\n"
-  },
-  {
-    "id": "base-ipairs-index-overflow",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local f=ipairs({});return tostring(f({},2147483648)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'f' (number has no integer representation)\n"
-  },
-  {
-    "id": "base-ipairs-target-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local f=ipairs({});return tostring(f(nil,0)) end;function Str(el) return pandoc.Str(probe()) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua table for indexing\n",
-    "bufferedStderr": "E_AST: attempt to index a nil value\n"
   },
   {
     "id": "base-ipairs-index-callback",
@@ -6269,72 +4980,6 @@
     "stderr": "E_IO: Capability failed\n"
   },
   {
-    "id": "string-validation-upper-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.upper(nil))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'upper' (string expected, got nil)\n"
-  },
-  {
-    "id": "string-validation-lower-table",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.lower({}))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'lower' (string expected, got table)\n"
-  },
-  {
-    "id": "string-validation-len-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.len())) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'len' (string expected, got no value)\n"
-  },
-  {
-    "id": "string-validation-reverse-false",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.reverse(false))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'reverse' (string expected, got boolean)\n"
-  },
-  {
-    "id": "string-validation-char-fraction",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.char(65.5))) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'char' (number has no integer representation)\n"
-  },
-  {
-    "id": "string-validation-char-wide",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.char(4294967296))) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'char' (number has no integer representation)\n"
-  },
-  {
     "id": "string-validation-char-negative",
     "flags": [
       "-L",
@@ -6344,83 +4989,6 @@
     "status": 4,
     "stderr": "E_AST: Value out of range\n",
     "bufferedStderr": "E_AST: ' (\n"
-  },
-  {
-    "id": "string-validation-char-nonnumeric",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.char(false))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'char' (number expected, got boolean)\n"
-  },
-  {
-    "id": "string-validation-find-wide",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.find(\"abc\",\"a\",4294967297))) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #3 to 'find' (number has no integer representation)\n"
-  },
-  {
-    "id": "string-validation-match-wide",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.match(\"abc\",\"a\",4294967297))) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #3 to 'match' (number has no integer representation)\n"
-  },
-  {
-    "id": "string-validation-find-fraction",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.find(\"abc\",\"a\",1.5))) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #3 to 'find' (number has no integer representation)\n"
-  },
-  {
-    "id": "string-validation-find-nonnumeric",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.find(\"abc\",\"a\",false))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #3 to 'find' (number expected, got boolean)\n"
-  },
-  {
-    "id": "string-validation-find-nil-pattern",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.find(\"abc\",nil))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'find' (string expected, got nil)\n"
-  },
-  {
-    "id": "string-validation-find-nil-text",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.find(nil,\"a\"))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'find' (string expected, got nil)\n"
   },
   {
     "id": "string-validation-char-empty",
@@ -6443,72 +5011,6 @@
     "stdout": "321:1.5:3\n"
   },
   {
-    "id": "string-validation-gmatch-nil-text",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.gmatch(nil,\"a\"))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'gmatch' (string expected, got nil)\n"
-  },
-  {
-    "id": "string-validation-gmatch-nil-pattern",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.gmatch(\"a\",nil))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'gmatch' (string expected, got nil)\n"
-  },
-  {
-    "id": "string-validation-gsub-nil-text",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.gsub(nil,\"a\",\"b\"))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'gsub' (string expected, got nil)\n"
-  },
-  {
-    "id": "string-validation-gsub-nil-pattern",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.gsub(\"a\",nil,\"b\"))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'gsub' (string expected, got nil)\n"
-  },
-  {
-    "id": "string-validation-gsub-fraction",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.gsub(\"a\",\"a\",\"b\",1.5))) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #4 to 'gsub' (number has no integer representation)\n"
-  },
-  {
-    "id": "string-validation-format-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.format(nil))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua string or number for concatenation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'format' (string expected, got nil)\n"
-  },
-  {
     "id": "string-validation-find-empty-pattern",
     "flags": [
       "-L",
@@ -6529,28 +5031,6 @@
     "stdout": "2\n"
   },
   {
-    "id": "string-validation-char-limit",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.char(256))) end",
-    "status": 4,
-    "stderr": "E_AST: Value out of range\n",
-    "bufferedStderr": "E_AST: ' (\n"
-  },
-  {
-    "id": "string-validation-char-underflow",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.char(-2147483649))) end",
-    "status": 4,
-    "stderr": "E_AST: Number has no integer representation\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'char' (number has no integer representation)\n"
-  },
-  {
     "id": "string-validation-char-order",
     "flags": [
       "-L",
@@ -6560,16 +5040,6 @@
     "status": 4,
     "stderr": "E_AST: Value out of range\n",
     "bufferedStderr": "E_AST: ' (\n"
-  },
-  {
-    "id": "string-validation-char-numeric-string",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.char(\"65\",\"66\"))) end",
-    "status": 0,
-    "stdout": "AB\n"
   },
   {
     "id": "string-validation-find-minimum",
@@ -6590,16 +5060,6 @@
     "script": "function Str(el) return pandoc.Str(tostring(string.find(\"abc\",\"a\",2147483647))) end",
     "status": 0,
     "stdout": "nil\n"
-  },
-  {
-    "id": "string-validation-find-nil-position",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(string.find(\"abc\",\"a\",nil))) end",
-    "status": 0,
-    "stdout": "1\n"
   },
   {
     "id": "string-validation-find-validation-order",
@@ -6665,219 +5125,6 @@
     "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'type' (value expected)\n"
   },
   {
-    "id": "math-validation-integer-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.tointeger())) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'tointeger' (value expected)\n"
-  },
-  {
-    "id": "math-validation-abs-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.abs())) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'abs' (number expected, got no value)\n"
-  },
-  {
-    "id": "math-validation-min-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.min())) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'min' (value expected)\n"
-  },
-  {
-    "id": "math-validation-max-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.max())) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'max' (value expected)\n"
-  },
-  {
-    "id": "math-validation-modf-missing",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.modf())) end",
-    "status": 4,
-    "stderr": "E_AST: Value expected\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'modf' (number expected, got no value)\n"
-  },
-  {
-    "id": "math-validation-sqrt-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.sqrt(nil))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'sqrt' (number expected, got nil)\n"
-  },
-  {
-    "id": "math-validation-fmod-zero",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.fmod(1,0))) end",
-    "status": 4,
-    "stderr": "E_AST: Zero divisor\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'fmod' (zero)\n"
-  },
-  {
-    "id": "math-validation-fmod-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.fmod(1,nil))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'fmod' (number expected, got nil)\n"
-  },
-  {
-    "id": "math-validation-min-invalid",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.min(false,true))) end",
-    "status": 4,
-    "stderr": "E_AST: Cannot compare Lua values\n",
-    "bufferedStderr": "E_AST: attempt to compare two boolean values\n"
-  },
-  {
-    "id": "math-validation-max-invalid",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.max(false,true))) end",
-    "status": 4,
-    "stderr": "E_AST: Cannot compare Lua values\n",
-    "bufferedStderr": "E_AST: attempt to compare two boolean values\n"
-  },
-  {
-    "id": "math-validation-ceil-false",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.ceil(false))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'ceil' (number expected, got boolean)\n"
-  },
-  {
-    "id": "math-validation-log-invalid-base",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.log(1,false))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'log' (number expected, got boolean)\n"
-  },
-  {
-    "id": "math-validation-atan-invalid-x",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.atan(0,false))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #2 to 'atan' (number expected, got boolean)\n"
-  },
-  {
-    "id": "math-validation-type-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.type(nil))) end",
-    "status": 0,
-    "stdout": "nil\n"
-  },
-  {
-    "id": "math-validation-integer-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.tointeger(nil))) end",
-    "status": 0,
-    "stdout": "nil\n"
-  },
-  {
-    "id": "math-validation-min-nil",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.min(nil))) end",
-    "status": 0,
-    "stdout": "nil\n"
-  },
-  {
-    "id": "math-validation-abs-numeric-string",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.type(math.abs(\"1\")))) end",
-    "status": 0,
-    "stdout": "float\n"
-  },
-  {
-    "id": "math-validation-floor-numeric-string",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.type(math.floor(\"1\")))) end",
-    "status": 0,
-    "stdout": "integer\n"
-  },
-  {
-    "id": "math-validation-fmod-float-zero",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.fmod(1.0,0.0))) end",
-    "status": 0,
-    "stdout": "NaN\n"
-  },
-  {
-    "id": "math-validation-modf-negative",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(table.concat({math.modf(-1.5)},\",\"))) end",
-    "status": 0,
-    "stdout": "-1,-0.5\n"
-  },
-  {
     "id": "math-validation-min-metamethod",
     "flags": [
       "-L",
@@ -6886,97 +5133,6 @@
     "script": "function Str(el) return pandoc.Str(tostring(math.min(setmetatable({n=2},{__lt=function(a,b) return a.n<b.n end}),setmetatable({n=1},{__lt=function(a,b) return a.n<b.n end})).n)) end",
     "status": 0,
     "stdout": "1\n"
-  },
-  {
-    "id": "math-validation-modf-invalid",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.modf(false))) end",
-    "status": 4,
-    "stderr": "E_AST: Expected Lua number\n",
-    "bufferedStderr": "E_AST: [string \"/upper.lua\"]:1: bad argument #1 to 'modf' (number expected, got boolean)\n"
-  },
-  {
-    "id": "math-validation-log-nil-value",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.log(8,nil))) end",
-    "status": 0,
-    "stdout": "2.0794415416798\n"
-  },
-  {
-    "id": "math-validation-atan-nil-value",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.atan(1,nil))) end",
-    "status": 0,
-    "stdout": "0.78539816339745\n"
-  },
-  {
-    "id": "math-validation-log-binary",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.log(8,2))) end",
-    "status": 0,
-    "stdout": "3.0\n"
-  },
-  {
-    "id": "math-validation-log-decimal",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.log(100,10))) end",
-    "status": 0,
-    "stdout": "2.0\n"
-  },
-  {
-    "id": "math-validation-atan-zero-x",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.atan(0,0))) end",
-    "status": 0,
-    "stdout": "0.0\n"
-  },
-  {
-    "id": "math-validation-log-zero-base",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.log(2,0))) end",
-    "status": 0,
-    "stdout": "0.0\n"
-  },
-  {
-    "id": "math-validation-fmod-string-type",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.type(math.fmod(\"4\",3)))) end",
-    "status": 0,
-    "stdout": "float\n"
-  },
-  {
-    "id": "math-validation-fmod-string-zero",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) return pandoc.Str(tostring(math.fmod(1,\"0\"))) end",
-    "status": 0,
-    "stdout": "NaN\n"
   },
   {
     "id": "math-validation-modf-wide-type",

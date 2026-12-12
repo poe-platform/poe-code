@@ -25,6 +25,9 @@ export interface DocxMathBox {
   ascent: number;
   descent: number;
   display: boolean;
+  /** Text alignment bounds differ from the full ascent/descent rectangle. */
+  alignTop?: number;
+  alignBottom?: number;
   runs: { text: string; italic: boolean; symbol?: boolean; actualText?: string; boundsText?: string; x: number; y: number; size: number; scaleX?: number }[];
   bars: { x: number; y: number; width: number; rise?: number; thickness?: number; border?: number }[];
 }
@@ -104,6 +107,8 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       box.width = Math.max(box.width, x + child.width);
       box.ascent = Math.max(box.ascent, y + child.ascent);
       box.descent = Math.max(box.descent, child.descent - y);
+      box.alignTop = Math.max(box.alignTop ?? -Infinity, y + (child.alignTop ?? child.ascent));
+      box.alignBottom = Math.min(box.alignBottom ?? Infinity, y + (child.alignBottom ?? -child.descent));
     };
     const alignPlusOperand = (left: number) => {
       if (context.plus === undefined) return;
@@ -210,6 +215,8 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           if (character.trim()) context.operand = normal || !"([{,;*/<>≤≥≠×÷".includes(character);
         }
       }
+      box.alignTop = size * 0.75;
+      box.alignBottom = 0;
       box.ascent = size * docxFontAscent(docxMathSize, false, false, docxMathFont) / docxMathSize;
       box.descent = size * (docxFontHeight(docxMathSize, false, false, docxMathFont) - docxParagraphAscent(docxMathSize, false, false, docxMathFont)) / docxMathSize;
     } else if (["oMath", "oMathPara", "e", "sup", "sub", "num", "den", "deg", "lim"].includes(node.localName)) {
@@ -608,9 +615,18 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           // Writer's index size is 60%; stop shrinking once the parent is
           // at or below one third of the equation's normalized base size.
           const script = visit(child, size > 1 / 3 ? size * 0.6 : size);
-          const y = child.localName === "sup" ? Math.max(size * 0.5, base.ascent - size * 0.5) + script.descent : -Math.max(size * 0.25, base.descent) - script.ascent * 0.5;
+          // SmSubSupNode aligns the script's text top to the body's text
+          // top, raises it by 20% of the body font, then keeps its complete
+          // rectangle above the 40% separation line. Tall fractions therefore
+          // move by their bounds; nested scripts retain their body's alignment.
+          const top = base.alignTop ?? base.ascent, bottom = base.alignBottom ?? -base.descent;
+          const y = child.localName === "sup"
+            ? Math.max(top - (script.alignTop ?? script.ascent) + size * 0.2, bottom + (top - bottom) * 0.4 + script.descent)
+            : -Math.max(size * 0.25, base.descent) - script.ascent * 0.5;
           place(script, base.width + size * 0.05, y);
         }
+        box.alignTop = base.alignTop ?? base.ascent;
+        box.alignBottom = base.alignBottom ?? -base.descent;
       }
     } else unsupported(node.localName);
     return box;

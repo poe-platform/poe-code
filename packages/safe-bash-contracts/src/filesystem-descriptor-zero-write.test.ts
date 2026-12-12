@@ -2,9 +2,9 @@ import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem, FsError, type FsOptions } from "@poe-code/safe-fs";
-import type { InvocationCleanup } from "../../src/contracts/command.js";
-import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
-import { bindFileOutputBudget, openFileOutput } from "../../src/contracts/filesystem-output.js";
+import type { InvocationCleanup } from "./command.js";
+import { openCommandFile } from "./filesystem-descriptor.js";
+import { bindFileOutputBudget, openFileOutput } from "./filesystem-output.js";
 function deferred<Value = void>() {
   let resolve!: (value: Value) => void;
   const promise = new Promise<Value>(done => { resolve = done; });

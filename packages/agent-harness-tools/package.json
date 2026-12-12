@@ -22,11 +22,10 @@
   "dependencies": {
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
     "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
-    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.3",
-    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.3",
-    "@poe-code/task-list": "npm:@poe-platform/task-list@0.0.3",
-    "@noble/hashes": "2.4.0",
-    "@poe-platform/safe-fs": "1.0.1"
+    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.14",
+    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.15",
+    "@poe-code/task-list": "npm:@poe-platform/task-list@0.0.14",
+    "@noble/hashes": "2.4.0"
   },
   "imports": {
     "#harness-tools-filesystem": {
@@ -50,5 +49,11 @@
       "worker": "./dist/default-dashboard.workerd.js",
       "default": "./dist/default-dashboard.js"
     }
+  },
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "1.0.43"
+  },
+  "devDependencies": {
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   }
 }

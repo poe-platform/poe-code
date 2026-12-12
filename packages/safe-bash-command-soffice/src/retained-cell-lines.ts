@@ -2,7 +2,7 @@ import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {yieldTurn} from "safe-bash-contracts/yield";
 import type {RetainedTextBlocks} from "./retained-blocks.js";
 import {docxMathSize} from "./docx-math.js";
-import {docxFontAscent, docxFontDescent, docxParagraphAscent} from "./docx-font-height.js";
+import {docxFontAscent, docxFontDescent, docxFontHeight, docxParagraphAscent} from "./docx-font-height.js";
 import {docxRunWidth} from "./docx-run-size.js";
 
 /** Byte positions of line starts, kept in caller storage even for large cells. */
@@ -21,7 +21,7 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
     await widths.set(BigInt(count), BigInt(Math.round(lineWidth * 1_000_000)));
     if (!lineSize) {
       lineSize = writer ? docxParagraphAscent(10) : impress ? deviceMetric(docxFontAscent(10)) : 10;
-      lineDescent = writer ? Math.round(docxFontDescent(10) * 20) / 20 : impress ? deviceMetric(docxFontDescent(10)) : 0;
+      lineDescent = writer ? Math.round(docxFontHeight(10) * 20) / 20 - lineSize : impress ? deviceMetric(docxFontDescent(10)) : 0;
     }
     baseline += (impress || writer ? previousDescent : previousSize * 0.5) + lineSize;
     await baselines.set(BigInt(count), BigInt(Math.ceil(baseline * 1000)));
@@ -44,7 +44,9 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         const math = active?.math;
         const runSize = math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.size ?? 10;
         const ascent = writer ? docxParagraphAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) : impress ? deviceMetric(docxFontAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : runSize;
-        const below = writer ? Math.round(docxFontDescent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) * 20) / 20 : impress ? deviceMetric(docxFontDescent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : 0;
+        // Keep Writer's rounded total height: separately rounding descent adds
+        // a twip per line at some sizes. Mixed runs still maximize both bounds.
+        const below = writer ? Math.round(docxFontHeight(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) * 20) / 20 - ascent : impress ? deviceMetric(docxFontDescent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : 0;
         const advance = math ? math.width * docxMathSize : docxRunWidth(character, runSize, !!active?.bold, !!active?.italic, active?.fontFamily);
         if (math && advance > width) throw new Error("Unsupported DOCX equation: wider than the table cell");
         if (!blank && used && used + advance > width) {

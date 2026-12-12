@@ -1,3 +1,4 @@
+import { mergeFormResourcesSteps, renameFormAppearance } from "./edit/form-defaults.js";
 import { applicationTrailer } from "./cos/application-trailer.js";
 import { drainWork, drainWorkAsync } from "./work.js";
 import { parseCosDocumentSteps } from "./cos/parser.js";
@@ -570,15 +571,40 @@ export class PdfDocument {
           if (sigFlags?.kind === "number") {
             dictSet(dstAcroForm, "SigFlags", cosNumber(sigFlags.value | (existingFlags?.kind === "number" ? existingFlags.value : 0)));
           }
-          const srcDr = dictGet(srcAcroForm!, "DR");
-          if (srcDr && !dictGet(dstAcroForm, "DR")) {
-            dictSet(dstAcroForm, "DR", (yield* cloneNode(srcDr)));
-          }
-          const srcDa = dictGet(srcAcroForm!, "DA");
-          if (srcDa && !dictGet(dstAcroForm, "DA")) {
-            dictSet(dstAcroForm, "DA", (yield* cloneNode(srcDa)));
-          }
         }
+      }
+    }
+
+    if (srcAcroForm && srcFieldsArr) {
+      const form = this.cos.resolveDict(dictGet(this.cos.resolveDict(this.cos.rootRef)!, "AcroForm"));
+      if (form && (selectedFields.size || srcFieldsArr.items.some(item => item.kind === "ref" && memo.has(item.objectNumber)))) {
+        const dr = dictGet(srcAcroForm, "DR"), cloned = dr ? yield* cloneNode(dr) : undefined;
+        const merge = mergeFormResourcesSteps(dictGet(form, "DR"), cloned);
+        let step = merge.next();
+        while (!step.done) { if (++work % 16 === 0) yield; step = merge.next(this.cos.resolve(step.value)); }
+        const { resources, names } = step.value;
+        if (resources.entries.length) dictSet(form, "DR", resources);
+        const defaultAppearance = sourceDoc.cos.resolve(dictGet(srcAcroForm, "DA"));
+        if (defaultAppearance?.kind === "string" && !dictGet(form, "DA")) dictSet(form, "DA", renameFormAppearance(defaultAppearance, names));
+        const seen = new Set<number>();
+        const copyDefaults = function* (this: PdfDocument, node: PdfCosNode, root: boolean, inheritedNames: typeof names): Generator<void, void, void> {
+          if (++work % 16 === 0) yield;
+          if (node.kind !== "ref" || seen.has(node.objectNumber) || (options.formState && !selectedFields.has(node.objectNumber))) return;
+          seen.add(node.objectNumber);
+          const reference = memo.get(node.objectNumber), source = sourceDoc.cos.resolveDict(node), target = reference && this.cos.resolveDict(reference);
+          if (!source || !target) return;
+          // Local DR dictionaries already travel with their fields and shadow AcroForm resources.
+          const localNames = new Map(inheritedNames), local = sourceDoc.cos.resolveDict(dictGet(source, "DR"));
+          for (const entry of local?.entries ?? []) {
+            const category = sourceDoc.cos.resolveDict(entry.value), renamed = new Map(localNames.get(entry.key.decoded));
+            for (const item of category?.entries ?? []) renamed.delete(item.key.decoded);
+            localNames.set(entry.key.decoded, renamed);
+          }
+          const da = sourceDoc.cos.resolve(dictGet(source, "DA")) ?? (root ? defaultAppearance : undefined);
+          if (da?.kind === "string") dictSet(target, "DA", renameFormAppearance(da, localNames));
+          for (const kid of sourceDoc.cos.resolveArray(dictGet(source, "Kids"))?.items ?? []) yield* copyDefaults.call(this, kid, false, localNames);
+        };
+        for (const root of srcFieldsArr.items) yield* copyDefaults.call(this, root, true, names);
       }
     }
 

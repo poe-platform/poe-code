@@ -1,3 +1,4 @@
+import { mergeFormResourcesSteps, renameFormAppearance } from "./form-defaults.js";
 import { applicationTrailer } from "../cos/application-trailer.js";
 import { pdfImageCodec } from "../cos/filter-stream.js";
 import { stageDeflatedPdf } from "../cos/deflate-staging.js";
@@ -520,7 +521,6 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         if (addedFields) {
           const form = formRef ? (await store.get(formRef.objectNumber))!.value as PdfCosDict : cosDict({ Fields: cosArray([]) });
           if (!formRef) { formRef = await store.allocate(form); dictSet(catalog, "AcroForm", formRef); }
-          for (const key of ["DR", "DA"]) { const value = dictGet(acro, key); if (value && !dictGet(form, key)) dictSet(form, key, await clone(value)); }
           const sigFlags = await sourceValue(dictGet(acro, "SigFlags")), existingFlags = dictGet(form, "SigFlags");
           if (sigFlags?.kind === "number") dictSet(form, "SigFlags", cosNumber(sigFlags.value | (existingFlags?.kind === "number" ? existingFlags.value : 0)));
           const needAppearances = await sourceValue(dictGet(acro, "NeedAppearances"));
@@ -531,6 +531,48 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           await store.set({ objectNumber: formRef.objectNumber, generationNumber: 0, value: form });
         }
       }
+      if (formRef && acro?.kind === "dict" && fields?.kind === "array") {
+        const form = (await store.get(formRef.objectNumber))!.value as PdfCosDict;
+        const dr = dictGet(acro, "DR"), cloned = dr ? await clone(dr) : undefined;
+        async function resolveTarget(node: PdfCosNode | undefined): Promise<PdfCosNode | undefined> {
+          let depth = 0;
+          while (node?.kind === "ref") { await checkpoint(++depth); node = (await store.get(node.objectNumber))?.value; }
+          return node;
+        }
+        const merge = mergeFormResourcesSteps(dictGet(form, "DR"), cloned);
+        let step = merge.next();
+        while (!step.done) { await checkpoint(); step = merge.next(await resolveTarget(step.value)); }
+        const { resources, names } = step.value;
+        if (resources.entries.length) dictSet(form, "DR", resources);
+        const defaultAppearance = await sourceValue(dictGet(acro, "DA"));
+        if (defaultAppearance?.kind === "string" && !dictGet(form, "DA")) dictSet(form, "DA", renameFormAppearance(defaultAppearance, names));
+        await store.set({ objectNumber: formRef.objectNumber, generationNumber: 0, value: form });
+        const seen = new Set<number>();
+        async function copyDefaults(node: PdfCosNode, root: boolean, inheritedNames: typeof names, depth: number): Promise<void> {
+          await checkpoint(depth);
+          if (node.kind !== "ref" || seen.has(node.objectNumber) || (formState && !selectedFields.has(node.objectNumber))) return;
+          seen.add(node.objectNumber);
+          const number = await memo.get(BigInt(node.objectNumber));
+          if (!number || number <= 0n) return;
+          const source = await sourceValue(node), target = await targetDict(cosRef(Number(number)));
+          if (source?.kind !== "dict" || !target) return;
+          const localNames = new Map(inheritedNames), local = await sourceValue(dictGet(source, "DR"));
+          for (const entry of local?.kind === "dict" ? local.entries : []) {
+            const category = await sourceValue(entry.value), renamed = new Map(localNames.get(entry.key.decoded));
+            for (const item of category?.kind === "dict" ? category.entries : []) renamed.delete(item.key.decoded);
+            localNames.set(entry.key.decoded, renamed);
+          }
+          const da = await sourceValue(dictGet(source, "DA")) ?? (root ? defaultAppearance : undefined);
+          if (da?.kind === "string") {
+            dictSet(target, "DA", renameFormAppearance(da, localNames));
+            await store.set({ objectNumber: Number(number), generationNumber: 0, value: target });
+          }
+          const kids = await sourceValue(dictGet(source, "Kids"));
+          for (const kid of kids?.kind === "array" ? kids.items : []) await copyDefaults(kid, false, localNames, depth + 1);
+        }
+        for (const root of fields.items) await copyDefaults(root, true, names, 0);
+      }
+
       // Keep widget ownership local to each repeated page, without recopying
       // appearance resources, field values or the signature permission graph.
       if (formRef) {

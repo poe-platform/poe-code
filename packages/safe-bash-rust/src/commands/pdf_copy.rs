@@ -15,6 +15,8 @@ pub(super) mod pdf_content_edit;
 mod pdf_externalize;
 #[path = "pdf_prune_resources.rs"]
 mod pdf_prune_resources;
+#[path = "pdf_copy_form_defaults.rs"]
+mod pdf_copy_form_defaults;
 #[path = "pdf_flatten_annotations.rs"]
 mod pdf_flatten_annotations;
 #[path = "pdf_flatten_rotation.rs"]
@@ -1382,7 +1384,7 @@ impl<'a> Copy<'_, 'a> {
             }
             let mut roots = Vec::new();
             let mut seen = BTreeSet::new();
-            for field in fields {
+            for field in &fields {
                 if self.output.pdftk_fields.is_some() && !field.reference().is_some_and(|id| self.selected_fields.contains_key(&id) && !self.reused_fields.contains(&id)) { continue; }
                 if !self.has_copied_field(&field, &mut BTreeSet::new(), 0)? {
                     continue;
@@ -1476,18 +1478,9 @@ impl<'a> Copy<'_, 'a> {
                         Some(())
                     })?;
                 } else { target.fields.extend(roots); }
-                for key in [b"DR".as_slice(), b"DA"] {
-                    if let Some(v) = form.get(key)
-                        && !target.defaults.iter().any(|(k, _)| *k == key)
-                    {
-                        let mut body = vec![];
-                        self.value(v, &mut body, 0)?;
-                        self.output.remaining = self.output.remaining.checked_sub(body.len())?;
-                        target.defaults.push((key, body));
-                    }
-                }
                 self.output.form = Some(target);
             }
+            self.form_defaults(&form, &fields)?;
         }
         if !self.output.optional_content
             && let Some(v) = catalog.get(b"OCProperties")

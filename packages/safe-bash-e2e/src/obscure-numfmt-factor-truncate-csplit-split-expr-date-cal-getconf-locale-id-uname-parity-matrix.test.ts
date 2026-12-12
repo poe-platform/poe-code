@@ -255,11 +255,11 @@ describe("obscure numfmt/factor/truncate/csplit/split/expr/date/cal/getconf/loca
 
     const missing = await h.exec("split /work/missing.txt");
     assert.equal(missing.exitCode, 1);
-    assert.equal(missing.stderr, "split: no such file or directory, stat '/work/missing.txt'\n");
+    assert.equal(missing.stderr, "split: no such file or directory, lookup '/work/missing.txt'\n");
 
     const dir = await h.exec("split /work/dir");
     assert.equal(dir.exitCode, 1);
-    assert.equal(dir.stderr, "split: illegal operation on a directory '/work/dir'\n");
+    assert.equal(dir.stderr, "split: illegal operation on a directory\n");
   });
 
   it("10. split -n r/K/N round-robin chunk extraction and --additional-suffix match TypeScript", async () => {
@@ -334,11 +334,11 @@ describe("obscure numfmt/factor/truncate/csplit/split/expr/date/cal/getconf/loca
 
     const badFile = await h.exec("date -f /nope");
     assert.equal(badFile.exitCode, 1);
-    assert.equal(badFile.stderr, "date: ENOENT: no such file or directory, readStream '/nope'\n");
+    assert.equal(badFile.stderr, "date: ENOENT: no such file or directory, lookup '/nope'\n");
 
     const badRef = await h.exec("date -r /nope");
     assert.equal(badRef.exitCode, 1);
-    assert.equal(badRef.stderr, "date: ENOENT: no such file or directory, stat '/nope'\n");
+    assert.equal(badRef.stderr, "date: ENOENT: no such file or directory, lookup '/nope'\n");
 
     const batch = await h.exec("printf '@0\\nnot-valid\\n@86400\\n' | date -u -f - +%F");
     assert.equal(batch.exitCode, 1);
@@ -459,7 +459,7 @@ describe("obscure numfmt/factor/truncate/csplit/split/expr/date/cal/getconf/loca
     assert.equal(missing.exitCode, 1);
     assert.equal(
       missing.stderr,
-      "less: /work/nope.txt: ENOENT: no such file or directory, readFile '/work/nope.txt'\n",
+      "less: /work/nope.txt: ENOENT: no such file or directory, lookup '/work/nope.txt'\n",
     );
 
     const paged = await h.exec("less -N -s +/beta /work/log.txt");

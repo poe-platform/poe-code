@@ -12,7 +12,7 @@ type Raster = Pick<RgbaImage, "width" | "height" | "hasAlpha" | "evaluateSamples
 // Use the shared compose formulas on bounded spans, retaining working samples and all 16 source bits.
 // Meta planes take alpha from their parent images, supplied as raster sources 2 and 3.
 export function* composite16PixelSteps(base: Raster, overlay: Raster, left: number, top: number, mode: string,
-    args?: string, tile = false, fuzz = 0, clipToOverlay = false, alphaSources?: readonly [Raster, Raster], copyChannels = false, channels?: readonly boolean[]): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+    args?: string, tile = false, fuzz = 0, clipToOverlay = false, alphaSources?: readonly [Raster, Raster], copyChannels = false, channels?: readonly boolean[], range?: readonly [number, number]): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const highDepth = !!(base.data16 || overlay.data16 || base.storedData16 || overlay.storedData16);
     const baseHue = base.space !== "cmyk" && (!!base.hueSamples || base.storedHueSamples !== undefined);
     const overlayHue = baseHue && (!!overlay.hueSamples || overlay.storedHueSamples !== undefined);
@@ -46,14 +46,14 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
         && (left < 0 || top < 0 || left + overlay.width > base.width || top + overlay.height > base.height);
     const maskDestination = ["dstin", "destin", "srcin", "in", "srcout", "out", "dstatop", "destatop"].includes(name);
     const extendSource = !clipToOverlay && (maskDestination || ["clear", "src", "source"].includes(name));
-    for (let y = 0; y < base.height; y++) for (let x = 0; x < base.width;) {
+    for (let y = Math.floor((range?.[0] ?? 0) / base.width); y < Math.ceil((range?.[1] ?? base.width * base.height) / base.width); y++) for (let x = Math.max(0, (range?.[0] ?? 0) - y * base.width); x < Math.min(base.width, (range?.[1] ?? base.width * base.height) - y * base.width);) {
         yield;
         const sourceX = tile ? x % overlay.width : Math.max(0, Math.min(overlay.width - 1, x - left));
         const sourceY = tile ? y % overlay.height : Math.max(0, Math.min(overlay.height - 1, y - top));
         const outsideX = !tile && (x < left || x >= left + overlay.width);
         const outside = outsideX || (!tile && (y < top || y >= top + overlay.height));
         // Four Float64 channels must fit the 16 KiB storage transfer limit.
-        const count = Math.min(512, base.width - x, outsideX ? x < left ? left - x : base.width - x : overlay.width - sourceX);
+        const count = Math.min(512, (range?.[1] ?? base.width * base.height) - (y * base.width + x), base.width - x, outsideX ? x < left ? left - x : base.width - x : overlay.width - sourceX);
         const position = (y * base.width + x) * 4;
         const bytes = (yield { kind: "read", highDepth: true, hue: baseHue, evaluate: !baseHue && baseEvaluate, position, length: count * 4 })!;
         const samples = baseHue ? new Float64Array(bytes.slice().buffer).map(value => value * 255) : baseEvaluate ? new Float64Array(bytes.slice().buffer) : Float64Array.from(new Uint16Array(bytes.slice().buffer), value => value / 257);

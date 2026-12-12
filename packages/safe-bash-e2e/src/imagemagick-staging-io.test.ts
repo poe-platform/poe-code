@@ -54,7 +54,7 @@ function fixture(controller = new AbortController(), cancelAfter = Infinity) {
 }
 
 for (const format of ["png", "jpeg"] as const) {
-    for (const operation of ["resize", "append", "montage"] as const) {
+    for (const operation of ["resize", "thumbnail", "append", "montage"] as const) {
         it(`${format} ${operation} batches object scratch I/O within a fixed working set`, async t => {
             const host = fixture();
             for (const [name, width, height, start, end] of [["a", 1254, 1254, [255, 0, 0], [0, 0, 255]], ["b", 1024, 1536, [0, 128, 0], [255, 255, 0]], ["c", 1254, 1254, [0, 0, 255], [255, 255, 255]]] as const) {
@@ -73,10 +73,10 @@ for (const format of ["png", "jpeg"] as const) {
                 const input = { filesystem: host.fs, cwd: "/" };
                 const result = operation === "montage"
                     ? await runMontageCli(["a", "b", "c", "-thumbnail", "1024x1024", "-geometry", "1024x1024+20+20", "-tile", "3x1", "out.png"], input)
-                    : await runConvertCli(operation === "resize" ? ["a", "-resize", "300x300", "out.png"] : ["a", "b", "c", "+append", "out.png"], input);
+                    : await runConvertCli(operation === "resize" ? ["a", "-resize", "300x300", "out.png"] : operation === "thumbnail" ? ["a", "-thumbnail", "1024x1024", "out.png"] : ["a", "b", "c", "+append", "out.png"], input);
                 assert.equal(result.exitCode, 0);
                 const metadata = readImageMetadata(await readFuseFile(host.backing, "/out.png"));
-                assert.deepEqual([metadata.width, metadata.height], operation === "resize" ? [300, 300] : operation === "append" ? [3532, 1536] : [3192, 1064]);
+                assert.deepEqual([metadata.width, metadata.height], operation === "resize" ? [300, 300] : operation === "thumbnail" ? [1024, 1024] : operation === "append" ? [3532, 1536] : [3192, 1064]);
                 assert.equal(host.objects.size, 0);
                 assert.equal(host.counts.delete, host.counts.put);
                 assert.deepEqual((await readFuseDirectory(host.backing, "/")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), ["a", "b", "c", "out.png"]);

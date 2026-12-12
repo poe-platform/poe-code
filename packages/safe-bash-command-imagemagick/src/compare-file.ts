@@ -1,3 +1,4 @@
+import { PixelStorage } from "./pixel-storage.js";
 import {writeFuseFile,statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { isMpc, mpcCachePath, mpcHeader, mpcStoredPixels, mpcSource } from "./mpc.js";
 import { rawPartitionPaths } from "./raw-rgb.js";
@@ -7,7 +8,7 @@ import { encodeStoredImage, isRawCoder, type OutputEncodeOptions, type StoredRaw
 import { EncodedSnapshots } from "./encoded-snapshots.js";
 import { decodeFileImage } from "./image-raster.js";
 import { readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, tryImageFile, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type SharpInputOptions, type StoredRgbaImage, type RgbaImage, type ImageByteSource } from "@poe-code/image-ast/portable";
-import { PagedStorage, PagedStorageCache } from "@poe-code/safe-fs/storage";
+import { PagedStorageCache } from "@poe-code/safe-fs/storage";
 import { FsError, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { resolvePath } from "safe-bash-contracts/path";
 import { writeBytes, type ByteSink } from "safe-bash-contracts/io";
@@ -20,7 +21,7 @@ export interface CompareFileInput extends ImageFileInput {
     readonly registerCleanup?: CommandContext["registerCleanup"];
 }
 export interface CompareFileSession {
-    readonly storage: PagedStorage;
+    readonly storage: PixelStorage;
     readonly read: ImageInputReader;
     load(path: string, options: (metadata: ImageMetadata | undefined) => SharpInputOptions | Iterable<SharpInputOptions>, visit?: (image: StoredRgbaImage, options: SharpInputOptions, metadata: ImageMetadata | undefined, byteLength: number) => Promise<void>, source?: ImageByteSource | null): Promise<StoredRgbaImage | undefined>;
     retain(image: RgbaImage): Promise<StoredRgbaImage>;
@@ -35,7 +36,7 @@ export class CompareInputFailure extends Error {
 export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, run: (session: CompareFileSession) => Promise<T>): Promise<T> {
     const { filesystem: fs, cwd, stdout, registerCleanup } = input, context = { signal, ...(registerCleanup ? { registerCleanup } : {}) }, io = { signal };
     // Coalesce scratch writes into object-sized pages within the shared byte budget.
-    const storage = new PagedStorage({ fs, cwd, env: {}, signal }, undefined, new PagedStorageCache(undefined, 65536));
+    const storage = new PixelStorage({ fs, cwd, env: {}, signal }, undefined, new PagedStorageCache(undefined, 65536));
     const snapshots = new EncodedSnapshots(storage, signal, cwd);
     let failed = true;
     const materialize = async (source: ImageByteSource) => { const bytes = new Uint8Array(source.size); for (let offset = 0; offset < source.size; offset += 16384) {

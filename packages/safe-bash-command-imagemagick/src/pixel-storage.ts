@@ -1,0 +1,57 @@
+import { yieldTurn } from "safe-bash-contracts/yield";
+import { PagedStorage, type PagedStorageCache, type PagedStorageContext } from "@poe-code/safe-fs/storage";
+
+/** Read-only pixel planes keep their source samples instead of copying whole rasters. */
+export class PixelStorage extends PagedStorage {
+    private readonly planes: { start: number; end: number; read: (offset: number, length: number) => Promise<Uint8Array> }[] = [];
+    private readonly lifetime = new AbortController();
+    private readonly readSignal: AbortSignal;
+    private readonly callerSignal: AbortSignal;
+
+    constructor(context: PagedStorageContext, maxPages?: number, cache?: PagedStorageCache) {
+        super(context, maxPages, cache);
+        this.callerSignal = context.signal;
+        this.readSignal = AbortSignal.any([context.signal, this.lifetime.signal]);
+    }
+
+    derive(length: number, read: (offset: number, length: number) => Promise<Uint8Array>): number {
+        const start = this.allocate(length);
+        this.planes.push({ start, end: start + length, read });
+        return start;
+    }
+
+    private planeAt(position: number) {
+        let low = 0, high = this.planes.length;
+        while (low < high) {
+            const middle = Math.floor((low + high) / 2);
+            if (this.planes[middle]!.end <= position) low = middle + 1;
+            else high = middle;
+        }
+        return this.planes[low];
+    }
+
+    override async read(position: number, length: number): Promise<Uint8Array> {
+        this.readSignal.throwIfAborted();
+        const plane = this.planeAt(position);
+        if (!plane || position + length <= plane.start) return super.read(position, length);
+        if (!Number.isSafeInteger(position) || !Number.isSafeInteger(length) || length < 0 || length > 16384 || position < plane.start || position + length > plane.end)
+            throw new RangeError("Invalid derived pixel range");
+        await yieldTurn(this.callerSignal);
+        const bytes = await plane.read(position - plane.start, length);
+        this.readSignal.throwIfAborted();
+        if (bytes.length !== length) throw new RangeError("Incomplete derived pixel range");
+        return bytes;
+    }
+
+    override async write(position: number, bytes: Uint8Array): Promise<void> {
+        const plane = this.planeAt(position);
+        if (plane && position + bytes.length > plane.start) throw new Error("Derived pixel planes are read-only");
+        await super.write(position, bytes);
+    }
+
+    override async close(): Promise<void> {
+        this.lifetime.abort();
+        this.planes.length = 0;
+        await super.close();
+    }
+}

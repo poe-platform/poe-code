@@ -1,3 +1,4 @@
+import { compositeStoredView, prepareStored16BitOutput, prepareStoredInactiveAlphaOutput } from "./pixel-views.js";
 import type { FuseDirectoryCreation, FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import {statFusePath,readFuseFile,writeFuseFile,resolveFusePublicationTarget,scopeFuseFileSystem} from "@poe-code/safe-fs/runtime-core";
 import { X11_NAMED_COLORS } from "./named-colors.js";
@@ -6708,7 +6709,7 @@ function* resizeMagickReadMaskSteps(image: RgbaImage, width: number, height: num
         : point ? pointResizePixelSteps(mask, width, height, sample, 4, sampleOffset) : resizeMaskPixelSteps(mask, width, height), undefined, { ...mask, width, height });
 }
 
-async function resizeStoredMagickReadMask(image: StoredRgbaImage, backend: Pick<CompareFileSession, "storage">, width: number, height: number, signal: AbortSignal, point = false, sample = false, scale = false, sampleOffset?: { x: number; y: number }): Promise<StoredRgbaImage> {
+async function resizeStoredMagickReadMask(image: StoredRgbaImage, backend: { storage: PagedStorage }, width: number, height: number, signal: AbortSignal, point = false, sample = false, scale = false, sampleOffset?: { x: number; y: number }): Promise<StoredRgbaImage> {
     let mask = image.readMask as StoredRgbaImage;
     if (width === image.width && height === image.height) return mask;
     if (mask.width !== image.width || mask.height !== image.height)
@@ -6794,7 +6795,7 @@ function* applyMagickResizeSteps(img: RgbaImage, geomStr: string, kernel: Resize
     return virtualCanvas ? { ...resized, virtualCanvas } : resized;
 }
 
-async function resizeMaskedStoredMagickImage(image: StoredRgbaImage, backend: Pick<CompareFileSession, "storage">, width: number, height: number, kernel: ResizeKernel, signal: AbortSignal, thumbnail: boolean, settings?: ResizeFilterSettings, channels?: readonly boolean[]): Promise<StoredRgbaImage> {
+async function resizeMaskedStoredMagickImage(image: StoredRgbaImage, backend: { storage: PagedStorage }, width: number, height: number, kernel: ResizeKernel, signal: AbortSignal, thumbnail: boolean, settings?: ResizeFilterSettings, channels?: readonly boolean[]): Promise<StoredRgbaImage> {
     if (image.region) {
         const storedWriteMask = await transformStoredMagickRaster({ width: image.width, height: image.height, position: image.position,
             format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: false }, backend, regionMaskPixelSteps(image, image.region), signal);
@@ -6816,7 +6817,7 @@ async function resizeMaskedStoredMagickImage(image: StoredRgbaImage, backend: Pi
     return virtualCanvas ? { ...resized, virtualCanvas } : resized;
 }
 
-async function resizeStoredMagickImage(image: StoredRgbaImage, backend: Pick<CompareFileSession, "storage">, options: ReturnType<typeof magickResizeOptions>, signal: AbortSignal, thumbnail = false, sample = false, scale = false, settings?: ResizeFilterSettings, sampleOffset?: { x: number; y: number }, preserveSamples = false, thumbnailPages?: number, channels?: readonly boolean[]): Promise<StoredRgbaImage> {
+async function resizeStoredMagickImage(image: StoredRgbaImage, backend: { storage: PagedStorage }, options: ReturnType<typeof magickResizeOptions>, signal: AbortSignal, thumbnail = false, sample = false, scale = false, settings?: ResizeFilterSettings, sampleOffset?: { x: number; y: number }, preserveSamples = false, thumbnailPages?: number, channels?: readonly boolean[]): Promise<StoredRgbaImage> {
     if (thumbnail) {
         const { virtualCanvas: ignoredCanvas, app1: ignoredApp1, xmp: ignoredXmp, ...reset } = applyMagickProfile(image, "exif");
         image = { ...reset, bitsPerSample: 8, virtualCanvas: { width: 0, height: 0, x: 0, y: 0 }, properties: updateMagickProperty(thumbnailProperties(reset, thumbnailPages), "comment") };
@@ -7418,7 +7419,7 @@ function* extentCompositeSteps(image: RgbaImage | StoredRgbaImage, layout: Retur
     }
 }
 
-async function createStoredCanvas(width: number, height: number, color: RgbaColor, backend: Pick<CompareFileSession, "storage">, signal: AbortSignal, highDepth = false): Promise<StoredRgbaImage> {
+async function createStoredCanvas(width: number, height: number, color: RgbaColor, backend: { storage: PagedStorage }, signal: AbortSignal, highDepth = false): Promise<StoredRgbaImage> {
     const image: StoredRgbaImage = { ...await decodeImageToStorage({ size: 0, async read() { return new Uint8Array(); } }, backend.storage, signal, { create: { width, height, channels: 4, background: { r: color.r, g: color.g, b: color.b, alpha: color.a / 255 } } }), format: "png" };
     if (highDepth) {
         const storedData16 = { position: backend.storage.allocate(width * height * 8), length: width * height * 4 };
@@ -13822,13 +13823,13 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
             const bytes = await backend.storage.read(image.storedEvaluateSamples + offset * 8, Math.min(2048, length - offset) * 8);
             const samples = new Float64Array(bytes.slice().buffer);
             if (samples.some((value, index) => (index % 4 !== 3 || image.hasAlpha) && Math.round(Math.max(0, Math.min(65535, Math.fround(value * 257)))) % 257 !== 0)) {
-                image = await transformStoredMagickPixels(image, backend, { end: 0, highDepth: true, evaluate: true, apply: prepare16BitOutput }, signal);
+                image = await prepareStored16BitOutput(image, backend.storage, signal);
                 break;
             }
         }
     }
     if ((pngCoder === "png48" || pngCoder === "png64" || isRawCoder(format) || format === "miff" || format === "mpc" || format === "tiff") && image.storedEvaluateSamples !== undefined) {
-        image = await transformStoredMagickPixels(image, backend, { end: 0, highDepth: true, evaluate: true, apply: prepare16BitOutput }, signal);
+        image = await prepareStored16BitOutput(image, backend.storage, signal);
     }
     if (format === "png" && image.virtualCanvas?.width === 0 && image.virtualCanvas.height === 0) image = { ...image, virtualCanvas: { ...image.virtualCanvas, width: image.width, height: image.height } };
     if (format === "png" && image.properties) image = { ...image, properties: Object.fromEntries(Object.entries(image.properties).filter(([key]) => !key.toLowerCase().startsWith("artifact:"))) };
@@ -13863,7 +13864,7 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
     // Preserve fractional RGB samples while normalizing inactive alpha for export.
     // ImageMagick discards JPEG alpha without compositing against a background.
     if (format === "jpeg") image = { ...image, hasAlpha: false };
-    if (!image.hasAlpha) image = await transformStoredMagickPixels(image, backend, { end: 0, highDepth: true, evaluate: true, apply: prepareInactiveAlphaOutput }, signal);
+    if (!image.hasAlpha) image = prepareStoredInactiveAlphaOutput(image, backend.storage);
     if (format === "png" && (!pngCoder || pngCoder === "png00" || pngColorType !== undefined && pngColorType.trim() !== "" && Number(pngColorType) === 0)) {
         const size = image.storedData16 ? 2 : 1, start = image.storedData16?.position ?? image.position;
         const length = image.width * image.height * 4, range = image.storedData16 ? 65535 : 255;
@@ -13871,7 +13872,7 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
         const colors = image.hasAlpha ? new Set<number>() : undefined;
         let gray = true, hasAlpha = false, highDepth = false;
         const working = (image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8)) > 8 ? image.storedEvaluateSamples : undefined;
-        for (let offset = 0; offset < length && (gray || !hasAlpha); offset += 2048) {
+        for (let offset = 0; offset < length && (gray || image.hasAlpha && !hasAlpha); offset += 2048) {
             if (offset % 262144 === 0) await yieldTurn(signal);
             signal.throwIfAborted();
             const count = Math.min(2048, length - offset);
@@ -18001,7 +18002,7 @@ function* writeConvertOutputSteps(stack: RgbaImage[], state: MagickState, outSpe
         const result = { exitCode: 0, stdout: "", stderr: "", ...(outPath === "-" ? { stdoutBytes: encoded } : {}) };
         return state.verbose ? appendConversionSummary(result, stack.map(image => conversionSummary(image, path, state.inputDepth, outPath === "-" ? undefined : encoded.length)).join("")) : result;
 }
-async function transformStoredMagickRaster(image: StoredRgbaImage, backend: Pick<CompareFileSession, "storage">, steps: Generator<ConvolveRequest | undefined, void | number[], Uint8Array | undefined>, signal: AbortSignal, dimensions: Pick<StoredRgbaImage, "width" | "height" | "hasAlpha"> = image, sources: readonly StoredRgbaImage[] | ((index: number) => Promise<StoredRgbaImage>) = [image], checkpoint?: () => Promise<void>): Promise<StoredRgbaImage> {
+async function transformStoredMagickRaster(image: StoredRgbaImage, backend: { storage: PagedStorage }, steps: Generator<ConvolveRequest | undefined, void | number[], Uint8Array | undefined>, signal: AbortSignal, dimensions: Pick<StoredRgbaImage, "width" | "height" | "hasAlpha"> = image, sources: readonly StoredRgbaImage[] | ((index: number) => Promise<StoredRgbaImage>) = [image], checkpoint?: () => Promise<void>): Promise<StoredRgbaImage> {
     const position = backend.storage.allocate(dimensions.width * dimensions.height * 4), cache = new Map<string, Uint8Array>();
     let storedHueSamples: number | undefined;
     let storedEvaluateSamples: number | undefined;
@@ -18300,6 +18301,8 @@ async function compositeStoredMagick(base: StoredRgbaImage, overlay: StoredRgbaI
     if (!generic && (compositeMode.name === "dst" || compositeMode.name === "dest")) return base;
     let hasAlpha = base.hasAlpha || (!generic && !compositeMode.preservesAlpha);
     if (!generic && (channels || !montageRounding || base.storedData16 || overlay.storedData16 || base.storedEvaluateSamples !== undefined || overlay.storedEvaluateSamples !== undefined)) {
+        if (inPlace && clipToOverlay && !tile && !channels && compositeMode.name === "over" && base.storedHueSamples === undefined && base.space !== "b-w" && base.space !== "grey16")
+            return compositeStoredView(base, overlay, backend.storage, left, top, hasAlpha);
         return transformStoredMagickRaster({ ...base, storedEvaluateSamples: undefined }, backend,
             composite16PixelSteps(base, overlay, left, top, mode, args, tile, fuzz, clipToOverlay, undefined, false, channels), signal,
             { ...base, hasAlpha }, [base, overlay]);
@@ -22776,7 +22779,7 @@ export function runCompositeCliSync(argv: readonly string[], files: Map<string, 
 }
 
 
-async function applyStoredInlineReadModifier(image: StoredRgbaImage, inlineGeom: string, filename: string, state: MagickState, backend: Pick<CompareFileSession, "storage">, signal: AbortSignal, preserveSamples = false, analysis?: { warnings: string }): Promise<StoredRgbaImage> {
+async function applyStoredInlineReadModifier(image: StoredRgbaImage, inlineGeom: string, filename: string, state: MagickState, backend: { storage: PagedStorage }, signal: AbortSignal, preserveSamples = false, analysis?: { warnings: string }): Promise<StoredRgbaImage> {
     const geometry = parseMagickGeometry(inlineGeom);
     if (geometry.hasOffset) {
         if (geometry.width === undefined && geometry.height === undefined) return image;
@@ -26124,7 +26127,18 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
             let tileX = 0, tileY = 0, rowHeight = 0;
             const directory: string[] = [];
             let titleHeight = 0;
-            let canvas = { ...await createStoredCanvas(Math.max(1, originX + canvasWidth), Math.max(1, originY + canvasHeight), state.background, backend, signal, highDepthBackground), hasAlpha: state.background.a < 255 };
+            const width = Math.max(1, originX + canvasWidth), height = Math.max(1, originY + canvasHeight);
+            let canvas = { ...await createStoredCanvas(fast ? width : 1, fast ? height : 1, state.background, backend, signal, highDepthBackground), hasAlpha: state.background.a < 255 };
+            if (!fast) {
+                // A solid canvas needs one pixel, not a full scratch plane before tiles are placed.
+                const repeat = async (position: number, stride: number) => {
+                    const pixel = new Uint8Array(await backend.storage.read(position, stride * 4));
+                    return backend.storage.derive(width * height * stride * 4, async (offset, length) => Uint8Array.from({ length }, (_, i) => pixel[(offset + i) % pixel.length]!));
+                };
+                canvas = { ...canvas, width, height, position: await repeat(canvas.position, 1),
+                    ...(canvas.storedData16 ? { storedData16: { position: await repeat(canvas.storedData16.position, 2), length: width * height * 4 } } : {}),
+                    ...(canvas.storedEvaluateSamples === undefined ? {} : { storedEvaluateSamples: await repeat(canvas.storedEvaluateSamples, 8) }) };
+            }
             if (textureImage) canvas = await compositeStoredMagick(canvas, textureImage, backend, signal, 0, 0, "over", undefined, false, true, false, true);
             let anyTransparent = state.background.a < 255 || (borderW > 0 && state.borderColor.a < 255);
             for (let index = 0; index < pageSize; index++) {

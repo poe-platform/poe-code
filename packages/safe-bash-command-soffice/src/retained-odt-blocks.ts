@@ -868,6 +868,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                   if (points.length < 2) continue;
                   const transform = await attribute(element, "transform", 4096);
                   if (transform) odfDrawTransform(points, transform);
+                  if (kind === undefined || kind === "full") {
+                    // Reflected full ellipses retain their winding and dash start.
+                    // Reversing the closed cubic chain swaps controls as well as endpoints.
+                    const [start, , , quarter, , , opposite] = points;
+                    if ((quarter!.x - start!.x) * (opposite!.y - start!.y)
+                      - (quarter!.y - start!.y) * (opposite!.x - start!.x) < 0) points.reverse();
+                  }
                   await blocks.addEllipse({points, open, fill: fillColor, stroke: ellipseStroke, opacity});
                 }
               }

@@ -27,6 +27,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   if (definitions) await definitions.retain();
   const font = await retainOdtFonts(index, definitions, storage, signal);
   const colors = await retainOdtColors(index, definitions, storage, signal);
+  const backgrounds = await retainOdtColors(index, definitions, storage, signal, "background-color");
   const families = await retainOdtFamilies(index, definitions, storage, signal);
   const paragraphProperties = await retainOdtParagraphProperties(index, definitions, storage, signal);
   const spacing = await retainOdtSpacing(index, definitions, storage, signal);
@@ -357,12 +358,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         inspect(decoder.decode());
         const color = await colors.get(BigInt(at));
         const family = await families.get(BigInt(at));
-        if (pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || underline || strike || color || family || uri) {
+        const background = await backgrounds.get(BigInt(at));
+        if (pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || underline || strike || color || (background && background <= 0x1000000n) || family || uri) {
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
           bytes[86] = Number(strike ?? false);
           bytes[87] = Number(underline ?? false);
+          if (background && background <= 0x1000000n) {
+            // ODF text runs have no math payload; retain RGB in its unused slot.
+            bytes[88] = 2; view.setUint32(48, Number(background) - 1);
+          }
           // Writer single underlines sit 13/120 em below the baseline; strikes use font metrics.
           bytes[90] = (counted ? 2 : 0) | (underline ? 16 : 0) | (strike ? 32 : 0);
           bytes[91] = pageCount ? 2 : 0;
@@ -394,7 +400,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     return {position: joined.position + Math.max(0, trim), size: trim < 0 ? 0 : last - trim,
       styles: await formats.finish(), trim: Math.max(0, trim), hasTabs};
   };
-  const paragraph = async (first: number, end: number, heading: boolean, element: OdtListElement, alignment: "center" | "right" | undefined) => {
+  const paragraph = async (first: number, end: number, heading: boolean, element: OdtListElement, properties: Awaited<ReturnType<typeof paragraphProperties>>) => {
     const span = await formattedText(first, end, heading, element);
     const list = element.list;
     if (span.size) {
@@ -409,7 +415,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       firstParagraph ??= blocks.snapshot().count;
       lastParagraph = blocks.snapshot().count;
       if (list?.bullet || list?.numbering) await blocks.setOdtList(list);
-      await blocks.paragraph(span, heading, span.styles, -span.trim, alignment, list?.indent, stops);
+      await blocks.paragraph(span, heading, span.styles, -span.trim, properties.alignment, list?.indent ?? {...properties.indent, firstLine: firstParagraph === lastParagraph ? properties.indent.firstLine : 0}, stops);
       if (list) element.list = {label: "", indent: {left: list.indent.left, firstLine: 0}, tabStops: []};
       if (textFrame) textFrame.first = false;
     }
@@ -603,7 +609,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     let current = await images.next();
     while (!current.done) {
       const image = current.value, next = await images.next();
-      await paragraph(first, image.first, tag === "h", element, properties.alignment);
+      await paragraph(first, image.first, tag === "h", element, properties);
       let adjacent = !next.done;
       if (!next.done) {
         for (let at = image.end + 1; at < next.value.first; at++) {
@@ -615,7 +621,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       await frame(image, adjacent);
       first = image.end + 1; current = next;
     }
-    await paragraph(first, element.end, tag === "h", element, properties.alignment);
+    await paragraph(first, element.end, tag === "h", element, properties);
     if (!presentation && firstParagraph !== undefined && lastParagraph !== undefined) {
       const {before, after} = await spacing(element);
       await blocks.setParagraphSpacing(firstParagraph, lastParagraph, before ?? 0, after ?? 0);

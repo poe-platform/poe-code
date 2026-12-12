@@ -1,11 +1,13 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
+import { odtLength } from "./odt-length.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
-/** Resolve paragraph alignment and breaks with style names and cached results in caller storage. */
+/** Resolve paragraph alignment, indentation and breaks with style names and cached results in caller storage. */
 export async function retainOdtParagraphProperties(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
-  const named = new SpanMap(storage, signal), alignments = new IntegerTable(storage), breaks = new IntegerTable(storage);
+  const named = new SpanMap(storage, signal), alignments = new IntegerTable(storage), breaks = new IntegerTable(storage), indents = new IntegerTable(storage);
   const offset = styles?.count ?? 0;
+  let defaultLeft = 0, defaultFirstLine = 0;
   let defaultAlignment = 0n, defaultBreak = 0n, count = 0;
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
@@ -19,14 +21,17 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
     return value;
   };
   const properties = async (owner: OfficeXml, style: OfficeElement) => {
-    let alignment: bigint | undefined, breakBefore: bigint | undefined;
+    let alignment: bigint | undefined, breakBefore: bigint | undefined, left: number | undefined, firstLine: number | undefined;
     for await (const properties of owner.elements(style.open + 1, style.end, ["paragraph-properties"], true)) {
       const value = await small(owner, properties, "text-align");
       if (value !== undefined) alignment = value === "center" ? 1n : value === "right" || value === "end" ? 2n : 0n;
+      const margin = await small(owner, properties, "margin-left"), indent = await small(owner, properties, "text-indent");
+      if (margin !== undefined) left = odtLength(margin);
+      if (indent !== undefined) firstLine = odtLength(indent);
       const pageBreak = await small(owner, properties, "break-before");
       if (pageBreak !== undefined) breakBefore = pageBreak === "page" ? 1n : 0n;
     }
-    return {alignment, breakBefore};
+    return {alignment, breakBefore, left, firstLine};
   };
   for (const owner of [styles, content]) if (owner) {
     for await (const style of owner.elements(0, owner.count, ["style", "default-style"], true)) {
@@ -35,6 +40,8 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
         const value = await properties(owner, style);
         defaultAlignment = value.alignment ?? defaultAlignment;
         defaultBreak = value.breakBefore ?? defaultBreak;
+        defaultLeft = value.left ?? defaultLeft;
+        defaultFirstLine = value.firstLine ?? defaultFirstLine;
         continue;
       }
       const name = await key(owner, style, "name");
@@ -45,6 +52,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
     }
   }
   return async (paragraph: OfficeElement, owner = content) => {
+    let left: number | undefined, firstLine: number | undefined;
     let name = await key(owner, paragraph, "style-name"), value: bigint | undefined, breakBefore: bigint | undefined, first: number | undefined;
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
@@ -54,7 +62,12 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       first ??= span.position;
       value ??= await alignments.get(BigInt(span.position));
       breakBefore ??= await breaks.get(BigInt(span.position));
-      if (value !== undefined && breakBefore !== undefined) break;
+      const cached = await indents.get(BigInt(span.position));
+      if (cached !== undefined) {
+        const bytes = await storage.read(Number(cached), 16), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        left ??= view.getFloat64(0); firstLine ??= view.getFloat64(8);
+      }
+      if (value !== undefined && breakBefore !== undefined && left !== undefined && firstLine !== undefined) break;
       const owner = span.position >= offset ? content : styles!;
       const start = span.position - (owner === content ? offset : 0);
       name = undefined;
@@ -62,16 +75,21 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
         const direct = await properties(owner, style);
         value ??= direct.alignment;
         breakBefore ??= direct.breakBefore;
-        if (value === undefined || breakBefore === undefined) name = await key(owner, style, "parent-style-name");
+        left ??= direct.left; firstLine ??= direct.firstLine;
+        if (value === undefined || breakBefore === undefined || left === undefined || firstLine === undefined) name = await key(owner, style, "parent-style-name");
       }
-      if (value !== undefined && breakBefore !== undefined) break;
+      if (value !== undefined && breakBefore !== undefined && left !== undefined && firstLine !== undefined) break;
     }
     value ??= defaultAlignment;
     breakBefore ??= defaultBreak;
+    left ??= defaultLeft; firstLine ??= defaultFirstLine;
     if (first !== undefined) {
       await alignments.set(BigInt(first), value);
       await breaks.set(BigInt(first), breakBefore);
+      const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
+      view.setFloat64(0, left); view.setFloat64(8, firstLine);
+      await indents.set(BigInt(first), BigInt(await storage.append(bytes)));
     }
-    return {alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : undefined, breakBefore: breakBefore === 1n};
+    return {indent: {left, firstLine}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : undefined, breakBefore: breakBefore === 1n};
   };
 }

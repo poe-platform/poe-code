@@ -627,8 +627,10 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     for (const run of last.runs) if ("text" in run) {
       const size = run.escapementSize ?? run.size ?? 11;
       const family = run.fontFamily ?? docxRunFont(run.sourceFontFamily);
-      descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, family)
-        - docxParagraphAscent(size, run.bold, run.italic, family) - (run.escapementSize === undefined ? run.baselineRise ?? 0 : 0));
+      descent = Math.max(descent, run.position !== undefined
+        ? docxPosition(run.position, size, run.bold, run.italic, family).descent
+        : docxFontHeight(size, run.bold, run.italic, family)
+          - docxParagraphAscent(size, run.bold, run.italic, family) - (run.escapementSize === undefined ? run.baselineRise ?? 0 : 0));
     }
     // The final DOCX line retains paragraph-mark leading below its font box.
     // After-spacing belongs to the occupied frame, not the text baseline.

@@ -7,6 +7,7 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import measurements from "./fixtures/docx-story-position/metrics.json" with {type: "json"};
 import footerMeasurements from "./fixtures/docx-story-position/footer-zero-spacing.json" with {type: "json"};
+import headerMeasurements from "./fixtures/docx-story-position/header-zero-spacing.json" with {type: "json"};
 
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -48,6 +49,26 @@ it(`DOCX story position matches ${sample.name} (${route})`, async () => {
   close(after.baselineY, before.baselineY, "following run");
   close(792 - before.baselineY, sample.baseline, `${sample.story} baseline`, 0.051);
   assert.equal(glyphs.filter(g => !story.includes(g)).map(g => g.unicode).join(""), "Before X AfterSecond body paragraph.");
+});
+
+// Reduced top margins expose the header's occupied lower edge. The recorded
+// body baselines cover both the following paragraph and subsequent content.
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const sample of route === "command" ? headerMeasurements : headerMeasurements.filter(sample => sample.name.startsWith("position-header-zero-header-arial-24-")))
+it(`reserves full header position bounds for ${sample.name} (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-position/${sample.name}.docx`, import.meta.url)));
+  const glyphs = await convert(input, route);
+  const story = glyphs.filter(g => 792 - g.baselineY < (sample.baseline + sample.bodyBaseline) / 2);
+  const body = glyphs.filter(g => !story.includes(g));
+  assert.equal(story.map(g => g.unicode).join(""), "Before X After");
+  assert.equal(body.map(g => g.unicode).join(""), "Before X AfterSecond body paragraph.");
+  close(story[7]!.baselineY - story[0]!.baselineY, sample.rise, "relative header baseline");
+  close(story[7]!.fontSize, sample.size, "painted size");
+  assert.equal(story[7]!.fontName.replaceAll("-", ""), sample.font);
+  close(792 - story[0]!.baselineY, sample.baseline, "header baseline", 0.051);
+  close(story[9]!.baselineY, story[0]!.baselineY, "following header run");
+  close(792 - body[0]!.baselineY, sample.bodyBaseline, "body baseline", 0.051);
+  close(792 - body[14]!.baselineY, sample.nextBaseline, "following body paragraph", 0.051);
 });
 
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";

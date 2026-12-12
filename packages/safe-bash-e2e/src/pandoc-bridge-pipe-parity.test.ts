@@ -34,16 +34,16 @@ test("Pandoc JSON tables survive TypeScript and bridged Wasm pipes", async () =>
   }
 });
 
-test("forceNative Wasm explicitly rejects Pandoc JSON input without losing an existing output file", async () => {
+test("forceNative Wasm rejects unsupported Pandoc JSON Table blocks without losing an existing output file", async () => {
   const rust = new RustWasmBash({ forceNative: true, cwd: "/" });
   try {
     for (const format of ["json", "html"]) {
       for (const output of ["", " -o /result"]) {
         await writeFuseFile(rust.fs, "/result", Buffer.from("existing output"));
         const result = await rust.exec(`pandoc -f json -t ${format} --wrap=none${output}`, { stdin: fixture("pandoc-table.json") });
-        assert.notEqual(result.exitCode, 0);
+        assert.equal(result.exitCode, 64);
         assert.equal(result.stdout, "");
-        assert.match(result.stderr, /requires the TypeScript safe-bash bridge/);
+        assert.equal(result.stderr, "JSON parse error: Unsupported Pandoc JSON block: Table\n");
         assert.equal(new TextDecoder().decode(await readFuseFile(rust.fs, "/result")), "existing output");
       }
     }

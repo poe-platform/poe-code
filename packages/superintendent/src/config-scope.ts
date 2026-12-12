@@ -1,4 +1,5 @@
 import { defineScope } from "@poe-code/poe-code-config/workflow";
+export type { ScopeDefinition } from "@poe-code/poe-code-config/core";
 
 export const superintendentConfigScope = defineScope("superintendent", {
   tui: {

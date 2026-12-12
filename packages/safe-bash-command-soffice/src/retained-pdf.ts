@@ -730,11 +730,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if ((active?.underline || active?.strike) && !active.math) {
               const paintSize = active.verticalAlign ? runSize * 0.65 : runSize;
               const rise = range.space ? 0 : active?.baselineRise ?? (active.verticalAlign === "superscript" ? runSize * 0.35 : active.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
+              const strike = active.fontStrike ? docxFontStrike(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
               // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
               for (const offset of [...(active.underline === 2 ? [-0.1, -0.2] : active.underline ? [active.underlineOffset ?? -0.1] : []), ...docxStrikeOffsets(active.strike)]) {
-                const lineY = y + rise + paintSize * offset;
+                const lineY = y + rise + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : paintSize * offset);
                 const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
-                const thickness = offset > 0 && active.strike === "double" ? docxDoubleStrikeWidth(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : paintSize * 0.05;
+                const thickness = offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && active.strike === "double" ? docxDoubleStrikeWidth(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : paintSize * 0.05;
                 await pdf.append(`ET\nq\n${linePaint} RG\n${thickness} w\n${runLeft} ${lineY} m\n${x} ${lineY} l\nS\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
               }
             }

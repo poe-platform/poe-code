@@ -93,8 +93,8 @@ export function rtfSubscript(size: number, bold: boolean, italic: boolean, famil
 }
 
 /** Single strike position and thickness from the selected face's OS/2 metrics. */
-export function docxFontStrike(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica") {
-  const font = metrics(bold, italic, family);
+export function docxFontStrike(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
+  const font = metrics(bold, italic, family, resolved);
   return {width: size * font.strikeSize, offset: size * font.strikePosition};
 }
 

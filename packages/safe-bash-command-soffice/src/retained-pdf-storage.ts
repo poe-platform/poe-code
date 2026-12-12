@@ -1,4 +1,4 @@
-import { docxHighlightMetrics, docxDoubleStrikeWidth } from "./docx-font-height.js";
+import { docxHighlightMetrics, docxDoubleStrikeWidth, docxFontStrike } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import type { DocxShapedGlyph } from "./docx-bidi.js";
@@ -115,11 +115,13 @@ export class RetainedPdf {
       await this.append(`${color} rg\n/${resource.name} ${glyph.size} Tf\n1 0 0 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
       if (glyph.actualText !== undefined) await this.append("EMC\n");
       if (style?.underline || style?.strike) {
+        const strike = style.fontStrike ? docxFontStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
         await this.append(`ET\nq\n${color} RG\n`);
         for (const offset of [...(style.underline === 2 ? [-0.1, -0.2] : style.underline ? [style.underlineOffset ?? -0.1] : []), ...docxStrikeOffsets(style.strike)]) {
           const paint = offset < 0 && style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : color;
-          const thickness = offset > 0 && style.strike === "double" ? docxDoubleStrikeWidth(glyph.size, false, false, style.fontFamily, glyph.font) : glyph.size * 0.05;
-          await this.append(`${paint} RG\n${thickness} w\n${left} ${bottom + glyph.size * offset} m ${left + glyph.advance} ${bottom + glyph.size * offset} l S\n`);
+          const thickness = offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && style.strike === "double" ? docxDoubleStrikeWidth(glyph.size, false, false, style.fontFamily, glyph.font) : glyph.size * 0.05;
+          const lineY = bottom + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : glyph.size * offset);
+          await this.append(`${paint} RG\n${thickness} w\n${left} ${lineY} m ${left + glyph.advance} ${lineY} l S\n`);
         }
         await this.append("Q\nBT\n");
       }

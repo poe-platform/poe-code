@@ -10,9 +10,10 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 const strike = 'style:text-line-through-style="solid" style:text-line-through-type="single"';
 const style = (name: string, family: string, properties = "", parent = "") => `<style:style style:name="${name}" style:family="${family}"${parent ? ` style:parent-style-name="${parent}"` : ""}><style:text-properties ${properties}/></style:style>`;
+// Keep the body control plain even when a test sets the document-wide paragraph default.
 const document = (footer: string, styles: string) => createStoredZipArchive({
-  "content.xml": encode(`<office:document-content ${namespaces}><office:body><office:text><text:p>BODY marker</text:p></office:text></office:body></office:document-content>`),
-  "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles>${styles}</office:styles><office:master-styles><style:master-page style:name="Standard"><style:footer>${footer}</style:footer></style:master-page></office:master-styles></office:document-styles>`)
+  "content.xml": encode(`<office:document-content ${namespaces}><office:body><office:text><text:p text:style-name="Body">BODY marker</text:p></office:text></office:body></office:document-content>`),
+  "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles>${style("Body", "paragraph", 'style:text-line-through-style="none"')}${styles}</office:styles><office:master-styles><style:master-page style:name="Standard"><style:footer>${footer}</style:footer></style:master-page></office:master-styles></office:document-styles>`)
 });
 
 async function convert(input: Uint8Array, route: "command" | "file") {

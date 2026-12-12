@@ -96,7 +96,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (family !== "graphic" && family !== "table-cell" && family !== "drawing-page") continue;
       const attributes = new Map<string, string>();
       for await (const properties of source.elements(style.open + 1, style.end, family === "table-cell" ? ["table-cell-properties", "graphic-properties"] : [`${family}-properties`], true)) {
-        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "textarea-vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left"]) {
+        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "textarea-vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility"]) {
           const value = await attribute(properties, name, 64, source);
           if (value !== undefined) attributes.set(name, value);
         }
@@ -121,7 +121,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const name = await attribute(style, "name", 4096, source);
       if (name === undefined) continue;
       const parent = await attribute(style, "parent-style-name", 4096, source);
-      const value = new TextEncoder().encode(JSON.stringify({borders, margins, padding, parent, verticalAlign, ...fill, stroke: stroke.stroke, strokeColor: stroke.color, strokeWidth: stroke.width}));
+      const visibility = family === "drawing-page" ? attributes.get("visibility") : undefined;
+      const value = new TextEncoder().encode(JSON.stringify({borders, margins, padding, parent, verticalAlign, visibility, ...fill, stroke: stroke.stroke, strokeColor: stroke.color, strokeWidth: stroke.width}));
       const position = await storage.append(value);
       await (family === "drawing-page" ? pageStyles : family === "graphic" ? graphicStyles : cellStyles).set(await key(name), {position, size: value.length}); styleCount++;
     }
@@ -525,7 +526,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       // Impress exports all ordinary slides before the corresponding notes pages.
       for (const notes of exportNotes ? onlyNotes ? [true] : [false, true] : [false]) {
         for await (const page of index.elements(body.open + 1, body.end, ["page"], true)) {
-          if (await attribute(page, "visibility") === "hidden") continue;
+          let visibility = await attribute(page, "visibility");
+          let pageStyle = await attribute(page, "style-name", 4096), remainingStyles = styleCount + 1;
+          while (pageStyle !== undefined && visibility === undefined) {
+            signal.throwIfAborted();
+            if (!remainingStyles--) throw new Error("Cyclic ODP page style inheritance");
+            const span = await pageStyles.get(await key(pageStyle));
+            if (!span) break;
+            const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {visibility?: string; parent?: string};
+            visibility = style.visibility; pageStyle = style.parent;
+          }
+          if (!enabled("ExportHiddenSlides") && visibility === "hidden") continue;
           if (slides++) await blocks.addPageBreak();
           const range = await index.attribute(page, "master-page-name");
           const selected = range ? await retainXmlText(storage, xml.read(range), signal, false) : undefined;

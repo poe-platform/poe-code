@@ -1,7 +1,7 @@
 import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
 import { entryPath } from "../../../tests/helpers/fuse-filesystem.js";
-import { BytePath, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { mkdirFusePath, rmdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, removeFusePath, renameFusePath, symlinkFusePath, statFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { BytePath, type FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { mkdirFusePath, rmdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, removeFusePath, renameFusePath, symlinkFusePath, statFusePath, readlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
 import * as api from "./index.js";

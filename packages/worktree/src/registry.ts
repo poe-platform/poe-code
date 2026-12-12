@@ -1,6 +1,6 @@
-import { mkdirFusePath, openFuseFile, readFuseFile, renameFusePath, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { BytePath, dirname } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, openFuseFile, readFuseFile, renameFusePath, resolveFuseParent } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { BytePath, dirname } from "@poe-platform/safe-fs/contracts";
 import { parse, stringify } from "yaml";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { assertPathHasNoSymbolicLinks, withRegistryLock } from "./registry-lock.js";

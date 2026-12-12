@@ -1,4 +1,4 @@
-import { joinPath as join } from "@poe-code/safe-fs/contracts";
+import { joinPath as join } from "@poe-platform/safe-fs/contracts";
 import { withRegistryTransaction } from "./registry.js";
 import type { Worktree, WorktreeDeps } from "./types.js";
 

@@ -1,7 +1,7 @@
 import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
 import { entryPath } from "../../../tests/helpers/fuse-filesystem.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { mkdirFusePath, readFuseFile, writeFuseFile, symlinkFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { mkdirFusePath, readFuseFile, writeFuseFile, symlinkFusePath, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { describe, it, expect, vi } from "vitest";
 
 import { parse, stringify } from "yaml";

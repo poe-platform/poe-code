@@ -1,4 +1,4 @@
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath } from "@poe-platform/safe-fs/runtime-core";
 
 import { readRegistry, updateWorktreeEntry } from "./registry.js";
 import { worktreeNotFoundError } from "./not-found.js";

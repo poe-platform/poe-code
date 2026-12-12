@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { mkdirFusePath, readFuseDirectory, readFuseFile, renameFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, renameFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { readRegistry, writeRegistry } from "./registry.js";
 
 it("reads and updates registries through the shared native filesystem", async () => {
@@ -20,7 +20,7 @@ it("preserves a replacement registry temporary after a partial write failure", a
   const registry = "/repo/worktrees.yaml";
   await mkdirFusePath(fs, "/repo");
   let temporary: string | undefined;
-  let inode: import("@poe-code/safe-fs/contracts").FuseInode | undefined;
+  let inode: import("@poe-platform/safe-fs/contracts").FuseInode | undefined;
   const create = fs.create!.bind(fs);
   vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
     const entry = await create(parent, name, options);

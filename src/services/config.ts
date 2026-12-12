@@ -15,6 +15,8 @@ import {
 import type {
   ConfiguredServiceMetadata,
   SaveConfiguredServiceOptions,
+  ScopeDefinition,
+  ScopeSchema,
   UnconfigureServiceOptions
 } from "@poe-code/poe-code-config/core";
 import {
@@ -129,7 +131,7 @@ export const agentConfigScope = defineScope("agent", {
   }
 });
 
-export const knownConfigScopes = [
+export const knownConfigScopes: readonly ScopeDefinition<ScopeSchema>[] = [
   coreConfigScope,
   ralphConfigScope,
   pipelineConfigScope,
@@ -139,7 +141,7 @@ export const knownConfigScopes = [
   agentConfigScope,
   superintendentConfigScope,
   codeReviewConfigScope
-] as const;
+];
 
 const CORE_SCOPE = coreConfigScope.scope;
 

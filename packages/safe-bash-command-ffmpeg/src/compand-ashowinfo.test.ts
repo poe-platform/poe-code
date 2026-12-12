@@ -2,34 +2,31 @@ import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
+import { readFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { Volume } from "memfs";
 import { encodeWav } from "@poe-code/audio-ast";
 import { createFfmpegCommand } from "./index.js";
 
+// Recorded native FFmpeg 9.0.2 default-compand output for the fixture below.
+// Compare every double within 8e-15 (observed native/JS difference < 7e-15),
+// well below float32 or PCM16 rounding, while keeping final PCM16 bytes exact.
+const doubleReference = readFileSync(new URL("./fixtures/compand-ashowinfo.f64le", import.meta.url));
+
+function checksum(bytes: Buffer): string {
+  const compressed = deflateSync(bytes);
+  const adler = compressed.readUInt32BE(compressed.length - 4);
+  // zlib seeds Adler-32 with 1; FFmpeg seeds it with 0.
+  const low = ((adler & 0xffff) + 65520) % 65521;
+  const high = ((adler >>> 16) - bytes.length % 65521 + 65521) % 65521;
+  return (high * 65536 + low).toString(16).padStart(8, "0").toUpperCase();
+}
+
 // PCM16, identity-curve double, and unfiltered references verified with native FFmpeg 7.0.2.
-// Default-curve double checksums describe our actual intermediate samples: compand's
-// floating-point arithmetic can differ in the low bits from the native build.
-// Include the observed Node 22/24 differences (at most Number.EPSILON per sample),
-// while keeping the final PCM16 bytes exact across runtimes.
-const floatingReferences: Record<string, string[][]> = {
-  "9C37E62C": [["6927E629", "0C54F34C B8A9F2CE"]],
-  "EC4D4863": [["859C4868", "8C633E11 AEFB0A57"]],
-  "EB9E1880": [["D6C41789", "D72690AC B7EA86CE"]],
-  "F9DA0A3B": [
-    ["F2FA0A36", "33B9F293 BDB51794"],
-    ["F7420A39", "33B9F293 C1FD1797"]
-  ]
-};
 for (const graph of [false, true]) {
   for (const [filter, format, references, pcmHash] of [
-    ["compand,ashowinfo", "dblp", [
-      ["9C37E62C", "1124F34D D6E9F2D0"], ["EC4D4863", "56BB3E0B AB630A58"],
-      ["EB9E1880", "E13E90AE A2AC87C3"], ["F9DA0A3B", "33B9F293 C4951799"]
-    ], "8c2a7655f5dbb495c4cb39bde729002e9027d0acdd49f59c8dea73ce3b76d025"],
-    ["compand,anull,ashowinfo", "dblp", [
-      ["9C37E62C", "1124F34D D6E9F2D0"], ["EC4D4863", "56BB3E0B AB630A58"],
-      ["EB9E1880", "E13E90AE A2AC87C3"], ["F9DA0A3B", "33B9F293 C4951799"]
-    ], "8c2a7655f5dbb495c4cb39bde729002e9027d0acdd49f59c8dea73ce3b76d025"],
+    ["compand,ashowinfo", "dblp", [], "8c2a7655f5dbb495c4cb39bde729002e9027d0acdd49f59c8dea73ce3b76d025"],
+    ["compand,anull,ashowinfo", "dblp", [], "8c2a7655f5dbb495c4cb39bde729002e9027d0acdd49f59c8dea73ce3b76d025"],
     ["compand=points=-80/-80|0/0,ashowinfo", "dblp", [
       ["37B263C3", "02BCCC5B C54D9759"], ["3AAF4345", "665B791B B2B7CA1B"],
       ["B00C9FB3", "BEE009E7 77DB95CC"], ["3AD8C387", "E78D44D8 268C7EAF"]
@@ -48,22 +45,44 @@ for (const graph of [false, true]) {
       (i % 6 < 3 ? 1 : -1) * levels[(Math.floor(i / 117) + offset) % levels.length]! / 32768));
     const fs = Volume.fromJSON({});
     fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000, channels }));
-    let stderr = "";
-    const result = await executeWithVolume(createFfmpegCommand(), {
-      args: ["-v", "info", "-i", "/in.wav", ...(graph
-        ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]), "-f", "s16le", "/out.pcm"],
-      cwd: "/", env: {}, signal: new AbortController().signal,
+    const expectedChecksums: (readonly string[])[] = [...references];
+    for (const outputFormat of references.length === 0 ? ["f64le", "s16le"] : ["s16le"]) {
+      let stderr = "";
+      const result = await executeWithVolume(createFfmpegCommand(), {
+        args: ["-y", "-v", "info", "-i", "/in.wav", ...(graph
+          ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]), "-f", outputFormat, "/out.pcm"],
+        cwd: "/", env: {}, signal: new AbortController().signal,
 
-      stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } }
-    } as never, fs);
-    assert.equal(result.exitCode, 0, stderr);
-    const lines = stderr.trim().split("\n");
-    assert.equal(lines.length, references.length);
-    for (const [n, [checksum, planes]] of references.entries()) {
-      const checksums = [[checksum, planes], ...(floatingReferences[checksum] ?? [])];
-      assert.ok(checksums.some(([sum, planeSums]) => lines[n] ===
-        `[ashowinfo] n:${n} pts:${n * 512} pts_time:${n * 0.064} fmt:${format} channels:2 chlayout:stereo rate:8000 nb_samples:${n === 3 ? 67 : 512} checksum:${sum} plane_checksums: [ ${planeSums} ]`), lines[n]);
+        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } }
+      } as never, fs);
+      assert.equal(result.exitCode, 0, stderr);
+      const lines = stderr.trim().split("\n");
+      assert.equal(lines.length, 4);
+      const output = fs.readFileSync("/out.pcm") as Buffer;
+      if (outputFormat === "f64le") {
+        assert.equal(output.length, 1603 * 2 * 8);
+        assert.equal(output.length, doubleReference.length);
+        for (let offset = 0; offset < output.length; offset += 8) {
+          assert.ok(Math.abs(output.readDoubleLE(offset) - doubleReference.readDoubleLE(offset)) <= 8e-15,
+            `intermediate sample ${offset / 8} differs from native FFmpeg`);
+        }
+        for (let n = 0; n < 4; n++) {
+          const planes = [0, 1].map(channel => {
+            const bytes = Buffer.alloc((n === 3 ? 67 : 512) * 8);
+            for (let i = 0; i < bytes.length / 8; i++) {
+              const offset = ((n * 512 + i) * 2 + channel) * 8;
+              output.copy(bytes, i * 8, offset, offset + 8);
+            }
+            return bytes;
+          });
+          expectedChecksums.push([checksum(Buffer.concat(planes)), planes.map(checksum).join(" ")]);
+        }
+      }
+      for (const [n, [sum, planeSums]] of expectedChecksums.entries()) {
+        assert.equal(lines[n],
+          `[ashowinfo] n:${n} pts:${n * 512} pts_time:${n * 0.064} fmt:${format} channels:2 chlayout:stereo rate:8000 nb_samples:${n === 3 ? 67 : 512} checksum:${sum} plane_checksums: [ ${planeSums} ]`);
+      }
+      if (outputFormat === "s16le") assert.equal(createHash("sha256").update(output).digest("hex"), pcmHash);
     }
-    assert.equal(createHash("sha256").update(fs.readFileSync("/out.pcm") as Buffer).digest("hex"), pcmHash);
   });
 }

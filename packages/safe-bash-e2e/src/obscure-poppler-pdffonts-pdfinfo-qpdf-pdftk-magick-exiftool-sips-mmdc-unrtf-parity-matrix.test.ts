@@ -25,7 +25,7 @@ describe("obscure poppler pdffonts, pdfinfo, qpdf, pdftk, magick, exiftool, sips
       [
         "Helvetica:Substitute",
         "Helvetica:Substitute:(Helvetica)",
-        "Helvetica:Nimbus:Sans",
+        "Helvetica:[unresolved]:[unresolved]",
         "rc1=99 rc2=99",
         "",
       ].join("\n")

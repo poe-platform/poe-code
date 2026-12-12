@@ -99,9 +99,9 @@ if (operation === "lint" || !existsSync(bindingManifest)) {
 if ((operation === "build" || operation === "test") && existsSync(bindingManifest)) {
   const output = path.join(packageDirectory, "dist");
   const dtsName = existsSync(path.join(packageDirectory, "src/index.d.ts")) ? "native.d.ts" : "index.d.ts";
-  const { digest: rustDigest } = computeRustInputsState();
   const pkgName = path.basename(packageDirectory);
-  const cacheDirs = resolveNapiCacheDirectories();
+  const cacheDirs = process.env.POE_CHECK_CACHE === "0" ? [] : resolveNapiCacheDirectories();
+  const rustDigest = cacheDirs.length ? computeRustInputsState().digest : undefined;
   if (operation === "test") {
     const hasCachedCargoTest = cacheDirs.some((base) =>
       existsSync(path.join(base, `${pkgName}-${rustDigest}`, "cargo-test.ok"))

@@ -62,6 +62,28 @@ test('Cargo targets isolate checkouts while preserving warm reuse and caller ove
   assert.equal(target({ CI: 'true' }), '/repo/out/rust-mcp-target');
 });
 
+for (const operation of ['build', 'test']) test(`uncached ${operation} bypasses warm artifacts and test markers`, context => {
+  const root = '/repo/packages/demo-rust';
+  const volume = Volume.fromJSON({
+    [`${root}/package.json`]: '{}', [`${root}/Cargo.toml`]: 'manifest',
+    [`${root}/bindings/Cargo.toml`]: 'binding', [`${root}/src/lib.rs`]: 'source',
+    [`${root}/src/index.d.ts`]: 'types',
+    '/repo/packages/unrelated-rust/src/lib.rs': 'unrelated source'
+  });
+  const calls = [];
+  run(volume, 'test', calls);
+  calls.length = 0;
+  const reads = context.mock.method(volume, 'readFileSync');
+  const writes = context.mock.method(volume, 'writeFileSync');
+  const copies = context.mock.method(volume, 'copyFileSync');
+  for (let attempt = 0; attempt < 2; attempt++) run(volume, operation, calls, { POE_CHECK_CACHE: '0' });
+  assert.equal(calls.filter(([command]) => command === '/node').length, 2, 'native builds execute despite cached artifacts');
+  assert.equal(calls.filter(([command, args]) => command === 'cargo' && args[0] === 'test').length, operation === 'test' ? 2 : 0);
+  assert.ok(reads.mock.calls.every(call => call.arguments[0] !== '/repo/packages/unrelated-rust/src/lib.rs'), 'cache bypass does not hash unrelated Rust inputs');
+  assert.ok(writes.mock.calls.every(call => !call.arguments[0].includes('napi-artifacts-v2')), 'cache bypass does not publish test markers');
+  assert.ok(copies.mock.calls.every(call => !call.arguments[0].includes('napi-artifacts-v2') && !call.arguments[1].includes('napi-artifacts-v2')), 'cache bypass does not restore or publish native artifacts');
+});
+
 for (const operation of ['build', 'test']) test(`shared Rust engines invalidate the native ${operation} cache`, () => {
   const volume = Volume.fromJSON({
     '/repo/packages/demo-rust/package.json': '{}',

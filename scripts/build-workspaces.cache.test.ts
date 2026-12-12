@@ -157,6 +157,20 @@ describe("workspace build caching", () => {
     expect(parseWorkspaceArguments(["--no-cache"])).toEqual({ mode: "build", cache: false });
     expect(parseWorkspaceArguments(["--test-unit", "--no-cache"]).cache).toBe(false);
   });
+  it("propagates fresh verification to build children without changing the parent environment", async () => {
+    const state = fixture();
+    const environment = Object.freeze({...state.environment});
+    await buildWorkspaces(state.root, {...state, environment, cache: false});
+    expect(state.spawn).toHaveBeenCalledWith(expect.any(String), expect.any(Array), expect.objectContaining({
+      env: expect.objectContaining({POE_CHECK_CACHE: "0"})
+    }));
+    expect(environment).not.toHaveProperty("POE_CHECK_CACHE");
+    state.spawn.mockClear();
+    await buildWorkspaces(state.root, {...state, environment});
+    expect(state.spawn).toHaveBeenCalledWith(expect.any(String), expect.any(Array), expect.objectContaining({
+      env: expect.objectContaining({POE_CHECK_CACHE: "1"})
+    }));
+  });
   it("restores successful build artifacts without executing npm again", async () => {
     const state = fixture();
     await buildWorkspaces(state.root, state);

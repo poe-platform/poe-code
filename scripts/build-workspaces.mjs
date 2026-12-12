@@ -650,16 +650,16 @@ export async function buildWorkspaces(rootDirectory, options = {}) {
   const plan = createWorkspaceBuildPlan(rootDirectory, fileSystem);
   assert.ok(workspace === undefined || affected === undefined, "Select a workspace or affected reference");
   const selected = { ...plan, ...selectBuildStages(plan, affected === undefined ? (workspace === undefined ? plan.workspaces.map(stage => stage.name) : [workspace]) : affectedWorkspaceNames(plan, affected, affectedFiles)) };
+  const caching = cache !== false && environment.TURBO_FORCE !== "true" && (cacheStore || (spawn === spawnChild && fileSystem === fs));
   let buildCache;
-  if (cache !== false && environment.TURBO_FORCE !== "true" && (cacheStore || (spawn === spawnChild && fileSystem === fs))
-    && selected.stages.some(stage => stage.manifest.scripts.build.split(" ").includes("tsc") || stage.manifest.scripts.build.includes("cargo.mjs build") || stage.manifest.scripts.build === "node scripts/build.mjs")) {
+  if (caching && selected.stages.some(stage => stage.manifest.scripts.build.split(" ").includes("tsc") || stage.manifest.scripts.build.includes("cargo.mjs build") || stage.manifest.scripts.build === "node scripts/build.mjs")) {
     const { prepareBuildCache } = await import("./check-cache.mjs");
     buildCache = prepareBuildCache(plan, selected.stages, { cacheStore, cacheFiles, environment, fileSystem });
   }
   const started = performance.now();
   let completed;
   try {
-    completed = await executeStages(selected, { environment, spawn, host, concurrency, dependencyOrder: true, taskCache: buildCache });
+    completed = await executeStages(selected, { environment: { ...environment, POE_CHECK_CACHE: caching ? "1" : "0" }, spawn, host, concurrency, dependencyOrder: true, taskCache: buildCache });
   } finally {
     buildCache?.flush();
   }

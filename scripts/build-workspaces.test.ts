@@ -254,7 +254,7 @@ describe("workspace graph admission", () => {
     }));
     const environment = { ...mock.environment, SAFE_FS_FUSE_HEADERS: "/owned/fuse3" };
     await expect(buildWorkspaces(root, { ...mock, fileSystem, environment })).resolves.toMatchObject({ builds: 1 });
-    expect(mock.start.mock.calls[0][2].env).toEqual(environment);
+    expect(mock.start.mock.calls[0][2].env).toEqual({...environment, POE_CHECK_CACHE: "0"});
   });
 
   for (const kind of ["cycle", "duplicate", "invalid-json", "missing-name", "empty-build", "local-config", "bad-layout", "bad-override", "unknown-override", "global-env", "local-env", "peer", "invalid-peers", "range", "conflict", "jsonc"]) {
@@ -347,7 +347,7 @@ describe("native npm execution and cleanup", () => {
     const environment = { ...mock.environment, npm_config_ignore_scripts: "false", NPM_CONFIG_IF_PRESENT: "false", npm_config_include_workspace_root: "false" };
     try {
       await expect(buildWorkspaces(owned.root, { host: mock.host, spawn: mock.spawn, environment })).resolves.toMatchObject({ builds: 2 });
-      expect(mock.start.mock.calls[0][2].env).toEqual(environment);
+      expect(mock.start.mock.calls[0][2].env).toEqual({...environment, POE_CHECK_CACHE: "0"});
     } finally { owned.remove(); }
   });
 
@@ -357,8 +357,8 @@ describe("native npm execution and cleanup", () => {
       const result = await buildWorkspaces(owned.root, { host: mock.host, spawn: mock.spawn, environment: mock.environment });
       expect(result.builds).toBe(2);
       expect(mock.start.mock.calls).toEqual([
-        [process.execPath, [mock.environment.npm_execpath, "--prefix", owned.root, "run", "build", "--workspace=packages/beta", "--include-workspace-root=false", "--if-present=false"], { cwd: owned.root, env: mock.environment, stdio: "inherit", detached: true }],
-        [process.execPath, [mock.environment.npm_execpath, "--prefix", owned.root, "run", "build", "--workspace=packages/alpha", "--include-workspace-root=false", "--if-present=false"], { cwd: owned.root, env: mock.environment, stdio: "inherit", detached: true }]
+        [process.execPath, [mock.environment.npm_execpath, "--prefix", owned.root, "run", "build", "--workspace=packages/beta", "--include-workspace-root=false", "--if-present=false"], { cwd: owned.root, env: {...mock.environment, POE_CHECK_CACHE: "0"}, stdio: "inherit", detached: true }],
+        [process.execPath, [mock.environment.npm_execpath, "--prefix", owned.root, "run", "build", "--workspace=packages/alpha", "--include-workspace-root=false", "--if-present=false"], { cwd: owned.root, env: {...mock.environment, POE_CHECK_CACHE: "0"}, stdio: "inherit", detached: true }]
       ]);
       expect(mock.host.listenerCount("SIGINT")).toBe(0);
       expect(mock.host.listenerCount("SIGTERM")).toBe(0);

@@ -579,7 +579,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           }
           // Writer single underlines sit 13/120 em below the baseline; strikes use font metrics.
           bytes[90] = (counted ? 2 : 0) | (runUnderline ? 16 : 0) | (runStrike ? 32 : 0);
-          if (runPosition?.offset) {
+          if (runPosition && (runPosition.offset || runPosition.scale !== 100)) {
             const base = size ?? (heading ? 18 : bodyFontSize);
             const face = docxFontFamilies[Number(family ?? 0n) - 1] ?? "Helvetica";
             if (Math.abs(runPosition.offset) <= 100) {

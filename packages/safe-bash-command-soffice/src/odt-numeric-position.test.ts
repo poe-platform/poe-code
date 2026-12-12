@@ -35,10 +35,13 @@ const close = (actual: number, expected: number, label: string, tolerance = 0.01
 // Recorded LibreOffice WASM 24.8.8.0.0, @matbee/libreoffice-converter 2.7.2,
 // source d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Coordinates measured from page top.
 for (const route of ["command", "file"] as const) {
-  for (const [name, size, baseline, marker, next] of [
-    ["negative", 8.4, 65.25, 68.7, 81.75],
-    ["positive", 8.4, 65.35, 61.9, 79.15],
-    ["zero", 12, 65.25, 65.25, 79.05]
+  for (const [name, size, baseline, marker, next, advance] of [
+    ["negative", 8.4, 65.25, 68.7, 81.75, 35.94],
+    ["positive", 8.4, 65.35, 61.9, 79.15, 35.94],
+    ["zero", 12, 65.25, 65.25, 79.05, 51.34],
+    ["zero50", 6, 65.25, 65.25, 79.05, 25.65],
+    ["zero70", 8.4, 65.25, 65.25, 79.05, 35.95],
+    ["zerodefault", 12, 65.25, 65.25, 79.05, 51.34]
   ] as const) test(`ODT numeric ${name} position matches recorded WASM geometry (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-numeric-position/odt-numeric-position-${name}.odt`, import.meta.url)));
     const {height, glyphs} = await convert(input, route);
@@ -48,15 +51,18 @@ for (const route of ["command", "file"] as const) {
       close(glyph.fontSize, shifted ? size : 12, "font size");
       close(height - glyph.baselineY, index >= 19 ? next : shifted ? marker : baseline, "baseline");
     }
-    if (name !== "zero") close(glyphs[13]!.matrix[4] - glyphs[7]!.matrix[4], 35.94, "following-run advance");
+    close(glyphs[13]!.matrix[4] - glyphs[7]!.matrix[4], advance, "following-run advance", 0.02);
   });
-  for (const size of [12, 24]) for (const offset of [-25, 0, 25]) test(`ODT numeric ${offset}% inherits and resets at ${size}pt (${route})`, async () => {
-    const {glyphs} = await convert(document('A<text:span text:style-name="Child">B<text:span>C</text:span><text:span text:style-name="Normal">D</text:span>E</text:span>F', size, `${offset}% ${offset ? 70 : 100}%`), route);
+  for (const size of [12, 24]) for (const [position, offset, scale] of [
+    ["-25% 70%", -25, 70], ["25% 70%", 25, 70], ["0% 100%", 0, 100],
+    ["0% 50%", 0, 50], ["0% 70%", 0, 70], ["0%", 0, 100]
+  ] as const) test(`ODT numeric ${position} inherits and resets at ${size}pt (${route})`, async () => {
+    const {glyphs} = await convert(document('A<text:span text:style-name="Child">B<text:span>C</text:span><text:span text:style-name="Normal">D</text:span>E</text:span>F', size, position), route);
     assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDEFNext");
     const rise = offset / 25 * (size === 12 ? 3.45 : 6.9);
     for (const [index, glyph] of glyphs.slice(0, 6).entries()) {
-      const shifted = offset !== 0 && "BCE".includes(glyph.unicode);
-      close(glyph.fontSize, shifted ? size * 0.7 : size, glyph.unicode);
+      const shifted = "BCE".includes(glyph.unicode);
+      close(glyph.fontSize, shifted ? size * scale / 100 : size, glyph.unicode);
       close(glyph.baselineY - glyphs[0]!.baselineY, shifted ? rise : 0, "nested baseline");
       if (index) close(glyph.matrix[4] - glyphs[index - 1]!.matrix[4], glyphs[index - 1]!.fontSize * [0.667, 0.667, 0.722, 0.722, 0.667][index - 1]!, "nested advance");
     }

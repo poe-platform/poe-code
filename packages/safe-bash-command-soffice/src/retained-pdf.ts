@@ -726,7 +726,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let measurementStyle = await measurementStyles?.next();
     const paragraphStyle = measurementStyle && !measurementStyle.done ? measurementStyle.value : undefined;
-    let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = 0, descent = hasEscapement ? 0 : size * 0.25, natural = 0;
+    let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = 0, descent = hasEscapement || hasInlineImages ? 0 : size * 0.25, natural = 0, hasImage = false;
     let gapUnits = 0, gapPosition = 0, whitespace = false;
     let tab = -1, spanUnits = 0, decimalUnits: number | undefined, wordDecimal: number | undefined;
     const finishTab = async () => {
@@ -747,14 +747,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await words.set(BigInt(count * 9 + 4), BigInt(Math.ceil(descent * 1000)));
       await words.set(BigInt(count * 9 + 5), BigInt(gapUnits));
       await words.set(BigInt(count * 9 + 6), BigInt(gapPosition));
-      await words.set(BigInt(count * 9 + 7), 0n);
+      // Record kind: ordinary word (0), tab (1), or inline image (2).
+      await words.set(BigInt(count * 9 + 7), hasImage ? 2n : 0n);
       await words.set(BigInt(count * 9 + 8), BigInt(Math.round(natural * 1_000_000)));
       if (tab >= 0) {
         if (spanUnits) spanUnits += gapUnits;
         if (decimalUnits === undefined && wordDecimal !== undefined) decimalUnits = spanUnits + wordDecimal;
         spanUnits += wordUnits;
       }
-      count++; wordBytes = 0; wordUnits = 0; wordDecimal = undefined; ascent = 0; descent = hasEscapement ? 0 : size * 0.25; natural = 0;
+      count++; wordBytes = 0; wordUnits = 0; wordDecimal = undefined; ascent = 0; descent = hasEscapement || hasInlineImages ? 0 : size * 0.25; natural = 0; hasImage = false;
     };
     let previousCharacter = "", previousStyle = paragraphStyle;
     const scan = async (value: string) => {
@@ -825,15 +826,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             descent = Math.max(descent, d);
             natural = Math.max(natural, a + d);
           } else {
+            descent = Math.max(descent, math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : active?.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : hasInlineImages ? Math.round(docxFontDescent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * 20) / 20 : runSize * 0.25);
             natural = Math.max(natural, runHeight, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
             ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frame ? docxFontAscent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
               : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, textAscent, textDescent)) : docxParagraphAscent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) + ascentOffset);
-            descent = Math.max(descent, math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : (active?.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25) * runSize);
           }
           if (!wordBytes) start = position;
           if (character === "." && wordDecimal === undefined) wordDecimal = wordUnits;
           wordBytes += bytes; wordUnits += units;
-          if (image) { await finishWord(); gapUnits = 0; gapPosition = position + bytes; }
+          if (image) { hasImage = true; await finishWord(); gapUnits = 0; gapPosition = position + bytes; }
         }
         position += bytes;
       }
@@ -851,7 +852,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const next = Number(await words.get(BigInt(word * 9 + 2)));
         const space = Number(await words.get(BigInt(word * 9 + 5)));
         if (next) mathHeight += Math.max(0, Number(await words.get(BigInt(word * 9 + 3))) / 1000 - size) + Math.max(0, Number(await words.get(BigInt(word * 9 + 4))) / 1000 - size * 0.25);
-        if (await words.get(BigInt(word * 9 + 7))) {
+        if (await words.get(BigInt(word * 9 + 7)) === 1n) {
           units = (await tabPosition(word, lineIndent(lines === 1) + units / unitScale) - lineIndent(lines === 1)) * unitScale;
         }
         else if (!next) { lines++; units = 0; }
@@ -874,9 +875,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const measuredLines = !!text.pageSize || !!text.pageSizeAt || !!spacingRule || !!frame || columns;
     const measureLine = async (first: number, firstLine: boolean) => {
       let end = first;
-      let units = 0, ascent = 0, descent = hasEscapement ? 0 : size * 0.25, natural = 0, gaps = 0, hasTab = false;
+      let units = 0, ascent = 0, descent = hasEscapement || hasInlineImages ? 0 : size * 0.25, natural = 0, gaps = 0, hasTab = false, hasImage = false;
       while (end < count) {
-        if (await words.get(BigInt(end * 9 + 7))) {
+        if (await words.get(BigInt(end * 9 + 7)) === 1n) {
           hasTab = true;
           units = (await tabPosition(end, lineIndent(firstLine) + units / unitScale) - lineIndent(firstLine)) * unitScale;
           end++; continue;
@@ -888,6 +889,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           break;
         }
         if (end > first && units + space + next > lineMaximum(firstLine)) break;
+        hasImage ||= await words.get(BigInt(end * 9 + 7)) === 2n;
         natural = Math.max(natural, Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000);
         ascent = Math.max(ascent, Number(await words.get(BigInt(end * 9 + 3))) / 1000);
         descent = Math.max(descent, Number(await words.get(BigInt(end * 9 + 4))) / 1000);
@@ -896,7 +898,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       natural ||= (frame ? docxFontAscent(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) + docxFontDescent(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) : docxFontHeight(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily));
       if (!ascent && !frame) ascent = docxParagraphAscent(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) + ascentOffset;
-      if (hasEscapement) natural = Math.max(natural, ascent - ascentOffset + descent);
+      // Combine portions after wrapping: the tallest image and deepest font
+      // can belong to different words on the same line.
+      if (hasEscapement || hasImage) natural = Math.max(natural, ascent - ascentOffset + descent);
       const extraAbove = ascent - baselineInset, extraBelow = descent - size * 0.25;
       if ((extraAbove || extraBelow) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
       const advance = docxLineAdvance(natural, spacingRule);
@@ -1077,7 +1081,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       let paintedCharacter = "", paintedStyle: typeof paragraphStyle;
       for (let word = first; !shaped && word < end; word++) {
-        if (await words.get(BigInt(word * 9 + 7))) {
+        if (await words.get(BigInt(word * 9 + 7)) === 1n) {
           paintedCharacter = "";
           await finishLink();
           const next = columnLeft() + await tabPosition(word, x - columnLeft());

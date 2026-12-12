@@ -1093,6 +1093,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const text = block.text ?? "", styles = block.styles ?? [];
       const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);
       let textAscent = 0, textDescent = 0;
+      const hasInlineImages = styles.some(style => style.image);
       if (styles.some(style => style.math)) for (const style of styles) {
         const surroundingSize = style.size ?? size;
         const a = docxParagraphAscent(surroundingSize, heading || !!style.bold, !!style.italic, style.fontFamily);
@@ -1200,7 +1201,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const equations = [];
         // Layouts without page margins already anchor the default-font baseline.
         const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading);
-        let ascent = 0, descent = graphicOnly ? 0 : size * 0.25, natural = 0, covered = start, hasImage = false;
+        let ascent = 0, descent = graphicOnly || hasInlineImages ? 0 : size * 0.25, natural = 0, covered = start, hasImage = false;
         for (let index = styleIndex; styles[index] && styles[index]!.start < end; index++) {
           const style = styles[index]!;
           if (style.end <= start) continue;
@@ -1215,7 +1216,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           natural = Math.max(natural, docxFontHeight(runSize, heading || !!style.bold, !!style.italic, style.fontFamily));
           ascent = Math.max(ascent, style.image ? style.image.height : style.math ? Math.max(textAscent + ascentOffset, style.math.ascent * runSize + docxMathRise(style.math, textAscent, textDescent))
             : docxParagraphAscent(runSize, heading || !!style.bold, !!style.italic, style.fontFamily) + ascentOffset);
-          descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, textAscent, textDescent)) : (style.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25) * runSize);
+          descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, textAscent, textDescent)) : style.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : hasInlineImages ? Math.round(docxFontDescent(runSize, heading || !!style.bold, !!style.italic, style.fontFamily) * 20) / 20 : runSize * 0.25);
         }
         if (covered < end) {
           natural = Math.max(natural, docxFontHeight(size, heading));

@@ -47,6 +47,46 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     assert.equal(createHash("sha256").update(image.decodedRgba!.filter((_, index) => index % 4 !== 3)).digest("hex"), "0c1137f9b39d2e51597206946cd094e83843c54df16d058828a6e3112ced5df5");
   });
 
+  for (const size of [8, 12, 24, 36]) for (const picture of [false, true]) {
+    it(`matches following-line baselines at ${size}pt, image=${picture} (${route})`, async () => {
+      const text = inline.replace("\\fs24", `\\fs${size * 2}`)
+        .replace("Before ", "H ").replace(" After", "\\line H\\line H\\line H\\line H");
+      const input = picture ? text : text.slice(0, text.indexOf("{\\pict")) + text.slice(text.indexOf("}\\line") + 1);
+      const pdf = await convert(input), page = pdf.getPage(0);
+      const glyphs = page.evaluateDisplayList().glyphs.filter(glyph => glyph.unicode === "H");
+      assert.equal(glyphs.length, 5);
+      const first = picture ? 112 : 72 + new Map([[8, 7.5], [12, 11.25], [24, 22.55], [36, 33.8]]).get(size)!;
+      for (const [index, glyph] of glyphs.entries()) {
+        assert.ok(Math.abs(page.height - glyph.baselineY - (first + index * size * 1.15)) < 0.1,
+          `line ${index}: ${page.height - glyph.baselineY}, expected ${first + index * size * 1.15}`);
+      }
+    });
+  }
+
+  for (const boundary of ["line", "par"]) for (const neighbor of ["before", "after"]) {
+    it(`uses the largest neighboring font descent ${neighbor} the image before ${boundary} (${route})`, async () => {
+      const text = inline.replace("Before ", neighbor === "before" ? "{\\fs72 H} " : "H ")
+        .replace(" After", `${neighbor === "after" ? " {\\fs72 H}" : ""}\\${boundary} H`);
+      const pdf = await convert(text), page = pdf.getPage(0), display = page.evaluateDisplayList();
+      assert.ok(Math.abs(page.height - display.glyphs[0]!.baselineY - 112) < 0.1);
+      assert.ok(Math.abs(page.height - display.glyphs.at(-1)!.baselineY - 130.85) < 0.1,
+        `following baseline ${page.height - display.glyphs.at(-1)!.baselineY}`);
+      assert.equal(display.images[0]!.matrix[3], 40);
+    });
+  }
+
+  for (const spacing of ["", "\\sl480\\slmult1", "\\sl-600\\slmult0", "\\sl600\\slmult0"]) {
+    it(`keeps small inline images within the authored line spacing ${spacing} (${route})`, async () => {
+      const text = inline.replace("Before ", `${spacing}H `).replace(" After", "\\line H\\line H")
+        .replace("\\picwgoal1600\\pichgoal800", "\\picwgoal400\\pichgoal200");
+      const plain = text.slice(0, text.indexOf("{\\pict")) + text.slice(text.indexOf("}\\line") + 1);
+      const imagePdf = await convert(text), plainPdf = await convert(plain);
+      const baselines = (pdf: PdfDocument) => pdf.getPage(0).evaluateDisplayList().glyphs
+        .filter(glyph => glyph.unicode === "H").map(glyph => glyph.baselineY);
+      assert.deepEqual(baselines(imagePdf), baselines(plainPdf));
+    });
+  }
+
   it(`wraps a large RTF picture and advances following lines without overlap (${route})`, async () => {
     const pdf = await convert(inline.replace("\\picwgoal1600\\pichgoal800", "\\picwgoal9000\\pichgoal2400"));
     const display = pdf.getPage(0).evaluateDisplayList(), image = display.images[0]!;

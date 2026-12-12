@@ -401,9 +401,10 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     const table = tables.at(-1);
     if (table) {
       if (table.cell !== undefined) {
-        if ((style.uri || style.color || style.bold || style.italic || style.fontFamily || style.underline || style.strike || style.size !== undefined) && value)
+        // Writer's HTML default is 12pt in cells as well as body paragraphs.
+        if (value)
           table.styles.push({start: table.cell.length, end: table.cell.length + value.length,
-            bold: style.bold ?? false, italic: style.italic ?? false, fontFamily: style.fontFamily, size: style.size, color: style.color, uri: style.uri,
+            bold: style.bold ?? false, italic: style.italic ?? false, fontFamily: style.fontFamily, size: style.size ?? 12, color: style.color, uri: style.uri,
             underline: style.underline ?? 0,
             ...(style.strike ? {strike: style.strike} : {})});
         table.cell += value;

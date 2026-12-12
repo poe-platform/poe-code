@@ -26,6 +26,18 @@ async function convert(body: string, route: "command" | "file") {
 // Recorded @matbee/libreoffice-converter@2.7.2 WASM controls preserve
 // 12pt paragraphs and 24pt Target spans identically in body and table cells.
 for (const route of ["command", "file"] as const) {
+  // Recorded WASM controls render all four inputs at 12pt, including plain cells.
+  for (const [name, body] of [
+    ["body", '<p style="font-family:Arial;margin:0">Default</p>'],
+    ["Arial cell", '<table><tr><td style="font-family:Arial">Default</td></tr></table>'],
+    ["explicit cell", '<table><tr><td style="font-family:Arial;font-size:12pt">Default</td></tr></table>'],
+    ["plain cell", '<table><tr><td>Default</td></tr></table>'],
+  ] as const) test(`HTML ${name} uses recorded Writer default size (${route})`, async () => {
+    const display = await convert(body, route);
+    assert.deepEqual(display.glyphs.map(glyph => [glyph.unicode, glyph.fontSize]),
+      Array.from("Default", character => [character, 12]));
+  });
+
   for (const mixed of [false, true]) test(`HTML cell retains recorded WASM ${mixed ? "12/24/12pt" : "12pt"} sizes (${route})`, async () => {
     const paragraph = `<p style="font-family:Arial;font-size:12pt;margin:0">Before ${mixed ? '<span style="font-size:24pt">Target</span>' : "Target"} After</p>`;
     for (const body of [paragraph, `<table><tr><td>${paragraph}</td></tr></table>`]) {
@@ -38,7 +50,7 @@ for (const route of ["command", "file"] as const) {
   test(`HTML cell sizes survive whitespace, nested smaller spans and resets (${route})`, async () => {
     const display = await convert('<div style="font-size:12pt"><table><tr><td> \tBefore <span style="font-size:24pt">Large<span style="font-size:8pt!important;font-size:18pt">é&amp;<b>B</b><span style="font-size:12pt">Reset</span>Small</span>Large</span> After </td></tr><tr><td>Inherited</td></tr></table></div><table><tr><td>CellDefault</td></tr></table><p>BodyDefault</p>', route);
     const runs = [["Before ", 12], ["Large", 24], ["é&B", 8], ["Reset", 12], ["Small", 8], ["Large", 24],
-      [" AfterInherited", 12], ["CellDefault", 10], ["BodyDefault", 12]] as const;
+      [" AfterInherited", 12], ["CellDefault", 12], ["BodyDefault", 12]] as const;
     assert.deepEqual(display.glyphs.map(glyph => [glyph.unicode, glyph.fontSize]),
       runs.flatMap(([text, size]) => Array.from(text, character => [character, size])));
     assert.ok(display.glyphs.find(glyph => glyph.unicode === "B" && glyph.fontSize === 8)?.fontName?.includes("Bold"));
@@ -47,7 +59,7 @@ for (const route of ["command", "file"] as const) {
   test(`HTML mixed-size cells wrap and grow rows without overlap (${route})`, async () => {
     const words = Array<string>(16).fill("WW").join(" ");
     const display = await convert(`<table><tr><td style="font-size:12pt">Before <span style="font-size:24pt">${words}</span> After</td><td>Adjacent</td></tr><tr><td>Next</td></tr></table>`, route);
-    const glyphs = display.glyphs, end = glyphs.findIndex(glyph => glyph.unicode === "A" && glyph.fontSize === 10);
+    const glyphs = display.glyphs, end = glyphs.length - "AdjacentNext".length;
     const cell = glyphs.slice(0, end), lines = [...new Set(cell.map(glyph => glyph.baselineY))];
     assert.equal(cell.map(glyph => glyph.unicode).join("").split(" ").join(""), `Before${words.split(" ").join("")}After`);
     assert.ok(cell.some(glyph => glyph.fontSize === 24));
@@ -60,7 +72,26 @@ for (const route of ["command", "file"] as const) {
     assert.ok(cell.every(glyph => glyph.bbox[0] >= cell[0]!.matrix[4] && glyph.bbox[2] < glyphs[end]!.matrix[4]),
       "wrapped text stays in its column");
     assert.equal(glyphs.slice(end).map(glyph => glyph.unicode).join(""), "AdjacentNext");
+    assert.ok(glyphs.slice(end).every(glyph => glyph.fontSize === 12));
     assert.ok(Math.min(...cell.map(glyph => glyph.bbox[1])) > Math.max(...glyphs.slice(-4).map(glyph => glyph.bbox[3])));
+  });
+
+  test(`HTML cell defaults preserve wrapping and adjacent cells (${route})`, async () => {
+    const body = `<table width="200"><tr><td>Before ${"word ".repeat(12)}<br>After</td><td>Adjacent</td></tr><tr><td>Next</td></tr></table>`;
+    const implicit = await convert(body, route);
+    const explicit = await convert(`<div style="font-size:12pt">${body}</div>`, route);
+    assert.deepEqual(implicit.glyphs.map(glyph => [glyph.unicode, glyph.fontSize, glyph.matrix, glyph.bbox]),
+      explicit.glyphs.map(glyph => [glyph.unicode, glyph.fontSize, glyph.matrix, glyph.bbox]));
+    assert.ok(implicit.glyphs.every(glyph => glyph.fontSize === 12));
+    assert.ok(new Set(implicit.glyphs.map(glyph => glyph.baselineY)).size > 3);
+    assert.equal(implicit.glyphs.map(glyph => glyph.unicode).join("").split(" ").join(""),
+      `Before${"word".repeat(12)}AfterAdjacentNext`);
+  });
+
+  test(`HTML ancestor, cell and span sizes override the default without leaking (${route})`, async () => {
+    const display = await convert('<div style="font-size:24pt"><table><tr><td>A<span style="font-size:8pt">B</span>C</td><td style="font-size:8pt">D<span style="font-size:24pt">E</span>F</td><td>G</td></tr></table></div><table><tr><td>H<span style="font-size:24pt">I</span>J</td><td>K</td></tr></table>', route);
+    assert.deepEqual(display.glyphs.map(glyph => [glyph.unicode, glyph.fontSize]),
+      Array.from("ABCDEFGHIJK", (character, index) => [character, [24, 8, 24, 8, 24, 8, 24, 12, 24, 12, 12][index]]));
   });
 
   test(`HTML sized cell paragraphs keep images between wrapped text (${route})`, async () => {

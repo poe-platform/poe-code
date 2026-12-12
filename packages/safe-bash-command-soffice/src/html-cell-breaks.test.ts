@@ -37,7 +37,7 @@ for (const route of ["command", "file"] as const) {
     let offset = 0;
     const top = glyphs[0]!.baselineY;
     for (const [index, line] of lines.entries()) {
-      for (const glyph of glyphs.slice(offset, offset + line.length)) assert.equal(glyph.baselineY, top - index * 15);
+      for (const glyph of glyphs.slice(offset, offset + line.length)) assert.ok(Math.abs(glyph.baselineY - (top - index * 13.8)) < 0.01);
       offset += line.length;
     }
     assert.equal(display.glyphs.slice(cellText.length).map(glyph => glyph.unicode).join(""), "NeighborNextBody");

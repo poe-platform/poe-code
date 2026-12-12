@@ -1856,7 +1856,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
       else if (story && step.kind === "text") {
         if (step.value === "\n") { story.endLine(); storyFirstLine = false; footerLineDescent = 0; }
         else {
-          const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!;
+          const fontFamily = step.font === -1 ? "Times-Roman" : docxFontFamilies[fonts.get(step.font) ?? 0]!;
           if (storyKind === "header" && storyFirstLine) stories.headerAscent = Math.max(stories.headerAscent ?? 0, docxParagraphAscent(step.size, step.bold, step.italic, fontFamily));
           if (storyKind === "footer") {
             footerLineDescent = Math.max(footerLineDescent, Math.round(docxFontDescent(step.size, step.bold, step.italic, fontFamily) * 20) / 20);

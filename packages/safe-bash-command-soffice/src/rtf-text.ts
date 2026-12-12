@@ -93,7 +93,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       yield { kind: "group-write", index: depth * 15, value: hidden ? 1 : 0 };
       yield { kind: "group-write", index: depth * 15 + 1, value: bold ? 1 : 0 };
       yield { kind: "group-write", index: depth * 15 + 2, value: fontSize };
-      yield { kind: "group-write", index: depth * 15 + 3, value: font };
+      yield { kind: "group-write", index: depth * 15 + 3, value: font + 1 };
       yield { kind: "group-write", index: depth * 15 + 4, value: italic ? 1 : 0 };
       yield { kind: "group-write", index: depth * 15 + 5, value: color };
       yield { kind: "group-write", index: depth * 15 + 6, value: underline ? 1 : 0 };
@@ -134,7 +134,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
         hidden = Boolean(yield { kind: "group-read", index: depth * 15 });
         bold = Boolean(yield { kind: "group-read", index: depth * 15 + 1 });
         fontSize = (yield { kind: "group-read", index: depth * 15 + 2 }) ?? 24;
-        font = (yield { kind: "group-read", index: depth * 15 + 3 }) ?? defaultFont;
+        font = ((yield { kind: "group-read", index: depth * 15 + 3 }) ?? defaultFont + 1) - 1;
         italic = Boolean(yield { kind: "group-read", index: depth * 15 + 4 });
         color = (yield { kind: "group-read", index: depth * 15 + 5 }) ?? 0;
         unicodeFallback = (yield { kind: "group-read", index: depth * 15 + 7 }) ?? 1;
@@ -231,6 +231,9 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           else if (word === "landscape") landscape = true;
           else if (word === "header" || word === "footer") {
             if (pending) { yield pending; pending = undefined; }
+            // Footer substreams start with an implicit serif font, not the body's selection.
+            // Group storage offsets the index by one to retain it in an unsigned table.
+            if (word === "footer") font = -1;
             storyDepth = depth; storyKind = word; yield { kind: storyKind, active: true };
           }
           else if (["margl", "margr", "margt", "margb", "headery", "footery"].includes(word) && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {

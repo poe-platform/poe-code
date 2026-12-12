@@ -139,7 +139,7 @@ export class RetainedRtfText {
       else if (story && step.kind === "text") {
         if (step.value === "\n") { story.endLine(); storyFirstLine = false; footerLineDescent = 0; }
         else {
-          const fontFamily = docxFontFamilies[Number(await fonts.get(BigInt(step.font)) ?? 0n)]!;
+          const fontFamily = step.font === -1 ? "Times-Roman" : docxFontFamilies[Number(await fonts.get(BigInt(step.font)) ?? 0n)]!;
           if (storyKind === "header" && storyFirstLine) stories.headerAscent = Math.max(stories.headerAscent ?? 0, docxParagraphAscent(step.size, step.bold, step.italic, fontFamily));
           if (storyKind === "footer") {
             footerLineDescent = Math.max(footerLineDescent, Math.round(docxFontDescent(step.size, step.bold, step.italic, fontFamily) * 20) / 20);

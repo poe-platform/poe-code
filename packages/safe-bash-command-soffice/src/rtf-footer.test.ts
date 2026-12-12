@@ -6,9 +6,10 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 for (const mode of ["sync", "async", "command", "file"] as const) {
-  for (const distance of [undefined, 720, 360]) it(`repeats the RTF footer without moving body text (${mode}, ${distance})`, async () => {
-    const footer = distance === undefined ? "" : String.raw`\footery${distance}{\footer\pard\f0\fs24 FOOTER {\b\i\cf1\ul\strike marker}\par}`;
-    const input = new TextEncoder().encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}}{\colortbl;\red255;}\margl1440\margr1440\margt1440\margb1440${footer}\f0\fs24 First page\page Second page\par}`);
+  for (const font of ["", String.raw`\f0`, String.raw`\f1`])
+  for (const distance of [undefined, 720, 360]) it(`repeats the RTF footer without moving body text (${mode}, ${distance}, ${font || "implicit font"})`, async () => {
+    const footer = distance === undefined ? "" : String.raw`\footery${distance}{\footer\pard${font}\fs24 FOOTER {\b\i\cf1\ul\strike marker}\par}`;
+    const input = new TextEncoder().encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}{\f1 Times New Roman;}}{\colortbl;\red255;}\margl1440\margr1440\margt1440\margb1440\f0\fs24${footer} First page\page Second page\par}`);
     const original = input.slice(), args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.rtf"];
     let output: Uint8Array;
     if (mode === "command" || mode === "file") {
@@ -40,7 +41,8 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
       assert.equal(story.map(g => g.unicode).join(""), distance === undefined ? "" : "FOOTER marker");
       if (distance !== undefined) {
         assert.ok(story.every(g => Math.abs(792 - g.baselineY - (792 - distance / 20 - 2.6)) <= 0.051));
-        assert.ok(story.slice(7).every(g => g.fontName === "Helvetica-BoldOblique" && g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
+        assert.ok(story.slice(0, 7).every(g => g.fontName === (font === String.raw`\f0` ? "Helvetica" : "Times-Roman")));
+        assert.ok(story.slice(7).every(g => g.fontName === (font === String.raw`\f0` ? "Helvetica-BoldOblique" : "Times-BoldItalic") && g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
         assert.equal(pdf.getPage(page).evaluateDisplayList().paths.filter(path => path.strokeColor).length, 2);
       }
     }

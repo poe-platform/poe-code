@@ -173,7 +173,7 @@ it.each([["cmp", "createCmpCommand"], ["truncate", "createTruncateCommand"]])("t
 // for one private, dependency-free file per source workspace.
 it("ships the installed published closures", async () => {
   const entryPoints = Object.fromEntries([
-    "graphviz-ast", "audio-ast", "ts-ast", "safe-bash-graphviz-engine",
+    "audio-ast", "ts-ast", "safe-bash-graphviz-engine",
     "safe-bash-command-dot", "safe-bash-command-neato", "safe-bash-command-svgo",
     "safe-bash-command-audio", "safe-bash-command-ffprobe", "safe-bash-command-sox",
     "safe-bash-command-soxi", "safe-bash-command-ast-grep", "safe-bash-command-rgrep",
@@ -181,9 +181,7 @@ it("ships the installed published closures", async () => {
     const specifier = Object.keys({...manifest.devDependencies, ...manifest.dependencies}).find(key => key.split("/").at(-1) === name) ?? "@poe-code/" + name;
     const pkg = JSON.parse(readFileSync(path.join(installedPackage(specifier), "package.json"), "utf8"));
     expect(pkg.private).not.toBe(true);
-    const owner = specifier === "@poe-code/graphviz-ast"
-      ? JSON.parse(readFileSync(path.join(installedPackage("safe-bash-graphviz-engine"), "package.json"), "utf8")) : manifest;
-    expect((owner.dependencies?.[specifier] ?? owner.devDependencies[specifier])).toContain(pkg.version);
+    expect((manifest.dependencies?.[specifier] ?? manifest.devDependencies[specifier])).toContain(pkg.version);
     return [name, publishedEntry(specifier, ".", "workerd")];
   }));
   const result = await build({ ...publishedOptions("workerd"), entryPoints });

@@ -743,8 +743,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const before = await properties.spacing.get(spacingKey), after = await properties.spacing.get(spacingKey + 1n);
                   const line = await properties.spacing.get(spacingKey + 2n), rule = await properties.spacing.get(spacingKey + 3n);
                   const alignment = await properties.alignments.get(key);
+                  const tabPosition = await properties.tabStops.get(key), tabStops: number[] = [];
+                  if (tabPosition !== undefined) {
+                    const position = Number(tabPosition), count = (await storage.read(position, 1))[0]!;
+                    const bytes = await storage.read(position + 1, count * 8), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+                    for (let index = 0; index < count; index++) tabStops.push(view.getFloat64(index * 8));
+                  }
                   content.parts.push({
                     alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
+                    ...(tabStops.length ? {tabStopsTwips: tabStops} : {}),
                     ...(before === undefined ? {} : {before: Number(before - 1n) / 20}),
                     ...(after === undefined ? {} : {after: Number(after - 1n) / 20}),
                     ...(line === undefined ? {} : {lineSpacing: {line: Number(line), rule: rule === 1n ? "exact" : rule === 2n ? "atLeast" : "auto"}})

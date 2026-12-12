@@ -232,6 +232,9 @@ pub(super) fn recover<'a>(
             && !trailer.iter().any(|(key, _)| key.as_ref() == k)
         {
             trailer.push((k.into(), Value::Ref(id)));
+            if qpdf && k == b"Root" {
+                objects.recovered_trailer = Some(Value::Dict(trailer.clone()));
+            }
         }
     }
     let trailer = Value::Dict(trailer);

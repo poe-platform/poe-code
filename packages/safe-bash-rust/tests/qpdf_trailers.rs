@@ -7,7 +7,7 @@ use safe_bash_rust::{
 use std::sync::Arc;
 
 #[test]
-fn recovered_trailer_inspection_matches_qualified_expectations() {
+fn recovered_trailer_inspection_matches_backend_expectations() {
     let strict = json::parse(
         include_bytes!("fixtures/strict-catalogs.json"),
         Default::default(),
@@ -60,7 +60,8 @@ fn recovered_trailer_inspection_matches_qualified_expectations() {
             },
         );
         let result = shell.exec(&format!("qpdf in.pdf {flags}")).unwrap();
-        // Native overrides are qualified against QPDF 12.4.2.
+        // Native Rust snapshots retain backend-specific recovery diagnostics.
+        // The trailerless regression below checks native QPDF status and stdout.
         let report = fixture.get("native").unwrap_or(&fixture);
         let Value::Number(status) = report.get("status").unwrap() else {
             panic!()
@@ -178,4 +179,86 @@ fn catalog_type_references_and_repair_warnings() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn trailerless_catalog_is_visible_without_synthesizing_size() {
+    let corpus = json::parse(
+        include_bytes!("fixtures/recovered-catalogs.json"),
+        Default::default(),
+    )
+    .unwrap();
+    let Some(Value::String(pdf)) = corpus
+        .get("cases")
+        .and_then(|cases| cases.get("catalog-without-trailer"))
+        .and_then(|case| case.get("pdf"))
+    else {
+        panic!("missing trailerless fixture")
+    };
+    let original =
+        String::from_utf8(base64_decode(&String::from_utf16(pdf).unwrap()).unwrap()).unwrap();
+    assert_eq!(original.len(), 207);
+    assert!(original.ends_with("%%EOF\n"));
+    // QPDF 12.4.2 returns this Root dictionary and one page for both inputs.
+    // Recovery warning wording is intentionally not compared with native QPDF.
+    for input in [
+        original.clone(),
+        original.replace("%%EOF", "trailer << /Root 1 0 R >>\n%%EOF"),
+    ] {
+        for (operation, stdout) in [
+            ("--show-object=trailer", "<< /Root 1 0 R >>\n"),
+            ("--show-npages", "1\n"),
+            ("out.pdf", ""),
+        ] {
+            let fs = Arc::new(MemoryVfs::new());
+            for (path, bytes) in [
+                (b"/in.pdf".as_slice(), input.as_bytes()),
+                (b"/out.pdf", b"KEEP"),
+            ] {
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    path,
+                    bytes,
+                    &Default::default(),
+                ))
+                .unwrap();
+            }
+            let mut shell = Shell::new(
+                Arc::new(fs.fuse()),
+                ShellOptions {
+                    cwd: Some("/".into()),
+                    mode: BackendMode::NativeOnly,
+                    ..Default::default()
+                },
+            );
+            let result = shell.exec(&format!("qpdf in.pdf {operation}")).unwrap();
+            assert!(!result.used_typescript_bridge);
+            assert_eq!((result.exit_code, result.stdout.as_str()), (3, stdout));
+            assert!(result.stderr.contains("cross-reference table"));
+            assert!(result.stderr.contains("operation succeeded with warnings"));
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default()))
+                    .unwrap(),
+                input.as_bytes()
+            );
+            if operation == "out.pdf" {
+                let reopened = shell.exec("qpdf out.pdf --show-npages").unwrap();
+                assert!(!reopened.used_typescript_bridge);
+                assert_eq!(
+                    (
+                        reopened.exit_code,
+                        reopened.stdout.as_str(),
+                        reopened.stderr.as_str()
+                    ),
+                    (0, "1\n", "")
+                );
+            } else {
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default()))
+                        .unwrap(),
+                    b"KEEP"
+                );
+            }
+        }
+    }
 }

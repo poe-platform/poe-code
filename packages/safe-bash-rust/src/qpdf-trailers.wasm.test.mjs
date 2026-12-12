@@ -5,11 +5,12 @@ import test from "node:test";
 import {createRustWasmBash} from "./index.js";
 
 const fixtures = JSON.parse(readFileSync(new URL("../tests/fixtures/qpdf-trailer-parity.json", import.meta.url), "utf8"));
-for (const fixture of fixtures) test(`qpdf trailer inspection matches qualified expectations: ${fixture.corpus}/${fixture.name}`, async () => {
+for (const fixture of fixtures) test(`qpdf trailer inspection matches backend expectations: ${fixture.corpus}/${fixture.name}`, async () => {
   const {cases} = JSON.parse(readFileSync(new URL(`../tests/fixtures/${fixture.corpus}.json`, import.meta.url), "utf8"));
   const bytes = Buffer.from(cases[fixture.name].pdf, "base64");
   const shell = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes}});
-  // Native overrides are qualified against QPDF 12.4.2; other cases retain their original oracle.
+  // Native Rust snapshots retain backend-specific recovery diagnostics.
+  // The trailerless regression below checks native QPDF status and stdout.
   const expected = fixture.native ?? fixture;
   try {
     const result = await shell.exec(`qpdf in.pdf ${fixture.flags}`);
@@ -66,5 +67,31 @@ test("qpdf catalog type repair reaches object and JSON inspection", async () => 
         }
       }
     } finally {await shell.dispose();}
+  }
+});
+
+test("qpdf trailerless recovery exposes the catalog without synthesizing Size", async () => {
+  const {cases} = JSON.parse(readFileSync(new URL("../tests/fixtures/recovered-catalogs.json", import.meta.url), "utf8"));
+  const original = Buffer.from(cases["catalog-without-trailer"].pdf, "base64");
+  assert.equal(original.length, 207);
+  assert.ok(original.toString().endsWith("%%EOF\n"));
+  for (const bytes of [original, Buffer.from(original.toString().replace("%%EOF", "trailer << /Root 1 0 R >>\n%%EOF"))]) {
+    for (const [operation, stdout] of [["--show-object=trailer", "<< /Root 1 0 R >>\n"], ["--show-npages", "1\n"], ["out.pdf", ""]]) {
+      const shell = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes, "/out.pdf": "KEEP"}});
+      try {
+        assert.equal(shell._companion, null);
+        const result = await shell.exec(`qpdf in.pdf ${operation}`);
+        assert.deepEqual([result.exitCode, result.stdout], [3, stdout]);
+        assert.ok(result.stderr.includes("cross-reference table"));
+        assert.ok(result.stderr.includes("operation succeeded with warnings"));
+        assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
+        if (operation === "out.pdf") {
+          const reopened = await shell.exec("qpdf out.pdf --show-npages");
+          assert.deepEqual([reopened.exitCode, reopened.stdout, reopened.stderr], [0, "1\n", ""]);
+        } else {
+          assert.deepEqual(await readFuseFile(shell.fs, "/out.pdf"), new TextEncoder().encode("KEEP"));
+        }
+      } finally {await shell.dispose();}
+    }
   }
 });

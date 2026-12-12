@@ -48,7 +48,8 @@ export class RetainedRtfText {
     const firstPage = this.page, firstBlock = this.count;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
-    let start: number | undefined, end = 0, work = 0, firstRun = this.runCount, centered = false;
+    let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
+    let alignment: "center" | "right" | undefined;
     let runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike = false, runUnderline = false, runFont = 0, runColor = 0;
     let runField: "NUMPAGES" | undefined;
     const finishRun = async () => {
@@ -83,7 +84,7 @@ export class RetainedRtfText {
       await target.set(row, BigInt(start)); await target.set(row + 1n, BigInt(end));
       await target.set(row + 2n, BigInt(firstRun)); await target.set(row + 3n, BigInt(this.runCount));
       await target.set(row + 4n, pageBreak ? 1n : 0n);
-      await target.set(row + 5n, centered ? 1n : 0n);
+      await target.set(row + 5n, alignment === "right" ? 2n : alignment === "center" ? 1n : 0n);
       firstRun = this.runCount; start = undefined;
     };
     const steps = rtfTextSteps(size, pdf);
@@ -202,7 +203,7 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "text") {
-        centered = step.centered;
+        alignment = step.alignment;
         if (!inRow) tableBlock = undefined;
         if (step.value === "\n" && !inRow) await paragraph();
         else {
@@ -251,8 +252,9 @@ export class RetainedRtfText {
   async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | undefined> {
     return await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 4)) === 1n ? "always" : undefined;
   }
-  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | undefined> {
-    return await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5)) ? "center" : undefined;
+  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | undefined> {
+    const alignment = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5));
+    return alignment === 2n ? "right" : alignment === 1n ? "center" : undefined;
   }
   async table(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedTable | undefined> {
     const at = BigInt((snapshot.firstBlock + index) * 6);

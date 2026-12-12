@@ -2833,7 +2833,7 @@ function* executeQpdfCli(
       yield { cos: workingDoc.cos, stream: object.value, rejectInvalidDistances: requiresDecodedStreams };
       const filter = workingDoc.cos.resolve(dictGet(object.value.dict, "Filter") ?? dictGet(object.value.dict, "F"));
       const filters = filter?.kind === "array" ? filter.items.map(item => workingDoc.cos.resolve(item)) : [filter];
-      if (streamDataMode === "uncompress" && !filters.some(item => item?.kind === "name" && pdfImageCodec(item.decoded))) {
+      if (streamDataMode === "uncompress" && decodeLevel !== "none" && !filters.some(item => item?.kind === "name" && (pdfImageCodec(item.decoded) || (decodeLevel === "generalized" && (item.decoded === "RunLengthDecode" || item.decoded === "RL"))))) {
         const bytes = workingDoc.cos.decodeStream(object.value);
         workingDoc.cos.objects.set(object.objectNumber, { ...object, value: cosStream(bytes, { dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => !["Filter", "DecodeParms", "Length"].includes(entry.key.decoded)) } }) });
       }
@@ -2891,7 +2891,7 @@ function* executeQpdfCli(
       }
       yield* compressStreams(subDoc);
       const splitName = formatSplitName(finalTarget, total, splitPagesGroup, startIdx + 1, endIdx + 1);
-      let bytes = (yield* subDoc.saveSteps({ qdf, normalizeContent: shouldNormalizeContent, linearize, objectStreams: objectStreamsMode }));
+      let bytes = (yield* subDoc.saveSteps({ qdf, normalizeContent: shouldNormalizeContent, decodeLevel, linearize, objectStreams: objectStreamsMode }));
       if (outputEncryption) {
         bytes = (yield* encryptCosDocumentSteps((yield* parseCosDocumentSteps(bytes)), outputEncryption));
       }
@@ -2906,7 +2906,7 @@ function* executeQpdfCli(
   yield* compressStreams(workingDoc);
   let outBytes = (yield* workingDoc.saveSteps({
     removeUnreferencedObjects: true,
-    qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent,
+    qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent, decodeLevel,
     linearize: linearize || (!qdf && wasLinearized),
     objectStreams: objectStreamsMode
   }));
@@ -2923,7 +2923,7 @@ function* executeQpdfCli(
       trailer: workingDoc.cos.trailer,
       rootRef: workingDoc.cos.rootRef,
       infoRef: workingDoc.cos.infoRef,
-      version: outputVersion, qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent,
+      version: outputVersion, qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent, decodeLevel,
       linearize: linearize || (!qdf && wasLinearized)
     }));
   }

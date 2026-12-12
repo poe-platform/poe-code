@@ -1101,11 +1101,7 @@
       },
       "rewritten": {
         "stream": "A3ENClGA",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Filter /RunLengthDecode /Length 6 >>\n",
-        "javascript": {
-          "stream": "cQ0KUQ==",
-          "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
-        }
+        "dictionary": "Object is stream.  Dictionary:\n<< /Filter /RunLengthDecode /Length 6 >>\n"
       }
     }
   }

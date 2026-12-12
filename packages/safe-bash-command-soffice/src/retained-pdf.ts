@@ -1,6 +1,6 @@
 import { rectanglePdfPath } from "./rectangle-pdf-path.js";
 import { runKerning } from "./pptx-kerning.js";
-import { footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
+import { docxNoteSeparator, footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
 import { OdpTableBorderLines } from "./odp-cell-borders.js";
 import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
@@ -100,6 +100,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const bodyBottom = () => layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0);
   const finishPage = async () => {
     if (pdf.tags) await pdf.append(pdf.tags.end());
+    const first = pageNotes[0], last = pageNotes.at(-1);
+    const trailingLeading = last && typeof last !== "string" ? last.leading ?? 0 : 0;
+    if (first && typeof first !== "string" && first.separatorHeight) {
+      const rule = docxNoteSeparator(left, contentWidth, layout.bottom + footnoteHeight(pageNotes) - trailingLeading, first.separatorHeight);
+      await pdf.append(`q\n0 g 0 G 0.1 w\n${rule.x} ${rule.y} ${rule.width} ${rule.height} re B\nQ\n`);
+    }
     const baselines = footnoteBaselines(pageNotes, layout.bottom);
     for (const [index, line] of pageNotes.entries()) {
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
@@ -997,6 +1003,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       if (frame && firstLine) y -= size;
       const boxTop = y + baselineInset, boxBottom = boxTop - topInset - advance - bottomInset;
+      if (firstLine && endnoteSeparator) {
+        const rule = docxNoteSeparator(columnLeft(), contentWidth, boxTop + (spacing?.before ?? 0), endnoteSeparator);
+        await pdf.append(`q\n0 g 0 G 0.1 w\n${rule.x} ${rule.y} ${rule.width} ${rule.height} re B\nQ\n`);
+      }
       y -= topInset;
       if (paragraphFill) {
         const x = Math.max(0, columnLeft() + (indent?.left ?? 0));

@@ -42,7 +42,7 @@ it(`${kind} paints ${color} highlight with exact run bounds and none reset (wrap
   const control = await convert(fixture(kind, color, wrapped, false), mode);
   const layout = (glyphs: typeof page.glyphs) => glyphs.map(({unicode, matrix, advanceWidth, fontSize, color}) => ({unicode, matrix: matrix.map(value => Math.round(value * 1000) / 1000), advanceWidth: Math.round(advanceWidth * 1000) / 1000, fontSize, color}));
   assert.deepEqual(layout(page.glyphs), layout(control.glyphs), "highlight preserves text layout and foreground");
-  const backgrounds = page.paths.filter(path => path.fillColor);
+  const backgrounds = page.paths.filter(path => path.fillColor && !control.paths.some(other => JSON.stringify(other) === JSON.stringify(path)));
   assert.ok(backgrounds.length);
   const rectangles = backgrounds.map(path => {
     assert.deepEqual(path.fillColor, color === "yellow" ? {r: 1, g: 1, b: 0} : {r: 0, g: 1, b: 1});

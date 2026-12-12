@@ -2,9 +2,9 @@ import type { DocxStoryLine } from "./docx-stories.js";
 import { docxFontDescent, docxFontHeight } from "./docx-font-height.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 
-export type FootnoteLine = string | (DocxStoryLine<never> & {fontStrike?: boolean; descent?: number; before?: number; after?: number});
+export type FootnoteLine = string | (DocxStoryLine<never> & {fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
 
-export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], spacing: DocxLineSpacing | undefined, before: number, after: number): FootnoteLine[] {
+export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], spacing: DocxLineSpacing | undefined, before: number, after: number, separatorHeight: number): FootnoteLine[] {
   return lines.map((line, index) => {
     let natural = 0, descent = 0;
     for (const run of line.runs) if ("text" in run) {
@@ -12,7 +12,8 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
       descent = Math.max(descent, docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily));
     }
     if (!line.runs.length) { natural = docxFontHeight(11); descent = docxFontDescent(11); }
-    return {...line, fontStrike: false, height: docxLineAdvance(natural, spacing), descent: Math.round(descent * 20) / 20,
+    return {...line, ...(index === 0 ? {separatorHeight} : {}), fontStrike: false, height: docxLineAdvance(natural, spacing), descent: Math.round(descent * 20) / 20,
+      leading: spacing?.rule === "auto" ? docxLineAdvance(natural, spacing) - docxLineAdvance(natural, undefined) : 0,
       before: index === 0 ? before : 0, after: index === lines.length - 1 ? after : 0};
   });
 }
@@ -56,4 +57,12 @@ export function footnoteBaselines(lines: readonly FootnoteLine[], bottom: number
     nextBefore = typeof line === "string" ? 0 : line.before ?? 0;
   }
   return baselines;
+}
+
+/** Word's default rule starts 60% down the default-font spacing above the
+ * note print area. Round to twips before converting back to PDF coordinates. */
+export function docxNoteSeparator(left: number, width: number, printTop: number, spacing: number) {
+  const twips = Math.round(spacing * 20);
+  return {x: left, y: printTop + (twips - Math.trunc(twips * 0.6)) / 20 - 0.5,
+    width: Math.min(144, width), height: 0.5, fill: {r: 0, g: 0, b: 0}, stroke: {r: 0, g: 0, b: 0}, strokeWidth: 0.1};
 }

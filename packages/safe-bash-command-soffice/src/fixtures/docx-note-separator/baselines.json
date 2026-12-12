@@ -1,0 +1,907 @@
+{
+  "footnote-plain": {
+    "rectangle": [
+      90,
+      700.65,
+      234,
+      701.15
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "1",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "1FOOTNOTE MARKER",
+        "size": 12,
+        "y": 74.55
+      }
+    ]
+  },
+  "footnote-absent": {
+    "rectangle": [
+      90,
+      700.65,
+      234,
+      701.15
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "1",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "1FOOTNOTE MARKER",
+        "size": 12,
+        "y": 74.55
+      }
+    ]
+  },
+  "footnote-empty": {
+    "rectangle": [
+      90,
+      700.65,
+      234,
+      701.15
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "1",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "1FOOTNOTE MARKER",
+        "size": 12,
+        "y": 74.55
+      }
+    ]
+  },
+  "footnote-red": {
+    "rectangle": [
+      90,
+      700.65,
+      234,
+      701.15
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "1",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "1FOOTNOTE MARKER",
+        "size": 12,
+        "y": 74.55
+      }
+    ]
+  },
+  "footnote-right": {
+    "rectangle": [
+      90,
+      700.65,
+      234,
+      701.15
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "1",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "1FOOTNOTE MARKER",
+        "size": 12,
+        "y": 74.55
+      }
+    ]
+  },
+  "footnote-wide": {
+    "rectangle": [
+      90,
+      700.65,
+      234,
+      701.15
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "1",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "1FOOTNOTE MARKER",
+        "size": 12,
+        "y": 74.55
+      }
+    ]
+  },
+  "footnote-leftmargin": {
+    "rectangle": [
+      72,
+      700.65,
+      216,
+      701.15
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "1",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "1FOOTNOTE MARKER",
+        "size": 12,
+        "y": 74.55
+      }
+    ]
+  },
+  "footnote-smallfont": {
+    "rectangle": [
+      90,
+      700.65,
+      234,
+      701.15
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "1",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "1",
+        "size": 12,
+        "y": 74.55
+      },
+      {
+        "text": "FOOTNOTE MARKER",
+        "size": 8,
+        "y": 74.55
+      }
+    ]
+  },
+  "footnote-largefont": {
+    "rectangle": [
+      90,
+      686.85,
+      234,
+      687.35
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "1",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "1",
+        "size": 12,
+        "y": 77.1
+      },
+      {
+        "text": "FOOTNOTE MARKER",
+        "size": 24,
+        "y": 77.1
+      }
+    ]
+  },
+  "footnote-narrow": {
+    "rectangle": [
+      72,
+      560.05,
+      144,
+      560.55
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "1",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "paragraph.",
+        "size": 12,
+        "y": 667.05
+      },
+      {
+        "text": "1",
+        "size": 12,
+        "y": 203.9
+      },
+      {
+        "text": "FOO",
+        "size": 24,
+        "y": 203.9
+      },
+      {
+        "text": "TNOT",
+        "size": 24,
+        "y": 172.2
+      },
+      {
+        "text": "E",
+        "size": 24,
+        "y": 140.5
+      },
+      {
+        "text": "MARK",
+        "size": 24,
+        "y": 108.8
+      },
+      {
+        "text": "ER",
+        "size": 24,
+        "y": 77.1
+      }
+    ]
+  },
+  "footnote-no-notes": {
+    "rectangle": null,
+    "lines": [
+      {
+        "text": "Before after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      }
+    ]
+  },
+  "footnote-two-notes": {
+    "rectangle": [
+      90,
+      658.95,
+      234,
+      659.45
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "1",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "2",
+        "size": 7,
+        "y": 687.65
+      },
+      {
+        "text": "1",
+        "size": 12,
+        "y": 102.95
+      },
+      {
+        "text": "FOOTNOTE MARKER",
+        "size": 24,
+        "y": 102.95
+      },
+      {
+        "text": "2SECOND NOTE",
+        "size": 12,
+        "y": 74.55
+      }
+    ]
+  },
+  "endnote-plain": {
+    "rectangle": [
+      90,
+      119.9,
+      234,
+      120.4
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "i",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "iENDNOTE MARKER",
+        "size": 12,
+        "y": 655.3
+      }
+    ]
+  },
+  "endnote-absent": {
+    "rectangle": [
+      90,
+      119.9,
+      234,
+      120.4
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "i",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "iENDNOTE MARKER",
+        "size": 12,
+        "y": 655.3
+      }
+    ]
+  },
+  "endnote-empty": {
+    "rectangle": [
+      90,
+      119.9,
+      234,
+      120.4
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "i",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "iENDNOTE MARKER",
+        "size": 12,
+        "y": 655.3
+      }
+    ]
+  },
+  "endnote-red": {
+    "rectangle": [
+      90,
+      119.9,
+      234,
+      120.4
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "i",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "iENDNOTE MARKER",
+        "size": 12,
+        "y": 655.3
+      }
+    ]
+  },
+  "endnote-right": {
+    "rectangle": [
+      90,
+      119.9,
+      234,
+      120.4
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "i",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "iENDNOTE MARKER",
+        "size": 12,
+        "y": 655.3
+      }
+    ]
+  },
+  "endnote-wide": {
+    "rectangle": [
+      90,
+      119.9,
+      234,
+      120.4
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "i",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "iENDNOTE MARKER",
+        "size": 12,
+        "y": 655.3
+      }
+    ]
+  },
+  "endnote-leftmargin": {
+    "rectangle": [
+      72,
+      119.9,
+      216,
+      120.4
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "i",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "iENDNOTE MARKER",
+        "size": 12,
+        "y": 655.3
+      }
+    ]
+  },
+  "endnote-smallfont": {
+    "rectangle": [
+      90,
+      119.9,
+      234,
+      120.4
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "i",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "i",
+        "size": 12,
+        "y": 655.3
+      },
+      {
+        "text": "ENDNOTE MARKER",
+        "size": 8,
+        "y": 655.3
+      }
+    ]
+  },
+  "endnote-largefont": {
+    "rectangle": [
+      90,
+      119.9,
+      234,
+      120.4
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "i",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "i",
+        "size": 12,
+        "y": 644
+      },
+      {
+        "text": "ENDNOTE MARKER",
+        "size": 24,
+        "y": 644
+      }
+    ]
+  },
+  "endnote-narrow": {
+    "rectangle": [
+      72,
+      135.75,
+      144,
+      136.25
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "i",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "paragraph.",
+        "size": 12,
+        "y": 667.05
+      },
+      {
+        "text": "i",
+        "size": 12,
+        "y": 628.15
+      },
+      {
+        "text": "ENDN",
+        "size": 24,
+        "y": 628.15
+      },
+      {
+        "text": "OTE",
+        "size": 24,
+        "y": 596.45
+      },
+      {
+        "text": "MARK",
+        "size": 24,
+        "y": 564.75
+      },
+      {
+        "text": "ER",
+        "size": 24,
+        "y": 533.05
+      }
+    ]
+  },
+  "endnote-no-notes": {
+    "rectangle": null,
+    "lines": [
+      {
+        "text": "Before after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      }
+    ]
+  },
+  "endnote-two-notes": {
+    "rectangle": [
+      90,
+      119.9,
+      234,
+      120.4
+    ],
+    "lines": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "i",
+        "size": 7,
+        "y": 713.5
+      },
+      {
+        "text": "after.",
+        "size": 12,
+        "y": 708.75
+      },
+      {
+        "text": "Second body paragraph.",
+        "size": 12,
+        "y": 682.9
+      },
+      {
+        "text": "ii",
+        "size": 7,
+        "y": 687.65
+      },
+      {
+        "text": "i",
+        "size": 12,
+        "y": 644
+      },
+      {
+        "text": "ENDNOTE MARKER",
+        "size": 24,
+        "y": 644
+      },
+      {
+        "text": "iiSECOND NOTE",
+        "size": 12,
+        "y": 613.6
+      }
+    ]
+  }
+}

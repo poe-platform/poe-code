@@ -48,7 +48,7 @@ import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
-import { docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
+import { docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { sameDocxPageSize, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
@@ -240,6 +240,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const defaultEndnotePosition = settingsRoot && endnotePosition(settingsRoot);
   const resolveNotes = new Map<string, (reference: XmlElement) => string>();
   let remainingNotes = 0, pendingFootnotes: FootnoteLine[] = [];
+  const defaultNoteFont = styleFonts(root, root);
+  const noteSeparatorHeight = docxLineAdvance(docxFontHeight(defaultNoteFont.size ?? 11, defaultNoteFont.bold, defaultNoteFont.italic, fonts?.resolve(root, root)), undefined);
   for (const kind of ["footnote", "endnote"] as const) {
     const references = pdf ? [...pptxElements(root, `${kind}Reference`)] : [];
     if (!references.length) continue;
@@ -361,7 +363,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           } else if (lines) {
             text += "\n"; lines.endLine();
             pendingFootnotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine), noteLineSpacing,
-              docxParagraphSpacing(spacing?.[0]) ?? 0, docxParagraphSpacing(spacing?.[1]) ?? 0));
+              docxParagraphSpacing(spacing?.[0]) ?? 0, docxParagraphSpacing(spacing?.[1]) ?? 0, noteSeparatorHeight));
             if (footnoteHeight(pendingFootnotes) > height) throw new Error("DOCX footnotes do not fit on page");
           }
         }
@@ -377,9 +379,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   let previousPageSize: {width: number; height: number} | undefined;
   const appendEndnotes = (notes: DocBlock[]) => {
     if (!notes.length) return;
-    const font = styleFonts(root, root);
-    const separator = docxLineAdvance(docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(root, root)), undefined);
-    for (const [index, note] of notes.entries()) blocks.push({...note, ...(index === 0 ? {endnoteSeparator: separator} : {}), ...(previousPageSize ? {pageSize: previousPageSize} : {})});
+    for (const [index, note] of notes.entries()) blocks.push({...note, ...(index === 0 ? {endnoteSeparator: noteSeparatorHeight} : {}), ...(previousPageSize ? {pageSize: previousPageSize} : {})});
     notes.length = 0;
   };
   const pending = [...root.children].reverse();
@@ -1020,6 +1020,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
   const left = () => layout.left + column * (layout.contentWidth + (stories?.columnGap ?? 0));
   const finishNotes = () => {
+    const first = pageNotes[0], last = pageNotes.at(-1);
+    const trailingLeading = last && typeof last !== "string" ? last.leading ?? 0 : 0;
+    if (first && typeof first !== "string" && first.separatorHeight)
+      page.drawRect(docxNoteSeparator(layout.left, layout.contentWidth, layout.bottom + footnoteHeight(pageNotes) - trailingLeading, first.separatorHeight));
     const baselines = footnoteBaselines(pageNotes, layout.bottom);
     for (const [index, line] of pageNotes.entries())
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
@@ -1290,6 +1294,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           continue;
         }
         ensureSpace(lineNeeded);
+        if (lineIndex === 0 && block.endnoteSeparator)
+          page.drawRect(docxNoteSeparator(left(), layout.contentWidth, y + size + (block.spaceBefore ?? 0), block.endnoteSeparator));
         if (lineIndex === 0 && block.outline) outline.add(block.outline.level, block.outline.title, page.ref, y);
         if (block.paragraphFill) {
           // Fill only this line's paragraph area, before painting any text.

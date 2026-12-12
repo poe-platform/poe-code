@@ -295,16 +295,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let fonts: Awaited<ReturnType<typeof retainDocxFonts>>;
   let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
   let segmentNotes: FootnoteLine[] = [], remainingNotes = 0, endnoteCount = 0, sectionEndnoteCount = 0;
-  let defaultEndnotePosition = "docEnd";
+  let defaultEndnotePosition = "docEnd", noteSeparatorHeight = 0;
   const endnotes = new SpanMap(storage, signal), endnoteStyles = new SpanMap(storage, signal);
   const endnoteParagraphs = new SpanMap(storage, signal);
   const emitEndnotes = async (sectionEnd: boolean) => {
     const count = sectionEnd ? sectionEndnoteCount : endnoteCount;
     if (count) {
-      const font = await runProperties?.get(0n) ?? 0n, family = Number(await fonts?.get(0n) ?? 0n);
-      const size = Number((font >> 5n) & 2047n) / 2 || 11;
-      await documentBlocks!.setEndnoteSeparator(documentBlocks!.snapshot().count,
-        docxLineAdvance(docxFontHeight(size, !!(font & 2n), !!(font & 4n), docxFontFamilies[family - 1]), undefined));
+      await documentBlocks!.setEndnoteSeparator(documentBlocks!.snapshot().count, noteSeparatorHeight);
     }
     for (let index = 0; index < count; index++) {
       const key = await literal(`${sectionEnd ? sectionIndex : "document"}:${index}`);
@@ -1048,7 +1045,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const before = view.getFloat64(0), after = view.getFloat64(8), line = view.getFloat64(16), rule = view.getFloat64(24);
               segmentNotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine),
                 line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined,
-                before ? (before - 1) / 20 : 0, after ? (after - 1) / 20 : 0));
+                before ? (before - 1) / 20 : 0, after ? (after - 1) / 20 : 0, noteSeparatorHeight));
               if (paragraph * 40 < paragraphs.size) {
                 const bytes = await storage.read(paragraphs.position + paragraph * 40 + 32, 8);
                 const alignment = new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0);
@@ -1143,6 +1140,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         } finally { await owner.xml.close().catch(error => { if (!styleFailed) throw error; }); }
       }
     } finally { try { await theme?.xml.close(); } finally { await settings?.xml.close(); } }
+    if (documentBlocks) {
+      const font = await runProperties?.get(0n) ?? 0n, family = Number(await fonts?.get(0n) ?? 0n);
+      const size = Number((font >> 5n) & 2047n) / 2 || 11;
+      noteSeparatorHeight = docxLineAdvance(docxFontHeight(size, !!(font & 2n), !!(font & 4n), docxFontFamilies[family - 1]), undefined);
+    }
     const heading = async (block: OfficeElement) => {
       if (!markup && !documentBlocks) return false;
       const style = await attributeIn(xml, block, "pstyle", true);

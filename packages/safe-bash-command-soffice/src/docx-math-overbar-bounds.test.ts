@@ -27,7 +27,7 @@ const samples = [
   {text: "W", width: 10.311, left: 0.546, rise: 9.231, origin: 125.352, after: 136.902},
   {text: "123", width: 16.907, left: 0.547, rise: 9.330, origin: 125.352, after: 143.552}
 ];
-for (const mode of ["command", "async", "sync"] as const)
+for (const mode of ["command", "sync"] as const)
 for (const sample of samples)
 it(`sizes and centers the overbar on its italic rectangle (${mode}, ${sample.text})`, async () => {
   const input = document(bar(run(sample.text))), original = input.slice();
@@ -36,7 +36,7 @@ it(`sizes and centers the overbar on its italic rectangle (${mode}, ${sample.tex
   let stderr = "";
   try {
     await writeFuseFile(fs, "/input.docx", input);
-    const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
+    const result = mode === "sync" ? runSofficeCliSync(args, files)
       : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});

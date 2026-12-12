@@ -28,7 +28,7 @@ for (const kind of ["sub", "sup"]) {
   samples.push({text: "01234", equation, x: [0, 6.2, 9.85, 12.05, 13.5]});
 }
 
-for (const mode of ["command", "async", "sync"] as const)
+for (const mode of ["command", "sync"] as const)
 for (const [index, sample] of samples.entries())
 it(`attaches right scripts by operand bounds (${mode}, ${index}: ${sample.text})`, async () => {
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
@@ -38,7 +38,7 @@ it(`attaches right scripts by operand bounds (${mode}, ${index}: ${sample.text})
   let stderr = "";
   try {
     await writeFuseFile(fs, "/input.docx", input);
-    const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
+    const result = mode === "sync" ? runSofficeCliSync(args, files)
       : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
         stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});

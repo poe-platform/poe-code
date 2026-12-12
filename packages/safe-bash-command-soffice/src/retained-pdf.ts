@@ -112,7 +112,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     for (const [index, line] of pageNotes.entries()) {
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;
-        const style: DocxStoryStyle = run, size = style.size ?? 11, baseline = baselines[index]!;
+        const style: DocxStoryStyle = run, size = style.size ?? 11, baseline = baselines[index]! + (style.baselineRise ?? 0);
         if (style.highlight) {
           const {ascent, descent} = docxHighlightMetrics(size, !!style.bold, !!style.italic, style.fontFamily);
           const width = docxRunWidth(run.text, size, !!style.bold, !!style.italic, style.fontFamily);

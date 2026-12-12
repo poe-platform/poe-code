@@ -1668,6 +1668,7 @@ function* executeQpdfCli(
         return { exitCode: 2, stdout: "", stderr: `qpdf: json-key=${k} is only valid for json=1\n` };
       }
     }
+    if (externalizeInlineImages) yield* externalizeDocumentInlineImages(baseDoc);
     const include = (key: string) => !jsonKeys.length || jsonKeys.includes(key);
     const includeObjects = include(jsonVersion === 1 ? "objects" : "qpdf");
     const objectInfo: Record<string, unknown> = {};
@@ -2333,7 +2334,9 @@ function* executeQpdfCli(
   }
 
   // Apply --externalize-inline-images
-  if (externalizeInlineImages) {
+  if (externalizeInlineImages) yield* externalizeDocumentInlineImages(workingDoc);
+
+  function* externalizeDocumentInlineImages(workingDoc: PdfDocument): Generator<void, void, void> {
     const keyExpandMap: Record<string, string> = {
       BPC: "BitsPerComponent",
       CS: "ColorSpace",

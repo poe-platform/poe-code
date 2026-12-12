@@ -98,7 +98,8 @@ matching native qpdf. Add `--verbose` to include descriptions, preferred and pla
 outline and attachment traversal. Default `--json` (version 2) emits top-level document sections and page records, with COS objects in `qpdf`. Version 1 emits page records, encryption details, `objects`, and `objectinfo` by default. `--json-key` emits only the requested top-level sections plus `version` and
 `parameters`; repeat it to select multiple sections. `--json-key=pages` includes
 content references, image properties, page labels, and destination outlines using
-native qpdf reference syntax. `--json-object` filters
+native qpdf reference syntax. `--externalize-inline-images` applies before JSON
+reporting in both the command and TypeScript SDKs, honoring `--ii-min-bytes`. `--json-object` filters
 object entries. Inline base64 and `--json-stream-data=file` apply only when
 object output is selected. `--decode-level=none` preserves the original compressed
 stream bytes and filters in inline and file output; the default is `generalized`.

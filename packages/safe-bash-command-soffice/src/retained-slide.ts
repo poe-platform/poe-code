@@ -65,7 +65,7 @@ export class RetainedSlide {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 11);
-    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 23);
+    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 24);
     this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 10);
     this.rowHeights = new SlideRecords(storage, 1);
     this.columnWidths = new SlideRecords(storage, 1);
@@ -259,7 +259,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   }
   if(slide.boxes.count){
     for(let index=0;index<slide.boxes.count;index++){
-      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind,blur,stroke,strokeWidth,strokePattern,strokeOpacity]=await slide.boxes.get(index);
+      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind,blur,stroke,strokeWidth,strokePattern,strokeOpacity,flipV]=await slide.boxes.get(index);
       // Impress rounds outline transparency to percent, then its PDF metafile
       // path rounds to a gray byte and truncates back to percent. Keep the
       // authored alpha in slide storage; quantize only this PPTX paint boundary.
@@ -310,10 +310,13 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
           } else if (geometryKind === 2) {
             await pdf.append(`${[x!,topY!-height!].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,topY!-height!].map(formatPdfNumber).join(' ')} l\nh ${paint}\n`);
           } else if (hasStroke && strokePattern! > 0) {
-            // Imported rectangles start at the bottom midpoint and travel left.
-            // Dashing follows that contour continuously across all four corners.
-            await pdf.append(`${[cx,topY!-height!].map(formatPdfNumber).join(' ')} m\n`);
-            for (const point of [[x!,topY!-height!],[x!,topY!],[x!+width!,topY!],[x!+width!,topY!-height!]])
+            // Vertical reflection starts at the top midpoint and travels right.
+            // Horizontal reflection alone retains the ordinary rectangle contour.
+            const points = flipV
+              ? [[cx,topY!],[x!+width!,topY!],[x!+width!,topY!-height!],[x!,topY!-height!],[x!,topY!]]
+              : [[cx,topY!-height!],[x!,topY!-height!],[x!,topY!],[x!+width!,topY!],[x!+width!,topY!-height!]];
+            await pdf.append(`${points[0]!.map(formatPdfNumber).join(' ')} m\n`);
+            for (const point of points.slice(1))
               await pdf.append(`${point.map(formatPdfNumber).join(' ')} l\n`);
             await pdf.append(`h ${paint}\n`);
           } else await pdf.append(`${[x!,topY!-height!,width!,height!].map(formatPdfNumber).join(' ')} re ${paint}\n`);

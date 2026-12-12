@@ -783,6 +783,11 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               const off=await pair(index,transform.open+1,transform.end,'off','x','y',true),extent=await pair(index,transform.open+1,transform.end,'ext','cx','cy');
               if(!off||!extent||![...off,...extent].every(Number.isFinite)||extent[0]<=0||extent[1]<=0)throw new Error('Invalid PPTX text box placement');
               const angle=await rotation(index,transform,'text box');
+              const flipRange=await index.attribute(transform,'flipV');
+              if(flipRange&&flipRange.length>64)throw new Error('Invalid PPTX shape reflection');
+              const flip=(await attributeText(index,transform,'flipV'))?.trim();
+              if(flip!==undefined&&!['1','0','true','false'].includes(flip))throw new Error('Invalid PPTX shape reflection');
+              const flipV=flip==='1'||flip==='true';
               const {groupX=0,groupY=0,groupScaleX=1,groupScaleY=1,groupAngle=0}=shape;
               const width=extent[0]*groupScaleX,height=extent[1]*groupScaleY;
               const centerX=off[0]*groupScaleX+width/2,centerY=off[1]*groupScaleY+height/2;
@@ -800,9 +805,9 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 const anchorX = ['l','tl','bl'].includes(shadow.alignment) ? 0 : ['r','tr','br'].includes(shadow.alignment) ? 1 : 0.5;
                 const anchorY = ['t','tl','tr'].includes(shadow.alignment) ? 0 : ['b','bl','br'].includes(shadow.alignment) ? 1 : 0.5;
                 // Scale around the authored anchor before normalizing reflected bounds.
-                await presentation.boxes.add([first,0,x/12700+dx+(Math.abs(width)/12700-shadowWidth)*anchorX+Math.min(0,shadowWidth),(slideCy-y)/12700-dy-(height/12700-shadowHeight)*anchorY-Math.min(0,shadowHeight),Math.abs(shadowWidth),Math.abs(shadowHeight),18,((groupScaleX<0?-angle:angle)+groupAngle)%360,0,0,0,1,0,shadow.color,shadow.opacity,0,0,geometryKind,shadow.blur,-1,0,0,1]);
+                await presentation.boxes.add([first,0,x/12700+dx+(Math.abs(width)/12700-shadowWidth)*anchorX+Math.min(0,shadowWidth),(slideCy-y)/12700-dy-(height/12700-shadowHeight)*anchorY-Math.min(0,shadowHeight),Math.abs(shadowWidth),Math.abs(shadowHeight),18,((groupScaleX<0?-angle:angle)+groupAngle)%360,0,0,0,1,0,shadow.color,shadow.opacity,0,0,geometryKind,shadow.blur,-1,0,0,1,0]);
               }
-              await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind,0,stroke,strokeWidth,strokePattern,strokeOpacity]);
+              await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind,0,stroke,strokeWidth,strokePattern,strokeOpacity,Number(flipV)]);
               break;
             }
             break;
@@ -1045,7 +1050,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               if (value !== undefined) anchor = value === 'b' ? 1 : value === 'ctr' ? 0.5 : 0;
               break;
             }
-            await notesPresentation.boxes.add([first,count,x,y+height,width,height,18,0,insets[0]!/12700,insets[1]!/12700,insets[2]!/12700,1,0,-1,1,insets[3]!/12700,anchor,0,0,-1,0,0,1]);
+            await notesPresentation.boxes.add([first,count,x,y+height,width,height,18,0,insets[0]!/12700,insets[1]!/12700,insets[2]!/12700,1,0,-1,1,insets[3]!/12700,anchor,0,0,-1,0,0,1,0]);
           }
           await renderRetainedSlide(pdf,storage,notesPresentation,signal,notesCy/12700);
           await pdf.finishPage({width:notesCx/12700,height:notesCy/12700});

@@ -1,0 +1,57 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export TZ='IST-5:30'\\nprintf -v stamp '%(%F %T %z %Z)T' 0\\nrc=$?\\nprintf '%s:<%s>\\\\n' \\\"$rc\\\" \\\"$stamp\\\"\\nprintf '%(%F %T %z %Z)T\\\\n' 0\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8MTk3MC0wMS0wMSAwNTozMDowMCArMDUzMCBJU1Q+CjE5NzAtMDEtMDEgMDU6MzA6MDAgKzA1MzAgSVNUCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export TZ='FOO3'\\nprintf -v stamp '%(%F %T %z %Z)T' 0\\nrc=$?\\nprintf '%s:<%s>\\\\n' \\\"$rc\\\" \\\"$stamp\\\"\\nprintf '%(%F %T %z %Z)T\\\\n' 0\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8MTk2OS0xMi0zMSAyMTowMDowMCAtMDMwMCBGT08+CjE5NjktMTItMzEgMjE6MDA6MDAgLTAzMDAgRk9PCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export TZ='FOO+3:15'\\nprintf -v stamp '%(%F %T %z %Z)T' 0\\nrc=$?\\nprintf '%s:<%s>\\\\n' \\\"$rc\\\" \\\"$stamp\\\"\\nprintf '%(%F %T %z %Z)T\\\\n' 0\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8MTk2OS0xMi0zMSAyMDo0NTowMCAtMDMxNSBGT08+CjE5NjktMTItMzEgMjA6NDU6MDAgLTAzMTUgRk9PCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export TZ='FOO-0:45'\\nprintf -v stamp '%(%F %T %z %Z)T' 0\\nrc=$?\\nprintf '%s:<%s>\\\\n' \\\"$rc\\\" \\\"$stamp\\\"\\nprintf '%(%F %T %z %Z)T\\\\n' 0\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8MTk3MC0wMS0wMSAwMDo0NTowMCArMDA0NSBGT08+CjE5NzAtMDEtMDEgMDA6NDU6MDAgKzAwNDUgRk9PCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export TZ='FOO0'\\nprintf -v stamp '%(%F %T %z %Z)T' 0\\nrc=$?\\nprintf '%s:<%s>\\\\n' \\\"$rc\\\" \\\"$stamp\\\"\\nprintf '%(%F %T %z %Z)T\\\\n' 0\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8MTk3MC0wMS0wMSAwMDowMDowMCArMDAwMCBGT08+CjE5NzAtMDEtMDEgMDA6MDA6MDAgKzAwMDAgRk9PCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export TZ='foo-1:02:03'\\nprintf -v stamp '%(%F %T %z %Z)T' 0\\nrc=$?\\nprintf '%s:<%s>\\\\n' \\\"$rc\\\" \\\"$stamp\\\"\\nprintf '%(%F %T %z %Z)T\\\\n' 0\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8MTk3MC0wMS0wMSAwMTowMjowMyArMDEwMiBmb28+CjE5NzAtMDEtMDEgMDE6MDI6MDMgKzAxMDIgZm9vCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export TZ='<+0530>-5:30'\\nprintf -v stamp '%(%F %T %z %Z)T' 0\\nrc=$?\\nprintf '%s:<%s>\\\\n' \\\"$rc\\\" \\\"$stamp\\\"\\nprintf '%(%F %T %z %Z)T\\\\n' 0\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8MTk3MC0wMS0wMSAwNTozMDowMCArMDUzMCArMDUzMD4KMTk3MC0wMS0wMSAwNTozMDowMCArMDUzMCArMDUzMAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export TZ=':IST-5:30'\\nprintf -v stamp '%(%F %T %z %Z)T' 0\\nrc=$?\\nprintf '%s:<%s>\\\\n' \\\"$rc\\\" \\\"$stamp\\\"\\nprintf '%(%F %T %z %Z)T\\\\n' 0\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8MTk3MC0wMS0wMSAwNTozMDowMCArMDUzMCBJU1Q+CjE5NzAtMDEtMDEgMDU6MzA6MDAgKzA1MzAgSVNUCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export TZ='UTC0'\\nprintf -v stamp '%(%F %T %z %Z)T' 0\\nrc=$?\\nprintf '%s:<%s>\\\\n' \\\"$rc\\\" \\\"$stamp\\\"\\nprintf '%(%F %T %z %Z)T\\\\n' 0\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8MTk3MC0wMS0wMSAwMDowMDowMCArMDAwMCBVVEM+CjE5NzAtMDEtMDEgMDA6MDA6MDAgKzAwMDAgVVRDCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export TZ='UTC+03:30'\\nprintf -v stamp '%(%F %T %z %Z)T' 0\\nrc=$?\\nprintf '%s:<%s>\\\\n' \\\"$rc\\\" \\\"$stamp\\\"\\nprintf '%(%F %T %z %Z)T\\\\n' 0\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8MTk2OS0xMi0zMSAyMDozMDowMCAtMDMzMCBVVEM+CjE5NjktMTItMzEgMjA6MzA6MDAgLTAzMzAgVVRDCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export TZ='GMT-2'\\nprintf -v stamp '%(%F %T %z %Z)T' 0\\nrc=$?\\nprintf '%s:<%s>\\\\n' \\\"$rc\\\" \\\"$stamp\\\"\\nprintf '%(%F %T %z %Z)T\\\\n' 0\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8MTk3MC0wMS0wMSAwMjowMDowMCArMDIwMCBHTVQ+CjE5NzAtMDEtMDEgMDI6MDA6MDAgKzAyMDAgR01UCg==",
+    "stderr": "",
+    "status": 0
+  }
+}

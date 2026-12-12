@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { recordedNative } from '../helpers/recorded-native.js';
 import { Shell } from '../../src/shell/index.js';
 import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { agentCommands } from '../../src/plugins/index.js';
@@ -18,13 +18,14 @@ for (const [tz, expected] of [
   ['UTC+03:30', '1969-12-31 20:30:00 -0330 UTC'],
   ['GMT-2', '1970-01-01 02:00:00 +0200 GMT'],
 ] as const) {
-  test(`fixed-offset TZ preserves POSIX signs and abbreviations: ${tz}`, async () => {
+  test(`fixed-offset TZ preserves POSIX signs and abbreviations: ${tz}`, async (t) => {
+    t.diagnostic('Comparing recorded Linux GNU Bash 5.2.15 output; live native oracle not executed.');
     const script = `export TZ='${tz}'
 printf -v stamp '%(%F %T %z %Z)T' 0
 rc=$?
 printf '%s:<%s>\\n' "$rc" "$stamp"
 printf '%(%F %T %z %Z)T\\n' 0`;
-    const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', script], {
+    const oracle = recordedNative(import.meta.url, 0, '/bin/bash', ['--noprofile', '--norc', '-c', script], {
       env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, encoding: 'utf8', timeout: 2000,
     });
     assert.ifError(oracle.error);

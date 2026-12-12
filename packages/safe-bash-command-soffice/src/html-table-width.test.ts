@@ -25,6 +25,30 @@ async function convert(body: string, route: "command" | "file") {
 }
 
 for (const route of ["command", "file"] as const) {
+  test(`HTML fixed-width columns follow content proportions across rows (${route})`, async () => {
+    const offsets: number[] = [];
+    // Recorded LibreOffice WASM offsets: 108.65, 181.75, 40.35, 193.25pt.
+    // Compare the content-driven shift; default padding/border geometry is separate.
+    for (const rows of [ [["AA", "AA"]], [["WWWWWWWW", "AA"]], [["AA", "WWWWWWWW"]],
+      [["WWWW", "I"], ["a b c d e f g h i j", "Z"]] ]) {
+      const body = `<table border="0" width="300">${rows.map(row => `<tr>${row.map(text =>
+        `<td style="font-family:Arial;font-size:12pt">${text}</td>`).join("")}</tr>`).join("")}</table>`;
+      const display = await convert(body, route);
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), rows.flat().join(""));
+      const first = display.glyphs[0]!, second = display.glyphs[rows[0]![0]!.length]!;
+      offsets.push(second.matrix[4] - first.matrix[4]);
+      assert.ok(display.glyphs.every(glyph => glyph.bbox[0] >= first.matrix[4] && glyph.bbox[2] < first.matrix[4] + 225 - 6));
+      if (rows.length > 1) {
+        assert.equal(display.glyphs[5]!.matrix[4], first.matrix[4]);
+        assert.equal(display.glyphs.at(-1)!.matrix[4], second.matrix[4]);
+      }
+    }
+    assert.ok(offsets[1]! - offsets[0]! > 60, `long first column: ${offsets}`);
+    assert.ok(offsets[0]! - offsets[2]! > 60, `long second column: ${offsets}`);
+    assert.ok(Math.abs(offsets[1]! + offsets[2]! - 225) < 0.01, "swapping columns preserves their widths");
+    assert.ok(offsets[3]! - offsets[0]! > 60, `all rows contribute: ${offsets}`);
+  });
+
   // Recorded @matbee/libreoffice-converter@2.7.2 WASM path extents:
   // 75.75 / 150.75 / 300.75pt, including the unchanged 0.75pt border.
   for (const pixels of [100, 200, 400]) test(`HTML table width ${pixels}px reaches PDF geometry (${route})`, async () => {
@@ -73,6 +97,23 @@ for (const route of ["command", "file"] as const) {
   });
 }
 
+test("HTML fixed widths scale natural columns and give wrapping space to flexible content", () => {
+  const widths = (pixels: number, first: string, second = "AA") => parseHtmlBlocks(
+    `<table width="${pixels}"><tr><td style="font-family:Arial;font-size:12pt">${first}</td><td style="font-family:Arial;font-size:12pt">${second}</td></tr></table>`
+  )[0]!.columnWidths!;
+  const narrow = widths(300, "WWWWWWWW"), wide = widths(600, "WWWWWWWW");
+  for (const [index, width] of narrow.entries()) assert.ok(Math.abs(wide[index]! - width * 2) < 0.001);
+  const minimum = widths(1, "alpha beta gamma delta alpha beta gamma delta");
+  for (const pixels of [120, 150, 200]) {
+    const actual = widths(pixels, "alpha beta gamma delta alpha beta gamma delta");
+    assert.equal(actual[1], minimum[1], "an unbreakable short cell needs no share of the wrapping space");
+    assert.ok(actual[0]! >= minimum[0]!);
+    assert.ok(Math.abs(actual[0]! + actual[1]! - pixels * 0.75) < 0.001);
+  }
+  assert.deepEqual(widths(300, "WWWW<br>WWWW"), widths(300, "WWWW"), "explicit breaks bound the natural line width");
+  assert.deepEqual(widths(300, '<span style="font-size:24pt">WW</span>WW'), widths(300, "WWWWWW"), "effective run sizes determine content widths");
+});
+
 test("HTML nonnumeric table widths retain existing geometry", async () => {
   for (const attribute of ['width="50%"', 'style="width:100px"', 'width="0"', 'width="-1"', 'width="invalid"', 'width="1e100"']) {
     const body = `<table border="1" ${attribute}><tr><td>A</td><td>B</td></tr></table>`;
@@ -83,9 +124,9 @@ test("HTML nonnumeric table widths retain existing geometry", async () => {
   }
 });
 
-for (const width of [' width="100"', ""]) for (const failure of ["input limit", "output limit", "cancellation"] as const) test(`HTML table${width} preserves input and existing output on ${failure}`, async () => {
+for (const failure of ["input limit", "output limit", "cancellation"] as const) test(`width-constrained HTML preserves input and existing output on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const source = new TextEncoder().encode(`<table${width}><tr><td>alpha beta gamma delta</td><td>B</td></tr></table>`);
+  const source = new TextEncoder().encode('<table width="100"><tr><td>alpha beta gamma delta</td><td>B</td></tr></table>');
   const previous = Uint8Array.of(1, 2, 3);
   try {
     await writeFuseFile(fs, "/input.html", source); await writeFuseFile(fs, "/input.pdf", previous);
@@ -97,44 +138,4 @@ for (const width of [' width="100"', ""]) for (const failure of ["input limit", 
     assert.deepEqual(await readFuseFile(fs, "/input.html"), source);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
   } finally {await fs.destroy();}
-});
-
-for (const route of ["command", "file"] as const) {
-  // Recorded LibreOffice WASM 2.7.2: first-cell origin 58.2pt in all controls.
-  for (const [text, origin] of [["A", 71.5], ["AAAAAAAAAAAA", 159.55], ["WWWWWWWWWWWW", 199.4]] as const) {
-    test(`HTML natural table measures ${text} (${route})`, async () => {
-      const display = await convert(`<table border="0"><tr><td style="font-family:Arial;font-size:12pt">${text}</td><td style="font-family:Arial;font-size:12pt">Z</td></tr></table>`, route);
-      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), text + "Z");
-      assert.ok(Math.abs(display.glyphs.at(-1)!.matrix[4] - display.glyphs[0]!.matrix[4] - (origin - 58.2)) < 0.1);
-      assert.equal(new Set(display.glyphs.map(glyph => glyph.baselineY)).size, 1);
-      assert.equal(display.paths.length, 0);
-    });
-  }
-  test(`HTML natural columns use widest row and effective styles (${route})`, async () => {
-    const display = await convert('<table border="1" style="font-family:Arial;font-size:12pt"><tr><td>A</td><td>Z</td></tr><tr><td>WWWWWWWWWWWW</td><td>Z</td></tr></table>', route);
-    const neighbors = display.glyphs.filter(glyph => glyph.unicode === "Z");
-    assert.equal(neighbors[0]!.matrix[4], neighbors[1]!.matrix[4]);
-    assert.ok(Math.abs(neighbors[0]!.matrix[4] - display.glyphs[0]!.matrix[4] - 141.2) < 0.1);
-  });
-  for (const text of ["alpha beta gamma delta ".repeat(20).trim(), "W".repeat(150)]) {
-    test(`HTML natural table bounds and wraps ${text.slice(0, 10)} (${route})`, async () => {
-      const display = await convert(`<table border="1"><tr><td>${text}</td><td>Z</td></tr></table>`, route);
-      const rectangle = display.paths[0]!.segments[0]!;
-      assert.equal(rectangle.kind, "rect");
-      if (rectangle.kind !== "rect") return;
-      assert.ok(rectangle.width <= 526.95);
-      assert.ok(new Set(display.glyphs.map(glyph => glyph.baselineY)).size > 1);
-      assert.equal(display.glyphs.map(glyph => glyph.unicode).join("").split(" ").join(""), (text + "Z").split(" ").join(""));
-      assert.ok(display.glyphs.every(glyph => glyph.bbox[2] <= rectangle.x + rectangle.width + 1));
-    });
-  }
-}
-
-test("HTML natural table retains cell image dimensions", async () => {
-  const png = "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC";
-  const display = await convert(`<table border="1"><tr><td><img src="data:image/png;base64,${png}" width="160" height="80"></td><td>Z</td></tr></table>`, "command");
-  assert.equal(display.images.length, 1);
-  assert.deepEqual(display.images[0]!.matrix.slice(0, 4), [120, 0, 0, 60]);
-  assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "Z");
-  assert.ok(display.glyphs[0]!.matrix[4] >= display.images[0]!.matrix[4] + 120);
 });

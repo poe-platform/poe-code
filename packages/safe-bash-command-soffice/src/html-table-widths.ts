@@ -41,6 +41,12 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
     }
     return minimums.map((width, column) => width + (maximums[column]! - width) * (available - minimum) / (maximum - minimum));
   }
-  const extra = Math.max(0, pixels * 0.75 - minimums.reduce((sum, width) => sum + width, 0)) / minimums.length;
-  return minimums.map(width => width + extra);
+  const requested = pixels * 0.75;
+  const minimum = minimums.reduce((sum, width) => sum + width, 0);
+  if (requested <= minimum) return minimums;
+  const maximum = maximums.reduce((sum, width) => sum + width, 0);
+  // Beyond natural line widths, preserve the columns' content proportions.
+  if (requested >= maximum) return maximums.map(width => width * requested / maximum);
+  // While cells still wrap, distribute space according to their room to grow.
+  return minimums.map((width, column) => width + (maximums[column]! - width) * (requested - minimum) / (maximum - minimum));
 }

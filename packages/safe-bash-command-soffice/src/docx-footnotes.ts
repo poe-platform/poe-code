@@ -40,9 +40,11 @@ export function validateNoteSetting(name: string, value: string | undefined, kin
 }
 
 export function footnoteHeight(lines: readonly FootnoteLine[]): number {
-  let height = 0, after = 0;
+  let height = 0, after = 0, previousLeading = 0;
   for (const line of lines) {
     height += (typeof line === "string" ? 15 : line.height) + Math.max(after, typeof line === "string" ? 0 : line.before ?? 0);
+    if (typeof line !== "string" && line.separatorHeight === undefined) height += (line.leading ?? 0) - previousLeading;
+    previousLeading = typeof line === "string" ? 0 : line.leading ?? 0;
     after = typeof line === "string" ? 0 : line.after ?? 0;
   }
   return height;
@@ -55,7 +57,13 @@ export function footnoteBaselines(lines: readonly FootnoteLine[], bottom: number
   for (let index = lines.length - 1; index >= 0; index--) {
     const line = lines[index]!;
     const descent = typeof line === "string" ? 11 * 0.25 : line.descent ?? line.runs.reduce((maximum, run) => "text" in run ? Math.max(maximum, (run.size ?? 11) * 0.25) : maximum, 0);
-    if (index < lines.length - 1) y += nextAscent + descent + Math.max(nextBefore, typeof line === "string" ? 0 : line.after ?? 0);
+    if (index < lines.length - 1) {
+      const next = lines[index + 1]!;
+      // Within a paragraph, proportional leading belongs to the incoming line.
+      const leading = typeof next !== "string" && next.separatorHeight === undefined
+        ? (next.leading ?? 0) - (typeof line === "string" ? 0 : line.leading ?? 0) : 0;
+      y += nextAscent + descent + leading + Math.max(nextBefore, typeof line === "string" ? 0 : line.after ?? 0);
+    }
     else if (typeof line !== "string" && line.descent !== undefined) y += descent - (line.leading ?? 0);
     baselines[index] = y;
     nextAscent = (typeof line === "string" ? 15 : line.height) - descent;

@@ -1285,6 +1285,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ? natural + docxLineAdvance(fontHeight, spacingRule) - docxLineAdvance(fontHeight, undefined)
           : docxLineAdvance(natural, spacingRule);
         if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
+        const leading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;
+        const leadingChange = lineIndex === 0 ? 0 : leading - previousLeading;
         const border = lineIndex === lines.length - 1 ? block.bottomBorder : undefined;
         const borderHeight = border ? border.space + border.width : 0;
         const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
@@ -1292,13 +1294,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), border ? advance + (heading ? 2 : 1) : 0) + borderHeight;
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
         if (measuring) {
-          if (block.keepLines || block.keepNext && keeps.has(blockIndex + 1) || lineIndex === 0) measuredNeed = Math.max(measuredNeed, measuredHeight + lineNeeded);
-          measuredHeight += advance + borderHeight;
+          if (block.keepLines || block.keepNext && keeps.has(blockIndex + 1) || lineIndex === 0) measuredNeed = Math.max(measuredNeed, measuredHeight + leadingChange + lineNeeded);
+          measuredHeight += advance + leadingChange + borderHeight;
+          previousLeading = leading;
           offset = end;
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           if (++work % 32 === 0) yield undefined;
           continue;
         }
+        y -= leadingChange;
         ensureSpace(lineNeeded);
         if (lineIndex === 0 && block.endnoteSeparator)
           page.drawRect(docxNoteSeparator(left(), layout.contentWidth, y + size + (block.spaceBefore ?? 0), block.endnoteSeparator));
@@ -1496,7 +1500,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: left() + layout.contentWidth, y1: borderY, y2: borderY, strokeWidth: border.width,
             stroke: rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255)});
         }
-        previousLeading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;
+        previousLeading = leading;
         y -= advance - extraAbove - baselineOffset + borderHeight;
       }
       if (measuring) {

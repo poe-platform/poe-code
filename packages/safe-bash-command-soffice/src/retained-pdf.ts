@@ -1020,6 +1020,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     while (currentLine) {
       const {end, units, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
       const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false) : undefined;
+      const leading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
+      // Subsequent lines take proportional leading from their own font height.
+      const leadingChange = firstLine ? 0 : leading - previousLeading;
       let protectedNeed = lineNeeded;
       if (widowControl && following && (firstLine || following.end === count)) {
         protectedNeed = Math.max(lineNeeded, advance + borderHeight + topInset + bottomInset + following.lineNeeded);
@@ -1031,14 +1034,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (protectedNeed > layout.top - bodyBottom()) protectedNeed = lineNeeded;
       }
       if (measuring) {
-        if (keepLines || keepNext && nextNeeded || firstLine) measuredNeed = Math.max(measuredNeed, measuredHeight + protectedNeed);
-        measuredHeight += advance + borderHeight + topInset + bottomInset;
+        if (keepLines || keepNext && nextNeeded || firstLine) measuredNeed = Math.max(measuredNeed, measuredHeight + leadingChange + protectedNeed);
+        measuredHeight += advance + leadingChange + borderHeight + topInset + bottomInset;
+        previousLeading = leading;
         first = currentLine.next;
         firstLine = false;
         currentLine = following;
         await yieldTurn(signal);
         continue;
       }
+      y -= leadingChange;
       const remaining = y - protectedNeed - bodyBottom();
       if (!frame && (measuredLines ? Math.round(remaining * 1_000_000) : remaining) < 0) {
         for (const [edge, side] of dashedSides) await paintParagraphBorder(edge, side.x, side.top, side.x, side.bottom);
@@ -1384,7 +1389,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const borderY = y - descent - border.space - border.width / 2;
         await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${columnLeft() + contentWidth} ${borderY} l\nS\nQ\n`);
       }
-      previousLeading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
+      previousLeading = leading;
       y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset; first = currentLine.next;
       currentLine = following;
       firstLine = false;

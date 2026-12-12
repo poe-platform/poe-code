@@ -230,6 +230,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       await append(`\\f${Math.max(0, bodyFonts.findIndex(font => font.family === part.fontFamily))} `);
       await append(`\\i${Number(!!part.italic)} `);
       await append(`\\b${Number(Boolean(part.bold))} `);
+      await append(`\\fs${Math.round((part.size ?? 11) * 2)} `);
       await append(`\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0} `);
       const lines = part.text.split("\n");
       for (let index = 0; index < lines.length; index++) {

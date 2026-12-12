@@ -41,7 +41,7 @@
   "devDependencies": {
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.3",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.5",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz",
     "acorn": "8.17.0",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
     "miniflare": "4.20260708.1",

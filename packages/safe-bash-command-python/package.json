@@ -121,7 +121,7 @@
   },
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.5",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
     "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.2",
     "safe-bash-command-llm": "npm:@poe-platform/safe-bash-command-llm@0.0.3",

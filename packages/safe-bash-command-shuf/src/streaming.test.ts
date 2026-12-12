@@ -2,14 +2,13 @@ import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem, type FuseFileSystem, type FuseFileHandle } from "@poe-code/safe-fs";
-import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { createShufCommand } from "./index.js";
 
 for (const args of [["/input"], ["--random-source=/entropy", "/input"], ["-r", "-n2", "/input"], ["/input", "-o", "/input"], ["-n1"]]) {
   test(`large records use bounded transfers and caller-authorized spill storage: ${args.join(" ")}`, async () => {
     const backing = createMemoryFuseFileSystem();
     await mkdirFusePath(backing, "/spill");
-    const input = new Uint8Array(defaultStorageCacheBytes + 1).fill(120); input[input.length - 1] = 10;
+    const input = new Uint8Array(1_100_001).fill(120); input[input.length - 1] = 10;
     await writeFuseFile(backing, "/input", input);
     await writeFuseFile(backing, "/entropy", new Uint8Array(64));
     let opens = 0, writes = 0, reads = 0, output = 0;
@@ -51,7 +50,7 @@ test("scratch paths never fall back to the host filesystem", async () => {
   const result = await createShufCommand().execute({
     command: "shuf", args: [], fs: fs, cwd: "/", env: { TMPDIR: "/private/tmp" },
     signal: new AbortController().signal,
-    stdin: { async *[Symbol.asyncIterator]() { for (let offset = 0; offset <= defaultStorageCacheBytes; offset += 16384) yield new Uint8Array(16384).fill(120); } },
+    stdin: { async *[Symbol.asyncIterator]() { for (let i = 0; i < 70; i++) yield new Uint8Array(16384).fill(120); } },
     stdout: { async write() { assert.fail("inaccessible backing storage must not produce output"); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -62,7 +61,7 @@ test("scratch paths never fall back to the host filesystem", async () => {
 
 test("spilling cannot make a previously missing random-source alias readable", async () => {
   const backing = createMemoryFuseFileSystem();
-  const bytes = new Uint8Array(defaultStorageCacheBytes + 1).fill(120); bytes[bytes.length - 1] = 10;
+  const bytes = new Uint8Array(1_100_001).fill(120); bytes[bytes.length - 1] = 10;
   await writeFuseFile(backing, "/input", bytes);
   let opened = false, stderr = "";
   const core = backing;

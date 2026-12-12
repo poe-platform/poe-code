@@ -40,7 +40,7 @@
   "devDependencies": {
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.55",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.5",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz",
     "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.4",
     "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.3",
     "esbuild": "0.28.1"

@@ -92,7 +92,7 @@ describe("obscure pdftohtml/pdftotext + htmlq/mdq/xmllint/xq/html-to-markdown ma
     assert.match(badEnc.stderr, /Command Line Error: Unknown encoding 'KOI8-R'/);
   });
 
-  test("5. pdftohtml embedded image extraction (page1_1.png), -dataurls inline base64, and -i suppression", async () => {
+  test("5. pdftohtml embedded image extraction (doc-1_1.png), -dataurls inline base64, and -i suppression", async () => {
     const h = await SafeBashE2EHarness.create();
     const r = await h.exec(`
       set -e
@@ -102,7 +102,7 @@ describe("obscure pdftohtml/pdftotext + htmlq/mdq/xmllint/xq/html-to-markdown ma
       wkhtmltopdf /workspace/img.html /workspace/img.pdf
       mkdir -p /workspace/out-files
       pdftohtml /workspace/img.pdf /workspace/out-files/doc.html
-      identify -format '%m\n' /workspace/out-files/page1_1.png
+      identify -format '%m\n' /workspace/out-files/doc-1_1.png
       pdftohtml -dataurls -stdout /workspace/img.pdf | htmlq -a src 'img' | grep -c '^data:image/png;base64,'
       pdftohtml -i -stdout /workspace/img.pdf | htmlq 'img' | wc -l | tr -d ' '
     `);

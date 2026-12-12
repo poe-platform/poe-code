@@ -1499,6 +1499,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (graphicOnly) previousAfter = 0;
     } else if (block.kind === "table" && block.rows) {
       const cellPadding = block.htmlCellPadding ?? 6;
+      // HTML row boxes start at the content edge; y retains the surrounding
+      // paragraph baseline convention, including after the table and page breaks.
+      const tableTopInset = block.htmlCellPadding === undefined ? 0 : layout.baselineInset;
+      const rowClearance = block.htmlCellPadding === undefined ? 6 : -tableTopInset;
       const columnWidths = block.htmlAutoWidth ? htmlTableWidths(undefined, block.rows, block.cellStyles ?? [], cellPadding, layout.contentWidth, block.cellParagraphs, block.htmlLayoutBorder) : block.columnWidths;
       const colCount = Math.max(1, ...block.rows.map((r) => r.length));
       const tableWidth = columnWidths?.reduce((sum, width) => sum + width, 0) ?? layout.contentWidth;
@@ -1593,8 +1597,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const row = block.rows![rIdx]!;
         const height = rowHeight(rIdx);
         const exact = block.exactRowHeights?.[rIdx] !== undefined;
-        const rowTop = y;
-        const rowBottom = y - height;
+        const rowTop = y + tableTopInset;
+        const rowBottom = rowTop - height;
         const tableLeft = layout.left + (block.tableIndent ?? 0);
         let fillX = tableLeft;
         block.cellFills?.[rIdx]?.forEach((fill, cIdx) => {
@@ -1716,13 +1720,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       for (let rIdx = 0; rIdx < block.rows.length; rIdx++) {
         if (++work % 32 === 0) yield undefined;
         const previousPage = page;
-        const needed = rowHeight(rIdx) + 6;
+        const needed = rowHeight(rIdx) + rowClearance;
         if (layout.top - needed - (rIdx >= headerRows ? headerHeight : 0) < layout.bottom)
           throw new Error("Unsupported DOCX row height: row and repeated headers do not fit on page");
         ensureSpace(needed);
         const newPage = page !== previousPage;
         if (newPage) for (let header = 0; header < headerRows; header++) drawRow(header, header === 0, false);
-        drawRow(rIdx, rIdx === 0 || newPage && !headerRows, rIdx === block.rows.length - 1 || y - rowHeight(rIdx) - (rIdx + 1 < block.rows.length ? rowHeight(rIdx + 1) : 22) - 6 < layout.bottom);
+        drawRow(rIdx, rIdx === 0 || newPage && !headerRows, rIdx === block.rows.length - 1 || y - rowHeight(rIdx) - (rIdx + 1 < block.rows.length ? rowHeight(rIdx + 1) : 22) - rowClearance < layout.bottom);
       }
       if (tablePage) tags?.wrap(tablePage, "Table", tableStart);
       y -= 14;

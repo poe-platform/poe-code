@@ -43,17 +43,19 @@ export class RetainedSlide {
   readonly cellParagraphs: SlideRecords;
   readonly cellLayouts: SlideRecords;
   readonly cellFills: SlideRecords;
+  readonly cellBorders: SlideRecords;
   constructor(storage: PagedStorage, signal: AbortSignal) {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 11);
     this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 18);
-    this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 9);
+    this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 10);
     this.rowHeights = new SlideRecords(storage, 1);
     this.columnWidths = new SlideRecords(storage, 1);
     this.cellParagraphs = new SlideRecords(storage, 6);
     this.cellLayouts = new SlideRecords(storage, 6);
     this.cellFills = new SlideRecords(storage, 1);
+    this.cellBorders = new SlideRecords(storage, 8);
     this.cells = new RetainedOfficeBlocks(storage, signal);
   }
 }
@@ -318,7 +320,9 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     let y=300;for(let index=1;index<slide.paragraphs.count;index++){y=await paint(await layout(index,14,568),52,y);y-=6;}
   }
   for(let index=0;index<slide.tables.count;index++){
-    const [block,x,topY,width,firstCell,firstRow,firstColumn,columnCount,gridWidth]=await slide.tables.get(index),table=(await slide.cells.table(slide.cells.snapshot(),block!))!;let rowTop=topY!,cellParagraph=firstCell!;
+    const [block,x,topY,width,firstCell,firstRow,firstColumn,columnCount,gridWidth,hasBorders]=await slide.tables.get(index),table=(await slide.cells.table(slide.cells.snapshot(),block!))!;let rowTop=topY!,cellParagraph=firstCell!;
+    // Retain visible row geometry so cell fills cannot cover half a border.
+    const borderRows=hasBorders?new SlideRecords(storage,4):undefined;
     for(let row=0;row<table.rows;row++){
       if(rowTop<=0)break;
       let height=(await slide.rowHeights.get(firstRow!+row))[0]!;
@@ -342,6 +346,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       const bottom=rowTop-height;
       // Skip fully off-page rows without moving or discarding partial rows.
       if(bottom>=pageHeight){rowTop=bottom;cellParagraph+=count;await yieldTurn(signal);continue;}
+      await borderRows?.add([row,rowTop,bottom,cellParagraph]);
       // Paint all cell backgrounds before row borders and text.
       let fillLeft=x!;
       for(let cell=0;cell<count;cell++){
@@ -353,11 +358,11 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         }
         fillLeft+=cellWidth;
       }
-      await pdf.append(row===0?`q\n0.5 0.55 0.62 RG\n0.75 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nS\nQ\n`:`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nS\nQ\n`);
+      if(!hasBorders)await pdf.append(row===0?`q\n0.5 0.55 0.62 RG\n0.75 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nS\nQ\n`:`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nS\nQ\n`);
       let left=x!;
       for(let cell=0;cell<count;cell++){
         const cellWidth=columnCount===table.columns && gridWidth!>0?(await slide.columnWidths.get(firstColumn!+cell))[0]!*width!/gridWidth!:width!/table.columns;
-        if(cell)await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(left)} ${formatPdfNumber(bottom)} m\n${formatPdfNumber(left)} ${formatPdfNumber(rowTop)} l\nS\nQ\n`);
+        if(cell&&!hasBorders)await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(left)} ${formatPdfNumber(bottom)} m\n${formatPdfNumber(left)} ${formatPdfNumber(rowTop)} l\nS\nQ\n`);
         const [first,count,marginLeft,marginRight,marginTop]=await slide.cellLayouts.get(cellParagraph++);
         const usable=Math.max(0,cellWidth-marginLeft!-marginRight!);
         let y=rowTop-marginTop!,previous=0;
@@ -372,6 +377,35 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         left+=cellWidth;
       }
       rowTop=bottom;await yieldTurn(signal);
+    }
+    if(borderRows)for(let record=0;record<borderRows.count;record++){
+      const [row,top,bottom,first]=await borderRows.get(record),count=await table.cells(row!);
+      const aboveCount=row!>0?await table.cells(row!-1):0,belowCount=row!+1<table.rows?await table.cells(row!+1):0;
+      let left=x!;
+      for(let cell=0;cell<count;cell++){
+        const cellWidth=columnCount===table.columns && gridWidth!>0?(await slide.columnWidths.get(firstColumn!+cell))[0]!*width!/gridWidth!:width!/table.columns;
+        const borders=await slide.cellBorders.get(first!+cell);
+        const edge=async(side:number,neighbor:number|undefined,opposite:number,x1:number,y1:number,x2:number,y2:number)=>{
+          let color=borders[side*2]!,weight=borders[side*2+1]!;
+          if(neighbor!==undefined){
+            const adjacent=await slide.cellBorders.get(neighbor),paint=adjacent[opposite*2]!,size=adjacent[opposite*2+1]!;
+            const authored=!Number.isNaN(color)||!Number.isNaN(weight),other=!Number.isNaN(paint)||!Number.isNaN(size);
+            // An authored edge supersedes the fallback. Visible neighboring edges
+            // survive noFill; competing visible edges use the greater width.
+            if(other&&(!authored||(color<0&&paint>=0)||(paint>=0&&color>=0&&size>weight))){color=paint;weight=size;}
+          }
+          if(color<0||weight===0)return;
+          const header=row===0&&(side!==0||cell===0),fallback=header?"0.5 0.55 0.62":"0.7 0.72 0.75";
+          const rgb=Number.isNaN(color)?fallback:[16,8,0].map(shift=>formatPdfNumber((color>>shift&255)/255)).join(' ');
+          if(Number.isNaN(weight))weight=header?0.75:0.5;
+          await pdf.append(`q\n${rgb} RG\n${formatPdfNumber(weight)} w\n${formatPdfNumber(x1)} ${formatPdfNumber(y1)} m\n${formatPdfNumber(x2)} ${formatPdfNumber(y2)} l\nS\nQ\n`);
+        };
+        await edge(0,cell?first!+cell-1:undefined,1,left,bottom!,left,top!);
+        if(cell===count-1)await edge(1,undefined,0,left+cellWidth,bottom!,left+cellWidth,top!);
+        await edge(2,cell<aboveCount?first!-aboveCount+cell:undefined,3,left,top!,left+cellWidth,top!);
+        if(cell>=belowCount||record===borderRows.count-1)await edge(3,cell<belowCount?first!+count+cell:undefined,2,left,bottom!,left+cellWidth,bottom!);
+        left+=cellWidth;await yieldTurn(signal);
+      }
     }
   }
 }

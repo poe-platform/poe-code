@@ -24,6 +24,25 @@ export async function pptxTableCellFill(index: OfficeXml, properties: OfficeElem
   return undefined;
 }
 
+/** Color/width pairs for left, right, top, bottom. NaN inherits; -1 is explicit noFill. */
+export async function pptxTableCellBorders(index: OfficeXml, properties: OfficeElement,
+  colors: Awaited<ReturnType<typeof pptxTextStyles>>, borders: number[]) {
+  const edges = ["lnL", "lnR", "lnT", "lnB"];
+  for await (const line of index.elements(properties.open + 1, properties.end, edges, true)) {
+    const edge = edges.indexOf(await index.name(line.name)) * 2;
+    const paint = await pptxTableCellFill(index, line, colors);
+    if (paint !== undefined) borders[edge] = paint;
+    const value = await attribute(index, line, "w");
+    if (value !== undefined) {
+      const emu = Number(value);
+      if (!Number.isInteger(emu) || emu < 0 || emu > 20116800) throw new Error("Invalid PPTX cell border width");
+      // Impress imports EMU -> rounded mm100 -> half-width integer, then treats
+      // that integer as twips (TableCell::applyLineAttributes / SvxBoxItem).
+      borders[edge + 1] = Math.trunc(Math.round(emu / 360) / 2) / 20;
+    }
+  }
+}
+
 /** Only the fixed set of table regions is materialized; XML and cell runs stay backed. */
 export async function pptxTableStyle(index: OfficeXml, table: OfficeElement, styles: OfficeXml | undefined,
   colors: Awaited<ReturnType<typeof pptxTextStyles>>) {

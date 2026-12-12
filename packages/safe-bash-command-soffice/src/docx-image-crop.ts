@@ -42,3 +42,8 @@ export async function docxImageCrop(xml: OfficeXml, drawing: OfficeElement): Pro
   }
   return crop;
 }
+
+/** Writer crops the reflected picture; PDF placement crops source coordinates. */
+export function docxImagePdfCrop({crop, flipHorizontal}: Pick<RetainedImage, "crop" | "flipHorizontal">): RetainedImage["crop"] {
+  return crop && flipHorizontal ? [crop[2], crop[1], crop[0], crop[3]] : crop;
+}

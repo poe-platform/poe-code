@@ -19,6 +19,7 @@ import { docxSmallCaps } from "./docx-small-caps.js";
 import { docxRunWidth } from "./docx-run-size.js";
 import { docxBidiParagraph } from "./docx-bidi.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
+import { docxImagePdfCrop } from "./docx-image-crop.js";
 import { docxStoryLayout, type DocxStoryStyle } from "./docx-stories.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { RetainedPlainText } from "./retained-plain.js";
@@ -323,7 +324,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         width: image.flipHorizontal ? -image.width : image.width,
         height: image.flipVertical ? -image.height : image.height,
         rotation: image.rotation ?? 0
-      }, image.crop);
+      }, docxImagePdfCrop(image));
       if (pdf.tags) await pdf.append(pdf.tags.end());
       if (!image.pagePosition) {
         imageAdvance += boxWidth; imageLineHeight = Math.max(imageLineHeight, boxHeight);
@@ -646,7 +647,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               width: image.flipHorizontal ? -imageWidth : imageWidth,
               height: image.flipVertical ? -imageHeight : imageHeight,
               rotation: image.rotation ?? 0
-            }, image.crop);
+            }, docxImagePdfCrop(image));
             await pdf.append("Q\n");
             imageTop -= imageHeight;
           }
@@ -1224,7 +1225,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 width: image.flipHorizontal ? -image.width : image.width,
                 height: image.flipVertical ? -image.height : image.height,
                 rotation: image.rotation ?? 0
-              }, image.crop);
+              }, docxImagePdfCrop(image));
               if (pdf.tags) await pdf.append(pdf.tags.end());
               x += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
               await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);

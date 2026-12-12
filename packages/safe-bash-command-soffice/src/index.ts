@@ -43,7 +43,7 @@ import { applyPdfFilter } from "./pdf-filter.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import type { CellValue } from "@poe-code/spreadsheet-engine";
 import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
-import { docxImageCropEdges } from "./docx-image-crop.js";
+import { docxImageCropEdges, docxImagePdfCrop } from "./docx-image-crop.js";
 import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
@@ -1737,7 +1737,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const contentStart = page.getContentAst().length;
       let imageX = imageLeft + (block.flipHorizontal ? w : 0), imageY = block.flipVertical ? imageTop : imageTop - h;
       let imageWidth = block.flipHorizontal ? -w : w, imageHeight = block.flipVertical ? -h : h;
-      const crop = block.crop?.some(value => value !== 0) ? block.crop : undefined;
+      const crop = block.crop?.some(value => value !== 0) ? docxImagePdfCrop(block) : undefined;
       if (crop) {
         imageWidth *= 100000 / (100000 - crop[0] - crop[2]);
         imageHeight *= 100000 / (100000 - crop[1] - crop[3]);

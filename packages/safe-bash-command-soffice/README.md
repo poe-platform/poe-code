@@ -23,8 +23,9 @@ HTML/HTM inputs parse headings, paragraphs, lists, and tables and decode HTML en
 for TXT, PDF, DOCX, and `--cat` output. Scripts, styles, and document metadata are omitted.
 HTML PDF headings `h1` through `h6` default to 24, 18, 14, 12, 10, and 7pt;
 authored inherited and inline font sizes override these defaults.
-HTML PDF table cells preserve separate `<p>` paragraphs with a gap between them;
-`<br>` stays a line break within the paragraph. Rows grow to fit paragraphs,
+HTML PDF table cells preserve separate `<p>` paragraphs with a default gap between them.
+Inline CSS `margin-bottom`, including zero, controls paragraph separation and trailing
+row space. `<br>` stays a line break within the paragraph. Rows grow to fit paragraphs,
 wrapped text, and embedded pictures in their original order. Cells default to middle
 vertical alignment; `valign="top"`, `"middle"`, or `"bottom"` on a cell overrides
 the row and table defaults, moving text and pictures together within the row.

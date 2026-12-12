@@ -213,7 +213,7 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
 function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill"> & {pageBreakBefore?: boolean} {
   const heading = headings.get(tag);
   // Keep omitted bottom margins distinct: cells use the default gap only between blocks.
-  const result: {spaceBefore: number; spaceAfter: number; lineSpacing: DocxLineSpacing; indent?: DocxIndent; paragraphFill?: string; pageBreakBefore?: boolean} = { spaceBefore: heading?.before ?? 0, spaceAfter: heading?.after ?? 283 / 20, lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
+  const result: {spaceBefore: number; spaceAfter?: number; lineSpacing: DocxLineSpacing; indent?: DocxIndent; paragraphFill?: string; pageBreakBefore?: boolean} = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
   const important = new Set<string>();
   if (declarations.type !== "DeclarationList") return result;
@@ -407,7 +407,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         // ignores unitless zero margins; explicit lengths such as 0pt remain valid.
         const imageSpacing = paragraphStyle(paragraphCss, "img");
         block.spaceBefore = imageSpacing.spaceBefore!;
-        block.spaceAfter = imageSpacing.spaceAfter!;
+        block.spaceAfter = imageSpacing.spaceAfter ?? 283 / 20;
         block.lineSpacing ??= imageSpacing.lineSpacing;
       }
       blocks.push(block);
@@ -548,9 +548,13 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
             table.top = Math.max(table.top, end + (paragraph.spaceBefore ?? 0));
           }
           table.lineSpacing = style.lineSpacing;
-          // Writer's default HTML paragraph gap is 5mm (283 twips),
-          // separate from the line advance used for br and wrapped text.
-          if (exit) table.top += 283 / 20;
+          if (exit) {
+            const after = paragraphStyle("attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value ?? "" : "").spaceAfter;
+            const previous = table.paragraphs.at(-1)!.at(-1)!.at(-1);
+            if (previous) previous.after = after;
+            // Keep image positions and trailing row height in step with text spacing.
+            table.top += after ?? 283 / 20;
+          }
         }
         append(" ");
       }
@@ -580,7 +584,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       const previous = blocks.at(-1);
       if (!exit && headings.has(tag) && previous?.kind === "paragraph" && previous.spaceAfter === 0) previous.spaceAfter = 283 / 20;
       paragraphCss = (tag === "p" || headings.has(tag)) && !exit ? attribute ?? "" : "";
-      spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
+      spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
       leftMargin = margin;
       if (tag === "p" && pageBreakBefore) blocks.push({kind: "pageBreakBefore"});
       alignment = style.alignment;

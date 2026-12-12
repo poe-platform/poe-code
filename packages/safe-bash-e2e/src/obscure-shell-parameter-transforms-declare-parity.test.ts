@@ -79,7 +79,7 @@ printf 'scalar_K=<%s>\\n' "\${scalar@K}"
           'sparse_K=<2 "two words" 7 "quote\\"here">',
           "map_star_k=<alpha one 1 beta two 2>",
           'map_K=<\'alpha\' "one 1" \'beta\' "two 2">',
-          "scalar_k=<hello world>",
+          "scalar_k=<'hello world'>",
           "scalar_K=<'hello world'>",
         ].join("\n") + "\n",
       );

@@ -14,6 +14,13 @@ import { basicCommands } from "../../src/commands/basic.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 
 const cases: readonly [string, string[]][] = [
+  // Recorded GNU Bash 5.3.20 controls: scalar k and K quote identically; array k keeps fields.
+  ['value="hello world"; args "${value@k}" "${value@K}"', ["'hello world'", "'hello world'"]],
+  ['value=; args "${value@k}" "${value@K}"', ["''", "''"]],
+  ["value=\"it's fine\"; args \"${value@k}\" \"${value@K}\"", ["'it'\\''s fine'", "'it'\\''s fine'"]],
+  ["value=$'line1\\nline2'; args \"${value@k}\" \"${value@K}\"", ["$'line1\\nline2'", "$'line1\\nline2'"]],
+  ['unset value; args "${value@k}" "${value@K}"', ["", ""]],
+  ['values=([2]="two words" [7]=""); args "${values[@]@k}" "${values[*]@k}"', ["2", "two words", "7", "", "2 two words 7 "]],
   [String.raw`export value='$(echo injected) $HOME ` + "`echo injected`" + String.raw` "quoted" \ slash'; dump="${"$"}{value@A}"; unset value; eval "$dump"; args "$value"`, ['$(echo injected) $HOME `echo injected` "quoted" \\ slash']],
   [String.raw`export value=$'line1\nline2\t\r'; dump="${"$"}{value@A}"; unset value; eval "$dump"; args "$value"`, ["line1\nline2\t\r"]],
   [String.raw`arr=([2]='$(echo injected) $HOME' [5]=$'line1\nline2\t\r' [8]=''); dump="${"$"}{arr[@]@A}"; unset arr; eval "$dump"; args "${"$"}{arr[2]}" "${"$"}{arr[5]}" "${"$"}{arr[8]}"`, ['$(echo injected) $HOME', "line1\nline2\t\r", ""]],

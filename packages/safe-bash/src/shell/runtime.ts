@@ -10167,7 +10167,7 @@ export class Runtime {
     }
     const rawVal = this.variable(state, name);
     if (rawVal === undefined) return "";
-    return part.transform === "K" ? this.transformValue(stateMonitor(state)?.values.get(name, rawVal) ?? rawVal, "Q", state, io) : rawVal;
+    return this.transformValue(stateMonitor(state)?.values.get(name, rawVal) ?? rawVal, "Q", state, io);
   }
   private async transformValue(value: ShellValue, operator: NonNullable<Extract<WordPart, { kind: "variable" }>["transform"]>, state: State, io: IO, quoteStyle: "single" | "double" | "key" = "single"): Promise<ShellValue> {
     if (operator === "P") {

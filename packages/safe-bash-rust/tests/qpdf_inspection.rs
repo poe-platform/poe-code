@@ -335,7 +335,7 @@ fn inspection_lists_images_only_on_pages_that_have_them() {
         (
             2,
             0,
-            "<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R 7 0 R] >>",
+            "<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R 7 0 R] /MediaBox [0 0 100 100] /Resources << >> >>",
         ),
         (
             4,

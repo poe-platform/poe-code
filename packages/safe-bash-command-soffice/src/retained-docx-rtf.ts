@@ -39,7 +39,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     for await (const run of document.styles(snapshot, block)) if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
   }
   const stories = await document.sectionStories(0);
-  for (const part of stories?.header ?? []) if ("text" in part && part.sourceFontFamily) await fontId(part.sourceFontFamily);
+  for (const kind of ["header", "footer"] as const) for (const part of stories?.[kind] ?? []) if ("text" in part && part.sourceFontFamily) await fontId(part.sourceFontFamily);
   const escape = (value: string) => {
     let text = "";
     for (let at = 0; at < value.length; at++) {
@@ -78,7 +78,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       }
     } else await palette(document.styles(snapshot, block));
   }
-  for (const part of stories?.header ?? []) {
+  for (const kind of ["header", "footer"] as const) for (const part of stories?.[kind] ?? []) {
     await yieldTurn(signal);
     if (!("text" in part) || !part.color) continue;
     const rgb = parseInt(part.color, 16);
@@ -126,9 +126,9 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     return true;
   };
   await section(0);
-  if (stories?.headerPresent) {
-    await append(`\\headery${Math.round(stories.margins.header * 20)}{\\header \\pard\\plain `);
-    for (const part of stories.header) {
+  for (const kind of ["header", "footer"] as const) if (stories?.[`${kind}Present`]) {
+    await append(`\\${kind === "header" ? "headery" : "footery"}${Math.round(stories.margins[kind] * 20)}{\\${kind} \\pard\\plain `);
+    for (const part of stories[kind]) {
       await yieldTurn(signal);
       if ("alignment" in part) await append(`\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : "ql"} `);
       else if ("text" in part) {

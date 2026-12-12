@@ -27,6 +27,6 @@ export function nextDocxTab(stops: readonly DocxTabStop[], position: number, rig
 export function docxTabLeader(stops: readonly DocxTabStop[], position: number, end: number, dotWidth: number): string {
   let next: DocxTabStop | undefined;
   for (const stop of stops) if (stop.position > position + 0.001 && (!next || stop.position < next.position)) next = stop;
-  return (next?.alignment === "left" || next?.alignment === "right" || next?.alignment === "center") && next.leader === "dot"
+  return next?.leader === "dot"
     ? ".".repeat(Math.max(0, Math.floor((end - position) / dotWidth))) : "";
 }

@@ -65,8 +65,8 @@ it("reduces wrapping width by both horizontal sides and grows the row for wrappe
     const padded = (await convert(document('fo:padding="0pt"', `fo:padding-${side}="180pt"`, 'mm mm mm mm'), true)).getPage(0).evaluateDisplayList().glyphs;
     const letters = padded.filter(g => g.unicode === "m");
     assert.equal(new Set(letters.map(g => g.baselineY)).size, 4);
-    // Three additional Writer lines, using rounded ascent + descent.
-    assert.ok(Math.abs(plain.at(-1)!.baselineY - padded.at(-1)!.baselineY - 3 * 27.65) < 0.01);
+    // Three additional Writer lines, using the rounded natural font height.
+    assert.ok(Math.abs(plain.at(-1)!.baselineY - padded.at(-1)!.baselineY - 3 * 27.6) < 0.01);
     assert.equal(padded.find(g => g.unicode === "B")!.matrix[4], plain.find(g => g.unicode === "B")!.matrix[4]);
     assert.ok(letters.every(g => g.fontSize === 24 && g.fontName === "Helvetica-Bold"));
   }

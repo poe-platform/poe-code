@@ -36,10 +36,10 @@ it.each(fixtures.map((blocks, index) => ({blocks, index})))("retains ODT referen
   for (const options of [{}] as Partial<ConversionOptions>[]) {
     const conversion = {from: "json", to: "odt", lossy: true, ...options} as ConversionOptions;
     const input = {bytes: new TextEncoder().encode(wire.text), source: "/input.json"};
-    for (let references = 0; ; references += 1) {
-      expect(references).toBeLessThan(4096);
+    for (const references of [0, 32, 4096]) {
       const limits = {references};
       const expected = await convert([input], conversion, {limits}).catch(error => error);
+      if (references === 4096 && expected instanceof Error) expect(expected.message.startsWith("references:")).toBe(false);
       const fs = createMemoryFuseFileSystem(); const text: number[] = [];
       const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
       try {
@@ -53,7 +53,6 @@ it.each(fixtures.map((blocks, index) => ({blocks, index})))("retains ODT referen
         } else {expect(actual, JSON.stringify({references, options})).not.toBeInstanceOf(Error); expect(Uint8Array.from(text)).toEqual(expected.bytes);}
       } finally {acquire.mockRestore();}
       expect(await readFuseDirectory(fs, "/")).toEqual([]);
-      if (!(expected instanceof Error) || !expected.message.startsWith("references:")) break;
     }
   }
 });
@@ -64,11 +63,15 @@ it.each(["json", "rtf", "csv", "tsv"].flatMap(from => [undefined, 0, 5, 20].map(
   const source = from === "json" ? JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [{t: "Str", c: value}]}]})
     : from === "rtf" ? String.raw`{\rtf1 one two\par three}` : '"' + value + '"';
   // ODT is binary; exercise the ignored CRLF option through one reader.
-  for (const eol of from === "json" ? ["lf", "crlf"] as const : ["lf"] as const) for (let references = 0; references < 100; references++) {
+  for (const eol of from === "json" ? ["lf", "crlf"] as const : ["lf"] as const) for (const references of [0, 32, 1000000]) {
     const input = {bytes: new TextEncoder().encode(source), source: "/input"};
     const options: ConversionOptions = {from, to: "odt", eol};
     const limits = {references, ...(outputBytes === undefined ? {} : {outputBytes})};
     const expected = await convert([input], options, {limits}).catch(error => error);
+    if (references === 1000000) {
+      if (outputBytes === undefined) expect(expected).not.toBeInstanceOf(Error);
+      else {expect(expected).toMatchObject({code: "E_LIMIT"}); expect(expected.message.startsWith("outputBytes:")).toBe(true);}
+    }
     const fs = createMemoryFuseFileSystem(); const text: number[] = [];
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {

@@ -24,14 +24,15 @@ for (const mode of ['read', 'write', 'allocate', 'cancel'] as const) it(`preserv
   finally {await storage.close();}
 });
 
-for (const lossless of [true, false]) for (const alpha of [255, 128]) for (const mode of ['write', 'cancel'] as const) {
-  it(`propagates ${mode} during ${lossless ? 'lossless' : 'JPEG'} encoding (alpha=${alpha})`, async () => {
+for (const width of [8, 32]) for (const lossless of [true, false]) for (const alpha of [255, 128]) for (const mode of ['write', 'cancel'] as const) {
+  it(`propagates ${mode} during ${lossless ? 'lossless' : 'JPEG'} encoding (width=${width}, alpha=${alpha})`, async () => {
     const fs = createMemoryFuseFileSystem(), controller = new AbortController();
     const storage = new PagedStorage({fs, cwd: '/', env: {}, signal: controller.signal});
-    const png = encodePng({width: 8, height: 8, data: Uint8Array.from({length: 8 * 8 * 4}, (_, i) => i % 4 === 3 ? alpha : 255)});
+    const png = encodePng({width, height: 32, data: Uint8Array.from({length: width * 32 * 4}, (_, i) => i % 4 === 3 ? alpha : 255)});
     const position = await storage.append(png), failure = new Error('encoding interrupted');
     const backing = new Proxy(storage, {get(target, key) {
       if (key === 'append') return async (bytes: Uint8Array) => {
+        assert.ok(bytes.length <= 16384, 'bounded encoded chunks');
         if (mode === 'cancel') {controller.abort(failure); return target.append(bytes);}
         throw failure;
       };
@@ -130,5 +131,27 @@ for (const resolution of [0, 150, 600]) it(`retains or reduces JPEG samples at $
       assert.ok(rgb.every(value => value >= 254), "preserve white JPEG samples");
     }
     assert.deepEqual(await storage.read(position, jpeg.length), jpeg);
+  } finally {await storage.close(); await fs.destroy();}
+});
+
+for (const [width, height] of [[31, 96], [32, 96], [96, 31], [96, 32]] as const)
+it(`selects compression after resizing to ${width}x${height}`, async () => {
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
+  const png = encodePng({width: width * 2, height: height * 2,
+    data: Uint8Array.from({length: width * height * 16}, (_, i) => i % 4 === 3 ? 128 : i % 4 === 0 ? 255 : 0)});
+  const position = await storage.append(png);
+  try {
+    const image = await retainPdfImage(storage, {position, size: png.length, width, height}, signal, false, 90, 72);
+    assert.ok(image);
+    assert.deepEqual([image.width, image.height], [width, height]);
+    assert.equal(image.jpeg, width >= 32 && height >= 32);
+    assert.ok(image.alpha);
+    assert.deepEqual(await storage.read(image.alpha, width * height), new Uint8Array(width * height).fill(128));
+    if (!image.jpeg) {
+      const rgb = inflateSync(await storage.read(image.position, image.size));
+      assert.deepEqual(new Uint8Array(rgb), Uint8Array.from({length: width * height * 3}, (_, i) => i % 3 === 0 ? 255 : 0));
+    }
+    assert.deepEqual(await storage.read(position, png.length), png);
   } finally {await storage.close(); await fs.destroy();}
 });

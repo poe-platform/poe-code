@@ -15,8 +15,8 @@ beforeAll(async () => {
   `},bundle:true,platform:"browser",conditions:["workerd"],format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture",write:false,logLevel:"silent"});
 });
 
-// CSV and TSV read the same fixture; keep TSV coverage for both APIs through RTF.
-it.each(["sdk-rtf","sdk-odt","command-rtf","command-odt","sdk-html","command-html"].flatMap(mode => ["json", "rtf", "csv", "tsv"].filter(from => from !== "tsv" || mode.endsWith("-rtf")).map(from => [mode, from] as const)))("preserves Lua image resources with R2 storage (%s from %s)",async (mode,from)=>{
+// CSV and TSV read the same fixture; keep both readers through RTF in both APIs.
+it.each(["sdk-rtf","sdk-odt","command-rtf","command-odt","sdk-html","command-html"].flatMap(mode => ["json", "rtf", "csv", "tsv"].filter(from => from === "json" || from === "rtf" || mode.endsWith("-rtf")).map(from => [mode, from] as const)))("preserves Lua image resources with R2 storage (%s from %s)",async (mode,from)=>{
   const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,r2Buckets:["PAGES"],...workerdBundle(bundle, `
     export default {async fetch(request,env){
       const [mode,to]=new URL(request.url).pathname.slice(1).split('-'),encoder=new TextEncoder();

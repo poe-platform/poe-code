@@ -196,7 +196,10 @@ export class DocxStoryLines<Image = never> {
       ? docxEmbeddedFont(style.bold ? style.italic ? "BoldItalic" : "Bold" : style.italic ? "Italic" : "Regular", style.fontFamily) : docxFontName(style.fontFamily, !!style.bold, !!style.italic);
     const size = style.size ?? 11;
     for (const character of text) {
-      if (character === "\n") { this.endLine(); continue; }
+      if (character === "\n") {
+        if (!this.line && !this.runs.length) this.runs.push({...style, text: "", x: this.textX});
+        this.endLine(); continue;
+      }
       const char = character === "\t" ? " " : character;
       const width = typeof font === "string" ? measureStandard14TextWidth(char, font, size) : font.measureTextWidth(char, size);
       if (this.width + width > this.maximum && (this.line || this.runs.length)) {

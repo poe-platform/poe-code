@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { readFileSync } from "node:fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -139,4 +140,46 @@ it(`wraps preserved endnote spaces without an explicit font or size (${mode})`, 
   assert.ok(pdf.getPage(pdf.pageCount - 1).extractText().includes("END"));
   for (let i = 0; i < pdf.pageCount; i++)
     assert.ok(pdf.getPage(i).evaluateDisplayList().glyphs.every(glyph => glyph.bbox[2] < 110));
+});
+
+for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
+for (const br of ["<w:br/>", '<w:br w:type="textWrapping"/>', "<w:cr/>"])
+for (const count of [1, 2])
+it(`${kind} preserves ${count} manual ${br} breaks and trailing text (${mode})`, async () => {
+  const pdf = await convert(fixture(kind, `<w:r><w:t>Before</w:t>${br.repeat(count)}<w:t>After</w:t></w:r>` + run("Tail")), mode);
+  assert.equal(pdf.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs, text = glyphs.map(g => g.unicode).join("");
+  assert.equal(text, `Body${kind === "footnote" ? "11" : "ii"}BeforeAfterTail`);
+  const before = glyphs[text.indexOf("Before")]!, after = glyphs[text.indexOf("After")]!;
+  const label = glyphs[text.indexOf("Before") - 1]!;
+  assert.equal(label.baselineY, before.baselineY);
+  assert.equal(glyphs[text.indexOf("Tail")]!.baselineY, after.baselineY);
+  // Default 12pt Arial note lines advance 13.8pt, including empty lines.
+  assert.ok(Math.abs(before.baselineY - after.baselineY - count * 13.8) < 0.1,
+    `line pitch: ${before.baselineY - after.baselineY}`);
+  assert.ok(Math.abs(after.matrix[4]! - 72) < 0.1);
+  if (kind === "footnote") assert.ok(Math.abs(after.baselineY - 74.55) < 0.1);
+  else assert.ok(before.baselineY < glyphs[0]!.baselineY && before.baselineY > 600);
+});
+
+
+// Recorded LibreOffice WASM 24.8.8 baselines from the supplied documents, in
+// points from the page top. The 1.15 paragraph line rule gives a 15.85pt pitch.
+for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
+for (const spelling of ["plain", "br", "br-textWrapping", "cr"])
+it(`${kind} matches recorded WASM manual-break placement: ${spelling} (${mode})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-note-breaks/docx-note-character-next-${kind}-${spelling}.docx`, import.meta.url)));
+  const pdf = await convert(input, mode);
+  assert.equal(pdf.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs, text = glyphs.map(g => g.unicode).join("");
+  const label = kind === "footnote" ? "1" : "i";
+  const start = text.lastIndexOf(label + "Before");
+  assert.ok(start > 0, text);
+  assert.equal(text.slice(start), label + (spelling === "plain" ? "Before MARKER after" : "BeforeAfter"));
+  const expected = kind === "footnote" ? spelling === "plain" ? [717.45] : [701.6, 717.45]
+    : spelling === "plain" ? [136.7] : [136.7, 152.55];
+  const baselines = [...new Set(glyphs.slice(start).map(g => 792 - g.baselineY))];
+  assert.equal(baselines.length, expected.length);
+  for (const [index, baseline] of baselines.entries())
+    assert.ok(Math.abs(baseline - expected[index]!) < 0.1, `${baseline} vs ${expected[index]}`);
 });

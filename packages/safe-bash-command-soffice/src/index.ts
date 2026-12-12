@@ -323,7 +323,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
                 styles.push({start: text.length, end: text.length + marker.length, bold: false, italic: false, fontFamily, size});
                 text += marker; continue;
               }
-              if (kind === "endnote" && node.localName === "br") { flush(); destination.push({kind: "pageBreak"}); continue; }
+              if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }
+              if (node.localName === "br" || node.localName === "cr") {
+                styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, fontFamily, size});
+                text += "\n"; lines?.add("\n", {fontFamily, ...(size === undefined ? {} : {size})});
+                continue;
+              }
               if (node.localName !== "t") continue;
               const space = [node, run, paragraph, note, part].map(element => element.attributes.find(attr => attr.name === "xml:space")?.value).find(value => value === "preserve" || value === "default");
               let start = 0, end = node.text.length;

@@ -939,7 +939,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             let markers = 0, length = 0, family = 0, labelSize = 0, labelFamily = 0;
             for (let index = note.open + 1; index < note.end; index++) {
               const token = await noteXml.token(index);
-              if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(kind === "endnote" ? await literal("\x1e") : newline); length++; }
+              if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(await literal("\x1e")); length++; }
               if (token.kind !== "start-name") continue;
               const name = await noteXml.name(token.range);
               for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t")) {
@@ -951,14 +951,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 }
                 // XML cannot contain these control bytes: retain authored breaks and the marker in bounded storage.
-                if (kind === "endnote" && (name === "endnoteRef" || name === "br" || name === "pageBreakBefore" && [undefined, "1", "true", "on"].includes(setting))) {
+                if (kind === "endnote" && (name === "endnoteRef" || name === "br" && setting === "page" || name === "pageBreakBefore" && [undefined, "1", "true", "on"].includes(setting))) {
                   await content.add(await literal(name === "endnoteRef" ? "\0" : name === "br" ? "\f" : "\v")); length++;
                 }
                 if (name === "r") family = Number(await noteFonts?.get(BigInt(element.first * 3)) ?? 0n);
                 const halfPoints = Number(((await noteSizes?.get(BigInt(element.name.start)) ?? 0n) >> 5n) & 2047n);
                 if (name === `${kind}Ref`) { markers++; labelSize = halfPoints; labelFamily = family; }
-                if (name === "t") {
-                  const span = await runText(noteXml, element);
+                if (name === "t" || name === "cr" || name === "br" && setting !== "page") {
+                  const span = name === "t" ? await runText(noteXml, element) : newline;
                   const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
                   view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(72, halfPoints / 2); bytes[89] = family;
                   const position = await storage.append(bytes); await styles.add({position, size: bytes.length});
@@ -1036,7 +1036,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0) => {
               const decoder = new TextDecoder(), style = {fontFamily, ...(fontSize ? {size: fontSize} : {})};
               for await (const bytes of read({position: note.position + start, size})) {
-                const parts = decoder.decode(bytes, {stream: true}).split("\n");
+                const parts = decoder.decode(bytes, {stream: true}).split("\x1e");
                 for (const [index, part] of parts.entries()) {
                   if (index) await finishParagraph();
                   lines.add(part, style);

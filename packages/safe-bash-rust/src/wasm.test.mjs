@@ -18345,7 +18345,7 @@ test("xmllint formats deep XML up to the encoded output budget before publishing
       assert.equal(Buffer.from(await readFuseFile(sh.fs, "/out")).toString(), "original");
     }
     const r = await sh.exec("xmllint --format -o /missing/out /doc", {limits: {maxOutputBytes: 100}});
-    assert.deepEqual([r.exitCode, r.stderr], [6, "xmllint: ENOENT: no such file or directory, prepareStagingResolution '/missing/out'\n"]);
+    assert.deepEqual([r.exitCode, r.stderr], [6, "xmllint: ENOENT: no such file or directory, lookup '/missing/out'\n"]);
     await assert.rejects(sh.exec("xmllint --format /doc >/dev/null", {limits: {maxOutputBytes: 100}}), /maxOutputBytes/);
   } finally { await sh.dispose(); }
 });

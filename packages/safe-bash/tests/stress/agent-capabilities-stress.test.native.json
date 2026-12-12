@@ -1,0 +1,7 @@
+{
+  "[0,\"bash\",[\"-c\",\"\\nshopt -s extglob\\nfor w in alpha.ts beta.tsx gamma.js delta.md; do\\n  case \\\"$w\\\" in\\n    @(*.ts|*.tsx)) printf 'T:%s\\\\n' \\\"${w%.@(ts|tsx)}\\\" ;;\\n    !(*.md)) printf 'J:%s\\\\n' \\\"${w%.js}\\\" ;;\\n    *) printf 'M:%s\\\\n' \\\"$w\\\" ;;\\n  esac\\ndone\\nv=\\\"aaabbbccc12345\\\"\\nprintf 'trim:%s:%s\\\\n' \\\"${v##+(a)}\\\" \\\"${v%%+([0-9])}\\\"\\n\"],{},null,null,null]": {
+    "stdout": "VDphbHBoYQpUOmJldGEKSjpnYW1tYQpNOmRlbHRhLm1kCnRyaW06YmJiY2NjMTIzNDU6YWFhYmJiY2NjCg==",
+    "stderr": "",
+    "status": 0
+  }
+}

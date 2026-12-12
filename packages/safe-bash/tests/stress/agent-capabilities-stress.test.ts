@@ -1,9 +1,9 @@
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { Shell, createMemoryFuseFileSystem, agentCommands } from "../../src/index.js";
+import { recordedStdout } from "../helpers/recorded-native.js";
 
 test("stress: multi-turn session hooks + extglob + process substitution + fd + rg + bc + sponge + backgroundJobs", async () => {
   const fs = createMemoryFuseFileSystem();
@@ -135,12 +135,7 @@ done
 v="aaabbbccc12345"
 printf 'trim:%s:%s\\n' "\${v##+(a)}" "\${v%%+([0-9])}"
 `;
-  let hostOut: string | undefined;
-  try {
-    hostOut = execFileSync("/bin/bash", ["-c", script], { encoding: "utf8" });
-  } catch {
-    hostOut = undefined;
-  }
+  const hostOut = recordedStdout(import.meta.url, 0, "/bin/bash", ["-c", script], { encoding: "utf8" });
 
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs: fs }).use(agentCommands({ muscleMemory: true }));
@@ -148,9 +143,7 @@ printf 'trim:%s:%s\\n' "\${v##+(a)}" "\${v%%+([0-9])}"
     const res = await shell.exec(script);
     assert.equal(res.stderr, "");
     assert.equal(res.exitCode, 0);
-    if (hostOut !== undefined) {
-      assert.equal(res.stdout, hostOut);
-    }
+    assert.equal(res.stdout, hostOut);
   } finally {
     await shell.dispose();
   }

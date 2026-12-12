@@ -2,15 +2,10 @@ import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import { Shell, createMemoryFuseFileSystem, agentCommands } from "../../src/index.js";
+import { recordedNative, recordedStdout } from "../helpers/recorded-native.js";
 
-test("differential oracle parity: safe-bash bc vs /usr/bin/bc", async (t) => {
-  if (!existsSync("/usr/bin/bc")) {
-    t.skip("/usr/bin/bc not available on host");
-    return;
-  }
+test("differential oracle parity: safe-bash bc vs /usr/bin/bc", async () => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs: fs, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
 
@@ -30,23 +25,19 @@ test("differential oracle parity: safe-bash bc vs /usr/bin/bc", async (t) => {
   ];
 
   for (const prog of programs) {
-    const hostOut = execFileSync("/usr/bin/bc", ["-q"], { input: prog + "\n", encoding: "utf8" });
+    const hostOut = recordedStdout(import.meta.url, 0, "/usr/bin/bc", ["-q"], { input: prog + "\n", encoding: "utf8" });
     const sbRes = await shell.exec(`bc -q <<'EOF'\n${prog}\nEOF`);
     assert.equal(sbRes.exitCode, 0, `bc failed on ${prog}: ${sbRes.stderr}`);
     assert.equal(sbRes.stdout, hostOut, `bc mismatch on ${prog}`);
   }
   const mathlibProg = "scale=10; s(0); c(0); e(0); l(1); a(0); j(0,0); j(1,0); j(0,1); j(1,1); j(2,2.5); j(-1,1)";
-  const hostMathOut = execFileSync("/usr/bin/bc", ["-l"], { input: mathlibProg + "\n", encoding: "utf8" });
+  const hostMathOut = recordedStdout(import.meta.url, 1, "/usr/bin/bc", ["-l"], { input: mathlibProg + "\n", encoding: "utf8" });
   const sbMathRes = await shell.exec(`bc -l <<'EOF'\n${mathlibProg}\nEOF`);
   assert.equal(sbMathRes.exitCode, 0, sbMathRes.stderr);
   assert.equal(sbMathRes.stdout, hostMathOut);
 });
 
-test("differential oracle parity: safe-bash xxd & od vs host /usr/bin/xxd & /bin/bash", async (t) => {
-  if (!existsSync("/usr/bin/xxd") || !existsSync("/bin/bash")) {
-    t.skip("/usr/bin/xxd or /bin/bash not available on host");
-    return;
-  }
+test("differential oracle parity: safe-bash xxd & od vs host /usr/bin/xxd & /bin/bash", async () => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs: fs, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
 
@@ -58,18 +49,14 @@ test("differential oracle parity: safe-bash xxd & od vs host /usr/bin/xxd & /bin
   ];
 
   for (const script of scripts) {
-    const hostOut = execFileSync("/bin/bash", ["-c", script], { encoding: "utf8" });
+    const hostOut = recordedStdout(import.meta.url, 2, "/bin/bash", ["-c", script], { encoding: "utf8" });
     const sbRes = await shell.exec(script);
     assert.equal(sbRes.exitCode, 0);
     assert.equal(sbRes.stdout, hostOut, `xxd mismatch on: ${script}`);
   }
 });
 
-test("differential oracle parity: bash extglob, case fallthrough, heredoc, here-string, and process substitution", async (t) => {
-  if (!existsSync("/bin/bash")) {
-    t.skip("/bin/bash not available on host");
-    return;
-  }
+test("differential oracle parity: bash extglob, case fallthrough, heredoc, here-string, and process substitution", async () => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs: fs, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
 
@@ -97,7 +84,7 @@ printf "%s-%s-%s\n" "$c" "$b" "$a"`,
   ];
 
   for (const script of scripts) {
-    const hostOut = execFileSync("/bin/bash", ["-c", script], { encoding: "utf8" });
+    const hostOut = recordedStdout(import.meta.url, 3, "/bin/bash", ["-c", script], { encoding: "utf8" });
     const sbRes = await shell.exec(script);
     assert.equal(sbRes.exitCode, 0, `safe-bash failed on script: ${sbRes.stderr}`);
     assert.equal(sbRes.stdout, hostOut, `bash oracle mismatch on script:\n${script}`);
@@ -179,32 +166,23 @@ test("differential oracle parity: safe-bash fold and diff3 vs host /usr/bin/fold
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs: fs, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
 
-  if (existsSync("/usr/bin/fold") && existsSync("/usr/bin/diff3")) {
-    const scripts = [
-      `printf "hello world foo bar baz\\n1234567890\\n" | fold -w 10`,
-      `printf "hello world foo bar baz\\n1234567890\\n" | fold -s -w 10`,
-      `printf "a\\tb\\tc\\td\\n" | fold -w 10`,
-      `printf "a\\tb\\tc\\td\\n" | fold -b -w 5`,
-      `printf "hello   world\\n" | fold -s -w 7`,
-      `mkdir -p /tmp/d3 && printf "a\\nb\\nc\\n" > /tmp/d3/mine && printf "a\\nb\\nc\\n" > /tmp/d3/old && printf "a\\nb\\nd\\n" > /tmp/d3/yours && diff3 -m /tmp/d3/mine /tmp/d3/old /tmp/d3/yours`,
-      `mkdir -p /tmp/d3b && printf "x\\nb\\nc\\n" > /tmp/d3b/mine && printf "a\\nb\\nc\\n" > /tmp/d3b/old && printf "a\\nb\\nd\\n" > /tmp/d3b/yours && diff3 -m /tmp/d3b/mine /tmp/d3b/old /tmp/d3b/yours`,
-      `mkdir -p /tmp/d3c && printf "a\\n1\\nc\\n" > /tmp/d3c/mine && printf "a\\nb\\nc\\n" > /tmp/d3c/old && printf "a\\n2\\nc\\n" > /tmp/d3c/yours && diff3 -m -L MINE -L OLD -L YOURS /tmp/d3c/mine /tmp/d3c/old /tmp/d3c/yours`,
-      `mkdir -p /tmp/d3d && printf "a\\n1\\nc\\n" > /tmp/d3d/mine && printf "a\\nb\\nc\\n" > /tmp/d3d/old && printf "a\\nb\\nd\\n" > /tmp/d3d/yours && diff3 /tmp/d3d/mine /tmp/d3d/old /tmp/d3d/yours`
-    ];
+  const scripts = [
+    `printf "hello world foo bar baz\\n1234567890\\n" | fold -w 10`,
+    `printf "hello world foo bar baz\\n1234567890\\n" | fold -s -w 10`,
+    `printf "a\\tb\\tc\\td\\n" | fold -w 10`,
+    `printf "a\\tb\\tc\\td\\n" | fold -b -w 5`,
+    `printf "hello   world\\n" | fold -s -w 7`,
+    `mkdir -p d3 && printf "a\\nb\\nc\\n" > d3/mine && printf "a\\nb\\nc\\n" > d3/old && printf "a\\nb\\nd\\n" > d3/yours && diff3 -m d3/mine d3/old d3/yours`,
+    `mkdir -p d3b && printf "x\\nb\\nc\\n" > d3b/mine && printf "a\\nb\\nc\\n" > d3b/old && printf "a\\nb\\nd\\n" > d3b/yours && diff3 -m d3b/mine d3b/old d3b/yours`,
+    `mkdir -p d3c && printf "a\\n1\\nc\\n" > d3c/mine && printf "a\\nb\\nc\\n" > d3c/old && printf "a\\n2\\nc\\n" > d3c/yours && diff3 -m -L MINE -L OLD -L YOURS d3c/mine d3c/old d3c/yours`,
+    `mkdir -p d3d && printf "a\\n1\\nc\\n" > d3d/mine && printf "a\\nb\\nc\\n" > d3d/old && printf "a\\nb\\nd\\n" > d3d/yours && diff3 d3d/mine d3d/old d3d/yours`
+  ];
 
-    for (const script of scripts) {
-      const sbRes = await shell.exec(script);
-      let hostOut = "";
-      let hostCode = 0;
-      try {
-        hostOut = execFileSync("/bin/bash", ["-c", script], { encoding: "utf8" });
-      } catch (err: any) {
-        hostOut = err.stdout ?? "";
-        hostCode = err.status ?? 1;
-      }
-      assert.equal(sbRes.exitCode, hostCode, `exitCode mismatch for: ${script}`);
-      assert.equal(sbRes.stdout, hostOut, `stdout mismatch for: ${script}`);
-    }
+  for (const script of scripts) {
+    const sbRes = await shell.exec(script);
+    const host = recordedNative(import.meta.url, 4, "/bin/bash", ["-c", script], { encoding: "utf8" });
+    assert.equal(sbRes.exitCode, host.status, `exitCode mismatch for: ${script}`);
+    assert.equal(sbRes.stdout, host.stdout, `stdout mismatch for: ${script}`);
   }
 
   // High-throughput 60KB fmt stress test

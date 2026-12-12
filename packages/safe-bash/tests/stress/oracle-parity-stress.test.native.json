@@ -1,0 +1,157 @@
+{
+  "[0,\"bc\",[\"-q\"],{},\"7363616c653d363b203335352f3131330a\",null,null]": {
+    "stdout": "My4xNDE1OTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bc\",[\"-q\"],{},\"7363616c653d343b202831322e333435202b2036372e3839303129202a20322e35202f20332e310a\",null,null]": {
+    "stdout": "NjQuNzA1Nwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bc\",[\"-q\"],{},\"69626173653d31363b204646202b2041300a\",null,null]": {
+    "stdout": "NDE1Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bc\",[\"-q\"],{},\"6f626173653d31363b203235353b20343039350a\",null,null]": {
+    "stdout": "RkYKRkZGCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bc\",[\"-q\"],{},\"6f626173653d323b2034320a\",null,null]": {
+    "stdout": "MTAxMDEwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bc\",[\"-q\"],{},\"646566696e652066616374286e29207b20696620286e203c3d2031292072657475726e202831293b2072657475726e20286e202a2066616374286e2d3129293b207d0a66616374283130290a\",null,null]": {
+    "stdout": "MzYyODgwMAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bc\",[\"-q\"],{},\"733d303b20666f722028693d313b20693c3d32303b20692b2b29207b20696620286925323d3d302920636f6e74696e75653b2073202b3d20692a693b207d3b20730a\",null,null]": {
+    "stdout": "MTMzMAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bc\",[\"-q\"],{},\"615b305d3d31303b20615b355d3d32353b20615b305d2b615b355d0a\",null,null]": {
+    "stdout": "MzUK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bc\",[\"-q\"],{},\"6c656e67746828313233343536293b207363616c652831322e33343530290a\",null,null]": {
+    "stdout": "Ngo0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bc\",[\"-q\"],{},\"737172742832303235290a\",null,null]": {
+    "stdout": "NDUK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bc\",[\"-q\"],{},\"7363616c653d31303b20303b20302e303030303b20312e3235202d20312e32353b2030202f20373b2030202a20332e313431350a\",null,null]": {
+    "stdout": "MAowCjAKMAowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bc\",[\"-q\"],{},\"6c656e6774682830293b206c656e67746828302e303030293b207363616c652830293b207363616c6528302e303030290a\",null,null]": {
+    "stdout": "MQozCjAKMwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bc\",[\"-l\"],{},\"7363616c653d31303b20732830293b20632830293b20652830293b206c2831293b20612830293b206a28302c30293b206a28312c30293b206a28302c31293b206a28312c31293b206a28322c322e35293b206a282d312c31290a\",null,null]": {
+    "stdout": "MAoxLjAwMDAwMDAwMDAKMS4wMDAwMDAwMDAwCjAKMAoxLjAwMDAwMDAwMDAKMAouNzY1MTk3Njg2NQouNDQwMDUwNTg1NwouNDQ2MDU5MDU4NAotLjQ0MDA1MDU4NTcK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"-c\",\"printf 'Hello, safe-bash!\\\\x00\\\\xff\\\\x7f\\\\n' | xxd\"],{},null,null,null]": {
+    "stdout": "MDAwMDAwMDA6IDQ4NjUgNmM2YyA2ZjJjIDIwNzMgNjE2NiA2NTJkIDYyNjEgNzM2OCAgSGVsbG8sIHNhZmUtYmFzaAowMDAwMDAxMDogMjEwMCBmZjdmIDBhICAgICAgICAgICAgICAgICAgICAgICAgICAgICAhLi4uLgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"-c\",\"printf 'Hello, safe-bash!\\\\x00\\\\xff\\\\x7f\\\\n' | xxd -p\"],{},null,null,null]": {
+    "stdout": "NDg2NTZjNmM2ZjJjMjA3MzYxNjY2NTJkNjI2MTczNjgyMTAwZmY3ZjBhCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"-c\",\"printf 'Hello, safe-bash!\\\\x00\\\\xff\\\\x7f\\\\n' | xxd -p | xxd -r -p\"],{},null,null,null]": {
+    "stdout": "SGVsbG8sIHNhZmUtYmFzaCEA/38K",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"-c\",\"printf '0123456789abcdef0123456789abcdef' | xxd -c 8 -g 2\"],{},null,null,null]": {
+    "stdout": "MDAwMDAwMDA6IDMwMzEgMzIzMyAzNDM1IDM2MzcgIDAxMjM0NTY3CjAwMDAwMDA4OiAzODM5IDYxNjIgNjM2NCA2NTY2ICA4OWFiY2RlZgowMDAwMDAxMDogMzAzMSAzMjMzIDM0MzUgMzYzNyAgMDEyMzQ1NjcKMDAwMDAwMTg6IDM4MzkgNjE2MiA2MzY0IDY1NjYgIDg5YWJjZGVmCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"-c\",\"shopt -s extglob\\nfor w in foo.ts bar.js baz.py qux.tsx; do\\n  case \\\"$w\\\" in\\n    *.@(ts|tsx)) printf \\\"TS:%s\\n\\\" \\\"${w%.@(ts|tsx)}\\\" ;;\\n    !(*.py)) printf \\\"OTHER:%s\\n\\\" \\\"$w\\\" ;;\\n    *) printf \\\"PY:%s\\n\\\" \\\"$w\\\" ;;\\n  esac\\ndone\"],{},null,null,null]": {
+    "stdout": "VFM6Zm9vCk9USEVSOmJhci5qcwpQWTpiYXoucHkKVFM6cXV4Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"-c\",\"shopt -s extglob\\nv=\\\"___hello___world___\\\"\\nprintf \\\"1:%s\\n\\\" \\\"${v#+(_)}\\\"\\nprintf \\\"2:%s\\n\\\" \\\"${v%+(_)}\\\"\\nprintf \\\"3:%s\\n\\\" \\\"${v//+(_)/-}\\\"\"],{},null,null,null]": {
+    "stdout": "MTpfX2hlbGxvX19fd29ybGRfX18KMjpfX19oZWxsb19fX3dvcmxkX18KMzotaGVsbG8td29ybGQtCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"-c\",\"cat <<-'EOF' | tr \\\"a-z\\\" \\\"A-Z\\\"\\n\\talpha_line\\n\\tbeta_line\\nEOF\"],{},null,null,null]": {
+    "stdout": "QUxQSEFfTElORQpCRVRBX0xJTkUK",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"-c\",\"read -r a b c <<< \\\"100 200 300\\\"\\nprintf \\\"%s-%s-%s\\n\\\" \\\"$c\\\" \\\"$b\\\" \\\"$a\\\"\"],{},null,null,null]": {
+    "stdout": "MzAwLTIwMC0xMDAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"-c\",\"comm -12 <(printf \\\"a\\nb\\nc\\nd\\n\\\") <(printf \\\"b\\nd\\ne\\n\\\")\"],{},null,null,null]": {
+    "stdout": "YgpkCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"-c\",\"printf \\\"hello world foo bar baz\\\\n1234567890\\\\n\\\" | fold -w 10\"],{},null,null,null]": {
+    "stdout": "aGVsbG8gd29ybApkIGZvbyBiYXIgCmJhegoxMjM0NTY3ODkwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"-c\",\"printf \\\"hello world foo bar baz\\\\n1234567890\\\\n\\\" | fold -s -w 10\"],{},null,null,null]": {
+    "stdout": "aGVsbG8gCndvcmxkIGZvbyAKYmFyIGJhegoxMjM0NTY3ODkwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"-c\",\"printf \\\"a\\\\tb\\\\tc\\\\td\\\\n\\\" | fold -w 10\"],{},null,null,null]": {
+    "stdout": "YQliCgljCglkCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"-c\",\"printf \\\"a\\\\tb\\\\tc\\\\td\\\\n\\\" | fold -b -w 5\"],{},null,null,null]": {
+    "stdout": "YQliCWMKCWQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"-c\",\"printf \\\"hello   world\\\\n\\\" | fold -s -w 7\"],{},null,null,null]": {
+    "stdout": "aGVsbG8gIAogd29ybGQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"-c\",\"mkdir -p d3 && printf \\\"a\\\\nb\\\\nc\\\\n\\\" > d3/mine && printf \\\"a\\\\nb\\\\nc\\\\n\\\" > d3/old && printf \\\"a\\\\nb\\\\nd\\\\n\\\" > d3/yours && diff3 -m d3/mine d3/old d3/yours\"],{},null,null,null]": {
+    "stdout": "YQpiCmQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"-c\",\"mkdir -p d3b && printf \\\"x\\\\nb\\\\nc\\\\n\\\" > d3b/mine && printf \\\"a\\\\nb\\\\nc\\\\n\\\" > d3b/old && printf \\\"a\\\\nb\\\\nd\\\\n\\\" > d3b/yours && diff3 -m d3b/mine d3b/old d3b/yours\"],{},null,null,null]": {
+    "stdout": "eApiCmQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"-c\",\"mkdir -p d3c && printf \\\"a\\\\n1\\\\nc\\\\n\\\" > d3c/mine && printf \\\"a\\\\nb\\\\nc\\\\n\\\" > d3c/old && printf \\\"a\\\\n2\\\\nc\\\\n\\\" > d3c/yours && diff3 -m -L MINE -L OLD -L YOURS d3c/mine d3c/old d3c/yours\"],{},null,null,null]": {
+    "stdout": "YQo8PDw8PDw8IE1JTkUKMQp8fHx8fHx8IE9MRApiCj09PT09PT0KMgo+Pj4+Pj4+IFlPVVJTCmMK",
+    "stderr": "",
+    "status": 1
+  },
+  "[4,\"bash\",[\"-c\",\"mkdir -p d3d && printf \\\"a\\\\n1\\\\nc\\\\n\\\" > d3d/mine && printf \\\"a\\\\nb\\\\nc\\\\n\\\" > d3d/old && printf \\\"a\\\\nb\\\\nd\\\\n\\\" > d3d/yours && diff3 d3d/mine d3d/old d3d/yours\"],{},null,null,null]": {
+    "stdout": "PT09PQoxOjIsM2MKICAxCiAgYwoyOjIsM2MKICBiCiAgYwozOjIsM2MKICBiCiAgZAo=",
+    "stderr": "",
+    "status": 0
+  }
+}

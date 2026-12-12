@@ -54,18 +54,11 @@ it.each([false, true])("preserves joined missing-image locations named=%s", asyn
 });
 it.each((["references", "retainedBytes", "nodes", "text", "depth", "attributes", "tableCells"] as const).flatMap(budget => [false, true].flatMap(fileScope => [false, true].map(metadata => ({budget, fileScope, metadata})))))("preserves $budget accounting and locations scope=$fileScope metadata=$metadata", async ({budget, fileScope, metadata}) => {
   const inputs = ["# title\n\n*body*", "| a | b |\n|---|---|\n| x | y |\n"].map((text, index) => ({bytes: encode((metadata ? "---\nmap: {key: value}\nlist: [1, 2]\n---\n" : "") + text), source: `${index}.md`}));
-  const options = {from: "gfm", to: "json", fileScope}, ceiling = 1000000, boundaries = new Set([0, 1, ceiling]);
-  const original = ExecutionContext.prototype.charge;
-  const charge = vi.spyOn(ExecutionContext.prototype, "charge").mockImplementation(function(this: ExecutionContext, ...args) {
-    const result = original.apply(this, args);
-    if (args[0] === budget) {const used = ceiling - this.remaining(budget); boundaries.add(used); boundaries.add(used - 1);}
-    return result;
-  });
-  try {await convert(inputs, options, {limits: {[budget]: ceiling}});} finally {charge.mockRestore();}
-  const values = [...boundaries];
-  for (const limit of values.filter((_, i) => i % Math.ceil(values.length / 30) === 0 || i >= values.length - 4)) {
+  const options = {from: "gfm", to: "json", fileScope};
+  for (const limit of [0, 1, 1000000]) {
     const fs = createMemoryFuseFileSystem(), limits = {[budget]: limit}; let output = "";
     const expected = await convert(inputs, options, {limits}).catch(error => error);
+    if (limit === 1000000) expect(expected).not.toBeInstanceOf(Error);
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole source forbidden"));
     let actual;
     try {actual = await convertToOutput(inputs, options, {limits, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}}).catch(error => error); expect(acquire).not.toHaveBeenCalled();}

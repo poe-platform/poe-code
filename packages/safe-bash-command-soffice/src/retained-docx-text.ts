@@ -314,11 +314,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (bytes[i] === 9) tabbed = true;
           if (bytes[i] !== 11 && bytes[i] !== 12 && bytes[i] !== 30) continue;
           const end = offset + i;
-          const properties = await storage.read(paragraphs.position + paragraph * 40, 40), view = new DataView(properties.buffer, properties.byteOffset, 40);
+          const properties = await storage.read(paragraphs.position + paragraph * 64, 64), view = new DataView(properties.buffer, properties.byteOffset, 64);
           const alignment = view.getFloat64(32);
           if (end > start || bytes[i] === 30 && documentBlocks!.snapshot().count === first)
             await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start,
-              alignment === 1 ? "center" : alignment === 2 ? "right" : undefined, undefined, tabbed ? [{position: 36, alignment: "left"}] : []);
+              alignment === 1 ? "center" : alignment === 2 ? "right" : undefined, {left: view.getFloat64(40), firstLine: documentBlocks!.snapshot().count === first ? view.getFloat64(48) : 0, right: view.getFloat64(56)}, tabbed ? [{position: 36, alignment: "left"}] : []);
           tabbed = false;
           if (bytes[i] === 30) {
             paragraph++;
@@ -952,7 +952,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const setting = await value(noteXml, element, name === "br" ? "type" : "val");
                 validateNoteElement(name, kind, setting);
                 if (name === "p" && noteProperties) {
-                  const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
+                  const bytes = new Uint8Array(64), view = new DataView(bytes.buffer);
+                  const indent = await noteProperties.indents.get(BigInt(element.first));
+                  if (indent !== undefined) bytes.set(await storage.read(Number(indent), 24), 40);
                   view.setFloat64(32, Number(await noteProperties.alignments.get(BigInt(element.first)) ?? 0n));
                   for (let field = 0; field < 4; field++) view.setFloat64(field * 8, Number(await noteProperties.spacing.get(BigInt(element.first * 4 + field))));
                   await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
@@ -1033,22 +1035,26 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const lines = new DocxStoryLines(layout.contentWidth, documentBlocks.pageSize.height);
           try {
             const paragraphs = (await noteParagraphs.get(key))!;
-            const alignmentBytes = await storage.read(paragraphs.position + 32, 8);
-            const alignment = new DataView(alignmentBytes.buffer, alignmentBytes.byteOffset, 8).getFloat64(0);
+            const alignmentBytes = await storage.read(paragraphs.position + 32, 32);
+            const indentView = new DataView(alignmentBytes.buffer, alignmentBytes.byteOffset, 32);
+            lines.setIndent({left: indentView.getFloat64(8), firstLine: indentView.getFloat64(16), right: indentView.getFloat64(24)});
+            const alignment = indentView.getFloat64(0);
             lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : "left";
             lines.add(marker, {bold: labelBold, italic: labelItalic, strike: Boolean(labelRun & (1n << 42n)), fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
             const styles = (await noteStyles.get(key))!;
             let cursor = 0, paragraph = 0, firstLine = 0;
             const finishParagraph = async () => {
               lines.endLine();
-              const bytes = await storage.read(paragraphs.position + paragraph++ * 40, 40), view = new DataView(bytes.buffer, bytes.byteOffset, 40);
+              const bytes = await storage.read(paragraphs.position + paragraph++ * 64, 64), view = new DataView(bytes.buffer, bytes.byteOffset, 64);
               const before = view.getFloat64(0), after = view.getFloat64(8), line = view.getFloat64(16), rule = view.getFloat64(24);
               segmentNotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine),
                 line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined,
                 before ? (before - 1) / 20 : 0, after ? (after - 1) / 20 : 0, noteSeparatorHeight));
-              if (paragraph * 40 < paragraphs.size) {
-                const bytes = await storage.read(paragraphs.position + paragraph * 40 + 32, 8);
-                const alignment = new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0);
+              if (paragraph * 64 < paragraphs.size) {
+                const bytes = await storage.read(paragraphs.position + paragraph * 64 + 32, 32);
+                const indentView = new DataView(bytes.buffer, bytes.byteOffset, 32);
+                lines.setIndent({left: indentView.getFloat64(8), firstLine: indentView.getFloat64(16), right: indentView.getFloat64(24)});
+                const alignment = indentView.getFloat64(0);
                 lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : "left";
               }
               firstLine = lines.lines.length;

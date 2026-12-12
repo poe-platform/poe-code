@@ -293,28 +293,31 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       let styles: NonNullable<DocBlock["styles"]> = [];
       let noteLineSpacing: DocBlock["lineSpacing"];
       let noteAlignment: DocBlock["alignment"];
+      let noteIndent: DocBlock["indent"];
       const flush = (empty = false) => {
-        if (text.trim() || empty) destination.push({kind: "paragraph", text: text.trimEnd(), styles, lineSpacing: noteLineSpacing, alignment: noteAlignment,
+        if (text.trim() || empty) destination.push({kind: "paragraph", text: text.trimEnd(), styles, lineSpacing: noteLineSpacing, alignment: noteAlignment, indent: noteIndent,
           ...(text.includes("\t") ? {tabStops: [{position: 36, alignment: "left"}]} : {})});
         text = ""; styles = [];
       };
       const lines = kind === "footnote" ? new DocxStoryLines(contentWidth, height) : undefined;
       try {
-        if (lines) {
-          text = marker;
-          for (const paragraph of pptxElements(note, "p")) for (const run of pptxElements(paragraph, "r")) {
-            if (pptxElements(run, "footnoteRef").next().done) continue;
-            const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
-            const inherited = styleFonts(paragraph, run);
-            const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
-            lines.add(text, {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
-          }
-        }
         for (const paragraph of pptxElements(note, "p")) {
           const firstLine = lines?.lines.length ?? 0;
-          const {spacing, alignment} = paragraphProperties(paragraph);
+          const {spacing, alignment, indent: indentation} = paragraphProperties(paragraph);
+          noteIndent = indentation ? docxIndent(indentation[0], indentation[1], indentation[2], indentation[3]) : undefined;
+          lines?.setIndent(noteIndent);
           noteAlignment = alignment === "center" || alignment === "right" ? alignment : undefined;
           if (lines) lines.alignment = noteAlignment ?? "left";
+          if (lines && firstLine === 0) {
+            text = marker;
+            for (const run of pptxElements(paragraph, "r")) {
+              if (pptxElements(run, "footnoteRef").next().done) continue;
+              const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
+              const inherited = styleFonts(paragraph, run);
+              const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
+              lines.add(text, {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
+            }
+          }
           noteLineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
           const before = paragraph.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pageBreakBefore");
           if (kind === "endnote" && before && [undefined, "1", "true", "on"].includes(attribute(before, "val"))) {

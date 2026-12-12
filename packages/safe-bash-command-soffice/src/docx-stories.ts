@@ -1,3 +1,4 @@
+import type { DocxIndent } from "./docx-indent.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
@@ -177,12 +178,20 @@ export class DocxStoryLines<Image = never> {
   private line = "";
   private textX = 0;
   private width = 0;
+  private left = 0;
+  private right = 0;
   private lineHeight = 0;
   private usedHeight = 0;
   private style: DocxStoryStyle = {};
   constructor(private readonly maximum: number, private readonly height: number, firstLine = 0) {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
     this.width = firstLine; this.textX = firstLine;
+  }
+  setIndent(indent?: DocxIndent): void {
+    this.left = indent?.left ?? 0;
+    this.right = indent?.right ?? 0;
+    this.width = this.left + (indent?.firstLine ?? 0);
+    this.textX = this.width;
   }
   /** Finish a hanging marker and start its text at or beyond the paragraph origin. */
   finishMarker(): void {
@@ -207,14 +216,14 @@ export class DocxStoryLines<Image = never> {
         continue;
       }
       const width = typeof font === "string" ? measureStandard14TextWidth(char, font, size) : font.measureTextWidth(char, size);
-      if (this.width + width > this.maximum && (this.width > 0 || this.line || this.runs.length)) {
+      if (this.width + width > this.maximum - this.right && (this.line || this.runs.length)) {
         const space = this.line.lastIndexOf(" ");
         if (space > 0) {
           const tail = this.line.slice(space + 1);
           this.line = this.line.slice(0, space);
           this.width -= typeof font === "string" ? measureStandard14TextWidth(" " + tail, font, size) : font.measureTextWidth(" " + tail, size);
           this.endLine(); this.line = tail;
-          this.width = typeof font === "string" ? measureStandard14TextWidth(tail, font, size) : font.measureTextWidth(tail, size);
+          this.width += typeof font === "string" ? measureStandard14TextWidth(tail, font, size) : font.measureTextWidth(tail, size);
         } else this.endLine();
       }
       this.lineHeight = Math.max(this.lineHeight, style.size === undefined ? 15 : size * 1.15);
@@ -237,11 +246,11 @@ export class DocxStoryLines<Image = never> {
   endLine(height = this.lineHeight || 15): void {
     if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     this.flushText();
-    const offset = (this.maximum - this.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0);
+    const offset = (this.maximum - this.right - this.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0);
     for (const run of this.runs) run.x += offset;
     this.lines.push({height, runs: this.runs});
     this.usedHeight += height;
-    this.runs = []; this.width = 0; this.textX = 0; this.lineHeight = 0;
+    this.runs = []; this.width = this.left; this.textX = this.left; this.lineHeight = 0;
   }
 }
 

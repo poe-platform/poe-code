@@ -18,8 +18,8 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
     [ts.shell, ts.fs],
     [rust, rust.fs]
   ] as const;
-  const native = (command: string, args: string[]) =>
-    spawnSync("/usr/bin/" + command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+  const native = (command: string, args: string[], input?: Uint8Array) =>
+    spawnSync("/usr/bin/" + command, args, { cwd, env, input, stdio: ["pipe", "pipe", "pipe"] });
   try {
     for (const [before, after] of [
       ["", "new line\n"],
@@ -61,43 +61,60 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
         );
       }
     }
-    // Safe Bash admits UTF-8 patch text; a rejected byte stream must never change target bytes.
+    // File contents are bytes: preserve non-UTF-8/NUL prefixes and ignore trailing patch data.
     for (const [shell, view] of backends) {
       const valid = Buffer.from("keep \uE080\nold\n");
       const edited = Buffer.from("keep \uE080\nnew\n");
       const delta = Buffer.from("--- work\n+++ work\n@@ -1,2 +1,2 @@\n keep \uE080\n-old\n+new\n");
-      for (const [byte, reason] of [[0xff, "invalid UTF-8"], [0, "NUL byte"]] as const) {
-        for (const badPatch of [false, true]) {
-          const corrupted = Buffer.from([byte, 10]);
-          const initial = badPatch ? valid : Buffer.concat([corrupted, valid]);
-          const payload = badPatch ? Buffer.concat([delta, corrupted]) : delta;
+      for (const byte of [0xff, 0]) {
+        for (const trailingData of [false, true]) {
+          const rawLine = Buffer.from([byte, 10]);
+          const initial = trailingData ? valid : Buffer.concat([rawLine, valid]);
+          const payload = trailingData ? Buffer.concat([delta, rawLine]) : delta;
+          const expected = trailingData ? edited : Buffer.concat([rawLine, edited]);
           for (const named of [false, true]) {
+            await writeFile(cwd + "/work", initial);
+            await writeFile(cwd + "/delta", payload);
+            const reference = native("patch", ["--batch", ...(named ? ["-i", "delta"] : []), "work"], named ? undefined : payload);
+            assert.equal(reference.status, 0, reference.stdout.toString() + reference.stderr.toString());
+            assert.deepEqual(await readFile(cwd + "/work"), expected);
             await writeFuseFile(view, "/workspace/work", initial);
             await writeFuseFile(view, "/workspace/delta", payload);
             const result = await shell.exec("patch --batch --atomic " + (named ? "-i delta " : "") + "work", { stdin: named ? "" : payload });
-            assert.equal(result.exitCode, 2, shell.constructor.name + ": " + result.stdout + result.stderr);
-            assert.match(result.stderr, new RegExp(reason));
-            assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/work")), initial);
+            assert.equal(result.exitCode, reference.status, shell.constructor.name + ": " + result.stdout + result.stderr);
+            assert.deepEqual(Buffer.from(result.stdoutBytes), reference.stdout);
+            assert.deepEqual(Buffer.from(result.stderrBytes), reference.stderr);
+            assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/work")), expected);
           }
         }
       }
-      const invalid = Buffer.from([0xff, 10]);
-      await writeFuseFile(view, "/workspace/work", invalid);
-      const create = await shell.exec("patch --batch work", { stdin: "--- /dev/null\n+++ work\n@@ -0,0 +1 @@\n+new\n" });
-      assert.equal(create.exitCode, 2, create.stdout + create.stderr);
-      assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/work")), invalid);
+      const binary = Buffer.from([0xff, 10]);
       await writeFuseFile(view, "/workspace/work", valid);
-      await writeFuseFile(view, "/workspace/existing-output", invalid);
+      await writeFuseFile(view, "/workspace/existing-output", binary);
       const redirected = await shell.exec("patch --batch -o existing-output work", { stdin: delta });
-      assert.equal(redirected.exitCode, 2, redirected.stdout + redirected.stderr);
-      assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/existing-output")), invalid);
-      await writeFuseFile(view, "/workspace/later", invalid);
+      assert.equal(redirected.exitCode, 0, redirected.stdout + redirected.stderr);
+      assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/existing-output")), edited);
+      assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/work")), valid);
+      await writeFuseFile(view, "/workspace/later", binary);
       const atomic = await shell.exec("patch --batch --atomic", { stdin: Buffer.concat([
         delta, Buffer.from("--- later\n+++ later\n@@ -1 +1 @@\n-old\n+new\n"),
       ]) });
-      assert.equal(atomic.exitCode, 2, atomic.stdout + atomic.stderr);
+      assert.equal(atomic.exitCode, 1, atomic.stdout + atomic.stderr);
       assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/work")), valid);
-      assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/later")), invalid);
+      assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/later")), binary);
+      // Malformed syntax and invalid filename bytes still fail without mutating targets.
+      for (const payload of [
+        Buffer.from("1c1\n< old\n---\n"),
+        ...[0xff, 0].map((byte) => Buffer.concat([
+          Buffer.from("--- bad"), Buffer.from([byte]),
+          Buffer.from("name\n+++ work\n@@ -1 +1 @@\n-old\n+new\n")
+        ]))
+      ]) {
+        await writeFuseFile(view, "/workspace/work", binary);
+        const refused = await shell.exec("patch --batch --atomic work", { stdin: payload });
+        assert.equal(refused.exitCode, 2, refused.stdout + refused.stderr);
+        assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/work")), binary);
+      }
       await writeFile(cwd + "/work", valid);
       await writeFile(cwd + "/delta", delta);
       const reference = native("patch", ["--batch", "-i", "delta", "work"]);

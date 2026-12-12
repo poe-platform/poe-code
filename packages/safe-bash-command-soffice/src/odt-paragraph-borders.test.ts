@@ -6,6 +6,7 @@ import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseF
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
+import { odfBorders } from "./odp-cell-borders.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
@@ -134,7 +135,7 @@ it("reuses cached styles without losing explicit border and padding resets", asy
   near(page.glyphs[1]!.matrix[4], 54); near(page.glyphs[2]!.matrix[4], 54);
   assert.equal(lines(page).length, 10);
 });
-for (const borderStyle of ["solid", "dashed"]) for (const failure of ["storage", "cancel", "output"] as const) it(`preserves ${borderStyle} bordered paragraph source and destination on ${failure}`, async t => {
+for (const borderStyle of ["solid", "dashed", "double"]) for (const failure of ["storage", "cancel", "output"] as const) it(`preserves ${borderStyle} bordered paragraph source and destination on ${failure}`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const input = document('<text:p text:style-name="Border">Body</text:p>', style("Border", `fo:border="2pt ${borderStyle} #ff0000" fo:padding="6pt"`)), previous = encode("previous PDF");
   const write = PagedStorage.prototype.write;
@@ -161,7 +162,7 @@ for (const borderStyle of ["solid", "dashed"]) for (const failure of ["storage",
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odt", "input.pdf"]);
   } finally { await fs.destroy(); }
 });
-for (const borderStyle of ["solid", "dashed"]) it(`keeps the last line, bottom padding, and ${borderStyle} border inside the page`, async () => {
+for (const borderStyle of ["solid", "dashed", "double"]) it(`keeps the last line, bottom padding, and ${borderStyle} border inside the page`, async () => {
   const body = `<text:p text:style-name="Border">${Array.from({length: 49}, (_, index) => `Line${index}`).join("<text:line-break/>")}</text:p><text:p>After</text:p>`;
   const pages = await convert(document(body, style("Border", `fo:border="2pt ${borderStyle} #ff0000" fo:padding="6pt"`)));
   assert.equal(pages.length, 2);
@@ -171,6 +172,68 @@ for (const borderStyle of ["solid", "dashed"]) it(`keeps the last line, bottom p
     assert.ok(Math.max(line.y1, line.y2) <= page.height - 54);
   }
   const bottom = lines(pages[1]!).filter(line => line.y1 === line.y2);
-  assert.equal(bottom.length, 1);
+  assert.equal(bottom.length, borderStyle === "double" ? 2 : 1);
   assert.ok(bottom[0]!.y1 < pages[1]!.height - pages[1]!.glyphs.at(-1)!.baselineY);
+});
+
+for (const route of ["command", "file"] as const) for (const [name, width, color, x, y, expected] of [
+  ["paragraph-double", 0.65, {r: 1, g: 0, b: 0}, 62.05, 73.2, [
+    [54, 54.35, 557.95, 54.35], [55.3, 55.65, 556.65, 55.65],
+    [557.65, 54, 557.65, 83.65], [556.35, 55.3, 556.35, 82.35],
+    [557.95, 83.35, 54, 83.35], [556.65, 82.05, 55.3, 82.05],
+    [54.35, 83.65, 54.35, 54], [55.65, 82.35, 55.65, 55.3]
+  ]],
+  ["paragraph-double-bottom3", 1, {r: 0, g: 0, b: 1}, 60.1, 71.25, [
+    [557.95, 82.25, 54, 82.25], [557.95, 80.25, 54, 80.25]
+  ]]
+] as const) it(`matches recorded LibreOffice WASM ${name} bands and corners (${route})`, async () => {
+  // @matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0,
+  // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. A 2pt authored
+  // double border has three 13-twip bands, including the unpainted gap.
+  const pages = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-paragraph-borders/${name}.odt`, import.meta.url))), route);
+  assert.equal(pages.length, 1);
+  const page = pages[0]!;
+  assert.equal(page.images.length, 0);
+  assert.equal(page.glyphs.map(g => g.unicode).join(""), "Paragraph border");
+  near(page.glyphs[0]!.matrix[4], x); near(page.height - page.glyphs[0]!.baselineY, y);
+  assert.equal(page.paths.length, expected.length);
+  lines(page).forEach((line, index) => {
+    [line.x1, line.y1, line.x2, line.y2].forEach((value, axis) => near(value, expected[index]![axis]!));
+    assert.ok(Math.abs(line.width - width) < 0.001);
+    assert.deepEqual(line.color, color);
+    assert.ok(!page.paths[index]!.dashArray?.length);
+  });
+});
+it("inherits double bands through cached styles, side resets and multiline paragraphs", async () => {
+  const parent = style("Double", 'fo:border="2pt double #ff0000" fo:padding="6pt"');
+  const child = style("ChildDouble", 'fo:border-bottom="3pt solid #0000ff" fo:border-right="none"', "Double");
+  const off = style("OffDouble", 'fo:border="none" fo:padding="0pt"', "Double");
+  const body = '<text:p text:style-name="Double">Alpha<text:line-break/>Beta</text:p><text:p text:style-name="ChildDouble">C</text:p><text:p text:style-name="ChildDouble">D</text:p><text:p text:style-name="OffDouble">After</text:p>';
+  const page = (await convert(document(body, parent + child + off)))[0]!;
+  assert.equal(page.glyphs.map(g => g.unicode).join(""), "AlphaBetaCDAfter");
+  for (const index of [0, 5, 9, 10]) near(page.glyphs[index]!.matrix[4], 62.05);
+  near(page.glyphs[11]!.matrix[4], 54);
+  const double = page.paths.filter(path => path.strokeColor?.r === 1), solid = page.paths.filter(path => path.strokeColor?.b === 1);
+  assert.equal(double.length, 20); assert.equal(solid.length, 2);
+  for (const path of double) assert.ok(Math.abs(path.strokeWidth - 0.65) < 0.001);
+  for (const path of solid) near(path.strokeWidth, 3);
+  const sides = lines(page).filter(line => line.x1 === line.x2).slice(0, 8);
+  for (let side = 0; side < 4; side++) {
+    near(Math.max(sides[side]!.y1, sides[side]!.y2), Math.min(sides[side + 4]!.y1, sides[side + 4]!.y2));
+    near(sides[side]!.x1, sides[side + 4]!.x1);
+  }
+});
+
+it("keeps double paragraph borders separate from table, page and presentation borders", () => {
+  const attributes = new Map([["border", "2pt double #ff0000"]]);
+  for (const kind of ["table", "page", "presentation"] as const) {
+    assert.throws(() => odfBorders(attributes, kind), {message: "Unsupported ODF cell border"});
+  }
+});
+it("uses the rounded double-border total for text insets", async () => {
+  const body = '<text:p text:style-name="Border">Body</text:p>';
+  const solid = (await convert(document(body, style("Border", 'fo:border="2pt solid #ff0000" fo:padding="6pt"'))))[0]!;
+  const double = (await convert(document(body, style("Border", 'fo:border="2pt double #ff0000" fo:padding="6pt"'))))[0]!;
+  assert.ok(Math.abs(solid.glyphs[0]!.matrix[4] - double.glyphs[0]!.matrix[4] - 0.05) < 0.001);
+  assert.ok(Math.abs(double.glyphs[0]!.baselineY - solid.glyphs[0]!.baselineY - 0.05) < 0.001);
 });

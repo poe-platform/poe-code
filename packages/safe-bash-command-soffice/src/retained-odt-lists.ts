@@ -7,7 +7,7 @@ import type { DocxIndent } from "./docx-indent.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 
-export type OdtListElement = OfficeElement & {list?: {label: string; indent: DocxIndent; tabStops: DocxTabStop[]; unlabeledBulletLevel?: number; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {format: "decimal" | "upperRoman" | "lowerLetter"; id: number; level: number; start: number; prefix: string; suffix: string; separator: string; font?: string; size?: number}}};
+export type OdtListElement = OfficeElement & {list?: {label: string; relativeSize?: number; indent: DocxIndent; tabStops: DocxTabStop[]; unlabeledBulletLevel?: number; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {format: "decimal" | "upperRoman" | "lowerLetter"; id: number; level: number; start: number; prefix: string; suffix: string; separator: string; font?: string; size?: number}}};
 
 /** Named rules stay in caller storage; only the active, bounded list ancestry is live. */
 export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
@@ -58,7 +58,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
       }
       const name = await key(content, element, "style-name") ?? inherited;
       const span = name ? await named.get(name) : undefined;
-      let rule: {format: "decimal" | "upperRoman" | "lowerLetter"; start: number; prefix: string; suffix: string; bullet?: string; font?: string; size?: number; indent: DocxIndent; separator: string; tabStop: number} | undefined;
+      let rule: {format: "decimal" | "upperRoman" | "lowerLetter"; start: number; prefix: string; suffix: string; bullet?: string; font?: string; size?: number; relativeSize?: number; indent: DocxIndent; separator: string; tabStop: number} | undefined;
       if (span) {
         const owner = span.position >= offset ? content : styles!;
         const start = span.position - (owner === content ? offset : 0);
@@ -84,7 +84,11 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
             const family = await value(owner, properties, "font-family");
             if (!face && family !== undefined) rule.font = family;
             const size = await value(owner, properties, "font-size");
-            if (!bullet && size !== undefined && !size.endsWith("%")) rule.size = odtLength(size);
+            if (size?.endsWith("%")) {
+              const percent = Number(size.slice(0, -1));
+              if (!Number.isFinite(percent) || percent <= 0) throw new Error("Invalid ODT list font size");
+              rule.relativeSize = percent;
+            } else if (!bullet && size !== undefined) rule.size = odtLength(size);
             if (rule.font) {
               rule.font = rule.font.trim();
               if ((rule.font[0] === "'" || rule.font[0] === '"') && rule.font.at(-1) === rule.font[0]) rule.font = rule.font.slice(1, -1);
@@ -119,6 +123,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
           numbering = {format: rule.format, id: ++listId, level: depth, start: counter, prefix: rule.prefix, suffix: rule.suffix, separator: rule.separator, ...(rule.font !== undefined ? {font: rule.font} : {}), ...(rule.size !== undefined ? {size: rule.size} : {})};
         }
         yield* walk(child.open + 1, child.end, presentation, depth + 1, name, rule ? {
+          ...(!header && rule.relativeSize !== undefined ? {relativeSize: rule.relativeSize} : {}),
           ...(header && rule.bullet !== undefined ? {unlabeledBulletLevel: depth} : {}),
           ...(!header && rule.bullet !== undefined ? {bullet: {style: span!.position, level: depth, character: rule.bullet, ...(rule.font !== undefined ? {font: rule.font} : {})}} : {}),
           label: header ? "" : (rule.bullet ?? `${rule.prefix}${formatCounter(counter, rule.format)}${rule.suffix}`) + rule.separator,

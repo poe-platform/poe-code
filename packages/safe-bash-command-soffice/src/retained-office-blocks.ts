@@ -395,18 +395,21 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (!pointer) return;
     const bytes = await this.storage.read(pointer, 24), view = new DataView(bytes.buffer, bytes.byteOffset, 24);
     const list = await this.odtList(snapshot, index);
-    if (list?.bullet && await this.textFrame(snapshot, index)) {
+    if ((list?.bullet || list?.numbering) && await this.textFrame(snapshot, index)) {
       const body = await this.readStyles(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16)).next();
       const style = body.done ? undefined : body.value;
-      const size = 11;
-      const fontFamily = odtFontFamily(list.bullet.font);
       const bodySize = style?.size ?? 18;
+      // Impress defaults to 45%; authored percentages belong to each list level.
+      // Writer lists never enter this presentation-frame path.
+      const size = list.relativeSize !== undefined ? bodySize * list.relativeSize / 100 : list.numbering?.size ?? bodySize * 0.45;
+      const fontFamily = odtFontFamily(list.bullet?.font ?? list.numbering?.font);
       // Impress centers the symbol's font band within the first text line,
       // then paints it with bottom alignment rather than on the body baseline.
-      const baselineRise = (docxFontAscent(bodySize, !!style?.bold, !!style?.italic, style?.fontFamily)
+      const baselineRise = list.bullet ? (docxFontAscent(bodySize, !!style?.bold, !!style?.italic, style?.fontFamily)
         - docxFontDescent(bodySize, !!style?.bold, !!style?.italic, style?.fontFamily)
-        - docxFontAscent(size, false, false, fontFamily) + docxFontDescent(size, false, false, fontFamily)) / 2;
-      yield {start: 0, length: new TextEncoder().encode(list.bullet.character).length, bold: false, italic: false, fontFamily, size, baselineRise};
+        - docxFontAscent(size, false, false, fontFamily) + docxFontDescent(size, false, false, fontFamily)) / 2 : 0;
+      const label = list.bullet?.character ?? list.label.slice(0, list.label.length - list.numbering!.separator.length);
+      yield {start: 0, length: new TextEncoder().encode(label).length, bold: false, italic: false, fontFamily, size, baselineRise};
     }
     yield* this.readStyles(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16));
   }

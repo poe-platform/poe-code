@@ -288,6 +288,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const cellTag = await pdf.tags?.structure("TD", rowTag, await table.colSpan?.(row, cell));
           const direction = await table.direction?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
           const vertical = await table.vertical?.(row, cell);
+          let textAscent = 0, textDescent = 0;
+          if (table.styles) for await (const style of table.styles(row, cell)) {
+            signal.throwIfAborted();
+            const size = style.size ?? 10;
+            const ascent = docxParagraphAscent(size, !!style.bold, !!style.italic, style.fontFamily);
+            textAscent = Math.max(textAscent, ascent);
+            textDescent = Math.max(textDescent, docxFontHeight(size, !!style.bold, !!style.italic, style.fontFamily) - ascent);
+          }
           const offsetY = vertical && !direction ? docxCellVerticalOffset(vertical, height, Number(await cellHeights.get(BigInt(row * table.columns + cell))) / 1000) : 0;
           const images = table.images?.(row, cell)[Symbol.asyncIterator]();
           let nextImage = await images?.next(), textY = top - 16 - offsetY, previousText = 0;
@@ -328,7 +336,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (math) {
                 await flush();
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
-                await paintMath(math, runX, runY + docxMathRise(math, 10, 2.5), "0 0 0");
+                await paintMath(math, runX, runY + docxMathRise(math, textAscent, textDescent), "0 0 0");
                 runX += math.width * docxMathSize;
                 await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character !== "\n") chunk += character;

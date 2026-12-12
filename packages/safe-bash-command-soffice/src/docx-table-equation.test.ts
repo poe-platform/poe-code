@@ -8,6 +8,18 @@ import {createSofficeCommand, createStoredZipArchive} from "./index.js";
 
 const run = (value: string) => `<m:r><m:t>${value}</m:t></m:r>`;
 const fraction = `<m:f><m:num>${run("1")}</m:num><m:den>${run("2")}</m:den></m:f>`;
+for (const place of ["cell", "body"]) for (const size of [12, 24]) it(`aligns inline math with ${size}pt ${place} prose`, async () => {
+  const pdf = (await convert(readFileSync(new URL(`./fixtures/math-table/math-relative-${place}${size}.docx`, import.meta.url))))!;
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  const digit = glyphs.find(g => g.unicode === "1")!;
+  // Recorded LibreOffice WASM controls; allow 0.05pt for twip rounding.
+  const expected = size === 12 ? 0.274 : 4.676;
+  const rise = digit.baselineY - glyphs[0]!.baselineY;
+  assert.ok(Math.abs(rise - expected) < 0.05, `${rise} versus ${expected}`);
+  assert.equal(digit.fontSize, 12);
+  assert.equal(digit.fontName, "Times-Roman");
+  assert.ok(glyphs.find(g => g.unicode === "+")!.fontName.includes("OpenSymbol"));
+});
 function document(math: string, prefix = "Before ", aligned = false) {
   return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body><w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:p>${aligned ? '<w:pPr><w:jc w:val="center"/></w:pPr>' : ''}<w:r><w:t>${prefix}</w:t></w:r><m:oMath>${math}</m:oMath><w:r><w:t> after</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Adjacent</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>Following</w:t></w:r></w:p></w:body></w:document>`)});
 }

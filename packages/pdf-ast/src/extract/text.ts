@@ -1,6 +1,6 @@
 import { formatBidiText, textDirectionBalance } from "./bidi-text.js";
 import { numericTextPart, logicalLineGeometry, logicalTextOrder, type LogicalOrderReply } from "./logical-text-order.js";
-import { continuesTextFlow, textFlowBox } from "./text-flow.js";
+import { continuesTextFlow, textFlowBox, textFlowDirection } from "./text-flow.js";
 import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
 import { PdfTextRuns, compareTextRuns, type PdfTextRunGlyph, textDirection, sameTextLine, textWordBreak, PdfTextWordSpacing, PdfTextGlyphOrder, mergeBBox, mergeWordBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
 import type {
@@ -251,8 +251,8 @@ function isBulletPrefixedLine(str: string): boolean {
       continue;
     }
     const prevLine = prevBlock.lines[prevBlock.lines.length - 1]!;
-    const previousDirection = textDirection(prevLine.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
-    const direction = textDirection(line.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
+    const previousDirection = textFlowDirection(prevLine.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
+    const direction = textFlowDirection(line.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
     const previousBox = textFlowBox(prevLine.bbox, previousDirection), box = textFlowBox(line.bbox, direction);
     const sameDirection = previousDirection.ux * direction.ux + previousDirection.uy * direction.uy > 0.85;
     const vGap = previousDirection.normal - direction.normal;
@@ -278,8 +278,8 @@ function isBulletPrefixedLine(str: string): boolean {
     const block = blocks[i]!, previous = blocks[i - 1];
     if (previous) {
       const last = previous.lines.at(-1)!, first = block.lines[0]!;
-      const a = textDirection(last.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
-      const b = textDirection(first.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
+      const a = textFlowDirection(last.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
+      const b = textFlowDirection(first.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
       if (a.ux * b.ux + a.uy * b.uy <= 0.85 || !continuesTextFlow(textFlowBox(last.bbox, a), last.words[0]?.fontSize ?? 12,
         textFlowBox(block.bbox, b), first.words[0]?.fontSize ?? 12)) flowIndex++;
     }

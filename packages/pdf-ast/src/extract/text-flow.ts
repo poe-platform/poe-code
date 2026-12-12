@@ -1,4 +1,12 @@
 import type { PdfRect } from "../ast.js";
+import { textDirection, type PdfTextGeometry } from "./text-glyphs.js";
+
+export function textFlowDirection(glyph: PdfTextGeometry, preserveMirroredOrder = false) {
+  const direction = textDirection(glyph, preserveMirroredOrder);
+  // Diagonal glyphs use a snapped axis for word grouping, but their fragments
+  // still form separate flows in displayed coordinates.
+  return direction.diagonal ? { ...direction, ux: 1, uy: 0, normal: glyph.baselineY } : direction;
+}
 
 /** Express displayed bounds along the writing direction and its normal. */
 export function textFlowBox([x0, y0, x1, y1]: PdfRect, { ux, uy }: { ux: number; uy: number }): PdfRect {

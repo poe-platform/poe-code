@@ -1,7 +1,7 @@
 import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { streamBidiText } from "./bidi-text-stream.js";
 import { textDirectionBalance } from "./bidi-text.js";
-import { continuesTextFlow, textFlowBox } from "./text-flow.js";
+import { continuesTextFlow, textFlowBox, textFlowDirection } from "./text-flow.js";
 import {PdfTextRecordOrder} from "./text-record-order.js";
 import {logicalTextGlyphs} from "./logical-text-glyphs.js";
 import {orderedTextGlyphs,type PdfOrderedTextGlyph} from "./ordered-text-glyphs.js";
@@ -199,7 +199,7 @@ export class PdfRawTextIndex {
         let part = await text.next(); if (part.done) return;
         const possibleSpace = part.value === " " || part.value === "\t";
         const next = possibleSpace ? await text.next() : undefined;
-        const direction = textDirection(glyph, this.options.preserveMirroredOrder);
+        const direction = textFlowDirection(glyph, this.options.preserveMirroredOrder);
         if (line && (ordered ? (glyph as PdfOrderedTextGlyph).lineStart
           : !sameTextLine(direction.diagonal ? lastGlyph! : lineReference!, glyph, true, this.options.preserveMirroredOrder)
             || !sameTextLine(lastGlyph!, glyph, true, this.options.preserveMirroredOrder))) await flushLine();

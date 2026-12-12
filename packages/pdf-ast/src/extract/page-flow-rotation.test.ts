@@ -15,6 +15,25 @@ const rotations = [
   [270, [0, 1, -1, 0, 100, 100]],
 ] as const;
 
+it("keeps diagonal fragments in separate logical flows", async () => {
+  const document = PdfDocument.create(), page = document.addPage([300, 200]);
+  page.drawText("keep horizontal", { x: 20, y: 150, size: 12 });
+  page.drawText("drop diagonal", { x: 20, y: 80, size: 12, rotateRadians: Math.PI / 4 });
+  const display = PdfDocument.load(document.save()).getPage(0).getDisplayList();
+  const expected = "dr\n\nop\n\ndi\n\nag\n\non\n\nal\n\nkeep horizontal";
+  expect(formatExtractedPageText(extractPageFromDisplayList(display))).toBe(expected);
+
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: "/scratch" }, { mode: "logical", pageWidth: display.width });
+  try {
+    let result = "";
+    for await (const chunk of streamLogicalTextChunks(index)) result += new TextDecoder().decode(chunk);
+    expect(result).toBe(expected);
+  } finally { await index.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
 // Include content transforms that cancel page rotation, leaving displayed text upright.
 // Adjacent-line expectations match Poppler in all displayed directions.
 // Large gaps preserve existing paragraph order (Poppler reverses distant upward runs).

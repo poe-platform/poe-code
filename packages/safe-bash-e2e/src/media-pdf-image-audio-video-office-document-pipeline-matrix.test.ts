@@ -452,9 +452,14 @@ pdftotext /work/metrics.pdf - | tr '\n' ' ' | grep -F "gateway"
 `
       );
       assert.equal(r.exitCode, 0, `stderr: ${r.stderr}`);
-      assert.match(r.stdout, /"service";"latency_ms";"status"/);
-      assert.match(r.stdout, /"gateway";"12";"ok"/);
-      assert.match(r.stdout, /gateway/);
+      const lines = r.stdout.split("\n");
+      assert.deepEqual(lines.slice(0, 4), [
+        '"service";"latency_ms";"status"',
+        '"gateway";12;"ok"',
+        '"worker";45;"ok"',
+        '"auth";8;"degraded"',
+      ]);
+      assert.match(lines.slice(4).join("\n"), /gateway/);
     });
   });
 

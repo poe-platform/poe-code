@@ -25,6 +25,7 @@ import { retainOdtInsertions } from "./retained-odt-insertions.js";
 import { odfStrokeDash } from "./odf-stroke-dash.js";
 import { odtLength } from "./odt-length.js";
 import { odtFramePosition } from "./odt-frame-position.js";
+import { odfDrawTransform } from "./odf-draw-transform.js";
 import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
 
 /** ODT PDF blocks retain text, frame order and packaged media in caller storage. */
@@ -283,7 +284,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const x = odtLength(await attribute(element, "x") ?? "0pt"), y = odtLength(await attribute(element, "y") ?? "0pt");
     const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
     if (width <= 0 || height <= 0) throw new Error("Invalid ODP rectangle dimensions");
-    await blocks.addRectangle({x, y, width, height, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0, strokeOpacity});
+    const transform = await attribute(element, "transform", 4096);
+    const corners = transform ? [{x, y: y + height}, {x, y}, {x: x + width, y}, {x: x + width, y: y + height}] : undefined;
+    if (corners) odfDrawTransform(corners, transform!);
+    await blocks.addRectangle({x, y, width, height, corners, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0, strokeOpacity});
     return color;
   };
   const tableProperties = async (element: OfficeElement, styles: SpanMap) => {

@@ -246,9 +246,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const color = [16, 8, 0].map(shift => formatPdfNumber((rectangle.stroke >> shift & 255) / 255)).join(" ");
           await pdf.append(`${color} RG\n${formatPdfNumber(rectangle.strokeWidth)} w\n`);
         }
+        // Transform the path itself, keeping even anisotropic outlines in page units.
+        const path = rectangle.corners
+          ? rectangle.corners.map(({x, y}, index) => `${formatPdfNumber(x)} ${formatPdfNumber(height - y)} ${index ? "l" : "m"}`).join("\n") + "\nh"
+          : `${[rectangle.x, height - rectangle.y - rectangle.height, rectangle.width, rectangle.height].map(formatPdfNumber).join(" ")} re`;
         // Paint separately so a translucent outline composites over the fill.
         for (const paint of hasFill && hasStroke && rectangle.strokeOpacity < 1 ? ["f", "S"] : hasFill || hasStroke ? [hasFill ? hasStroke ? "B" : "f" : "S"] : [])
-          await pdf.append(`${[rectangle.x, height - rectangle.y - rectangle.height, rectangle.width, rectangle.height].map(formatPdfNumber).join(" ")} re ${paint}\n`);
+          await pdf.append(`${path} ${paint}\n`);
         await pdf.append("Q\n");
       }
       continue;

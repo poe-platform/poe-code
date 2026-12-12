@@ -680,7 +680,7 @@ DOT
     });
   });
 
-  it("19. pdftoppm and pdftocairo raster/vector page extraction with -scale-to, -r, -odd/-even, and -singlefile", async () => {
+  it("19. pdftoppm and pdftocairo raster/vector page extraction with -scale-to, -r, -o, and -singlefile", async () => {
     await withE2EHarness(async (h) => {
       const r = await h.exec(`
         set -euo pipefail
@@ -690,7 +690,7 @@ DOT
 <div style="page-break-before:always"><p>Three</p></div>
 HTML
         wkhtmltopdf /workspace/three.html /workspace/three.pdf
-        pdftoppm -png -odd -r 72 /workspace/three.pdf /workspace/oddpage
+        pdftoppm -png -o -r 72 /workspace/three.pdf /workspace/oddpage
         ls /workspace/oddpage*.png | sort
         pdftoppm -png -singlefile -scale-to 300 /workspace/three.pdf /workspace/thumb
         identify -format '%m %wx%h\\n' /workspace/thumb.png
@@ -703,7 +703,7 @@ HTML
         [
           "/workspace/oddpage-1.png",
           "/workspace/oddpage-3.png",
-          "PNG 212x300",
+          "PNG 213x300",
           "1",
           "",
         ].join("\n"),

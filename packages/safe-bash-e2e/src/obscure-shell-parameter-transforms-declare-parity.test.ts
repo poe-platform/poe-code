@@ -357,11 +357,11 @@ printf 'final=%s\\n' "$-"
       assert.equal(
         res.stdout,
         [
-          "initial=B",
-          "after_euC=euBC",
-          "after_fa=aefuBC",
-          "after_clear=uBC",
-          "final=B",
+          "initial=hB",
+          "after_euC=ehuBC",
+          "after_fa=aefhuBC",
+          "after_clear=huBC",
+          "final=hB",
         ].join("\n") + "\n",
       );
     });

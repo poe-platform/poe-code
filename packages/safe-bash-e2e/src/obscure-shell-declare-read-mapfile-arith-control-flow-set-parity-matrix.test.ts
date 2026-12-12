@@ -246,40 +246,78 @@ describe("obscure shell declare -F, read -n/-N, readonly builtins/arithmetic/loo
         r.stdout,
         "allexport\toff\n" +
           "braceexpand\ton\n" +
+          "emacs\toff\n" +
           "errexit\ton\n" +
+          "hashall\ton\n" +
+          "histexpand\toff\n" +
+          "history\toff\n" +
+          "ignoreeof\toff\n" +
+          "interactive-comments\toff\n" +
+          "keyword\toff\n" +
+          "monitor\toff\n" +
           "noclobber\toff\n" +
           "noexec\toff\n" +
           "noglob\toff\n" +
+          "nolog\toff\n" +
+          "notify\toff\n" +
           "nounset\toff\n" +
+          "onecmd\toff\n" +
+          "physical\toff\n" +
           "pipefail\ton\n" +
+          "posix\toff\n" +
+          "privileged\toff\n" +
+          "verbose\toff\n" +
+          "vi\toff\n" +
+          "xtrace\toff\n" +
           "errtrace\toff\n" +
           "functrace\toff\n" +
           "---\n" +
           "set +o allexport\n" +
           "set -o braceexpand\n" +
+          "set +o emacs\n" +
           "set -o errexit\n" +
+          "set -o hashall\n" +
+          "set +o histexpand\n" +
+          "set +o history\n" +
+          "set +o ignoreeof\n" +
+          "set +o interactive-comments\n" +
+          "set +o keyword\n" +
+          "set +o monitor\n" +
           "set +o noclobber\n" +
           "set +o noexec\n" +
           "set +o noglob\n" +
+          "set +o nolog\n" +
+          "set +o notify\n" +
           "set +o nounset\n" +
+          "set +o onecmd\n" +
+          "set +o physical\n" +
           "set -o pipefail\n" +
+          "set +o posix\n" +
+          "set +o privileged\n" +
+          "set +o verbose\n" +
+          "set +o vi\n" +
+          "set +o xtrace\n" +
           "set +o errtrace\n" +
           "set +o functrace\n"
       );
+      assert.equal(r.stderr, "");
     });
   });
 
-  it("20. set validates invalid option names (exit 2), unsupported options (exit 1), and - vs -- positional replacement", async () => {
+  // Safe Bash tracks posix as a compatibility toggle without native POSIX-mode fatal errors.
+  it("20. set accepts posix, validates invalid options, and preserves - vs -- positional replacement", async () => {
     await withE2EHarness(async (h) => {
       const r = await h.exec(
         'set -o unknown_opt; echo "unk:$?"; set -o posix; echo "posix:$?"; set -z; echo "z:$?"; ' +
           'set -- x y; set -; echo "dash:$*"; set --; echo "ddash:$*"'
       );
       assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "unk:2\nposix:1\nz:1\ndash:x y\nddash:\n");
-      assert.match(r.stderr, /set: unknown_opt: invalid option name/);
-      assert.match(r.stderr, /set: posix: unsupported shell option/);
-      assert.match(r.stderr, /set: unsupported shell option/);
+      assert.equal(r.stdout, "unk:2\nposix:0\nz:1\ndash:x y\nddash:\n");
+      assert.equal(
+        r.stderr,
+        "shell: line 1: set: unknown_opt: invalid option name\n" +
+          "set: unsupported shell option; supported forms are +/- a/e/h/u/f/n/B/C/P/x/v/m/b/k/p/t/H/E/T clusters, -- arguments and terminal o with standard shell option names\n"
+      );
     });
   });
 });

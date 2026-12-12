@@ -1,6 +1,6 @@
 {
   "name": "terminal-pilot",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "description": "Playwright-like SDK and CLI for automating interactive CLI apps through a real PTY",
   "type": "module",
   "main": "dist/index.js",
@@ -101,6 +101,6 @@
     "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1"
   },
   "peerDependencies": {
-    "@poe-platform/safe-fs": "1.0.1"
+    "@poe-platform/safe-fs": "1.0.43"
   }
 }

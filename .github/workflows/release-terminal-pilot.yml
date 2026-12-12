@@ -41,6 +41,8 @@ jobs:
           npm config set '//npm.pkg.github.com/:_authToken' '${GH_PACKAGES_TOKEN}' --location=user
       - name: Install dependencies
         run: npm clean-install
+      - name: Verify published Toolcraft dependency
+        run: npm view "toolcraft@$(node -p 'require("./packages/terminal-pilot/package.json").dependencies.toolcraft')" version
       - name: Build terminal-pilot, terminal-pilot-mcp and dependencies
         run: npx turbo build --filter=terminal-pilot-mcp...
       - name: Compute next version
@@ -51,8 +53,13 @@ jobs:
             "$(npm view terminal-pilot-mcp version 2>/dev/null || echo "0.0.0")"
           )
           NEXT=$(node --input-type=module -e '
+            import semver from "semver";
+            import { readFileSync } from "node:fs";
             import { selectLockstepVersion } from "./scripts/prepare-lockstep-release.mjs";
-            console.log(selectLockstepVersion(process.argv.slice(1), process.env.TARGET_MAJOR));
+            const versions = process.argv.slice(1);
+            const sourceVersion = JSON.parse(readFileSync("packages/terminal-pilot/package.json", "utf8")).version;
+            const next = selectLockstepVersion(versions, process.env.TARGET_MAJOR);
+            console.log(!process.env.TARGET_MAJOR && semver.gt(sourceVersion, next) ? sourceVersion : next);
           ' "${VERSIONS[@]}")
           echo "next=${NEXT}" >> "$GITHUB_OUTPUT"
         env:

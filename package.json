@@ -962,7 +962,7 @@
     "@jitl/quickjs-ng-wasmfile-release-asyncify": "0.32.0",
     "quickjs-emscripten-core": "0.32.0",
     "css-tree": "^3.2.1",
-    "@poe-platform/safe-fs": "1.0.1",
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
     "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.3",
     "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.2",
     "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.3",
@@ -1007,7 +1007,7 @@
     "gray-matter"
   ],
   "peerDependencies": {
-    "@poe-platform/safe-fs": "1.0.1",
+    "@poe-platform/safe-fs": "1.0.43",
     "@poe-platform/safe-bash": "1.0.5"
   }
 }

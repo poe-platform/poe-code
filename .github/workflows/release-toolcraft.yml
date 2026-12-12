@@ -126,14 +126,18 @@ jobs:
           )
           NEXT=$(node --input-type=module -e '
             import semver from "semver";
+            import { readFileSync } from "node:fs";
             import { selectLockstepVersion } from "./scripts/prepare-lockstep-release.mjs";
             const versions = process.argv.slice(1);
             const highest = versions.sort(semver.compare).at(-1);
+            const sourceVersion = JSON.parse(readFileSync("packages/toolcraft/package.json", "utf8")).version;
             const next = process.env.TARGET_MAJOR
               ? selectLockstepVersion(versions, process.env.TARGET_MAJOR)
-              : versions.every((version) => version === highest)
-                ? semver.inc(highest, "patch")
-                : highest;
+              : semver.gt(sourceVersion, highest)
+                ? sourceVersion
+                : versions.every((version) => version === highest)
+                  ? semver.inc(highest, "patch")
+                  : highest;
             if (!next) process.exit(1);
             console.log(next);
           ' "${VERSIONS[@]}")

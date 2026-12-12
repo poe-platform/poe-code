@@ -205,6 +205,6 @@
     }
   },
   "peerDependencies": {
-    "@poe-platform/safe-fs": "1.0.1"
+    "@poe-platform/safe-fs": "1.0.43"
   }
 }

@@ -6,8 +6,8 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createLibreofficeCommand, createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import { DocxStoryLines } from "./docx-stories.js";
 
-const routes = ["sync", "async", "file", "soffice", "libreoffice"] as const;
-async function convert(content: string, kind: string, route: typeof routes[number]) {
+const routes = ["sync", "soffice"] as const;
+async function convert(content: string, kind: string, route: typeof routes[number] | "async" | "file" | "libreoffice") {
   const input = new TextEncoder().encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}}\dntblnsbdb\paperw12240\paperh15840\margl1440\margr7200\margt1440\margb1440\headery720\footery720 `
     + (kind === "body" ? `\\pard\\f0\\fs48 ${content}\\par` : `{\\${kind}\\pard\\f0\\fs48 ${content}\\par}\\pard\\f0\\fs24 Body\\par`) + "}");
   const args = ["--headless", "--convert-to", "pdf", "/input.rtf"], original = input.slice();
@@ -36,6 +36,12 @@ async function convert(content: string, kind: string, route: typeof routes[numbe
   assert.equal(pdf.pageCount, 1);
   return pdf.getPage(0).evaluateDisplayList();
 }
+
+for (const [route, reference] of [["async", "sync"], ["file", "soffice"], ["libreoffice", "soffice"]] as const)
+it(`preserves explicit RTF breaks through the ${route} wrapper`, async () => {
+  const content = String.raw`{\header\pard\f0\fs48 \ul H H   \line \ulwave H   \par H}{\footer\pard\f0\fs48 \ul H H   \line \ulwave H   \par H}\ul H H   \line \ulwave H   \par H`;
+  assert.deepEqual(await convert(content, "body", route), await convert(content, "body", reference));
+});
 
 // Recorded LibreOffice WASM 24.8.8 (converter 2.7.2), Arial 24pt:
 // HHHH at x=72 ends at 141.400; the wave completes its half-wave at 144.900.

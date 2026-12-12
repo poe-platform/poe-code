@@ -21,7 +21,7 @@ async function convert(body: string, route: "command" | "file") {
   return pdf.getPage(0).evaluateDisplayList();
 }
 
-function assertStrikes(display: PdfDisplayList, runs: readonly (readonly [string, boolean])[]) {
+function assertStrikes(display: PdfDisplayList, runs: readonly (readonly [string, boolean])[], width = 0.6, offset = 3.1) {
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), runs.map(([text]) => text).join(""));
   const flags = runs.flatMap(([text, struck]) => Array.from(text, () => struck));
   for (const [index, glyph] of display.glyphs.entries()) {
@@ -36,10 +36,9 @@ function assertStrikes(display: PdfDisplayList, runs: readonly (readonly [string
       const start = path.segments[0]!;
       assert.equal(start.kind, "move");
       if (start.kind !== "move") continue;
-      // Recorded LibreOffice WASM: 0.6pt thickness, 3.1pt above a 12pt baseline.
-      // Cell font-size support is separate; compare relative to the actual size.
-      assert.ok(Math.abs(path.strokeWidth - glyph.fontSize * 0.6 / 12) < 0.03);
-      assert.ok(Math.abs(start.y - glyph.baselineY - glyph.fontSize * 3.1 / 12) < 0.03);
+      // Recorded LibreOffice WASM geometry, relative to the glyph baseline.
+      assert.ok(Math.abs(path.strokeWidth - width) < 0.03, `width ${path.strokeWidth}, expected ${width}`);
+      assert.ok(Math.abs(start.y - glyph.baselineY - offset) < 0.03, `offset ${start.y - glyph.baselineY}, expected ${offset}`);
     }
   }
 }
@@ -78,8 +77,21 @@ for (const route of ["command", "file"] as const) {
     });
   }
 
+  for (const [size, width, offset] of [[24, 1.3, 6.3], [36, 1.9, 9.4]] as const) {
+    for (const container of ["body", "cell"] as const) {
+      for (const target of ["<s>Target</s>", "<strike>Target</strike>", '<span style="text-decoration:line-through">Target</span>']) {
+        test(`HTML ${container} strike matches WASM at ${size}pt: ${target} (${route})`, async () => {
+          const paragraph = `<p style="font-family:Arial;font-size:${size}pt;margin:0">Before ${target} After</p>`;
+          const display = await convert(container === "body" ? paragraph : `<table><tr><td>${paragraph}</td></tr></table>`, route);
+          assert.ok(display.glyphs.every(glyph => glyph.fontSize === size));
+          assertStrikes(display, [["Before ", false], ["Target", true], [" After", false]], width, offset);
+        });
+      }
+    }
+  }
+
   test(`HTML cell strike survives whitespace, resets, adjacent bold runs and cell boundaries (${route})`, async () => {
-    const display = await convert('<table><tr><td><b> Before <s> A&amp;B <span>C</span> </s> After </b></td>' +
+    const display = await convert('<table style="font-size:12pt"><tr><td><b> Before <s> A&amp;B <span>C</span> </s> After </b></td>' +
       '<td style="text-decoration:line-through">Strike<span style="text-decoration:none">Plain<s>Strike</s>Plain</span>Strike</td></tr>' +
       '<tr><td>Regular</td><td><i>Plain<s>Strike</s>Plain</i></td></tr></table>', route);
     assertStrikes(display, [["Before ", false], ["A&B C ", true], ["After", false], ["Strike", true], ["Plain", false],
@@ -88,7 +100,7 @@ for (const route of ["command", "file"] as const) {
 
   test(`HTML image-cell paragraphs preserve strike ranges (${route})`, async () => {
     const png = "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAV0lEQVR4nO3YwQ0AMAjDQNL9d6ZjRDK+BSKLH9npSGn4dWZ7DKYzmM5gOoPpDKYzmM5gOoPpDKbLTOe5tJvK7rkLG0xnMJ3BdAbTGUxnMJ3BdAbTGUz3AQ05BUysAyVDAAAAAElFTkSuQmCC";
-    const display = await convert(`<table><tr><td><p>Before <s>Target</s></p><img width="80" height="40" src="data:image/png;base64,${png}">` +
+    const display = await convert(`<table style="font-size:12pt"><tr><td><p>Before <s>Target</s></p><img width="80" height="40" src="data:image/png;base64,${png}">` +
       '<p><strike>Strike</strike> After</p></td><td>Plain</td></tr></table>', route);
     assert.equal(display.images.length, 1);
     assertStrikes(display, [["Before ", false], ["TargetStrike", true], [" AfterPlain", false]]);

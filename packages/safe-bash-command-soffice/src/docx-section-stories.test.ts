@@ -96,7 +96,7 @@ for (const mode of ["sync", "async", "command"] as const) {
       assert.equal(lines.filter(line => line === "TALL").length, 8);
       const glyphs = pdf.getPage(index).evaluateDisplayList().glyphs;
       const header = glyphs.filter(glyph => glyph.unicode === "T"), body = glyphs.filter(glyph => glyph.unicode === "B");
-      assert.ok(Math.min(...header.map(glyph => glyph.baselineY)) > Math.max(...body.map(glyph => glyph.baselineY)) + 15);
+      assert.ok(Math.min(...header.map(glyph => glyph.bbox[1])) > Math.max(...body.map(glyph => glyph.bbox[3])), "header and body ink do not overlap");
     }
   });
   it(`keeps each section's header during automatic pagination (${mode})`, async () => {

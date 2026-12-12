@@ -7,7 +7,7 @@ import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive,
 
 const paragraph = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const fixture = (widths: number[], total = 5760, grid = true) => createStoredZipArchive({
-  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="${total}"/><w:tblLayout w:type="fixed"/></w:tblPr>${grid ? `<w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width}"/>`).join("")}</w:tblGrid>` : ""}${[["First Alpha", "First Beta"], ["Second Alpha", "Second Beta"]].map(row => `<w:tr>${row.map((text, index) => `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="${widths[index]}"/></w:tcPr>${paragraph(text)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>${paragraph("After table")}</w:body></w:document>`)
+  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="${total}"/><w:tblLayout w:type="fixed"/></w:tblPr>${grid ? `<w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width}"/>`).join("")}</w:tblGrid>` : ""}${[["First Alpha", "First Beta"], ["Second Alpha", "Second Beta"]].map(row => `<w:tr>${row.map((text, index) => `<w:tc><w:tcPr><w:shd w:fill="FFFFFF"/><w:tcW w:type="dxa" w:w="${widths[index]}"/></w:tcPr>${paragraph(text)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>${paragraph("After table")}</w:body></w:document>`)
 });
 const routes = ["sync", "bytes", "file", "soffice", "libreoffice"] as const;
 async function convert(input: Uint8Array, route: typeof routes[number], valid = true) {
@@ -40,8 +40,11 @@ for (const route of routes) for (const [widths, total, grid] of [
     assert.equal(display.glyphs[offset!]!.matrix[4], x);
     assert.equal(display.glyphs[offset!]!.baselineY, y! - (offset === 44 && route !== "sync" && firstWidth === 72 ? 3 : 0));
   }
-  // The outer border retains the four-inch table width, independent of page width.
-  assert.deepEqual(display.paths[0]!.segments[0], {kind: "rect", x: 54, y: 698, width: 288, height: 22});
+  // Explicit cell fills expose the four-inch table width without inventing borders.
+  assert.deepEqual(display.paths.slice(0, 2).map(path => path.segments[0]), [
+    {kind: "rect", x: 54, y: 698, width: firstWidth, height: 22},
+    {kind: "rect", x: 54 + firstWidth, y: 698, width: 288 - firstWidth, height: 22}
+  ]);
 });
 
 for (const route of routes) for (const widths of [[0, 5760], [-1, 5761], [NaN, 4320]])

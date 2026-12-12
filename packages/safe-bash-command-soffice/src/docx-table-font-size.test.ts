@@ -12,7 +12,7 @@ const paragraph = (text: string, properties = "") => `<w:p><w:pPr>${properties}<
 function fixture(content: string, styles = "", width = 8000) {
   const encode = (value: string) => new TextEncoder().encode(value);
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid><w:tr><w:tc>${content}</w:tc></w:tr><w:tr><w:tc>${paragraph(run("NEXT"))}</w:tc></w:tr></w:tbl></w:body></w:document>`),
+    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:shd w:fill="FFFFFF"/></w:tcPr>${content}</w:tc></w:tr><w:tr><w:tc><w:tcPr><w:shd w:fill="FFFFFF"/></w:tcPr>${paragraph(run("NEXT"))}</w:tc></w:tr></w:tbl></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${styles}</w:styles>`)
   });
 }

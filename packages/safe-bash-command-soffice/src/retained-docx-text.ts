@@ -1260,11 +1260,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const borderPosition = await tableProperties?.borders.get(BigInt(block.first * 2));
         const borderSize = await tableProperties?.borders.get(BigInt(block.first * 2 + 1));
         const borders: DocxTableBorders = borderSize ? JSON.parse(new TextDecoder().decode(await storage.read(Number(borderPosition), Number(borderSize)))) : {};
-        const tableVertical: DocxCellVertical = {top: 0, bottom: 0};
-        const marginPointer = await tableProperties?.verticalMargins.get(BigInt(block.first));
+        const tableVertical: DocxCellVertical = {top: 0, bottom: 0, left: 5.4, right: 5.4};
+        const marginPointer = await tableProperties?.cellMargins.get(BigInt(block.first));
         if (marginPointer !== undefined) {
-          const bytes = await storage.read(Number(marginPointer), 16), view = new DataView(bytes.buffer, bytes.byteOffset, 16);
+          const bytes = await storage.read(Number(marginPointer), 32), view = new DataView(bytes.buffer, bytes.byteOffset, 32);
           tableVertical.top = view.getFloat64(0); tableVertical.bottom = view.getFloat64(8);
+          tableVertical.left = view.getFloat64(16); tableVertical.right = view.getFloat64(24);
         }
         for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
           let cells = 0;
@@ -1278,9 +1279,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
                 if (await xml.name(properties.name) !== "tcPr") break;
                 for await (const margins of xml.elements(properties.open + 1, properties.end, ["tcMar"], true))
-                  for await (const edge of xml.elements(margins.open + 1, margins.end, ["top", "bottom"], true)) {
-                    const name = await xml.name(edge.name) as "top" | "bottom";
-                    vertical[name] = docxCellMargin(await tableAttribute(edge, "w"), vertical[name]);
+                  for await (const edge of xml.elements(margins.open + 1, margins.end, ["top", "bottom", "left", "right", "start", "end"], true)) {
+                    const name = await xml.name(edge.name);
+                    const side = (name === "start" ? "left" : name === "end" ? "right" : name) as "top" | "bottom" | "left" | "right";
+                    vertical[side] = docxCellMargin(await tableAttribute(edge, "w"), vertical[side]!);
                   }
               }
               let colSpan = 1;

@@ -9,7 +9,7 @@ import { docxShading } from "./docx-shading.js";
 export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, settings?: OfficeXml) {
   const borders = new IntegerTable(storage);
   const alignments = new IntegerTable(storage);
-  const verticalMargins = new IntegerTable(storage);
+  const cellMargins = new IntegerTable(storage);
   const fills = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
     const range = await owner.attribute(element, name);
@@ -58,7 +58,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   const properties = async (owner: OfficeXml, element: OfficeElement) => {
     const borders: DocxTableBorders = {};
     let indent: number | undefined, alignment: string | undefined, margin: number | undefined, border: number | undefined;
-    let top: number | undefined, bottom: number | undefined;
+    let top: number | undefined, bottom: number | undefined, right: number | undefined;
     for await (const group of owner.elements(element.open + 1, element.end, ["tblPr", "tr", "tblStylePr"], true)) {
       if (await owner.name(group.name) !== "tblPr") break;
       for await (const property of owner.elements(group.open + 1, group.end, ["tblInd", "jc", "tblCellMar", "tblBorders", "tblPrChange"], true)) {
@@ -74,6 +74,10 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
           margin = docxCellMargin(await value(owner, edge, "w"), 190 * 72 / 2540);
           if (await owner.name(edge.name) === "start") break;
         }
+        if (name === "tblCellMar") for await (const edge of owner.elements(property.open + 1, property.end, ["right", "end"], true)) {
+          right = docxCellMargin(await value(owner, edge, "w"), 5.4);
+          if (await owner.name(edge.name) === "end") break;
+        }
         if (name === "tblCellMar") for await (const edge of owner.elements(property.open + 1, property.end, ["top", "bottom"], true)) {
           const margin = docxCellMargin(await value(owner, edge, "w"), 0);
           if (await owner.name(edge.name) === "top") top = margin;
@@ -82,11 +86,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       }
       break;
     }
-    return {indent, alignment, margin, border, borders, top, bottom};
+    return {indent, alignment, margin, border, borders, top, bottom, right};
   };
   for await (const table of xml.elements(0, xml.count, ["tbl"])) {
     let style = await lookup(xml, table, "tblStyle") ?? fallback;
-    let {indent, alignment, margin, border, borders: tableBorders, top, bottom} = await properties(xml, table);
+    let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right} = await properties(xml, table);
     let resolved = false;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
@@ -107,13 +111,15 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       indent ??= inherited.indent; alignment ??= inherited.alignment;
       margin ??= inherited.margin; border ??= inherited.border;
       top ??= inherited.top; bottom ??= inherited.bottom;
+      right ??= inherited.right;
       tableBorders = {...inherited.borders, ...tableBorders};
       style = await lookup(styles, style, "basedOn");
     }
-    if (top !== undefined || bottom !== undefined) {
-      const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
+    if (top !== undefined || bottom !== undefined || margin !== undefined || right !== undefined) {
+      const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
       view.setFloat64(0, top ?? 0); view.setFloat64(8, bottom ?? 0);
-      await verticalMargins.set(BigInt(table.first), BigInt(await storage.append(bytes)));
+      view.setFloat64(16, margin ?? 5.4); view.setFloat64(24, right ?? 5.4);
+      await cellMargins.set(BigInt(table.first), BigInt(await storage.append(bytes)));
     }
     const paint = new TextEncoder().encode(JSON.stringify(tableBorders));
     await borders.set(BigInt(table.first * 2), BigInt(await storage.append(paint)));
@@ -140,5 +146,5 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       await indents.set(BigInt(table.first), BigInt(await storage.append(bytes)));
     }
   }
-  return {fills, indents, alignments, borders, verticalMargins};
+  return {fills, indents, alignments, borders, cellMargins};
 }

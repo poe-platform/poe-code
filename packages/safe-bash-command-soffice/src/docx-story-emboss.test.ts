@@ -118,6 +118,8 @@ it(`keeps ${kind} emboss conversion bounded and atomic (${failure})`, async t =>
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length);
     if (new TextDecoder().decode(bytes).includes("/Artifact")) {
+      // Force spill storage even when this small fixture fits in the page cache.
+      await this.prepare();
       injected = true;
       if (failure === "cancellation") controller.abort();
       if (failure === "storage") throw new Error("emboss storage failed");

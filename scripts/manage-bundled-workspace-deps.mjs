@@ -447,7 +447,11 @@ function prepare(packageDir, dependencyNames, localSpecifiers = false) {
   for (const dependencyName of dependencyNames) {
     const workspaceDir = findWorkspacePackageDir(dependencyName);
     if (workspaceDir === undefined) {
-      bundledDirs.push(...copyInstalledDependencyTree(packageDir, dependencyName, filesystemPeer));
+      const installedDirs = copyInstalledDependencyTree(packageDir, dependencyName, filesystemPeer);
+      for (const targetDir of installedDirs) {
+        sanitizeExtractedManifest(packageDir, targetDir, bundledDependencyNames);
+      }
+      bundledDirs.push(...installedDirs);
       continue;
     }
     const packOutput = runNpm(

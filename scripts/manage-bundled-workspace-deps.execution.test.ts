@@ -119,11 +119,9 @@ describe("bundled workspace packaging execution", () => {
       .toBe(`export { BytePath } from "${specifier}/core";`);
     expect(vol.readFileSync(path.join(bundledDir, "dist/index.d.ts"), "utf8"))
       .toBe(`export type FS = import("${specifier}/contracts").FuseFileSystem;`);
-    expect(JSON.parse(vol.readFileSync(path.join(bundledDir, "package.json"), "utf8") as string))
-      .toMatchObject({
-        dependencies: { [specifier]: hasPeer ? "1.0.43" : "1.0.1" },
-        bundleDependencies: hasPeer ? [] : ["@poe-code/safe-fs"]
-      });
+    const manifest = JSON.parse(vol.readFileSync(path.join(bundledDir, "package.json"), "utf8") as string);
+    expect(manifest.dependencies).toEqual({ [specifier]: hasPeer ? "1.0.43" : "1.0.1" });
+    expect(manifest.bundleDependencies).toEqual(hasPeer ? undefined : ["@poe-code/safe-fs"]);
     expect(vol.existsSync(path.join(packageDir, "node_modules/@poe-code/safe-fs"))).toBe(!hasPeer);
     expect(vol.existsSync(path.join(bundledDir, "node_modules/@poe-platform/safe-fs"))).toBe(!hasPeer);
     const composition = JSON.parse(vol.readFileSync(path.join(packageDir, "composition.json"), "utf8") as string);
@@ -131,6 +129,34 @@ describe("bundled workspace packaging execution", () => {
     expect(vol.readFileSync(path.join(installedDir, "package.json"), "utf8"))
       .toBe(JSON.stringify(installed));
     expect(vol.existsSync(path.join(installedDir, "node_modules/@poe-platform/safe-fs"))).toBe(true);
+  });
+
+  it("uses shipped sibling dependencies instead of stale installed registry requirements", async () => {
+    vol.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      workspaces: ["packages/pack-fixture"]
+    }));
+    const installed = {
+      ...dependency,
+      dependencies: { schema: "0.0.969", external: "^2.0.0" },
+      optionalDependencies: { schema: "0.0.969" },
+      peerDependencies: { schema: "0.0.969" }
+    };
+    const installedManifest = path.join(root, "node_modules", dependency.name, "package.json");
+    vol.fromJSON({
+      [installedManifest]: JSON.stringify(installed),
+      [path.join(root, "node_modules/schema/package.json")]: JSON.stringify({
+        name: "@published/schema", version: "1.0.0", license: "MIT"
+      })
+    });
+    process.argv.push("schema");
+
+    await import("./manage-bundled-workspace-deps.mjs");
+
+    expect(JSON.parse(vol.readFileSync(path.join(packageDir, "node_modules", dependency.name, "package.json"), "utf8") as string))
+      .toEqual({ ...dependency, dependencies: { external: "^2.0.0" } });
+    expect(JSON.parse(vol.readFileSync(path.join(packageDir, "node_modules/schema/package.json"), "utf8") as string).version)
+      .toBe("1.0.0");
+    expect(vol.readFileSync(installedManifest, "utf8")).toBe(JSON.stringify(installed));
   });
 
   it("normalizes nested private bundle references while preserving their files", async () => {

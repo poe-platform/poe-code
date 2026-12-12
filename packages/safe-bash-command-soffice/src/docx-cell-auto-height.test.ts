@@ -26,7 +26,10 @@ const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - e
 // Recorded LibreOffice WASM 24.8.8.0.0, converter 2.7.2: source fixtures and
 // compact semantic results; no reference converter runs in tests.
 const cases = JSON.parse(await readFile(new URL("./fixtures/docx-cell-auto-height/reference.json", import.meta.url), "utf8")) as {name: string; baselines: number[]; following: number; height: number; sizes: number[]}[];
-for (const route of ["command", "file", "bytes", "sync"]) for (const expected of cases)
+// Keep both renderers exhaustive; the file and byte SDKs share the retained renderer.
+for (const route of ["command", "file", "bytes", "sync"]) for (const expected of cases.filter(expected =>
+  route === "command" || route === "sync" ||
+  ["table-height-reduced-arial-12", "mixed-lines"].includes(expected.name)))
   it(`matches automatic cell height (${route}, ${expected.name})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-cell-auto-height/${expected.name}.docx`, import.meta.url)));
     const {glyphs, paths} = await convert(input, route);

@@ -14,6 +14,7 @@ for (const runs of [String.raw`\f1\fs72 Tall\f0\fs24 small`, String.raw`\f0\fs24
 });
 
 // Recorded LibreOffice WASM 24.8.8.0.0 baselines, measured from the page top.
+// Wrap controls append Next using the recorded 13.8pt Arial 12 paragraph pitch.
 for (const fixture of cases) it(`reserves occupied RTF header height: ${fixture.name}`, async () => {
   const fs = createMemoryFuseFileSystem();
   const input = new TextEncoder().encode(fixture.input.slice(0, -1) + String.raw`\page Body\par Next\par}`);

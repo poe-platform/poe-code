@@ -162,5 +162,179 @@
       130.05,
       143.85
     ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font0-size18-wrap",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9700\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH {\\f0\\fs36 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      47.25,
+      66.7,
+      83.25,
+      97.05
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font0-size18-manual",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9700\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH\\line {\\f0\\fs36 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      47.25,
+      66.7,
+      83.25,
+      97.05
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font0-size18-wide",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr6800\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH {\\f0\\fs36 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      52.9,
+      83.25,
+      97.05
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font0-size36-wrap",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9700\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH {\\f0\\fs72 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      47.25,
+      83.6,
+      102.45,
+      116.25
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font0-size36-manual",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9700\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH\\line {\\f0\\fs72 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      47.25,
+      83.6,
+      102.45,
+      116.25
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font0-size36-wide",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr6800\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH {\\f0\\fs72 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      69.8,
+      88.65,
+      102.45
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font1-size18-wrap",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9700\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH {\\f1\\fs36 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      47.25,
+      66.6,
+      83.25,
+      97.05
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font1-size18-manual",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9700\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH\\line {\\f1\\fs36 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      47.25,
+      66.6,
+      83.25,
+      97.05
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font1-size18-wide",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr6800\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH {\\f1\\fs36 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      52.8,
+      83.25,
+      97.05
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font1-size36-wrap",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9700\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH {\\f1\\fs72 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      47.25,
+      83.45,
+      102.45,
+      116.25
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font1-size36-manual",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9700\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH\\line {\\f1\\fs72 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      47.25,
+      83.45,
+      102.45,
+      116.25
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font1-size36-wide",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr6800\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH {\\f1\\fs72 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      69.65,
+      88.65,
+      102.45
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font2-size18-wrap",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9700\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH {\\f2\\fs36 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      47.25,
+      64.8,
+      83.25,
+      97.05
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font2-size18-manual",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9700\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH\\line {\\f2\\fs36 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      47.25,
+      64.8,
+      83.25,
+      97.05
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font2-size18-wide",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr6800\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH {\\f2\\fs36 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      51.0,
+      83.25,
+      97.05
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font2-size36-wrap",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9700\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH {\\f2\\fs72 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      47.25,
+      79.75,
+      101.85,
+      115.65
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font2-size36-manual",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9700\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH\\line {\\f2\\fs72 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      47.25,
+      79.75,
+      101.85,
+      115.65
+    ]
+  },
+  {
+    "name": "rtf-header-wrap-body-font2-size36-wide",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr6800\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs24 HHHH {\\f2\\fs72 AB}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "baselines": [
+      65.95,
+      88.05,
+      101.85
+    ]
   }
 ]

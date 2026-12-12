@@ -458,10 +458,10 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
       descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, run.fontFamily)
         - docxParagraphAscent(size, run.bold, run.italic, run.fontFamily) - (run.baselineRise ?? 0));
     }
-    // Reserve the unrounded text frame, independently of PDF baseline rounding.
+    // Reserve the rendered line boxes from the unrounded header top. Imported
+    // ascent can include larger runs that wrapped onto later lines.
     // The body renderer adds its own resolved ascent below this occupied edge.
-    headerBottom = height - margins.header - stories.headerAscent
-      - headerHeight + last.height - last.ascent! + reservedHeader[0]!.ascent! - descent;
+    headerBottom = height - margins.header - headerHeight + last.height - last.ascent! - descent;
   }
   const top = Math.min(height - margins.top, headerBottom) - baselineInset;
   // RTF footers consume the authored bottom-margin spacing as they grow.

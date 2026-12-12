@@ -65,11 +65,3 @@ Recorded product execution (requires the authenticated preserved prior artifact)
 ```
 
 Use fresh output locations for any new execution; never overwrite these captures. `negative-controls.mjs` binds this review's replay path and is a version-specific audit driver, not a reusable canonical test.
-
-Verify the committed raw capture without product execution:
-
-```sh
-node tests/integration/shared-stdin-fixture-v2-review-20260827/verify-capture.mjs
-```
-
-`CAPTURE.json` authenticates the compressed payload; `RAW-MANIFEST.json` authenticates every captured raw result, module receipt, audit and cleanup record. No global build/typecheck or unrelated suite was run for this fixture-only review. Root exports, package files, production, author fixtures and foreign staging are untouched.

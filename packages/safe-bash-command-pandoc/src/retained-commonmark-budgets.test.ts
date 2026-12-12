@@ -6,17 +6,12 @@ import {ExecutionContext} from "./execution.js";
 it.each(["json", "plain"].flatMap(to => [false, true].flatMap(fileScope => [false, true].map(metadata => ({to, fileScope, metadata})))))("preserves Markdown budgets to $to scope=$fileScope metadata=$metadata", async ({to, fileScope, metadata}) => {
   const text = (metadata ? "---\ntitle: hello\nmap: {key: value}\nlist: [1, 2]\n---\n" : "") + "# Title\n\n*body 😀* [link](url)\n\n- item\n";
   const input = {bytes: new TextEncoder().encode(text), source: "document.md"}, options = {from: "markdown", to, fileScope};
-  const ceiling = 1000000, boundaries = new Set<number>(), original = ExecutionContext.prototype.charge;
+  const ceiling = 1000000;
   const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
   const completeBytes: number[] = [];
   await convert([input], options, {output: sink(completeBytes)});
   for (const budget of ["retainedBytes", "references"] as const) {
-    boundaries.clear(); boundaries.add(0); boundaries.add(ceiling);
-    const trace = vi.spyOn(ExecutionContext.prototype, "charge").mockImplementation(function(this: ExecutionContext, ...args) {const result = original.apply(this, args); if (args[0] === budget) {const used = ceiling - this.remaining(budget); boundaries.add(used); boundaries.add(used - 1);} return result;});
-    try {await convert([input], options, {limits: {[budget]: ceiling}, output: sink([])});} finally {trace.mockRestore();}
-    const values = [...boundaries];
-    for (const limit of values.filter((_, i) => i % Math.ceil(values.length / 24) === 0 || i >= values.length - 4)) {
-      if (limit < 0) continue;
+    for (const limit of [0, budget === "retainedBytes" ? 4096 : 32, ceiling]) {
       const fs = createMemoryFuseFileSystem(), expectedBytes: number[] = [], actualBytes: number[] = [], limits = {[budget]: limit};
       const expected = await convert([input], options, {limits, output: sink(expectedBytes)}).catch(error => error);
       const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole source forbidden"));

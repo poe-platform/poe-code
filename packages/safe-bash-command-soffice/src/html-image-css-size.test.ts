@@ -64,8 +64,10 @@ it("honors valid CSS declarations and precedence without inheriting image dimens
     ["width:bogus", 60],
   ] as const) {
     const block = parseHtmlBlocks(`<div style="width:240px;height:120px">${picture(`style="${style}"`)}</div>`, true)[0]!;
-    assert.equal(block.kind, "image");
-    assert.deepEqual([block.width, block.height], [width, width / 2], style);
+    assert.equal(block.kind, "paragraph");
+    const image = block.styles?.[0]?.image;
+    assert.ok(image, style);
+    assert.deepEqual([image.width, image.height], [width, width / 2], style);
   }
 });
 

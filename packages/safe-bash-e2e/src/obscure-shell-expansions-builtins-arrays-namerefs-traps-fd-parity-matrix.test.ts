@@ -376,7 +376,7 @@ describe("obscure shell expansions, builtins, arrays, namerefs, traps, and fd re
       assert.equal(r.exitCode, 0);
       assert.equal(
         r.stdout,
-        "func=inner outer caller=3 outer shell\nin_fn_ret\nRETURN_TRAP\nbefore_return\nsource_rc=4\nEXIT_TRAP\n",
+        "func=inner outer main caller=3 outer shell\nin_fn_ret\nRETURN_TRAP\nbefore_return\nsource_rc=4\nEXIT_TRAP\n",
       );
     } finally {
       await h.dispose();

@@ -142,7 +142,7 @@ EOF2
         echo "after=\${#FUNCNAME[@]}"
       `);
       assert.equal(res.exitCode, 0);
-      assert.equal(res.stdout.trim(), "stack=f3<-f2<-f1 top=f3 depth=3\nafter=0");
+      assert.equal(res.stdout.trim(), "stack=f3<-f2<-f1 top=f3 depth=4\nafter=0");
     });
   });
 

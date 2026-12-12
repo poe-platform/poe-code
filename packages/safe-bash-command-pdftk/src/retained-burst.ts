@@ -1,4 +1,4 @@
-import { editRetainedDocument, createRetainedPageCopy, saveRetainedDocumentChunks, type PdfRetainedDocument } from "@poe-code/pdf-ast";
+import { PdfFileSource, encryptRetainedPdfChunks, editRetainedDocument, createRetainedPageCopy, saveRetainedDocumentChunks, type PdfRetainedDocument } from "@poe-code/pdf-ast";
 import { formatBurstFilename } from "./burst-filename.js";
 import { retainedInspectionReport } from "./retained-inspection.js";
 import type { PdftkArguments } from "./arguments.js";
@@ -19,15 +19,19 @@ export async function* retainedBurst(document: PdfRetainedDocument, storage: Sto
     if (path === "-" || path === report) continue;
     const copy = await createRetainedPageCopy(document, [index], storage, { signal });
     let edited: Awaited<ReturnType<typeof editRetainedDocument>> | undefined;
+    let plaintext: PdfFileSource | undefined;
     let failed = false;
     try {
       if (options.shouldFlatten) edited = await editRetainedDocument(await copy.openDocument(), storage, { signal, flattenForms: true });
       const chunks = options.compressStreams || options.uncompressStreams || edited
         ? saveRetainedDocumentChunks(edited?.document ?? await copy.openDocument(), storage, { signal, streamMode: options.uncompressStreams ? "uncompress" : options.compressStreams ? "compress" : "preserve" })
         : copy.chunks();
-      yield { path, chunks };
+      if (options.encryption) {
+        plaintext = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { signal });
+        yield { path, chunks: encryptRetainedPdfChunks(plaintext, storage, { ...options.encryption, signal }) };
+      } else yield { path, chunks };
     } catch (error) { failed = true; throw error; }
-    finally { const results = await Promise.allSettled([edited?.close(), copy.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
+    finally { const results = await Promise.allSettled([plaintext?.close(), edited?.close(), copy.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
   }
   yield { path: report, chunks: retainedInspectionReport(document, storage, false, signal, "document") };
 }

@@ -6,7 +6,7 @@ import { PdfDocument, cosDict, cosName, cosString, cosArray, cosNumber, cosStrea
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
 
-it.each([[], ["output", "part_%03d.pdf"], ["output", "part_%%_%d_%d.pdf"], ["output", "same.pdf"], ["output", "-"], ["compress"], ["uncompress"], ["drop_xmp", "need_appearances", "user_pw", "ignored"]].map(flags => ({ flags })))("bursts retained pages with legacy bytes: $flags", async ({ flags }) => {
+it.each([[], ["output", "part_%03d.pdf"], ["output", "part_%%_%d_%d.pdf"], ["output", "same.pdf"], ["output", "-"], ["compress"], ["uncompress"], ["drop_xmp", "need_appearances", "user_pw", "reader"]].map(flags => ({ flags })))("bursts retained pages with legacy bytes: $flags", async ({ flags }) => {
   const doc = PdfDocument.create(); doc.setTitle("Burst title"); doc.setAuthor("Author");
   for (let i = 0; i < 3; i++) { const page = doc.addPage(); page.drawText(`Page ${i}`, { x: 10, y: 20 }); page.setRotation(i === 1 ? 90 : 0); }
   const input = doc.save(), args = ["in.pdf", "burst", ...flags];
@@ -16,7 +16,14 @@ it.each([[], ["output", "part_%03d.pdf"], ["output", "part_%%_%d_%d.pdf"], ["out
   const carrier = createCommandArguments(args); let stderr = "";
   const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() { throw new Error("unexpected stdout"); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   expect(result.exitCode).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr);
-  for (const [name, bytes] of files) if (name !== "-") expect(await readFuseFile(fs, `/${name}`), name).toEqual(bytes);
+  for (const [name, bytes] of files) if (name !== "-") {
+    const actual = await readFuseFile(fs, `/${name}`);
+    if (flags.includes("user_pw") && name !== "in.pdf" && name.endsWith(".pdf")) {
+      const decoded = PdfDocument.load(actual, { password: "reader" });
+      expect(decoded.cos.encryption?.revision).toBe(6);
+      expect(decoded.extractText()).toBe(PdfDocument.load(bytes, { password: "reader" }).extractText());
+    } else expect(actual, name).toEqual(bytes);
+  }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
@@ -76,7 +83,7 @@ it.each([4, 8])("streams %i generated pages into a slow sink with bounded writes
     if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { publications++; return owner.publish!(...args); };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
-  const args = createCommandArguments(["in.pdf", "burst"]);
+  const args = createCommandArguments(["in.pdf", "burst", "uncompress"]);
   const result = await createPdftkCommand({ limits: { maxInputBytes: input.length } }).execute({ command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
   expect(result.exitCode).toBe(0); expect(publications).toBe(pages + 1); expect(writes).toBeGreaterThan(pages * 4); expect(outstanding).toBe(0);
   for (let i = 1; i <= pages; i++) expect(PdfDocument.load(await readFuseFile(fs, `/pg_${String(i).padStart(4, "0")}.pdf`)).pageCount).toBe(1);

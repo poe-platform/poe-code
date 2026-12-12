@@ -8673,7 +8673,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                                 };
                             }
                             if !edits.decrypt && let Some((user, owner, mask)) = encryption {
-                                part = match pdf_reader::encrypt_document(&part, user, owner, mask, remaining) {
+                                part = match pdf_reader::encrypt_document(&part, user, owner, mask, 6, remaining) {
                                     Ok(bytes) => bytes,
                                     Err(error) => return err_out(&format!("qpdf: {error}\n"), 2),
                                 };
@@ -8701,7 +8701,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                         && !edits.decrypt
                     {
                         output =
-                            match pdf_reader::encrypt_document(&output, user, owner, mask, limit) {
+                            match pdf_reader::encrypt_document(&output, user, owner, mask, 6, limit) {
                                 Ok(v) => v,
                                 Err(e) => return err_out(&format!("qpdf: {e}\n"), 2),
                             };
@@ -9276,6 +9276,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
     };
 
     let (mut user, mut owner) = (None, None);
+    let mut encryption_revision = None;
     let mut grants = 0;
     let mut keep_final_id = false;
     let mut replacement_font = None;
@@ -9342,7 +9343,9 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     tail.next();
                 }
             }
-            "encrypt_128bit" | "encrypt_40bit" | "dont_ask" | "do_ask" | "verbose" => (),
+            "encrypt_40bit" => encryption_revision = Some(2),
+            "encrypt_128bit" => encryption_revision = Some(3),
+            "dont_ask" | "do_ask" | "verbose" => (),
             _ => operands.push(arg.clone()),
         }
     }
@@ -9397,18 +9400,18 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
         need_appearances,
         ..Default::default()
     };
-    let write_pdftk_output = |mut bytes: Vec<u8>| -> BuiltinOutcome {
-        let of = output.filter(|s| !s.is_empty()).unwrap_or("-");
-        if user.is_some_and(|s| !s.is_empty()) || owner.is_some_and(|s| !s.is_empty()) {
+    let write_pdftk_output = |mut bytes: Vec<u8>, of: &str| -> BuiltinOutcome {
+        if encryption_revision.is_some() || user.is_some_and(|s| !s.is_empty()) || owner.is_some_and(|s| !s.is_empty()) {
             if is_legacy_pdf(&bytes) {
                 return err_out("Error: Cannot encrypt a nonstandard PDF output\n", 1);
             }
-            let mask = !0xfff | 192 | grants;
+            let mask = !0xfff | 192 | grants | if encryption_revision.is_some() && grants & 16 != 0 { 512 } else { 0 };
             bytes = match pdf_reader::encrypt_document(
                 &bytes,
                 user.unwrap_or(""),
                 owner.or(user).unwrap_or("owner"),
                 mask,
+                encryption_revision.unwrap_or(6),
                 limit,
             ) {
                 Ok(bytes) => bytes,
@@ -9453,7 +9456,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                 ..output_edits
             };
             match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], |_| None, limit) {
-                Ok(bytes) => write_pdftk_output(bytes),
+                Ok(bytes) => write_pdftk_output(bytes, output.unwrap_or("-")),
                 Err(e) => err_out(&format!("Error: {e}\n"), 1),
             }
         }
@@ -9471,7 +9474,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
             } else {
                 primary.serialize()
             };
-            write_pdftk_output(bytes)
+            write_pdftk_output(bytes, output.unwrap_or("-"))
         }
         "dump_data"
         | "dump_data_utf8"
@@ -9543,7 +9546,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     Err(e) => return err_out(&format!("Error: {e}\n"), 1),
                 }
             };
-            write_pdftk_output(out)
+            write_pdftk_output(out, output.unwrap_or("-"))
         }
         "burst" => {
             let pat = output.unwrap_or("pg_%04d.pdf");
@@ -9605,7 +9608,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     single.pages.push(primary.pages[idx].clone());
                     single.serialize()
                 };
-                let r = write_copied_pdf(fs, budget, cwd, &name, &bytes, 1);
+                let r = write_pdftk_output(bytes, &name);
                 if r.exit_code != 0 {
                     return r;
                 }
@@ -9673,7 +9676,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     Err(e) => return err_out(&format!("Error: {e}\n"), 1),
                 }
             };
-            write_pdftk_output(out)
+            write_pdftk_output(out, output.unwrap_or("-"))
         }
         "unpack_files" => {
             let directory = output.unwrap_or(".");
@@ -9738,7 +9741,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     ..output_edits
                 };
                 return match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], |_| None, limit) {
-                    Ok(bytes) => write_pdftk_output(bytes),
+                    Ok(bytes) => write_pdftk_output(bytes, output.unwrap_or("-")),
                     Err(e) if e == "PDF output byte limit exceeded" => {
                         err_out(&format!("Error: {e}\n"), 1)
                     }
@@ -9763,7 +9766,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     }
                 }
             }
-            write_pdftk_output(doc.serialize())
+            write_pdftk_output(doc.serialize(), output.unwrap_or("-"))
         }
         "cat" | "shuffle" | "rotate" => {
             let specs = &operands;
@@ -9805,7 +9808,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                         Err(e) => return err_out(&format!("Error: {e}\n"), 1),
                     }
                 };
-                return write_pdftk_output(out);
+                return write_pdftk_output(out, output.unwrap_or("-"));
             }
             let mut out_doc = PdfDoc::new();
             out_doc.version = primary.version.clone();
@@ -9864,7 +9867,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                 } else {
                     bytes
                 };
-                return write_pdftk_output(bytes);
+                return write_pdftk_output(bytes, output.unwrap_or("-"));
             }
             for (new_idx0, (hk, old_pno, rotation)) in chosen.iter().enumerate() {
                 let new_pno = new_idx0 + 1;
@@ -9887,7 +9890,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     }
                 }
             }
-            write_pdftk_output(out_doc.serialize())
+            write_pdftk_output(out_doc.serialize(), output.unwrap_or("-"))
         }
         _ => ok_out(""),
     }
@@ -25724,7 +25727,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new().fuse();
         let plain = pdf_reader::empty_pdf(1024 * 1024).unwrap();
         let locked =
-            pdf_reader::encrypt_document(&plain, "reader", "owner", -1028, 1024 * 1024).unwrap();
+            pdf_reader::encrypt_document(&plain, "reader", "owner", -1028, 6, 1024 * 1024).unwrap();
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", &locked, &Default::default())).unwrap();
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out", b"preserved", &Default::default())).unwrap();
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/update", b"{}", &Default::default())).unwrap();
@@ -25757,7 +25760,7 @@ mod media_unit_tests {
     fn qpdf_rejects_attachment_passwords_without_publishing_output() {
         let fs = MemoryVfs::new().fuse();
         let plain = pdf_reader::empty_pdf(1024 * 1024).unwrap();
-        let locked = pdf_reader::encrypt_document(&plain, "reader", "owner", -1028, 1024 * 1024).unwrap();
+        let locked = pdf_reader::encrypt_document(&plain, "reader", "owner", -1028, 6, 1024 * 1024).unwrap();
         for (name, bytes) in [(b"/base.pdf".as_slice(), plain.as_slice()), (b"/locked.pdf", locked.as_slice()), (b"/out", b"preserved")] {
             fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, name, bytes, &Default::default())).unwrap();
         }

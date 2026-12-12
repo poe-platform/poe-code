@@ -1322,7 +1322,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
     let cooperativeWork = 63;
     const parsed = yield* parsePdftkArgumentsSteps(argv);
     if (parsed.result) return parsed.result;
-    const { inputs, operation, opArgs, outputTarget, shouldFlatten, needAppearances, dropXfa, dropXmp, replacementFont, keepFirstId, keepFinalId, uncompressStreams, compressStreams, userPassword, ownerPassword, allowPermissions } = parsed.options;
+    const { inputs, operation, opArgs, outputTarget, shouldFlatten, needAppearances, dropXfa, dropXmp, replacementFont, keepFirstId, keepFinalId, uncompressStreams, compressStreams, encryption } = parsed.options;
     const handles = new Map<string, PdfDocument>();
     const orderedDocs: { handle: string; doc: PdfDocument }[] = [];
     for (const input of inputs) {
@@ -1391,7 +1391,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
                 }
             }
             const outName = formatBurstFilename(pattern, p);
-            files.set(outName, singleDoc.save());
+            files.set(outName, singleDoc.save(encryption ? { encrypt: encryption } : {}));
         }
         const lastSlash = pattern.lastIndexOf("/");
         const docDataPath = lastSlash !== -1 ? `${pattern.slice(0, lastSlash + 1)}doc_data.txt` : "doc_data.txt";
@@ -1685,26 +1685,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             });
         }
     }
-    const allAllowed = allowPermissions.has("allfeatures");
-    const savedBytes = resultDoc.save(userPassword || ownerPassword
-        ? {
-            encrypt: {
-                userPassword: userPassword ?? "",
-                ownerPassword: ownerPassword ?? userPassword ?? "owner",
-                revision: 6,
-                permissions: {
-                    print: allAllowed || allowPermissions.has("printing") || allowPermissions.has("degradedprinting"),
-                    modify: allAllowed || allowPermissions.has("modifycontents"),
-                    copy: allAllowed || allowPermissions.has("copycontents"),
-                    addNotes: allAllowed || allowPermissions.has("modifyannotations"),
-                    fillForms: allAllowed || allowPermissions.has("fillin") || allowPermissions.has("modifyannotations"),
-                    extractAccessibility: allAllowed || allowPermissions.has("screenreaders"),
-                    assemble: allAllowed || allowPermissions.has("assembly") || allowPermissions.has("modifycontents"),
-                    printHighRes: allAllowed || allowPermissions.has("printing")
-                }
-            }
-        }
-        : {});
+    const savedBytes = resultDoc.save(encryption ? { encrypt: encryption } : {});
     if (!outputTarget || outputTarget === "-") {
         return { exitCode: 0, stdout: "", stderr: "", stdoutBytes: savedBytes };
     }

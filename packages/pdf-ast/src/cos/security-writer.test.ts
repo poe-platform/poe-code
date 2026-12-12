@@ -104,7 +104,7 @@ describe("standard encryption writer interoperability", () => {
     expect(bytesToString(parsed.getDecodedStream(4)!)).toBe("Confidential stream payload");
   });
 
-  it.each([3, 6] as const)("opens revision %i with PDF.js using both user and owner passwords", revision => {
+  it.each([2, 3, 6] as const)("opens revision %i with PDF.js using both user and owner passwords", revision => {
     for (const [userPassword, ownerPassword] of [["fixture-user", "fixture-owner"], ["pässwört", "Öwner"]]) {
       const bytes = encryptCosDocument(inputDocument(), { userPassword, ownerPassword, revision });
       const parsed = parseCosDocument(bytes, { password: userPassword });

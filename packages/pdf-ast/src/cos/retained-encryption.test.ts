@@ -8,7 +8,7 @@ import { parseCosDocument } from "./parser.js";
 import { encryptCosDocument } from "./security.js";
 import { encryptRetainedPdfChunks } from "./retained-encryption.js";
 
-for (const revision of [3, 6] as const) it.each([0, 1, 15, 16, 16384, 16385, 65539])(`matches revision ${revision} encryption for %i stream bytes`, async length => {
+for (const revision of [2, 3, 6] as const) it.each([0, 1, 15, 16, 16384, 16385, 65539])(`matches revision ${revision} encryption for %i stream bytes`, async length => {
   const input = PdfDocument.create(); input.addPage(); input.setTitle("Encrypted title"); input.cos.allocateObject(cosStream(new Uint8Array(length).fill(199)));
   const bytes = input.save(), fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
   let counter = 0;

@@ -16,7 +16,7 @@ Zero-dependency `pdftk` (PDF Toolkit) CLI for `@poe-platform/safe-bash` powered 
 | `burst` | Split PDF into individual pages (`page_%04d.pdf`) and `doc_data.txt` |
 | `rotate` / `background` / `multibackground` / `stamp` / `multistamp` | Page rotation and single-page or multi-page watermark/stamp composition |
 | `attach_files` / `unpack_files` | Embed document-level or page-level (`to_page <n>`) file attachments and unpack embedded files |
-| `input_pw` / `user_pw` / `owner_pw` / `allow` | Decrypt input PDFs and encrypt output PDFs; permissions default to none unless explicitly granted with `allow` |
+| `input_pw` / `user_pw` / `owner_pw` / `allow` | Decrypt inputs and encrypt outputs, including burst pages; permissions default to none unless granted with `allow`. `encrypt_40bit` selects RC4/R2 and `encrypt_128bit` selects RC4/R3; the last strength flag wins. Without a strength flag, password-protected output uses AES-256/R6. |
 
 ## Quick Start
 

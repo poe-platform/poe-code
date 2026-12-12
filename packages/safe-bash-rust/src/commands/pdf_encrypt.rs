@@ -42,11 +42,22 @@ pub(in super::super) fn encrypt_document(
     user: &str,
     owner: &str,
     permissions: i32,
+    revision: usize,
     limit: usize,
 ) -> Result<Vec<u8>, String> {
-    let (key, security) = pdf_aes::encryption(user, owner, permissions)?;
     let mut id = vec![0; 16];
     crate::vfs::memory::fill_random(&mut id)?;
+    if matches!(revision, 2 | 3) {
+        let (security, dictionary) = Security::rc4_encryption(user, owner, permissions, revision, &id);
+        let id = Value::String { bytes: id, hex: true };
+        let version = super::header_version(bytes).ok_or("invalid PDF object graph")?;
+        let minimum = if revision == 2 { "1.1" } else { "1.4" };
+        return write_encrypted(bytes, &dictionary, &Value::Array(vec![id.clone(), id]), version.as_str().max(minimum), limit, |id, value, stream, remaining| {
+            security.encrypt_object(id, value, stream, remaining)
+        });
+    }
+    if revision != 6 { return Err("unsupported PDF encryption revision".into()); }
+    let (key, security) = pdf_aes::encryption(user, owner, permissions)?;
     let id = Value::String { bytes: id, hex: true };
     write_encrypted(bytes, &security, &Value::Array(vec![id.clone(), id]), "2.0", limit, |_, value, stream, mut remaining| {
         if stream.is_some() && value.get(b"Type").and_then(Value::word) == Some(b"/XRef") {

@@ -110,6 +110,7 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
     let compressStreams = false;
     let userPassword: string | undefined;
     let ownerPassword: string | undefined;
+    let encryptionRevision: 2 | 3 | undefined;
     const allowPermissions = new Set<string>();
     const ALLOW_KEYWORDS = new Set([
         "printing",
@@ -162,10 +163,11 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
         else if (lower === "compress") {
             compressStreams = true;
         }
+        else if (lower === "encrypt_40bit" || lower === "encrypt_128bit") {
+            encryptionRevision = lower === "encrypt_40bit" ? 2 : 3;
+        }
         else if (lower === "dont_ask" ||
             lower === "do_ask" ||
-            lower === "encrypt_128bit" ||
-            lower === "encrypt_40bit" ||
             lower === "verbose") {
             // Standard PDFtk flags
         }
@@ -193,7 +195,23 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
             }
         }
     }
-    return { options: { inputs, operation, opArgs, outputTarget, shouldFlatten, needAppearances, dropXfa, dropXmp, replacementFont, keepFirstId, keepFinalId, uncompressStreams, compressStreams, userPassword, ownerPassword, allowPermissions } };
+    const all = allowPermissions.has("allfeatures");
+    const encryption = userPassword || ownerPassword || encryptionRevision ? {
+        userPassword: userPassword ?? "",
+        ownerPassword: ownerPassword ?? userPassword ?? "owner",
+        revision: encryptionRevision ?? (6 as const),
+        permissions: {
+            print: all || allowPermissions.has("printing") || allowPermissions.has("degradedprinting"),
+            modify: all || allowPermissions.has("modifycontents"),
+            copy: all || allowPermissions.has("copycontents"),
+            addNotes: all || allowPermissions.has("modifyannotations"),
+            fillForms: all || allowPermissions.has("fillin") || allowPermissions.has("modifyannotations"),
+            extractAccessibility: all || allowPermissions.has("screenreaders") || (encryptionRevision !== undefined && allowPermissions.has("copycontents")),
+            assemble: all || allowPermissions.has("assembly") || allowPermissions.has("modifycontents"),
+            printHighRes: all || allowPermissions.has("printing"),
+        },
+    } : undefined;
+    return { options: { inputs, operation, opArgs, outputTarget, shouldFlatten, needAppearances, dropXfa, dropXmp, replacementFont, keepFirstId, keepFinalId, uncompressStreams, compressStreams, encryption } };
 }
 
 export type PdftkArguments = (ReturnType<typeof parsePdftkArgumentsSteps> extends Generator<unknown, infer Result, unknown> ? Result : never) extends infer Result ? Result extends { options: infer Options } ? Options : never : never;

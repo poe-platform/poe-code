@@ -121,7 +121,7 @@ export interface RetainedEllipse {
   readonly width: number;
   readonly height: number;
   readonly fill?: number | undefined;
-  readonly stroke?: {color: number; width: number} | undefined;
+  readonly stroke?: {color: number; width: number; opacity: number} | undefined;
   readonly opacity: number;
 }
 

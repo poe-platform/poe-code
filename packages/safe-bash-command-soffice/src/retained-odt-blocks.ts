@@ -785,6 +785,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               const kind = await attribute(element, "kind");
               if (kind !== undefined && kind !== "full") continue;
               const paint = await graphicPaint(element), outline = stroke(paint);
+              const strokeAlpha = paint.strokeOpacity;
+              const strokeOpacity = strokeAlpha === undefined ? 1 : strokeAlpha.endsWith("%") ? Number(strokeAlpha.slice(0, -1)) / 100 : NaN;
+              if (outline && (!Number.isFinite(strokeOpacity) || strokeOpacity < 0 || strokeOpacity > 1)) throw new Error("Invalid ODP ellipse stroke opacity");
+              const ellipseStroke = outline && strokeOpacity > 0 ? {...outline, opacity: strokeOpacity} : undefined;
               const color = paint.fillColor, alpha = paint.opacity;
               let fillColor = paint.fill === "solid" && color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? parseInt(color.slice(1), 16) : undefined;
               let opacity = 1;
@@ -793,10 +797,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                 if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw new Error("Invalid ODP ellipse opacity");
                 if (opacity === 0) fillColor = undefined;
               }
-              if (fillColor !== undefined || outline) {
+              if (fillColor !== undefined || ellipseStroke) {
                 const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
                 if (width < 0 || height < 0) throw new Error("Invalid ODP ellipse dimensions");
-                if (width && height) await blocks.addEllipse({x: odtLength(await attribute(element, "x") ?? "0pt"), y: odtLength(await attribute(element, "y") ?? "0pt"), width, height, fill: fillColor, stroke: outline, opacity});
+                if (width && height) await blocks.addEllipse({x: odtLength(await attribute(element, "x") ?? "0pt"), y: odtLength(await attribute(element, "y") ?? "0pt"), width, height, fill: fillColor, stroke: ellipseStroke, opacity});
               }
               continue;
             }

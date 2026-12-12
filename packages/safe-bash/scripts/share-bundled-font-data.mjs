@@ -9,7 +9,7 @@ export function shareBundledFontData(packageDir) {
   const modules = path.join(packageDir, "dist/node_modules");
   const canonical = path.join(modules, "@poe-code/pdf-ast/dist/fonts/cjk-font-data.js");
   if (!fs.existsSync(canonical)) return;
-  const fontSource = ts.createSourceFile(canonical, fs.readFileSync(canonical, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const fontSource = ts.createSourceFile(canonical, fs.readFileSync(canonical, "utf8"), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
   assert.equal(fontSource.parseDiagnostics.length, 0, "Invalid canonical font module");
   const strings = new Map();
   for (const statement of fontSource.statements) {
@@ -30,7 +30,7 @@ export function shareBundledFontData(packageDir) {
     const filename = path.join(modules, owner, "dist/index.js");
     if (!fs.existsSync(filename)) continue;
     const text = fs.readFileSync(filename, "utf8");
-    const source = ts.createSourceFile(filename, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+    const source = ts.createSourceFile(filename, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
     assert.equal(source.parseDiagnostics.length, 0, "Invalid bundled font consumer: " + owner);
     const pending = [source], edits = [];
     let aliasUsed = false;
@@ -55,7 +55,8 @@ export function shareBundledFontData(packageDir) {
             replacement: `__sharedCjkFontBlocks[${JSON.stringify(strings.get(node.text))}][1]` });
         }
       }
-      ts.forEachChild(node, child => { pending.push(child); });
+      // Ancestors are linked before their descendants, avoiding a separate parent-fixup traversal.
+      ts.forEachChild(node, child => { child.parent = node; pending.push(child); });
     }
     if (!edits.length) continue;
     assert.ok(!aliasUsed, "CJK font import alias is already in use: " + owner);

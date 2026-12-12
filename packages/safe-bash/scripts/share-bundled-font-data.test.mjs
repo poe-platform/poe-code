@@ -80,3 +80,22 @@ test("leaves unknown data and function contexts unchanged and tolerates an absen
   shareBundledFontData(root);
   assert.equal(memory.readFileSync(target, "utf8"), source);
 });
+
+test("keeps module initializers nested inside serialized workers self-contained", () => {
+  const serialized = `export function worker() {
+    const init = __esm({ "worker-fonts"() { return { 12: ${row} }; } });
+    return init();
+  }`;
+  const original = `const __esm = f => () => f[Object.keys(f)[0]]();
+export const blocks = { 12: ${row} };
+${serialized}`;
+  const memory = fixture(original);
+  shareBundledFontData(root);
+  const output = memory.readFileSync(target, "utf8");
+  assert.ok(output.includes(serialized));
+  const canonicalBlocks = evaluate(memory.readFileSync(canonical, "utf8")).CJK_FONT_BLOCKS;
+  const before = evaluate(original), after = evaluate(output, canonicalBlocks);
+  assert.equal(JSON.stringify(after.blocks), JSON.stringify(before.blocks));
+  assert.equal(JSON.stringify(after.worker()), JSON.stringify(before.worker()));
+  assert.equal(after.worker.toString(), before.worker.toString());
+});

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn as spawnChild, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -177,12 +177,16 @@ export function computeSafeBashShardKeys(
   });
 }
 
-export function runSafeBashShardedUnitTests({
+export async function runSafeBashShardedUnitTests({
   root,
   repoRoot = path.resolve(root, "../.."),
   fileSystem = fs,
   env = process.env,
-  spawn = spawnSync,
+  spawn = (command, args, options) => new Promise((resolve, reject) => {
+    const child = spawnChild(command, args, options);
+    child.once("error", reject);
+    child.once("close", status => resolve({ status }));
+  }),
   cacheStore,
   files: explicitFiles,
   execution,
@@ -234,63 +238,77 @@ export function runSafeBashShardedUnitTests({
   const shards = store ? computeSafeBashShardKeys(root, rawShards, { fileSystem, env }) : rawShards;
   const repArgs = defaultReporterArguments([]);
 
-  for (const shard of shards) {
-    if (store?.read(shard.key)?.success === true) {
-      continue;
-    }
-    const filesToRun = store
-      ? shard.files.filter(file => store.read(shard.fileKeys[file])?.success !== true)
-      : shard.files;
-    if (filesToRun.length === 0) {
-      store?.write(shard.key, {
-        success: true,
-        shardIndex: shard.index,
-        files: shard.files.length
-      });
-      continue;
-    }
-
-    const runShard = isolate => {
-      const nodeArgs = [
-        "--import",
-        "tsx",
-        "--test",
-        "--test-concurrency=1",
-        ...(isolate ? [] : ["--experimental-test-isolation=none"]),
-        ...repArgs,
-        ...filesToRun
-      ];
-      return spawn(process.execPath, nodeArgs, {
-        cwd: root,
-        stdio: "inherit",
-        env: childEnv
-      });
-    };
-
-    let result = runShard(shard.isolate);
-    if (result.error) throw result.error;
-    if ((result.status ?? 1) !== 0 && !shard.isolate) {
-      result = runShard(true);
-      if (result.error) throw result.error;
-    }
-    const status = result.status ?? 1;
-    if (status !== 0) {
-      return status;
-    }
-
-    if (store) {
-      for (const file of filesToRun) {
-        store.write(shard.fileKeys[file], { success: true, file });
+  const concurrency = execution?.concurrency ?? 2;
+  assert.ok(concurrency === 1 || concurrency === 2, "Bash group concurrency must be one or two");
+  const pending = shards.values();
+  let stopped = false;
+  const run = async () => {
+    for (const shard of pending) {
+      if (stopped) return 0;
+      if (store?.read(shard.key)?.success === true) {
+        continue;
       }
-      store.write(shard.key, {
-        success: true,
-        shardIndex: shard.index,
-        files: shard.files.length
-      });
-    }
-  }
+      const filesToRun = store
+        ? shard.files.filter(file => store.read(shard.fileKeys[file])?.success !== true)
+        : shard.files;
+      if (filesToRun.length === 0) {
+        store?.write(shard.key, {
+          success: true,
+          shardIndex: shard.index,
+          files: shard.files.length
+        });
+        continue;
+      }
 
-  return 0;
+      const runShard = isolate => {
+        const nodeArgs = [
+          "--import",
+          "tsx",
+          "--test",
+          "--test-concurrency=1",
+          ...(isolate ? [] : ["--experimental-test-isolation=none"]),
+          ...repArgs,
+          ...filesToRun
+        ];
+        return spawn(process.execPath, nodeArgs, {
+          cwd: root,
+          stdio: "inherit",
+          env: childEnv
+        });
+      };
+
+      let result = await runShard(shard.isolate);
+      if (result.error) throw result.error;
+      if ((result.status ?? 1) !== 0 && !shard.isolate) {
+        result = await runShard(true);
+        if (result.error) throw result.error;
+      }
+      const status = result.status ?? 1;
+      if (status !== 0) {
+        stopped = true;
+        return status;
+      }
+
+      if (store) {
+        for (const file of filesToRun) {
+          store.write(shard.fileKeys[file], { success: true, file });
+        }
+        store.write(shard.key, {
+          success: true,
+          shardIndex: shard.index,
+          files: shard.files.length
+        });
+      }
+    }
+    return 0;
+  };
+  const results = await Promise.allSettled(Array.from({ length: Math.min(concurrency, shards.length) },
+    () => run().catch(error => { stopped = true; throw error; })));
+  const statuses = results.map(result => {
+    if (result.status === "rejected") throw result.reason;
+    return result.value;
+  });
+  return statuses.find(status => status !== 0) ?? 0;
 }
 
 export function runCachedRunnerTests({

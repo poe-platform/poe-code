@@ -29,7 +29,56 @@ function createSafeBashFixture() {
 }
 
 describe("safe-bash sharded unit runner", () => {
-  it.each(["tests/helpers.ts", "tests/fixtures/expected.json", "tests/integration/native.txt"])("reruns a cached test after %s changes", input => {
+  it.each([undefined, 1, 2])("bounds independent groups with concurrency %s", async concurrency => {
+    const fileSystem = createSafeBashFixture();
+    const started: string[] = [];
+    const release: Array<() => void> = [];
+    let active = 0, peak = 0;
+    const result = runSafeBashShardedUnitTests({
+      root: "/repo/packages/safe-bash", fileSystem, env: {}, cacheStore: null,
+      files: ["src/a.test.ts", "src/b.test.ts", "src/c.test.ts"], sharedShardSize: 1,
+      execution: concurrency === undefined ? undefined : { shardIndex: 0, shardCount: 1, concurrency },
+      spawn: (_command: string, args: string[]) => {
+        started.push(args.at(-1)!);
+        peak = Math.max(peak, ++active);
+        expect(args).toContain("--test-concurrency=1");
+        return new Promise(resolve => release.push(() => { active--; resolve({ status: 0 }); }));
+      }
+    });
+    expect(started).toEqual(["src/a.test.ts", "src/b.test.ts"].slice(0, concurrency ?? 2));
+    for (let completed = 0; completed < 3; completed++) {
+      release[completed]();
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    expect(await result).toBe(0);
+    expect(started).toEqual(["src/a.test.ts", "src/b.test.ts", "src/c.test.ts"]);
+    expect(peak).toBe(concurrency ?? 2);
+  });
+
+  it("waits for an active group and stops queued groups after a spawn error", async () => {
+    const started: string[] = [];
+    const error = new Error("spawn failed");
+    let finish!: () => void;
+    let settled = false;
+    const running = runSafeBashShardedUnitTests({
+      root: "/repo/packages/safe-bash", fileSystem: createSafeBashFixture(), env: {}, cacheStore: null,
+      files: ["src/a.test.ts", "src/b.test.ts", "src/c.test.ts"], sharedShardSize: 1,
+      spawn: (_command: string, args: string[]) => {
+        started.push(args.at(-1)!);
+        if (args.at(-1) === "src/a.test.ts") return Promise.reject(error);
+        return new Promise(resolve => { finish = () => resolve({ status: 0 }); });
+      }
+    });
+    const outcome = running.then(status => ({ status }), error => ({ error })).then(value => { settled = true; return value; });
+    await new Promise(resolve => setImmediate(resolve));
+    expect(settled).toBe(false);
+    expect(started).toEqual(["src/a.test.ts", "src/b.test.ts"]);
+    finish();
+    expect(await outcome).toEqual({ error });
+    expect(started).toEqual(["src/a.test.ts", "src/b.test.ts"]);
+  });
+
+  it.each(["tests/helpers.ts", "tests/fixtures/expected.json", "tests/integration/native.txt"])("reruns a cached test after %s changes", async input => {
     const fileSystem = createSafeBashFixture();
     const root = "/repo/packages/safe-bash";
     fileSystem.mkdirSync(`${root}/${input.slice(0, input.lastIndexOf("/"))}`, { recursive: true });
@@ -37,11 +86,11 @@ describe("safe-bash sharded unit runner", () => {
     let calls = 0;
     const run = () => runSafeBashShardedUnitTests({ root, fileSystem, env: {}, files: ["src/a.test.ts"],
       spawn: () => { calls++; return { status: 0 }; } });
-    expect(run()).toBe(0);
-    expect(run()).toBe(0);
+    expect(await run()).toBe(0);
+    expect(await run()).toBe(0);
     expect(calls).toBe(1);
     fileSystem.writeFileSync(`${root}/${input}`, "changed reference");
-    expect(run()).toBe(0);
+    expect(await run()).toBe(0);
     expect(calls).toBe(2);
   });
 
@@ -170,12 +219,12 @@ describe("safe-bash sharded unit runner", () => {
     expect(after[0].fileKeys["src/a.test.ts"]).not.toBe(before[0].fileKeys["src/a.test.ts"]);
   });
 
-  it("runs uncached tests without inspecting cache-only workspace inputs", () => {
+  it("runs uncached tests without inspecting cache-only workspace inputs", async () => {
     const fileSystem = createSafeBashFixture();
     const root = "/repo/packages/safe-bash";
     fileSystem.writeFileSync(`${root}/package.json`, "not valid JSON");
     const calls: string[][] = [];
-    expect(runSafeBashShardedUnitTests({ root, fileSystem, env: { POE_CHECK_CACHE: "0" }, files: ["src/a.test.ts"],
+    expect(await runSafeBashShardedUnitTests({ root, fileSystem, env: { POE_CHECK_CACHE: "0" }, files: ["src/a.test.ts"],
       spawn: (_command: string, args: string[]) => { calls.push(args); return { status: 0 }; }
     })).toBe(0);
     expect(calls).toHaveLength(1);
@@ -196,7 +245,7 @@ describe("safe-bash sharded unit runner", () => {
     ]);
   });
 
-  it("isolates the imported offline guard before its first execution without isolating siblings", () => {
+  it("isolates the imported offline guard before its first execution without isolating siblings", async () => {
     const fileSystem = createSafeBashFixture();
     const root = "/repo/packages/safe-bash";
     const holdout = "tests/commands/network-zero-caps-review/holdout.test.ts";
@@ -209,7 +258,7 @@ describe("safe-bash sharded unit runner", () => {
       { index: 1, isolate: true, files: [holdout] }
     ]);
     const calls: string[][] = [];
-    const status = runSafeBashShardedUnitTests({
+    const status = await runSafeBashShardedUnitTests({
       root,
       repoRoot: "/repo",
       fileSystem,
@@ -233,7 +282,7 @@ describe("safe-bash sharded unit runner", () => {
     "tests/commands/regex-execution/followup/messageerror.test.ts",
     "tests/commands/expr/abort-reason-regression.test.ts",
     "tests/commands/expr/regex-lifecycle.test.ts"
-  ])("isolates the Worker-patching harness %s on its first execution", file => {
+  ])("isolates the Worker-patching harness %s on its first execution", async file => {
     const fileSystem = createSafeBashFixture();
     const root = "/repo/packages/safe-bash";
     const entry = file;
@@ -244,7 +293,7 @@ describe("safe-bash sharded unit runner", () => {
       { index: 1, isolate: true, files: [entry] }
     ]);
     const calls: string[][] = [];
-    expect(runSafeBashShardedUnitTests({
+    expect(await runSafeBashShardedUnitTests({
       root,
       repoRoot: "/repo",
       fileSystem,
@@ -290,10 +339,10 @@ describe("safe-bash sharded unit runner", () => {
     expect(second[0].fileKeys["src/b.test.ts"]).not.toBe(first[0].fileKeys["src/b.test.ts"]);
   });
 
-  it("runs uncached files in single-process serial mode and only re-runs changed files on partial cache hit", () => {
+  it("runs uncached files in single-process serial mode and only re-runs changed files on partial cache hit", async () => {
     const fileSystem = createSafeBashFixture();
     const calls: string[][] = [];
-    const status1 = runSafeBashShardedUnitTests({
+    const status1 = await runSafeBashShardedUnitTests({
       root: "/repo/packages/safe-bash",
       repoRoot: "/repo",
       fileSystem,
@@ -312,7 +361,7 @@ describe("safe-bash sharded unit runner", () => {
     expect(calls[0].filter(a => a.endsWith(".test.ts"))).toEqual(["src/a.test.ts", "src/b.test.ts"]);
 
     // Second run with no changes hits cache completely
-    const status2 = runSafeBashShardedUnitTests({
+    const status2 = await runSafeBashShardedUnitTests({
       root: "/repo/packages/safe-bash",
       repoRoot: "/repo",
       fileSystem,
@@ -332,7 +381,7 @@ describe("safe-bash sharded unit runner", () => {
       "/repo/packages/safe-bash/src/b.test.ts",
       "import test from \"node:test\";\ntest(\"b2\", () => {});\n"
     );
-    const status3 = runSafeBashShardedUnitTests({
+    const status3 = await runSafeBashShardedUnitTests({
       root: "/repo/packages/safe-bash",
       repoRoot: "/repo",
       fileSystem,
@@ -349,10 +398,10 @@ describe("safe-bash sharded unit runner", () => {
     expect(calls[1].filter(a => a.endsWith(".test.ts"))).toEqual(["src/b.test.ts"]);
   });
 
-  it("retries a failed shared shard with process isolation enabled", () => {
+  it("retries a failed shared shard with process isolation enabled", async () => {
     const fileSystem = createSafeBashFixture();
     const calls: string[][] = [];
-    const status = runSafeBashShardedUnitTests({
+    const status = await runSafeBashShardedUnitTests({
       root: "/repo/packages/safe-bash",
       repoRoot: "/repo",
       fileSystem,

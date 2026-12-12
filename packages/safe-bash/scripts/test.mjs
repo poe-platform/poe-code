@@ -72,10 +72,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const root = fileURLToPath(new URL("../", import.meta.url));
   const aggregate = args.length === 1 && args[0] === "--aggregate";
   if ((args.length === 0 || aggregate) && process.env.SAFE_BASH_SHARD_RUNNER !== "0") {
-    import("./run-sharded-unit-tests.mjs").then(({ runSafeBashShardedUnitTests }) => {
+    import("./run-sharded-unit-tests.mjs").then(async ({ runSafeBashShardedUnitTests }) => {
       const files = aggregate ? aggregateFiles(discoverTests(root)) : undefined;
       if (files) console.log(`# safe-bash aggregate: ${files.length} shell and composition test files`);
-      process.exitCode = runSafeBashShardedUnitTests({ root, env: process.env, execution, files });
+      process.exitCode = await runSafeBashShardedUnitTests({ root, env: process.env, execution, files });
     });
   } else {
     process.exitCode = runTests(root, [...reporterArguments(args), ...args], spawnSync, undefined, execution);

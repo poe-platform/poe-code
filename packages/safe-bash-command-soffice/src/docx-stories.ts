@@ -155,7 +155,10 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
   const result: DocxStoryLine<Image>[] = [];
   let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics, measure), usedHeight = 0;
   for (const part of parts) {
-    if ("alignment" in part) { lines.alignment = part.alignment; lines.lineSpacing = part.lineSpacing; }
+    if ("alignment" in part) {
+      lines.alignment = part.alignment; lines.lineSpacing = part.lineSpacing;
+      lines.tabStops = part.tabStops ?? [];
+    }
     else if ("text" in part) lines.add(part.text, part);
     else if ("field" in part) lines.addField(part.field === "PAGE" ? formatCounter(page, part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : pageNumberFormat) : String(total), part);
     else if ("image" in part) lines.addImage(part.image, part.width, part.height);
@@ -630,13 +633,13 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
         if (element.localName === "p") paragraph = element;
         const content = table.cell ?? lines;
         if (element.localName === "p" && kind === "footer") {
-          const spacing = properties(element).spacing, font = styleFonts(element, element);
+          const {spacing, tabStops} = properties(element), font = styleFonts(element, element);
           const lineSpacing = docxLineSpacing(spacing[2], spacing[3]);
-          content.parts.push({alignment: "left", ...(lineSpacing ? {lineSpacing} : {}), paragraphFont: {
+          content.parts.push({alignment: "left", tabStops, ...(lineSpacing ? {lineSpacing} : {}), paragraphFont: {
             ...(font.size === undefined ? {} : {size: font.size}), bold: font.bold, italic: font.italic,
             sourceFontFamily: fonts.resolve(element, element)
           }});
-        }
+        } else if (element.localName === "p") content.parts.push({alignment: "left", tabStops: properties(element).tabStops});
         if (element.localName === "pPr" || element.localName === "rPr") return;
         if (element.localName === "r") {
           const inherited = styleFonts(paragraph, element);

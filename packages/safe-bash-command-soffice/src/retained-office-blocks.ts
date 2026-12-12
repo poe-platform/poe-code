@@ -310,6 +310,18 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const kind = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4));
     return kind === 4n ? "always" : kind === 5n ? "before" : kind === 6n ? "column" : undefined;
   }
+  async addLine(line: {x1: number; y1: number; x2: number; y2: number; width: number; color: number}): Promise<void> {
+    const bytes = new Uint8Array(48), view = new DataView(bytes.buffer);
+    for (const [index, value] of [line.x1, line.y1, line.x2, line.y2, line.width, line.color].entries()) view.setFloat64(index * 8, value);
+    await this.record(8, await this.storage.append(bytes), 0, 0);
+  }
+  async line(snapshot: RetainedTextSnapshot, index: number) {
+    const block = (snapshot.firstBlock + index) * 4;
+    if (await this.blocks.get(BigInt(block)) !== 8n) return undefined;
+    const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), 48);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return {x1: view.getFloat64(0), y1: view.getFloat64(8), x2: view.getFloat64(16), y2: view.getFloat64(24), width: view.getFloat64(32), color: view.getFloat64(40)};
+  }
   async addEllipse(ellipse: RetainedEllipse): Promise<void> {
     const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
     for (const [index, value] of [ellipse.x, ellipse.y, ellipse.width, ellipse.height, ellipse.fill].entries()) view.setFloat64(index * 8, value);

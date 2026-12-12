@@ -153,6 +153,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const title = await text.pageOutline?.(snapshot, block);
       if (title) await pdf.outline(1, title, height);
     }
+    const line = await text.line?.(snapshot, block);
+    if (line) {
+      if (!measuring) {
+        const color = [16, 8, 0].map(shift => (line.color >> shift & 255) / 255).join(" ");
+        await pdf.append(`q\n${color} RG\n${line.width} w\n${line.x1} ${height - line.y1} m\n${line.x2} ${height - line.y2} l\nS\nQ\n`);
+      }
+      continue;
+    }
     const ellipse = await text.ellipse?.(snapshot, block);
     if (ellipse) {
       if (!measuring) {

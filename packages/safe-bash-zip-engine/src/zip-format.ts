@@ -1,3 +1,4 @@
+import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { encodeZipSpan, readZipSpan, validateZipSpans, type ZipSpanRecord } from "./zip/metadata-index.js";
 import type { ZipMetadataFactory } from "./zip/metadata-types.js";
 export type { ZipMetadataFactory, ZipMetadataSpool } from "./zip/metadata-types.js";
@@ -29,6 +30,8 @@ export interface ZipEntry {
   method: number;
   crc32: number;
   modified: Date;
+  /** Command timezone for newly created DOS timestamps; retained entries keep their fields. */
+  timeZone?: string;
   accessed?: Date;
   uid?: number;
   gid?: number;
@@ -769,6 +772,14 @@ function storedPayloadSize(entry: ZipEntry): number | undefined {
   if (entry.method === 0 && !(entry.flags! & 1)) return entry.source ? entry.expectedSize : entry.size;
 }
 
+function zipCalendar(entry: ZipEntry) {
+  const milliseconds = Math.ceil(Math.floor(entry.modified.getTime() / 1000) / 2) * 2000;
+  if (entry.timeZone !== undefined) return new TimeZone(entry.timeZone).fields(BigInt(milliseconds) * 1000000n);
+  const rounded = new Date(milliseconds);
+  return { year: rounded.getFullYear(), month: rounded.getMonth() + 1, day: rounded.getDate(),
+    hour: rounded.getHours(), minute: rounded.getMinutes(), second: rounded.getSeconds() };
+}
+
 export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArchive, "close">, limits: ArchiveLimits, signal: AbortSignal, descriptors = false, forceZip64 = false, allowZip64 = true, metadataFactory?: ZipMetadataFactory): ByteSource {
   const chunkSize = admit(limits, signal);
   const originals = archive.entries;
@@ -778,8 +789,8 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
     const encryption = original.encryption;
     const aes = encryption.aes;
     const descriptor = original.source !== undefined || descriptors || original.descriptors === true;
-    const rounded = new Date(Math.ceil(Math.floor(original.modified.getTime() / 1000) / 2) * 2000);
-    const time = original.dosTime ?? ((rounded.getHours() << 11) | (rounded.getMinutes() << 5) | (rounded.getSeconds() >>> 1));
+    const rounded = zipCalendar(original);
+    const time = original.dosTime ?? ((rounded.hour << 11) | (rounded.minute << 5) | (rounded.second >>> 1));
     const entry: ZipEntry = { ...original, flags: (original.flags ?? 0x800) | 1 | (descriptor ? 8 : 0), dosTime: time };
     if (aes) {
       const extra = aesExtra(aes, original.method);
@@ -874,19 +885,18 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
     if (entry.aes ? !localMetadata.aes || !centralMetadata.aes || [localMetadata.aes, centralMetadata.aes].some(aes => aes.version !== entry.aes!.version || aes.strength !== entry.aes!.strength || aes.method !== entry.aes!.method) : localMetadata.aes || centralMetadata.aes) fail("ZIP retained AES metadata mismatch");
     if (nameFrom(rawName, flags, centralMetadata, limits) !== entry.name || localMetadata.name !== undefined && nameFrom(rawName, flags, localMetadata, limits) !== entry.name || entry.localName && !equal(rawName, entry.localName)) fail("ZIP retained filename metadata mismatch");
     if (localMetadata.modified !== undefined && centralMetadata.modified !== undefined && localMetadata.modified !== centralMetadata.modified) fail("ZIP retained timestamp metadata mismatch");
-    const rounded = new Date(Math.ceil(Math.floor(entry.modified.getTime() / 1000) / 2) * 2000);
-    const year = Math.max(1980, Math.min(2107, rounded.getFullYear()));
-    const date = entry.dosDate ?? (((year - 1980) << 9) | ((rounded.getMonth() + 1) << 5) | rounded.getDate());
-    const time = entry.dosTime ?? ((rounded.getHours() << 11) | (rounded.getMinutes() << 5) | (rounded.getSeconds() >>> 1));
+    const rounded = zipCalendar(entry);
+    const year = Math.max(1980, Math.min(2107, rounded.year));
+    const date = entry.dosDate ?? (((year - 1980) << 9) | (rounded.month << 5) | rounded.day);
+    const time = entry.dosTime ?? ((rounded.hour << 11) | (rounded.minute << 5) | (rounded.second >>> 1));
     number(date, 65535, "DOS date");
     number(time, 65535, "DOS time");
-    const dosTimestamp = dosModified(date, time);
     const extendedTimestamp = centralMetadata.modified ?? localMetadata.modified;
     // DOS stores local calendar fields, so it cannot distinguish the two
     // occurrences of a repeated DST hour. UT still binds the absolute instant.
     const timestampMatches = extendedTimestamp === undefined
-      ? (["getFullYear", "getMonth", "getDate", "getHours", "getMinutes", "getSeconds"] as const)
-        .every(field => dosTimestamp[field]() === rounded[field]())
+      ? (date >>> 9) + 1980 === rounded.year && ((date >>> 5) & 15) === rounded.month && (date & 31) === rounded.day
+        && (time >>> 11) === rounded.hour && ((time >>> 5) & 63) === rounded.minute && (time & 31) * 2 === rounded.second
       : Math.floor(extendedTimestamp / 1000) === Math.floor(entry.modified.getTime() / 1000);
     if (!timestampMatches) fail("ZIP retained or unrepresentable timestamp metadata mismatch");
     for (const [value, maximum, label] of [[entry.versionMadeBy ?? 0x31e, 65535, "creator version"], [entry.internalAttributes ?? 0, 65535, "internal attributes"], [entry.externalAttributes ?? 0, 0xffffffff, "external attributes"]] as const) number(value, maximum, label);

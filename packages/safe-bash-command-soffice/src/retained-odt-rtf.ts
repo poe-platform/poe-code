@@ -234,6 +234,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         continue;
       }
       if (!("text" in part)) continue;
+      await append(`\\strike${Number(!!part.strike)} `);
       await append(`\\f${Math.max(0, bodyFonts.findIndex(font => font.family === part.fontFamily))} `);
       await append(`\\i${Number(!!part.italic)} `);
       await append(`\\b${Number(Boolean(part.bold))} `);

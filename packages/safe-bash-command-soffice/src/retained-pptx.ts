@@ -633,7 +633,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         }
         if(presentation){
           let fill = -1, opacity = 1, geometryKind = 0;
-          let shadow: {color: number; distance: number; direction: number; rotate: boolean} | undefined;
+          let shadow: {color: number; opacity: number; distance: number; direction: number; rotate: boolean} | undefined;
           for await (const properties of index.elements(shape.open+1,shape.end,['spPr'])) {
             let preset: string | undefined;
             for await (const geometry of index.elements(properties.open+1,properties.end,['prstGeom'],true,true))
@@ -656,14 +656,14 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                   if (!range || range.length > 64) throw new Error('Invalid PPTX shadow color');
                   const rgb = await attributeText(index,color,'val');
                   if (rgb?.length !== 6 || [...rgb].some(char => !'0123456789abcdefABCDEF'.includes(char))) throw new Error('Invalid PPTX shadow color');
-                  let opaque = true;
+                  let shadowOpacity = 1;
                   for await (const alpha of index.elements(color.open+1,color.end,['alpha'],true,true)) {
                     const range = await index.attribute(alpha,'val'), amount = range ? await numeric(index,range) : undefined;
                     if (amount === undefined || amount < 0 || amount > 100000) throw new Error('Invalid PPTX shadow alpha');
-                    opaque = amount === 100000;
+                    shadowOpacity = amount/100000;
                   }
                   const rotate = await attributeText(index,outer,'rotWithShape');
-                  if (opaque) shadow = {color:parseInt(rgb,16),distance:values.dist!/12700,direction:values.dir!/60000,rotate:rotate !== '0' && rotate !== 'false'};
+                  if (shadowOpacity > 0) shadow = {color:parseInt(rgb,16),opacity:shadowOpacity,distance:values.dist!/12700,direction:values.dir!/60000,rotate:rotate !== '0' && rotate !== 'false'};
                   break;
                 }
                 break;
@@ -726,7 +726,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 const direction = (shadow.direction + (shadow.rotate ? (groupScaleX<0?-angle:angle)+groupAngle : 0))*Math.PI/180;
                 const dx = shadow.distance*Math.cos(direction), dy = shadow.distance*Math.sin(direction);
                 // A text-free box reuses the exact foreground geometry and bounded renderer.
-                await presentation.boxes.add([first,0,x/12700+dx,(slideCy-y)/12700-dy,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,0,0,0,1,0,shadow.color,1,0,0,geometryKind]);
+                await presentation.boxes.add([first,0,x/12700+dx,(slideCy-y)/12700-dy,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,0,0,0,1,0,shadow.color,shadow.opacity,0,0,geometryKind]);
               }
               await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind]);
               break;

@@ -285,6 +285,25 @@ for (const [name, dx, color] of [["none", 0, undefined], ["black-right6", 6, {r:
   });
 
 const hardShadow = '<a:effectLst><a:outerShdw dist="152400" dir="5400000"><a:srgbClr val="0000FF"/></a:outerShdw></a:effectLst>';
+for (const [name, opacity, gray] of [["alpha50", 0.5, 128], ["alpha0", 0, 255], ["black-right6", 1, 0]] as const)
+  it(`composites the attached outer shadow at its authored opacity: ${name}`, async () => {
+    const input = new Uint8Array(readFileSync(new URL(`./fixtures/pptx-shadow-${name}.pptx`, import.meta.url)));
+    const page = (await convert(input)).getPage(0), paths = page.evaluateDisplayList().paths;
+    assert.equal(paths.length, opacity ? 2 : 1);
+    assert.deepEqual(paths.at(-1)!.fillColor, {r:1,g:0,b:0});
+    assert.deepEqual(paths.at(-1)!.segments, [{kind:"rect",x:72,y:396,width:144,height:72}]);
+    if (opacity) {
+      assert.deepEqual(paths[0]!.fillColor, {r:0,g:0,b:0});
+      assert.deepEqual(paths[0]!.segments, [{kind:"rect",x:78,y:396,width:144,height:72}]);
+    }
+    const raster = decodePngImage(page.renderToPng({scale:2}));
+    // Recorded LibreOffice WASM pixels at 144 DPI: half black is gray 128.
+    assert.deepEqual(pixel(raster,440,200), [gray,gray,gray,255]);
+    assert.deepEqual(pixel(raster,200,200), [255,0,0,255]);
+    for (const [x,y] of [[77,100],[220,71],[222,100],[220,144]])
+      assert.deepEqual(pixel(raster,x!*2,y!*2), x === 77 ? [255,0,0,255] : [255,255,255,255]);
+  });
+
 it("uses the triangle silhouette for a downward shadow behind its foreground and text", async () => {
   const page = (await convert(deck(shape(solid("FF0000") + hardShadow, "TOP", 72, 72, 144, 72, "triangle")))).getPage(0);
   const paths = page.evaluateDisplayList().paths;

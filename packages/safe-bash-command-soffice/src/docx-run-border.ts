@@ -24,7 +24,7 @@ export function runBorderLines(border: DocxParagraphBorder, left: number, right:
   ] as const;
 }
 
-/** Join matching story borders across paint runs, using their measured glyph bounds. */
+/** Join matching story borders across paint runs, using their original font portion bounds. */
 export function* docxStoryBorderLines<Image>(line: DocxStoryLine<Image>, left: number, baseline: number) {
   for (let index = 0; index < line.runs.length; index++) {
     const first = line.runs[index]!;
@@ -34,10 +34,11 @@ export function* docxStoryBorderLines<Image>(line: DocxStoryLine<Image>, left: n
     for (; index < line.runs.length; index++) {
       const run = line.runs[index]!;
       if (!("text" in run) || !sameRunBorder(border, run.border)) { index--; break; }
-      const size = run.size ?? 11, rise = run.baselineRise ?? 0;
-      const above = docxParagraphAscent(size, run.bold, run.italic, run.fontFamily);
+      const size = run.size ?? 11, portionSize = run.escapementSize ?? size;
+      const rise = run.escapementSize === undefined ? run.baselineRise ?? 0 : 0;
+      const above = docxParagraphAscent(portionSize, run.bold, run.italic, run.fontFamily);
       ascent = Math.max(ascent, above + rise + clearance);
-      descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, run.fontFamily) - above - rise + clearance);
+      descent = Math.max(descent, docxFontHeight(portionSize, run.bold, run.italic, run.fontFamily) - above - rise + clearance);
       right = run.x + docxRunWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * (run.horizontalScale ?? 100) / 100
         + docxCharacterSpacing(run.characterSpacing, size) * Math.max(0, [...run.text].length - 1);
     }

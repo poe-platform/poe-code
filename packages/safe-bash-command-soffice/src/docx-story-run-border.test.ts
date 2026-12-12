@@ -28,12 +28,14 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Recorded LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2.
-const references = JSON.parse(await readFile(new URL("./fixtures/docx-story-run-border/wasm.json", import.meta.url), "utf8")) as {
+const references = (await Promise.all(["wasm.json", "composition-wasm.json"].map(async name =>
+  JSON.parse(await readFile(new URL(`./fixtures/docx-story-run-border/${name}`, import.meta.url), "utf8"))
+))).flat() as {
   name: string; glyphs: {text: string; x: number; y: number; size: number; color: number[]}[];
   paths: {rect: number[]; width: number; color: number[]}[];
 }[];
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const reference of references.filter(value => route === "command" || route === "sync" || value.name.endsWith("size12-pad3"))) {
+for (const reference of references.filter(value => route === "command" || route === "sync" || value.name.endsWith("size12-pad3") || value.name.endsWith("-super") || value.name.endsWith("-sub"))) {
   it(`preserves story run border ${reference.name} (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-run-border/${reference.name}.docx`, import.meta.url)));
     const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();
@@ -65,7 +67,7 @@ for (const reference of references.filter(value => route === "command" || route 
 for (const kind of ["header", "footer"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage"] as const)
 it(`keeps ${kind} border conversion bounded and atomic (${failure})`, async t => {
-  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-run-border/border-context-next-${kind}-size12-pad3.docx`, import.meta.url)));
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-run-border/context-border-compose-${kind}-super.docx`, import.meta.url)));
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = encode("existing PDF");
   let injected = false, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
@@ -73,6 +75,7 @@ it(`keeps ${kind} border conversion bounded and atomic (${failure})`, async t =>
     largestRead = Math.max(largestRead, length); return read.call(this, position, length);
   });
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
+    await this.prepare(); // Exercise caller-owned spill even when the fixture fits in cache.
     largestWrite = Math.max(largestWrite, bytes.length);
     if (new TextDecoder().decode(bytes).includes("0 0 1 RG")) {
       injected = true;
@@ -106,6 +109,12 @@ it(`keeps ${kind} border conversion bounded and atomic (${failure})`, async t =>
     assert.ok(largestWrite <= 16384, `write ${largestWrite}`);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    else {
+      const display = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList();
+      const edges = display.paths.flatMap(path => path.segments.flatMap(segment => "y" in segment ? [segment.y] : []));
+      assert.ok(Math.abs(Math.max(...edges) - Math.min(...edges) - 20.75) < 0.01, "spilled script border retains source height");
+      assert.equal(display.glyphs.find(glyph => glyph.unicode === "H")?.fontSize, 7);
+    }
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally { await fs.destroy(); }
 });

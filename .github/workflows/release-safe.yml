@@ -31,6 +31,7 @@ on:
       - tests/test-env.ts
       - scripts/fixtures/safe-packages-*
       - scripts/strip-wasm-debug.mjs
+      - scripts/verify-npm-receipt.mjs
   pull_request:
     paths:
       - packages/safe-fs/**
@@ -60,6 +61,7 @@ on:
       - tests/test-env.ts
       - scripts/fixtures/safe-packages-*
       - scripts/strip-wasm-debug.mjs
+      - scripts/verify-npm-receipt.mjs
   workflow_dispatch:
     inputs:
       package:
@@ -73,6 +75,7 @@ permissions:
   contents: read
   packages: read
   id-token: write
+  actions: read
 jobs:
   select:
     runs-on: ubuntu-24.04
@@ -137,7 +140,6 @@ jobs:
   safe-bash:
     needs:
       - select
-      - safe-fs
     if: ${{ !failure() && !cancelled() && inputs.package != 'safe-js' }}
     uses: ./.github/workflows/release-safe-bash.yml
     with:

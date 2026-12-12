@@ -15,6 +15,7 @@ permissions:
   contents: read
   packages: read
   id-token: write
+  actions: read
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -71,7 +72,7 @@ jobs:
           }
           writeFileSync(filename,JSON.stringify(manifest,null,2)+'\n');
           const response=await fetch('https://registry.npmjs.org/@poe-platform/'+process.env.PACKAGE+'/'+version);
-          if(response.ok){assert.equal((await response.json()).gitHead,process.env.GITHUB_SHA,'Version occupied by another source revision');console.log('This package version is already published; continuing verification.');}
+          if(response.ok){const receipt=await response.json();assert.equal(receipt.gitHead,process.env.GITHUB_SHA,'Version occupied by another source revision');appendFileSync(process.env.GITHUB_OUTPUT,'integrity='+receipt.dist.integrity+'\n');console.log('This package version is already published; continuing verification.');}
           else {assert.equal(response.status,404);appendFileSync(process.env.GITHUB_OUTPUT,'publish=true\n');}
           appendFileSync(process.env.GITHUB_OUTPUT,'version='+version+'\n');
           NODE
@@ -79,8 +80,85 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
       - name: Select package and published dependencies
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
+      - name: Wait for the checked SafeFS artifact or an already-public release
+        id: filesystem
+        if: inputs.publish && inputs.package == 'safe-bash'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |-
+          mkdir -p out/safe-fs
+          artifact="npm-package-safe-fs-$GITHUB_SHA-$GITHUB_RUN_ATTEMPT"
+          for attempt in $(seq 1 360); do
+            available=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq "any(.artifacts[]; .name == \"$artifact\")" 2> out/safe-fs/download.log) || available=
+            if [ "$available" = true ] && gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir out/safe-fs >> out/safe-fs/download.log 2>&1; then
+              node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {readFileSync,appendFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          import path from 'node:path';
+          const [packed]=JSON.parse(readFileSync('out/safe-fs/pack.json','utf8'));
+          assert.equal(packed.name,'@poe-platform/safe-fs');
+          assert.equal(packed.version,process.env.RELEASE_VERSION);
+          assert.equal(packed.filename,'poe-platform-safe-fs-'+packed.version+'.tgz');
+          const archive=path.resolve('out/safe-fs',packed.filename);
+          assert.equal('sha512-'+createHash('sha512').update(readFileSync(archive)).digest('base64'),packed.integrity);
+          const manifest=JSON.parse(execFileSync('tar',['-xOf',archive,'package/package.json'],{encoding:'utf8'}));
+          assert.equal(manifest.name,packed.name);
+          assert.equal(manifest.version,packed.version);
+          assert.equal(manifest.gitHead,process.env.GITHUB_SHA);
+          appendFileSync(process.env.GITHUB_OUTPUT,'tarball='+archive+'\n');
+          NODE
+              exit 0
+            fi
+            if [ "$(curl --silent --head --max-time 15 --output /dev/null --write-out '%{http_code}' "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-$RELEASE_VERSION.tgz")" = 200 ]; then
+              exit 0
+            fi
+            if [ "$available" = false ]; then
+              failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq 'any(.jobs[]; (.name | startswith("safe-fs /")) and (.conclusion == "failure" or .conclusion == "cancelled"))' 2>> out/safe-fs/download.log) || failed=
+              if [ "$failed" = true ]; then
+                echo "SafeFS checks failed or were cancelled before a checked artifact was available." >&2
+                exit 1
+              fi
+            fi
+            sleep 10
+          done
+          cat out/safe-fs/download.log
+          echo "Timed out waiting for the checked SafeFS artifact or its public tarball." >&2
+          exit 1
       - name: Install published dependencies and build tools
-        run: npm install --omit=peer --ignore-scripts --no-audit --no-fund
+        run: |-
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const location='packages/'+process.env.PACKAGE;
+          const filename=location+'/package.json';
+          const original=readFileSync(filename,'utf8');
+          const declared=JSON.parse(original);
+          if(process.env.SAFE_FS_TARBALL){
+           const manifest=JSON.parse(original);
+           const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
+           for(const entry of [manifest,lock.packages[location]]){
+            entry.dependencies['@poe-platform/safe-fs']='file:'+process.env.SAFE_FS_TARBALL;
+            entry.devDependencies['@poe-code/safe-fs']='file:'+process.env.SAFE_FS_TARBALL;
+           }
+           writeFileSync(filename,JSON.stringify(manifest,null,2)+'\n');
+           writeFileSync('package-lock.json',JSON.stringify(lock,null,2)+'\n');
+          }
+          try {execFileSync('npm',['install','--omit=peer','--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit'});}
+          finally {
+           if(process.env.SAFE_FS_TARBALL){
+            writeFileSync(filename,original);
+            const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
+            lock.packages[location].dependencies['@poe-platform/safe-fs']=declared.dependencies['@poe-platform/safe-fs'];
+            lock.packages[location].devDependencies['@poe-code/safe-fs']=declared.devDependencies['@poe-code/safe-fs'];
+            writeFileSync('package-lock.json',JSON.stringify(lock,null,2)+'\n');
+           }
+          }
+          NODE
+        env:
+          SAFE_FS_TARBALL: ${{ steps.filesystem.outputs.tarball }}
       - name: Use the published shared command runtime
         if: inputs.package != 'safe-fs'
         run: node scripts/isolated-package.mjs shared-runtime "$PACKAGE"
@@ -117,6 +195,21 @@ jobs:
           node scripts/finalize-public-package.mjs "./packages/$PACKAGE" out/npm-package/dependencies.json
           npm pack "./packages/$PACKAGE" --ignore-scripts --json --pack-destination out/npm-package > out/npm-package/pack.json
           rm out/npm-package/dependencies.json
+      - name: Verify the matching public SafeFS release before publishing Bash
+        if: inputs.publish && inputs.package == 'safe-bash'
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |-
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {verifyNpmReceipt} from './scripts/verify-npm-receipt.mjs';
+          const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
+          await verifyNpmReceipt({
+           name:'@poe-platform/safe-fs',
+           version:process.env.RELEASE_VERSION,
+           integrity:lock.packages['node_modules/@poe-platform/safe-fs'].integrity
+          },process.env.GITHUB_SHA);
+          NODE
       - name: Verify credential-free npm and Bun installs and runtime
         if: steps.version.outputs.publish == 'true'
         run: |-
@@ -204,39 +297,22 @@ jobs:
           cd "$RUNNER_TEMP/npm-package-$PACKAGE/consumer"
           npm publish ../*.tgz --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org/ --loglevel=warn
       - name: Verify anonymous npm receipt
-        if: steps.version.outputs.publish == 'true'
+        if: inputs.publish
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          INTEGRITY: ${{ steps.version.outputs.integrity }}
         run: |-
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          import {createHash} from 'node:crypto';
-          import {readFileSync,appendFileSync} from 'node:fs';
-          import {setTimeout} from 'node:timers/promises';
-          const packed = JSON.parse(readFileSync('out/npm-package/pack.json','utf8'))[0];
-          const name = '@poe-platform/' + process.env.PACKAGE;
-          const url = 'https://registry.npmjs.org/' + encodeURIComponent(name) + '/' + process.env.VERSION;
-          for (let attempt=0; ; attempt++) {
-            const response = await fetch(url);
-            if (response.status === 404 && attempt < 360) { await setTimeout(10000); continue; }
-            assert.equal(response.status, 200, response.status === 404
-              ? 'npm accepted the upload, but its public receipt is still unavailable after one hour. Registry review may still be pending; do not republish or bump the version.'
-              : 'npm receipt lookup failed');
-            const receipt = await response.json();
-            assert.equal(receipt.dist.integrity, packed.integrity);
-            assert.equal(receipt.gitHead, process.env.GITHUB_SHA);
-              const tarball = new URL(receipt.dist.tarball);
-              assert.equal(tarball.origin, 'https://registry.npmjs.org');
-              const archive = await fetch(tarball);
-              if (archive.status === 404 && attempt < 360) { await setTimeout(10000); continue; }
-              assert.equal(archive.status, 200, archive.status === 404
-                ? 'npm accepted the upload, but its public tarball is still unavailable after one hour. Registry review may still be pending; do not republish or bump the version.'
-                : 'npm tarball download failed');
-              const integrity = 'sha512-' + createHash('sha512').update(Buffer.from(await archive.arrayBuffer())).digest('base64');
-              assert.equal(integrity, packed.integrity, 'Downloaded npm archive differs from the tested package');
-            appendFileSync(process.env.GITHUB_STEP_SUMMARY, name + '@' + receipt.version + '\n\n' + receipt.dist.integrity + '\n');
-            break;
-          }
+          import {existsSync,readFileSync,appendFileSync} from 'node:fs';
+          import {verifyNpmReceipt} from './scripts/verify-npm-receipt.mjs';
+          const packed=existsSync('out/npm-package/pack.json')
+           ? JSON.parse(readFileSync('out/npm-package/pack.json','utf8'))[0]
+           : {name:'@poe-platform/'+process.env.PACKAGE,version:process.env.VERSION,integrity:process.env.INTEGRITY};
+          assert.equal(packed.name,'@poe-platform/'+process.env.PACKAGE);
+          assert.equal(packed.version,process.env.VERSION);
+          const receipt=await verifyNpmReceipt(packed,process.env.GITHUB_SHA);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY,receipt.name+'@'+receipt.version+'\n\n'+receipt.dist.integrity+'\n');
           NODE
     concurrency:
       group: npm-package-${{ inputs.package }}

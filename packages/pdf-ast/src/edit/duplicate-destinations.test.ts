@@ -21,13 +21,24 @@ const input = serializeCosDocument({ rootRef: cosRef(1), version: "1.7", objects
   }) }))
 ] });
 
-for (const mode of ["buffered", "retained", "batches", "positions"] as const) {
+for (const mode of ["buffered", "reserved", "reserved-batches", "retained", "batches", "positions"] as const) {
   for (const indices of (mode === "batches" ? [[1, 0, 1], [0]] : [[1, 0, 1], [0, 1, 1], [0]])) it(`keeps first-copy destinations and rejects stale references (${mode}, ${indices})`, async () => {
     const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
     const storage = { fs, directory: "/scratch" };
     async function copy(bytes: Uint8Array, selection: number[]) {
       if (mode === "buffered") {
         const result = PdfDocument.create(); result.copyPagesFrom(PdfDocument.load(bytes), selection); return result.save();
+      }
+      if (mode === "reserved" || mode === "reserved-batches") {
+        const source = PdfDocument.load(bytes), result = PdfDocument.create();
+        const references = selection.map(() => result.cos.allocateObject({ kind: "null" }));
+        let offset = 0;
+        for (const batch of mode === "reserved" ? [selection] : selection.map(index => [index])) {
+          const pageReferences = references.slice(offset, offset + batch.length);
+          for (const ignored of result.copyPagesFromSteps(source, batch, { pageReferences, pageDestination: index => references[selection.indexOf(index)] })) { /* drain cooperative work */ }
+          offset += batch.length;
+        }
+        return result.save();
       }
       await writeFuseFile(fs, "/input", bytes);
       const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);

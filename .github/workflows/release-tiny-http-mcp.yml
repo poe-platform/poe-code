@@ -35,7 +35,7 @@ jobs:
       - name: Install dependencies
         run: npm clean-install
       - name: Build package and workspace dependencies
-        run: npx turbo build --filter=tiny-http-mcp-server
+        run: npx turbo build --filter=tiny-http-mcp-server --filter=@poe-code/package-lint
       - name: Auto-bump patch version from npm
         working-directory: packages/tiny-http-mcp-server
         run: |

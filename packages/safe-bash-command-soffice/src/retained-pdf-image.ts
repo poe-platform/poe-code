@@ -12,7 +12,10 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     // A crop enlarges the full source behind its clipping rectangle.
     const placedWidth = Math.abs(image.width) * 100000 / (100000 - (image.crop?.[0] ?? 0) - (image.crop?.[2] ?? 0));
     const placedHeight = Math.abs(image.height) * 100000 / (100000 - (image.crop?.[1] ?? 0) - (image.crop?.[3] ?? 0));
-    const targetWidth = placedWidth * maxResolution / 72, targetHeight = placedHeight * maxResolution / 72;
+    // The 96-DPI export device maps the full display size to pixels and back
+    // before applying the requested DPI (PDFWriterImpl::implWriteBitmapEx).
+    const targetWidth = Math.round(placedWidth * 96 / 72) * maxResolution / 96;
+    const targetHeight = Math.round(placedHeight * 96 / 72) * maxResolution / 96;
     // The four-pixel tolerance controls whether to resize, not the final dimensions.
     if (width <= targetWidth + 4 && height <= targetHeight + 4) return {width, height};
     const scale = maxResolution > 50 && placedWidth > 0 && placedHeight > 0

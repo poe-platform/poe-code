@@ -1,0 +1,89 @@
+{
+  "provenance": "Decoded lossless RGB from LibreOffice WASM 24.8.8.0.0 (@matbee/libreoffice-converter 2.7.2, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1), at 100 DPI. Original 97x83 PNGs; each authored size and its 96-DPI-aligned control produce the same recorded hash.",
+  "cases": [
+    {
+      "kind": "checker",
+      "placed": [
+        35.28,
+        26.64
+      ],
+      "snapped": [
+        35.25,
+        27
+      ],
+      "width": 44,
+      "height": 38,
+      "rgbSha256": "8f2065730dc80bc45eec7c312c07186ab58bdfbf92bafc7b9b75803492a030d1"
+    },
+    {
+      "kind": "checker",
+      "placed": [
+        69.84,
+        29.52
+      ],
+      "snapped": [
+        69.75,
+        29.25
+      ],
+      "width": 47,
+      "height": 41,
+      "rgbSha256": "5b23f04bdbb8e993b8e0d42193bcb48b8f332aa564b62499aeccb6af186b3781"
+    },
+    {
+      "kind": "gradient",
+      "placed": [
+        35.28,
+        26.64
+      ],
+      "snapped": [
+        35.25,
+        27
+      ],
+      "width": 44,
+      "height": 38,
+      "rgbSha256": "5a1ef3c9612621951c3afe208bd6f58f28fa2e80e3e0c5756f2d356f85a3dfed"
+    },
+    {
+      "kind": "gradient",
+      "placed": [
+        69.84,
+        29.52
+      ],
+      "snapped": [
+        69.75,
+        29.25
+      ],
+      "width": 47,
+      "height": 41,
+      "rgbSha256": "e0d5040040a2d197eae4e82a50767bce8cd8930190dbc9085ca1b936ce59dd06"
+    },
+    {
+      "kind": "diagonal",
+      "placed": [
+        35.28,
+        26.64
+      ],
+      "snapped": [
+        35.25,
+        27
+      ],
+      "width": 44,
+      "height": 38,
+      "rgbSha256": "e163996456ec557ecd3afe5f1106659ba0cf9e5cb34a8146813f6496d336d85b"
+    },
+    {
+      "kind": "diagonal",
+      "placed": [
+        69.84,
+        29.52
+      ],
+      "snapped": [
+        69.75,
+        29.25
+      ],
+      "width": 47,
+      "height": 41,
+      "rgbSha256": "61ccccfa37fac28e0e8880c5cf540d0f9e2ae3e20f7e658931d96a7c9aceed36"
+    }
+  ]
+}

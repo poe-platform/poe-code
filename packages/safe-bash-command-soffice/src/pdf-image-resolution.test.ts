@@ -146,7 +146,7 @@ it("keeps separate resolutions for the same header image placed at different siz
     });
     assert.equal(result.exitCode, 0);
     const images = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().images;
-    assert.deepEqual(images.map(image => [image.matrix[0], image.width, image.height]).sort((a, b) => a[0]! - b[0]!), [[14.4, 30, 15], [28.8, 60, 30], [144, 120, 60]]);
+    assert.deepEqual(images.map(image => [image.matrix[0], image.width, image.height]).sort((a, b) => a[0]! - b[0]!), [[14.4, 30, 15], [28.8, 59, 30], [144, 120, 60]]);
   } finally {await fs.destroy();}
 });
 

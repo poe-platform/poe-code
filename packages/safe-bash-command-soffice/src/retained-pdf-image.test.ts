@@ -50,12 +50,13 @@ for (const width of [8, 32]) for (const lossless of [true, false]) for (const al
   });
 }
 
+// Device rounding maps 7.2x3.6pt to 7.5x3.75pt, and the cropped 28.8pt width to 28.5pt.
 for (const [width, height, resolution, crop, expected] of [
   [14.4, 7.2, 150, undefined, [30, 15]],
-  [7.2, 3.6, 150, undefined, [15, 8]],
+  [7.2, 3.6, 150, undefined, [16, 8]],
   [144, 72, 150, undefined, [120, 60]],
   [14.4, 7.2, 0, undefined, [120, 60]],
-  [14.4, 14.4, 150, [50000, 0, 0, 0], [60, 30]],
+  [14.4, 14.4, 150, [50000, 0, 0, 0], [59, 30]],
   [7.2, 7.2, 150, [50000, 0, 0, 0], [30, 15]]
 ] as const) it(`caps image samples from the placed ${width}x${height}pt size at ${resolution} DPI (crop=${crop})`, async () => {
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal, storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
@@ -142,7 +143,7 @@ it(`selects compression after resizing to ${width}x${height}`, async () => {
     data: Uint8Array.from({length: width * height * 16}, (_, i) => i % 4 === 3 ? 128 : i % 4 === 0 ? 255 : 0)});
   const position = await storage.append(png);
   try {
-    const image = await retainPdfImage(storage, {position, size: png.length, width, height}, signal, false, 90, 72);
+    const image = await retainPdfImage(storage, {position, size: png.length, width: width * 0.75, height: height * 0.75}, signal, false, 90, 96);
     assert.ok(image);
     assert.deepEqual([image.width, image.height], [width, height]);
     assert.equal(image.jpeg, width >= 32 && height >= 32);

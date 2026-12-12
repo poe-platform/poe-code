@@ -627,7 +627,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               comment = await comments!.next();
             }
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string) => {
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false) => {
             const scale = horizontalScale / 100;
             await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
@@ -638,7 +638,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const {ascent, descent} = docxHighlightMetrics(size, bold, italic, family);
                 await pdf.append(`ET\nq\n${matrix} cm\n${typeof highlighted === "string" ? [0, 2, 4].map(i => parseInt(highlighted.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${runX} ${runY - descent} ${width} ${ascent + descent} re f\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }
-              if (shadow) {
+              if (shadow && !emboss) {
                 const spacing = docxCharacterSpacing(characterSpacing, size);
                 const shadowX = runX + (spacing < 0 && previousSpacing === characterSpacing ? spacing : 0);
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
@@ -648,7 +648,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
                 await pdf.append(`\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }
-              if (outlined) await pdf.append(`2 Tr\n0.25 w\n${textPaint} RG\n1 1 1 rg\n`);
+              if (emboss) {
+                const spacing = docxCharacterSpacing(characterSpacing, size);
+                let reliefX = runX + (spacing < 0 && previousSpacing === characterSpacing ? spacing : 0);
+                await pdf.append(`ET\nq\n${matrix} cm\nBT\n`);
+                for (const character of chunk) {
+                  await pdf.emboss(docxEmbossPaths(character, reliefX, runY + rise, size, bold, italic, family, scale), textPaint);
+                  reliefX += docxRunWidth(character, size, bold, italic, family) * scale + spacing;
+                }
+                await pdf.append(`ET\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n${textPaint === "0 0 0" ? "1 1 1" : textPaint} rg\n`);
+              }
+              if (outlined && !emboss) await pdf.append(`2 Tr\n0.25 w\n${textPaint} RG\n1 1 1 rg\n`);
               const startX = runX;
               if (characterSpacing || emphasis) {
                 for (const character of chunk) {
@@ -678,7 +688,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   previousSpacing = characterSpacing;
                 }
               } else { runX += await pdf.text(chunk, bold, size, italic, family) * scale; previousSpacing = 0; }
-              if (outlined) await pdf.append(`0 Tr\n${textPaint} rg\n`);
+              if (outlined && !emboss) await pdf.append(`0 Tr\n${textPaint} rg\n`);
+              if (emboss) await pdf.append(`${textPaint} rg\n`);
               if (underline === 1) {
                 const {offset, width} = docxSingleUnderline(size, bold, italic, family);
                 const linePaint = underlineColor ? [0, 2, 4].map(i => parseInt(underlineColor.slice(i, i + 2), 16) / 255).join(" ") : textPaint;
@@ -749,7 +760,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await pdf.append(`${active?.baselineRise ?? 0} Ts\n`);
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike === true, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike === true, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss);
               offset += length; position += length;
             }
           }

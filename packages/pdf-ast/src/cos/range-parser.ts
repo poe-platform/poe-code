@@ -174,9 +174,20 @@ export async function parseCosRangeObject(source: PdfFileSource, offset: number,
     const afterKeyword = await keywordAt(source, end, "stream", signal);
     if (afterKeyword !== undefined) {
       let start = afterKeyword;
-      const first = await byteAt(source, start, signal);
-      if (first === 13) start += await byteAt(source, start + 1, signal) === 10 ? 2 : 1;
-      else if (first === 10) start++;
+      let lineEnd = start;
+      let first = await byteAt(source, lineEnd, signal);
+      // Stop at the first line ending: all following bytes belong to the payload.
+      while (first === 32 || first === 9) {
+        first = await byteAt(source, ++lineEnd, signal);
+        if ((lineEnd - start) % 4096 === 0) {
+          await new Promise<void>(resolve => setTimeout(resolve, 0));
+          signal?.throwIfAborted();
+        }
+      }
+      if (first === 13 || first === 10) {
+        if (lineEnd !== start) options.onWarning?.(`Recovered stream whitespace at byte offset ${start}`);
+        start = lineEnd + (first === 13 && await byteAt(source, lineEnd + 1, signal) === 10 ? 2 : 1);
+      }
       let entry: PdfCosNode | undefined;
       try { entry=value.storedEntries ? await readPdfDictionaryValue(value,"Length",signal,{preserveDeferred:true}) : dictGet(value,"Length"); }
       catch(error){options.onBackingError?.(error);throw error;}

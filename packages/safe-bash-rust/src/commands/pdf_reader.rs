@@ -794,8 +794,14 @@ impl<'a> Objects<'a> {
         if !c.keyword(b"stream", &mut self.remaining_bytes)? {
             return None;
         }
-        if !c.eat(b"\r\n") && !c.eat(b"\r") {
-            c.eat(b"\n");
+        let mut delimiter = Cursor(c.0);
+        while matches!(delimiter.0.first(), Some(b' ' | b'\t')) {
+            self.remaining_bytes = self.remaining_bytes.checked_sub(1)?;
+            delimiter.0 = &delimiter.0[1..];
+        }
+        // Horizontal padding is syntax only when followed by a line ending.
+        if delimiter.eat(b"\r\n") || delimiter.eat(b"\r") || delimiter.eat(b"\n") {
+            c = delimiter;
         }
         let payload = c.0;
         let length = dict.get(b"Length").and_then(|v| match v.reference() {
@@ -1463,6 +1469,31 @@ mod tests {
             assert_eq!(actual.pages.len(), 1);
             assert_eq!(actual.page_w, expected.page_w);
             assert_eq!(actual.page_h, expected.page_h);
+        }
+    }
+
+    #[test]
+    fn stream_separator_preserves_payload_and_length_recovery() {
+        let payload = b" \t\0\r\nBYTES";
+        for padding in ["", " ", "\t", " \t "] {
+            for eol in ["\r", "\n", "\r\n"] {
+                for length in [payload.len(), 1] {
+                    let mut bytes = format!("stream{padding}{eol}").into_bytes();
+                    bytes.extend_from_slice(payload);
+                    bytes.extend_from_slice(b"\nendstream endobj");
+                    let raw_length = length.to_string();
+                    let dict = Value::Dict(vec![(
+                        b"Length".as_slice().into(),
+                        Value::Word(raw_length.as_bytes().into()),
+                    )]);
+                    let mut objects = Objects::new(&bytes);
+                    assert_eq!(
+                        objects.stream(&dict, Cursor(&bytes)),
+                        Some(payload.as_slice()),
+                        "{padding:?}{eol:?}, length {length}"
+                    );
+                }
+            }
         }
     }
 

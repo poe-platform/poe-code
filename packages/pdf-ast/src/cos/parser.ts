@@ -231,10 +231,12 @@ function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes:
   const maybeStreamTok = lexer.nextToken();
   if (maybeStreamTok?.kind === "keyword" && maybeStreamTok.value === "stream") {
     let streamStart = lexer.offset;
-    if (bytes[streamStart] === 0x0d && bytes[streamStart + 1] === 0x0a) {
-      streamStart += 2;
-    } else if (bytes[streamStart] === 0x0a || bytes[streamStart] === 0x0d) {
-      streamStart += 1;
+    let lineEnd = streamStart;
+    // Recover horizontal padding only before the delimiter, never in the payload.
+    while (bytes[lineEnd] === 32 || bytes[lineEnd] === 9) lineEnd++;
+    if (bytes[lineEnd] === 13 || bytes[lineEnd] === 10) {
+      if (lineEnd !== streamStart) onWarning?.(`Recovered stream whitespace at byte offset ${streamStart}`);
+      streamStart = lineEnd + (bytes[lineEnd] === 13 && bytes[lineEnd + 1] === 10 ? 2 : 1);
     }
 
     const lengthEntry = dictGet(dictNode, "Length");

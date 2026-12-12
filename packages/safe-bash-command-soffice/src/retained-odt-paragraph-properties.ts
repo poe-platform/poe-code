@@ -26,6 +26,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
     return value;
   };
   const properties = async (owner: OfficeXml, style: OfficeElement) => {
+    let present = false;
     let background: bigint | undefined, alignment: bigint | undefined, breakBefore: bigint | undefined, left: number | undefined, right: number | undefined, firstLine: number | undefined;
     const box: RetainedParagraphBox = {borders: {}, padding: {}};
     for await (const properties of owner.elements(style.open + 1, style.end, ["paragraph-properties"], true)) {
@@ -43,6 +44,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
           box.padding[edge] = points;
         }
       }
+      present = true;
       const color = await small(owner, properties, "background-color");
       if (color === "transparent") background = 0n;
       else if (color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char))) background = BigInt(parseInt(color.slice(1), 16) + 1);
@@ -56,7 +58,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       const pageBreak = await small(owner, properties, "break-before");
       if (pageBreak !== undefined) breakBefore = pageBreak === "page" ? 1n : 0n;
     }
-    return {background, alignment, breakBefore, left, right, firstLine, box};
+    return {background, alignment, breakBefore, left, right, firstLine, box, present};
   };
   if (styles) for await (const master of styles.elements(0, styles.count, ["master-page"], true)) {
     const name = await key(styles, master, "name");
@@ -83,9 +85,10 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       }
     }
   }
-  return async (paragraph: OfficeElement, owner = content) => {
+  return async (paragraph: OfficeElement, owner = content, endnote = false) => {
     let box: RetainedParagraphBox = {borders: {}, padding: {}};
     let boxResolved = false;
+    let paragraphPropertiesPresent = false;
     let background: bigint | undefined, masterBreak: bigint | undefined;
     let left: number | undefined, right: number | undefined, firstLine: number | undefined;
     let name = await key(owner, paragraph, "style-name"), value: bigint | undefined, breakBefore: bigint | undefined, first: number | undefined;
@@ -119,6 +122,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       for await (const style of owner.elements(start, start + span.size, ["style"], true)) {
         const direct = await properties(owner, style);
         if (!boxResolved) box = {borders: {...direct.box.borders, ...box.borders}, padding: {...direct.box.padding, ...box.padding}};
+        paragraphPropertiesPresent ||= direct.present;
         // A valid page-style assignment breaks even when break-before is auto.
         if (masterBreak === undefined) {
           const master = await key(owner, style, "master-page-name");
@@ -136,7 +140,10 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
     background ??= defaultBackground;
     value ??= defaultAlignment;
     breakBefore ??= defaultBreak;
-    left ??= defaultLeft; right ??= defaultRight; firstLine ??= defaultFirstLine;
+    // Without paragraph properties Writer retains the Endnote style's 6mm hanging indent.
+    left ??= endnote && !paragraphPropertiesPresent ? 17 : defaultLeft;
+    firstLine ??= endnote && !paragraphPropertiesPresent ? -17 : defaultFirstLine;
+    right ??= defaultRight;
     if (first !== undefined) {
       const boxBytes = new TextEncoder().encode(JSON.stringify(box));
       await boxes.set(BigInt(first * 2), BigInt(await storage.append(boxBytes)));

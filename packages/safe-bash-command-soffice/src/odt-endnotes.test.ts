@@ -40,7 +40,7 @@ for (const route of ["command", "file"] as const) test(`ODT endnotes follow the 
   assert.ok(pdf.getPage(0).extractText().includes("FOOTNOTE"));
   assert.equal(first.filter(g => g.baselineY < 100).map(g => g.unicode).join(""), "1FOOTNOTE");
   assert.ok(!pdf.getPage(0).extractText().includes("ENDNOTE"));
-  const last = pdf.getPage(1).extractText();
+  const last = pdf.getPage(1).evaluateDisplayList().glyphs.map(g => g.unicode).join("");
   assert.ok(last.includes("iFIRST ENDNOTE"), last);
   assert.ok(last.includes("iiSECOND ENDNOTE"), last);
   assert.ok(last.indexOf("FIRST") < last.indexOf("SECOND"));
@@ -51,7 +51,7 @@ test("ODT endnotes start after every body page", async () => {
   assert.equal(pdf.pageCount, 3);
   assert.ok(pdf.getPage(1).evaluateDisplayList().glyphs.map(g => g.unicode).join("").includes("Nextiiparagraph."));
   assert.ok(!pdf.getPage(1).extractText().includes("ENDNOTE"));
-  assert.ok(pdf.getPage(2).extractText().includes("iiSECOND ENDNOTE"));
+  assert.ok(pdf.getPage(2).evaluateDisplayList().glyphs.map(g => g.unicode).join("").includes("iiSECOND ENDNOTE"));
 });
 
 for (const route of ["command", "file"] as const) test(`ODT supplied endnote preserves body layout (${route})`, async () => {
@@ -91,6 +91,7 @@ for (const route of ["command", "file"] as const) for (const control of ["two", 
   const marker = glyphs[0]!, body = glyphs.find(g => g.unicode === "E")!;
   assert.equal(marker.fontSize, control === "serif18" ? 18 : 12);
   assert.equal(marker.fontName, body.fontName);
+  assert.ok(Math.abs(body.matrix[4] - (control === "serif18" ? 73.8 : 59.45)) < 0.15, `body x: ${body.matrix[4]}`);
   assert.ok(Math.abs(marker.matrix[4] - 56.8) < 0.15, `marker x: ${marker.matrix[4]}`);
   assert.ok(Math.abs(marker.baselineY - (792 - (control === "serif18" ? 73.5 : 67.95))) < 0.05, `marker baseline: ${marker.baselineY}`);
   if (control !== "serif18") {
@@ -100,4 +101,29 @@ for (const route of ["command", "file"] as const) for (const control of ["two", 
     assert.ok(page.extractText().includes("iiENDNOTE SECOND"));
   }
   assert.ok(!pdf.getPage(0).extractText().includes("ENDNOTE"));
+});
+
+for (const control of ["indent36", "two-lines"] as const) test(`ODT endnote paragraph preserves indentation (${control})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-endnotes/odt-note-indent-endnote-${control}.odt`, import.meta.url)));
+  const pdf = await convert(input, "command");
+  assert.equal(pdf.pageCount, 2);
+  const glyphs = pdf.getPage(1).evaluateDisplayList().glyphs;
+  assert.ok(Math.abs(glyphs[0]!.matrix[4] - (control === "indent36" ? 78.4 : 56.8)) < 0.15);
+  const body = glyphs.find(g => g.unicode === "E")!;
+  assert.ok(Math.abs(body.matrix[4] - (control === "indent36" ? 92.8 : 59.45)) < 0.15);
+  if (control === "two-lines") {
+    const continuation = glyphs.find(g => g.unicode === "S")!;
+    assert.ok(Math.abs(continuation.matrix[4] - 56.8) < 0.15);
+    assert.ok(Math.abs(continuation.baselineY - (792 - 81.75)) < 0.05);
+  }
+});
+
+test("ODT endnote continuation retains inherited text margin", async () => {
+  const input = createStoredZipArchive({"content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="Base" style:family="paragraph"><style:paragraph-properties fo:margin-left="36pt" fo:text-indent="-14.4pt"/></style:style><style:style style:name="Note" style:family="paragraph" style:parent-style-name="Base"/></office:automatic-styles><office:body><office:text><text:p>Body<text:note text:note-class="endnote"><text:note-citation>i</text:note-citation><text:note-body><text:p text:style-name="Note">FIRST<text:line-break/>CONTINUATION</text:p></text:note-body></text:note></text:p></office:text></office:body></office:document-content>`)});
+  const pdf = await convert(input, "command");
+  const glyphs = pdf.getPage(1).evaluateDisplayList().glyphs;
+  const first = glyphs.find(g => g.unicode === "F")!, continuation = glyphs.find(g => g.unicode === "C")!;
+  assert.ok(Math.abs(first.matrix[4] - glyphs[0]!.matrix[4] - 14.4) < 0.05);
+  assert.equal(continuation.matrix[4], first.matrix[4]);
+  assert.ok(continuation.baselineY < first.baselineY);
 });

@@ -138,6 +138,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (await word(document, node, "p")) {
         const selector = await child(document, await child(document, node, "pPr"), "pStyle");
         active = await inherit(await lookup(document, selector) ?? defaultStyle, defaults);
+        await runProperties.set(BigInt(node.name.start), active);
       } else if (await word(document, node, "r")) {
         const properties = await child(document, node, "rPr");
         active = await inherit(await lookup(document, await child(document, properties, "rStyle")), active);

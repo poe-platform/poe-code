@@ -48,7 +48,10 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           }
         }
       }
-    } else if (!await document.image(snapshot, block) && !await document.pageBreak(snapshot, block)) {
+    } else if (await document.image(snapshot, block)) {
+      const font = await document.imageParagraphFont(snapshot, block);
+      if (font.sourceFontFamily) await fontId(font.sourceFontFamily);
+    } else if (!await document.pageBreak(snapshot, block)) {
       for await (const run of document.styles(snapshot, block)) if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
     }
   }
@@ -67,6 +70,16 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   for (let id = 1; id <= fontCount; id++) {
     const name = new TextDecoder().decode(await storage.read(Number(await names.get(BigInt(id * 2))), Number(await names.get(BigInt(id * 2 + 1)))));
     await append(`{\\f${id}\\fnil ${escape(name)};}`);
+  }
+  await append("}\n");
+  // Writer reserves proportional picture-line space from the paragraph style,
+  // not direct character formatting on the picture.
+  await append("{\\stylesheet");
+  for (let block = 0; block < snapshot.count; block++) {
+    await yieldTurn(signal);
+    if (!await document.image(snapshot, block)) continue;
+    const font = await document.imageParagraphFont(snapshot, block);
+    await append(`{\\s${block + 1}${font.sourceFontFamily ? `\\f${await fontId(font.sourceFontFamily)}` : ""}\\fs${font.size * 2}${font.bold ? "\\b" : ""}${font.italic ? "\\i" : ""} Image${block + 1};}`);
   }
   await append("}\n");
   // RGB keys and palette indices live in paged storage, including explicit black.
@@ -204,7 +217,10 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       }
       const alignment = await document.alignment(snapshot, block);
       const spacing = await document.paragraphSpacing(snapshot, block);
-      await append(`{\\pard\\plain\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`} {\\pict\\${format}\\picw${width}\\pich${height}\\picwgoal${Math.round(image.width * 20)}\\pichgoal${Math.round(image.height * 20)} `);
+      await append(`{\\pard\\plain\\s${block + 1}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
+      const lineSpacing = await document.lineSpacing(snapshot, block);
+      if (lineSpacing) await append(`\\sl${lineSpacing.rule === "exact" ? -lineSpacing.line : lineSpacing.line}\\slmult${lineSpacing.rule === "auto" ? 1 : 0}`);
+      await append(` {\\pict\\${format}\\picw${width}\\pich${height}\\picwgoal${Math.round(image.width * 20)}\\pichgoal${Math.round(image.height * 20)} `);
       for (let offset = 0; offset < image.size; offset += 4096) {
         signal.throwIfAborted();
         const bytes = await storage.read(image.position + offset, Math.min(4096, image.size - offset));

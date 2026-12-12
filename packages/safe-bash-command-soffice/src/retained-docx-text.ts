@@ -1525,6 +1525,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
+        if (documentBlocks) await documentBlocks.setImageParagraphFont(firstBlock!, documentBlocks.snapshot().count,
+          await runProperties?.get(BigInt(block.name.start)) ?? 0n,
+          {position: Number(await fonts?.get(BigInt(block.first * 3 + 1)) ?? 0n), size: Number(await fonts?.get(BigInt(block.first * 3 + 2)) ?? 0n)});
         if (documentBlocks && justification) await documentBlocks.setImageAlignment(firstBlock!, documentBlocks.snapshot().count, justification);
         if (documentBlocks) await documentBlocks.setOutline(firstBlock!, documentBlocks.snapshot().count, Number(await outlineLevels?.get(BigInt(block.first)) ?? 0n));
         if (documentBlocks && keepNext) await documentBlocks.setKeepNext(firstBlock!, documentBlocks.snapshot().count);

@@ -51,6 +51,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly outlines: IntegerTable;
   private readonly pageOutlines: IntegerTable;
   private readonly notes: IntegerTable;
+  private readonly imageParagraphFonts: IntegerTable;
   private readonly lineSpacings: IntegerTable;
   private readonly directions: IntegerTable;
   private readonly widows: IntegerTable;
@@ -116,6 +117,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.outlines = new IntegerTable(storage);
     this.pageOutlines = new IntegerTable(storage);
     this.notes = new IntegerTable(storage);
+    this.imageParagraphFonts = new IntegerTable(storage);
     this.lineSpacings = new IntegerTable(storage);
     this.keptLines = new IntegerTable(storage);
     this.keeps = new IntegerTable(storage);
@@ -348,6 +350,22 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   }
   async widowControl(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.widows.get(BigInt(snapshot.firstBlock + index)) === 1n;
+  }
+  async setImageParagraphFont(first: number, end: number, font: bigint, source: SofficeSnapshot): Promise<void> {
+    for (let index = first; index < end; index++) {
+      await yieldTurn(this.signal);
+      if (await this.blocks.get(BigInt(index * 4)) !== 3n) continue;
+      await this.imageParagraphFonts.set(BigInt(index * 3), font);
+      await this.imageParagraphFonts.set(BigInt(index * 3 + 1), BigInt(source.position));
+      await this.imageParagraphFonts.set(BigInt(index * 3 + 2), BigInt(source.size));
+    }
+  }
+  async imageParagraphFont(snapshot: RetainedTextSnapshot, index: number): Promise<{size: number; bold: boolean; italic: boolean; sourceFontFamily?: string | undefined}> {
+    const key = BigInt((snapshot.firstBlock + index) * 3);
+    const font = await this.imageParagraphFonts.get(key) ?? 0n;
+    const position = Number(await this.imageParagraphFonts.get(key + 1n) ?? 0n), length = Number(await this.imageParagraphFonts.get(key + 2n) ?? 0n);
+    return {size: Number((font >> 5n) & 2047n) / 2 || 11, bold: !!(font & 2n), italic: !!(font & 4n),
+      sourceFontFamily: length ? new TextDecoder().decode(await this.storage.read(position, length)) : undefined};
   }
   async setLineSpacing(first: number, end: number, value: DocxLineSpacing | undefined): Promise<void> {
     if (value === undefined) return;

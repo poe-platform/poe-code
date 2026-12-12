@@ -52,19 +52,19 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     const result = await convert(["--convert-to", "pdf", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     const display = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList();
-    assert.equal(display.glyphs.map(g => g.unicode).join(""), `Before ${operand} after`);
+    assert.equal(display.glyphs.map(g => g.unicode).join(""), `Before √${operand} after`);
     const digits = display.glyphs.filter(g => operand.includes(g.unicode));
     const left = Math.min(...digits.map(g => g.bbox[0])), right = Math.max(...digits.map(g => g.bbox[2]));
     const top = Math.max(...digits.map(g => g.bbox[3]));
-    assert.equal(display.paths.length, 4, "three radical strokes and an overbar");
+    assert.equal(display.paths.length, 1, "one radical overbar");
     const points = display.paths.map(path => {
       assert.ok(path.strokeColor && path.strokeWidth > 0);
       return path.segments.filter(segment => segment.kind === "move" || segment.kind === "line");
     });
-    const bar = points[3]!;
+    const bar = points[0]!;
     assert.ok(bar[0]!.x < left && bar[1]!.x >= right);
     assert.ok(bar.every(point => point.y > top), "overbar clears the operand");
-    assert.ok(points.slice(0, 3).flat().every(point => point.x < left), "radical clears operand");
+    assert.ok(display.glyphs.find(g => g.unicode === "√")!.bbox[2] < left, "radical clears operand");
     assert.ok(display.glyphs[5]!.bbox[2] < points[0]![0]!.x, "preceding text clears radical");
     assert.ok(display.glyphs.at(-5)!.bbox[0] > bar[1]!.x, "following text clears overbar");
     assert.deepEqual(files.get("/input.docx"), input);
@@ -140,8 +140,8 @@ it(`retains searchable square roots in reading order (${mode}, PDF/A=${archival}
     const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!);
     assert.equal(pdf.extractText("raw").split(/\s+/).join(""), repeated ? "Before√9+√9after" : "Before√9after");
     const display = pdf.getPage(0).evaluateDisplayList();
-    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), repeated ? "Before 9+9 after" : "Before 9 after", "only the original radicands are painted");
-    assert.equal(display.paths.length, repeated ? 8 : 4, "the original radical strokes remain");
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), repeated ? "Before √9+√9 after" : "Before √9 after", "radicals and operands are painted");
+    assert.equal(display.paths.length, repeated ? 2 : 1, "each radical has one overbar");
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
   } finally { await fs.destroy(); }
@@ -166,7 +166,7 @@ for (const factory of [createSofficeCommand, createLibreofficeCommand]) {
       } else {
         assert.equal((await convert()).exitCode, 0);
         const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
-        assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 5);
+        assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 2);
       }
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     } finally { await backing.destroy(); }

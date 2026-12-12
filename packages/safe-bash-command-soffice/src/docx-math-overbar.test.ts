@@ -32,9 +32,9 @@ it(`renders a selectable overbar with operand-driven geometry (${mode}, ${operan
     const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/output/input.pdf") : files.get("/output/input.pdf")!);
     assert.equal(pdf.extractText("raw").split(/\s+/).join(""), operand === "supplied" ? "12" : operand === "long" ? "123456789" : "12345√9");
     const display = pdf.getPage(0).evaluateDisplayList();
-    assert.equal(display.paths.length, operand === "nested" ? 6 : 1, "fraction and radical strokes survive");
+    assert.equal(display.paths.length, operand === "nested" ? 3 : 1, "fraction and radical strokes survive");
     for (const [index, path] of display.paths.slice(0, -1).entries()) {
-      assert.equal(path.strokeWidth, index === 3 ? 0.4 : 0.54, "radical overbar has its own font-sized thickness");
+      assert.equal(path.strokeWidth, index === 0 ? 0.4 : 0.54, "radical overbar has its own font-sized thickness");
     }
     const overbar = display.paths.at(-1)!;
     assert.ok(overbar.strokeColor && overbar.strokeWidth > 0);

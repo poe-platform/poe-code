@@ -49,15 +49,15 @@ for (const rule of ["exact", "atLeast"]) {
       const result = await convert(["--convert-to", "pdf", "/input.docx"], files);
       assert.equal(result.exitCode, 0, result.stderr);
       const display = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList();
-      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "Before9AfterBefore9After");
-      const [first, second] = [display.glyphs.slice(0, 12), display.glyphs.slice(12)];
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "Before√9AfterBefore√9After");
+      const [first, second] = [display.glyphs.slice(0, 13), display.glyphs.slice(13)];
       assert.ok(Math.abs(first[0]!.baselineY - second[0]!.baselineY - 50) < 0.002);
-      assert.equal(first[0]!.baselineY, first[7]!.baselineY, "mixed-size prose shares its baseline");
-      assert.equal(first[6]!.fontSize, 12, "radicand retains independent equation size");
-      offsets.push(first[6]!.baselineY - first[0]!.baselineY);
-      assert.equal(display.paths.length, 8);
-      const overbar = display.paths[3]!.segments.filter(segment => segment.kind === "move" || segment.kind === "line");
-      assert.ok(overbar.every(point => point.y > first[6]!.bbox[3]), "radical moves with its radicand");
+      assert.equal(first[0]!.baselineY, first[8]!.baselineY, "mixed-size prose shares its baseline");
+      assert.equal(first[7]!.fontSize, 12, "radicand retains independent equation size");
+      offsets.push(first[7]!.baselineY - first[0]!.baselineY);
+      assert.equal(display.paths.length, 2);
+      const overbar = display.paths[0]!.segments.filter(segment => segment.kind === "move" || segment.kind === "line");
+      assert.ok(overbar.every(point => point.y > first[7]!.bbox[3]), "radical moves with its radicand");
       assert.deepEqual(files.get("/input.docx"), input);
     }
     assert.ok(offsets[1]! - offsets[0]! > 4 && offsets[2]! - offsets[1]! > 4, "placement follows surrounding metrics beyond the supplied sizes");

@@ -433,33 +433,31 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           degree?.localName !== "deg" || operand?.localName !== "e" ||
           (hideDegree ? degree.children.length !== 0 : degree.children.length === 0)) unsupported("rad properties or operands");
       const radicand = visit(operand, size), index = hideDegree ? undefined : visit(degree, size * 0.6);
-      // Wider degrees extend left of the hook without moving into the radicand.
-      // Visible-root proportions follow the 12pt LibreOffice WASM root:
-      // degree x=0.9, operand x=7.55, bar x=6.6, baseline-to-bar=10.95pt.
-      const offset = Math.max(0, (index?.width ?? 0) - size * 0.4);
-      const inset = offset + size * (index ? 7.55 / 12 : 0.85);
-      const top = radicand.ascent + size * (index ? 0.0214 : 0.15);
-      const bottom = index ? -Math.max(size * 0.05, radicand.descent - size * 0.17) : -radicand.descent;
-      const shoulder = index ? 6.6 / 12 : 0.75;
-      const hook = index ? 0.2 / 12 : 0.1, elbow = index ? 1.4 / 12 : 0.25, tip = index ? 3.4 / 12 : 0.45;
-      const hookY = size * (index ? 3.8 / 12 : 0.2), elbowY = size * (index ? 4.6 / 12 : 0.3);
-      // The radical is painted with bars; retain its meaning on the radicand,
-      // after the degree in reading order.
-      const first = radicand.runs.find(run => run.text.length);
-      if (first) first.actualText = "√" + (first.actualText ?? first.text);
-      if (index) place(index, size * 0.075, radicand.ascent - index.ascent + size * 0.1894);
-      place(radicand, inset, 0);
-      box.width += index ? 0 : size * 0.15;
-      box.ascent = Math.max(box.ascent, top + size * 0.025);
-      box.descent = Math.max(box.descent, radicand.descent + size * 0.025);
-      box.bars.push(
-        {x: offset + size * hook, y: hookY, width: size * (elbow - hook), rise: elbowY - hookY},
-        {x: offset + size * elbow, y: elbowY, width: size * (tip - elbow), rise: bottom - elbowY},
-        {x: offset + size * tip, y: bottom, width: size * (shoulder - tip), rise: top - bottom},
-        // LibreOffice's unscaled radical metric yields a 0.4pt rule at 12pt.
-        // Scale with the equation font, independently of the stretched hook.
-        {x: offset + size * shoulder, y: top, width: box.width - offset - size * (shoulder + (index ? 0 : 0.05)), thickness: size / 30}
-      );
+      const font = docxMathSymbolFont();
+      const outline = font.getGlyphOutline(0x221a).filter(point => "x" in point);
+      const left = Math.min(...outline.map(point => point.x)), right = Math.max(...outline.map(point => point.x));
+      const bottom = Math.min(...outline.map(point => point.y)), top = Math.max(...outline.map(point => point.y));
+      const border = size / 20, thickness = size / 30;
+      // SmRootSymbolNode adds 10% to the operand height, then AdaptToY
+      // corrects against the glyph rectangle including its frozen font border.
+      const height = (radicand.ascent + radicand.descent / 2) * 1.1;
+      const symbolSize = height * height / ((top - bottom) * height + 2 * border);
+      const symbolWidth = (right - left) * size + 2 * border;
+      const bounds = mathBounds(radicand);
+      const degreeX = index ? Math.min(symbolWidth * 0.3, symbolWidth * 0.7 - index.width - border) : 0;
+      const offset = Math.max(0, -degreeX);
+      const x = offset + border - left * size;
+      const y = -radicand.descent / 2 + border - bottom * symbolSize;
+      const glyphTop = y + top * symbolSize;
+      // Preserve the established degree clearance, including tall operands.
+      if (index) place(index, offset + degreeX, radicand.ascent - index.ascent + size * 0.1894);
+      box.runs.push({text: "√", italic: false, symbol: true, x, y, size: symbolSize, scaleX: size / symbolSize});
+      place(radicand, offset + symbolWidth - bounds.left, 0);
+      const barX = x + font.measureTextWidth("√", size);
+      box.bars.push({x: barX, y: glyphTop - thickness / 2,
+        width: bounds.right - bounds.left + border, thickness});
+      box.width = Math.max(box.width, barX + bounds.right - bounds.left + border);
+      box.ascent = Math.max(box.ascent, glyphTop + border);
     } else if (node.localName === "sPre") {
       const properties = node.children[0]?.localName === "sPrePr" ? node.children[0] : undefined;
       const children = properties ? node.children.slice(1) : node.children;

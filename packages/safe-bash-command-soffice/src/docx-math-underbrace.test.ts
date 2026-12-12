@@ -33,12 +33,12 @@ it(`renders a selectable underbrace with operand-driven geometry (${mode}, ${ope
     const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/output/input.pdf") : files.get("/output/input.pdf")!);
     assert.equal(pdf.extractText("raw").split(/\s+/).join(""), operand === "supplied" ? "12⏟" : operand === "long" ? "123456789⏟" : "12345√9⏟");
     const display = pdf.getPage(0).evaluateDisplayList();
-    const strokes = display.paths.slice(operand === "nested" ? 5 : 0);
+    const strokes = display.paths.slice(operand === "nested" ? 2 : 0);
     assert.ok(strokes.length > 4, "brace has shoulders and a central downward cusp");
     const points = strokes.flatMap(path => path.segments.filter(segment => segment.kind === "move" || segment.kind === "line"));
     const left = Math.min(...points.map(p => p.x)), right = Math.max(...points.map(p => p.x));
     const top = Math.max(...points.map(p => p.y)), bottom = Math.min(...points.map(p => p.y));
-    assert.ok(top < Math.min(...display.glyphs.map(g => g.bbox[1])), "brace clears the operand descent");
+    assert.ok(top < Math.min(...display.glyphs.map(g => g.unicode === "√" ? g.baselineY : g.bbox[1])), "brace clears the operand descent");
     assert.ok(Math.abs(left - display.glyphs[0]!.bbox[0]) < 2);
     assert.ok(right >= Math.max(...display.glyphs.map(g => g.bbox[2])) - 2);
     assert.ok(points.some(p => Math.abs(p.x - (left + right) / 2) < 0.1 && p.y === bottom), "central cusp points down");

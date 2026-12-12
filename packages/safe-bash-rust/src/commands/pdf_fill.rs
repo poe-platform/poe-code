@@ -292,6 +292,53 @@ impl<'a> Fill<'_, 'a> {
             })
             .unwrap_or_else(|| "Yes".into())
     }
+    fn radio_selection(
+        &mut self,
+        d: &Dict<'a>,
+        kids: &[Value<'a>],
+        value: &str,
+    ) -> Result<Option<(usize, Value<'a>)>, String> {
+        if value == "Off" {
+            return Ok(None);
+        }
+        if let Some(Value::Array(options)) = self.attr(d, b"Opt") {
+            for (index, (option, kid)) in options.iter().zip(kids).enumerate() {
+                self.objects.tokens = self.objects.tokens.checked_sub(1).ok_or(LIMIT)?;
+                let Some((_, option @ Value::String { .. })) = self.resolve(option) else {
+                    continue;
+                };
+                if text(&option).as_deref() != Some(value) {
+                    continue;
+                }
+                let Some((_, Value::Dict(widget))) = self.resolve(kid) else {
+                    continue;
+                };
+                if let Some(normal) = self.normal_states(&widget)
+                    && let Some((key, _)) = normal
+                        .iter()
+                        .find(|(key, _)| pdf_string::name(key) != "Off")
+                {
+                    let mut state = vec![b'/'];
+                    state.extend_from_slice(key);
+                    return Ok(Some((index, Value::Word(state.into()))));
+                }
+            }
+        }
+        for (index, kid) in kids.iter().enumerate() {
+            self.objects.tokens = self.objects.tokens.checked_sub(1).ok_or(LIMIT)?;
+            if let Some((_, Value::Dict(widget))) = self.resolve(kid)
+                && let Some(normal) = self.normal_states(&widget)
+                && let Some((key, _)) = normal
+                    .iter()
+                    .find(|(key, _)| pdf_string::name(key) == value)
+            {
+                let mut state = vec![b'/'];
+                state.extend_from_slice(key);
+                return Ok(Some((index, Value::Word(state.into()))));
+            }
+        }
+        Ok(None)
+    }
     fn draw_widgets(
         &mut self,
         d: &mut Dict<'a>,
@@ -481,17 +528,37 @@ impl<'a> Fill<'_, 'a> {
                     Input::Values(values) => values.first().map(String::as_str).unwrap_or(""),
                     Input::Text(s) => s,
                 };
+                let selection = if a.flags & (1 << 15) != 0 {
+                    self.radio_selection(
+                        &d,
+                        kids.as_ref().map_or(&[], |(_, ks)| ks.as_slice()),
+                        state,
+                    )?
+                } else {
+                    None
+                };
+                // Keep the appearance key's spelling, including PDF name escapes.
+                let appearance = selection
+                    .as_ref()
+                    .map_or_else(|| name(state), |(_, state)| state.clone());
+                let state = text(&appearance).ok_or(BAD)?;
                 set(&mut d, b"FT", word(b"/Btn"));
-                set(&mut d, b"V", name(state));
-                set(&mut d, b"AS", name(state));
+                set(&mut d, b"V", appearance.clone());
+                set(&mut d, b"AS", appearance.clone());
                 if let Some((_, ks)) = &mut kids {
-                    for k in ks {
+                    for (index, k) in ks.iter_mut().enumerate() {
                         if let Some((r, Value::Dict(mut child))) = self.resolve(k) {
-                            let off = self.normal_states(&child).is_some_and(|n| {
+                            let off = selection.as_ref().is_some_and(|(selected, _)| {
+                                a.flags & (1 << 25) == 0 && index != *selected
+                            }) || self.normal_states(&child).is_some_and(|n| {
                                 !n.is_empty()
                                     && !n.iter().any(|(k, _)| pdf_string::name(k) == state)
                             });
-                            set(&mut child, b"AS", name(if off { "Off" } else { state }));
+                            set(
+                                &mut child,
+                                b"AS",
+                                if off { name("Off") } else { appearance.clone() },
+                            );
                             self.put(r, Value::Dict(child), k);
                         }
                     }

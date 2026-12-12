@@ -1,3 +1,4 @@
+import { radioSelectionSteps } from "./radio-selection.js";
 import { PdfNameIndex } from "../cos/name-index.js";
 import { formAppearanceFontSteps } from "./form-appearance-font.js";
 import { listAppearanceSteps } from "./list-appearance.js";
@@ -161,13 +162,21 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       if (update) {
         const value = Array.isArray(update.value) ? update.value[0] ?? "" : update.value;
         if (typeof value === "boolean" || inherited.ft === "Btn") {
-          const chosen = typeof value === "string" ? value : value ? await onValue(field.location) : "Off";
+          let chosen = typeof value === "string" ? value : value ? await onValue(field.location) : "Off";
+          let selection;
+          if (inherited.ff & (1 << 15)) {
+            const steps = radioSelectionSteps(field.value, chosen, true);
+            let next = steps.next();
+            while (!next.done) { await checkpoint(); next = steps.next(await resolve(next.value)); }
+            selection = next.value;
+            chosen = selection?.state ?? chosen;
+          }
           const state = cosName(chosen);
           dictSet(field.value, "FT", cosName("Btn")); dictSet(field.value, "V", state); dictSet(field.value, "AS", state); await store.set(field.owner);
           if (kids?.value.kind === "array") for (let i = 0; i < kids.value.items.length; i++) {
             await checkpoint(); const kid = await locate(itemLocation(kids.location, i, kids.value.items[i]!)); if (kid?.value.kind !== "dict") continue;
             const normal = await locate(child(child(kid.location, "AP"), "N"));
-            const selected = normal?.value.kind === "dict" && normal.value.entries.length ? cosName(chosen !== "Off" && dictGet(normal.value, chosen) !== undefined ? chosen : "Off") : state;
+            const selected = normal?.value.kind === "dict" && normal.value.entries.length ? cosName(chosen !== "Off" && dictGet(normal.value, chosen) !== undefined && (!selection || !!(inherited.ff & (1 << 25)) || i === selection.index) ? chosen : "Off") : state;
             dictSet(kid.value, "AS", selected); await store.set(kid.owner);
           }
           continue;
@@ -205,13 +214,24 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       if (!force && hasNormal) continue;
       if (inherited.ft === "Btn") {
         const state = value?.kind === "name" ? value.decoded : value?.kind === "string" ? decodePdfString(value) : "Off";
+        let selection;
+        if ((inherited.ff & (1 << 15)) && !(inherited.ff & (1 << 25))) {
+          const steps = radioSelectionSteps(field.value, state, false);
+          let next = steps.next();
+          while (!next.done) {
+            await checkpoint();
+            const node = next.value;
+            next = steps.next(node?.kind === "ref" ? (await locate({ reference: node, path: [] }))?.value : node);
+          }
+          selection = next.value;
+        }
         if (kids?.value.kind === "array") for (let i = 0; i < kids.value.items.length; i++) {
           await checkpoint(); const kid = await locate(itemLocation(kids.location, i, kids.value.items[i]!));
           if (kid?.value.kind !== "dict") continue;
           const normal = await locate(child(child(kid.location, "AP"), "N"));
           if (!force && normal?.value.kind === "dict") continue;
           const saved = await resolve(dictGet(kid.value, "AS"));
-          const selected = state !== "Off" && (normal?.value.kind === "dict"
+          const selected = state !== "Off" && (!selection || selection.index === i) && (normal?.value.kind === "dict"
             ? dictGet(normal.value, state) !== undefined
             : saved?.kind === "name" && saved.decoded === state);
           dictSet(kid.value, "AS", cosName(selected ? state : "Off")); await store.set(kid.owner);

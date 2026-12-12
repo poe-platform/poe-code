@@ -1,3 +1,4 @@
+import { radioSelectionSteps } from "./radio-selection.js";
 import { formAppearanceFontSteps } from "./form-appearance-font.js";
 import { serializeFormAppearanceChunks } from "./form-appearance-chunks.js";
 import { listAppearanceSteps } from "./list-appearance.js";
@@ -407,20 +408,29 @@ export function setDocumentFormField(
     const existingFt = existing.inheritedFt || (ftNode?.kind === "name" ? ftNode.decoded : "");
     if (typeof value === "boolean" || existingFt === "Btn") {
       const buttonValue = Array.isArray(value) ? value[0] ?? "" : value;
-      const state = typeof buttonValue === "string" ? buttonValue : buttonValue ? resolveCheckboxOnValue(doc, existing.dict) : "Off";
+      let state = typeof buttonValue === "string" ? buttonValue : buttonValue ? resolveCheckboxOnValue(doc, existing.dict) : "Off";
+      const radio = !!(existing.inheritedFf & (1 << 15));
+      let selection;
+      if (radio) {
+        const steps = radioSelectionSteps(existing.dict, state, true);
+        let next = steps.next();
+        while (!next.done) next = steps.next(doc.resolve(next.value));
+        selection = next.value;
+        state = selection?.state ?? state;
+      }
       const targetState = cosName(state);
       dictSet(existing.dict, "FT", cosName("Btn"));
       dictSet(existing.dict, "V", targetState);
       dictSet(existing.dict, "AS", targetState);
       const kidsArr = doc.resolveArray(dictGet(existing.dict, "Kids"));
       if (kidsArr) {
-        for (const kid of kidsArr.items) {
+        for (const [index, kid] of kidsArr.items.entries()) {
           const kidDict = doc.resolveDict(kid);
           if (kidDict) {
             const ap = doc.resolveDict(dictGet(kidDict, "AP"));
             const nDict = ap ? doc.resolveDict(dictGet(ap, "N")) : undefined;
             if (nDict && nDict.entries.length > 0) {
-              const supportsChosen = state !== "Off" && dictGet(nDict, state) !== undefined;
+              const supportsChosen = state !== "Off" && dictGet(nDict, state) !== undefined && (!selection || !!(existing.inheritedFf & (1 << 25)) || index === selection.index);
               dictSet(kidDict, "AS", cosName(supportsChosen ? state : "Off"));
             } else {
               dictSet(kidDict, "AS", targetState);
@@ -583,8 +593,15 @@ export function* generateDocumentFormAppearancesSteps(doc: ParsedCosDocument): G
             : vNode?.kind === "string"
               ? decodePdfString(vNode)
               : "Off";
+        let selection;
+        if ((entry.inheritedFf & (1 << 15)) && !(entry.inheritedFf & (1 << 25))) {
+          const steps = radioSelectionSteps(entry.dict, stateStr, false);
+          let next = steps.next();
+          while (!next.done) { if (++work % 16 === 0) yield; next = steps.next(doc.resolve(next.value)); }
+          selection = next.value;
+        }
         const kids = doc.resolveArray(dictGet(entry.dict, "Kids"));
-        if (kids) for (const kid of kids.items) {
+        if (kids) for (const [index, kid] of kids.items.entries()) {
           if (++work % 16 === 0) yield;
           const widget = doc.resolveDict(kid);
           if (!widget) continue;
@@ -592,7 +609,7 @@ export function* generateDocumentFormAppearancesSteps(doc: ParsedCosDocument): G
           const normal = ap ? doc.resolveDict(dictGet(ap, "N")) : undefined;
           if (!forceAll && normal) continue;
           const state = doc.resolve(dictGet(widget, "AS"));
-          const selected = stateStr !== "Off" && (normal
+          const selected = stateStr !== "Off" && (!selection || selection.index === index) && (normal
             ? dictGet(normal, stateStr) !== undefined
             : state?.kind === "name" && state.decoded === stateStr);
           dictSet(widget, "AS", cosName(selected ? stateStr : "Off"));

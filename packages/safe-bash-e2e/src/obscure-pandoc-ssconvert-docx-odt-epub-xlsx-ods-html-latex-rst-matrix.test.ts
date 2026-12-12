@@ -179,7 +179,7 @@ echo "OK_PANDOC_CSV_TSV"`);
   it("13. pandoc EPUB and PDF generation verified via pandoc readback and pdftotext", async () => {
     const h = await SafeBashE2EHarness.create();
     try {
-      const res = await h.exec("set -euo pipefail\nprintf '# Book\\n\\nChapter 1 content.\\n' | pandoc -f markdown -o book.epub --epub-title=\"My Book\" 2>/dev/null\npandoc book.epub -t plain 2>/dev/null > from_epub.txt\ngrep -q \"^Book$\" from_epub.txt\ngrep -q \"^Chapter 1 content.$\" from_epub.txt\n\nprintf '# Invoice\\n\\nTotal due: 500.\\n' | pandoc -f markdown -o invoice.pdf\npdftotext invoice.pdf - | grep -q \"Invoice\"\npdftotext invoice.pdf - | grep -q \"Total due: 500.\"\necho \"OK_PANDOC_EPUB_PDF\"");
+      const res = await h.exec("set -euo pipefail\nprintf '# Book\\n\\nChapter 1 content.\\n' | pandoc -f markdown -o book.epub --epub-title=\"My Book\" 2>/dev/null\npandoc book.epub -t plain 2>/dev/null > from_epub.txt\ngrep -q \"^Book$\" from_epub.txt\ngrep -q \"^Chapter 1 content.$\" from_epub.txt\n\nprintf '# Invoice\\n\\nTotal due: 500.\\n' | pandoc -f markdown -o invoice.pdf\npdftotext invoice.pdf - | grep \"Invoice\" >/dev/null\npdftotext invoice.pdf - | grep \"Total due: 500.\" >/dev/null\necho \"OK_PANDOC_EPUB_PDF\"");
       assert.equal(res.exitCode, 0, `stderr: ${res.stderr}`);
       assert.match(res.stdout, /OK_PANDOC_EPUB_PDF/);
     } finally {

@@ -184,8 +184,8 @@ DOT
       dot -Tpdf /workspace/v1.dot -o /workspace/v1_copy.pdf
       dot -Tpdf /workspace/v2.dot -o /workspace/v2.pdf
       pdfinfo /workspace/v1.pdf | grep -Eq "Pages:[[:space:]]+1"
-      pdftotext /workspace/v1.pdf - | grep -q "Build Artifact"
-      pdftotext /workspace/v1.pdf - | grep -q "Publish Package"
+      pdftotext /workspace/v1.pdf - | grep "Build Artifact" >/dev/null
+      pdftotext /workspace/v1.pdf - | grep "Publish Package" >/dev/null
       diffpdf /workspace/v1.pdf /workspace/v1_copy.pdf
       if diffpdf /workspace/v1.pdf /workspace/v2.pdf >/dev/null; then
         echo "Expected PDFs to differ" >&2
@@ -625,7 +625,7 @@ SQL
       dot -Tjson /workspace/deps.dot -o /workspace/deps.json
       tar -czf /workspace/report.tar.gz -C /workspace deps.dot deps.svg deps.pdf deps.json
       files=$(tar -tzf /workspace/report.tar.gz | sort | paste -sd, -)
-      pdftotext /workspace/deps.pdf - | grep -q "310 rps"
+      pdftotext /workspace/deps.pdf - | grep "310 rps" >/dev/null
       edges=$(jq -r '.edges | length' /workspace/deps.json)
       echo "$files:$edges"
     `);

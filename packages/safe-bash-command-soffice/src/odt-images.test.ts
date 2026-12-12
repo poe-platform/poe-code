@@ -99,7 +99,12 @@ for (const mode of ["cancel", "budget"] as const) it(`keeps ODT image publicatio
 });
 
 it("publishes image data in bounded chunks and cancels during retained processing", async () => {
-  const pixels = Uint8Array.from({length: 128 * 128 * 4}, (_, at) => at % 4 === 3 ? 255 : (at * 73 + Math.floor(at / 7)) % 256);
+  // Incompressible pixels keep this a multi-chunk publication after PDF compression.
+  let seed = 42;
+  const pixels = Uint8Array.from({length: 128 * 128 * 4}, (_, at) => {
+    seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+    return at % 4 === 3 ? 255 : seed & 255;
+  });
   const input = createStoredZipArchive({
     "content.xml": encode('<office xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink"><text:p>Before</text:p><text:p><draw:frame text:anchor-type="as-char" svg:width="72pt" svg:height="72pt"><draw:image xlink:href="Pictures/image.png"/></draw:frame></text:p><text:p>After</text:p></office>'),
     "Pictures/image.png": encodePng({width: 128, height: 128, data: pixels})

@@ -33,10 +33,14 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
   title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
-  let exportNotes = true;
+  let exportNotes = true, losslessImages = true;
   if (filterOptions?.trim().startsWith("{")) {
     try {
-      const option = JSON.parse(filterOptions).ExportNotes;
+      const options = JSON.parse(filterOptions);
+      const compression = options.UseLosslessCompression;
+      const lossless = compression && typeof compression === "object" ? compression.value : compression;
+      losslessImages = lossless !== false && lossless !== "false";
+      const option = options.ExportNotes;
       const value = option && typeof option === "object" ? option.value : option;
       exportNotes = value !== false && value !== "false";
     } catch { /* Malformed filters retain the default PDF export settings. */ }
@@ -222,9 +226,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     if (image) {
       if (measuring) continue;
-      const retained = await retainPdfImage(storage, image, signal);
+      const retained = await retainPdfImage(storage, image, signal, losslessImages);
       if (!retained) throw new Error("Invalid referenced DOCX image");
-      if (retained.jpeg) await decodeJpegToStorage({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, storage, signal);
+      if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
       const margins = image.margins;
       const boxWidth = image.width + (margins?.left ?? 0) + (margins?.right ?? 0);
       const boxHeight = image.height + (margins?.top ?? 0) + (margins?.bottom ?? 0);
@@ -538,9 +542,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             signal.throwIfAborted();
             if (image.textOffset > previousText) imageTop -= 16;
             previousText = image.textOffset;
-            const retained = await retainPdfImage(storage, image, signal);
+            const retained = await retainPdfImage(storage, image, signal, losslessImages);
             if (!retained) throw new Error("Invalid referenced DOCX image");
-            if (retained.jpeg) await decodeJpegToStorage({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, storage, signal);
+            if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
             const scale = Math.min(1, Math.max(1, cellWidth - 12) / image.width);
             const imageWidth = image.width * scale, imageHeight = image.height * scale;
             await pdf.append(`q\n${x} ${bottom} ${cellWidth} ${height} re\nW n\n`);
@@ -1121,9 +1125,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           } else {
             let image = storyImages.get(run.image.position);
             if (!image) {
-              const retained = await retainPdfImage(storage, {...run.image, width: run.width, height: run.height}, signal);
+              const retained = await retainPdfImage(storage, {...run.image, width: run.width, height: run.height}, signal, losslessImages);
               if (!retained) throw new Error("Invalid referenced DOCX header/footer image");
-              if (retained.jpeg) await decodeJpegToStorage({size: run.image.size, read: (offset, length) => storage.read(run.image.position + offset, length)}, storage, signal);
+              if (retained.jpeg && retained.position === run.image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
               image = retained; storyImages.set(run.image.position, image);
             }
             await pdf.image(image, {x: finalLayout.left + run.x, y: baseline, width: run.width, height: run.height});

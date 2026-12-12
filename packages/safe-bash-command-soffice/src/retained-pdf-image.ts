@@ -1,10 +1,10 @@
-import { decodePngToStorage } from "@poe-code/image-ast";
+import { encodeJpegFromStorage, decodePngToStorage } from "@poe-code/image-ast";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { RetainedImage } from "./retained-blocks.js";
 
 /** Image samples and encoded payloads remain in the document's caller backing. */
-export async function retainPdfImage(storage: PagedStorage, image: RetainedImage, signal: AbortSignal) {
+export async function retainPdfImage(storage: PagedStorage, image: RetainedImage, signal: AbortSignal, lossless = true) {
   const source = {size: image.size, read: (position: number, length: number) => storage.read(image.position + position, length)};
   const signature = await source.read(0, Math.min(8, image.size));
   if (image.size > 8 && signature[0] === 137 && signature[1] === 80 && signature[2] === 78 && signature[3] === 71) {
@@ -30,7 +30,32 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
       }
       await storage.write(rgb + first * 3, colors); await storage.write(alpha + first, mask); await yieldTurn(signal);
     }
-    return {width: decoded.width, height: decoded.height, components: 3, jpeg: false, position: rgb, size: count * 3, alpha: transparent ? alpha : 0};
+    const jpeg = !lossless && !transparent;
+    async function* compressedRgb() {
+      let offset = 0;
+      const stream = new ReadableStream<BufferSource>({
+        async pull(controller) {
+          try {
+            signal.throwIfAborted();
+            if (offset === count * 3) { controller.close(); return; }
+            const bytes = await storage.read(rgb + offset, Math.min(16384, count * 3 - offset));
+            offset += bytes.length; controller.enqueue(new Uint8Array(bytes));
+          } catch (error) { controller.error(error); }
+        }
+      }).pipeThrough(new CompressionStream("deflate"));
+      const reader = stream.getReader();
+      try { for (;;) { const item = await reader.read(); if (item.done) return; yield item.value; } }
+      finally { await reader.cancel(); reader.releaseLock(); }
+    }
+    // Only bounded codec chunks enter host memory; the payload stays in caller storage.
+    let position = 0, size = 0;
+    for await (const bytes of jpeg ? encodeJpegFromStorage(decoded, storage, signal, {quality: 90}) : compressedRgb()) {
+      signal.throwIfAborted();
+      const start = await storage.append(bytes);
+      position ||= start; size += bytes.length;
+      await yieldTurn(signal);
+    }
+    return {width: decoded.width, height: decoded.height, components: 3, jpeg, position, size, alpha: transparent ? alpha : 0};
   }
   if (image.size > 3 && signature[0] === 255 && signature[1] === 216) {
     let width = 1, height = 1, components = 3, position = 2, work = 0;

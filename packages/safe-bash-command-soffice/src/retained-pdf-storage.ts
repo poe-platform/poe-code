@@ -565,7 +565,7 @@ export class RetainedPdf {
       const get = async (offset: number) => Number(await images.get(BigInt(index * 7 + offset)));
       const width = await get(0), height = await get(1), components = await get(2), jpeg = await get(3), position = await get(4), size = await get(5), alpha = await get(6), number = 6 + outputPages * 2 + index * 2;
       const common = {Type: cosName("XObject"), Subtype: cosName("Image"), Width: cosNumber(width), Height: cosNumber(height), BitsPerComponent: cosNumber(8)};
-      yield {...object(number, cosDict({...common, ColorSpace: cosName(components === 1 ? "DeviceGray" : components === 4 ? "DeviceCMYK" : "DeviceRGB"), ...(jpeg ? {Filter: cosName("DCTDecode")} : {}), ...(alpha ? {SMask: cosRef(number + 1)} : {})})), stream: {length: size, chunks: read(position, size)}};
+      yield {...object(number, cosDict({...common, ColorSpace: cosName(components === 1 ? "DeviceGray" : components === 4 ? "DeviceCMYK" : "DeviceRGB"), Filter: cosName(jpeg ? "DCTDecode" : "FlateDecode"), ...(alpha ? {SMask: cosRef(number + 1)} : {})})), stream: {length: size, chunks: read(position, size)}};
       if (alpha) yield {...object(number + 1, cosDict({...common, ColorSpace: cosName("DeviceGray")})), stream: {length: width * height, chunks: read(alpha, width * height)}};
     }
     for (const [index, name] of (["Helvetica-Oblique", "Helvetica-BoldOblique"] as const).entries())

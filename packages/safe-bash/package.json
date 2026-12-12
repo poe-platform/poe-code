@@ -4502,7 +4502,7 @@
     "esbuild": "0.28.1",
     "miniflare": "4.20260708.1",
     "@poe-code/safe-playwright-cloudflare": "npm:@poe-platform/safe-playwright-cloudflare@0.0.1",
-    "safe-bash-command-ruby": "npm:@poe-platform/safe-bash-command-ruby@0.0.3",
+    "safe-bash-command-ruby": "npm:@poe-platform/safe-bash-command-ruby@0.0.14",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
     "@poe-code/media-codecs": "npm:@poe-platform/media-codecs@0.0.13",
     "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.1"

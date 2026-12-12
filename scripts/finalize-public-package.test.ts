@@ -5,27 +5,22 @@ import { finalizePublicPackage, publicBundledManifest, removeDevelopmentArtifact
 vi.mock("node:fs", async () => ({ default: (await import("memfs")).fs }));
 
 describe("standalone public npm artifacts", () => {
-  it("strips only debug sections from the Python and Ruby runtimes without changing their executable behavior", () => {
+  it("strips only debug sections from the Python runtime without changing its executable behavior", () => {
     const root = "/package";
     const executable = Buffer.from("0061736d010000000105016000017f0302010007070103616e7300000a06010400412a0b", "hex");
     const original = Buffer.concat([executable, Buffer.from([0, 13, 11]), Buffer.from(".debug_infox")]);
-    const targets = [
-      "dist/node_modules/@antonz/python-wasi/dist/python.wasm",
-      "dist/node_modules/safe-bash-command-ruby/dist/runtime/ruby.wasm"
-    ];
+    const target = "dist/node_modules/@antonz/python-wasi/dist/python.wasm";
     vol.reset();
     vol.fromJSON({ [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }) });
-    for (const filename of [...targets, "dist/other.wasm"]) {
+    for (const filename of [target, "dist/other.wasm"]) {
       fs.mkdirSync(root + "/" + filename.slice(0, filename.lastIndexOf("/")), { recursive: true });
       fs.writeFileSync(root + "/" + filename, original);
     }
     removeDevelopmentArtifacts(root);
-    for (const filename of targets) {
-      const result = fs.readFileSync(root + "/" + filename);
-      expect(result).toEqual(executable);
-      const module = new WebAssembly.Module(result);
-      expect((new WebAssembly.Instance(module).exports.ans as () => number)()).toBe(42);
-    }
+    const result = fs.readFileSync(root + "/" + target);
+    expect(result).toEqual(executable);
+    const module = new WebAssembly.Module(result);
+    expect((new WebAssembly.Instance(module).exports.ans as () => number)()).toBe(42);
     expect(fs.readFileSync(root + "/dist/other.wasm")).toEqual(original);
   });
   it.each([["0.0.1", true], ["0.0.13", true], ["0.0.2", false]] as const)("keeps corresponding media sources available for %s", (version, pinnedSources) => {
@@ -113,7 +108,6 @@ describe("standalone public npm artifacts", () => {
       "dist/node_modules/other/index.cjs.map",
       "dist/node_modules/other/index.d.mts.map",
       "dist/node_modules/other/index.d.cts.map",
-      "dist/node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/libruby-static.a",
       "dist/node_modules/safe-bash-command-ssconvert/dist/testing/worker-runtime-fixture.js",
       "dist/node_modules/fengari/test/lvm.test.js",
       "dist/node_modules/zod/src/v3/tests/string.test.ts",

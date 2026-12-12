@@ -611,7 +611,7 @@ describe("Safe Bash bundled dependency materialization", () => {
       { location: selected, dependencies: Object.fromEntries(owners.map(name => [name, "1.0.0"])), to: nodes.map(node => node.location) },
       ...nodes
     ]));
-    const omitted = ["safe-bash-command-ssconvert/dist/testing", "safe-bash-command-ruby/dist/runtime/usr/local/lib/libruby-static.a"];
+    const omitted = ["safe-bash-command-ssconvert/dist/testing"];
     const retained = ["safe-bash-command-ssconvert/dist/index.d.ts", "safe-bash-command-ruby/dist/runtime/usr/local/lib/ruby/test/unit.rb", "other/dist/testing"];
     vol.fromJSON(Object.fromEntries([
       ...nodes.map(node => [node.path + "/package.json", JSON.stringify({ name: node.name, version: node.version })]),

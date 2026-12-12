@@ -11,7 +11,6 @@ export const sourceMapSuffixes = [".js.map", ".mjs.map", ".cjs.map", ".d.ts.map"
 // Do not remove test-named directories generally: Ruby's lib/test is runtime.
 export const developmentArtifactPaths = [
   "node_modules/safe-bash-command-ssconvert/dist/testing",
-  "node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/libruby-static.a",
   "node_modules/fengari/test",
   "node_modules/zod/src/v3/tests",
   "node_modules/zod/src/v3/benchmarks",
@@ -56,15 +55,11 @@ export function removeDevelopmentArtifacts(directory) {
   }
   if (JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8")).name !== "@poe-platform/safe-bash") return;
   shareBundledFontData(directory);
-  for (const filename of [
-    "dist/node_modules/@antonz/python-wasi/dist/python.wasm",
-    "dist/node_modules/safe-bash-command-ruby/dist/runtime/ruby.wasm"
-  ]) {
-    const target = path.join(directory, filename);
-    if (!fs.existsSync(target)) continue;
-    const original = fs.readFileSync(target);
+  const python = path.join(directory, "dist/node_modules/@antonz/python-wasi/dist/python.wasm");
+  if (fs.existsSync(python)) {
+    const original = fs.readFileSync(python);
     const stripped = stripWasmDebug(original);
-    if (stripped !== original) fs.writeFileSync(target, stripped);
+    if (stripped !== original) fs.writeFileSync(python, stripped);
   }
   fs.rmSync(path.join(directory, "dist/node_modules/@formatjs/intl-numberformat/locale-data"), { recursive: true, force: true });
   const media = path.join(directory, "dist/node_modules/@poe-code/media-codecs");

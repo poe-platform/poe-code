@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
+import { decodePngImage } from "@poe-code/image-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
@@ -42,6 +43,10 @@ for (const [name, width, blue, filled, triangle, dash = []] of [
       assert.ok(Math.abs(outline.strokeWidth!-width)<0.02,"matches recorded WASM line width within unit rounding");
       assert.deepEqual(outline.segments,triangle ? [
         {kind:"move",x:72,y:396},{kind:"line",x:144,y:468},{kind:"line",x:216,y:396},{kind:"close"}
+      ] : dash.length ? [
+        {kind:"move",x:144,y:396},{kind:"line",x:72,y:396},
+        {kind:"line",x:72,y:468},{kind:"line",x:216,y:468},
+        {kind:"line",x:216,y:396},{kind:"close"}
       ] : [{kind:"rect",x:72,y:396,width:144,height:72}]);
     }
     const fills=paths.filter(path=>path.fillColor?.r===1&&path.fillColor.g===0&&path.fillColor.b===0);
@@ -51,7 +56,8 @@ for (const [name, width, blue, filled, triangle, dash = []] of [
 
 // Width-relative arrays recorded from LibreOffice WASM 24.8.8.
 for (const [pattern, lengths] of [
-  ["solid", []], ["lgDash", [8, 3]],
+  ["solid", []], ["dash", [4, 3]], ["dot", [1, 3]],
+  ["dashDot", [4, 3, 1, 3]], ["lgDash", [8, 3]],
   ["lgDashDot", [8, 3, 1, 3]], ["lgDashDotDot", [8, 3, 1, 3, 1, 3]]
 ] as const) for (const width of [2, 6]) for (const filled of [false, true]) {
   it(`preserves ${pattern} vector outlines at ${width}pt with fill ${filled}`, async () => {
@@ -76,17 +82,52 @@ for (const [pattern, lengths] of [
       });
       assert.equal(result.exitCode, 0, stderr);
       assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
-      const paths = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().paths;
+      const page = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0);
+      const paths = page.evaluateDisplayList().paths;
       const outlines = paths.filter(path => path.strokeColor);
       assert.equal(outlines.length, 1, "retains the outline as a vector path");
       const outline = outlines[0]!;
       assert.deepEqual(outline.strokeColor, {r: 0, g: 0, b: 1});
       assert.equal(outline.strokeWidth, width);
       assert.deepEqual(outline.dashArray ?? [], lengths.map(length => length * width));
-      assert.deepEqual(outline.segments, [{kind: "rect", x: 72, y: 396, width: 144, height: 72}]);
+      assert.deepEqual(outline.segments, lengths.length ? [
+        {kind: "move", x: 144, y: 396}, {kind: "line", x: 72, y: 396},
+        {kind: "line", x: 72, y: 468}, {kind: "line", x: 216, y: 468},
+        {kind: "line", x: 216, y: 396}, {kind: "close"}
+      ] : [{kind: "rect", x: 72, y: 396, width: 144, height: 72}]);
       const fills = paths.filter(path => path.fillColor?.r === 1 && path.fillColor.g === 0 && path.fillColor.b === 0);
       assert.equal(fills.length, filled ? 1 : 0, "preserves authored fill");
       if (filled) assert.deepEqual(fills[0]!.segments, outline.segments);
+      // WASM's rectangle starts at the bottom midpoint and continues left, up,
+      // right, down and back to the midpoint. Check actual paint on every side,
+      // away from corners and dash ends; matching only the dash array misses phase.
+      const raster = decodePngImage(page.renderToPng({scale: 1}));
+      const color = (x: number, y: number) => {
+        const offset = (y * raster.width + x) * 4;
+        return [...raster.data.subarray(offset, offset + 3)];
+      };
+      for (const side of ["top", "right", "bottom", "left"]) {
+        let painted = 0, gaps = 0;
+        for (let position = 80; position < (side === "top" || side === "bottom" ? 208 : 136); position++) {
+          const x = side === "left" ? 72 : side === "right" ? 216 : position;
+          const y = side === "top" ? 72 : side === "bottom" ? 144 : position;
+          const distance = side === "top" ? position + 72.5 : side === "right" ? position + 216.5
+            : side === "left" ? 215.5 - position : position < 144 ? 143.5 - position : 575.5 - position;
+          let ink = true;
+          if (lengths.length) {
+            let remaining = distance % lengths.reduce((sum, length) => sum + length * width, 0);
+            for (const [index, length] of lengths.entries()) {
+              if (remaining < length * width) { ink = index % 2 === 0; break; }
+              remaining -= length * width;
+            }
+          }
+          assert.deepEqual(color(x, y), ink ? [0, 0, 255] : filled && (side === "top" || side === "left") ? [255, 0, 0] : [255, 255, 255], `${side} at ${position}`);
+          if (ink) painted++; else gaps++;
+        }
+        assert.ok(painted > 0, `${side} has visible outline`);
+        if (lengths.length) assert.ok(gaps > 0, `${side} has visible gaps`);
+      }
+      assert.deepEqual(color(144, 108), filled ? [255, 0, 0] : [255, 255, 255], "preserves the interior");
     } finally { await fs.destroy(); }
   });
 }
@@ -121,7 +162,10 @@ for (const alpha of [100000, 50000]) for (const pattern of ["solid","dash"]) for
     assert.equal(outline.strokeAlpha,alpha/100000);
     assert.equal(outline.strokeWidth,2,"group scale does not inflate authored line width");
     assert.equal(outline.segments.at(-1)?.kind,"close");
-    if(geometry==="rect") assert.deepEqual(outline.segments,[
+    if(geometry==="rect") assert.deepEqual(outline.segments,pattern === "dash" ? [
+      {kind:"move",x:350,y:490},{kind:"line",x:450,y:490},{kind:"line",x:450,y:390},
+      {kind:"line",x:250,y:390},{kind:"line",x:250,y:490},{kind:"close"}
+    ] : [
       {kind:"move",x:450,y:490},{kind:"line",x:250,y:490},{kind:"line",x:250,y:390},{kind:"line",x:450,y:390},{kind:"close"}
     ]);
     if(geometry==="triangle") assert.deepEqual(outline.segments,[

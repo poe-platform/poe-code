@@ -309,6 +309,13 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
             await pdf.append(`${[x!,cy].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,cy].map(formatPdfNumber).join(' ')} l\n${[cx,topY!-height!].map(formatPdfNumber).join(' ')} l\nh ${paint}\n`);
           } else if (geometryKind === 2) {
             await pdf.append(`${[x!,topY!-height!].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,topY!-height!].map(formatPdfNumber).join(' ')} l\nh ${paint}\n`);
+          } else if (hasStroke && strokePattern! > 0) {
+            // Imported rectangles start at the bottom midpoint and travel left.
+            // Dashing follows that contour continuously across all four corners.
+            await pdf.append(`${[cx,topY!-height!].map(formatPdfNumber).join(' ')} m\n`);
+            for (const point of [[x!,topY!-height!],[x!,topY!],[x!+width!,topY!],[x!+width!,topY!-height!]])
+              await pdf.append(`${point.map(formatPdfNumber).join(' ')} l\n`);
+            await pdf.append(`h ${paint}\n`);
           } else await pdf.append(`${[x!,topY!-height!,width!,height!].map(formatPdfNumber).join(' ')} re ${paint}\n`);
         }
         await pdf.append('Q\n');

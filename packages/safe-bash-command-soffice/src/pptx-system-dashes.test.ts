@@ -38,7 +38,11 @@ it(`retains ${preset} outline with fill=${filled} at width ${width}`, async () =
     assert.deepEqual(outline.strokeColor, {r: 0, g: 0, b: 1});
     assert.equal(outline.strokeWidth, width);
     assert.deepEqual(outline.dashArray, lengths.map(length => length * width));
-    assert.deepEqual(outline.segments, [{kind: "rect", x: 72, y: 396, width: 144, height: 72}]);
+    assert.deepEqual(outline.segments, [
+      {kind: "move", x: 144, y: 396}, {kind: "line", x: 72, y: 396},
+      {kind: "line", x: 72, y: 468}, {kind: "line", x: 216, y: 468},
+      {kind: "line", x: 216, y: 396}, {kind: "close"}
+    ]);
     assert.equal(paths.filter(path => path.fillColor?.r === 1 && path.fillColor.g === 0 && path.fillColor.b === 0).length, filled ? 1 : 0);
   } finally { await fs.destroy(); }
 });

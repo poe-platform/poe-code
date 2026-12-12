@@ -33,7 +33,7 @@ for (const retained of [false, true]) for (const removeAll of [false, true]) {
     assert.equal(removal.exitCode, 0, removal.stderr);
     const listed = await run(["--list-attachments", "/out.pdf"]);
     assert.equal(listed.exitCode, 0, listed.stderr);
-    if (removeAll) assert.equal(listed.stdout, "/out.pdf has no embedded files\n");
+    if (removeAll) assert.equal(listed.stdout, "");
     else {
       assert.equal(listed.stdout.split(" -> ")[0], "data.bin");
       assert.equal(listed.stdout.trim().split("\n").length, 1);

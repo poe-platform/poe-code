@@ -154,7 +154,12 @@ export async function* attachmentChunks(document: PdfRetainedDocument, storage: 
       }
     }
     if (key !== undefined && !found) throw new QpdfMissingAttachment(key);
-    if (key === undefined && !hasAttachments) yield* encodeDisplayParts([inputName, " has no embedded files\n"], signal);
+    if (key === undefined && !hasAttachments) {
+      const root = (await document.lookup(document.crossReference.rootRef))?.value;
+      const names = (await document.lookup(root?.kind === "dict" ? dictGet(root, "Names") : undefined))?.value;
+      const tree = await document.lookup(names?.kind === "dict" ? dictGet(names, "EmbeddedFiles") : undefined);
+      if (tree?.value.kind !== "dict" || tree.stream) yield* encodeDisplayParts([inputName, " has no embedded files\n"], signal);
+    }
   } catch (error) {
     if (error instanceof PdfError && error.message.startsWith("Unsupported streaming PDF filter: ")) {
       throw new PdfError(error.code, `Unsupported PDF filter: ${error.message.slice("Unsupported streaming PDF filter: ".length)}`);

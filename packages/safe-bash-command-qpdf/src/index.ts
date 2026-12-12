@@ -1642,7 +1642,13 @@ function* executeQpdfCli(
       }
       outLines.push(line);
     }
-    const listing = !listAttachments ? "" : outLines.length > 0 ? outLines.join("\n") + "\n" : `${inputFile ?? ""} has no embedded files\n`;
+    let listing = outLines.length > 0 ? outLines.join("\n") + "\n" : "";
+    if (listAttachments && !outLines.length) {
+      const root = asDict(baseDoc.cos.resolve(baseDoc.cos.rootRef));
+      const names = root && asDict(baseDoc.cos.resolve(dictGet(root, "Names")));
+      const tree = names && asDict(baseDoc.cos.resolve(dictGet(names, "EmbeddedFiles")));
+      if (!tree) listing = `${inputFile ?? ""} has no embedded files\n`;
+    }
     if (showAttachmentKey !== undefined) {
       const found = entries.find((e) => e.key === showAttachmentKey);
       if (!found) {

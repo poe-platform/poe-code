@@ -397,7 +397,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         if ((style.uri || style.color || style.bold || style.italic || style.underline || style.strike || style.size !== undefined) && value)
           table.styles.push({start: table.cell.length, end: table.cell.length + value.length,
             bold: style.bold ?? false, italic: style.italic ?? false, size: style.size, color: style.color, uri: style.uri,
-            underline: style.underline ?? 0, underlineOffset: -13 / 120,
+            underline: style.underline ?? 0,
             ...(style.strike ? {strike: style.strike, fontStrike: true} : {})});
         table.cell += value;
       }
@@ -408,8 +408,6 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         const size = style.size ?? (kind === "heading" ? 18 : 11);
         // Writer HTML uses HTML_ESC_PROP=80, HTML_ESC_SUPER=33 and HTML_ESC_SUB=-8, in twips.
         styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...run, ...(style.strike ? { fontStrike: true } : {}),
-          // Writer single underlines sit 13/120 em below the baseline.
-          ...(style.underline ? { underlineOffset: -13 / 120 } : {}),
           ...(verticalAlign ? { size: Math.round(size * 0.8 * 20) / 20,
             baselineRise: Math.round(docxFontHeight(size, kind === "heading") * (verticalAlign === "superscript" ? 0.33 : -0.08) * 20) / 20 } : {}) });
       }

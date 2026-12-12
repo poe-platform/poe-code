@@ -97,7 +97,7 @@ test("HTML underlines track wrapped text, spaces, colors and sizes", async () =>
   for (const path of page.paths) {
     const [start, end] = path.segments;
     assert.ok(start?.kind === "move" && end?.kind === "line");
-    assert.ok(Math.abs(path.strokeWidth - 1.2) < 0.001);
+    assert.ok(Math.abs(path.strokeWidth - 1.3) < 0.001);
     assert.deepEqual(path.strokeColor, { r: 1, g: 0, b: 0 });
     assert.ok(start.x >= 56.7 && end.x <= 583.651);
   }
@@ -106,7 +106,7 @@ test("HTML underlines track wrapped text, spaces, colors and sizes", async () =>
     const strokes = page.paths.filter(path => {
       const [start, end] = path.segments;
       return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle &&
-        Math.abs(glyph.baselineY - start.y - glyph.fontSize * 13 / 120) < 0.001;
+        Math.abs(glyph.baselineY - start.y - 2.6) < 0.001;
     });
     assert.equal(strokes.length, Number(glyph.color.r === 1), `underline at ${glyph.unicode}`);
   }
@@ -131,14 +131,21 @@ for (const failure of ["input limit", "output limit", "cancel"] as const) {
   });
 }
 
-for (const size of [12, 24]) {
+// Recorded LibreOffice WASM 24.8.8 Arial controls, in PDF points. Writer rounds
+// the font-derived underline metrics on its 720 dpi device, rather than scaling
+// the 12pt result. The same metrics apply inside cells and in body paragraphs.
+for (const [size, width, offset] of [[8, 0.4, 0.9], [12, 0.6, 1.3], [24, 1.3, 2.6], [36, 1.9, 3.9]] as const)
+for (const container of ["cell", "body"] as const) for (const route of ["command", "file", "async", "sync"] as const) {
   for (const target of ['<u>Target</u>', '<span style="text-decoration:underline">Target</span>', '<u style="text-decoration:none">Target</u>', 'Target']) {
-    test(`HTML cell underline is scoped and size-relative: ${size} ${target}`, async () => {
-      const [page] = await convert(`<table><tr><td style="font-size:${size}pt"> Before ${target} After </td></tr></table>`, "command");
+    test(`HTML ${container} underline matches recorded metrics: ${size} ${target} (${route})`, async () => {
+      const paragraph = `<p style="font-family:Arial;font-size:${size}pt;margin:0">Before ${target} After</p>`;
+      const [page] = await convert(container === "cell" ? `<table><tr><td>${paragraph}</td></tr></table>` : paragraph, route);
       const lines = page!.paths.filter(path => path.segments.length === 2 && path.segments[0]?.kind === "move" && path.segments[1]?.kind === "line");
       const marked = target.includes("underline") || target === "<u>Target</u>";
       assert.equal(lines.length, Number(marked));
+      assert.equal(page!.glyphs.map(glyph => glyph.unicode).join(""), "Before Target After");
       for (const glyph of page!.glyphs) {
+        assert.equal(glyph.fontSize, size);
         const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
         const strokes = lines.filter(path => {
           const [start, end] = path.segments;
@@ -149,8 +156,8 @@ for (const size of [12, 24]) {
         for (const stroke of strokes) {
           const start = stroke.segments[0]!;
           assert.ok(start.kind === "move");
-          assert.ok(Math.abs(stroke.strokeWidth - size * 0.05) < 0.001);
-          assert.ok(Math.abs(glyph.baselineY - start.y - size * 13 / 120) < 0.001);
+          assert.ok(Math.abs(stroke.strokeWidth - width) < 0.001, `width ${stroke.strokeWidth}, expected ${width}`);
+          assert.ok(Math.abs(glyph.baselineY - start.y - offset) < 0.001, `offset ${glyph.baselineY - start.y}, expected ${offset}`);
         }
       }
     });
@@ -171,7 +178,8 @@ test("HTML cell underline ranges survive whitespace, resets, images and followin
     const strokes = page!.paths.filter(path => {
       const [start, end] = path.segments;
       return path.segments.length === 2 && start?.kind === "move" && end?.kind === "line" &&
-        start.x < middle && end.x > middle && Math.abs(glyph.baselineY - start.y - glyph.fontSize * 13 / 120) < 0.001;
+        start.x < middle && end.x > middle && start.y === end.y &&
+        start.y < glyph.baselineY && start.y > glyph.baselineY - glyph.fontSize / 4;
     });
     assert.equal(strokes.length, Number("ABDE".includes(glyph.unicode)), glyph.unicode);
   }

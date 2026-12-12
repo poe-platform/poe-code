@@ -66,16 +66,17 @@ describe("obscure tar, zip, codecs, xxd, od, hexdump, base64/32, hashes, openssl
       magic=$(xxd -p -l 4 data.txt.zst)
       out=$(zstdcat data.txt.zst)
       unzstd -q -c data.txt.zst > restored.txt
-      zstd -o bad.zst data.txt 2>/dev/null
-      bad_rc=$?
+      zstd -o selected.zst data.txt 2>/dev/null
+      output_rc=$?
+      unzstd -q -c selected.zst > selected-restored.txt
       gzip -z data.txt 2>/dev/null
       gz_z_rc=$?
-      cmp -s data.txt restored.txt && echo "magic=$magic out=$out match=yes bad_rc=$bad_rc gz_z_rc=$gz_z_rc"
+      cmp -s data.txt restored.txt && cmp -s data.txt selected-restored.txt && echo "magic=$magic out=$out match=yes output_rc=$output_rc selected_match=yes gz_z_rc=$gz_z_rc"
     `);
     assert.equal(res.exitCode, 0);
     assert.equal(
       res.stdout,
-      "magic=28b52ffd out=zstd_frame_payload_abcdef match=yes bad_rc=2 gz_z_rc=2\n"
+      "magic=28b52ffd out=zstd_frame_payload_abcdef match=yes output_rc=0 selected_match=yes gz_z_rc=2\n"
     );
   });
 

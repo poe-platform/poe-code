@@ -344,7 +344,6 @@
     "tests/fs/real/cancellation-regression.test.ts": 341,
     "tests/fs/real/conformance.test.ts": 328,
     "tests/fs/real/copy-identity.test.ts": 303,
-    "tests/fs/real/metadata-review/classification.test.ts": 214,
     "tests/fs/real/rmdir.test.ts": 270,
     "tests/fs/real/stress.test.ts": 436,
     "tests/fs/real/timestamps.test.ts": 223,

@@ -722,9 +722,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const styleXml = styles ? await open(styles) : undefined;
               let properties: Awaited<ReturnType<typeof retainDocxParagraphProperties>>;
               let storyRuns: Awaited<ReturnType<typeof retainDocxRunProperties>>;
+              let storyFonts: Awaited<ReturnType<typeof retainDocxFonts>>;
               try {
                 properties = await retainDocxParagraphProperties(story, styleXml, storage, context);
                 storyRuns = await retainDocxRunProperties(story, styleXml, storage, context, true);
+                const themeXml = fontTheme ? await open(fontTheme) : undefined;
+                try { storyFonts = await retainDocxFonts(story, styleXml, storage, context, themeXml); }
+                finally { await themeXml?.xml.close(); }
               }
               finally { await styleXml?.xml.close(); }
               let style: DocxStoryStyle = {};
@@ -743,7 +747,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 }
                 if (token.kind !== "start-name") continue;
                 const name = await story.name(token.range);
-                if (name === "r") style = {};
+                if (name === "r") {
+                  style = {};
+                  const position = await storyFonts?.get(BigInt(index * 3 + 1));
+                  const size = await storyFonts?.get(BigInt(index * 3 + 2));
+                  if (position !== undefined && size !== undefined)
+                    style.sourceFontFamily = new TextDecoder().decode(await storage.read(Number(position), Number(size)));
+                }
                 if (name === "p") {
                   const key = BigInt(index), spacingKey = key * 4n;
                   const before = await properties.spacing.get(spacingKey), after = await properties.spacing.get(spacingKey + 1n);
@@ -804,15 +814,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   }
                 } else if (["pPr", "rPr", "t", "fldSimple", "fldChar", "instrText"].includes(name)) {
                   for await (const element of story.elements(index, story.count, [name], true)) {
-                    if (name === "rPr") for await (const property of story.elements(element.open + 1, element.end, ["b", "i", "u", "strike", "color", "sz", "rFonts", "rPrChange"], true, true)) {
+                    if (name === "rPr") for await (const property of story.elements(element.open + 1, element.end, ["b", "i", "u", "strike", "color", "sz", "rPrChange"], true, true)) {
                       const propertyName = await story.name(property.name);
                       // Revision history follows the current run properties.
                       if (propertyName === "rPrChange") break;
                       if (propertyName === "sz") { style.size = docxRunSize(await value(story, property, "val") ?? ""); continue; }
-                      if (propertyName === "rFonts") {
-                        style.sourceFontFamily = await value(story, property, "ascii") ?? await value(story, property, "hAnsi");
-                        continue;
-                      }
                       if (propertyName === "b") style.bold = !["0", "false", "off"].includes(await value(story, property, "val") ?? "");
                       else if (propertyName === "i") style.italic = !["0", "false", "off"].includes(await value(story, property, "val") ?? "");
                       else if (propertyName === "strike") style.strike = !["0", "false", "off"].includes(await value(story, property, "val") ?? "");

@@ -561,7 +561,8 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           // SmDrawingVisitor removes the font border when painting the rule;
           // nested fractions still reserve the rectangle's complete width.
           const border = size / 20;
-          box.bars.push({x: border, y: axis, width: width - 2 * border, border});
+          // DIS_STROKEWIDTH is 5% of the local font size, including scripts.
+          box.bars.push({x: border, y: axis, width: width - 2 * border, border, thickness: size * 0.05});
         }
       } else {
         const base = visit(children[0]!, size);

@@ -34,7 +34,7 @@ it(`renders a selectable overbar with operand-driven geometry (${mode}, ${operan
     const display = pdf.getPage(0).evaluateDisplayList();
     assert.equal(display.paths.length, operand === "nested" ? 3 : 1, "fraction and radical strokes survive");
     for (const [index, path] of display.paths.slice(0, -1).entries()) {
-      assert.equal(path.strokeWidth, index === 0 ? 0.4 : 0.54, "radical overbar has its own font-sized thickness");
+      assert.ok(Math.abs(path.strokeWidth - (index === 0 ? 0.4 : 0.6)) < 0.001, "radical overbar has its own font-sized thickness");
     }
     const overbar = display.paths.at(-1)!;
     assert.ok(overbar.strokeColor && overbar.strokeWidth > 0);

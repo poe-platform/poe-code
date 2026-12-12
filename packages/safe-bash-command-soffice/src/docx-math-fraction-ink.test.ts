@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 const run = (text: string) => `<m:r><m:t>${text}</m:t></m:r>`;
 const fraction = (num: string, den: string) => `<m:f><m:num>${num}</m:num><m:den>${den}</m:den></m:f>`;
@@ -14,6 +14,7 @@ const document = (equation: string, prose = false) => createStoredZipArchive({"w
   (prose ? '<w:r><w:t>After</w:t></w:r>' : '') + '</w:p><w:sectPr><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/></w:sectPr></w:body></w:document>')});
 
 // Horizontal coordinates recorded from Matbee 2.7.2 / LibreOffice WASM 24.8.8.
+// Every ordinary and nested rule is 0.60pt high in the WASM PDFs.
 // Vertical placement and numeral shaping have independent regressions.
 const samples = [
   {name: "digits", text: "12", origins: [91.25, 91.30], bars: [[90.6, 97.9]]},
@@ -42,6 +43,7 @@ it(`matches WASM fraction bars and operand origins (${sample.name})`, async () =
     assert.equal(pdf.extractText("raw").split(/\s+/).join(""), sample.text);
     assert.ok(glyphs.every(g => g.fontSize === 12));
     assert.equal(paths.length, sample.bars.length);
+    for (const path of paths) assert.ok(Math.abs(path.strokeWidth - 0.6) < 0.001, "12pt fractions use a 5% rule");
     const actualBars = paths.map(path => {
       const x = path.segments.flatMap(point => point.kind === "move" || point.kind === "line" ? [point.x] : []);
       return [Math.min(...x), Math.max(...x)];
@@ -84,5 +86,31 @@ it(`centers ${num}/${den} and clears adjacent prose`, async () => {
     assert.ok(glyphs[5]!.bbox[2] < left && glyphs[8]!.bbox[0] > right, "prose clears the rule");
     assert.ok(glyphs[5]!.bbox[2] < Math.min(...glyphs.slice(6, 8).map(g => g.bbox[0])));
     assert.ok(glyphs[8]!.bbox[0] >= Math.max(...glyphs.slice(6, 8).map(g => g.bbox[2])));
+  } finally { await fs.destroy(); }
+});
+
+// Matbee 2.7.2 / LibreOfficeDev 24.8.8.0.0 WASM: the left scripts are
+// 7.2pt and the fraction is a filled 0.35pt rectangle (rounded to twips).
+for (const mode of ["command", "async", "sync"] as const)
+it(`scales the fraction rule inside a left script (${mode})`, async () => {
+  const input = document(`<m:sPre><m:sub>${run("3")}</m:sub><m:sup>${fraction(run("1"), run("2"))}</m:sup><m:e>${run("x")}</m:e></m:sPre>`);
+  const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
+  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"];
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
+    assert.equal(result.exitCode, 0);
+    const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/output/input.pdf") : files.get("/output/input.pdf")!);
+    const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
+    assert.equal(glyphs.map(g => g.unicode).join(""), "x312");
+    assert.equal(glyphs[0]!.fontSize, 12);
+    assert.ok(glyphs.slice(1).every(g => Math.abs(g.fontSize - 7.2) < 0.001));
+    assert.equal(paths.length, 1);
+    assert.ok(Math.abs(paths[0]!.strokeWidth - 0.36) < 0.001, "rule follows the script's 7.2pt size at 5%");
+    assert.ok(Math.abs(paths[0]!.strokeWidth - 0.35) < 0.02, "matches the WASM rule within its twip rounding");
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+    assert.deepEqual(files.get("/input.docx"), original);
   } finally { await fs.destroy(); }
 });

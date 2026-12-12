@@ -7,8 +7,9 @@ export function docxImageCropEdges(values: readonly (string | undefined)[]): Non
   for (const [index, value] of values.entries()) {
     if (value === undefined) continue;
     const edge = value.trim();
-    if (value.length > 64 || !edge || [...edge].some(character => character < "0" || character > "9") || Number(edge) > 100000)
-      throw new Error("Unsupported DOCX image crop: expected an integer edge between 0 and 100000");
+    const digits = edge.startsWith("-") || edge.startsWith("+") ? edge.slice(1) : edge;
+    if (value.length > 64 || !digits || [...digits].some(character => character < "0" || character > "9") || Number(edge) < -2147483648 || Number(edge) > 2147483647)
+      throw new Error("Unsupported DOCX image crop: expected a signed 32-bit integer edge");
     crop[index] = Number(edge);
   }
   if (crop[0] + crop[2] >= 100000 || crop[1] + crop[3] >= 100000)

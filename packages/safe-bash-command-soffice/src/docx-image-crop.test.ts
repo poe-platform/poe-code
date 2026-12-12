@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { docxImageCropEdges } from "./docx-image-crop.js";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { PdfDocument, encodePng } from "@poe-code/pdf-ast";
 import { decodePngImage } from "@poe-code/image-ast";
@@ -90,6 +91,36 @@ for (const mode of ["command", "libreoffice", "retained", "async", "sync"] as co
     assert.ok(image.clipPaths?.length || image.clipRect);
   });
 
+  for (const edge of ["l", "r", "t", "b"] as const)
+  it(`preserves the white outset on the ${edge} edge (${mode})`, async () => {
+    const control = await convert(document(""));
+    const result = await convert(document(`<a:srcRect ${edge}="-10000"/>`));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const page = PdfDocument.load(result.output).getPage(0), display = page.evaluateDisplayList();
+    assert.equal(display.images.length, 1);
+    const image = display.images[0]!;
+    const original = PdfDocument.load(control.output).getPage(0).evaluateDisplayList().images[0]!;
+    const horizontal = edge === "l" || edge === "r";
+    const width = horizontal ? 144 / 1.1 : 144, height = horizontal ? 72 : 72 / 1.1;
+    assert.ok(Math.abs(image.matrix[0] - width) < 0.001);
+    assert.ok(Math.abs(image.matrix[3] - height) < 0.001);
+    assert.ok(Math.abs(image.matrix[4] - (54 + (edge === "l" ? 144 - width : 0))) < 0.001);
+    assert.ok(Math.abs(image.matrix[5] - (original.matrix[5] + (edge === "b" ? 72 - height : 0))) < 0.001);
+    assert.deepEqual(image.clipRect, [54, original.matrix[5], 198, original.matrix[5] + 72]);
+    assert.deepEqual(image.decodedRgba, pixels);
+    assert.ok(page.extractText().includes("Before") && page.extractText().includes("After"));
+    assert.deepEqual(display.glyphs.map(glyph => glyph.bbox), PdfDocument.load(control.output).getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.bbox));
+    const raster = decodePngImage(page.renderToPng({scale: 1}));
+    const top = page.height - image.clipRect![3];
+    for (const [x, y, color] of [
+      [edge === "l" ? 57 : edge === "r" ? 195 : 126, top + (edge === "t" ? 2 : edge === "b" ? 69 : 36), [255, 255, 255]],
+      [90, top + 36, [255, 0, 0]], [162, top + 36, [0, 0, 255]]
+    ] as const) {
+      const offset = (Math.floor(y) * raster.width + x) * 4;
+      assert.deepEqual([...raster.data.subarray(offset, offset + 3)], color);
+    }
+  });
+
   for (const flip of ['flipH="1"', 'flipV="1"', 'flipH="1" flipV="1"'])
   it(`composes source cropping with ${flip} (${mode})`, async () => {
     const entries = readZipArchiveEntries(document('<a:srcRect l="50000"/>'));
@@ -125,7 +156,7 @@ for (const mode of ["command", "libreoffice", "retained", "async", "sync"] as co
     assert.deepEqual([...raster.data.subarray(offset, offset + 3)], [0, 0, 255]);
   });
 
-  for (const attributes of ['l="-1"', 'l="100000"', 'l="50000" r="50000"', 't="75000" b="25000"', 'l="NaN"', 'l="Infinity"', 'l="1e3"', 'l="0x10"', 'l=""', 'l="1.5"', 'l="50%"', `l="${"9".repeat(65)}"`])
+  for (const attributes of ['l="-"', 'l="+"', 'l="--1"', 'l="-1.5"', 'l="-2147483649"', 'l="2147483648"', 'l="-10000" r="110000"', 'l="100000"', 'l="50000" r="50000"', 't="75000" b="25000"', 'l="NaN"', 'l="Infinity"', 'l="1e3"', 'l="0x10"', 'l=""', 'l="1.5"', 'l="50%"', `l="${"9".repeat(65)}"`])
   it(`rejects unsupported crop ${attributes} atomically (${mode})`, async () => {
     const result = await convert(document(`<a:srcRect ${attributes}/>`));
     assert.equal(result.exitCode, 1);
@@ -143,10 +174,11 @@ for (const mode of ["command", "libreoffice", "retained", "async", "sync"] as co
   });
 }
 
+for (const crop of [50000, -10000])
 for (const failure of ["input limit", "output limit", "cancel"] as const)
-it(`preserves cropped source and existing PDF on ${failure}`, async () => {
+it(`preserves cropped source and existing PDF on ${failure} (${crop})`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document('<a:srcRect l="50000"/>'), previous = encode("existing output");
+  const input = document(`<a:srcRect l="${crop}"/>`), previous = encode("existing output");
   await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
   const reason = new Error("cancel cropped PDF");
   await assert.rejects(runSofficeFileCli(["--convert-to", "pdf", "/doc.docx"], {
@@ -157,4 +189,11 @@ it(`preserves cropped source and existing PDF on ${failure}`, async () => {
   assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
+});
+
+it("accepts signed crop integers and checks the combined visible frame", () => {
+  assert.deepEqual(docxImageCropEdges([" -2147483648 ", "+0", "2147483647", "-0"]), [-2147483648, 0, 2147483647, -0]);
+  assert.deepEqual(docxImageCropEdges(["-10000", "0", "+25000", "0"]), [-10000, 0, 25000, 0]);
+  assert.deepEqual(docxImageCropEdges(["-100001"]), [-100001, 0, 0, 0]);
+  assert.throws(() => docxImageCropEdges(["-10000", "0", "110000"]), {message: "Unsupported DOCX image crop: empty source rectangle"});
 });

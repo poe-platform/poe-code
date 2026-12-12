@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirect
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { retainDocxRtf } from "./retained-docx-rtf.js";
-import { createSofficeCommand, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 // Original document XML and media, with unused styles/metadata removed for speed.
@@ -16,7 +16,11 @@ const cases = [
   ["crop-right", 0, 300, 0, 0, 160, 120],
   ["crop-top", 0, 0, 150, 0, 120, 160],
   ["crop-bottom", 0, 0, 0, 150, 120, 160],
-  ["crop-mixed", 120, 300, 60, 0, 184, 133]
+  ["crop-mixed", 120, 300, 60, 0, 184, 133],
+  ["outset-left", -120, 0, 0, 0, 109, 120],
+  ["outset-right", 0, -120, 0, 0, 109, 120],
+  ["outset-top", 0, 0, -60, 0, 120, 109],
+  ["outset-bottom", 0, 0, 0, -60, 120, 109]
 ] as const;
 
 for (const [name, left, right, top, bottom, scaleX, scaleY] of cases)
@@ -36,7 +40,7 @@ for (const route of ["command", "file"] as const) it(`exports ${name} PNG crop a
   assert.ok(end < rtf.indexOf("After"));
   const picture = rtf.slice(start, end), space = picture.indexOf(" ");
   const controls = new Map(picture.slice(1, space).split("\\").filter(Boolean).map(control => {
-    const at = [...control].findIndex(char => char >= "0" && char <= "9");
+    const at = [...control].findIndex(char => char === "-" || char >= "0" && char <= "9");
     return at < 0 ? [control, 0] : [control.slice(0, at), Number(control.slice(at))];
   }));
   assert.equal(controls.get("picw"), 80); assert.equal(controls.get("pich"), 40);
@@ -54,9 +58,30 @@ for (const route of ["command", "file"] as const) it(`exports ${name} PNG crop a
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
 });
 
+for (const attributes of ['l="-"', 'l="-1.5"', 'l="-2147483649"', 'l="-10000" r="110000"'])
+it(`rejects malformed or empty crop before replacing RTF: ${attributes}`, async () => {
+  const entries = readZipArchiveEntries(new Uint8Array(await readFile(new URL("./fixtures/docx-image-transform-outset-left.docx", import.meta.url))));
+  const xml = decode(entries.get("word/document.xml")!);
+  assert.ok(xml.includes('l="-10000"'));
+  entries.set("word/document.xml", new TextEncoder().encode(xml.replace('l="-10000"', attributes)));
+  const input = createStoredZipArchive(Object.fromEntries(entries));
+  const fs = createMemoryFuseFileSystem(), previous = new TextEncoder().encode("saved destination");
+  await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.rtf", previous);
+  let diagnostic = "";
+  const result = await runSofficeFileCli(["--convert-to", "rtf", "/input.docx"], {
+    filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes) { diagnostic += decode(bytes); }}
+  });
+  assert.equal(result.exitCode, 1);
+  assert.ok(diagnostic.includes("DOCX image crop"), diagnostic);
+  assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+  assert.deepEqual(await readFuseFile(fs, "/input.rtf"), previous);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["input.docx", "input.rtf"]);
+});
+
+for (const name of ["crop-mixed", "outset-left"])
 for (const failure of ["input budget", "output budget", "cancellation"] as const)
-it(`preserves cropped input and destination on ${failure}`, async () => {
-  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-image-transform-crop-mixed.docx", import.meta.url)));
+it(`preserves ${name} input and destination on ${failure}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-image-transform-${name}.docx`, import.meta.url)));
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel cropped RTF");
   const previous = new TextEncoder().encode("saved destination");
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.rtf", previous);
@@ -75,9 +100,10 @@ it(`preserves cropped input and destination on ${failure}`, async () => {
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["input.docx", "input.rtf"]);
 });
 
+for (const name of ["crop-mixed", "outset-left"])
 for (const failure of [undefined, "write", "cancel"] as const)
-it(`exports cropped pictures through bounded caller storage (${failure ?? "eviction"})`, async () => {
-  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-image-transform-crop-mixed.docx", import.meta.url)));
+it(`exports ${name} pictures through bounded caller storage (${failure ?? "eviction"})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-image-transform-${name}.docx`, import.meta.url)));
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("crop backing failure");
   const context = {fs, cwd: "/", env: {}, signal: controller.signal};
   const storage = new PagedStorage(context, 1);
@@ -90,7 +116,7 @@ it(`exports cropped pictures through bounded caller storage (${failure ?? "evict
     };
     if (key === "write") return async (offset: number, bytes: Uint8Array) => {
       maximumWrite = Math.max(maximumWrite, bytes.length);
-      if (decode(bytes).includes("\\piccropl120")) {
+      if (decode(bytes).includes(name === "crop-mixed" ? "\\piccropl120" : "\\piccropl-120")) {
         outputStarted = true;
         if (failure === "write") throw reason;
         if (failure === "cancel") controller.abort(reason);

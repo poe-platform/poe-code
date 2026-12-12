@@ -453,7 +453,7 @@ describe("obscure op, gh, sqlite3, genuine compression codecs, timeout/sleep, cs
       assert.equal(r.exitCode, 0, r.stderr);
       assert.equal(
         r.stdout.trim(),
-        ["null,random,urandom,zero,", "0000000000000000", "16", "0"].join("\n")
+        ["fd,null,random,stderr,stdin,stdout,urandom,zero,", "0000000000000000", "16", "0"].join("\n")
       );
     });
   });

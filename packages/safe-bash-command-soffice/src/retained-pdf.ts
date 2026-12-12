@@ -1649,7 +1649,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const size = run.size ?? 11;
             let advance = 0, previous = "", segment = "";
             for (const char of run.text) {
-              const kern = run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) : 0;
+              const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) : 0)
+                + (previous ? docxCharacterSpacing(run.characterSpacing, size) / size : 0);
               if (kern) {
                 if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily);
                 await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`);
@@ -1658,6 +1659,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               segment += char; previous = char;
             }
             if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily);
+            if (run.text) advance += Math.max(0, docxCharacterSpacing(run.characterSpacing, size));
             await pdf.append("ET\n");
             const underlineAdvance = advance + (run.breakSpace ?? 0);
             if (run.underline === 4) {

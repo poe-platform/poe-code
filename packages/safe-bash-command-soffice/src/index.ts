@@ -1948,7 +1948,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const x = finalLayout.left + run.x;
             let advance = 0, previous = "", segment = "";
             for (const char of run.text) {
-              const kern = run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) * size : 0;
+              const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) * size : 0)
+                + (previous ? docxCharacterSpacing(run.characterSpacing, size) : 0);
               if (kern) {
                 if (segment) page.drawText(segment, {x: x + advance, y: baseline, size, font, color: paint});
                 advance += font.widthOfTextAtSize(segment, size) + kern; segment = "";
@@ -1957,6 +1958,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             if (segment) page.drawText(segment, {x: x + advance, y: baseline, size, font, color: paint});
             advance += font.widthOfTextAtSize(segment, size);
+            if (run.text) advance += Math.max(0, docxCharacterSpacing(run.characterSpacing, size));
             const underlineAdvance = advance + (run.breakSpace ?? 0);
             if (run.underline === 4) {
               for (const [left, right] of waveUnderlineRanges(run.text, value => docxRunWidth(value, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning))) {

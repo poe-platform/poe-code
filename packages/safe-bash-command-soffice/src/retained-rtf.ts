@@ -22,6 +22,7 @@ export class RetainedRtfText {
   private readonly runs: IntegerTable;
   private readonly margins: IntegerTable;
   private readonly images: IntegerTable;
+  private readonly inlineImages: IntegerTable;
   private readonly storySections: IntegerTable;
   private readonly pageSizes: IntegerTable;
   private readonly cells: IntegerTable;
@@ -39,6 +40,7 @@ export class RetainedRtfText {
     this.pageSizes = new IntegerTable(storage);
     this.cells = new IntegerTable(storage); this.cellWidths = new IntegerTable(storage);
     this.margins = new IntegerTable(storage); this.images = new IntegerTable(storage);
+    this.inlineImages = new IntegerTable(storage);
     this.uris = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
@@ -205,7 +207,7 @@ export class RetainedRtfText {
       }
       else if (step.kind === "page-break") { tableBlock = undefined; await paragraph(); await paragraph(true); next = steps.next(); }
       else if (step.kind === "picture") {
-        await paragraph();
+        if (pdf) await finishRun(); else await paragraph();
         if (step.position < 0 || !step.length) throw new Error("Empty RTF PNG picture");
         const imagePosition = storage.allocate(step.binary ? step.length : Math.floor(step.length / 2));
         let imageSize = 0, nibble = -1;
@@ -218,10 +220,16 @@ export class RetainedRtfText {
         }
         if (nibble >= 0 || imageSize < 24) throw new Error("Truncated RTF PNG picture");
         const {width, height} = rtfPictureSize(await storage.read(imagePosition, 24), step.width, step.height, step.scaleX, step.scaleY);
-        const row = BigInt(this.count * 4);
-        await this.images.set(row, BigInt(imagePosition)); await this.images.set(row + 1n, BigInt(imageSize));
-        await this.images.set(row + 2n, BigInt(Math.round(width * 20))); await this.images.set(row + 3n, BigInt(Math.round(height * 20)));
-        start = end = length; await paragraph();
+        const images = pdf ? this.inlineImages : this.images;
+        const row = BigInt((pdf ? this.runCount : this.count) * 4);
+        await images.set(row, BigInt(imagePosition)); await images.set(row + 1n, BigInt(imageSize));
+        await images.set(row + 2n, BigInt(Math.round(width * 20))); await images.set(row + 3n, BigInt(Math.round(height * 20)));
+        if (pdf) {
+          start ??= length;
+          for (const byte of encoder.encode("\ufffc")) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
+          end = length;
+          await finishRun();
+        } else { start = end = length; await paragraph(); }
         next = steps.next();
       }
       else if (step.kind === "text") {
@@ -306,9 +314,14 @@ export class RetainedRtfText {
       streamCell: (row, cell) => this.streamAt(snapshot.firstPage, first + row * columns + cell, this.cells)};
   }
   async image(snapshot: RetainedTextSnapshot, index: number) {
-    const row = BigInt((snapshot.firstBlock + index) * 4), size = Number(await this.images.get(row + 1n));
+    const block = snapshot.firstBlock + index, at = BigInt(block * 6);
+    const first = await this.blocks.get(at + 2n), last = await this.blocks.get(at + 3n);
+    // An authored picture-only paragraph keeps its existing block layout.
+    const inline = first !== undefined && last === first + 1n && await this.inlineImages.get(first * 4n + 1n);
+    const images = inline ? this.inlineImages : this.images;
+    const row = inline ? first * 4n : BigInt(block * 4), size = Number(await images.get(row + 1n));
     if (!size) return undefined;
-    return {position: Number(await this.images.get(row)), size, width: Number(await this.images.get(row + 2n)) / 20, height: Number(await this.images.get(row + 3n)) / 20};
+    return {position: Number(await images.get(row)), size, width: Number(await images.get(row + 2n)) / 20, height: Number(await images.get(row + 3n)) / 20};
   }
   async paragraphSpacing(snapshot: RetainedTextSnapshot, index: number) {
     const row = BigInt((snapshot.firstBlock + index) * 2);
@@ -334,7 +347,10 @@ export class RetainedRtfText {
       const rise = Number(await this.runs.get(at + 9n));
       const uriId = Number(await this.runs.get(at + 11n));
       const uriSize = uriId ? Number(await this.uris.get(BigInt(uriId * 2 + 1))) : 0;
+      const imageAt = BigInt(run * 4), imageSize = Number(await this.inlineImages.get(imageAt + 1n));
       if (to > from) yield {pageField: await this.runs.get(at + 10n) === 2n ? "PAGE" as const : await this.runs.get(at + 10n) ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
+        ...(imageSize ? {image: {position: Number(await this.inlineImages.get(imageAt)), size: imageSize,
+          width: Number(await this.inlineImages.get(imageAt + 2n)) / 20, height: Number(await this.inlineImages.get(imageAt + 3n)) / 20}} : {}),
         ...(uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),
         baselineRise: Math.floor(rise / 2) / 20 * (rise % 2 ? -1 : 1),
         highlight: (await this.runs.get(at + 12n)) ? (Number(await this.runs.get(at + 12n)) - 1).toString(16).padStart(6, "0") : false,

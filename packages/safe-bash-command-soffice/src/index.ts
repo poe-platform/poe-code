@@ -1952,7 +1952,13 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
   let row: string[] = [], rowStyles: NonNullable<DocBlock["styles"]>[] = [], widths: number[] = [];
   const paragraph = () => {
     const value = pdf ? text : text.trimEnd();
-    if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, indent: pdf ? {left: leftIndent / 20, firstLine: firstLineIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
+    const image = value === "\ufffc" ? styles[0]?.image : undefined;
+    if (image) {
+      const previous = blocks.at(-1);
+      if (previous?.kind === "paragraph") previous.spaceAfter = 0;
+      blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height,
+        imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
+    } else if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, indent: pdf ? {left: leftIndent / 20, firstLine: firstLineIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
       styles: styles.filter(style => style.start < value.length).map(style => ({...style, end: Math.min(style.end, value.length)}))});
     text = ""; styles = [];
   };
@@ -2009,17 +2015,17 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
       }
       else if (step.kind === "page-break") { table = undefined; paragraph(); blocks.push({kind: "pageBreak", pageSize}); }
       else if (step.kind === "picture") {
-        paragraph();
+        if (!pdf) paragraph();
         if (step.position < 0 || !step.length) throw new Error("Empty RTF PNG picture");
         const payload = rtfBytes.subarray(step.position, step.position + step.length);
         const decoded = step.binary ? {bytes: payload, nibble: -1} : rtfPictureHex(payload, -1);
         if (decoded.nibble >= 0) throw new Error("Truncated RTF PNG picture");
         decodePngImage(decoded.bytes);
         const dimensions = rtfPictureSize(decoded.bytes, step.width, step.height, step.scaleX, step.scaleY);
-        const previous = blocks.at(-1);
-        if (previous?.kind === "paragraph") previous.spaceAfter = 0;
-        blocks.push({kind: "image", pageSize, imageBytes: decoded.bytes, ...dimensions,
-          imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
+        styles.push({bold: false, italic: false, ...styles.at(-1), start: text.length, end: text.length + 1,
+          image: {bytes: decoded.bytes, ...dimensions}});
+        text += "\ufffc";
+        if (!pdf) paragraph();
       }
       else if (step.kind === "text" && step.value === "\n" && (!pdf || step.paragraphEnd) && !inRow) { table = undefined; paragraph(); }
       else if (step.kind === "text" && (text.length || step.value.trim() || pdf && step.value === "\n")) {
@@ -2029,7 +2035,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
         const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = step.color.toString(16).padStart(6, "0");
         const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
         const previous = styles.at(-1), uri = uris.get(step.uri);
-        if (previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === (step.underline ? 1 : 0) && previous.size === size && previous.fontFamily === fontFamily && previous.color === color) previous.end = text.length;
+        if (!previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === (step.underline ? 1 : 0) && previous.size === size && previous.fontFamily === fontFamily && previous.color === color) previous.end = text.length;
         else styles.push({start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline ? 1 : 0, underlineOffset: -0.1, size, baselineRise, fontFamily, color, ...(uri ? {uri} : {})});
       }
       next = steps.next();

@@ -323,12 +323,12 @@ test("mktemp creates unique files and directories (-d) with custom templates", a
   });
 });
 
-test("cp -r, mv, and rm -rf preserve directory hierarchy and clean up completely", async () => {
+test("cp -rp, mv, and rm -rf preserve directory hierarchy and modes and clean up completely", async () => {
   await withE2EHarness({ files: createMonorepoFixture() }, async (h) => {
     const origSnap = await h.snapshotTree("/workspace/packages/core");
 
     const script = [
-      "cp -r /workspace/packages/core /workspace/packages/core_copy",
+      "cp -rp /workspace/packages/core /workspace/packages/core_copy",
       "mv /workspace/packages/core_copy /workspace/core_moved",
       "test ! -e /workspace/packages/core_copy && echo 'copy_moved:yes'",
     ].join("\n");

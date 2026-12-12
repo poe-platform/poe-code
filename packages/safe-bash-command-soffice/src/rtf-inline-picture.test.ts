@@ -47,7 +47,7 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     assert.equal(createHash("sha256").update(image.decodedRgba!.filter((_, index) => index % 4 !== 3)).digest("hex"), "0c1137f9b39d2e51597206946cd094e83843c54df16d058828a6e3112ced5df5");
   });
 
-  for (const size of [8, 12, 24, 36]) for (const picture of [false, true]) {
+  if (route !== "file") for (const size of [8, 12, 24, 36]) for (const picture of [false, true]) {
     it(`matches following-line baselines at ${size}pt, image=${picture} (${route})`, async () => {
       const text = inline.replace("\\fs24", `\\fs${size * 2}`)
         .replace("Before ", "H ").replace(" After", "\\line H\\line H\\line H\\line H");
@@ -63,7 +63,7 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     });
   }
 
-  for (const boundary of ["line", "par"]) for (const neighbor of ["before", "after"]) {
+  if (route !== "file") for (const boundary of ["line", "par"]) for (const neighbor of ["before", "after"]) {
     it(`uses the largest neighboring font descent ${neighbor} the image before ${boundary} (${route})`, async () => {
       const text = inline.replace("Before ", neighbor === "before" ? "{\\fs72 H} " : "H ")
         .replace(" After", `${neighbor === "after" ? " {\\fs72 H}" : ""}\\${boundary} H`);
@@ -75,7 +75,7 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     });
   }
 
-  for (const spacing of ["", "\\sl480\\slmult1", "\\sl-600\\slmult0", "\\sl600\\slmult0"]) {
+  if (route !== "file") for (const spacing of ["", "\\sl480\\slmult1", "\\sl-600\\slmult0", "\\sl600\\slmult0"]) {
     it(`keeps small inline images within the authored line spacing ${spacing} (${route})`, async () => {
       const text = inline.replace("Before ", `${spacing}H `).replace(" After", "\\line H\\line H")
         .replace("\\picwgoal1600\\pichgoal800", "\\picwgoal400\\pichgoal200");

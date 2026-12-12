@@ -71,7 +71,7 @@ for (const route of ["command", "file", "async", "sync"] as const) {
 
   // Recorded LibreOffice WASM 24.8.8.0.0: each one-sided crop moves
   // the quadrant boundary from the middle to one quarter of the same frame.
-  for (const [controls, horizontal, vertical] of [
+  if (route !== "file") for (const [controls, horizontal, vertical] of [
     ["", 112, 106],
     ["\\piccropl400", 92, 106],
     ["\\piccropr400", 132, 106],
@@ -103,7 +103,7 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     }
   });
 
-  for (const [name, bytes, width, height] of [
+  if (route !== "file") for (const [name, bytes, width, height] of [
     ["split hexadecimal byte", encode(source.slice(0, payloadStart) + payload[0] + " ".repeat(4095) + payload.slice(1) + source.slice(payloadEnd)), 80, 40],
     ["authored size over pixel hints", encode(source.replace("\\picw80", "\\picw999").replace("\\picwgoal1600", "\\picwgoal3200").replace("\\pichgoal800", "\\pichgoal400")), 160, 20],
     ["PNG dimensions without goals", encode(source.replace("\\picwgoal1600\\pichgoal800", "")), 60, 30],

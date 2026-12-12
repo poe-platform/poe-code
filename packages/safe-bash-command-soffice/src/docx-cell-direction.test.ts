@@ -124,14 +124,10 @@ for (const route of ["sync", "soffice"] as const) for (const direction of ["tbRl
   const result = await convert(document([direction], run("ABCDEF"), null), route);
   assert.equal(result.exitCode, 0, result.stderr);
   const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
-  const rect = display.paths[0]!.segments[0]!;
-  assert.equal(rect.kind, "rect");
-  if (rect.kind !== "rect") return;
-  assert.ok(rect.height > 40);
-  for (const glyph of display.glyphs.slice(0, 6)) {
-    assert.ok(glyph.matrix[5] > rect.y && glyph.matrix[5] < rect.y + rect.height);
-  }
-  assert.ok(display.glyphs[6]!.matrix[5] < rect.y);
+  // This table has no authored border; measure the vertical label itself.
+  const positions = display.glyphs.slice(0, 6).map(glyph => glyph.matrix[5]);
+  assert.ok(Math.max(...positions) - Math.min(...positions) > 30);
+  assert.ok(display.glyphs[6]!.matrix[5] < Math.min(...positions));
 });
 
 for (const route of ["sync", "soffice"] as const) it(`retains cell directions in repeated headers after a page break (${route})`, async () => {

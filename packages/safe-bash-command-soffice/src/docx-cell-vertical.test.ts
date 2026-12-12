@@ -30,9 +30,9 @@ for (const route of ['command', 'sync']) {
     const display = await convert(new Uint8Array(await readFile(new URL('./fixtures/cell-bottom-only.docx', import.meta.url))), route);
     const text = display.glyphs.map(g => g.unicode).join('');
     const top = display.glyphs[text.indexOf('TOP')]!, bottom = display.glyphs[text.indexOf('BOTTOM')]!;
-    const frame = display.paths[0]!.segments[0]!;
-    assert.equal(frame.kind, 'rect');
-    if (frame.kind !== 'rect') throw new Error('Missing cell frame');
+    const borderY = display.paths.flatMap(path => path.segments.flatMap(segment =>
+      segment.kind === 'move' || segment.kind === 'line' ? [segment.y] : []));
+    const frame = {y: Math.min(...borderY), height: Math.max(...borderY) - Math.min(...borderY)};
     assert.equal(frame.height, 72);
     assert.equal(top.fontSize, 11);
     assert.equal(top.baselineY, frame.y + frame.height - 11);

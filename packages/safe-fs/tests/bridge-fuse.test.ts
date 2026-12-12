@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { expect, it } from 'vitest';
 import { createMemoryFuseFileSystem } from '../src/fs/memory/index.js';
 import { createNodeFsBridge } from '../src/node/filesystem.js';
@@ -117,10 +118,10 @@ for (const provider of ['S3', 'WebDAV']) {
     try {
       await writeFuseFile(core, '/source', contents);
       await bridge.copyFile('/source', '/copy');
-      expect(await readFuseFile(core, '/copy')).toEqual(contents);
+      assert.deepEqual(await readFuseFile(core, '/copy'), contents);
       await writeFuseFile(core, '/source', bytes('changed'));
       await expect(bridge.copyFile('/source', '/copy', 1)).rejects.toMatchObject({ code: 'EEXIST' });
-      expect(await readFuseFile(core, '/copy')).toEqual(contents);
+      assert.deepEqual(await readFuseFile(core, '/copy'), contents);
       await bridge.copyFile('/source', '/exclusive', 1);
       expect(await readFuseFile(core, '/exclusive')).toEqual(bytes('changed'));
       await bridge.copyFile('/source', '/copy');

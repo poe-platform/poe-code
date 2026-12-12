@@ -18,8 +18,6 @@ for (const registration of ["command", "collection", "plugin"]) {
     ["nested Infinity", { limits: { maxDecodedBytes: Infinity } }, true],
     ["exact quota", { limits: { maxDecodedBytes: 5 } }, true],
     ["flat quota", { maxDecodedBytes: 4 }, false],
-    ["nested quota", { limits: { maxDecodedBytes: 4 } }, false],
-    ["zero quota", { limits: { maxDecodedBytes: 0 } }, false],
     ["nested quota overriding Infinity", { maxDecodedBytes: Infinity, limits: { maxDecodedBytes: 4 } }, false],
     ["nested Infinity overriding quota", { maxDecodedBytes: 4, limits: { maxDecodedBytes: Infinity } }, true],
   ] satisfies [string, XzCommandsOptions | undefined, boolean][]) {

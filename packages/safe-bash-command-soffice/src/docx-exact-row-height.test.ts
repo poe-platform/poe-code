@@ -49,12 +49,19 @@ for (const route of routes) {
 for (const route of ["sync", "soffice"] as const) {
   it(`combines fixed column widths with exact row heights (${route})`, async () => {
     const properties = '<w:tblPr><w:tblW w:w="6000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="4000"/></w:tblGrid>';
-    const result = await convert(document(`<w:tbl>${properties}${row("A", 1200)}${row("B", 2400)}</w:tbl>${paragraph("After")}`), route);
+    const rows = ["A", "B"].map((label, index) => `<w:tr><w:trPr><w:trHeight w:val="${(index + 1) * 1200}" w:hRule="exact"/></w:trPr>${[label, "Beta"].map(text => `<w:tc><w:tcPr><w:shd w:fill="FFFFFF"/></w:tcPr>${paragraph(text)}</w:tc>`).join("")}</w:tr>`).join("");
+    const result = await convert(document(`<w:tbl>${properties}${rows}</w:tbl>${paragraph("After")}`), route);
     assert.equal(result.exitCode, 0, result.stderr);
     const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
     assert.equal(display.glyphs.map(g => g.unicode).join(""), "ABetaBBetaAfter");
     assert.deepEqual([0, 1, 5, 6, 10].map(offset => [display.glyphs[offset]!.matrix[4], display.glyphs[offset]!.baselineY]), [[60, 710], [160, 710], [60, 650], [160, 650], [54, 526]]);
-    assert.deepEqual(display.paths[0]!.segments[0], {kind: "rect", x: 54, y: 660, width: 300, height: 60});
+    // Authored fills expose both row heights and column widths without implicit borders.
+    assert.deepEqual(display.paths.map(path => path.segments[0]), [
+      {kind: "rect", x: 54, y: 660, width: 100, height: 60},
+      {kind: "rect", x: 154, y: 660, width: 200, height: 60},
+      {kind: "rect", x: 54, y: 540, width: 100, height: 120},
+      {kind: "rect", x: 154, y: 540, width: 200, height: 120}
+    ]);
   });
 
   it(`keeps automatic rows and later tables independent of exact heights (${route})`, async () => {

@@ -26,10 +26,17 @@ export function rectanglePdfPath(rectangle: RetainedRectangle, pageHeight: numbe
   const left = corners?.at(-3) ?? {x, y};
   const right = corners?.at(-2) ?? {x: x + width, y};
   const bottom = corners?.at(-4) ?? {x, y: y + height};
-  const point = (dx: number, dy: number) => [
-    left.x + (right.x - left.x) * dx / width + (bottom.x - left.x) * dy / height,
-    pageHeight - (left.y + (right.y - left.y) * dx / width + (bottom.y - left.y) * dy / height)
-  ].map(formatPdfNumber).join(" ");
+  const reverse = rectangle.dash.length > 0 && (right.x - left.x) * (bottom.y - left.y)
+    - (right.y - left.y) * (bottom.x - left.x) < 0;
+  const point = (dx: number, dy: number) => {
+    // The rounded contour is symmetric about its bottom-midpoint origin.
+    // Reflect local x to reverse traversal without moving the transformed shape.
+    if (reverse) dx = width - dx;
+    return [
+      left.x + (right.x - left.x) * dx / width + (bottom.x - left.x) * dy / height,
+      pageHeight - (left.y + (right.y - left.y) * dx / width + (bottom.y - left.y) * dy / height)
+    ].map(formatPdfNumber).join(" ");
+  };
   // LibreOffice traces rounded rectangles rightward from the bottom midpoint.
   return `${point(width / 2, height)} m
 ${point(width - rx, height)} l

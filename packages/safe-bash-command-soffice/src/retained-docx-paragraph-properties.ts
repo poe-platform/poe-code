@@ -82,7 +82,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     }
     return undefined;
   };
-  for await (const paragraph of xml.elements(0, xml.count, ["p"])) {
+  for await (const paragraph of xml.elements(0, xml.count, ["p"], true)) {
     let enabled = await property(xml, paragraph);
     let rtl = await property(xml, paragraph, "bidi");
     let widowControl = await property(xml, paragraph, "widowControl");

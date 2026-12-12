@@ -1,3 +1,4 @@
+import { odfCellBorders } from "./odp-cell-borders.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
 import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
 import {odtLength} from "./odt-length.js";
@@ -14,7 +15,7 @@ import { docxFontFamilies } from "./docx-run-font.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
 /** Resolve the initial Writer master page, its dimensions, margins and page-bounded header and footer. */
-export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "stories" | "pageBackground">): Promise<DocxStories["margins"] | undefined> {
+export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "stories" | "pageBackground" | "pageBorders">): Promise<DocxStories["margins"] | undefined> {
   const content = new OfficeXml(contentXml, storage, signal), styles = new OfficeXml(stylesXml, storage, signal);
   await content.retain();
   for await (const ignoredPresentation of content.elements(0, content.count, ["presentation"], true)) return;
@@ -94,6 +95,29 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
   for await (const layout of styles.elements(0, styles.count, ["default-page-layout"], true))
     for await (const properties of styles.elements(layout.open + 1, layout.end, ["page-layout-properties"], true)) await applyMargins(properties);
   if (properties) await applyMargins(properties);
+  if (properties) {
+    const attributes = new Map<string, string>();
+    for (const name of ["border", "padding", ...["top", "bottom", "left", "right"].flatMap(side => [`border-${side}`, `padding-${side}`])]) {
+      const range = await styles.attribute(properties, name);
+      if (!range) continue;
+      if (range.length > 128) throw new Error("Invalid ODT page border or padding");
+      let value = "";
+      for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+      attributes.set(name, value);
+    }
+    const borders = odfCellBorders(attributes, false);
+    const bounds = {top: margins.top, bottom: margins.bottom, left: margins.left, right: margins.right};
+    for (const side of ["top", "bottom", "left", "right"] as const) {
+      const border = borders[side];
+      if (!border) continue;
+      const padding = odtLength(attributes.get(`padding-${side}`) ?? attributes.get("padding") ?? "0pt");
+      if (padding < 0) throw new Error("Invalid ODT page border padding");
+      blocks.pageBorders ??= {bounds};
+      blocks.pageBorders[side] = {...border, space: bounds[side]};
+      margins[side] += border.width + padding;
+      hasMargins = true;
+    }
+  }
   // ODT footers end at the page's print-area bottom, unlike DOCX's separate footer offset.
   margins.footer = margins.bottom;
   if (hasMargins) blocks.stories = {header: [], footer: [], margins};

@@ -1,7 +1,7 @@
 import { docxTableBorder } from "./docx-table-borders.js";
 
 export const docxPageEdges = ["top", "left", "bottom", "right"] as const;
-export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number}>>;
+export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number}>> & {bounds?: Record<typeof docxPageEdges[number], number>};
 
 export function validateDocxPageBorders(offset: string | undefined, display: string | undefined): void {
   if (offset !== "page" || (display !== undefined && display !== "allPages"))
@@ -18,8 +18,8 @@ export function docxPageBorder(style: string | undefined, size: string | undefin
 
 export function* docxPageBorderLines(borders: DocxPageBorders | undefined, width: number, height: number) {
   if (!borders) return;
-  const left = borders.left?.space ?? 0, right = width - (borders.right?.space ?? 0);
-  const bottom = borders.bottom?.space ?? 0, top = height - (borders.top?.space ?? 0);
+  const left = borders.bounds?.left ?? borders.left?.space ?? 0, right = width - (borders.bounds?.right ?? borders.right?.space ?? 0);
+  const bottom = borders.bounds?.bottom ?? borders.bottom?.space ?? 0, top = height - (borders.bounds?.top ?? borders.top?.space ?? 0);
   for (const edge of docxPageEdges) {
     const border = borders[edge];
     if (!border) continue;
@@ -28,8 +28,8 @@ export function* docxPageBorderLines(borders: DocxPageBorders | undefined, width
     const y = edge === "top" ? top - border.width / 2 : bottom + border.width / 2;
     yield {
       x1: horizontal ? left : x, x2: horizontal ? right : x,
-      y1: horizontal ? y : bottom + (borders.bottom?.width ?? 0),
-      y2: horizontal ? y : top - (borders.top?.width ?? 0),
+      y1: horizontal ? y : bottom + (borders.bounds ? 0 : borders.bottom?.width ?? 0),
+      y2: horizontal ? y : top - (borders.bounds ? 0 : borders.top?.width ?? 0),
       strokeWidth: border.width,
       stroke: {r: parseInt(border.color.slice(0, 2), 16) / 255, g: parseInt(border.color.slice(2, 4), 16) / 255, b: parseInt(border.color.slice(4, 6), 16) / 255}
     };

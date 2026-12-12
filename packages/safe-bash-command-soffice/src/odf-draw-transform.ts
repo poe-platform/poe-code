@@ -17,6 +17,11 @@ export function odfDrawTransform(points: {x: number; y: number}[], transform: st
       } else value += character;
     }
     start = close + 1;
+    while (start < transform.length && !transform[start]!.trim()) start++;
+    if (transform[start] === ",") {
+      start++;
+      if (!transform.slice(start).trim()) throw new Error("Invalid ODF draw transform");
+    }
     let a = 1, b = 0, c = 0, d = 1, e = 0, f = 0;
     if (name === "translate") {
       if (!values.length || values.length > 2) throw new Error("Invalid ODF draw translation");

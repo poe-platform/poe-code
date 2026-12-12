@@ -19,6 +19,8 @@ for (const retained of [false, true]) for (const alignment of [0, 1, 2]) {
     { text: "Wi", size: 24, units: 1200, custom: true },
     { text: "Wi", size: 24, units: 1166, differences: true },
     { text: "WWWW", size: 24, units: 3776, comb: true },
+    { text: "WiWi", size: 24, units: 2332, comb: true },
+    { text: "Wi", size: 24, units: 1200, comb: true, custom: true },
   ])(`aligns $text at $size points (retained=${retained}, Q=${alignment})`, async ({ text, size, units, custom, differences, comb }) => {
     const doc = PdfDocument.create(), page = doc.addPage([260, 180]); doc.addPage([260, 180]);
     const font = doc.cos.allocateObject(cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Helvetica"),
@@ -43,7 +45,10 @@ for (const retained of [false, true]) for (const alignment of [0, 1, 2]) {
     expect(normal?.kind).toBe("stream"); if (normal?.kind !== "stream") return;
     const content = new TextDecoder().decode(normal.rawBytes);
     if (comb) {
-      for (let i = 0; i < 4; i++) expect(content).toContain(`1 0 0 1 ${Number((i * 50 + (50 - 944 * size / 1000) / 2).toFixed(2))} 4 Tm (W) Tj`);
+      for (let i = 0; i < text.length; i++) {
+        const units = text[i] === "W" ? custom ? 1000 : 944 : custom ? 200 : 222;
+        expect(content).toContain(`1 0 0 1 ${Number((i * 50 + (50 - units * size / 1000) / 2).toFixed(2))} 4 Tm (`);
+      }
     } else {
       const width = units * size / 1000;
       const x = alignment === 1 ? (200 - width) / 2 : alignment === 2 ? Math.max(0, 198 - width) : 2;

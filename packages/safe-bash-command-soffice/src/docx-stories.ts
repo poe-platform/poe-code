@@ -10,7 +10,7 @@ import { resolvePath } from "@poe-code/safe-fs/core";
 import { DocxStoryTable } from "./docx-story-table.js";
 import { docxRunWidth } from "./docx-run-size.js";
 import { docxRunColor } from "./docx-color.js";
-import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
+import { docxFontDescent, docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 import { nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 
 export interface DocxStoryStyle { spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
@@ -429,8 +429,14 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     ? Math.round((height - margins.header - headerAscent) * 10) / 10 + headerAscent
     : height - margins.header;
   const renderedFooterHeight = footer.reduce((sum, line) => sum + line.height, 0);
+  // Only runs left on the final rendered line anchor an RTF footer. Spacing
+  // changes its line box, while baseline-aligned images add no descent.
+  let footerDescent = 0;
+  if (stories.footerDescent !== undefined) for (const run of footer.at(-1)?.runs ?? []) if ("text" in run)
+    footerDescent = Math.max(footerDescent, Math.round(docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily) * 20) / 20
+      - (run.baselineRise ?? 0));
   let footerY = stories.footerDescent === undefined || !footer.length ? margins.footer - 1 + renderedFooterHeight
-    : Math.round((margins.footer + stories.footerDescent) * 10) / 10 + renderedFooterHeight - (footer.at(-1)!.height - footer.at(-1)!.ascent!);
+    : Math.round((margins.footer + footerDescent) * 10) / 10 + renderedFooterHeight - (footer.at(-1)!.height - footer.at(-1)!.ascent!);
   if (stories.footerMinHeight !== undefined && footer.length) {
     const first = footer[0]!, last = footer.at(-1)!;
     let ascent = 0, descent = 0;

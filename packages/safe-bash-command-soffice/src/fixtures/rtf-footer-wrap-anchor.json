@@ -1,0 +1,170 @@
+[
+  {
+    "name": "first18-last8-wrap",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr10224\\margt2880\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs36 HH {\\fs16 AB}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "baselines": [
+      743.0,
+      754.3,
+      155.25
+    ],
+    "sizes": [
+      18.0,
+      8.0,
+      12.0
+    ]
+  },
+  {
+    "name": "first18-last8-manual",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr10224\\margt2880\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs36 HH\\line {\\fs16 AB}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "baselines": [
+      743.0,
+      754.3,
+      155.25
+    ],
+    "sizes": [
+      18.0,
+      8.0,
+      12.0
+    ]
+  },
+  {
+    "name": "first18-last8-wide",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr6800\\margt2880\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs36 HH {\\fs16 AB}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "baselines": [
+      752.2,
+      752.2,
+      155.25
+    ],
+    "sizes": [
+      18.0,
+      8.0,
+      12.0
+    ]
+  },
+  {
+    "name": "first18-last12-wrap",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr10224\\margt2880\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs36 HH {\\fs24 AB}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "baselines": [
+      738.4,
+      753.45,
+      155.25
+    ],
+    "sizes": [
+      18.0,
+      12.0,
+      12.0
+    ]
+  },
+  {
+    "name": "first18-last12-manual",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr10224\\margt2880\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs36 HH\\line {\\fs24 AB}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "baselines": [
+      738.4,
+      753.45,
+      155.25
+    ],
+    "sizes": [
+      18.0,
+      12.0,
+      12.0
+    ]
+  },
+  {
+    "name": "first18-last12-wide",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr6800\\margt2880\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs36 HH {\\fs24 AB}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "baselines": [
+      752.2,
+      752.2,
+      155.25
+    ],
+    "sizes": [
+      18.0,
+      12.0,
+      12.0
+    ]
+  },
+  {
+    "name": "first36-last8-wrap",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9648\\margt2880\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs72 HH {\\fs16 AB}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "baselines": [
+      739.2,
+      754.3,
+      155.25
+    ],
+    "sizes": [
+      36.0,
+      8.0,
+      12.0
+    ]
+  },
+  {
+    "name": "first36-last8-manual",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9648\\margt2880\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs72 HH\\line {\\fs16 AB}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "baselines": [
+      739.2,
+      754.3,
+      155.25
+    ],
+    "sizes": [
+      36.0,
+      8.0,
+      12.0
+    ]
+  },
+  {
+    "name": "first36-last8-wide",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr6800\\margt2880\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs72 HH {\\fs16 AB}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "baselines": [
+      748.4,
+      748.4,
+      155.25
+    ],
+    "sizes": [
+      36.0,
+      8.0,
+      12.0
+    ]
+  },
+  {
+    "name": "first36-last12-wrap",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9648\\margt2880\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs72 HH {\\fs24 AB}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "baselines": [
+      734.6,
+      753.45,
+      155.25
+    ],
+    "sizes": [
+      36.0,
+      12.0,
+      12.0
+    ]
+  },
+  {
+    "name": "first36-last12-manual",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr9648\\margt2880\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs72 HH\\line {\\fs24 AB}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "baselines": [
+      734.6,
+      753.45,
+      155.25
+    ],
+    "sizes": [
+      36.0,
+      12.0,
+      12.0
+    ]
+  },
+  {
+    "name": "first36-last12-wide",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr6800\\margt2880\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs72 HH {\\fs24 AB}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "baselines": [
+      748.4,
+      748.4,
+      155.25
+    ],
+    "sizes": [
+      36.0,
+      12.0,
+      12.0
+    ]
+  }
+]

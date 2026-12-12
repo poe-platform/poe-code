@@ -1262,7 +1262,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const equations = [];
         // Layouts without page margins already anchor the default-font baseline.
         const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading);
-        let ascent = 0, descent = graphicOnly || hasInlineImages ? 0 : size * 0.25, natural = 0, covered = start, hasImage = false;
+        let ascent = 0, descent = 0, natural = 0, covered = start, hasImage = false;
         for (let index = styleIndex; styles[index] && styles[index]!.start < end; index++) {
           const style = styles[index]!;
           if (style.end <= start) continue;
@@ -1272,16 +1272,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (style.start > covered) {
             natural = Math.max(natural, docxFontHeight(size, heading));
             ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
+            descent = Math.max(descent, Math.round(docxFontHeight(size, heading) * 20) / 20 - docxParagraphAscent(size, heading));
           }
           covered = Math.max(covered, style.end);
           natural = Math.max(natural, docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily));
           ascent = Math.max(ascent, style.image ? style.image.height + (style.image.margins?.top ?? 0) + (style.image.margins?.bottom ?? 0) : style.math ? Math.max(textAscent + ascentOffset, style.math.ascent * runSize + docxMathRise(style.math, textAscent, textDescent))
             : docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily) + ascentOffset);
-          descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, textAscent, textDescent)) : style.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : hasInlineImages ? Math.round(docxFontDescent(runSize, style.bold, !!style.italic, style.fontFamily) * 20) / 20 : runSize * 0.25);
+          descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, textAscent, textDescent)) : style.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : hasInlineImages ? Math.round(docxFontDescent(runSize, style.bold, !!style.italic, style.fontFamily) * 20) / 20 : Math.round(docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily) * 20) / 20 - docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily));
         }
         if (covered < end) {
           natural = Math.max(natural, docxFontHeight(size, heading));
           ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
+          descent = Math.max(descent, Math.round(docxFontHeight(size, heading) * 20) / 20 - docxParagraphAscent(size, heading));
         }
         if (!natural) {
           natural = docxFontHeight(styles[0]?.size ?? size, styles[0]?.bold ?? heading, !!styles[0]?.italic, styles[0]?.fontFamily);
@@ -1291,6 +1293,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // A graphic-only line uses the image height even below the font height.
         // Retain fontHeight separately for its proportional leading.
         if (equations.length || hasImage) natural = graphicOnly ? ascent : Math.max(natural, ascent + descent);
+        else natural = Math.max(natural, ascent - ascentOffset + descent);
         const extraAbove = ascent - (twipSpacing && heading ? layout.baselineInset : size);
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
         // Writer's graphic-only line has no text descent. Proportional leading

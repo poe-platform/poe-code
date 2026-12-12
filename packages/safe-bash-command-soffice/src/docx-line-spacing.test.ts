@@ -287,9 +287,36 @@ for (const route of ["sync", "soffice"] as const) it(`fits quantized wrapped lin
     + '<w:sectPr><w:pgSz w:w="3360" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1200" w:left="1440" w:right="1440"/></w:sectPr>';
   const pages = await convert(document(body), route);
   assert.equal(pages.length, 2);
-  assert.deepEqual(pages.map(glyphs => glyphs.map(g => g.unicode).join("")), ["Line".repeat(34), "Line".repeat(2)]);
+  // The 35th baseline is 62.75pt: its 2.55pt font descent fits above
+  // the 60pt bottom margin. A synthetic 3pt descent rejected that line.
+  assert.deepEqual(pages.map(glyphs => glyphs.map(g => g.unicode).join("")), ["Line".repeat(35), "Line"]);
+  assert.ok(pages[0]!.at(-1)!.baselineY - 2.55 >= 60);
   for (const glyphs of pages) {
     const baselines = [...new Set(glyphs.map(g => g.baselineY))];
     baselines.forEach((y, index) => assert.ok(Math.abs(y - (708.75 - index * 19)) < 0.002));
   }
+});
+
+// Writer combines the tallest ascent and deepest descent on each wrapped line.
+// Arial 12pt contributes 11.25pt above the baseline, Courier contributes 3.6pt below.
+for (const route of ["sync", "soffice"] as const)
+for (const wrap of [false, true])
+for (const [rule, line, advance] of [
+  ["auto", 240, 14.85], ["auto", 360, 22.25],
+  ["atLeast", 100, 14.85], ["atLeast", 600, 30], ["exact", 280, 14]
+] as const) it(`combines ordinary mixed-family line portions (${route}, wrap=${wrap}, ${rule} ${line})`, async () => {
+  const run = (text: string, family: string) => `<w:r><w:rPr><w:rFonts w:ascii="${family}"/><w:sz w:val="24"/><w:color w:val="A02030"/></w:rPr><w:t>${text}</w:t></w:r>`;
+  const body = `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:lineRule="${rule}" w:line="${line}"/></w:pPr>`
+    + run("A", "Arial") + run("B", "Courier New")
+    + (wrap ? run(" ", "Arial") : "<w:r><w:br/></w:r>")
+    + run("A", "Arial") + run("B", "Courier New") + "</w:p>"
+    + '<w:sectPr><w:pgSz w:w="3260" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr>';
+  const pages = await convert(document(body), route);
+  assert.equal(pages.length, 1);
+  const glyphs = pages[0]!;
+  assert.equal(glyphs.map(g => g.unicode).join(""), "ABAB");
+  assert.ok(glyphs.every(g => g.fontSize === 12));
+  assert.ok(glyphs.every(g => Math.abs(g.color.r - 160 / 255) < 0.001 && Math.abs(g.color.g - 32 / 255) < 0.001 && Math.abs(g.color.b - 48 / 255) < 0.001));
+  assert.ok(Math.abs(glyphs[0]!.baselineY - glyphs[2]!.baselineY - advance) < 0.002,
+    `expected ${advance}, got ${glyphs[0]!.baselineY - glyphs[2]!.baselineY}`);
 });

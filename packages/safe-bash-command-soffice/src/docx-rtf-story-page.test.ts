@@ -104,8 +104,8 @@ for (const route of ["command", "file"] as const) {
   });
 }
 
-for (const failure of ["output limit", "cancel publication", "unknown format"] as const) it(`keeps source and existing output intact on story PAGE ${failure}`, async () => {
-  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), input = source(true, true, failure === "unknown format" ? "PAGE \\* Roman" : "PAGE \\* ROMAN"), previous = encoder.encode("saved");
+for (const failure of ["output limit", "cancel publication", "unknown format", "unknown trailing switch", "missing switch marker", "extra switch"] as const) it(`keeps source and existing output intact on story PAGE ${failure}`, async () => {
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), input = source(true, true, failure === "unknown format" ? "PAGE \\* Roman \\* MERGEFORMAT" : failure === "unknown trailing switch" ? "PAGE \\* ROMAN \\* UNKNOWN" : failure === "missing switch marker" ? "PAGE \\* ROMAN MERGEFORMAT" : failure === "extra switch" ? "PAGE \\* ROMAN \\* MERGEFORMAT \\* UNKNOWN" : "PAGE \\* ROMAN \\* MERGEFORMAT"), previous = encoder.encode("saved");
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
     if (failure === "cancel publication") controller.abort();
     return backing.publish!(...args);
@@ -123,9 +123,9 @@ for (const failure of ["output limit", "cancel publication", "unknown format"] a
   } finally {await backing.destroy();}
 });
 
-for (const route of ["command", "file"] as const) for (const complex of [false, true]) for (const format of ["ROMAN", "roman"]) {
-  it(`preserves live ${format} story PAGE instructions (complex=${complex}, ${route})`, async () => {
-    const output = await convert(source(complex, true, `PAGE \\* ${format}`), route);
+for (const route of ["command", "file"] as const) for (const complex of [false, true]) for (const format of ["ROMAN", "roman"]) for (const suffix of ["", " \\* MERGEFORMAT"]) {
+  it(`preserves live ${format} story PAGE instructions${suffix} (complex=${complex}, ${route})`, async () => {
+    const output = await convert(source(complex, true, `PAGE \\* ${format}${suffix}`), route);
     const rtf = decoder.decode(output);
     assert.equal(rtf.split(`{\\field{\\*\\fldinst PAGE \\\\* ${format}}{\\fldrslt ${format === "ROMAN" ? "I" : "i"}}}`).length - 1, 2, rtf);
     assert.ok(!rtf.includes("99"));
@@ -143,11 +143,27 @@ for (const route of ["command", "file"] as const) for (const complex of [false, 
   });
 }
 
-for (const [format, expected] of [["ROMAN", ["I", "II", "III"]], ["roman", ["i", "ii", "iii"]]] as const) {
-  it(`renders per-field ${format} independently of section numbering`, () => {
+for (const suffix of ["", " \\* MERGEFORMAT"]) for (const [format, expected] of [["ROMAN", ["I", "II", "III"]], ["roman", ["i", "ii", "iii"]]] as const) {
+  it(`renders per-field ${format}${suffix} independently of section numbering`, () => {
     const content = new DocxStoryContent(400, 100);
-    content.simple(`PAGE \\* ${format}`);
+    content.simple(`PAGE \\* ${format}${suffix}`);
     content.endLine();
     assert.deepEqual([1, 2, 3].map(page => renderDocxStory(content.parts, 400, 100, page, 3, "upperLetter")[0]!.runs.map(run => "text" in run ? run.text : "").join("")), expected);
+  });
+}
+
+for (const kind of ["header", "footer"]) for (const casing of ["upper", "lower"]) {
+  it(`matches the recorded WASM live ${casing} Roman ${kind} with MERGEFORMAT`, async () => {
+    const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-story-page/${name}.docx`, import.meta.url)));
+    const combined = await convert(await fixture(`docx-rtf-roman-adjacent-${kind}-${casing}-merge`), "command");
+    const bare = await convert(await fixture(`docx-rtf-${kind}-page-format-${casing}`), "command");
+    // The supplied WASM 24.8.8 recordings reopen the bare and combined fields
+    // as I/II (or i/ii), and recalculate III (or iii) after adding a page.
+    // Identical live RTF retains that already-qualified bare-field behavior.
+    assert.deepEqual(combined, bare);
+    const rtf = decoder.decode(combined);
+    assert.ok(rtf.includes(`PAGE \\\\* ${casing === "upper" ? "ROMAN" : "roman"}`));
+    assert.ok(!rtf.includes("99"));
+    assert.equal(inspect(combined).pages, 2);
   });
 }

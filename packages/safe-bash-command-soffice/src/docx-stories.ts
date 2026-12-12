@@ -95,7 +95,8 @@ export class DocxStoryContent<Image = never> {
     const name = words[0]?.toUpperCase();
     const numberFormat = name === "PAGE" && (words[2] === "ROMAN" || words[2] === "roman") ? words[2] : undefined;
     if ((name !== "PAGE" && name !== "NUMPAGES") || !(words.length === 1 ||
-      words.length === 3 && words[1] === "\\*" && (words[2]?.toUpperCase() === "MERGEFORMAT" || numberFormat)))
+      words.length === 3 && words[1] === "\\*" && (words[2]?.toUpperCase() === "MERGEFORMAT" || numberFormat) ||
+      words.length === 5 && words[1] === "\\*" && numberFormat && words[3] === "\\*" && words[4]?.toUpperCase() === "MERGEFORMAT"))
       throw new Error("Unsupported DOCX header/footer field instruction");
     this.bounds.add(numberFormat === "ROMAN" ? "I" : numberFormat === "roman" ? "i" : "1", style);
     this.parts.push({field: name, ...(numberFormat ? {numberFormat} : {}), ...style});

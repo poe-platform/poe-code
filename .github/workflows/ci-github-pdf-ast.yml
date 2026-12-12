@@ -27,7 +27,6 @@ on:
       - scripts/bundle-fs.mjs
       - scripts/bundle-graph.mjs
       - scripts/guard-package-dist.mjs
-      - scripts/package-safe.mjs
       - scripts/publish-bundle.mjs
       - scripts/publish-declarations.mjs
       - scripts/safe-command-publication.mjs
@@ -60,7 +59,6 @@ on:
       - scripts/bundle-fs.mjs
       - scripts/bundle-graph.mjs
       - scripts/guard-package-dist.mjs
-      - scripts/package-safe.mjs
       - scripts/publish-bundle.mjs
       - scripts/publish-declarations.mjs
       - scripts/safe-command-publication.mjs

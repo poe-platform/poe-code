@@ -95,12 +95,12 @@ it. Registration uses the SDK registry and existing collision/replacement policy
 CLI integration uses that same SDK path. Default aggregates change only through
 an explicitly requested command integration.
 
-`scripts/package-safe.mjs` performs AST-based runtime/declaration rewriting into
-canonical relative private artifacts. Do not add per-command branching or ship
-bare unpublished imports. All entries within a platform profile must share the
-same canonical owner; separately bundling contracts into each command breaks
-brands. Portable profiles may declare `workerd`, `worker`, and `browser`
-conditions when each resolves to the same prepared artifact as `import`.
+The owning publication workflow installs the exact published command and engine
+pins in an isolated package. `scripts/package-public.mjs` prepares public exports;
+`scripts/finalize-public-package.mjs` finalizes its bundled dependency closure
+before `npm pack`. All entries within a platform profile must share the same
+canonical runtime owner; separately bundling contracts into each command breaks
+brands. Preserve the advertised conditions and verify each installed entry.
 
 For an existing optional profile, `privateWorkspaces.optionalModules` maps
 explicit private export routes to their existing optional-owned dist paths.
@@ -117,8 +117,9 @@ bundled; an empty dependencies object alone proves nothing. Development tools an
 native controls never ship. Fonts/models/codecs require versioned asset admission,
 licenses and packed-consumer checks.
 
-Before integrating each real command, extend maintained `scripts/package-safe.test.ts`
-memfs coverage and `scripts/fixtures/safe-packages-*` isolated tarball consumers.
+Before integrating each real command, extend the maintained public-package,
+finalization and isolated-package tests and `scripts/fixtures/safe-packages-*`
+isolated tarball consumers.
 Verify the subpath and strict NodeNext declarations without command workspaces,
 actual Shell-created byte argv, constructor/runtime identity, VFS/scripts/pipes/
 middleware, host denials, budgets and packed assets in each advertised profile.

@@ -15,7 +15,7 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - packages/package-lint/src/**
-      - scripts/package-safe.mjs
+      - scripts/module-specifiers.mjs
       - scripts/workerd-bundle.fixture.ts
   pull_request:
     paths:
@@ -30,7 +30,7 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - packages/package-lint/src/**
-      - scripts/package-safe.mjs
+      - scripts/module-specifiers.mjs
       - scripts/workerd-bundle.fixture.ts
   workflow_dispatch: {}
 permissions:

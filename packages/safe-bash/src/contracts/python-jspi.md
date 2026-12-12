@@ -100,9 +100,10 @@ The test uses actual workerd, no Node interpreter substitute, and needs a host
 with compatible glibc. A container used only to launch workerd is test tooling,
 not the Cloudflare Python executor.
 
-For packed qualification, assemble with `scripts/package-safe.mjs`, pack and
-install the public packages into an independent consumer under worktree `out/`,
-then set `SAFE_BASH_PYTHON_CONSUMER_ROOT` to that directory. The same test resolves
+For packed qualification, use the existing preparation and packing steps in
+`.github/workflows/package-npm.yml` in a disposable checkout, then install the
+public tarballs into an independent consumer under worktree `out/`. Set
+`SAFE_BASH_PYTHON_CONSUMER_ROOT` to that directory. The same test resolves
 public exports from that installation, rejects package symlinks, and checks the
 bundler inputs exclude workspace Python and SafeFS sources. The pinned Pyodide
 runtime remains an explicit application asset, not an implicit dependency.

@@ -35,7 +35,7 @@ export function publicPackageExports(directory, source, companions) {
       { types: true, ...(suffix === "/node" ? { browser: null } : {}), import: true });
   }
   if (directory === "safe-fs") {
-    // Preserve the established npm conditions from package-safe.mjs.
+    // Preserve the established npm conditions.
     for (const route of [".", "./contracts"]) {
       const entry = exports[route];
       const types = entry.types?.default ?? entry.types;

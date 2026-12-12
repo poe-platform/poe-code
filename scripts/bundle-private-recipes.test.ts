@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { createFsFromVolume, Volume } from "memfs";
+import ts from "typescript";
 vi.mock("../packages/package-lint/dist/bundle-policy.js", async () => import("../packages/package-lint/src/bundle-policy.js"));
 import { it, expect, vi } from "vitest";
 import { build } from "esbuild";
@@ -264,4 +267,92 @@ it("retains package imports with a conditional runtime target for the installed 
   });
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
   expect(imports.filter(edge => edge.external).map(edge => edge.path)).toEqual(["#engine"]);
+});
+
+it("preserves public contract exports when the browser bundle externalizes their canonical runtime", async () => {
+  const entry = readFileSync(new URL("../packages/safe-bash/src/core.browser.ts", import.meta.url), "utf8");
+  const parsed = ts.createSourceFile("core.browser.ts", entry, ts.ScriptTarget.Latest, true);
+  const localExports = new Map<string, string[]>();
+  for (const statement of parsed.statements.filter(ts.isExportDeclaration)) {
+    if (statement.isTypeOnly || !statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier)
+      || !statement.moduleSpecifier.text.startsWith("./")) continue;
+    const specifier = statement.moduleSpecifier.text;
+    const names = statement.exportClause && ts.isNamedExports(statement.exportClause)
+      ? statement.exportClause.elements.filter(element => !element.isTypeOnly).map(element => element.name.text) : [];
+    localExports.set(specifier, [...(localExports.get(specifier) ?? []), ...names]);
+  }
+  const coreNames = [...localExports.values()].flat();
+  const publicContracts = {
+    command: ["CommandArgumentIdentityError", "createCommandArguments", "getCommandArguments", "commandRuntimeIdentity", "CommandRegistry", "validateExitCode"],
+    "command-requirements": ["evaluateCommandSupport", "assertCommandRequirements"],
+    errors: ["isErrnoCode", "isFsError", "toFsError", "FsError"],
+    filesystem: ["ACCESS_MODES"],
+    io: ["InputByteBudget", "collectBytes", "readBytes", "toByteSource", "outputFailure", "createBytePipe", "writeText", "writeBytes", "pipeBytes", "collectText"],
+    output: ["createOutputOperation"],
+    plugin: ["composeMiddleware"],
+  };
+  const forwarding = Object.keys(publicContracts).map(name => `export * from "safe-bash-contracts/${name}";`).join("\n");
+  const coreEntry = readFileSync(new URL("../packages/safe-bash/src/core.ts", import.meta.url), "utf8");
+  const coreParsed = ts.createSourceFile("core.ts", coreEntry, ts.ScriptTarget.Latest, true);
+  const contractExports = coreParsed.statements.filter(ts.isExportDeclaration).filter(statement =>
+    statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
+      && statement.moduleSpecifier.text.startsWith("safe-bash-contracts/") && !statement.isTypeOnly)
+    .map(statement => statement.getText(coreParsed)).join("\n");
+  const modules = new Map([
+    ...[...localExports].map(([specifier, names]) => [
+      specifier, (specifier === "./core.js" ? forwarding + "\n" + contractExports + "\n" : "")
+        + names.map(name => `export const ${name} = {};`).join("\n"),
+    ] as [string, string]),
+    ["safe-bash-contracts", forwarding + '\nexport const shellValueBytes = {};'],
+    ...Object.entries(publicContracts).map(([subpath, names]) => [
+      "safe-bash-contracts/" + subpath, names.map(name => `export const ${name} = {};`).join("\n"),
+    ] as [string, string]),
+  ]);
+  const plugin = {
+    name: "canonical-contract-fixture",
+    setup(builder: import("esbuild").PluginBuild) {
+      builder.onResolve({ filter: /.*/ }, args => {
+        const filename = args.path;
+        return modules.has(filename) || filename === "artifact" ? { path: filename, namespace: "fixture" } : undefined;
+      });
+      builder.onLoad({ filter: /.*/, namespace: "fixture" }, args => ({ contents: modules.get(args.path)!, loader: "js" }));
+    },
+  } satisfies import("esbuild").Plugin;
+  const artifact = await build({
+    stdin: { contents: entry, loader: "ts", resolveDir: process.cwd() }, bundle: true, write: false,
+    format: "esm", platform: "browser", plugins: [{
+      name: "external-canonical-contracts",
+      setup(builder) {
+        builder.onResolve({ filter: /^safe-bash-contracts(?:\/|$)/ }, args => ({ path: args.path, external: true }));
+      },
+    }, plugin],
+  });
+  modules.set("artifact", artifact.outputFiles[0]!.text);
+  const consumer = await build({
+    stdin: { contents: 'import * as api from "artifact"; import * as canonical from "safe-bash-contracts"; export { api, canonical };' },
+    bundle: true, write: false, format: "cjs", platform: "browser", plugins: [plugin],
+  });
+  const output = { exports: {} as { api: Record<string, unknown>; canonical: Record<string, unknown> } };
+  new Function("module", consumer.outputFiles[0]!.text)(output);
+  const names = Object.values(publicContracts).flat();
+  expect(Object.keys(output.exports.api).sort()).toEqual([...names, ...coreNames].sort());
+  for (const name of names) expect(output.exports.api[name]).toBe(output.exports.canonical[name]);
+});
+
+it("preserves xmllint factories when the XML browser adapter shares a chunk", async () => {
+  const fixture = createFsFromVolume(Volume.fromJSON({
+    "/browser/xml.ts": readFileSync(new URL("../packages/safe-bash/src/commands/xml/index.ts", import.meta.url), "utf8"),
+    "/browser/core.ts": 'export { xmlCommands } from "./xml.ts";',
+    "/internal.js": readFileSync(new URL("../packages/safe-bash/src/commands/internal.ts", import.meta.url), "utf8"),
+  }));
+  const result = await build({ entryPoints: { xml: "/browser/xml.ts", core: "/browser/core.ts" }, outdir: "/output", bundle: true, splitting: true, write: false, format: "esm",
+    external: ["safe-bash-command-xmllint", "safe-bash-command-xq", "safe-bash-io-engine/internal"],
+    plugins: [{ name: "xml-memory", setup(builder) {
+      builder.onResolve({ filter: /^\// }, args => ({ path: args.path, namespace: "memory" }));
+      builder.onResolve({ filter: /^\.\.?\//, namespace: "memory" }, args => ({ path: path.posix.resolve(args.resolveDir, args.path), namespace: "memory" }));
+      builder.onLoad({ filter: /.*/, namespace: "memory" }, args => ({ contents: fixture.readFileSync(args.path, "utf8").toString(), loader: "ts", resolveDir: path.posix.dirname(args.path) }));
+    } }],
+  });
+  const output = result.outputFiles.find(file => file.path === "/output/xml.js")!.text;
+  for (const name of ["createXmllintCommand", "createXmllintCommands", "xmllintCommands"]) expect(output).toContain(name);
 });

@@ -87,7 +87,7 @@ From the repository root, build this workspace and its declared dependencies:
 
 ```sh
 npm run build:workspaces -- --workspace=@poe-platform/safe-bash
-npx vitest run scripts/safe-bash-optional-build.test.ts scripts/package-safe.test.ts
+npx vitest run scripts/safe-bash-optional-build.test.ts scripts/package-public.test.ts scripts/finalize-public-package.test.ts
 ```
 
 The maintained Safe Bash build compiles the explicit command graph after the

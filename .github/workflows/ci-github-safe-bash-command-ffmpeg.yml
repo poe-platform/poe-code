@@ -16,7 +16,7 @@ on:
       - scripts/workspace-test-ownership.mjs
       - scripts/ffmpeg-cooperation.test.ts
       - packages/package-lint/src/**
-      - scripts/package-safe.mjs
+      - scripts/module-specifiers.mjs
       - scripts/command-cooperation.fixture.ts
       - scripts/workerd-bundle.fixture.ts
   pull_request:
@@ -33,7 +33,7 @@ on:
       - scripts/workspace-test-ownership.mjs
       - scripts/ffmpeg-cooperation.test.ts
       - packages/package-lint/src/**
-      - scripts/package-safe.mjs
+      - scripts/module-specifiers.mjs
       - scripts/command-cooperation.fixture.ts
       - scripts/workerd-bundle.fixture.ts
   workflow_dispatch: {}

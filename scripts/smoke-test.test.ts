@@ -2,10 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import ts from "@typescript/native";
 import { Volume } from "memfs";
 
-vi.mock("./package-safe.mjs", () => ({
-  packageSafeLibraries: vi.fn(() => { throw new Error("Local Safe package build outputs are unavailable"); })
-}));
-
 const originalArguments = process.argv;
 afterEach(() => {
   process.argv = originalArguments;

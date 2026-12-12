@@ -6,7 +6,7 @@ import { isCanonicalNativeClosure, type NativeClosure } from "./native-assets.js
 export { collectCanonicalNativeAssets } from "./native-assets.js";
 export type { NativeClosure, NativeAssetFiles } from "./native-assets.js";
 
-// Source workspaces staged as public packages by scripts/package-safe.mjs.
+// Source workspaces with established public package identities.
 export const stagedSafePackages = ["safe-fs", "safe-js", "safe-bash"] as const;
 
 export function externalizesBundledFilesystem(pkg: PackageInfo): boolean {

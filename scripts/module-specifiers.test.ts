@@ -34,3 +34,19 @@ it("rewrites the deferred native addon loaded through a CommonJS createRequire",
   expect(seen).toContain("./engine.node");
   expect(result).toBe('exports.loadNative = () => require(\'node:module\').createRequire(__filename)("./copied/engine.node");');
 });
+
+it("rewrites module references without touching ordinary strings", () => {
+  const source = 'import { FsError } from "poe-code/safe-fs"; export type F = import("poe-code/safe-js").F; const label = "poe-code/safe-fs"; new URL("poe-code/safe-fs", "https://example.com");';
+  const result = rewriteModuleSpecifiers("api.d.ts", source, specifier => specifier.replace("poe-code/", "@poe-platform/"));
+  expect(result).toContain('from "@poe-platform/safe-fs"');
+  expect(result).toContain('import("@poe-platform/safe-js")');
+  expect(result).toContain('label = "poe-code/safe-fs"');
+  expect(result).toContain('new URL("poe-code/safe-fs", "https://example.com")');
+});
+
+it('rewrites imports in deeply nested generated expressions without consuming the call stack', () => {
+  const prefix = 'export const generated = ' + '0 + '.repeat(120000);
+  const source = prefix + "import('poe-code/safe-fs');\n";
+  expect(rewriteModuleSpecifiers('generated.js', source, specifier => specifier === 'poe-code/safe-fs' ? '@poe-platform/safe-fs' : specifier))
+    .toBe(prefix + 'import("@poe-platform/safe-fs");\n');
+});

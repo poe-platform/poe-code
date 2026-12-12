@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from "node:path";
 import { installedPackage } from "./safe-bash-published.fixture.js";
-import { test } from 'vitest';
+import { expect, it, test } from 'vitest';
 import ts from 'typescript';
 import { adapterStatements } from './fixtures/command-adapter-statements.js';
 
@@ -129,4 +129,36 @@ test('pandoc owns conversion adapters and preserves private portable admission',
   assert.ok(parsed.statements.every(statement => ts.isExportDeclaration(statement)
     && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
     && [name, '../../lazy-optional.js'].includes(statement.moduleSpecifier.text)));
+});
+
+it("admits Playwright command ownership as a private workspace", () => {
+  expect(shell.poeCode.integration.privateWorkspaces).toHaveProperty("safe-bash-command-playwright-cli");
+  const manifest = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-playwright-cli/package.json", import.meta.url), "utf8"));
+  expect(manifest.private).toBe(true);
+  expect(manifest.devDependencies).not.toHaveProperty("@poe-platform/safe-bash");
+  expect(readFileSync(new URL("../packages/safe-bash/src/commands/playwright/index.ts", import.meta.url), "utf8").trim())
+    .toBe('export * from "safe-bash-command-playwright-cli";');
+});
+
+it("keeps cmp private without a circular public dependency", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-cmp/package.json", import.meta.url), "utf8"));
+  expect(manifest.private).toBe(true);
+  expect(manifest.dependencies).toEqual({});
+  expect(manifest.devDependencies).not.toHaveProperty("@poe-platform/safe-bash");
+});
+
+it("keeps the SafeJS bridge independent and selects its published owner", () => {
+  const name = "safe-bash-command-safejs";
+  expect(shell.poeCode.integration.privateWorkspaces).toHaveProperty(name);
+  const pkg = JSON.parse(readFileSync(new URL(`../packages/${name}/package.json`, import.meta.url), "utf8"));
+  const published = JSON.parse(readFileSync(path.join(installedPackage(name), "package.json"), "utf8"));
+  expect(published.name).toBe("@poe-platform/" + name);
+  expect(shell.dependencies?.[name] ?? shell.devDependencies[name]).toBe(`npm:${published.name}@${published.version}`);
+  expect(shell.poeCode.integration.privateWorkspaces[name].version).toBe(published.version);
+  expect(pkg.private).toBe(true);
+  expect(pkg.dependencies).toEqual({});
+  expect(pkg.devDependencies).not.toHaveProperty("safe-bash-command-node");
+  expect(pkg.devDependencies).not.toHaveProperty("@poe-platform/safe-bash");
+  expect(readFileSync(new URL("../packages/safe-bash/src/commands/safejs/runtime.ts", import.meta.url), "utf8").trim())
+    .toBe('export * from "safe-bash-command-safejs/runtime";');
 });

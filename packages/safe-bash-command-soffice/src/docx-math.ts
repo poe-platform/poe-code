@@ -431,11 +431,13 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       place(limit, (width - limit.width) / 2, Math.max(size * 1.025, base.ascent + limit.descent + size * 0.005));
       box.width = width;
     } else if (node.localName === "nary") {
-      const [properties, lower, upper, operand] = node.children;
-      if (node.children.length !== 4 || properties?.localName !== "naryPr" || lower?.localName !== "sub" ||
+      const properties = node.children[0]?.localName === "naryPr" ? node.children[0] : undefined;
+      const children = properties ? node.children.slice(1) : node.children;
+      const [lower, upper, operand] = children;
+      if (children.length !== 3 || lower?.localName !== "sub" ||
           upper?.localName !== "sup" || operand?.localName !== "e") unsupported("nary properties or operands");
       const settings = new Map<string, string>();
-      for (const property of properties.children) {
+      for (const property of properties?.children ?? []) {
         const value = property.attributes.find(attribute => attribute.localName === "val")?.value ?? "1";
         if (property.children.length || settings.has(property.localName) ||
             !(property.localName === "chr" && ["∑", "∏", "∫"].includes(value) || property.localName === "limLoc" && value === "undOvr" ||

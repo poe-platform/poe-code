@@ -13,7 +13,9 @@ const document = (equation: string, prose = false) => createStoredZipArchive({"w
   '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body><w:p>' +
   `${prose ? '<w:r><w:t>Before </w:t></w:r>' : ""}<m:oMath>${equation}</m:oMath>${prose ? '<w:r><w:t> after</w:t></w:r>' : ""}</w:p></w:body></w:document>`)});
 
-for (const sample of ["math-integral", "math-integral-hidden", "math-nary-default"])
+// The supplied LibreOffice WASM output with naryPr omitted has the same text
+// and display list as visible-wasm.pdf, including the integral outline and limits.
+for (const sample of ["math-integral", "math-integral-hidden", "math-nary-default", "math-nary-no-properties"])
 it(`matches supplied WASM integral geometry through the command (${sample})`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/math-integral/${sample}.docx`, import.meta.url)));
   const original = input.slice(), fs = createMemoryFuseFileSystem();

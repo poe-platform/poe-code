@@ -4,7 +4,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import type { RetainedImage } from "./retained-blocks.js";
 
 /** Image samples and encoded payloads remain in the document's caller backing. */
-export async function retainPdfImage(storage: PagedStorage, image: RetainedImage, signal: AbortSignal, lossless = true) {
+export async function retainPdfImage(storage: PagedStorage, image: RetainedImage, signal: AbortSignal, lossless = true, quality = 90) {
   const source = {size: image.size, read: (position: number, length: number) => storage.read(image.position + position, length)};
   const signature = await source.read(0, Math.min(8, image.size));
   if (image.size > 8 && signature[0] === 137 && signature[1] === 80 && signature[2] === 78 && signature[3] === 71) {
@@ -49,7 +49,7 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     }
     // Only bounded codec chunks enter host memory; the payload stays in caller storage.
     let position = 0, size = 0;
-    for await (const bytes of jpeg ? encodeJpegFromStorage(decoded, storage, signal, {quality: 90}) : compressedRgb()) {
+    for await (const bytes of jpeg ? encodeJpegFromStorage(decoded, storage, signal, {quality}) : compressedRgb()) {
       signal.throwIfAborted();
       const start = await storage.append(bytes);
       position ||= start; size += bytes.length;

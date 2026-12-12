@@ -1353,7 +1353,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               columnWidths ??= geometry.finish(cells);
               if (cells !== columnWidths.length) throw new Error("Unsupported DOCX fixed table grid");
             }
-            let repeatHeader = false, exactHeight: number | undefined;
+            let repeatHeader = false, exactHeight: number | undefined, minimumHeight: number | undefined;
             for await (const properties of xml.elements(row.open + 1, row.end, ["trPr"])) {
               for await (const height of xml.elements(properties.open + 1, properties.end, ["trHeight"], true)) {
                 const attribute = async (name: string) => {
@@ -1364,7 +1364,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
                   return value;
                 };
-                exactHeight = docxExactRowHeight(await attribute("val"), await attribute("hRule"));
+                const value = await attribute("val"), rule = await attribute("hRule");
+                exactHeight = docxExactRowHeight(value, rule);
+                minimumHeight = rule === undefined || rule === "atLeast" ? docxExactRowHeight(value, "exact")! / 20 : undefined;
               }
               for await (const header of xml.elements(properties.open + 1, properties.end, ["tblHeader"], true)) {
                 const value = await xml.attribute(header, "val");
@@ -1373,7 +1375,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 repeatHeader = !value || ["1", "true", "on"].includes(setting);
               }
             }
-            await documentBlocks.endRow(undefined, repeatHeader, exactHeight);
+            await documentBlocks.endRow(undefined, repeatHeader, exactHeight, minimumHeight);
           }
           if (markup && cells) await table.add(await literal(html ? "</tr>\n" : "</w:tr>"));
         }

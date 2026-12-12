@@ -70,7 +70,11 @@ for (const route of ["sync", "soffice"] as const) {
     const pdf = PdfDocument.load(result.output), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(pdf.pageCount, 1);
     assert.equal(glyphs.map(g => g.unicode).join(""), "ABetaBBetaCBetaDBetaAfter");
-    assert.deepEqual([0, 5, 10, 15, 20].map(offset => glyphs[offset]!.baselineY), [710, 650, 628, 494, 468]);
+    const [a, b, c, d, after] = [0, 5, 10, 15, 20].map(offset => glyphs[offset]!.baselineY);
+    assert.equal(a! - b!, 60);
+    assert.ok(b! - c! > 0, "automatic row reserves its content height");
+    assert.equal(c! - d!, 120 + 14, "exact height plus the existing table gap");
+    assert.equal(d! - after!, b! - c! + 4, "later automatic row keeps its own height");
   });
 
   it(`rejects a later exact row that cannot fit with its repeated header (${route})`, async () => {

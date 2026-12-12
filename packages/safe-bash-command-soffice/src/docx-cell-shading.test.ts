@@ -7,7 +7,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 
 const encode = (text: string) => new TextEncoder().encode(text);
 function document(shading: string, repeated = false, selected = 0, styles = "") {
-  const rows = Array.from({length: repeated ? 5 : 2}, (_, row) => `<w:tr>${repeated && row === 0 ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}${[0, 1].map(column => `<w:tc><w:tcPr>${row * 2 + column === selected ? shading : ""}</w:tcPr><w:p><w:r><w:t>${row === 0 ? ["Target", "Neighbor"][column] : ["Below", "Other"][column]}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`).join("");
+  const rows = Array.from({length: repeated ? 5 : 2}, (_, row) => `<w:tr><w:trPr><w:trHeight w:val="440" w:hRule="exact"/>${repeated && row === 0 ? "<w:tblHeader/>" : ""}</w:trPr>${[0, 1].map(column => `<w:tc><w:tcPr>${row * 2 + column === selected ? shading : ""}</w:tcPr><w:p><w:r><w:t>${row === 0 ? ["Target", "Neighbor"][column] : ["Below", "Other"][column]}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`).join("");
   return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblStyle w:val="Grid"/></w:tblPr>${rows}</w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p><w:sectPr>${repeated ? '<w:pgSz w:w="12240" w:h="4800"/>' : ""}<w:pgMar w:left="1080" w:right="1080" w:top="1220" w:bottom="1440"/></w:sectPr></w:body></w:document>`), "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${styles}</w:styles>`)});
 }
 const red = '<w:shd w:val="clear" w:fill="FF0000" w:color="auto"/>';

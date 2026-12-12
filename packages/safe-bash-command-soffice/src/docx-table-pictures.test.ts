@@ -65,7 +65,7 @@ it(`preserves unequal columns, borders and media with ${pictures} pictures per c
     assert.equal(left[row]!.matrix[4], 60.5);
     assert.equal(right[row]!.matrix[4], 132.5);
     assert.equal(left[row]!.baselineY, right[row]!.baselineY - pictures * 36);
-    if (row) assert.equal(right[row - 1]!.baselineY - right[row]!.baselineY, Math.max(22, pictures * 36 + 10));
+    if (row) assert.equal(right[row - 1]!.baselineY - right[row]!.baselineY, pictures * 36 + 10);
     for (let picture = 0; picture < pictures; picture++) {
       const image = display.images[row * pictures + picture]!;
       assert.equal(image.matrix[4], 60.5);

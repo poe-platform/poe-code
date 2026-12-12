@@ -45,7 +45,7 @@ for (const route of ['command', 'sync']) {
     assert.deepEqual(display.paths, control.paths, 'vertical alignment must not change row geometry');
     const baseline = (text: string) => display.glyphs[display.glyphs.map(g => g.unicode).join('').indexOf(text)]!.baselineY;
     const top = padding ? 8 : 0, bottom = padding ? 12 : 0;
-    const actualHeight = height ?? Math.max(22, (multiple ? 50 : 10) + top + bottom);
+    const actualHeight = height ?? ((multiple ? 50 : 10) + top + bottom);
     assert.equal(baseline('0'), 720 - top - 10);
     assert.equal(baseline('3'), baseline('0'), 'omitted alignment defaults to top');
     assert.equal(baseline('1'), 720 - top - 10 - Math.max(0, actualHeight - top - bottom - 10) / 2);

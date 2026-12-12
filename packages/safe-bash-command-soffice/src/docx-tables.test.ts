@@ -23,7 +23,7 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
         : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: { TMPDIR: "/scratch" }, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
       const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
-      assert.equal(pdf.pageCount, fixture === "overflow" ? 2 : 1);
+      assert.equal(pdf.pageCount, 1);
       const pages = Array.from({ length: pdf.pageCount }, (_, i) => pdf.getPage(i).evaluateDisplayList());
       // Font switches split PDF draw calls; compare coordinates below a visible pixel.
       const geometry = pages.map(page => ({ glyphs: page.glyphs.map(g => [g.unicode, Number(g.matrix[4].toFixed(5)), Number(g.baselineY.toFixed(5)), g.fontSize, g.fontName]), paths: page.paths }));
@@ -36,7 +36,7 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
       let offset = fixture === "grid" ? "Before table".length : 0;
       let y = fixture === "grid" ? 702.35 : 720;
       if (fixture !== "plain") for (const row of rows) {
-        if (y - 28 < 54) y = 720;
+        if (y - 17.5 < 54) y = 720;
         for (const [column, cell] of row.entries()) {
           if (cell) {
             assert.equal(glyphs[offset]!.matrix[4], 60 + column * 504 / row.length);
@@ -45,9 +45,9 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
           }
           offset += cell.length;
         }
-        y -= 22;
+        y -= 11.5;
       }
-      if (fixture === "grid") assert.equal(glyphs[offset]!.baselineY, 644.35);
+      if (fixture === "grid") assert.equal(glyphs[offset]!.baselineY, 665.35);
       if (fixture === "plain") {
         let start = 0;
         for (const [i, paragraph] of ["Before table", ...rows.flat(), "After table"].entries()) {

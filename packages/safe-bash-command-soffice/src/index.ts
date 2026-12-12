@@ -494,11 +494,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (rows.some(row => row.length !== columnWidths!.length)) throw new Error("Unsupported DOCX fixed table grid");
       }
       const borders = resolvedTable?.borders;
-      const exactRowHeights = tableRows.map(row => {
+      const exactRowHeights: (number | undefined)[] = [], minimumRowHeights: (number | undefined)[] = [];
+      for (const row of tableRows) {
         const height = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "trHeight");
-        return pdf && height ? docxExactRowHeight(attribute(height, "val"), attribute(height, "hRule")) : undefined;
-      });
-      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, tableIndent: resolvedTable?.indent, exactRowHeights, cellStyles, cellParagraphs, cellDirections, cellVerticals, cellColSpans, borders, ...(cellFills ? {cellFills} : {})});
+        const value = height && attribute(height, "val"), rule = height && attribute(height, "hRule");
+        exactRowHeights.push(pdf && height ? docxExactRowHeight(value, rule) : undefined);
+        minimumRowHeights.push(pdf && height && (rule === undefined || rule === "atLeast") ? docxExactRowHeight(value, "exact") : undefined);
+      }
+      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, tableIndent: resolvedTable?.indent, exactRowHeights, minimumRowHeights, cellStyles, cellParagraphs, cellDirections, cellVerticals, cellColSpans, borders, ...(cellFills ? {cellFills} : {})});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
@@ -1509,7 +1512,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         return row.reduce((height, contentHeight, cIdx) => {
           const vertical = block.cellVerticals?.[rIdx]?.[cIdx];
           return Math.max(height, contentHeight + (vertical?.top ?? 6) + (vertical?.bottom ?? 6));
-        }, 22);
+        }, (block.minimumRowHeights?.[rIdx] ?? 0) / 20);
       });
       const rowHeight = (row: number) => rowHeights[row]!;
       const headerRows = block.headerRows ?? 0;

@@ -312,7 +312,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for (let row = 0; row < table.rows; row++) {
         signal.throwIfAborted();
         const exact = await table.exactRowHeight?.(row);
-        let height = Math.max(table.cellLineMetrics ? 0 : 22, await table.minimumRowHeight?.(row) ?? 0);
+        let height = await table.minimumRowHeight?.(row) ?? 0;
         for (let cell = 0, column = 0, count = await table.cells(row); cell < count; cell++) {
           const colSpan = await table.colSpan?.(row, cell) ?? 1;
           const cellWidth = table.columnWidths?.slice(column, column + colSpan).reduce((sum, width) => sum + width, 0) ?? width * colSpan;

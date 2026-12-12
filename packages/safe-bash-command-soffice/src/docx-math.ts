@@ -540,6 +540,10 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       if (properties?.children.length || children.length !== 3 || lower?.localName !== "sub" ||
           upper?.localName !== "sup" || operand?.localName !== "e") unsupported("sPre properties or operands");
       const base = visit(operand, size, normal), sub = visit(lower, size * 0.6, normal), sup = visit(upper, size * 0.6, normal);
+      // Select glyph heights on the same 720-DPI PDF device as right scripts,
+      // after recursive scaling so rounded sizes never become scale inputs.
+      for (const script of [sub, sup]) for (const run of script.runs)
+        run.size = Math.round(run.size * docxMathSize * 10) / (docxMathSize * 10);
       const subBounds = mathBounds(sub), supBounds = mathBounds(sup);
       const edge = Math.max(subBounds.right - subBounds.left, supBounds.right - supBounds.left);
       // SmRect::AlignTo(Left) joins each script's italic right edge to

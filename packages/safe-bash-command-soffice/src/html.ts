@@ -13,6 +13,8 @@ import type { RetainedImage } from "./retained-blocks.js";
 import type { DocxMathBox } from "./docx-math.js";
 import { docxFontHeight } from "./docx-font-height.js";
 
+import { formatCounter } from "./retained-docx-numbering.js";
+
 type Node = DefaultTreeAdapterMap["node"];
 
 export interface DocBlock {
@@ -162,7 +164,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   const blocks: DocBlock[] = [];
   let text = "";
   let kind: "heading" | "paragraph" = "paragraph";
-  const lists: { next: number | undefined }[] = [];
+  const lists: { next: number | undefined; format: string }[] = [];
   let marker = "";
   let preformatted = false;
   let alignment: DocBlock["alignment"];
@@ -282,7 +284,9 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         if (exit) lists.pop();
         else {
           const start = Number.parseInt("attrs" in node ? node.attrs.find(attr => attr.name === "start")?.value ?? "1" : "1", 10);
-          lists.push({ next: tag === "ol" ? Number.isFinite(start) ? start : 1 : undefined });
+          const type = "attrs" in node ? node.attrs.find(attr => attr.name === "type")?.value : undefined;
+          const format = type === "I" ? "upperRoman" : type === "i" ? "lowerRoman" : type === "A" ? "upperLetter" : type === "a" ? "lowerLetter" : "decimal";
+          lists.push({ next: tag === "ol" ? Number.isFinite(start) ? start : 1 : undefined, format });
         }
       } else if (tag === "li") {
         const list = lists.at(-1);
@@ -290,7 +294,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           const value = Number.parseInt(node.attrs.find(attr => attr.name === "value")?.value ?? "", 10);
           if (Number.isFinite(value)) list.next = value;
         }
-        marker = exit || !list ? "" : list.next === undefined ? "• " : `${list.next++}. `;
+        marker = exit || !list ? "" : list.next === undefined ? "• " : `${formatCounter(list.next++, list.format)}. `;
       }
     } else if (tag === "br" && !exit) append("\n", style);
     if (!exit && "childNodes" in node) {

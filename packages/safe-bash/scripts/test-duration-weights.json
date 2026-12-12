@@ -387,8 +387,6 @@
     "tests/fs/webdav/lock-cancellation.test.ts": 562,
     "tests/fs/webdav/lock-multistatus.test.ts": 296,
     "tests/fs/webdav/real-service/direct-comparison.test.ts": 284,
-    "tests/fs/webdav/real-service/legacy-lock.test.ts": 272,
-    "tests/fs/webdav/real-service/lock-scope.test.ts": 294,
     "tests/fs/webdav/real-service/timestamp-postcondition.test.ts": 229,
     "tests/fs/webdav/replacement.test.ts": 356,
     "tests/fs/webdav/review-regressions.test.ts": 314,

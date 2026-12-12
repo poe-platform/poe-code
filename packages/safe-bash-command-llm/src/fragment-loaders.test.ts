@@ -25,7 +25,7 @@ for(const streamed of [false,true])for(const system of [false,true])test(`refere
 
 test('reference fragment loader discovery uses registered descriptions',async()=>{
  const loader:LlmFragmentLoader=Object.assign(async function*(){},{description:'Return text and image content.'});
- const command=createLlmCommand({fragmentLoaders:new Map([['mixed',loader],['empty',async function*(){}]])});
+ const command=createLlmCommand({fragmentLoaders:new Map<string,LlmFragmentLoader>([['mixed',loader],['empty',async function*(){}]])});
  let stdout='',stderr='';
  const result=await command.execute({command:'llm',args:['fragments','loaders'],fs:createMemoryFuseFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
  assert.equal(result.exitCode,0,stderr);assert.equal(stdout,'mixed:\n  Return text and image content.\n\nempty:\n  Undocumented\n');

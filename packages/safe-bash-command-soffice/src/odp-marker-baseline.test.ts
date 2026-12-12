@@ -14,11 +14,14 @@ for (const [face, size, rise] of [
   ["arial", 11, 2.55099], ["arial", 18, 0.02802],
   ["times", 11, 2.60800], ["times", 18, 0.19901],
   ["diamond", 11, 2.04102], ["diamond", 18, -0.67999],
-  ["star", 18, -0.68000], ["diamond-arial", 18, 0.02800]
+  ["star", 18, -0.68000], ["diamond-arial", 18, 0.02800],
+  ...["default", "Arial", "NotoSans", "NotoSerif"].flatMap(font =>
+    ["diamond", "star"].flatMap(symbol => [11, 18].map(size =>
+      [`adjacent-${font}-${symbol}`, size, font === "Arial" ? (size === 11 ? 2.55099 : 0.02802) : (size === 11 ? 2.04102 : -0.67999)] as const)))
 ] as const) {
   for (const route of ["command", "file"] as const) {
     it(`anchors the ${size}pt ${face} symbol relative to its body (${route})`, async () => {
-      const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-marker-baseline/odp-marker-baseline-${face}-${size}.odp`, import.meta.url)));
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-marker-baseline/odp-marker-${face.startsWith("adjacent-") ? "" : "baseline-"}${face}-${size}.odp`, import.meta.url)));
       const fs = createMemoryFuseFileSystem();
       try {
         await writeFuseFile(fs, "/input.odp", input);
@@ -34,7 +37,7 @@ for (const [face, size, rise] of [
         const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
         assert.equal(pdf.pageCount, 1);
         const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-        const character = face === "star" ? "★" : face.startsWith("diamond") ? "◆" : "•";
+        const character = face.includes("star") ? "★" : face.includes("diamond") ? "◆" : "•";
         assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `${character}Alpha${character}Beta`);
         for (const [offset, baseline] of [[0, 448.129], [6, 427.975]] as const) {
           const marker = glyphs[offset]!, body = glyphs[offset + 1]!;
@@ -44,7 +47,7 @@ for (const [face, size, rise] of [
           assert.ok(Math.abs(marker.matrix[4] - 97.08662) < 0.001);
           assert.ok(Math.abs(body.matrix[4] - 115.08662) < 0.001);
           assert.ok(Math.abs(body.baselineY - baseline) < 0.001, `body baseline: ${body.baselineY}`);
-          assert.ok(Math.abs(marker.baselineY - body.baselineY - rise) < (character !== "•" ? 0.1 : 0.13),
+          assert.ok(Math.abs(marker.baselineY - body.baselineY - rise) < (character !== "•" && !face.includes("Arial") ? 0.1 : 0.13),
             `expected rise ${rise}, got ${marker.baselineY - body.baselineY}`);
         }
         for (const glyph of glyphs.filter(glyph => glyph.unicode !== character)) {

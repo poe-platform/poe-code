@@ -415,10 +415,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       const fontFamily = odtFontFamily(list.bullet?.font ?? list.numbering?.font);
       // Impress centers the symbol's font band within the first text line,
       // then paints it with bottom alignment rather than on the body baseline.
-      // A fontless symbol uses Noto Sans metrics in LibreOffice WASM:
+      // Implicit Noto Sans and explicit Noto Sans/Serif use the same metrics:
       // ascent 1069, descent 293, units/em 1000. Per-glyph fallback (e.g.
       // DejaVu's diamond) does not change that logical font's bottom anchor.
-      const markerBand = list.bullet?.font === undefined ? size * (1069 - 293) / 1000
+      let markerFont = list.bullet?.font?.split(",")[0]?.trim().toLowerCase();
+      if (markerFont && (markerFont[0] === "'" || markerFont[0] === '"') && markerFont.at(-1) === markerFont[0]) markerFont = markerFont.slice(1, -1);
+      const markerBand = markerFont === undefined || markerFont === "noto sans" || markerFont === "noto serif" ? size * (1069 - 293) / 1000
         : docxFontAscent(size, false, false, fontFamily) - docxFontDescent(size, false, false, fontFamily);
       const baselineRise = list.bullet ? (docxFontAscent(bodySize, !!style?.bold, !!style?.italic, style?.fontFamily)
         - docxFontDescent(bodySize, !!style?.bold, !!style?.italic, style?.fontFamily)

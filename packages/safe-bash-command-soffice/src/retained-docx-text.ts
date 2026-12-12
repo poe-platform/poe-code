@@ -21,7 +21,7 @@ import { addDocxTabStop, type DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
-import { docxFontHeight } from "./docx-font-height.js";
+import { docxFontHeight, rtfSuperscript } from "./docx-font-height.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
@@ -318,7 +318,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const alignment = view.getFloat64(32);
           if (end > start || bytes[i] === 30 && documentBlocks!.snapshot().count === first)
             await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start,
-              alignment === 1 ? "center" : alignment === 2 ? "right" : undefined, {left: view.getFloat64(40), firstLine: firstLine ? view.getFloat64(48) : 0, right: view.getFloat64(56)}, tabbed ? [{position: 36, alignment: "left"}] : []);
+              alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : undefined, {left: view.getFloat64(40), firstLine: firstLine ? view.getFloat64(48) : 0, right: view.getFloat64(56)}, tabbed ? [{position: 36, alignment: "left"}] : []);
           if (end > start) firstLine = false;
           tabbed = false;
           if (bytes[i] === 30) {
@@ -464,7 +464,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const id = linked && await xml.attribute(linked, "id");
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
         }
-        const reference = resolveNotes.has(name);
+        const reference = resolveNotes.has(name) ? rtfSuperscript(size ?? 11, bold, italic, fontFamily ?? "Helvetica") : undefined;
         if (inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
@@ -479,10 +479,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           // Strike uses the low bits; keep automatic kerning in the high bit.
           if (inherited & 65536n) bytes[86] |= 128;
           if (reference) {
-            // Retain the full citation font for line layout; shrink only when reading its paint style.
-            bytes[88] |= 16;
-            view.setFloat64(64, 0);
-            view.setFloat64(72, size ?? 11);
+            bytes[90] |= 64;
+            view.setFloat64(64, reference.baselineRise);
+            view.setFloat64(72, reference.size);
           }
           if (pageField === "PAGE") {
             bytes[90] |= 8;
@@ -1065,13 +1064,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             return markerSpan;
           }
           const lines = new DocxStoryLines(layout.contentWidth, documentBlocks.pageSize.height);
+          lines.doNotExpandShiftReturn = documentBlocks.doNotExpandShiftReturn ?? false;
           try {
             const paragraphs = (await noteParagraphs.get(key))!;
             const alignmentBytes = await storage.read(paragraphs.position + 32, 32);
             const indentView = new DataView(alignmentBytes.buffer, alignmentBytes.byteOffset, 32);
             lines.setIndent({left: indentView.getFloat64(8), firstLine: indentView.getFloat64(16), right: indentView.getFloat64(24)});
             const alignment = indentView.getFloat64(0);
-            lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : "left";
+            lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : "left";
             lines.add(marker, {color: labelColor, highlight: labelHighlight, bold: labelBold, italic: labelItalic, strike: Boolean(labelRun & (1n << 42n)), fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
             const styles = (await noteStyles.get(key))!;
             let cursor = 0, paragraph = 0, firstLine = 0;
@@ -1087,7 +1087,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const indentView = new DataView(bytes.buffer, bytes.byteOffset, 32);
                 lines.setIndent({left: indentView.getFloat64(8), firstLine: indentView.getFloat64(16), right: indentView.getFloat64(24)});
                 const alignment = indentView.getFloat64(0);
-                lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : "left";
+                lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : "left";
               }
               firstLine = lines.lines.length;
               if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error("DOCX footnotes do not fit on page");

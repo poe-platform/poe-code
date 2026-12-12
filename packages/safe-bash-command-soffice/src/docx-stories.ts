@@ -9,6 +9,7 @@ import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { docxImageDimension } from "./docx-image-size.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { DocxStoryTable } from "./docx-story-table.js";
+import { docxRunWidth } from "./docx-run-size.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 import { nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
@@ -174,7 +175,9 @@ export function docxStoryTarget(kind: string, type: string | undefined, target: 
 /** Lines are bounded by the physical page, even when XML text arrives in chunks. */
 export class DocxStoryLines<Image = never> {
   readonly lines: DocxStoryLine<Image>[] = [];
-  alignment: "left" | "center" | "right" = "left";
+  alignment: "left" | "center" | "right" | "both" = "left";
+  doNotExpandShiftReturn = false;
+  private hasTab = false;
   private runs: DocxStoryLine<Image>["runs"] = [];
   private line = "";
   private textX = 0;
@@ -211,9 +214,10 @@ export class DocxStoryLines<Image = never> {
     for (const char of text) {
       if (char === "\n") {
         if (!this.line && !this.runs.length) this.runs.push({...style, text: "", x: this.textX});
-        this.endLine(); continue;
+        this.endLine(undefined, !this.doNotExpandShiftReturn); continue;
       }
       if (char === "\t") {
+        this.hasTab = true;
         this.flushText();
         const next = nextDocxTab([], this.width, this.maximum);
         if (next > this.width && style.underlineTab && (style.underline === true || style.underline === 1))
@@ -228,9 +232,9 @@ export class DocxStoryLines<Image = never> {
           const tail = this.line.slice(space + 1);
           this.line = this.line.slice(0, space);
           this.width -= typeof font === "string" ? measureStandard14TextWidth(" " + tail, font, size) : font.measureTextWidth(" " + tail, size);
-          this.endLine(); this.line = tail;
+          this.endLine(undefined, true); this.line = tail;
           this.width += typeof font === "string" ? measureStandard14TextWidth(tail, font, size) : font.measureTextWidth(tail, size);
-        } else this.endLine();
+        } else this.endLine(undefined, true);
       }
       this.lineHeight = Math.max(this.lineHeight, style.size === undefined ? 15 : size * 1.15);
       if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
@@ -249,13 +253,32 @@ export class DocxStoryLines<Image = never> {
     this.width += width; this.textX = this.width; this.lineHeight = Math.max(this.lineHeight, 15, height + 4);
     if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
   }
-  endLine(height = this.lineHeight || 15): void {
+  endLine(height = this.lineHeight || 15, justify = false): void {
     if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     this.flushText();
+    if (justify && this.alignment === "both" && !this.hasTab) {
+      const gaps = this.runs.reduce((count, run) => count + ("text" in run ? run.text.split(" ").length - 1 : 0), 0);
+      const spacing = gaps ? Math.max(0, this.maximum - this.right - this.width) / gaps : 0;
+      if (spacing) {
+        let offset = 0;
+        this.runs = this.runs.flatMap((run): DocxStoryLine<Image>["runs"] => {
+          if (!("text" in run)) return [{...run, x: run.x + offset}];
+          let x = run.x;
+          return run.text.split(" ").map((word, index, words) => {
+            const text = word + (index < words.length - 1 ? " " : "");
+            const result = {...run, text, x: x + offset};
+            x += docxRunWidth(text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
+            if (index < words.length - 1) offset += spacing;
+            return result;
+          });
+        });
+      }
+    }
     const offset = (this.maximum - this.right - this.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0);
     for (const run of this.runs) run.x += offset;
     this.lines.push({height, runs: this.runs});
     this.usedHeight += height;
+    this.hasTab = false;
     this.runs = []; this.width = this.left; this.textX = this.left; this.lineHeight = 0;
   }
 }

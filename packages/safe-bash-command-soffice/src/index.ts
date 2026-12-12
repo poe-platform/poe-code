@@ -297,7 +297,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       let noteAlignment: DocBlock["alignment"];
       let noteIndent: DocBlock["indent"];
       const flush = (empty = false) => {
-        if (text.trim() || empty) destination.push({kind: "paragraph", text: text.trimEnd(), styles, lineSpacing: noteLineSpacing, alignment: noteAlignment, indent: noteIndent,
+        if (text.trim() || empty) destination.push({kind: "paragraph", text: text.trimEnd(), styles, lineSpacing: noteLineSpacing, alignment: noteAlignment, doNotExpandShiftReturn, indent: noteIndent,
           ...(text.includes("\t") ? {tabStops: [{position: 36, alignment: "left"}]} : {})});
         if (text.length && noteIndent) noteIndent = {...noteIndent, firstLine: 0};
         text = ""; styles = [];
@@ -309,8 +309,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           const {spacing, alignment, indent: indentation} = paragraphProperties(paragraph);
           noteIndent = indentation ? docxIndent(indentation[0], indentation[1], indentation[2], indentation[3]) : undefined;
           lines?.setIndent(noteIndent);
-          noteAlignment = alignment === "center" || alignment === "right" ? alignment : undefined;
-          if (lines) lines.alignment = noteAlignment ?? "left";
+          noteAlignment = alignment === "center" || alignment === "right" || alignment === "both" ? alignment : undefined;
+          if (lines) { lines.alignment = noteAlignment ?? "left"; lines.doNotExpandShiftReturn = doNotExpandShiftReturn; }
           if (lines && firstLine === 0) {
             text = marker;
             for (const run of pptxElements(paragraph, "r")) {
@@ -614,9 +614,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         }
         else if (pdf && resolveNotes.has(run.localName)) {
           const marker = resolveNotes.get(run.localName)!(run);
-          const citationSize = size ?? (kind === "heading" ? 18 : 11);
-          styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily, strike, underline, underlineColor, color, highlight, uri, citationSize,
-            ...rtfSuperscript(citationSize, bold, italic, fontFamily ?? "Helvetica")});
+          styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily, strike, underline, underlineColor, color, highlight, uri,
+            ...rtfSuperscript(size ?? (kind === "heading" ? 18 : 11), bold, italic, fontFamily ?? "Helvetica")});
           text += marker;
           if (footnoteHeight(pendingFootnotes) > height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
         }
@@ -1259,7 +1258,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (style.end <= start) continue;
           if (style.math && style.start >= start) equations.push(style.math);
           hasImage ||= !!style.image;
-          const runSize = style.math ? docxMathSize : style.citationSize ?? style.size ?? size;
+          const runSize = style.math ? docxMathSize : style.size ?? size;
           if (style.start > covered) {
             natural = Math.max(natural, docxFontHeight(size, heading));
             ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);

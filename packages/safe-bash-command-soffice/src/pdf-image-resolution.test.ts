@@ -13,7 +13,7 @@ function document(width: number, height: number, placedWidth: number, placedHeig
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:t>Before image</w:t></w:r></w:p>${table ? `<w:tbl><w:tblGrid><w:gridCol w:w="528"/></w:tblGrid><w:tr><w:tc>${picture}</w:tc></w:tr></w:tbl>` : picture}<w:p><w:r><w:t>After image</w:t></w:r></w:p></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="image" Target="media/image.png"/></Relationships>'),
-    "word/media/image.png": encodePng({width, height, data: Uint8Array.from({length: width * height * 4}, (_, i) => i % 4 === 0 ? 255 : i % 4 === 3 ? 128 : 0)})
+    "word/media/image.png": encodePng({width, height, data: Uint8Array.from({length: width * height * 4}, (_, i) => i % 4 === 3 ? 128 : (i * 17 + Math.floor(i / (width * 4)) * 31) % 256)})
   });
 }
 
@@ -87,14 +87,14 @@ it("reduces a 300-DPI image to 150 DPI without changing placement, text or input
 
 for (const [options, expected] of [
   [{ReduceImageResolution: true, MaxImageResolution: 150}, [30, 15]],
-  [{ReduceImageResolution: false, MaxImageResolution: 150}, [60, 30]],
-  [{MaxImageResolution: 150}, [60, 30]],
-  [{ReduceImageResolution: true, MaxImageResolution: 600}, [60, 30]],
-  [{ReduceImageResolution: true, MaxImageResolution: 0}, [60, 30]],
-  [{ReduceImageResolution: true, MaxImageResolution: "invalid"}, [60, 30]]
+  [{ReduceImageResolution: false, MaxImageResolution: 150}, [120, 60]],
+  [{MaxImageResolution: 150}, [120, 60]],
+  [{ReduceImageResolution: true, MaxImageResolution: 600}, [120, 60]],
+  [{ReduceImageResolution: true, MaxImageResolution: 0}, [120, 60]],
+  [{ReduceImageResolution: true, MaxImageResolution: "invalid"}, [120, 60]]
 ] as const) it(`honors direct PDF resolution options without upscaling: ${JSON.stringify(options)}`, async () => {
   const {runSofficeFileCli} = await import("./index.js");
-  const input = document(60, 30, 14.4, 7.2), fs = createMemoryFuseFileSystem();
+  const input = document(120, 60, 14.4, 7.2), fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.docx", input);
   try {
     const result = await runSofficeFileCli(["--convert-to", `pdf:writer_pdf_Export:${JSON.stringify(options)}`, "/input.docx"], {
@@ -113,7 +113,7 @@ for (const [options, expected] of [
 it("bases table-image resolution on its scaled placement inside the cell", async () => {
   const {runSofficeFileCli} = await import("./index.js");
   const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/input.docx", document(60, 30, 144, 72, true));
+  await writeFuseFile(fs, "/input.docx", document(120, 60, 144, 72, true));
   try {
     const result = await runSofficeFileCli(["--convert-to", 'pdf:writer_pdf_Export:{"ReduceImageResolution":true,"MaxImageResolution":150}', "/input.docx"], {
       filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(new TextDecoder().decode(bytes));}}
@@ -128,7 +128,7 @@ it("bases table-image resolution on its scaled placement inside the cell", async
 
 it("keeps separate resolutions for the same header image placed at different sizes", async () => {
   const {readZipArchiveEntries, runSofficeFileCli} = await import("./index.js");
-  const entries = readZipArchiveEntries(document(60, 30, 144, 72));
+  const entries = readZipArchiveEntries(document(120, 60, 144, 72));
   const xml = new TextDecoder().decode(entries.get("word/document.xml"));
   const drawing = xml.slice(xml.indexOf("<w:drawing>"), xml.indexOf("</w:drawing>") + "</w:drawing>".length);
   const namespaceEnd = xml.indexOf("><w:body>");
@@ -146,6 +146,43 @@ it("keeps separate resolutions for the same header image placed at different siz
     });
     assert.equal(result.exitCode, 0);
     const images = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().images;
-    assert.deepEqual(images.map(image => [image.matrix[0], image.width, image.height]).sort((a, b) => a[0]! - b[0]!), [[14.4, 30, 15], [28.8, 60, 30], [144, 60, 30]]);
+    assert.deepEqual(images.map(image => [image.matrix[0], image.width, image.height]).sort((a, b) => a[0]! - b[0]!), [[14.4, 30, 15], [28.8, 60, 30], [144, 120, 60]]);
+  } finally {await fs.destroy();}
+});
+
+// Recorded LibreOffice WASM 24.8.8 lossless output at 100 DPI: either 50px
+// dimension exempts the image; crossing to 51px permits proportional reduction.
+for (const [width, height, placedWidth, placedHeight, expected] of [
+  [49, 100, 18, 36, [49, 100]],
+  [50, 100, 18, 36, [50, 100]],
+  [51, 100, 18, 36, [25, 49]],
+  [100, 49, 36, 18, [100, 49]],
+  [100, 50, 36, 18, [100, 50]],
+  [100, 51, 36, 18, [49, 25]]
+] as const) it(`preserves small image pixels at the ${width}x${height} resolution boundary`, async () => {
+  const input = document(width, height, placedWidth, placedHeight), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.docx", input);
+  try {
+    const result = await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":{"type":"boolean","value":"true"},"ReduceImageResolution":{"type":"boolean","value":"true"},"MaxImageResolution":{"type":"long","value":"100"}}', "/input.docx"]),
+      signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(new TextDecoder().decode(bytes));}}
+    });
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+    assert.equal(pdf.pageCount, 1);
+    assert.ok(pdf.extractText().includes("Before image"));
+    assert.ok(pdf.extractText().includes("After image"));
+    const images = pdf.getPage(0).evaluateDisplayList().images;
+    assert.equal(images.length, 1);
+    const image = images[0]!;
+    assert.deepEqual([image.width, image.height], expected);
+    assert.deepEqual([image.matrix[0], image.matrix[3]], [placedWidth, placedHeight]);
+    if (width <= 50 || height <= 50) {
+      const source = decodePngImage(readZipArchiveEntries(input).get("word/media/image.png")!);
+      assert.deepEqual(image.decodedRgba, source.data, "retain every source color and alpha sample");
+    }
   } finally {await fs.destroy();}
 });

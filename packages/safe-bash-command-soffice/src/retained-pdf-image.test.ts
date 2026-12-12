@@ -53,13 +53,13 @@ for (const width of [8, 32]) for (const lossless of [true, false]) for (const al
 for (const [width, height, resolution, crop, expected] of [
   [14.4, 7.2, 150, undefined, [30, 15]],
   [7.2, 3.6, 150, undefined, [15, 8]],
-  [144, 72, 150, undefined, [60, 30]],
-  [14.4, 7.2, 0, undefined, [60, 30]],
+  [144, 72, 150, undefined, [120, 60]],
+  [14.4, 7.2, 0, undefined, [120, 60]],
   [14.4, 14.4, 150, [50000, 0, 0, 0], [60, 30]],
   [7.2, 7.2, 150, [50000, 0, 0, 0], [30, 15]]
 ] as const) it(`caps image samples from the placed ${width}x${height}pt size at ${resolution} DPI (crop=${crop})`, async () => {
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal, storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
-  const png = encodePng({width: 60, height: 30, data: Uint8Array.from({length: 60 * 30 * 4}, (_, i) => i % 4 === 0 ? 255 : i % 4 === 3 ? 128 : 0)});
+  const png = encodePng({width: 120, height: 60, data: Uint8Array.from({length: 120 * 60 * 4}, (_, i) => i % 4 === 0 ? 255 : i % 4 === 3 ? 128 : 0)});
   const position = storage.allocate(png.length);
   await storage.write(position, png);
   try {
@@ -80,15 +80,15 @@ for (const [width, height, resolution, crop, expected] of [
 for (const mode of ["read", "write", "allocate", "cancel"] as const) it(`propagates ${mode} failure during image resizing`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), signal = controller.signal;
   const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
-  const png = encodePng({width: 60, height: 30, data: new Uint8Array(60 * 30 * 4).fill(255)});
+  const png = encodePng({width: 120, height: 60, data: new Uint8Array(120 * 60 * 4).fill(255)});
   const position = storage.allocate(png.length);
   await storage.write(position, png);
   const failure = new Error("resize backing failure");
   let resizing = false, failed = false;
   const backing = new Proxy(storage, {get(target, key) {
     if (key === "allocate") return (length: number) => {
-      // The first reduced raster is 60x15 RGBA (vertical pass).
-      if (length === 60 * 15 * 4) resizing = true;
+      // The first reduced raster is 120x15 RGBA (vertical pass).
+      if (length === 120 * 15 * 4) resizing = true;
       if (resizing && mode === "allocate") {failed = true; throw failure;}
       return target.allocate(length);
     };
@@ -115,7 +115,7 @@ for (const mode of ["read", "write", "allocate", "cancel"] as const) it(`propaga
 
 for (const resolution of [0, 150, 600]) it(`retains or reduces JPEG samples at ${resolution} DPI`, async () => {
   const {encodeJpegImage, decodePngImage} = await import("@poe-code/image-ast");
-  const png = encodePng({width: 60, height: 30, data: new Uint8Array(60 * 30 * 4).fill(255)});
+  const png = encodePng({width: 120, height: 60, data: new Uint8Array(120 * 60 * 4).fill(255)});
   const jpeg = encodeJpegImage(decodePngImage(png));
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal, storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
   const position = storage.allocate(jpeg.length);
@@ -123,7 +123,7 @@ for (const resolution of [0, 150, 600]) it(`retains or reduces JPEG samples at $
   try {
     const image = await retainPdfImage(storage, {position, size: jpeg.length, width: 14.4, height: 7.2}, signal, true, 90, resolution);
     assert.ok(image);
-    assert.deepEqual([image.width, image.height], resolution === 150 ? [30, 15] : [60, 30]);
+    assert.deepEqual([image.width, image.height], resolution === 150 ? [30, 15] : [120, 60]);
     assert.equal(image.jpeg, resolution !== 150);
     assert.equal(image.alpha, 0);
     if (resolution === 150) {
@@ -153,5 +153,20 @@ it(`selects compression after resizing to ${width}x${height}`, async () => {
       assert.deepEqual(new Uint8Array(rgb), Uint8Array.from({length: width * height * 3}, (_, i) => i % 3 === 0 ? 255 : 0));
     }
     assert.deepEqual(await storage.read(position, png.length), png);
+  } finally {await storage.close(); await fs.destroy();}
+});
+
+for (const [width, height] of [[50, 100], [100, 50]] as const) it(`retains the original ${width}x${height} JPEG at 100 DPI`, async () => {
+  const {encodeJpegImage, decodePngImage} = await import("@poe-code/image-ast");
+  const jpeg = encodeJpegImage(decodePngImage(encodePng({width, height, data: new Uint8Array(width * height * 4).fill(255)})));
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal, storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
+  const position = await storage.append(jpeg);
+  try {
+    const image = await retainPdfImage(storage, {position, size: jpeg.length, width: width * 0.36, height: height * 0.36}, signal, true, 90, 100);
+    assert.ok(image);
+    assert.deepEqual([image.width, image.height], [width, height]);
+    assert.equal(image.jpeg, true);
+    assert.equal(image.position, position, "reuse original JPEG payload");
+    assert.deepEqual(await storage.read(image.position, image.size), jpeg);
   } finally {await storage.close(); await fs.destroy();}
 });

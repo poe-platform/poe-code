@@ -6,6 +6,8 @@ import type { RetainedImage } from "./retained-blocks.js";
 /** Image samples and encoded payloads remain in the document's caller backing. */
 export async function retainPdfImage(storage: PagedStorage, image: RetainedImage, signal: AbortSignal, lossless = true, quality = 90, maxResolution = 0) {
   const dimensions = (width: number, height: number) => {
+    // LibreOffice preserves small source images even above the requested DPI.
+    if (width <= 50 || height <= 50) return {width, height};
     // A crop enlarges the full source behind its clipping rectangle.
     const placedWidth = Math.abs(image.width) * 100000 / (100000 - (image.crop?.[0] ?? 0) - (image.crop?.[2] ?? 0));
     const placedHeight = Math.abs(image.height) * 100000 / (100000 - (image.crop?.[1] ?? 0) - (image.crop?.[3] ?? 0));

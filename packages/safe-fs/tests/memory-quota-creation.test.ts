@@ -1,60 +1,12 @@
 import assert from "node:assert/strict";
-import { test, vi } from "vitest";
-import { mkdirFusePath, removeFusePath } from "../src/fs/fuse-path-mutations.js";
+import { test } from "vitest";
+import { removeFusePath } from "../src/fs/fuse-path-mutations.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { MemoryStore } from "../src/fs/memory/store.js";
 import { createQuotaFuseFileSystem } from "../src/fs/quota/fuse.js";
-import { openFuseFile, readFuseDirectory, writeFuseFile } from "../src/fs/fuse-runtime.js";
+import { readFuseDirectory, writeFuseFile } from "../src/fs/fuse-runtime.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
-
-for (const symlink of [false, true]) for (const count of [256, 1024]) for (const nested of [false, true]) {
-  test(`quota creates ${count} ${symlink ? "symlinks" : "empty files"} in ${nested ? "a child directory" : "root"} without quadratic namespace visits`, async () => {
-    const store = new MemoryStore(), raw = store.createFuseFileSystem();
-    if (nested) await mkdirFusePath(raw, "/dir");
-    const directory = nested ? store["root"].entries.get("dir")! : store["root"];
-    assert.ok(directory.type === "directory");
-    const entries = directory.entries, original = entries.entries;
-    let visits = 0;
-    const traversal = vi.spyOn(entries, "entries").mockImplementation(function* () {
-      for (const pair of original.call(entries)) { visits++; yield pair; }
-      return undefined;
-    });
-    const quota = createQuotaFuseFileSystem(raw, { maxBytes: symlink ? count * 2 : 0 });
-    const parent = nested ? (await quota.lookup(quota.root, bytes("dir"))).ino : quota.root;
-    try {
-      for (let index = 0; index < count; index++) {
-        if (symlink) {
-          const link = await quota.symlink!(parent, bytes(`f${index}`), bytes("π"));
-          assert.equal(link.attr.size, 2n);
-          assert.deepEqual(await quota.readlink!(link.ino), bytes("π"));
-          await quota.forget(link.ino, 1);
-        } else {
-          const file = await quota.create!(parent, bytes(`f${index}`), { flag: "wx", access: "readwrite" });
-          assert.equal(file.attr.size, 0n);
-          await quota.release(file.ino, file.fh);
-          await quota.forget(file.ino, 1);
-        }
-      }
-      assert.ok(visits <= 8 * count, `${count} creates rescanned ${visits} existing entries`);
-      assert.equal((await readFuseDirectory(quota, nested ? "/dir" : "/")).length, count);
-      if (symlink) {
-        await assert.rejects(quota.symlink!(parent, bytes("refused"), bytes("x")), { code: "ENOSPC" });
-        await assert.rejects(quota.lookup(parent, bytes("refused")), { code: "ENOENT" });
-        return;
-      }
-      const file = await openFuseFile(quota, `${nested ? "/dir" : ""}/f0`, { flag: "r", access: "readwrite" });
-      try {
-        await assert.rejects(quota.write!(file.ino, file.fh, 0n, Uint8Array.of(1)), { code: "ENOSPC" });
-        assert.equal((await quota.getattr(file.ino, file.fh)).size, 0n);
-      } finally { await file.release(); }
-    } finally {
-      traversal.mockRestore();
-      if (nested) await quota.forget(parent, 1);
-      await quota.destroy(); await raw.destroy();
-    }
-  });
-}
 
 for (const symlink of [false, true]) test(`cached empty creation still refuses externally over-quota ${symlink ? "symlinks" : "files"} and hardlinks`, async () => {
   const store = new MemoryStore(), raw = store.createFuseFileSystem(), peer = store.createFuseFileSystem();

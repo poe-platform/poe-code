@@ -7,8 +7,8 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommands, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import { docxLineAdvance, docxLineSpacing } from "./docx-line-spacing.js";
 
-const routes = ["sync", "bytes", "file", "soffice", "libreoffice"] as const;
-type Route = typeof routes[number];
+const routes = ["sync", "soffice"] as const;
+type Route = typeof routes[number] | "bytes" | "file" | "libreoffice";
 async function convert(input: Uint8Array, route: Route) {
   const fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
   try {
@@ -33,6 +33,16 @@ async function convert(input: Uint8Array, route: Route) {
 }
 const document = (body: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
 const paragraph = (text: string, properties = "", runProperties = "") => `<w:p><w:pPr><w:widowControl w:val="0"/>${properties}</w:pPr><w:r><w:rPr>${runProperties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+
+for (const route of ["bytes", "file", "libreoffice"] as const) it(`preserves multipage line spacing through the ${route} wrapper`, async () => {
+  const input = document(paragraph("A</w:t><w:br/><w:t>B", '<w:spacing w:line="480"/>')
+    + paragraph('C</w:t><w:br w:type="page"/><w:t>D</w:t><w:br/><w:t>E', '<w:spacing w:line="600" w:lineRule="atLeast"/>'));
+  const actual = await convert(input, route), expected = await convert(input, "soffice");
+  assert.equal(actual.length, 2);
+  assert.equal(expected.length, 2);
+  assert.equal(actual.flat().map(glyph => glyph.unicode).join(""), "ABCDE");
+  assert.deepEqual(actual, expected);
+});
 
 for (const route of routes) {
   for (const name of ["baseline", "double", "page-break"]) it(`preserves supplied DOCX line spacing and page-break control (${route}, ${name})`, async () => {

@@ -20,8 +20,6 @@ on:
       - scripts/record-fs-conformance.ts
       - scripts/fixtures/safe-packages-*
       - .github/workflows/release-safe.yml
-      - package.json
-      - package-lock.json
       - turbo.json
       - eslint.config.js
       - scripts/guard-package-dist.mjs

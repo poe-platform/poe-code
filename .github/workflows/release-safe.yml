@@ -14,8 +14,6 @@ on:
       - .github/workflows/release-safe-bash.yml
       - .github/workflows/package-npm.yml
       - .nvmrc
-      - package.json
-      - package-lock.json
       - turbo.json
       - eslint.config.js
       - scripts/isolated-package.mjs

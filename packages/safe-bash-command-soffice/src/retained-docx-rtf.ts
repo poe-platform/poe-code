@@ -52,7 +52,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     }
   }
   const stories = await document.sectionStories(0);
-  for (const kind of ["header", "footer"] as const) for (const part of stories?.[kind] ?? []) if ("text" in part && part.sourceFontFamily) await fontId(part.sourceFontFamily);
+  for (const kind of ["header", "footer"] as const) for (const part of stories?.[kind] ?? []) if (("text" in part || "field" in part) && part.sourceFontFamily) await fontId(part.sourceFontFamily);
   const escape = (value: string, instruction = false) => {
     let text = "";
     for (let at = 0; at < value.length; at++) {
@@ -96,7 +96,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   }
   for (const kind of ["header", "footer"] as const) for (const part of stories?.[kind] ?? []) {
     await yieldTurn(signal);
-    if (!("text" in part) || !part.color) continue;
+    if (!("text" in part || "field" in part) || !part.color) continue;
     const rgb = parseInt(part.color, 16);
     if (await colors.get(BigInt(rgb)) !== undefined) continue;
     await colors.set(BigInt(rgb), BigInt(++colorCount));
@@ -171,9 +171,9 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         if (part.lineSpacing) await append(`\\sl${part.lineSpacing.rule === "exact" ? -part.lineSpacing.line : part.lineSpacing.line}\\slmult${part.lineSpacing.rule === "auto" ? 1 : 0}`);
         await append(" ");
       }
-      else if ("text" in part) {
+      else if ("text" in part || "field" in part && part.field === "PAGE") {
         await append(`{\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`} `);
-        await append(part.text.split("\n").map(text => escape(text)).join("\\par\n"));
+        await append("field" in part ? "{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}" : part.text.split("\n").map(text => escape(text)).join("\\par\n"));
         await append("}");
       }
     }

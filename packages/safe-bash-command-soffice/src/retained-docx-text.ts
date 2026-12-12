@@ -726,6 +726,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (token.kind === "end-name") {
                   const name = await story.name(token.range);
                   if (name === "r") style = {};
+                  if (name === "fldSimple") content.marker("end");
                   if (name === "p") content.endLine();
                   table.close(name);
                   continue;
@@ -808,8 +809,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         style.color = docxRunColor(await value(story, property, "val"), themed);
                       }
                     }
-                    if (name === "fldSimple") content.simple(await value(story, element, "instr") ?? "");
-                    if (name === "fldChar") content.marker(await value(story, element, "fldCharType"));
+                    if (name === "fldSimple") {
+                      content.marker("begin", style);
+                      content.instruction(await value(story, element, "instr") ?? "");
+                      content.marker("separate");
+                      if (element.open === element.end) content.marker("end");
+                      index = element.open;
+                      break;
+                    }
+                    if (name === "fldChar") content.marker(await value(story, element, "fldCharType"), style);
                     if (name === "t" || name === "instrText") {
                       const add = (text: string) => name === "t" ? content.add(text, style) : content.instruction(text);
                       const span = name === "t" ? await runText(story, element) : await retainXmlText(storage, story.xml.read(element.body), signal, false);

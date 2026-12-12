@@ -39,13 +39,13 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-type DocxStoryPart<Image> = {alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing} | ({text: string} & DocxStoryStyle) | { field: "PAGE" | "NUMPAGES" } | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
+type DocxStoryPart<Image> = {alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing} | ({text: string} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 /** Only pagination fields are interpreted; cached results never enter the story. */
 export class DocxStoryContent<Image = never> {
   readonly parts: DocxStoryPart<Image>[] = [];
-  private field: { instruction: string; result: boolean } | undefined;
+  private field: { instruction: string; result: boolean; style: DocxStoryStyle; styled: boolean } | undefined;
   private readonly bounds: DocxStoryLines<Image>;
   constructor(private readonly width: number, private readonly height: number) { this.bounds = new DocxStoryLines<Image>(width, height); }
   align(alignment: "left" | "center" | "right"): void {
@@ -68,6 +68,10 @@ export class DocxStoryContent<Image = never> {
   add(text: string, style: DocxStoryStyle = {}): void {
     if (this.field) {
       if (!this.field.result && text.trim()) throw new Error("Invalid DOCX header/footer field instruction content");
+      if (this.field.result && text && !this.field.styled) {
+        this.field.style = {...style};
+        this.field.styled = true;
+      }
       return;
     }
     if (!text) return;
@@ -76,7 +80,7 @@ export class DocxStoryContent<Image = never> {
     if (last && "text" in last && last.size === style.size && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.strike === style.strike && last.color === style.color && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
-  simple(instruction: string): void {
+  simple(instruction: string, style: DocxStoryStyle = {}): void {
     if (this.field) throw new Error("Unsupported nested DOCX header/footer field");
     if (instruction.length > 256) throw new Error("Unsupported DOCX header/footer field instruction");
     const words: string[] = [];
@@ -90,18 +94,16 @@ export class DocxStoryContent<Image = never> {
     if ((name !== "PAGE" && name !== "NUMPAGES") || !(words.length === 1 ||
       words.length === 3 && words[1] === "\\*" && words[2]?.toUpperCase() === "MERGEFORMAT"))
       throw new Error("Unsupported DOCX header/footer field instruction");
-    this.bounds.add("1");
-    this.parts.push({field: name});
+    this.bounds.add("1", style);
+    this.parts.push({field: name, ...style});
   }
-  marker(type: string | undefined): void {
-    if (type === "begin" && !this.field) this.field = {instruction: "", result: false};
+  marker(type: string | undefined, style: DocxStoryStyle = {}): void {
+    if (type === "begin" && !this.field) this.field = {instruction: "", result: false, style: {...style}, styled: false};
     else if (type === "separate" && this.field && !this.field.result) {
-      const field = this.field;
-      this.field = undefined; this.simple(field.instruction);
-      this.field = {...field, result: true};
+      this.field.result = true;
     } else if (type === "end" && this.field) {
       const field = this.field; this.field = undefined;
-      if (!field.result) this.simple(field.instruction);
+      this.simple(field.instruction, field.style);
     } else throw new Error("Invalid or nested DOCX header/footer field");
   }
   instruction(text: string): void {
@@ -124,7 +126,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
   for (const part of parts) {
     if ("alignment" in part) lines.alignment = part.alignment;
     else if ("text" in part) lines.add(part.text, part);
-    else if ("field" in part) lines.add(part.field === "PAGE" ? formatCounter(page, pageNumberFormat) : String(total));
+    else if ("field" in part) lines.add(part.field === "PAGE" ? formatCounter(page, pageNumberFormat) : String(total), part);
     else if ("image" in part) lines.addImage(part.image, part.width, part.height);
     else {
       result.push(...lines.lines);
@@ -372,8 +374,15 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
           return;
         }
         if (element.localName === "t") { content.add(element.text, style); return; }
-        if (element.localName === "fldSimple") { content.simple(attribute(element, "instr") ?? ""); return; }
-        if (element.localName === "fldChar") { content.marker(attribute(element, "fldCharType")); return; }
+        if (element.localName === "fldSimple") {
+          content.marker("begin", style);
+          content.instruction(attribute(element, "instr") ?? "");
+          content.marker("separate");
+          for (const child of element.children) visit(child, style);
+          content.marker("end");
+          return;
+        }
+        if (element.localName === "fldChar") { content.marker(attribute(element, "fldCharType"), style); return; }
         if (element.localName === "instrText") { content.instruction(element.text); return; }
         if (element.localName === "br" || element.localName === "cr") {
           if (attribute(element, "type") && attribute(element, "type") !== "textWrapping") throw new Error(`Unsupported DOCX ${kind} break`);

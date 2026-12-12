@@ -416,14 +416,14 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       }
     } else {
       if (kind === "paragraph" && !preformatted) style = { size: 12, fontFamily: "Times-Roman", ...style };
-      if (kind === "heading") style = { fontFamily: "Times New Roman", ...style };
+      if (kind === "heading") style = { bold: true, fontFamily: "Times New Roman", ...style };
       if ((style.bold !== undefined || style.italic !== undefined || style.fontFamily || style.color || style.highlight || style.size !== undefined || style.verticalAlign || style.uri || style.strike || style.underline) && value) {
         const { verticalAlign, firstLine: ignoredFirstLine, lineSpacing: ignoredLineSpacing, ...run } = style;
         const size = style.size ?? (kind === "heading" ? 18 : 11);
         // Writer HTML uses HTML_ESC_PROP=80, HTML_ESC_SUPER=33 and HTML_ESC_SUB=-8, in twips.
         styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...run,
           ...(verticalAlign ? { size: Math.round(size * 0.8 * 20) / 20,
-            baselineRise: Math.round(docxFontHeight(size, kind === "heading") * (verticalAlign === "superscript" ? 0.33 : -0.08) * 20) / 20 } : {}) });
+            baselineRise: Math.round(docxFontHeight(size, style.bold ?? kind === "heading") * (verticalAlign === "superscript" ? 0.33 : -0.08) * 20) / 20 } : {}) });
       }
       text += value;
     }

@@ -42,6 +42,7 @@ export class RetainedSlide {
   readonly cells: RetainedOfficeBlocks;
   readonly cellParagraphs: SlideRecords;
   readonly cellLayouts: SlideRecords;
+  readonly cellFills: SlideRecords;
   constructor(storage: PagedStorage, signal: AbortSignal) {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
@@ -52,6 +53,7 @@ export class RetainedSlide {
     this.columnWidths = new SlideRecords(storage, 1);
     this.cellParagraphs = new SlideRecords(storage, 6);
     this.cellLayouts = new SlideRecords(storage, 6);
+    this.cellFills = new SlideRecords(storage, 1);
     this.cells = new RetainedOfficeBlocks(storage, signal);
   }
 }
@@ -340,7 +342,18 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       const bottom=rowTop-height;
       // Skip fully off-page rows without moving or discarding partial rows.
       if(bottom>=pageHeight){rowTop=bottom;cellParagraph+=count;await yieldTurn(signal);continue;}
-      await pdf.append(row===0?`q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nB\nQ\n`:`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nS\nQ\n`);
+      // Paint all cell backgrounds before row borders and text.
+      let fillLeft=x!;
+      for(let cell=0;cell<count;cell++){
+        const cellWidth=columnCount===table.columns && gridWidth!>0?(await slide.columnWidths.get(firstColumn!+cell))[0]!*width!/gridWidth!:width!/table.columns;
+        const [fill]=await slide.cellFills.get(cellParagraph+cell);
+        if(fill!>=0){
+          const color=[16,8,0].map(shift=>formatPdfNumber((fill!>>shift&255)/255)).join(' ');
+          await pdf.append(`q\n${color} rg\n${formatPdfNumber(fillLeft)} ${formatPdfNumber(bottom)} ${formatPdfNumber(cellWidth)} ${formatPdfNumber(height)} re f\nQ\n`);
+        }
+        fillLeft+=cellWidth;
+      }
+      await pdf.append(row===0?`q\n0.5 0.55 0.62 RG\n0.75 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nS\nQ\n`:`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nS\nQ\n`);
       let left=x!;
       for(let cell=0;cell<count;cell++){
         const cellWidth=columnCount===table.columns && gridWidth!>0?(await slide.columnWidths.get(firstColumn!+cell))[0]!*width!/gridWidth!:width!/table.columns;

@@ -17,7 +17,7 @@ async function convert(heights: readonly number[], content = '<a:r><a:t>Cell</a:
     assert.equal(result.exitCode, 0);
     assert.deepEqual(await readFuseFile(fs, '/input.pptx'), input);
     const display = PdfDocument.load(await readFuseFile(fs, '/input.pdf')).getPage(0).evaluateDisplayList();
-    const rows = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === 'rect'));
+    const rows = display.paths.filter(path => path.strokeColor).flatMap(path => path.segments.filter(segment => segment.kind === 'rect'));
     return {rows, glyphs: display.glyphs};
   } finally { await fs.destroy(); }
 }

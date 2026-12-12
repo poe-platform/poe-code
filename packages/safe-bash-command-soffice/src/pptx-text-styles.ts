@@ -186,5 +186,5 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
     }
     return 0;
   };
-  return {color, font, defaultProperty, fonts};
+  return {color, paintColor, font, defaultProperty, fonts};
 }

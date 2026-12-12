@@ -2,7 +2,7 @@ import { docxImageCrop } from "./docx-image-crop.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
-import { pptxTableBold } from "./pptx-table-bold.js";
+import { pptxTableCellFill, pptxTableStyle } from "./pptx-table-style.js";
 import { pptxTextStyles } from "./pptx-text-styles.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { pdfPageIndices } from "./pdf-filter.js";
@@ -780,28 +780,30 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             }
           }
           const columnCount=(presentation?.columnWidths.count??0)-firstColumn;
-          const bold=presentation?await pptxTableBold(index,table,tableStyles):undefined;
+          const style=presentation?await pptxTableStyle(index,table,tableStyles,textStyles!):undefined;
           let rowIndex=0;
           for await(const row of index.elements(table.open+1,table.end,['tr'])){
             // PDF cells own their text; flattened rows are only for text/markup exports.
             const cells=presentation?undefined:new RetainedSpans(storage,signal);let cellCount=0;
             for await(const cell of index.elements(row.open+1,row.end,['tc'])){
+              const cellStyle=style?.(rowIndex,cellCount);
               if(cellCount++)await cells?.add(tab);
               if(presentation){
                 const first=presentation.cellParagraphs.count,values=new RetainedSpans(storage,signal);
                 const paragraphs=index.elements(cell.open+1,cell.end,['p']);
                 for await(const paragraph of paragraphs){
-                  const firstRun=presentation.runs.count,value=await text(index,paragraph,cell,presentation,bold?.(rowIndex,cellCount-1));
+                  const firstRun=presentation.runs.count,value=await text(index,paragraph,cell,presentation,cellStyle?.bold);
                   await values.add(value);
                   await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,await textStyles?.defaultProperty('alignment',index,paragraph,cell)??0,-1]);
                 }
                 if(presentation.cellParagraphs.count===first){
-                  const firstRun=presentation.runs.count,value=await text(index,cell,undefined,presentation,bold?.(rowIndex,cellCount-1));
+                  const firstRun=presentation.runs.count,value=await text(index,cell,undefined,presentation,cellStyle?.bold);
                   await values.add(value);
                   await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,0,-1]);
                 }
-                const margins=[7.2,7.2,3.6,3.6];
+                const margins=[7.2,7.2,3.6,3.6];let fill=cellStyle!.fill;
                 for await(const properties of index.elements(cell.open+1,cell.end,['tcPr'],true)){
+                  fill=await pptxTableCellFill(index,properties,textStyles!)??fill;
                   for(const [offset,name] of ['marL','marR','marT','marB'].entries()){
                     const range=await index.attribute(properties,name),value=range?await numeric(index,range):undefined;
                     if(value!==undefined && Number.isFinite(value) && value>=0){
@@ -809,6 +811,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                     }
                   }
                 }
+                await presentation.cellFills.add([fill]);
                 await presentation.cellLayouts.add([first,presentation.cellParagraphs.count-first,...margins]);
                 await presentation.cells.cell(await values.finish());
               }else await cells?.add(await text(index,cell));

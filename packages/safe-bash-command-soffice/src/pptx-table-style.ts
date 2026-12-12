@@ -1,3 +1,4 @@
+import type { pptxTextStyles } from "./pptx-text-styles.js";
 import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
 
 async function attribute(index: OfficeXml, element: OfficeElement, name: string) {
@@ -9,9 +10,24 @@ async function attribute(index: OfficeXml, element: OfficeElement, name: string)
   return value;
 }
 
+/** Undefined inherits; explicit noFill suppresses the table style. Skip border paints. */
+export async function pptxTableCellFill(index: OfficeXml, properties: OfficeElement,
+  colors: Awaited<ReturnType<typeof pptxTextStyles>>) {
+  for await (const fill of index.elements(properties.open + 1, properties.end,
+    ["solidFill", "noFill", "lnL", "lnR", "lnT", "lnB", "lnTlToBr", "lnBlToTr", "tcBdr"], true)) {
+    const name = await index.name(fill.name);
+    if (name === "noFill") return -1;
+    if (name !== "solidFill") continue;
+    for await (const paint of index.elements(fill.open + 1, fill.end, ["srgbClr", "sysClr", "schemeClr"], true))
+      return colors.paintColor(index, paint);
+  }
+  return undefined;
+}
+
 /** Only the fixed set of table regions is materialized; XML and cell runs stay backed. */
-export async function pptxTableBold(index: OfficeXml, table: OfficeElement, styles: OfficeXml | undefined) {
-  const flags = new Set<string>(), weights = new Map<string, number>(), filled = new Set<string>();
+export async function pptxTableStyle(index: OfficeXml, table: OfficeElement, styles: OfficeXml | undefined,
+  colors: Awaited<ReturnType<typeof pptxTextStyles>>) {
+  const flags = new Set<string>(), weights = new Map<string, number>(), fills = new Map<string, number>();
   let id: string | undefined, owner = styles, style: OfficeElement | undefined, rows = 0, columns = 0;
   for await (const row of index.elements(table.open + 1, table.end, ["tr"])) {
     rows++;
@@ -51,8 +67,11 @@ export async function pptxTableBold(index: OfficeXml, table: OfficeElement, styl
       if (value === "on" || value === "off") weights.set(name, Number(value === "on"));
       break;
     }
-    for await (const cellStyle of owner.elements(region.open + 1, region.end, ["tcStyle"]))
-      for await (const ignoredFill of owner.elements(cellStyle.open + 1, cellStyle.end, ["solidFill"], true)) { filled.add(name); break; }
+    for await (const cellStyle of owner.elements(region.open + 1, region.end, ["tcStyle"])) {
+      const fill = await pptxTableCellFill(owner, cellStyle, colors);
+      if (fill !== undefined) fills.set(name, fill);
+      break;
+    }
   }
   // LibreOffice's predefined Light Style 1 has bold first-row/edge-column text.
   // Other predefined families (including the default Medium Style 2) are regular.
@@ -64,15 +83,15 @@ export async function pptxTableBold(index: OfficeXml, table: OfficeElement, styl
   ].includes(id?.toUpperCase() ?? ""))
     for (const region of ["firstRow", "firstCol", "lastCol"]) weights.set(region, 1);
   return (row: number, column: number) => {
-    let bold = weights.get("wholeTbl") ?? 0;
-    const apply = (name: string) => { bold = weights.get(name) ?? bold; };
+    let bold = weights.get("wholeTbl") ?? 0, fill = fills.get("wholeTbl") ?? -1;
+    const apply = (name: string) => { bold = weights.get(name) ?? bold; fill = fills.get(name) ?? fill; };
     const firstRow = row === 0 && flags.has("firstRow"), lastRow = row === rows - 1 && flags.has("lastRow");
     const firstCol = column === 0 && flags.has("firstCol"), lastCol = column === columns - 1 && flags.has("lastCol");
     if (firstRow) apply("firstRow");
     if (lastRow) apply("lastRow");
     if (firstCol) apply("firstCol");
     if (lastCol) apply("lastCol");
-    if (flags.has("bandRow") && !firstRow && !lastRow && !(firstCol && filled.has("firstCol")) && !(lastCol && filled.has("lastCol")))
+    if (flags.has("bandRow") && !firstRow && !lastRow && !(firstCol && (fills.get("firstCol") ?? -1) >= 0) && !(lastCol && (fills.get("lastCol") ?? -1) >= 0))
       apply((row + Number(flags.has("firstRow"))) % 2 ? "band2H" : "band1H");
     if (row === 0 && column === 0) apply("nwCell");
     if (row === rows - 1 && column === 0) apply("swCell");
@@ -80,6 +99,6 @@ export async function pptxTableBold(index: OfficeXml, table: OfficeElement, styl
     if (row === rows - 1 && column === columns - 1) apply("seCell");
     if (flags.has("bandCol") && !firstRow && !lastRow && !firstCol && !lastCol)
       apply((column + Number(flags.has("firstCol"))) % 2 ? "band2V" : "band1V");
-    return bold;
+    return {bold, fill};
   };
 }

@@ -676,12 +676,28 @@ SQL
           "",
           " dept = sec",
           "total = 300",
-          "'dept','total'",
           "'eng',200",
           "'sec',300",
           "",
         ].join("\n"),
       );
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it("sqlite3 quote mode includes headers when explicitly enabled", async () => {
+    const h = await SafeBashE2EHarness.create();
+    try {
+      const res = await h.exec(`
+        sqlite3 :memory: <<'SQL'
+.mode quote
+.headers on
+SELECT 'eng' AS dept, 200 AS total UNION ALL SELECT 'sec', 300;
+SQL
+      `);
+      assert.equal(res.exitCode, 0, res.stderr);
+      assert.equal(res.stdout, "'dept','total'\n'eng',200\n'sec',300\n");
     } finally {
       await h.dispose();
     }

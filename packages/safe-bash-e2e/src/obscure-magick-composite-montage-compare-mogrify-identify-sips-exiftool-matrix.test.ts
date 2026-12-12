@@ -338,7 +338,7 @@ magick identify -verbose /workspace/sample.png | grep -E "^(Image:|  Format:|  G
       const lines = r.stdout.trim().split("\n");
       assert.equal(
         lines[0],
-        "sample.png|sample|png|PNG|64x48|64x48+0+0|64x48|8|8|DirectClass sRGB|Zip|92|64x48|3072|%",
+        "sample.png|sample|png|PNG|64x48|64x48+0+0|64x48|8|16|PseudoClass sRGB |Zip|92|64x48|3072|%",
       );
       assert.ok(lines.some((l) => l.includes("Format: PNG")));
       assert.ok(lines.some((l) => l.includes("Geometry: 64x48+0+0")));

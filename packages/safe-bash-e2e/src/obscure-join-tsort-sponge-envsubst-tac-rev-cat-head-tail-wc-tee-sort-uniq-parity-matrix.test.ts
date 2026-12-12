@@ -122,7 +122,7 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
     });
   });
 
-  test("5. sponge in-place pipeline soaking, -a/--append, and error diagnostics", async () => {
+  test("5. sponge in-place pipeline soaking, -a/--append, and first-operand selection", async () => {
     await withE2EHarness(async (sh) => {
       const r = await sh.exec(`
         mkdir -p /work/dir
@@ -136,6 +136,26 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
       assert.equal(r.stderr, "");
       assert.equal(r.stdout, "1\n2\n3\n1\n2\n3\n4\n");
 
+      const r3 = await sh.exec("printf 'x' | sponge a b");
+      assert.equal(r3.exitCode, 0);
+      assert.equal(r3.stdout, "");
+      assert.equal(r3.stderr, "");
+      assert.deepEqual(await sh.readBytes("/workspace/a"), new Uint8Array([120]));
+      assert.equal(await sh.exists("/workspace/b"), false);
+
+      await sh.writeText("/workspace/b", "keep");
+      const r4 = await sh.exec("printf 'y' | sponge a b c");
+      assert.equal(r4.exitCode, 0);
+      assert.equal(r4.stdout, "");
+      assert.equal(r4.stderr, "");
+      assert.deepEqual(await sh.readBytes("/workspace/a"), new Uint8Array([121]));
+      assert.equal(await sh.readText("/workspace/b"), "keep");
+      assert.equal(await sh.exists("/workspace/c"), false);
+    });
+  });
+
+  test("sponge error diagnostics", async () => {
+    await withE2EHarness({ directories: ["/work/dir"] }, async (sh) => {
       const r1 = await sh.exec("printf 'x' | sponge /work/dir");
       assert.equal(r1.exitCode, 1);
       assert.equal(r1.stderr, "sponge: EISDIR: illegal operation on a directory, writeFile '/work/dir'\n");
@@ -143,10 +163,6 @@ describe("obscure join, tsort, sponge, envsubst, tac, rev, cat, head, tail, wc, 
       const r2 = await sh.exec("printf 'x' | sponge /work/no_such_dir/out.txt");
       assert.equal(r2.exitCode, 1);
       assert.equal(r2.stderr, "sponge: ENOENT: no such file or directory, writeFile '/work/no_such_dir/out.txt'\n");
-
-      const r3 = await sh.exec("printf 'x' | sponge a b");
-      assert.equal(r3.exitCode, 2);
-      assert.equal(r3.stderr, "sponge: too many arguments\n");
     });
   });
 

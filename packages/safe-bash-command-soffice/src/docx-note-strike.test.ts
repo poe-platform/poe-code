@@ -106,7 +106,14 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
       assert.ok(line.length, `strike offset ${start.y}`);
       assert.ok(start.x >= line[0]!.matrix[4] - 0.002);
       const last = line.at(-1)!;
-      assert.ok(end.x <= last.matrix[4] + last.advanceWidth + 0.002);
+      const right = last.matrix[4] + last.advanceWidth;
+      if (end.x > right + 0.002) {
+        // xml:space="preserve" retains a separate strike over the trailing
+        // Arial space at a wrap, although the display list omits its glyph.
+        assert.notEqual(last, targets.at(-1));
+        assert.ok(Math.abs(start.x - right) < 0.002);
+        assert.ok(Math.abs(end.x - start.x - size * 0.278) < 0.002);
+      }
     }
   });
 }

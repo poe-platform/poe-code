@@ -6,7 +6,8 @@ import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./inde
 
 for (const [extension, source] of [
   ["txt", "# Heading\nText with <xml> & café.\n  spaces  and\ttabs  \n"],
-  ["rtf", "{\\rtf1 Heading\\par Text with <xml> & caf\\'e9.}"],
+  // Disable pair kerning for parity with the legacy byte renderer.
+  ["rtf", "{\\rtf1\\kerning0 Heading\\par Text with <xml> & caf\\'e9.}"],
   ["md", "# Title\n" + "A paragraph with enough words to wrap across lines. ".repeat(300)],
   ["txt", ""], ["txt", "#   \n"], ["txt", "x".repeat(90000)]
 ] as const) it(`retains ${extension} PDF layout and text through the file SDK`, async () => {

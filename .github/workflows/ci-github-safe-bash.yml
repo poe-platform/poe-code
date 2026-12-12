@@ -8,8 +8,6 @@ on:
       - packages/safe-bash/tests/**
       - .github/workflows/ci-github-safe-bash.yml
       - scripts/checksum-wasm.test.ts
-      - scripts/lzw-wasm.test.ts
-      - scripts/worker-codecs.test.ts
       - scripts/pandoc-composed-worker.test.ts
       - scripts/portable-ere.test.ts
       - scripts/portable-roots.test.ts
@@ -73,8 +71,6 @@ on:
       - packages/safe-bash/tests/**
       - .github/workflows/ci-github-safe-bash.yml
       - scripts/checksum-wasm.test.ts
-      - scripts/lzw-wasm.test.ts
-      - scripts/worker-codecs.test.ts
       - scripts/pandoc-composed-worker.test.ts
       - scripts/portable-ere.test.ts
       - scripts/portable-roots.test.ts

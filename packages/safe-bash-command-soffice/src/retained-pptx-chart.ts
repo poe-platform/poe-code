@@ -303,7 +303,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     height = frame.height - (pie ? padding : fontSize * 1.8) - legendHeight - (title || automaticTitle ? fontSize * 2.6 : padding);
   const axisLabelInset = left - frame.x - padding;
   const layout = await child(plot, "layout"), manual = layout && await child(layout, "manualLayout");
-  let outerLayout = false;
+  let outerLayout = false, innerLayout = false;
   const target = manual && (await property(manual, "layoutTarget") ?? "outer");
   if (manual && (target === "inner" || (scatter && target === "outer"))) {
     // DrawingML positions are measured from the chart's top-left; PDF uses
@@ -328,6 +328,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     // Validate authored numbers above even when falling back to automatic.
     if (!factorPosition) {
       outerLayout = target === "outer";
+      innerLayout = target === "inner";
       left = frame.x + x;
       bottom = frame.y + frame.height - y - manualHeight;
       width = manualWidth; height = manualHeight;
@@ -567,11 +568,10 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       await pdf.append(across
         ? `0.8 0.8 0.8 RG\n0.5 w\n${n(y)} ${n(bottom)} m ${n(y)} ${n(bottom + height)} l S\n`
         : `0.8 0.8 0.8 RG\n0.5 w\n${n(left)} ${n(y)} m ${n(left + width)} ${n(y)} l S\n`);
+      if (tick % labelStride !== 0) continue;
       if (outerLayout) {
-        if (tick % labelStride === 0) {
-          const box = axisLabelBox(value, y, crossing, side, across);
-          await label(axisLabel(value), box.x, box.y + box.height - axisTextAscent);
-        }
+        const box = axisLabelBox(value, y, crossing, side, across);
+        await label(axisLabel(value), box.x, box.y + box.height - axisTextAscent);
       } else if (across) await label(axisLabel(value), y, crossing + fontSize * (side < 0 ? -1.3 : 0.6), fontSize, true);
       else await label(axisLabel(value), crossing + (side < 0 ? -axisLabelInset : fontSize * 0.4), y - fontSize * 0.3);
     }
@@ -599,11 +599,11 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   let yScale = await mapAxis(valueAxis, minimum, maximum, positiveMinimum, horizontal);
   let xScale = scatter ? await mapAxis(xAxis, xMinimum, xMaximum, xPositiveMinimum, true) : undefined;
   let xLabelStride = 1, yLabelStride = 1;
-  if (outerLayout && xScale) {
+  if ((outerLayout || innerLayout) && xScale) {
     const outerLeft = left, outerBottom = bottom, outerRight = left + width, outerTop = bottom + height;
     const collisionHeight = docxFontBoundingHeight(fontSize, !!boldText, italic, family);
-    // Reserve all labels first, then reclaim space from labels skipped by the
-    // overlap rhythm. Keep that rhythm as the plot grows, as LibreOffice does.
+    // Outer layouts reserve all labels first, then reclaim skipped-label space.
+    // Inner layouts only find the overlap rhythm, keeping the authored plot.
     for (let pass = 0; pass < 3; pass++) {
       let minX = left, maxX = left + width, minY = bottom, maxY = bottom + height;
       for (const across of [false, true]) {
@@ -620,7 +620,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
             await yieldTurn(signal);
             const increment = first + tick * step, value = Math.min(high, logBase === undefined ? increment : logBase ** increment);
             const position = axis.toView(value), extent = across ? axisTextWidth(value) : collisionHeight;
-            if (pass && previous && Math.abs(position - previous.position) < (extent + previous.extent) / 2) {
+            if ((innerLayout || pass) && previous && Math.abs(position - previous.position) < (extent + previous.extent) / 2) {
               overlap = true; break;
             }
             previous = { position, extent };
@@ -629,6 +629,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
           stride++;
         }
         if (across) xLabelStride = stride; else yLabelStride = stride;
+        if (innerLayout) continue;
         for (let tick = 0; tick <= count; tick += stride) {
           const increment = first + tick * step, value = Math.min(high, logBase === undefined ? increment : logBase ** increment);
           const box = axisLabelBox(value, axis.toView(value), crossing, side, across);
@@ -637,6 +638,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
           await yieldTurn(signal);
         }
       }
+      if (innerLayout) break;
       const leftInset = left - minX, rightInset = maxX - left - width;
       const bottomInset = bottom - minY, topInset = maxY - bottom - height;
       left = outerLeft + leftInset; bottom = outerBottom + bottomInset;

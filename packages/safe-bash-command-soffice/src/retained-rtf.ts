@@ -48,13 +48,14 @@ export class RetainedRtfText {
     const uriSpans = new RetainedSpans(storage, signal);
     let firstUriSpan = 0, runUri = 0;
     const firstPage = this.page, firstBlock = this.count;
+    let pageNumberStart: number | undefined;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
     let before = 0, after = 0;
     let alignment: "center" | "right" | undefined;
     let runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike = false, runUnderline = false, runFont = 0, runColor = 0;
-    let runField: "NUMPAGES" | undefined;
+    let runField: "PAGE" | "NUMPAGES" | undefined;
     const finishRun = async () => {
       if (runStart === length) return;
       const row = BigInt(this.runCount++ * 12);
@@ -66,7 +67,7 @@ export class RetainedRtfText {
       await runs.set(row + 7n, runStrike ? 1n : 0n);
       await runs.set(row + 8n, runUnderline ? 1n : 0n);
       await runs.set(row + 9n, BigInt(Math.round(Math.abs(runRise) * 20) * 2 + (runRise < 0 ? 1 : 0)));
-      await runs.set(row + 10n, runField ? 1n : 0n);
+      await runs.set(row + 10n, runField === "PAGE" ? 2n : runField === "NUMPAGES" ? 1n : 0n);
       await runs.set(row + 11n, BigInt(runUri));
       runStart = length;
     };
@@ -123,6 +124,7 @@ export class RetainedRtfText {
         firstUriSpan = uriSpans.count; next = steps.next();
       } else if (step.kind === "group-read") next = steps.next(Number(await groups.get(BigInt(step.index)) ?? 0n));
       else if (step.kind === "group-write") { await groups.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
+      else if (step.kind === "page-number-start") { pageNumberStart = step.value; next = steps.next(); }
       else if (step.kind === "margin") { margins[step.side] = step.value; next = steps.next(); }
       else if (step.kind === "page-size") {
         const at = BigInt(firstBlock * 3);
@@ -234,11 +236,12 @@ export class RetainedRtfText {
     await paragraph(); await flush();
     // Empty documents still own a block so their paper metadata stays isolated.
     if (this.count === firstBlock) { start = 0; await paragraph(); }
-    for (const [index, side] of (["left", "right", "top", "bottom", "header", "footer"] as const).entries()) await this.margins.set(BigInt(firstBlock * 6 + index), BigInt(Math.round(margins[side] * 20)));
+    for (const [index, side] of (["left", "right", "top", "bottom", "header", "footer"] as const).entries()) await this.margins.set(BigInt(firstBlock * 7 + index), BigInt(Math.round(margins[side] * 20)));
     const storyBytes = encoder.encode(JSON.stringify(stories)), storyPosition = storage.allocate(storyBytes.length);
     await storage.write(storyPosition, storyBytes);
     await this.storySections.set(BigInt(firstBlock * 2), BigInt(storyPosition));
     await this.storySections.set(BigInt(firstBlock * 2 + 1), BigInt(storyBytes.length));
+    if (pageNumberStart !== undefined) await this.margins.set(BigInt(firstBlock * 7 + 6), BigInt(pageNumberStart));
     return { firstPage, firstBlock, count: this.count - firstBlock };
   }
   async sectionStories(index: number): Promise<DocxStories<never>> {
@@ -247,7 +250,7 @@ export class RetainedRtfText {
     return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
   }
   async pageSizeAt(snapshot: RetainedTextSnapshot) {
-    const at = BigInt(snapshot.firstBlock * 6);
+    const at = BigInt(snapshot.firstBlock * 7);
     const size = BigInt(snapshot.firstBlock * 3);
     return {width: Number(await this.pageSizes.get(size)) / 20, height: Number(await this.pageSizes.get(size + 1n)) / 20,
       sectionIndex: snapshot.firstBlock, orientation: await this.pageSizes.get(size + 2n) ? "landscape" as const : "portrait" as const, margins: {
@@ -255,6 +258,10 @@ export class RetainedRtfText {
       top: Number(await this.margins.get(at + 2n)) / 20, bottom: Number(await this.margins.get(at + 3n)) / 20,
       header: Number(await this.margins.get(at + 4n)) / 20, footer: Number(await this.margins.get(at + 5n)) / 20
     }};
+  }
+  async pageNumberStartAt(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined> {
+    const start = index === 0 ? await this.margins.get(BigInt(snapshot.firstBlock * 7 + 6)) : undefined;
+    return start === undefined ? undefined : Number(start);
   }
   async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | undefined> {
     return await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 4)) === 1n ? "always" : undefined;
@@ -304,7 +311,7 @@ export class RetainedRtfText {
       const rise = Number(await this.runs.get(at + 9n));
       const uriId = Number(await this.runs.get(at + 11n));
       const uriSize = uriId ? Number(await this.uris.get(BigInt(uriId * 2 + 1))) : 0;
-      if (to > from) yield {pageField: await this.runs.get(at + 10n) ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
+      if (to > from) yield {pageField: await this.runs.get(at + 10n) === 2n ? "PAGE" as const : await this.runs.get(at + 10n) ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
         ...(uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),
         baselineRise: Math.floor(rise / 2) / 20 * (rise % 2 ? -1 : 1),
         strike: !!(await this.runs.get(at + 7n)),

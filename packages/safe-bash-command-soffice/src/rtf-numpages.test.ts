@@ -19,7 +19,7 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
     ["merge format", String.raw`{\field{\*\fldinst NUMPAGES \\* MERGEFORMAT}{\fldrslt 99}}`, ["1"]],
     ["hidden field", String.raw`99{\*\unknown{\field{\*\fldinst NUMPAGES}{\fldrslt 99}}}`, ["99"]],
     ["empty cache", String.raw`{\field{\*\fldinst NUMPAGES}{\fldrslt }}`, ["1"]],
-    ["unrelated fields", String.raw`99 {\field{\*\fldinst PAGE}{\fldrslt 99}} {\field{\*\fldinst UNKNOWN}{\fldrslt 99}}`, ["99 99 99"]],
+    ["unrelated fields", String.raw`99 {\field{\*\fldinst PAGE}{\fldrslt 99}} {\field{\*\fldinst UNKNOWN}{\fldrslt 99}}`, ["99 1 99"]],
     ["automatic pages", String.raw`\margb12000 ` + Array(8).fill(line).join("\\par "), undefined]
   ] as const) it(`resolves RTF NUMPAGES: ${name} (${mode})`, async () => {
     const input = new TextEncoder().encode(name.startsWith("supplied") ? body : `{\\rtf1 ${body}}`), original = input.slice();

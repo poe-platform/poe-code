@@ -1826,6 +1826,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
   let text = "", styles: NonNullable<DocBlock["styles"]> = [];
   let spaceBefore = 0, spaceAfter = 0;
   let alignment: "center" | "right" | undefined;
+  let pageNumberStart: number | undefined;
   let table: DocBlock | undefined, inRow = false, edge = 0;
   let row: string[] = [], rowStyles: NonNullable<DocBlock["styles"]>[] = [], widths: number[] = [];
   const paragraph = () => {
@@ -1845,6 +1846,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
       if (step.kind === "uri-text") uriText += step.value;
       else if (step.kind === "uri-end") { if (step.valid && uriText) uris.set(step.index, uriText); uriText = ""; }
       else if (step.kind === "group-write") groups[step.index] = step.value;
+      else if (step.kind === "page-number-start") pageNumberStart = step.value;
       else if (step.kind === "margin") pageSize.margins[step.side] = step.value;
       else if (step.kind === "page-size") Object.assign(pageSize, step.value);
       else if (step.kind === "font-write") fonts.set(step.index, step.value);
@@ -1913,6 +1915,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
   }
   paragraph();
   if (!blocks.length) blocks.push({kind: "paragraph", text: "", pageSize});
+  if (blocks[0] && pageNumberStart !== undefined) blocks[0].pageNumberStart = pageNumberStart;
   return {blocks, stories: [stories]};
 }
 

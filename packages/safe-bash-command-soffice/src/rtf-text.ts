@@ -10,6 +10,7 @@ export type RtfTextStep =
   | { readonly kind: "uri-end"; readonly index: number; readonly valid: boolean }
   | { readonly kind: "picture"; readonly position: number; readonly length: number; readonly binary: boolean; readonly width: number; readonly height: number }
   | { readonly kind: "page-break" }
+  | { readonly kind: "page-number-start"; readonly value: number }
   | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape" } }
   | { readonly kind: "row-start" | "cell-end" | "row-end" }
   | { readonly kind: "cell-edge"; readonly value: number }
@@ -18,7 +19,7 @@ export type RtfTextStep =
   | { readonly kind: "font-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
-  | { readonly kind: "text"; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly uri: number; readonly pageField?: "NUMPAGES" | undefined; readonly alignment: "center" | "right" | undefined; readonly color: number; readonly font: number; readonly value: string; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean; readonly underline: boolean; readonly script: number; readonly size: number; readonly baselineRise: number };
+  | { readonly kind: "text"; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly uri: number; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | undefined; readonly color: number; readonly font: number; readonly value: string; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean; readonly underline: boolean; readonly script: number; readonly size: number; readonly baselineRise: number };
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
@@ -70,9 +71,14 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
     yield {kind: "uri-end", index: field, valid: instructionState === "done" || instructionState === "unquoted"};
   }
   let picture: {depth: number; png: boolean; position: number; end: number; binary: boolean; width: number; height: number} | undefined;
+  let resultDepth = 0, resultEmitted = false;
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
-  function* text(value: string, pageField?: "NUMPAGES", paragraphEnd = false): Generator<RtfTextStep, void, number | undefined> {
-    if (uriInstructionDepth) { yield* instructionText(value); return; }
+  function* text(value: string, pageField?: "PAGE" | "NUMPAGES", paragraphEnd = false): Generator<RtfTextStep, void, number | undefined> {
+    if (uriInstructionDepth) { if (instructionDepth && instruction.length < 128) instruction += value; yield* instructionText(value); return; }
+    if (resultDepth) {
+      if (resultEmitted) return;
+      resultEmitted = true; value = "1"; pageField = "PAGE";
+    }
     const unit = value.charCodeAt(0);
     if (pending) {
       const previous = pending;
@@ -118,15 +124,20 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
         picture = undefined;
       }
       skip = 0;
-      if (depth === instructionDepth) {
-        if (fieldDepth) yield {kind: "group-write", index: (fieldDepth - 1) * 17 + 12, value: instruction.length < 128 && docxPageField(instruction) === "NUMPAGES" ? 1 : 0};
+      if (depth === resultDepth) {
+        if (!resultEmitted) yield* text("1");
+        resultDepth = 0;
+      }
+      if (instructionDepth && depth === instructionDepth) {
+        const field = instruction.length < 128 && docxPageField(instruction);
+        if (fieldDepth) yield {kind: "group-write", index: (fieldDepth - 1) * 17 + 12, value: field === "PAGE" ? 2 : field === "NUMPAGES" ? 1 : 0};
         instructionDepth = 0; instruction = "";
       }
       if (depth === storyDepth) {
         if (pending) { yield pending; pending = undefined; }
         yield { kind: storyKind, active: false }; storyDepth = 0;
       }
-      if (depth === uriInstructionDepth) {
+      if (uriInstructionDepth && depth === uriInstructionDepth) {
         yield* finishUri(); uriInstructionDepth = 0; uriText = "";
       }
       if (depth === colorTableDepth) colorTableDepth = 0;
@@ -154,7 +165,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
     } else if (byte === 92) {
       const symbol = yield { kind: "read", position: position++ };
       if (symbol === 42) { if (skip) skip--; else hidden = true; }
-      else if (symbol === 92 || symbol === 123 || symbol === 125) { if (skip) skip--; else if (uriInstructionDepth) { if (instructionDepth && instruction.length < 128) instruction += latin1[symbol]!; yield* instructionText(latin1[symbol]!); } else if (instructionDepth && instruction.length < 128) instruction += latin1[symbol]!; else if (!hidden || uriInstructionDepth) yield* text(latin1[symbol]!); }
+      else if (symbol === 92 || symbol === 123 || symbol === 125) { if (skip) skip--; else if (!hidden || uriInstructionDepth) yield* text(latin1[symbol]!); }
       else if (symbol === 39) {
         const first = hex(yield { kind: "read", position: position++ });
         const second = hex(yield { kind: "read", position: position++ });
@@ -179,18 +190,19 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
           continue;
         }
-        // Keep the instruction on its field group; emit one styled marker, never cached digits.
-        if (pdf && word === "field" && !hidden) fieldDepth = depth;
-        if (pdf && word === "fldinst" && fieldDepth) { instructionDepth = depth; instruction = ""; hidden = true; }
-        if (pdf && word === "fldrslt" && !hidden && fieldDepth && (yield {kind: "group-read", index: (fieldDepth - 1) * 17 + 12})) {
-          yield* text("1", "NUMPAGES");
-          hidden = true;
-        }
         if (word === "field" && !hidden) field = ++fieldCount;
         if (word === "fldinst" && field && !uriInstructionDepth) {
           uriInstructionDepth = depth; instructionState = "keyword"; keywordLength = 0; escaped = false; uriText = ""; hidden = true;
         }
         if (word === "fldrslt" && !hidden) uri = field;
+        // Keep the instruction on its field group; emit one styled marker, never cached digits.
+        if (pdf && word === "field" && !hidden) fieldDepth = depth;
+        if (pdf && word === "fldinst" && fieldDepth) { instructionDepth = depth; instruction = ""; hidden = true; }
+        if (pdf && word === "fldrslt" && !hidden && fieldDepth) {
+          const field = yield {kind: "group-read", index: (fieldDepth - 1) * 17 + 12};
+          if (field === 2) { resultDepth = depth; resultEmitted = false; }
+          else if (field === 1) { yield* text("1", "NUMPAGES"); hidden = true; }
+        }
         if (word === "pict" && !hidden) picture = {depth, png: false, position: -1, end: -1, binary: false, width: 0, height: 0};
         if (picture?.depth === depth) {
           if (word === "pngblip") picture.png = true;
@@ -253,6 +265,9 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
             if (!hasParameter || !Number.isSafeInteger(parameter)) throw new Error("Invalid RTF cell boundary");
             yield {kind: "cell-edge", value: parameter};
           }
+          else if ((word === "pgnstart" || word === "pgnstarts") && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {
+            yield {kind: "page-number-start", value: parameter};
+          }
           else if (word === "cf") {
             if (!hasParameter || !Number.isSafeInteger(parameter) || parameter < 0) throw new Error("Invalid RTF color reference");
             const selected = parameter === 0 ? 0 : yield { kind: "color-read", index: parameter };
@@ -278,7 +293,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           else if (word === "ulnone") underline = false;
           else if (word === "fs" && Number.isSafeInteger(parameter) && parameter > 0) fontSize = parameter;
           else if (word === "plain") { bold = false; italic = false; strike = false; underline = false; script = 0; fontSize = 24; font = defaultFont; color = 0; }
-          else if (word === "page") {
+          else if (word === "page" && !resultDepth) {
             if (pending) { yield pending; pending = undefined; }
             yield { kind: "page-break" };
           }
@@ -294,8 +309,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
     } else if (skip && byte !== 13 && byte !== 10) {
       skip--;
     } else if (instructionDepth && byte !== undefined && byte !== 13 && byte !== 10) {
-      if (instruction.length < 128) instruction += latin1[byte]!;
-      if (uriInstructionDepth) yield* instructionText(latin1[byte]!);
+      yield* text(latin1[byte]!);
     } else if (colorTableDepth && byte === 59) {
       yield { kind: "color-write", index: colorIndex++, value: red * 65536 + green * 256 + blue };
       red = green = blue = 0;

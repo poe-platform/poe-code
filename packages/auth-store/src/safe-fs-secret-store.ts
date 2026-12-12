@@ -7,8 +7,8 @@ import {
   statFusePath,
   renameFusePath,
   removeFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+} from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { hasOwnErrorCode } from "./error-codes.js";
 import type { SecretStore } from "./secret-store.js";
 

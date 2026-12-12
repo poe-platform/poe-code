@@ -1,6 +1,6 @@
-import { writeFuseFile, readFuseFile, readFuseDirectory, mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { writeFuseFile, readFuseFile, readFuseDirectory, mkdirFusePath, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { onTestFinished } from "vitest";
 import { setImmediate } from "node:timers/promises";
 import { EncryptedFileStore } from "./encrypted-file-store.js";

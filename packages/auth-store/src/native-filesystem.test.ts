@@ -1,11 +1,11 @@
 import { it, expect, vi, onTestFinished } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { readFuseDirectory, readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { readFuseDirectory, readFuseFile, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { EncryptedFileStore } from "./encrypted-file-store.js";
 import { KeychainStore } from "./keychain-store.js";
 
 const host = vi.hoisted(() => ({ open: vi.fn() }));
-vi.mock("@poe-code/safe-fs/fs/real", () => ({ openRealFuseFileSystem: host.open }));
+vi.mock("@poe-platform/safe-fs/fs/real", () => ({ openRealFuseFileSystem: host.open }));
 const identity = () => ({ hostname: "native-host", username: "native-user" });
 
 it("borrows native credential storage across lock, encrypted rotation and deletion", async () => {

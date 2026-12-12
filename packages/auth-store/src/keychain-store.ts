@@ -1,7 +1,7 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { SecretStore } from "./types.js";

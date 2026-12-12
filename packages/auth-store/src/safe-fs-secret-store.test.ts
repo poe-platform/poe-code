@@ -1,6 +1,6 @@
 import { createCipheriv, scryptSync } from "node:crypto";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { readFuseFile, writeFuseFile, mkdirFusePath, statFusePath, symlinkFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { readFuseFile, writeFuseFile, mkdirFusePath, statFusePath, symlinkFusePath, readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it, vi, onTestFinished } from "vitest";
 import { SafeFsSecretStore } from "./safe-fs-secret-store.js";
 

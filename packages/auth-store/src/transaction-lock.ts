@@ -6,8 +6,8 @@ import {
   statFusePath,
   readFuseDirectory,
   readFuseFile
-} from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+} from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { hasOwnErrorCode } from "./error-codes.js";

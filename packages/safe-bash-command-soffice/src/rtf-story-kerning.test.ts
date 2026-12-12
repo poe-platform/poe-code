@@ -114,5 +114,6 @@ it("keeps justified story word origins consistent with kerned painting", () => {
   lines.add("Ta AV Ta", {fontFamily: "Arial", size: 24, autoKerning: true});
   lines.endLine(undefined, true);
   const last = lines.lines[0]!.runs.at(-1)!;
-  assert.ok(Math.abs(last.x + 25.344 - 100) < 0.05);
+  // Two expanded spaces each round to twips and two integer PDF adjustments.
+  assert.ok(Math.abs(last.x + 25.344 - 100) < 0.25);
 });

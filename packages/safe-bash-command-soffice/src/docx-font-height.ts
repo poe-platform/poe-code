@@ -7,12 +7,14 @@ import { calcSerifFontData } from "./calc-serif-font-data.js";
 import { calcMonoFontData } from "./calc-mono-font-data.js";
 import { docxCaladeaFontData } from "./docx-caladea-font-data.js";
 import { docxNotoSerifFontData } from "./docx-noto-serif-font-data.js";
+import { docxEmbeddedFont } from "./docx-pdf-font.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 
 // Only the bundled faces enter this cache; document text cannot grow it.
 const heights = new Map<string | ParsedTrueTypeFont, {font: ReturnType<typeof fontkit.create>; height: number; ascent: number; leading: number; strikeSize: number; strikePosition: number}>();
 function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolved?: ParsedTrueTypeFont) {
   const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
+  if (family === "DejaVu Sans") resolved ??= docxEmbeddedFont(style, family);
   const key = resolved ?? `${family}:${style}`;
   let height = heights.get(key);
   if (height === undefined) {

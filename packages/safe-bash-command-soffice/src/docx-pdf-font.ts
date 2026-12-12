@@ -16,6 +16,11 @@ const layoutFonts = new WeakMap<ParsedTrueTypeFont, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
 export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold", family?: DocxFontFamily): ParsedTrueTypeFont {
+  if (family === "DejaVu Sans") {
+    if (style === "Italic" || style === "BoldItalic") throw new Error("Unsupported DOCX DejaVu Sans italic face");
+    if (style === "Regular") style = "Unicode";
+    if (style === "Bold") style = "UnicodeBold";
+  }
   const data = family === "Arial" ? calcFontData : family === "Times New Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
   const key = style === "UnicodeBold" ? style : data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style;
   let font = fonts.get(key);
@@ -54,7 +59,7 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
     cp >= 0x370 && cp <= 0x52f && !(cp >= 0x483 && cp <= 0x489) ||
     cp >= 0x1e00 && cp <= 0x1fff || cp >= 0x2010 && cp <= 0x2027 || cp >= 0x2030 && cp <= 0x2bff;
   if (simple) {
-    if (family !== "Times New Roman" && family !== "Arial" && family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
+    if (family !== "DejaVu Sans" && family !== "Times New Roman" && family !== "Arial" && family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
     const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
     let font = docxEmbeddedFont(style, family);
     if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) {

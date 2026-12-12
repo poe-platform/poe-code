@@ -24,7 +24,7 @@ interface Binding {
   declarations: Map<string, string>;
   publicAliases?: string[];
   dependencies?: DependencyBinding[];
-  peer?: {
+  filesystem?: {
     name: string;
     metadataSha256: string;
     declarations: Map<string, string>;
@@ -36,7 +36,7 @@ interface Binding {
 const { createBuiltPackageBinding, assertBuiltConsumerResolution, publicDeclarationEntries, stageConsumerDependencies, copyConsumerDependencies } = await import(
   new URL("../packages/safe-bash/scripts/typecheck-consumers.mjs", import.meta.url).href
 ) as {
-  createBuiltPackageBinding(root: string, options: { includePeer: boolean }): Binding;
+  createBuiltPackageBinding(root: string): Binding;
   assertBuiltConsumerResolution(trace: string, consumer: string, root: string, binding: Binding): void;
   publicDeclarationEntries(binding: { exports: Record<string, { types: string }>; declarations: Map<string, string> }): Map<string, string>;
   stageConsumerDependencies(root: string, temporary: string, packageRoots: string[], artifactRoots?: string[]): DependencyBinding[];
@@ -56,7 +56,7 @@ test("public wildcard selectors expand only authenticated artifact declarations 
   }));
   for (const name of ["existsSync", "lstatSync", "readFileSync", "readdirSync", "realpathSync"] as const) vi.spyOn(fs, name).mockImplementation(memory[name] as never);
   syncBuiltinESMExports();
-  const binding = createBuiltPackageBinding("/artifact", { includePeer: false });
+  const binding = createBuiltPackageBinding("/artifact");
   const declarations = binding.declarations;
   assert.deepEqual(publicDeclarationEntries(binding), new Map([
     ["./contracts/path", "dist/contracts/path.d.ts"], ["./contracts/nested/value", "dist/contracts/nested/value.d.ts"],
@@ -67,13 +67,13 @@ test("public wildcard selectors expand only authenticated artifact declarations 
   assert.throws(() => publicDeclarationEntries({ exports: { "./wrong/*": { types: "./dist/other.d.ts" } }, declarations }), /wildcard/);
 });
 
-function fixture(overlapping = true) {
-  const consumer = overlapping ? "/checkout" : "/consumer";
-  const candidate = overlapping ? "/checkout/packages/safe-bash" : "/consumer/node_modules/@poe-platform/safe-bash";
-  const peer = overlapping ? "/checkout" : "/consumer/node_modules/poe-code";
+function fixture(workspace = true) {
+  const consumer = workspace ? "/checkout" : "/consumer";
+  const candidate = workspace ? "/checkout/packages/safe-bash" : "/consumer/node_modules/@poe-platform/safe-bash";
+  const peer = workspace ? "/checkout/packages/safe-fs" : "/consumer/node_modules/@poe-platform/safe-fs";
   const manifest = JSON.stringify({ name: "@poe-platform/safe-bash", exports: { ".": { types: "./dist/index.d.ts" } } });
-  const peerManifest = JSON.stringify({ name: "poe-code" });
-  const declarations = { "packages/safe-fs/dist/index.d.ts": "export interface FileSystem {}", "packages/safe-fs/dist/platform.d.ts": "export {};" };
+  const peerManifest = JSON.stringify({ name: "@poe-platform/safe-fs" });
+  const declarations = { "dist/index.d.ts": "export interface FileSystem {}", "dist/platform.d.ts": "export {};" };
   const memory = createFsFromVolume(Volume.fromJSON({
     [join(candidate, "package.json")]: manifest,
     [join(candidate, "dist/index.d.ts")]: "export interface Shell {}",
@@ -82,25 +82,25 @@ function fixture(overlapping = true) {
     [join(candidate, "tests/consumer.ts")]: "export {};",
     [join(peer, "package.json")]: peerManifest,
     ...Object.fromEntries(Object.entries(declarations).map(([path, text]) => [join(peer, path), text])),
-    [join(peer, "packages/safe-fs/src/private.ts")]: "export {};",
-    [join(peer, "packages/safe-fs/dist/unadmitted.d.ts")]: "export {};",
+    [join(peer, "src/private.ts")]: "export {};",
+    [join(peer, "dist/unadmitted.d.ts")]: "export {};",
     [join(consumer, "node_modules/@types/node/index.d.ts")]: "export {};",
     [join(consumer, "node_modules/undici-types/index.d.ts")]: "export {};",
     ["/foreign/index.d.ts"]: "export {};",
   }));
-  if (overlapping) memory.mkdirSync(join(consumer, "node_modules/@poe-platform"), { recursive: true });
-  if (overlapping) memory.symlinkSync(candidate, join(consumer, "node_modules/@poe-platform/safe-bash"));
-  if (overlapping) memory.symlinkSync(peer, join(consumer, "node_modules/poe-code"));
+  if (workspace) memory.mkdirSync(join(consumer, "node_modules/@poe-platform"), { recursive: true });
+  if (workspace) memory.symlinkSync(candidate, join(consumer, "node_modules/@poe-platform/safe-bash"));
+  if (workspace) memory.symlinkSync(peer, join(consumer, "node_modules/@poe-platform/safe-fs"));
   for (const name of ["existsSync", "lstatSync", "readFileSync", "readdirSync", "realpathSync"] as const) {
     vi.spyOn(fs, name).mockImplementation(memory[name] as never);
   }
   syncBuiltinESMExports();
-  const binding = createBuiltPackageBinding(candidate, { includePeer: false });
-  binding.peer = {
-    name: "poe-code", metadataSha256: hash(peerManifest),
+  const binding = createBuiltPackageBinding(candidate);
+  binding.filesystem = {
+    name: "@poe-platform/safe-fs", metadataSha256: hash(peerManifest),
     declarations: new Map(Object.entries(declarations).map(([path, text]) => [path, hash(text)])),
-    publicEntries: new Map([["poe-code/safe-fs", "packages/safe-fs/dist/index.d.ts"]]),
-    privateEntries: new Map([["#safe-fs-platform", "packages/safe-fs/dist/platform.d.ts"]]),
+    publicEntries: new Map([["@poe-platform/safe-fs", "dist/index.d.ts"]]),
+    privateEntries: new Map([["#safe-fs-platform", "dist/platform.d.ts"]]),
   };
   const importer = join(candidate, "tests/consumer.ts");
   const publicTrace = resolution("@poe-platform/safe-bash", join(candidate, "dist/index.d.ts"), importer);
@@ -110,10 +110,10 @@ function fixture(overlapping = true) {
   };
 }
 
-for (const overlapping of [true, false]) {
-  test(`consumer ownership admits authenticated candidate and peer exports (overlap=${overlapping})`, () => {
-    const f = fixture(overlapping);
-    f.check(f.publicTrace + resolution("poe-code/safe-fs", join(f.peer, "packages/safe-fs/dist/index.d.ts"), f.importer));
+for (const workspace of [true, false]) {
+  test(`consumer ownership admits authenticated candidate and peer exports (workspace=${workspace})`, () => {
+    const f = fixture(workspace);
+    f.check(f.publicTrace + resolution("@poe-platform/safe-fs", join(f.peer, "dist/index.d.ts"), f.importer));
   });
 }
 
@@ -127,24 +127,24 @@ test("source consumer retains explicit fixture and ambient dependency resolution
 
 test("authenticated peer private and relative closure stays admitted", () => {
   const f = fixture();
-  const importer = join(f.peer, "packages/safe-fs/dist/index.d.ts");
+  const importer = join(f.peer, "dist/index.d.ts");
   f.check(f.publicTrace
-    + resolution("#safe-fs-platform", join(f.peer, "packages/safe-fs/dist/platform.d.ts"), importer)
-    + resolution("./platform.js", join(f.peer, "packages/safe-fs/dist/platform.d.ts"), importer));
+    + resolution("#safe-fs-platform", join(f.peer, "dist/platform.d.ts"), importer)
+    + resolution("./platform.js", join(f.peer, "dist/platform.d.ts"), importer));
 });
 
 for (const [label, specifier, destination, origin, message] of [
-  ["peer public import cannot select candidate", "poe-code/safe-fs", "candidate", "fixture", /authenticated public closure/],
-  ["peer relative import cannot select candidate", "../../../safe-bash/dist/index.js", "candidate", "peer", /authenticated public closure/],
-  ["peer private import cannot select candidate", "#safe-fs-platform", "candidate", "peer", /authenticated public closure/],
-  ["fixture private import cannot select candidate", "#safe-fs-platform", "candidate", "fixture", /authenticated public closure/],
-  ["peer public import cannot select ambient dependency", "poe-code/safe-fs", "ambient", "fixture", /authenticated public closure/],
-  ["peer relative import cannot select ambient dependency", "../../../node_modules/undici-types/index.js", "ambient", "peer", /authenticated public closure/],
+  ["peer public import cannot select candidate", "@poe-platform/safe-fs", "candidate", "fixture", /foreign peer/],
+  ["peer relative import cannot select candidate", "../../../safe-bash/dist/index.js", "candidate", "peer", /foreign peer/],
+  ["peer private import cannot select candidate", "#safe-fs-platform", "candidate", "peer", /foreign peer/],
+  ["fixture private import cannot select candidate", "#safe-fs-platform", "candidate", "fixture", /foreign peer/],
+  ["peer public import cannot select ambient dependency", "@poe-platform/safe-fs", "ambient", "fixture", /foreign peer/],
+  ["peer relative import cannot select ambient dependency", "../../../node_modules/undici-types/index.js", "ambient", "peer", /foreign peer/],
   ["fixture cannot borrow peer private mapping", "#safe-fs-platform", "platform", "fixture", /must originate/],
   ["unadmitted private mapping rejected", "#unknown", "platform", "peer", /unadmitted peer private/],
   ["wrong private target rejected", "#safe-fs-platform", "public", "peer", /wrong declaration/],
-  ["wrong public target rejected", "poe-code/safe-fs", "platform", "fixture", /wrong declaration/],
-  ["unadmitted public subpath rejected", "poe-code/private", "public", "fixture", /unadmitted peer public/],
+  ["wrong public target rejected", "@poe-platform/safe-fs", "platform", "fixture", /wrong declaration/],
+  ["unadmitted public subpath rejected", "@poe-platform/safe-fs/private", "public", "fixture", /unadmitted peer public/],
   ["unknown peer declaration rejected", "./unadmitted.js", "unknown", "fixture", /authenticated public closure/],
   ["peer source fallback rejected", "../src/private.js", "source", "fixture", /authenticated public closure/],
   ["peer foreign fallback rejected", "./foreign.js", "foreign", "peer", /foreign peer/],
@@ -152,9 +152,9 @@ for (const [label, specifier, destination, origin, message] of [
   test(label, () => {
     const f = fixture();
     const targets = {
-      candidate: join(f.candidate, "dist/index.d.ts"), platform: join(f.peer, "packages/safe-fs/dist/platform.d.ts"),
-      public: join(f.peer, "packages/safe-fs/dist/index.d.ts"), unknown: join(f.peer, "packages/safe-fs/dist/unadmitted.d.ts"),
-      source: join(f.peer, "packages/safe-fs/src/private.ts"), foreign: "/foreign/index.d.ts",
+      candidate: join(f.candidate, "dist/index.d.ts"), platform: join(f.peer, "dist/platform.d.ts"),
+      public: join(f.peer, "dist/index.d.ts"), unknown: join(f.peer, "dist/unadmitted.d.ts"),
+      source: join(f.peer, "src/private.ts"), foreign: "/foreign/index.d.ts",
       ambient: join(f.consumer, "node_modules/undici-types/index.d.ts"),
     };
     const importer = origin === "peer" ? targets.public : f.importer;
@@ -179,33 +179,26 @@ test("legacy candidate aliases require the same authenticated public export", ()
 
 test("legacy filesystem aliases cannot borrow foreign or private declarations", () => {
   const f = fixture(false);
-  f.binding.peer!.publicAliases = ["@poe-code/safe-fs"];
-  const target = join(f.peer, "packages/safe-fs/dist/index.d.ts");
-  f.binding.peer!.publicEntries.set("@poe-code/safe-fs/core", "packages/safe-fs/dist/index.d.ts");
-  f.check(f.publicTrace + resolution("@poe-code/safe-fs/core", target, f.importer));
+  f.binding.filesystem!.publicAliases = ["@poe-code/safe-fs", "poe-code/safe-fs"];
+  const target = join(f.peer, "dist/index.d.ts");
+  f.binding.filesystem!.publicEntries.set("@poe-code/safe-fs/core", "dist/index.d.ts");
+  f.binding.filesystem!.publicEntries.set("poe-code/safe-fs", "dist/index.d.ts");
+  f.check(f.publicTrace + resolution("@poe-code/safe-fs/core", target, f.importer) + resolution("poe-code/safe-fs", target, f.importer));
   assert.throws(() => f.check(f.publicTrace + resolution("@poe-code/safe-fs/core", "/foreign/index.d.ts", f.importer)), /foreign peer/);
   assert.throws(() => f.check(f.publicTrace + resolution("@poe-code/safe-fs/private", target, f.importer)), /unadmitted peer public/);
 });
 
 test("changed peer declaration bytes rejected", () => {
   const f = fixture();
-  const target = join(f.peer, "packages/safe-fs/dist/index.d.ts");
+  const target = join(f.peer, "dist/index.d.ts");
   f.memory.writeFileSync(target, "changed");
-  assert.throws(() => f.check(resolution("poe-code/safe-fs", target, f.importer) + f.publicTrace), /peer declaration bytes changed/);
+  assert.throws(() => f.check(resolution("@poe-platform/safe-fs", target, f.importer) + f.publicTrace), /peer declaration bytes changed/);
 });
 
 test("changed candidate declaration bytes rejected", () => {
   const f = fixture();
   f.memory.writeFileSync(join(f.candidate, "dist/index.d.ts"), "changed");
   assert.throws(() => f.check(), /candidate declaration bytes or file set changed/);
-});
-
-test("authenticated peer closure bytes remain checked inside a competing dependency namespace", () => {
-  const f = fixture();
-  const path = "node_modules/undici-types/index.d.ts";
-  f.binding.peer!.declarations.set(path, hash("export {};"));
-  f.memory.writeFileSync(join(f.peer, path), "changed");
-  assert.throws(() => f.check(resolution("undici-types", join(f.peer, path), f.importer) + f.publicTrace), /peer declaration bytes changed/);
 });
 
 for (const owner of ["candidate", "peer"] as const) {
@@ -290,7 +283,7 @@ for (const [rootVersion, workspaceVersion, accepted] of [
 
 test("staged dependency declarations and metadata remain authenticated", () => {
   const f = dependencyFixture();
-  const binding = createBuiltPackageBinding(f.candidate, { includePeer: false });
+  const binding = createBuiltPackageBinding(f.candidate);
   binding.dependencies = f.stage();
   const entry = "/consumer/node_modules/pdf-lib/cjs/index.d.ts";
   const trace = resolution("@poe-platform/safe-bash", join(f.candidate, "dist/index.d.ts"), "/consumer/check.mts")
@@ -303,7 +296,7 @@ test("staged dependency declarations and metadata remain authenticated", () => {
 
 test("a staged dependency cannot fall back to declarations outside its admitted package", () => {
   const f = dependencyFixture();
-  const binding = createBuiltPackageBinding(f.candidate, { includePeer: false });
+  const binding = createBuiltPackageBinding(f.candidate);
   binding.dependencies = f.stage();
   const trace = resolution("@poe-platform/safe-bash", join(f.candidate, "dist/index.d.ts"), "/consumer/check.mts")
     + resolution("pdf-lib", "/checkout/node_modules/pdf-lib/cjs/index.d.ts", join(f.candidate, "dist/index.d.ts"));
@@ -318,7 +311,7 @@ test("dependency staging rejects an installed version outside the declared range
 
 test("staged dependency metadata cannot change after admission", () => {
   const f = dependencyFixture();
-  const binding = createBuiltPackageBinding(f.candidate, { includePeer: false });
+  const binding = createBuiltPackageBinding(f.candidate);
   binding.dependencies = f.stage();
   f.memory.writeFileSync("/consumer/node_modules/pdf-lib/package.json", JSON.stringify({ name: "pdf-lib", version: "1.17.1", types: "other.d.ts" }));
   assert.throws(() => assertBuiltConsumerResolution(
@@ -345,8 +338,8 @@ test("dependency imports of the canonical filesystem retain the peer's existing 
   f.memory.writeFileSync(join(directory, "package.json"), metadata);
   f.memory.writeFileSync(join(directory, "index.d.ts"), "export {};");
   f.binding.dependencies = [{ name: "renderer", directory, files: new Map([["package.json", hash(metadata)], ["index.d.ts", hash("export {};")]]) }];
-  f.check(f.publicTrace + resolution("poe-code/safe-fs", join(f.peer, "packages/safe-fs/dist/index.d.ts"), join(directory, "index.d.ts")));
-  assert.throws(() => f.check(f.publicTrace + resolution("poe-code/safe-fs", "/foreign/index.d.ts", join(directory, "index.d.ts"))), /foreign peer/);
+  f.check(f.publicTrace + resolution("@poe-platform/safe-fs", join(f.peer, "dist/index.d.ts"), join(directory, "index.d.ts")));
+  assert.throws(() => f.check(f.publicTrace + resolution("@poe-platform/safe-fs", "/foreign/index.d.ts", join(directory, "index.d.ts"))), /foreign peer/);
 });
 
 test("consumer dependency staging uses generated publication artifacts without an ambient installation", () => {
@@ -393,9 +386,9 @@ test("packed sibling declarations resolve through the same installed filesystem"
     'import { FileSystem, evaluate } from "@poe-platform/safe-bash"; evaluate(new FileSystem(), { shape: { id: 1 } });');
   assert.ok(f.diagnostics().some(diagnostic => diagnostic.code === 2307));
   const dependencies = stageConsumerDependencies("/checkout/packages/safe-bash", "/staging", [f.candidate, filesystem], [sibling]);
-  const binding = createBuiltPackageBinding(f.candidate, { includePeer: false });
+  const binding = createBuiltPackageBinding(f.candidate);
   binding.dependencies = copyConsumerDependencies(dependencies, "/staging", "/consumer");
-  binding.peer = { name: "@poe-platform/safe-fs", metadataSha256: hash(filesystemMetadata),
+  binding.filesystem = { name: "@poe-platform/safe-fs", metadataSha256: hash(filesystemMetadata),
     declarations: new Map([["dist/index.d.ts", hash(filesystemTypes)]]),
     publicEntries: new Map([["@poe-platform/safe-fs", "dist/index.d.ts"]]), privateEntries: new Map() };
   const trace: string[] = [];

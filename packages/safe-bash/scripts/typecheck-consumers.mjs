@@ -4,11 +4,9 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, re
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createRequire } from "node:module";
 import semver from "semver";
-import ts from "typescript";
 import { packageSafeLibraries, rewriteModuleSpecifiers } from "../../../scripts/package-safe.mjs";
 import { consumerGroups, currentSourceConsumerGroups, negativeGroups, ownerPath } from "../tests/plugins/qualified-current-release/consumers.mjs";
 import { validateRuntimeCoverage } from "../tests/plugins/qualified-current-release/runtime-coverage.mjs";
-import { resolvePeerProfile } from "../tests/plugins/qualified-current-release/peer.mjs";
 
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const typeRoots = dirname(dirname(createRequire(import.meta.url).resolve("@types/node/package.json")));
@@ -17,7 +15,7 @@ const within = (directory, path) => {
   return local !== ".." && !local.startsWith(`..${sep}`) && !isAbsolute(local);
 };
 
-export function createBuiltPackageBinding(root, { includePeer = true } = {}) {
+export function createBuiltPackageBinding(root) {
   const metadata = readFileSync(join(root, "package.json")), declarations = new Map();
   const walk = directory => {
     for (const name of readdirSync(join(root, directory))) {
@@ -31,8 +29,7 @@ export function createBuiltPackageBinding(root, { includePeer = true } = {}) {
   walk("dist");
   assert.ok(declarations.size > 0, "candidate declarations are missing");
   const manifest = JSON.parse(metadata);
-  return { name: manifest.name, metadataSha256: sha256(metadata), exports: manifest.exports, declarations,
-    peer: includePeer && manifest.peerDependencies?.["poe-code"] ? createPeerBinding(root, manifest, declarations) : undefined };
+  return { name: manifest.name, metadataSha256: sha256(metadata), exports: manifest.exports, declarations };
 }
 
 function nodeTypeTarget(entry) {
@@ -195,8 +192,8 @@ export async function stageStandaloneConsumerPackage(root, temporary) {
   const artifacts = join(temporary, "standalone-artifacts");
   await packageSafeLibraries({ rootDir: resolve(root, "../.."), outDir: artifacts, version: source.version });
   const candidate = join(artifacts, "safe-bash"), filesystemRoot = join(artifacts, "safe-fs");
-  const binding = createBuiltPackageBinding(candidate, { includePeer: false });
-  const filesystem = createBuiltPackageBinding(filesystemRoot, { includePeer: false });
+  const binding = createBuiltPackageBinding(candidate);
+  const filesystem = createBuiltPackageBinding(filesystemRoot);
   const candidateManifest = JSON.parse(readFileSync(join(candidate, "package.json"), "utf8"));
   const filesystemManifest = JSON.parse(readFileSync(join(filesystemRoot, "package.json"), "utf8"));
   assert.equal(candidateManifest.dependencies[filesystem.name], filesystemManifest.version, "standalone filesystem dependency must match its artifact");
@@ -231,62 +228,6 @@ export async function stageStandaloneConsumerPackage(root, temporary) {
   return { candidate, binding, paths, input, qualification: "Maintained standalone packaging route; authenticated candidate and canonical filesystem declarations, not raw private-workspace isolation or runtime acceptance." };
 }
 
-export function createPeerBinding(root, manifest, declarations = new Map(), publicImports = []) {
-  assert.notEqual(manifest.peerDependenciesMeta?.["poe-code"]?.optional, true, "canonical peer must be required");
-  const profile = resolvePeerProfile(root);
-  const { directory, metadata, peer } = profile;
-  const binding = { name: peer.name, version: peer.version, integrity: profile.integrity, directory, profile: profile.profile, qualification: profile.qualification,
-    metadataSha256: sha256(metadata), exports: peer.exports, declarations: new Map(), publicEntries: new Map(), privateEntries: new Map() };
-  const options = { module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, target: ts.ScriptTarget.ES2022 };
-  const publicEntry = specifier => {
-    const target = declaredTypePath(specifier, binding);
-    assert.equal(typeof target, "string", `peer import must select an explicit public type export: ${specifier}`);
-    const filename = resolve(directory, target);
-    assert.ok(within(directory, filename) && target.includes("/dist/"), `peer public entry is not a built declaration: ${specifier}`);
-    binding.publicEntries.set(specifier, relative(directory, filename));
-    return filename;
-  };
-  const pending = [publicEntry("poe-code/safe-fs"), ...publicImports.map(publicEntry)];
-  for (const filename of declarations.keys()) {
-    const imports = ts.preProcessFile(readFileSync(join(root, filename), "utf8"), true).importedFiles;
-    for (const { fileName } of imports) if (fileName === peer.name || fileName.startsWith(`${peer.name}/`)) pending.push(publicEntry(fileName));
-  }
-  while (pending.length) {
-    const filename = pending.pop(), local = relative(directory, filename);
-    if (binding.declarations.has(local)) continue;
-    assert.ok(within(directory, filename) && /\.d\.(?:ts|mts|cts)$/u.test(filename), `peer closure must contain declarations only: ${filename}`);
-    assert.equal(lstatSync(filename).isSymbolicLink(), false, `peer declaration must not redirect: ${filename}`);
-    const bytes = readFileSync(filename);
-    binding.declarations.set(local, sha256(bytes));
-    const inputs = ts.preProcessFile(bytes.toString(), true);
-    assert.equal(inputs.referencedFiles.length, 0, "unreviewed peer path-reference closure");
-    assert.ok(inputs.typeReferenceDirectives.every(reference => reference.fileName === "node"), "unreviewed peer ambient type dependency");
-    for (const { fileName } of inputs.importedFiles) {
-      if (fileName.startsWith("node:")) continue;
-      if (fileName === peer.name || fileName.startsWith(`${peer.name}/`)) {
-        pending.push(publicEntry(fileName));
-        continue;
-      }
-      const privatePolicy = fileName === "#safe-fs-platform" || fileName === "#safe-fs-platform-path" || fileName === "#safe-fs-s3-request";
-      assert.ok(fileName.startsWith(".") || privatePolicy, `unreviewed transitive peer package: ${fileName}`);
-      let privateTarget;
-      if (privatePolicy) {
-        const target = nodeTypeTarget(peer.imports?.[fileName]?.types);
-        assert.equal(typeof target, "string", `peer policy requires an explicit private type mapping: ${fileName}`);
-        privateTarget = resolve(directory, target);
-        assert.ok(within(directory, privateTarget) && target.includes("/dist/") && /\.d\.(?:ts|mts|cts)$/u.test(target), `peer policy is not a built declaration: ${fileName}`);
-        binding.privateEntries.set(fileName, relative(directory, privateTarget));
-      }
-      const resolved = ts.resolveModuleName(fileName, filename, options, ts.sys, undefined, undefined, ts.ModuleKind.ESNext).resolvedModule;
-      assert.ok(resolved, `unresolved peer declaration: ${fileName}`);
-      if (privatePolicy) assert.equal(resolved.resolvedFileName, privateTarget, `peer policy selected the wrong declaration: ${fileName}`);
-      pending.push(resolved.resolvedFileName);
-    }
-  }
-  assert.ok(binding.publicEntries.size && binding.declarations.size, "canonical public declaration closure is missing");
-  return binding;
-}
-
 function installedPeer(packageRoot, binding) {
   let directory = packageRoot;
   while (true) {
@@ -298,15 +239,11 @@ function installedPeer(packageRoot, binding) {
   }
 }
 
-function assertPeerResolution(specifier, target, importer, peerRoot, binding, candidateRoot) {
+function assertPeerResolution(specifier, target, importer, peerRoot, binding) {
   const publicImport = [binding.name, ...binding.publicAliases ?? []].some(name => specifier === name || specifier.startsWith(`${name}/`));
   const fromPeer = importer && existsSync(importer) && binding.declarations.has(relative(peerRoot, realpathSync(importer)));
   const privateImport = specifier.startsWith("#");
-  // A checkout-root peer contains the candidate and ambient dependencies too.
-  // Those paths do not claim peer ownership; explicit peer imports still do.
-  const competingTarget = peerRoot !== candidateRoot && within(peerRoot, candidateRoot)
-    && (within(candidateRoot, target) || relative(peerRoot, target).split(sep).includes("node_modules"));
-  const peerTarget = binding.declarations.has(relative(peerRoot, target)) || (within(peerRoot, target) && !competingTarget);
+  const peerTarget = binding.declarations.has(relative(peerRoot, target)) || within(peerRoot, target);
   if (!publicImport && !peerTarget && !(privateImport && binding.privateEntries?.has(specifier))
     && !(fromPeer && (specifier.startsWith(".") || privateImport))) return;
   assert.ok(within(peerRoot, target), `foreign peer declaration/source fallback: ${specifier} -> ${target}`);
@@ -328,10 +265,10 @@ function assertPeerResolution(specifier, target, importer, peerRoot, binding, ca
 
 function assertCandidateResolutions(stdout, installed, binding, filesystemRoot) {
   const packageRoot = realpathSync(installed), dist = join(packageRoot, "dist");
-  const actual = createBuiltPackageBinding(packageRoot, { includePeer: false });
+  const actual = createBuiltPackageBinding(packageRoot);
   assert.equal(actual.metadataSha256, binding.metadataSha256, "candidate package metadata changed");
   assert.deepEqual(actual.declarations, binding.declarations, "candidate declaration bytes or file set changed");
-  const dependency = binding.filesystem ?? binding.peer;
+  const dependency = binding.filesystem;
   const peerRoot = dependency && (filesystemRoot ?? installedPeer(packageRoot, dependency));
   if (peerRoot) assert.equal(sha256(readFileSync(join(peerRoot, "package.json"))), dependency.metadataSha256, "peer metadata changed");
   const externals = [...binding.dependencies ?? []].sort((left, right) => right.directory.length - left.directory.length);
@@ -346,7 +283,7 @@ function assertCandidateResolutions(stdout, installed, binding, filesystemRoot) 
     if (!match) continue;
     const [, specifier, target] = match;
     const physicalTarget = realpathSync(target);
-    if (peerRoot) assertPeerResolution(specifier, physicalTarget, importer, peerRoot, dependency, packageRoot);
+    if (peerRoot) assertPeerResolution(specifier, physicalTarget, importer, peerRoot, dependency);
     const publicName = [binding.name, ...binding.publicAliases ?? []].find(name => specifier === name || specifier.startsWith(`${name}/`));
     const publicImport = publicName !== undefined;
     const privateImport = binding.privateAliases?.some(name => specifier === name || specifier.startsWith(`${name}/`));
@@ -427,7 +364,7 @@ export function checkCurrentConsumerTypes(root, temporary, compile, binding = cr
   mkdirSync(installed, { recursive: true });
   cpSync(join(candidate, "package.json"), join(installed, "package.json"));
   cpSync(join(candidate, "dist"), join(installed, "dist"), { recursive: true });
-  const dependency = binding.filesystem ?? binding.peer;
+  const dependency = binding.filesystem;
   if (dependency) {
     const peer = join(consumer, "node_modules", dependency.name);
     mkdirSync(peer, { recursive: true });

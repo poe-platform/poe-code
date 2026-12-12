@@ -1028,7 +1028,7 @@ pub(super) fn is_linearized(bytes: &[u8]) -> bool {
         && dict.get(b"Linearized").and_then(Value::number).is_some_and(|n| n.floor() == 1.)
         && dict.get(b"L").and_then(Value::number) == Some((bytes.len() - header) as f64)
 }
-diff --git a/packages/safe-bash-rust/tests/qpdf_linearization.rs b/packages/safe-bash-rust/tests/qpdf_linearization.rs
+
 #[derive(Clone, Copy)]
 pub(super) enum RecoveryInspection<'a> {
     Index,

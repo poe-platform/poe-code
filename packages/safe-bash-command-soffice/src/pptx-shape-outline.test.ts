@@ -6,13 +6,19 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
 
-for (const [name, width, blue, filled, triangle] of [
+for (const [name, width, blue, filled, triangle, dash = []] of [
   ["shadow-none",0,false,true,false],
   ["shape-outline-blue2",2.01256,true,true,false],
   ["shape-outline-black1",0.99211,false,true,false],
   ["shape-outline-unfilled-blue2",2.01256,true,false,false],
-  ["shape-outline-triangle-blue2",2.01256,true,true,true]
-] as const) it(`preserves authored solid shape paint: ${name}`, async () => {
+  ["shape-outline-triangle-blue2",2.01256,true,true,true],
+  ["outline-next-dash",2.01256,true,true,false,[4,3]],
+  ["outline-next-dot",2.01256,true,true,false,[1,3]],
+  ["outline-next-dashDot",2.01256,true,true,false,[4,3,1,3]],
+  ["outline-next-lgDash",2.01256,true,true,false,[8,3]],
+  ["outline-gap-unfilled-dash",2.01256,true,false,false,[4,3]],
+  ["outline-gap-dash-wide6",6.00935,true,true,false,[4,3]]
+] as const) it(`preserves authored shape paint: ${name}`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/pptx-${name}.pptx`,import.meta.url)));
   const fs=createMemoryFuseFileSystem();
   try {
@@ -27,6 +33,11 @@ for (const [name, width, blue, filled, triangle] of [
     assert.equal(outlines.length,width?1:0);
     if(width){
       const outline=outlines[0]!;
+      assert.equal((outline.dashArray ?? []).length,dash.length);
+      for (const [i,length] of dash.entries()) {
+        assert.ok(Math.abs(outline.dashArray![i]!-length*outline.strokeWidth!)<0.001,"scales dashes by the retained stroke width");
+        assert.ok(Math.abs(outline.dashArray![i]!-length*width)<length*0.02,"matches recorded WASM dash length within line-width unit rounding");
+      }
       assert.deepEqual(outline.strokeColor,{r:0,g:0,b:blue?1:0});
       assert.ok(Math.abs(outline.strokeWidth!-width)<0.02,"matches recorded WASM line width within unit rounding");
       assert.deepEqual(outline.segments,triangle ? [
@@ -38,13 +49,13 @@ for (const [name, width, blue, filled, triangle] of [
   } finally {await fs.destroy();}
 });
 
-for (const geometry of ["rect","triangle","ellipse","roundRect","diamond"]) it(`keeps ${geometry} outline and fill on the same rotated group contour`, async () => {
+for (const pattern of ["solid","dash"]) for (const geometry of ["rect","triangle","ellipse","roundRect","diamond"]) it(`keeps ${pattern} ${geometry} outline and fill on the same rotated group contour`, async () => {
   const encode=(text:string)=>new TextEncoder().encode(text);
   const input=createStoredZipArchive({
     "ppt/presentation.xml":encode('<p:presentation><p:sldSz cx="9144000" cy="6858000"/></p:presentation>'),
     "ppt/slides/slide1.xml":encode(`<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree>
       <p:grpSp><p:grpSpPr><a:xfrm rot="5400000"><a:off x="1270000" y="1270000"/><a:ext cx="5080000" cy="2540000"/><a:chOff x="0" y="0"/><a:chExt cx="2540000" cy="1270000"/></a:xfrm></p:grpSpPr>
-      <p:sp><p:spPr><a:xfrm rot="5400000"><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:prstGeom prst="${geometry}"/><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:ln w="25400"><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill><a:prstDash val="solid"/></a:ln></p:spPr></p:sp>
+      <p:sp><p:spPr><a:xfrm rot="5400000"><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:prstGeom prst="${geometry}"/><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:ln w="25400"><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill><a:prstDash val="${pattern}"/></a:ln></p:spPr></p:sp>
       </p:grpSp></p:spTree></p:cSld></p:sld>`)
   });
   const fs=createMemoryFuseFileSystem();
@@ -55,6 +66,7 @@ for (const geometry of ["rect","triangle","ellipse","roundRect","diamond"]) it(`
     const outline=paths.find(path=>path.strokeColor?.b===1)!;
     assert.ok(outline);
     assert.deepEqual(outline.fillColor,{r:1,g:0,b:0});
+    assert.deepEqual(outline.dashArray ?? [],pattern === "dash" ? [8,6] : []);
     assert.equal(outline.strokeWidth,2,"group scale does not inflate authored line width");
     assert.equal(outline.segments.at(-1)?.kind,"close");
     if(geometry==="rect") assert.deepEqual(outline.segments,[
@@ -68,7 +80,7 @@ for (const geometry of ["rect","triangle","ellipse","roundRect","diamond"]) it(`
 
 for (const mode of ["budget","cancel"] as const) it(`keeps outlined conversion atomic on ${mode}`, async () => {
   const backing=createMemoryFuseFileSystem(),controller=new AbortController();
-  const input=new Uint8Array(readFileSync(new URL("./fixtures/pptx-shape-outline-unfilled-blue2.pptx",import.meta.url))),previous=new TextEncoder().encode("previous PDF");
+  const input=new Uint8Array(readFileSync(new URL("./fixtures/pptx-outline-gap-unfilled-dash.pptx",import.meta.url))),previous=new TextEncoder().encode("previous PDF");
   const fs={...backing,async publish(...args:Parameters<NonNullable<typeof backing.publish>>) {
     if(mode==="cancel")controller.abort(new Error("cancel outlined slide"));
     return backing.publish!(...args);

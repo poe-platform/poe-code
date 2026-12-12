@@ -12,6 +12,15 @@ import { RetainedPdf } from "./retained-pdf-storage.js";
 import { retainPdfImage } from "./retained-pdf-image.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 
+// Shape dash lengths are multiples of the authored line width (unlike table borders).
+export const pptxOutlinePatterns = [
+  {preset: "solid", lengths: []},
+  {preset: "dash", lengths: [4, 3]},
+  {preset: "dot", lengths: [1, 3]},
+  {preset: "dashDot", lengths: [4, 3, 1, 3]},
+  {preset: "lgDash", lengths: [8, 3]}
+] as const;
+
 /** Fixed-width scalar records; all variable-length presentation state is backed. */
 export class SlideRecords {
   private readonly index: IntegerTable;
@@ -50,7 +59,7 @@ export class RetainedSlide {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 11);
-    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 21);
+    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 22);
     this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 10);
     this.rowHeights = new SlideRecords(storage, 1);
     this.columnWidths = new SlideRecords(storage, 1);
@@ -244,7 +253,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   }
   if(slide.boxes.count){
     for(let index=0;index<slide.boxes.count;index++){
-      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind,blur,stroke,strokeWidth]=await slide.boxes.get(index);
+      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind,blur,stroke,strokeWidth,strokePattern]=await slide.boxes.get(index);
       // DrawingML rotates clockwise about this shape's center, in slide space.
       const radians=rotation!*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians),cx=x!+width!/2,cy=topY!-height!/2;
       await pdf.append(`q\n${[cos,-sin,sin,cos,cx-cos*cx-sin*cy,cy+sin*cx-cos*cy].map(formatPdfNumber).join(' ')} cm\n`);
@@ -257,6 +266,10 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         const hasFill = fill! >= 0 && opacity! > 0, hasStroke = stroke! >= 0 && strokeWidth! > 0;
         const paint = hasFill ? (hasStroke ? 'B' : 'f') : 'S';
         if (hasStroke) await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((stroke! >> shift & 255)/255)).join(' ')} RG\n${formatPdfNumber(strokeWidth!)} w\n`);
+        if (hasStroke && strokePattern! > 0) {
+          const dash = pptxOutlinePatterns[strokePattern!]!.lengths.map(length => formatPdfNumber(length * strokeWidth!));
+          await pdf.append(`[${dash.join(' ')}] 0 d\n`);
+        }
         if (geometryKind === 1) {
           // Four cubic Bezier arcs on a unit circle, scaled to the authored bounds.
           const k = 4 * (Math.sqrt(2) - 1) / 3;

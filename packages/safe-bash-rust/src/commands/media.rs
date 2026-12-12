@@ -28475,14 +28475,9 @@ mod media_unit_tests {
                 args.extend(media_args(&["/in.pdf", "-"]));
                 let result = cmd_media_doc("pdftotext", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                let separator = if !flags.is_empty() || matrix == "1 0 0 1" {
-                    "\n"
-                } else {
-                    "\n\n"
-                };
                 assert_eq!(
                     result.stdout.trim(),
-                    format!("FIRST WORD{separator}SECOND LINE"),
+                    "FIRST WORD\nSECOND LINE",
                     "{matrix} {flags:?}"
                 );
             }

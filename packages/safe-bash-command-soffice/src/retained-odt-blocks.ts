@@ -1,3 +1,5 @@
+import { docxFontDescent } from "./docx-font-height.js";
+import { docxFontFamilies } from "./docx-run-font.js";
 import { odpCellBorders, type OdpCellBorders } from "./odp-cell-borders.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -244,7 +246,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
   const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false) => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
-    let {size, bold, italic, underline, strike} = await font(element, "paragraph");
+    let {size, bold, italic, underline, strike, subscript} = await font(element, "paragraph");
     if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
     let uri: SofficeSnapshot | undefined;
@@ -284,7 +286,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           length++;
         }
         for await (const paragraph of index.elements(at, end, ["p", "h"], true, true)) {
-          ({size, bold, italic, underline, strike} = await font(paragraph, "paragraph"));
+          ({size, bold, italic, underline, strike, subscript} = await font(paragraph, "paragraph"));
           if (presentation) size ??= 18;
           at = paragraph.open; break;
         }
@@ -308,16 +310,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       } else if (token.kind === "start-name" && await index.name(token.range) === "span") {
         for await (const span of index.elements(at, end, ["span"], true, true)) {
           if (!(await index.token(span.open)).empty) {
-            const bytes = new Uint8Array(33), view = new DataView(bytes.buffer);
+            const bytes = new Uint8Array(41), view = new DataView(bytes.buffer);
             view.setFloat64(0, stack); view.setFloat64(8, size ?? 0); view.setFloat64(16, Number(italic ?? false)); view.setFloat64(24, bold === undefined ? NaN : Number(bold));
+            view.setFloat64(33, subscript ?? 0);
             bytes[32] = (underline ? 1 : 0) | (strike ? 2 : 0);
-            stack = storage.allocate(33); await storage.write(stack, bytes);
-            ({size, bold, italic, underline, strike} = await font(span, "text", {size, bold, italic, underline, strike}));
+            stack = storage.allocate(41); await storage.write(stack, bytes);
+            ({size, bold, italic, underline, strike, subscript} = await font(span, "text", {size, bold, italic, underline, strike, subscript}));
           }
           at = span.open; break;
         }
       } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
-        const bytes = await storage.read(stack, 33), view = new DataView(bytes.buffer, bytes.byteOffset, 33);
+        const bytes = await storage.read(stack, 41), view = new DataView(bytes.buffer, bytes.byteOffset, 41);
+        subscript = view.getFloat64(33) || undefined;
         stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = !!(bytes[32]! & 1); strike = !!(bytes[32]! & 2);
       } else if (token.kind === "start-name" && await index.name(token.range) === "tab") {
         const position = await storage.append(new Uint8Array([9]));
@@ -359,7 +363,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const color = await colors.get(BigInt(at));
         const family = await families.get(BigInt(at));
         const background = await backgrounds.get(BigInt(at));
-        if (pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || underline || strike || color || (background && background <= 0x1000000n) || family || uri) {
+        if (subscript !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || underline || strike || color || (background && background <= 0x1000000n) || family || uri) {
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
@@ -371,6 +375,16 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           }
           // Writer single underlines sit 13/120 em below the baseline; strikes use font metrics.
           bytes[90] = (counted ? 2 : 0) | (underline ? 16 : 0) | (strike ? 32 : 0);
+          if (subscript !== undefined && subscript !== 100) {
+            const base = size ?? (heading ? 18 : bodyFontSize);
+            const reduced = Math.round(base * subscript / 100 * 10) / 10;
+            const face = docxFontFamilies[Number(family ?? 0n) - 1];
+            view.setFloat64(72, reduced);
+            // Automatic subscript aligns the reduced font's descent with the base font.
+            view.setFloat64(64, (Math.round(docxFontDescent(reduced, !!bold, !!italic, face) * 10)
+              - Math.round(docxFontDescent(base, !!bold, !!italic, face) * 10)) / 10);
+            bytes[90] |= 64;
+          }
           bytes[91] = pageCount ? 2 : 0;
           // Low bits identify PAGE; upper bits carry its per-field number format.
           if (pageField) {

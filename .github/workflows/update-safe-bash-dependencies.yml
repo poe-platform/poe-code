@@ -1,0 +1,39 @@
+name: Prepare Safe Bash dependency update
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: update-safe-bash-dependencies
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    env:
+      GH_PACKAGES_TOKEN: ${{ github.token }}
+      NODE_AUTH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          registry-url: https://npm.pkg.github.com
+          scope: "@poe-platform"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run update:safe-bash
+      - name: Export dependency changes for local review and validation
+        run: |
+          mkdir -p out/safe-bash-dependencies
+          git rev-parse HEAD > out/safe-bash-dependencies/source-sha.txt
+          git diff --check
+          git diff --binary > out/safe-bash-dependencies/update.patch
+          git diff --stat >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: safe-bash-dependencies-${{ github.sha }}
+          path: out/safe-bash-dependencies
+          retention-days: 3

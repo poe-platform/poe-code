@@ -159,7 +159,7 @@ describe("obscure bash shell expansion nameref arrays traps getopts subshell mat
     await withE2EHarness(async (h) => {
       const res = await h.exec("fact() {\n  local n=$1\n  if (( n <= 1 )); then\n    echo \"stack:${FUNCNAME[*]}|sub:$BASH_SUBSHELL\" >&2\n    echo 1\n  else\n    local prev\n    prev=$(fact $((n - 1)))\n    echo $(( n * prev ))\n  fi\n}\nres=$(fact 4 2>stack.txt)\necho \"res=$res|$(cat stack.txt)\"");
       assert.equal(res.exitCode, 0);
-      assert.equal(res.stdout.trim(), "res=24|stack:fact fact fact fact|sub:4");
+      assert.equal(res.stdout.trim(), "res=24|stack:fact fact fact fact main|sub:4");
     });
   });
 

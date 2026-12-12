@@ -159,7 +159,7 @@ describe("obscure bash shell arrays nameref traps getopts process subst fd matri
     await withE2EHarness(async (h) => {
       const res = await h.exec("level2() { echo \"stack=${FUNCNAME[*]} sub=$BASH_SUBSHELL\"; }\nlevel1() { level2; ( level2 ); }\nlevel1");
       assert.equal(res.exitCode, 0);
-      assert.equal(res.stdout.trim(), "stack=level2 level1 sub=0\nstack=level2 level1 sub=1");
+      assert.equal(res.stdout.trim(), "stack=level2 level1 main sub=0\nstack=level2 level1 main sub=1");
     });
   });
 

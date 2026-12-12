@@ -71,6 +71,54 @@ for (const route of ["command", "file"] as const) {
       for (const path of strokes) assert.deepEqual(path.strokeColor, glyph.color);
     }
   });
+  for (const location of ["frame", "table"]) for (const color of ["008000", "0000ff", "font-color"]) {
+    it(`matches recorded WASM explicit underline paint: ${location}/${color} (${route})`, async () => {
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-explicit-underline-color/format-reduced-underline-${location}-${color}.odp`, import.meta.url)));
+      const {body, paths} = await convert(input, route);
+      // LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2:
+      // red 18pt glyphs, independently green/blue or automatic red underline.
+      assert.equal(body.map(g => g.unicode).join(""), location === "frame" ? "BODY CONTROL" : "A1B1A2B2");
+      for (const glyph of body) {
+        assert.equal(glyph.fontSize, 18);
+        assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b], [1, 0, 0]);
+        if (glyph.unicode === " ") continue;
+        const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+        const strokes = paths.filter(path => {
+          const [start, end] = path.segments;
+          return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle && start.y < glyph.baselineY && start.y > glyph.baselineY - 3;
+        });
+        assert.equal(strokes.length, 1);
+        const paint = strokes[0]!.strokeColor!;
+        const expected = color === "008000" ? [0, 128 / 255, 0] : color === "0000ff" ? [0, 0, 1] : [1, 0, 0];
+        [paint.r, paint.g, paint.b].forEach((channel, i) => near(channel, expected[i]!, 0.001));
+      }
+    });
+  }
+  for (const color of ["#008000", "#0000ff", "font-color", ""] as const) {
+    it(`resolves explicit underline color and nested font-color resets: ${color} (${route})`, async () => {
+      const input = document('<text:p text:style-name="Child">A<text:span text:style-name="Blue">B<text:span text:style-name="Reset">C</text:span>D</text:span>E GGGG GGGG GGGG</text:p>',
+        style("Parent", "paragraph", `fo:font-size="18pt" fo:color="#ff0000" style:text-underline-style="solid" ${color ? `style:text-underline-color="${color}"` : ""}`) +
+        style("Child", "paragraph", "", "Parent") + style("Blue", "text", 'fo:color="#0000ff"') +
+        style("Reset", "text", 'style:text-underline-color="font-color"'));
+      const {body, paths} = await convert(input, route);
+      assert.equal(body.map(g => g.unicode).join(""), "ABCDE GGGG GGGG GGGG");
+      assert.ok(new Set(body.map(g => g.baselineY)).size > 1, "text wraps");
+      for (const glyph of body.filter(g => g.unicode !== " ")) {
+        const blue = "BCD".includes(glyph.unicode);
+        assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b], blue ? [0, 0, 1] : [1, 0, 0]);
+        const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+        const strokes = paths.filter(path => {
+          const [start, end] = path.segments;
+          return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle && start.y < glyph.baselineY && start.y > glyph.baselineY - 3;
+        });
+        assert.equal(strokes.length, 1, glyph.unicode);
+        const paint = strokes[0]!.strokeColor!;
+        const expected = glyph.unicode === "C" || !color.startsWith("#") ? [glyph.color.r, glyph.color.g, glyph.color.b]
+          : color === "#008000" ? [0, 128 / 255, 0] : [0, 0, 1];
+        [paint.r, paint.g, paint.b].forEach((channel, i) => near(channel, expected[i]!, 0.001));
+      }
+    });
+  }
   it(`retains cell single underlines against the recorded WASM geometry (${route})`, async () => {
     const plain = await convert(await fixture("plain.odp"), route), marked = await convert(await fixture("underline.odp"), route);
     // Recorded LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2.
@@ -120,7 +168,7 @@ for (const route of ["command", "file"] as const) {
 
 for (const failure of ["budget", "cancel"] as const) it(`preserves source and existing PDF on cell underline ${failure}`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = await fixture("underline.odp"), previous = encode("previous PDF");
+  const input = new Uint8Array(await readFile(new URL("./fixtures/odp-explicit-underline-color/format-reduced-underline-table-008000.odp", import.meta.url))), previous = encode("previous PDF");
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
     if (failure === "cancel") controller.abort(new Error("cancel underlined cell"));
     return backing.publish!(...args);

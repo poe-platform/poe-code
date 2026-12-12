@@ -56,7 +56,6 @@ EOF
       [
         "CreationDate:    2026-04-10T12:00:00Z",
         "Team:            CoreRuntime",
-        "Custom Metadata: yes",
         "https://poe.com/docs",
         "UTF-8",
         "",

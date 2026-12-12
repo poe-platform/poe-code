@@ -61,6 +61,16 @@ for (const [transform, expected] of [
   ["skewX(0) translate(100pt 100pt)", [[112, 124], [152, 144]]],
   ["skewX(0.7853981633974483) translate(100pt 100pt) scale(2 0.5)", [[176, 62], [216, 72]]],
   ["translate(100pt 100pt) scale(2 0.5) skewX(0.7853981633974483)", [[162, 62], [232, 72]]],
+  ["matrix(1 0 0 1 0 0)", [[12, 24], [52, 44]]],
+  ["matrix(2 0 0 0.5 0 0) translate(100pt 100pt)", [[124, 112], [204, 122]]],
+  ["translate(100pt 100pt) matrix(2 0 0 0.5 0 0)", [[224, 62], [304, 72]]],
+  ["matrix(1 0.25 0.5 1 72pt 1in)", [[96, 99], [146, 129]]],
+  ["matrix(1, 0, 0, 1, 2540, 1270)", [[84, 60], [124, 80]]],
+  ["matrix(1e0 0 0 1 +2.54cm -10mm)", [[84, -4.346456692913389], [124, 15.653543307086611]]],
+  ["matrix(1 0.25 0.5 1 0 0) scale(2 0.5) translate(100pt 100pt)", [[148, 113.5], [248, 128.5]]],
+  [`rotate(${Math.PI / 2}) matrix(1 0.25 0.5 1 100pt 100pt)`, [[118, 94], [118, 59]]],
+  [`matrix(1 0.25 0.5 1 0 0) rotate(${Math.PI / 2}) translate(100pt 100pt)`, [[127, 76], [157, 26]]],
+  ["matrix(1 0.25 0.5 1 0 0) matrix(2 0 0 0.5 100pt 100pt)", [[148, 113.5], [248, 128.5]]],
   ["scale(2 0.5) translate(100pt 100pt)", [[124, 112], [204, 122]]],
   ["translate(100pt 100pt) scale(2 0.5)", [[224, 62], [304, 72]]],
   [`rotate(${Math.atan(0.75)}) scale(2 0.5) translate(100pt 100pt)`, [[148, 106], [236, 102]]],
@@ -75,11 +85,20 @@ for (const [transform, expected] of [
   assert.equal(display.paths[0]!.strokeWidth, 2);
 });
 
-for (const mode of ["cancel", "budget", "invalid", "oversized", "overflow", "skew-empty", "skew-arity", "skew-nan", "skew-infinite", "skew-overflow"] as const)
+for (const mode of ["cancel", "budget", "invalid", "oversized", "overflow", "skew-empty", "skew-arity", "skew-nan", "skew-infinite", "skew-overflow",
+  "matrix()", "matrix(1 0 0 1 0)", "matrix(1 0 0 1 0 0 7)", "matrix(1 0 0 1 0 0",
+  "matrix(NaN 0 0 1 0 0)", "matrix(1 Infinity 0 1 0 0)", "matrix(1 0 1e309 1 0 0)",
+  "matrix(1 0 0 -Infinity 0 0)", "matrix(1 0 0 1 NaN 0)", "matrix(1 0 0 1 0 1e309)",
+  "matrix(1,,0,0,1,0,0)", "matrix(1 0 0 1 0 0,)", "matrix(,1 0 0 1 0 0)",
+  "matrix(0x1 0 0 1 0 0)", "matrix(1 0 0 1 0b10 0)", "matrix(1pt 0 0 1 0 0)", "matrix(1 0 0 1 12bogus 0)",
+  "matrix(1 0 0 1 0 0) trailing", "translate(1pt) matrix(1 0 0 1 nope 0)"
+] as const)
 it(`preserves source and existing output on transformed line ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3), failure = new Error("cancelled");
   const invalidSkew = {"skew-empty": "skewX()", "skew-arity": "skewX(0.3 0.4)", "skew-nan": "skewX(nope)", "skew-infinite": "skewX(1e999)", "skew-overflow": "scale(1e306) skewX(1.5707963267948966)"};
-  const input = deck(mode in invalidSkew ? invalidSkew[mode as keyof typeof invalidSkew] : mode === "invalid" ? "scale(nope)" : mode === "oversized" ? "translate(1pt) ".repeat(400) : mode === "overflow" ? "scale(1e308) scale(1e308)" : "skewX(0.3) translate(100pt 100pt)");
+  const input = deck(mode in invalidSkew ? invalidSkew[mode as keyof typeof invalidSkew] : mode === "invalid" ? "scale(nope)" : mode === "oversized" ? "matrix(1 0 0 1 0 0) ".repeat(300)
+    : mode === "overflow" ? "matrix(1e308 0 0 1e308 0 0)" : mode === "cancel" || mode === "budget"
+      ? "matrix(2 0 0 0.5 100pt 100pt) skewX(0.3)" : mode);
   try {
     await writeFuseFile(fs, "/input.odp", input); await writeFuseFile(fs, "/input.pdf", previous);
     const filesystem = new Proxy(fs, {get(target, key) {

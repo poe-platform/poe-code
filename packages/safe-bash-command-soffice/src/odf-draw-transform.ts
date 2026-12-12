@@ -33,6 +33,16 @@ export function odfDrawTransform(points: {x: number; y: number}[], transform: st
       // ODF radians turn counterclockwise in the top-left page coordinate system.
       const angle = Number(values[0]);
       a = d = Math.cos(angle); c = Math.sin(angle); b = -c;
+    } else if (name === "matrix") {
+      if (values.length !== 6 || transform.slice(open + 1, close).split(",").some(part => !part.trim())) throw new Error("Invalid ODF draw matrix");
+      const coefficients = values.map((value, index) => {
+        if (index >= 4 && Number.isNaN(Number(value))) return odtLength(value);
+        if ([...value].some(character => !"0123456789.+-eE".includes(character))) throw new Error("Invalid ODF draw matrix");
+        // LibreOffice's unitless translations use 1/100 mm; geometry uses points.
+        return Number(value) * (index >= 4 ? 72 / 2540 : 1);
+      });
+      a = coefficients[0]!; b = coefficients[1]!; c = coefficients[2]!;
+      d = coefficients[3]!; e = coefficients[4]!; f = coefficients[5]!;
     } else throw new Error("Unsupported ODF draw transform");
     if (![a, b, c, d, e, f].every(Number.isFinite)) throw new Error("Invalid ODF draw transform");
     for (const point of points) {

@@ -246,9 +246,9 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           else if (word === "landscape") landscape = true;
           else if (word === "header" || word === "footer") {
             if (pending) { yield pending; pending = undefined; }
-            // Footer substreams start with an implicit serif font, not the body's selection.
+            // Header and footer substreams start without the body's font selection.
             // Group storage offsets the index by one to retain it in an unsigned table.
-            if (word === "footer") font = -1;
+            font = -1;
             storyDepth = depth; storyKind = word; yield { kind: storyKind, active: true };
           }
           else if (["margl", "margr", "margt", "margb", "headery", "footery"].includes(word) && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {

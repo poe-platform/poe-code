@@ -667,7 +667,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash/tests/shell/cancellation-stage1-independent-20260827/evidence-v2/**",
   "packages/safe-bash/tests/shell/cancellation-stage1-independent-20260827/repair-fbbe1ef7/evidence-v1/**",
   "packages/safe-bash/tests/shell/cancellation-stage1-independent-20260827/repair-fbbe1ef7/replay-v1/**",
-  "packages/safe-bash/tests/shell/cancellation-stage2-author-20260827/design-v1/**",
   "packages/safe-bash/tests/shell/declare-design-20260828/**",
   "packages/safe-bash/tests/shell/declare-independent-20260828/**",
   "packages/safe-bash/tests/shell/dotglob-independent-20260828/byte-overlay-v1/**",

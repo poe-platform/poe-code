@@ -8,14 +8,18 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from 
 for (const mode of ["sync", "command"] as const)
 for (const kind of ["footnote", "endnote"])
 for (const inherited of [false, true])
+for (const spaces of ["plain", "trailing", "leading", "separate"] as const)
 for (const manualBreak of [false, true, "unexpanded"] as const)
-it(`${mode} ${kind} justifies ${inherited ? "inherited" : "direct"} non-final ${manualBreak === "unexpanded" ? "unexpanded manual" : manualBreak ? "manual" : "wrapped"} lines and resets to left`, async () => {
+it(`${mode} ${kind} justifies ${inherited ? "inherited" : "direct"} non-final ${manualBreak === "unexpanded" ? "unexpanded manual" : manualBreak ? "manual" : "wrapped"} lines with ${spaces} run spaces and resets to left`, async () => {
   const p = (text: string, properties = "") => `<w:p><w:pPr>${properties}</w:pPr><w:r>${text}</w:r></w:p>`;
   const long = "Aligned note with enough words to wrap onto several lines.";
+  const remaining = manualBreak ? "note" : long.slice("Aligned ".length);
+  const formatted = `<w:t xml:space="preserve">Aligned${spaces === "trailing" ? "  " : ""}</w:t></w:r>${spaces === "separate" ? '<w:r><w:t xml:space="preserve">  </w:t></w:r>' : ""}<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">${spaces === "leading" ? "  " : ""}${remaining}</w:t>${manualBreak ? '<w:br/><w:t>Final line.</w:t>' : ""}`;
+  const content = spaces === "plain" ? (manualBreak ? '<w:t>Aligned note</w:t><w:br/><w:t>Final line.</w:t>' : `<w:t>${long}</w:t>`) : formatted;
   const input = createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p(`<w:t>Body</w:t><w:${kind}Reference w:id="1"/>`)}<w:sectPr><w:pgSz w:w="6000" w:h="15840"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
-    [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:${kind} w:id="1">${p(`<w:${kind}Ref/>${manualBreak ? '<w:t>Aligned note</w:t><w:br/><w:t>Final line.</w:t>' : `<w:t>${long}</w:t>`}`, (inherited ? '<w:pStyle w:val="Child"/>' : '<w:jc w:val="both"/>') + '<w:ind w:left="120" w:right="240" w:firstLine="120"/>')}${p('<w:t>Following.</w:t>')}${p(`<w:t>Reset ${long}</w:t>`, '<w:pStyle w:val="Child"/><w:jc w:val="left"/>')}${p('<w:t>Short final.</w:t>', inherited ? '<w:pStyle w:val="Child"/>' : '<w:jc w:val="both"/>')}</w:${kind}></w:${kind}s>`,
+    [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:${kind} w:id="1">${p(`<w:${kind}Ref/>${content}`, (inherited ? '<w:pStyle w:val="Child"/>' : '<w:jc w:val="both"/>') + '<w:ind w:left="120" w:right="240" w:firstLine="120"/>')}${p('<w:t>Following.</w:t>')}${p(`<w:t>Reset ${long}</w:t>`, '<w:pStyle w:val="Child"/><w:jc w:val="left"/>')}${p('<w:t>Short final.</w:t>', inherited ? '<w:pStyle w:val="Child"/>' : '<w:jc w:val="both"/>')}</w:${kind}></w:${kind}s>`,
     "word/settings.xml": `<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:compat>${manualBreak === "unexpanded" ? "<w:doNotExpandShiftReturn/>" : ""}</w:compat></w:settings>`,
     "word/styles.xml": '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:jc w:val="both"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>'
   }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
@@ -39,6 +43,11 @@ it(`${mode} ${kind} justifies ${inherited ? "inherited" : "direct"} non-final ${
     assert.ok(start > 0 && end > start, text);
     assert.equal(glyphs[start - 1]!.unicode, kind === "footnote" ? "1" : "i");
     const note = glyphs.slice(start - 1, end);
+    if (spaces !== "plain") {
+      assert.ok(text.slice(start, end).startsWith("Aligned  note"), "retains repeated spaces across formatting runs");
+      const regular = glyphs[start]!, bold = glyphs[text.indexOf("note", start)]!;
+      assert.notEqual(bold.fontName, regular.fontName, "retains mixed run formatting");
+    }
     const baselines = [...new Set(note.map(g => g.baselineY))];
     assert.ok(baselines.length > 1, "non-final control line");
     for (const [index, y] of baselines.entries()) {

@@ -18,9 +18,9 @@ for (const target of ["Target", "<i>Target</i>", "<em>Target</em>", '<span style
     const pdf = PdfDocument.load(await readFuseFile(filesystem, "/output/input.pdf"));
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "Before Target after");
-    const face = target.includes("<b>") ? "Helvetica-BoldOblique" : "Helvetica-Oblique";
+    const face = target.includes("<b>") ? "LiberationSans-BoldItalic" : "LiberationSans-Italic";
     assert.deepEqual(glyphs.map(g => g.fontName), Array.from("Before Target after", (_, i) =>
-      target !== "Target" && i >= 7 && i < 13 ? face : "Helvetica"));
+      target !== "Target" && i >= 7 && i < 13 ? face : "LiberationSans"));
     assert.ok(glyphs.every(g => g.fontSize === 12 && g.baselineY === glyphs[0]!.baselineY));
     if (target !== "Target" && !target.includes("<b>")) {
       // Recorded LibreOffice WASM origins: Target=95.5, following space=130.2.

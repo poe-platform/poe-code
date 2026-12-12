@@ -19,7 +19,7 @@ for (const target of ["Target", "<b>Target</b>", "<strong>Target</strong>", '<sp
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "Before Target after");
     assert.deepEqual(glyphs.map(g => g.fontName), Array.from("Before Target after", (_, i) =>
-      target !== "Target" && i >= 7 && i < 13 ? "Helvetica-Bold" : "Helvetica"));
+      target !== "Target" && i >= 7 && i < 13 ? "LiberationSans-Bold" : "LiberationSans"));
     assert.ok(glyphs.every(g => g.fontSize === 12));
     if (target !== "Target") {
       // Recorded LibreOffice WASM span origins: Target=95.5, following space=132.15.

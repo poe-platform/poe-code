@@ -9346,6 +9346,9 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
             "encrypt_40bit" => encryption_revision = Some(2),
             "encrypt_128bit" => encryption_revision = Some(3),
             "dont_ask" | "do_ask" | "verbose" => (),
+            _ if output.is_some() => {
+                return err_out(&format!("Error: Unexpected data in output section: {arg}\n"), 1);
+            }
             _ => operands.push(arg.clone()),
         }
     }

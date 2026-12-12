@@ -111,3 +111,70 @@ fn flatten_respects_widget_visibility_and_removes_editable_fields() {
         }
     }
 }
+
+#[test]
+fn unknown_output_options_preserve_form_and_destination() {
+    for options in [
+        "flaten",
+        "encrypt_256bit",
+        "uncompress --this-is-invalid",
+        "flatten compress unexpected",
+        "allow Printing Prnting",
+    ] {
+        let (mut shell, fs) = Shell::with_memory_fs();
+        let input = widget_pdf("", false, true, false, false);
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.pdf",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
+        shell
+            .exec("mkdir /scratch; printf keep > /out.pdf")
+            .unwrap();
+        let before = shell.exec("find / -type f").unwrap().stdout;
+        let result = shell
+            .exec(&format!(
+                "TMPDIR=/scratch pdftk /in.pdf output /out.pdf {options}"
+            ))
+            .unwrap();
+        assert_eq!(result.exit_code, 1, "{options}: {result:?}");
+        assert_eq!(result.stdout, "");
+        assert_eq!(
+            result.stderr,
+            format!(
+                "Error: Unexpected data in output section: {}\n",
+                options.split_whitespace().last().unwrap()
+            )
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+            input
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+            b"keep"
+        );
+        assert_eq!(shell.exec("find / -type f").unwrap().stdout, before);
+    }
+}
+
+#[test]
+fn output_options_preserve_operands_and_option_like_values() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/--input.pdf",
+        &widget_pdf("", false, true, false, false),
+        &Default::default(),
+    ))
+    .unwrap();
+    let result = shell.exec("cd /; pdftk --input.pdf cat 1 output --output.pdf user_pw --secret owner_pw --owner allow Printing encrypt_128bit").unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    let result = shell
+        .exec("cd /; pdftk --output.pdf input_pw --secret dump_data")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert!(result.stdout.contains("NumberOfPages: 1"));
+}

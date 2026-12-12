@@ -180,6 +180,9 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
         else if (lower === "replacement_font") {
             replacementFont = argv[idx++];
         }
+        else if (outputTarget !== undefined) {
+            return { result: { exitCode: 1, stdout: "", stderr: `Error: Unexpected data in output section: ${tok}\n` } };
+        }
         else {
             opArgs.push(tok);
         }

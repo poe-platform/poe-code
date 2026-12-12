@@ -47,7 +47,7 @@ describe("yq, fd, envsubst, sponge, numfmt, cal, pathchk, unrtf, and extended CL
       );
       const r = await h.exec(`
         yq -o yaml '.metadata.namespace = "prod"' /workspace/manifests.yaml | sponge /workspace/manifests.yaml
-        yq -o json -c 'select(.kind == "Deployment") | {kind: .kind, name: .metadata.name, ns: .metadata.namespace}' /workspace/manifests.yaml
+        yq -o json -c 'select(.kind == "Deployment") | {"kind": .kind, "name": .metadata.name, "ns": .metadata.namespace}' /workspace/manifests.yaml
       `);
       assert.equal(r.exitCode, 0, r.stderr);
       assert.deepEqual(JSON.parse(r.stdout), {
@@ -98,7 +98,7 @@ describe("yq, fd, envsubst, sponge, numfmt, cal, pathchk, unrtf, and extended CL
         ].join("\n") + "\n"
       );
       const r = await h.exec(`
-        yq -o json -c '.stages[0] | {name: .name, retries: .config.retries, script: .script}' /workspace/pipeline.yaml
+        yq -o json -c '.stages[0] | {"name": .name, "retries": .config.retries, "script": .script}' /workspace/pipeline.yaml
       `);
       assert.equal(r.exitCode, 0, r.stderr);
       assert.deepEqual(JSON.parse(r.stdout), {

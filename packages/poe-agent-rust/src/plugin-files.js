@@ -1,7 +1,7 @@
 import { native } from "./native.js";
 import hostProcess from "node:process";
-import { BytePath } from "@poe-code/safe-fs/contracts";
-import { mkdirFusePath, readFuseFile, readFuseDirectory, statFusePath, resolveFuseParent, openFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { BytePath } from "@poe-platform/safe-fs/contracts";
+import { mkdirFusePath, readFuseFile, readFuseDirectory, statFusePath, resolveFuseParent, openFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { resolvePluginFileSystem, withPluginFileSystem } from "@poe-code/poe-agent";
 import { globFileSystem, searchFileSystem } from "@poe-code/poe-agent";
 import { execFile as execFileCallback } from "node:child_process";

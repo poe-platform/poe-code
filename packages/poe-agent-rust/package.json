@@ -31,7 +31,8 @@
     "@poe-code/poe-acp-client-rust": "*",
     "@poe-code/user-error-rust": "*",
     "@poe-code/agent-skill-config-rust": "*",
-    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "files": [
     "dist",
@@ -59,7 +60,7 @@
       "default": "./dist/client/spawn.node.js"
     }
   },
-  "dependencies": {
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "1.0.43"
   }
 }

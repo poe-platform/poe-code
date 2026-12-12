@@ -1,6 +1,6 @@
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
 import hostProcess from "node:process";
-import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import path from "node:path";
 import { native } from "./native.js";
 function safeId(id) {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createNativeFs } from "./native-memory.mjs";
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import * as own from "../dist/session-log.js";
 import * as original from "../../poe-agent/dist/runtime/session/session-store.js";
 const entry = {

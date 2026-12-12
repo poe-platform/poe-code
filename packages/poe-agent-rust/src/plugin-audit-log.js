@@ -1,6 +1,6 @@
 import { native } from "./native.js";
 import { resolvePluginFileSystem, withPluginFileSystem } from "@poe-code/poe-agent";
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { assertNoSymbolicLinkPath } from "./plugin-args.js";
 const auditLog = (logPath, supplied) => ({
     name: "audit-log",

@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import type { AgentPlugin } from "./plugin-types.js";
 import type { ToolContext } from "./types.js";
 import type { PluginSpec } from "./plugin-spec.js";

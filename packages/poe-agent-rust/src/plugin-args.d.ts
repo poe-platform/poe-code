@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 export declare function isObjectRecord(value: unknown): value is Record<string, unknown>;
 export declare function getRequiredString(
   args: unknown,

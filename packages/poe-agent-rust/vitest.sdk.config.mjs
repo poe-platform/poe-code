@@ -64,7 +64,7 @@ export default defineConfig({
             (context) => (root) =>
               ts.visitNode(root, function visit(node) {
                 if (ts.isStringLiteral(node) && node.text === "#agent-platform")
-                  return ts.factory.createStringLiteral("@poe-code/safe-fs/fs/real");
+                  return ts.factory.createStringLiteral("@poe-platform/safe-fs/fs/real");
                 if (ts.isStringLiteral(node) && replacements.has(node.text))
                   return ts.factory.createStringLiteral(
                     path("dist/" + replacements.get(node.text) + ".js")
@@ -396,12 +396,12 @@ export default defineConfig({
       },
       resolveId(name, importer) {
         if (importer === path("../poe-agent/src/runtime/filesystem-lifecycle.test.ts")) {
-          if (name === "#agent-platform") return this.resolve("@poe-code/safe-fs/fs/real", importer, { skipSelf: true });
+          if (name === "#agent-platform") return this.resolve("@poe-platform/safe-fs/fs/real", importer, { skipSelf: true });
           if (name === "./run-context.js") return path("dist/run-context.js");
           if (name === "../agent.js") return path("dist/agent.js");
         }
         if (importer === path("../poe-agent/src/runtime/session/session-store-lifetime.test.ts")) {
-          if (name === "#agent-platform") return this.resolve("@poe-code/safe-fs/fs/real", importer, { skipSelf: true });
+          if (name === "#agent-platform") return this.resolve("@poe-platform/safe-fs/fs/real", importer, { skipSelf: true });
           if (name === "./session-store.js") return path("dist/session-log.js");
         }
         if (importer === path("../poe-agent/src/plugins/native-filesystem.test.ts")) {

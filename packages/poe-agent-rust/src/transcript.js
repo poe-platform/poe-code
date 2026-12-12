@@ -1,7 +1,7 @@
 import { native } from "./native.js";
 const length = value => value.length, difference = (left, right) => left - right;
 import nativePath from "node:path";
-import { mkdirFusePath, writeFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { hasOwnErrorCode } from "./error-codes.js";
 export function mapAcpEventToSessionUpdates(event) {
   return native.mapAgentTranscript(event, length, difference);

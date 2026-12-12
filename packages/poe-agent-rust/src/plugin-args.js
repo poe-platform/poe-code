@@ -1,4 +1,4 @@
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { native } from "./native.js";
 import nativePath from "node:path";
 import { hasOwnErrorCode } from "./error-codes.js";

@@ -1,4 +1,4 @@
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
 import { createAgentRuntime } from "@poe-code/poe-agent";
 import { createRequire } from "node:module";
 import { HookRegistry } from "./hooks.js";

@@ -1,4 +1,4 @@
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
 import { abortable } from "./cancellation.js";
 import path from "node:path";
 import { native } from "./native.js";

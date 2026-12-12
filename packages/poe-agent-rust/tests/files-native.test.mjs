@@ -1,6 +1,6 @@
 import { test, afterEach } from "node:test";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";

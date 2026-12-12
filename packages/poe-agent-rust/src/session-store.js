@@ -1,5 +1,5 @@
-import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
 import os from "node:os";
 import path from "node:path";
 import { native } from "./native.js";

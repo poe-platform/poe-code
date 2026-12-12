@@ -1,6 +1,6 @@
 import path from "node:path";
 import { withPluginFileSystem } from "@poe-code/poe-agent";
-import { compareFuseInodes, readFuseDirectory, resolveFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { compareFuseInodes, readFuseDirectory, resolveFusePath, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { native } from "./native.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 

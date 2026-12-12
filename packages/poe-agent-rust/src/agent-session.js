@@ -1,4 +1,4 @@
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
 import { createAgentRuntime } from "@poe-code/poe-agent";
 import { UserError } from "./user-error.js";
 import path from "node:path";

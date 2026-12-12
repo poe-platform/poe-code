@@ -1,4 +1,4 @@
-import { readFuseFile, realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, realpathFusePath, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { resolvePluginFileSystem, withPluginFileSystem } from "@poe-code/poe-agent";
 import { native } from "./native.js";
 import os from "node:os";

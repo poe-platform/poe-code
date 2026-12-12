@@ -16,10 +16,12 @@ export class RetainedRtfText {
   private readonly runs: IntegerTable;
   private readonly margins: IntegerTable;
   private readonly storySections: IntegerTable;
+  private readonly pageSizes: IntegerTable;
   private runCount = 0;
   private page = 0;
   private count = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
+    this.pageSizes = new IntegerTable(storage);
     this.margins = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
@@ -84,6 +86,13 @@ export class RetainedRtfText {
       } else if (step.kind === "group-read") next = steps.next(Number(await groups.get(BigInt(step.index)) ?? 0n));
       else if (step.kind === "group-write") { await groups.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "margin") { margins[step.side] = step.value; next = steps.next(); }
+      else if (step.kind === "page-size") {
+        const at = BigInt(firstBlock * 3);
+        await this.pageSizes.set(at, BigInt(Math.round(step.value.width * 20)));
+        await this.pageSizes.set(at + 1n, BigInt(Math.round(step.value.height * 20)));
+        await this.pageSizes.set(at + 2n, step.value.orientation === "landscape" ? 1n : 0n);
+        next = steps.next();
+      }
       else if (step.kind === "color-read") {
         const color = await colors.get(BigInt(step.index));
         next = steps.next(color === undefined ? undefined : Number(color));
@@ -131,6 +140,8 @@ export class RetainedRtfText {
       }
     }
     await paragraph(); await flush();
+    // Empty documents still own a block so their paper metadata stays isolated.
+    if (this.count === firstBlock) { start = 0; await paragraph(); }
     for (const [index, side] of (["left", "right", "top", "bottom", "header", "footer"] as const).entries()) await this.margins.set(BigInt(firstBlock * 6 + index), BigInt(Math.round(margins[side] * 20)));
     const storyBytes = encoder.encode(JSON.stringify(stories)), storyPosition = storage.allocate(storyBytes.length);
     await storage.write(storyPosition, storyBytes);
@@ -145,7 +156,9 @@ export class RetainedRtfText {
   }
   async pageSizeAt(snapshot: RetainedTextSnapshot) {
     const at = BigInt(snapshot.firstBlock * 6);
-    return {width: 612, height: 792, sectionIndex: snapshot.firstBlock, margins: {
+    const size = BigInt(snapshot.firstBlock * 3);
+    return {width: Number(await this.pageSizes.get(size)) / 20, height: Number(await this.pageSizes.get(size + 1n)) / 20,
+      sectionIndex: snapshot.firstBlock, orientation: await this.pageSizes.get(size + 2n) ? "landscape" as const : "portrait" as const, margins: {
       left: Number(await this.margins.get(at)) / 20, right: Number(await this.margins.get(at + 1n)) / 20,
       top: Number(await this.margins.get(at + 2n)) / 20, bottom: Number(await this.margins.get(at + 3n)) / 20,
       header: Number(await this.margins.get(at + 4n)) / 20, footer: Number(await this.margins.get(at + 5n)) / 20

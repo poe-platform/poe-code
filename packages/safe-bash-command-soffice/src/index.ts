@@ -1837,6 +1837,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array): {blocks: DocBlock[]; stories: Doc
     else {
       if (step.kind === "group-write") groups[step.index] = step.value;
       else if (step.kind === "margin") pageSize.margins[step.side] = step.value;
+      else if (step.kind === "page-size") Object.assign(pageSize, step.value);
       else if (step.kind === "font-write") fonts.set(step.index, step.value);
       else if (step.kind === "color-write") colors.set(step.index, step.value);
       else if (step.kind === "header" || step.kind === "footer") {
@@ -1871,6 +1872,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array): {blocks: DocBlock[]; stories: Doc
     }
   }
   paragraph();
+  if (!blocks.length) blocks.push({kind: "paragraph", text: "", pageSize});
   return {blocks, stories: [stories]};
 }
 

@@ -6,6 +6,7 @@ export type RtfTextStep =
   | { readonly kind: "group-read"; readonly index: number }
   | { readonly kind: "group-write"; readonly index: number; readonly value: number }
   | { readonly kind: "page-break" }
+  | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape" } }
   | { readonly kind: "header" | "footer"; readonly active: boolean }
   | { readonly kind: "margin"; readonly side: "left" | "right" | "top" | "bottom" | "header" | "footer"; readonly value: number }
   | { readonly kind: "font-write"; readonly index: number; readonly value: number }
@@ -22,6 +23,7 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
   let color = 0, colorTableDepth = 0, colorIndex = 0, red = 0, green = 0, blue = 0;
   let unicodeFallback = 1, skip = 0, centered = false, storyDepth = 0;
   let storyKind: "header" | "footer" = "header";
+  let width = 612, height = 792, landscape = false;
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
   function* text(value: string): Generator<RtfTextStep, void, number | undefined> {
     const unit = value.charCodeAt(0);
@@ -127,7 +129,14 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
         if (["fonttbl", "colortbl", "stylesheet", "info", "pict", "object"].includes(word)) hidden = true;
         if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
         else if (!hidden) {
-          if (word === "header" || word === "footer") {
+          if (word === "paperw" || word === "paperh") {
+            if (!hasParameter || !Number.isSafeInteger(parameter) || parameter <= 0 || parameter > 288000)
+              throw new Error("Invalid RTF page dimension");
+            if (word === "paperw") width = parameter / 20;
+            else height = parameter / 20;
+          }
+          else if (word === "landscape") landscape = true;
+          else if (word === "header" || word === "footer") {
             if (pending) { yield pending; pending = undefined; }
             storyDepth = depth; storyKind = word; yield { kind: storyKind, active: true };
           }
@@ -177,4 +186,6 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
     } else if (!hidden && byte !== undefined && byte !== 13 && byte !== 10) yield* text(latin1[byte]!);
   }
   if (pending) yield pending;
+  // Document paper controls keep their authored axes, including in landscape.
+  yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait"}};
 }

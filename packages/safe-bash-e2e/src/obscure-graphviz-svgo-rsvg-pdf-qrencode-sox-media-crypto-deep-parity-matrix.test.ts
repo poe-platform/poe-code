@@ -32,7 +32,7 @@ describe("obscure graphviz, svgo, rsvg-convert, pdf tools, qrencode, sox, media,
         grep -Fq 'Unsupported SVG text stroke' /workspace/e7.err
 
         cat <<'SVG' > /workspace/vis.svg
-<svg xmlns="http://www.w3.org/2000/svg" width="96pt" height="48pt" viewBox="0 0 128 64">
+<svg xmlns="http://www.w3.org/2000/svg" width="96pt" height="48pt" viewBox="0 0 128 64" font-size="12">
   <rect x="2" y="2" width="120" height="60" rx="6" fill="lightblue" stroke="navy" stroke-dasharray="4 2" stroke-linecap="round" stroke-linejoin="bevel"/>
   <text x="10" y="20" fill="black">VisibleAlpha</text>
   <text x="10" y="35" fill="none">InvisibleFillNone</text>

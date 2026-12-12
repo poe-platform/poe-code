@@ -65,7 +65,7 @@ export class RetainedSlide {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 11);
-    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 24);
+    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 26);
     this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 10);
     this.rowHeights = new SlideRecords(storage, 1);
     this.columnWidths = new SlideRecords(storage, 1);
@@ -259,7 +259,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   }
   if(slide.boxes.count){
     for(let index=0;index<slide.boxes.count;index++){
-      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind,blur,stroke,strokeWidth,strokePattern,strokeOpacity,flipV]=await slide.boxes.get(index);
+      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind,blur,stroke,strokeWidth,strokePattern,strokeOpacity,flipV,strokeJoin,miterLimit]=await slide.boxes.get(index);
       // Impress rounds outline transparency to percent, then its PDF metafile
       // path rounds to a gray byte and truncates back to percent. Keep the
       // authored alpha in slide storage; quantize only this PPTX paint boundary.
@@ -276,7 +276,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((fill! >> shift & 255)/255)).join(' ')} rg\n`);
         const hasFill = fill! >= 0 && opacity! > 0, hasStroke = stroke! >= 0 && strokeWidth! > 0 && outlineOpacity > 0;
         if (hasStroke && outlineOpacity < 1) await pdf.strokeOpacity(outlineOpacity);
-        if (hasStroke) await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((stroke! >> shift & 255)/255)).join(' ')} RG\n${formatPdfNumber(strokeWidth!)} w\n`);
+        if (hasStroke) await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((stroke! >> shift & 255)/255)).join(' ')} RG\n${formatPdfNumber(strokeWidth!)} w\n${strokeJoin} j\n${formatPdfNumber(miterLimit!)} M\n`);
         if (hasStroke && strokePattern! > 0) {
           // DrawingML imports line widths in integer hundredths of a millimeter.
           // Resolve only relative dash metrics here; keep geometry and stroke paint exact.

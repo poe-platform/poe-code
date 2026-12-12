@@ -402,6 +402,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       if(slide&&!markup&&!pdf)await result.add(slideGap);
       let textStyles: Awaited<ReturnType<typeof pptxTextStyles>> | undefined;
       let themeEffects: {index: OfficeXml; list: OfficeElement} | undefined;
+      let themeLines: {index: OfficeXml; list: OfficeElement} | undefined;
       if (presentation) {
         const layoutPart = await inheritedPart(await key(row), 'slideLayout');
         const masterPart = layoutPart ? await inheritedPart(layoutPart.name, 'slideMaster') : undefined;
@@ -416,6 +417,10 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         textStyles = await pptxTextStyles(index, indexes[0], indexes[1], indexes[2], indexes[3]);
         const theme = indexes[3];
         if (theme) for await (const scheme of theme.elements(0,theme.count,['fmtScheme'])) {
+          for await (const list of theme.elements(scheme.open+1,scheme.end,['lnStyleLst'])) {
+            themeLines = {index:theme,list};
+            break;
+          }
           for await (const list of theme.elements(scheme.open+1,scheme.end,['effectStyleLst'])) {
             themeEffects = {index:theme,list};
             break;
@@ -656,10 +661,20 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           if(value.size)await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun,await textStyles?.defaultProperty('alignment',index,para,shape)??0,presentation?await lineSpacing(index,para):-1);
         }
         if(presentation){
-          let fill = -1, opacity = 1, geometryKind = 0, stroke = -1, strokeWidth = 0, strokePattern = 0, strokeOpacity = 1;
-          let themeEffect: OfficeElement | undefined;
-          if (themeEffects) for await (const style of index.elements(shape.open+1,shape.end,['style'])) {
-            for await (const reference of index.elements(style.open+1,style.end,['effectRef'],true)) {
+          let fill = -1, opacity = 1, geometryKind = 0, stroke = -1, strokeWidth = 0, strokePattern = 0, strokeOpacity = 1, strokeJoin = 1, miterLimit = 10;
+          let themeEffect: OfficeElement | undefined, themeLine: OfficeElement | undefined;
+          if (themeEffects || themeLines) for await (const style of index.elements(shape.open+1,shape.end,['style'])) {
+            if (themeLines) for await (const reference of index.elements(style.open+1,style.end,['lnRef'],true)) {
+              const range = await index.attribute(reference,'idx'), selected = range ? await numeric(index,range) : undefined;
+              if (selected !== undefined && Number.isSafeInteger(selected) && selected > 0) {
+                let slot = 0;
+                for await (const line of themeLines.index.elements(themeLines.list.open+1,themeLines.list.end,['ln'],true)) {
+                  if (++slot === selected) { themeLine = line; break; }
+                }
+              }
+              break;
+            }
+            if (themeEffects) for await (const reference of index.elements(style.open+1,style.end,['effectRef'],true)) {
               const range = await index.attribute(reference,'idx'), selected = range ? await numeric(index,range) : undefined;
               if (selected !== undefined && Number.isSafeInteger(selected) && selected > 0) {
                 let slot = 0;
@@ -678,7 +693,9 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               preset = await attributeText(index,geometry,'prst');
             if (preset !== 'rect' && preset !== 'ellipse' && preset !== 'triangle' && preset !== 'roundRect' && preset !== 'diamond') break;
             geometryKind = preset === 'ellipse' ? 1 : preset === 'triangle' ? 2 : preset === 'roundRect' ? 3 : preset === 'diamond' ? 4 : 0;
+            let directLine: OfficeElement | undefined;
             for await (const line of index.elements(properties.open+1,properties.end,['ln'],true)) {
+              directLine = line;
               const widthRange = await index.attribute(line,'w');
               const width = widthRange ? await numeric(index,widthRange) : 12700;
               if (width === undefined || !Number.isFinite(width) || width < 0) throw new Error('Invalid PPTX outline width');
@@ -705,6 +722,23 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 break;
               }
               break;
+            }
+            // Imported shapes default to round. A direct join overrides the
+            // selected theme line; an omitted direct join keeps that default.
+            for (const [owner,line] of [[themeLines?.index,themeLine],[index,directLine]] as const) {
+              if (!owner || !line) continue;
+              for await (const join of owner.elements(line.open+1,line.end,['round','bevel','miter'],true)) {
+                const kind = await owner.name(join.name);
+                strokeJoin = kind === 'round' ? 1 : kind === 'bevel' ? 2 : 0;
+                miterLimit = 10;
+                if (strokeJoin === 0) {
+                  const range = await owner.attribute(join,'lim'), limit = range ? await numeric(owner,range) : 800000;
+                  if (limit === undefined || !Number.isFinite(limit) || limit < 0) throw new Error('Invalid PPTX miter limit');
+                  // DrawingML uses thousandths of a percent; PDF requires >= 1.
+                  miterLimit = Math.max(1,limit/100000);
+                }
+                break;
+              }
             }
             // Theme effects are defaults; a direct outer shadow takes precedence.
             for (const [owner,source] of [[themeEffects?.index,themeEffect],[index,properties]] as const) {
@@ -805,9 +839,9 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 const anchorX = ['l','tl','bl'].includes(shadow.alignment) ? 0 : ['r','tr','br'].includes(shadow.alignment) ? 1 : 0.5;
                 const anchorY = ['t','tl','tr'].includes(shadow.alignment) ? 0 : ['b','bl','br'].includes(shadow.alignment) ? 1 : 0.5;
                 // Scale around the authored anchor before normalizing reflected bounds.
-                await presentation.boxes.add([first,0,x/12700+dx+(Math.abs(width)/12700-shadowWidth)*anchorX+Math.min(0,shadowWidth),(slideCy-y)/12700-dy-(height/12700-shadowHeight)*anchorY-Math.min(0,shadowHeight),Math.abs(shadowWidth),Math.abs(shadowHeight),18,((groupScaleX<0?-angle:angle)+groupAngle)%360,0,0,0,1,0,shadow.color,shadow.opacity,0,0,geometryKind,shadow.blur,-1,0,0,1,0]);
+                await presentation.boxes.add([first,0,x/12700+dx+(Math.abs(width)/12700-shadowWidth)*anchorX+Math.min(0,shadowWidth),(slideCy-y)/12700-dy-(height/12700-shadowHeight)*anchorY-Math.min(0,shadowHeight),Math.abs(shadowWidth),Math.abs(shadowHeight),18,((groupScaleX<0?-angle:angle)+groupAngle)%360,0,0,0,1,0,shadow.color,shadow.opacity,0,0,geometryKind,shadow.blur,-1,0,0,1,0,1,10]);
               }
-              await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind,0,stroke,strokeWidth,strokePattern,strokeOpacity,Number(flipV)]);
+              await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind,0,stroke,strokeWidth,strokePattern,strokeOpacity,Number(flipV),strokeJoin,miterLimit]);
               break;
             }
             break;
@@ -1050,7 +1084,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               if (value !== undefined) anchor = value === 'b' ? 1 : value === 'ctr' ? 0.5 : 0;
               break;
             }
-            await notesPresentation.boxes.add([first,count,x,y+height,width,height,18,0,insets[0]!/12700,insets[1]!/12700,insets[2]!/12700,1,0,-1,1,insets[3]!/12700,anchor,0,0,-1,0,0,1,0]);
+            await notesPresentation.boxes.add([first,count,x,y+height,width,height,18,0,insets[0]!/12700,insets[1]!/12700,insets[2]!/12700,1,0,-1,1,insets[3]!/12700,anchor,0,0,-1,0,0,1,0,1,10]);
           }
           await renderRetainedSlide(pdf,storage,notesPresentation,signal,notesCy/12700);
           await pdf.finishPage({width:notesCx/12700,height:notesCy/12700});

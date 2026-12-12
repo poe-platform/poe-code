@@ -97,7 +97,7 @@ fn native_long_listing_reports_metadata_without_a_typescript_host() {
     assert!(directory.stdout.starts_with('d'));
     assert!(!directory.used_typescript_bridge);
     let missing = shell.exec("ls -l missing").unwrap();
-    assert_eq!(missing.exit_code, 1);
+    assert_eq!(missing.exit_code, 2);
     assert!(missing.stderr.contains("ENOENT"));
     assert!(!missing.used_typescript_bridge);
 }

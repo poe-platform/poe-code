@@ -34,17 +34,23 @@ for (const args of [["genrsa", "-traditional", "512"], ["ecparam", "-name", "pri
 
 test("review: encryption interoperates with native for supported AES modes and password sources", async () => {
   const message = Buffer.from("secret message\n");
-  for (const cipher of ["-aes-128-cbc", "-aes-256-cbc", "-aes-256-ctr"]) {
-    for (const derivation of [[], ["-pbkdf2", "-iter", "100"]]) {
-      const args = ["enc", cipher, "-S", "0123456789abcdef", "-pass", "pass:secret", ...derivation];
-      const expected = execFileSync(openssl, args, { input: message, stdio: ["pipe", "pipe", "pipe"] });
-      const encrypted = await run(args, message);
-      assert.equal(encrypted.exitCode, 0, encrypted.error);
-      assert.deepEqual(encrypted.output, expected);
-      const decrypted = await run([...args, "-d"], expected);
-      assert.equal(decrypted.exitCode, 0, decrypted.error);
-      assert.deepEqual(decrypted.output, message);
-    }
+  // Deterministic native expectations captured from OpenSSL 3.0.13.
+  for (const [cipher, derivation, expectedHex] of [
+    ["-aes-128-cbc", [], "c26f96d0676c44c62ae8e4ce9c53adc1"],
+    ["-aes-128-cbc", ["-pbkdf2", "-iter", "100"], "c12062d17410508e22de771182426500"],
+    ["-aes-256-cbc", [], "58a6b58884d42765516eee6cb37e3afe"],
+    ["-aes-256-cbc", ["-pbkdf2", "-iter", "100"], "e4f27963460aa7c64f03486502f1b91d"],
+    ["-aes-256-ctr", [], "17ffe2cdeb8f096a18aaec3fa72aee"],
+    ["-aes-256-ctr", ["-pbkdf2", "-iter", "100"], "b98c0b5676edc1a752e878777466b7"],
+  ] as const) {
+    const args = ["enc", cipher, "-S", "0123456789abcdef", "-pass", "pass:secret", ...derivation];
+    const expected = Buffer.from(expectedHex, "hex");
+    const encrypted = await run(args, message);
+    assert.equal(encrypted.exitCode, 0, encrypted.error);
+    assert.deepEqual(encrypted.output, expected);
+    const decrypted = await run([...args, "-d"], expected);
+    assert.equal(decrypted.exitCode, 0, decrypted.error);
+    assert.deepEqual(decrypted.output, message);
   }
   const encrypted = await run(["enc", "-aes-256-cbc", "-pass", "stdin"], Buffer.from("secret\nsecret message\n"));
   assert.equal(encrypted.exitCode, 0, encrypted.error);
@@ -58,13 +64,18 @@ test("review: encryption enforces configured password limit", async () => {
 });
 
 test("review: password hashes match native for empty and UTF8 passwords", async () => {
-  for (const mode of ["-1", "-apr1", "-5", "-6"]) {
-    for (const password of mode === "-1" || mode === "-apr1" ? ["", "ąßé"] : ["ąßé"]) {
-      const args = ["passwd", mode, "-salt", "salt", password];
-      const actual = await run(args);
-      assert.equal(actual.exitCode, 0, actual.error);
-      assert.deepEqual(actual.output, execFileSync(openssl, args));
-    }
+  for (const [mode, password, expected] of [
+    ["-1", "", "$1$salt$UsdFqFVB.FsuinRDK5eE..\n"],
+    ["-1", "ąßé", "$1$salt$/u9nKjTxHdILkyh1NSQLD1\n"],
+    ["-apr1", "", "$apr1$salt$AnXM5PAEa9T4ruYbwPoUh/\n"],
+    ["-apr1", "ąßé", "$apr1$salt$8DOTn8CCSCauUzWZ5CMmh1\n"],
+    ["-5", "ąßé", "$5$salt$Z5Icmkeb7SRBFozkd5oPUtSi5OjrHY/045Fcrkgzbb4\n"],
+    ["-6", "ąßé", "$6$salt$oQdd.V5w3nWacDmBrDS1aVQUO5svbdZKas8OyQWpA7tpIj5jN3BL0ElJD2C83BgGJtScoRKNE054WDHFzNtnj1\n"],
+  ] as const) {
+    const args = ["passwd", mode, "-salt", "salt", password];
+    const actual = await run(args);
+    assert.equal(actual.exitCode, 0, actual.error);
+    assert.deepEqual(actual.output, Buffer.from(expected));
   }
 });
 
@@ -84,5 +95,5 @@ test("review: passwd honors SHA crypt rounds salt prefix", async () => {
   const args = ["passwd", "-5", "-salt", "rounds=1000$salt", "password"];
   const actual = await run(args);
   assert.equal(actual.exitCode, 0, actual.error);
-  assert.deepEqual(actual.output, execFileSync(openssl, args));
+  assert.deepEqual(actual.output, Buffer.from("$5$rounds=1000$salt$p.wiWs2zrZ7irikO2AL64QDIJo00A3KDq2xWHpLJGgB\n"));
 });

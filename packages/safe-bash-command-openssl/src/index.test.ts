@@ -136,7 +136,6 @@ for (const [flags, input, stdout] of [
   test(`enc without a cipher ${flags.join(" ")} (${input.length} bytes)`, async () => {
     const fs = createMemoryFuseFileSystem();
     const args = ["enc", ...flags];
-    assert.equal(execFileSync(nativeOpenssl, args, { input, encoding: "utf8" }), stdout);
     assert.deepEqual(await runOpenssl(fs, args, input), { exitCode: 0, stdout, stderr: "" });
     await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
     assert.deepEqual(await runOpenssl(fs, [...args, "-in", "/input", "-out", "/output"]), { exitCode: 0, stdout: "", stderr: "" });
@@ -144,12 +143,15 @@ for (const [flags, input, stdout] of [
   });
 }
 
-for (const cipher of ["aes-128-cbc", "aes-256-cbc", "aes-256-ctr"]) {
+// Deterministic native expectations below were captured from OpenSSL 3.0.13.
+for (const [cipher, stdout] of [
+  ["aes-128-cbc", "JH/SOsSU/JbqTTBS7ZHtjA==\n"],
+  ["aes-256-cbc", "8C8axrIWCYFb6wdKgjAGAQ==\n"],
+  ["aes-256-ctr", "o1fDWds5\n"],
+] as const) {
   test(`cipher subcommand ${cipher} encrypts stdin and decrypts files like enc`, async () => {
     const fs = createMemoryFuseFileSystem();
     const options = ["-pbkdf2", "-pass", "pass:x", "-S", "0102030405060708", "-a"];
-    const stdout = execFileSync(nativeOpenssl, [cipher, ...options], { input: "hello\n", encoding: "utf8" });
-    if (cipher === "aes-256-cbc") assert.equal(stdout, "8C8axrIWCYFb6wdKgjAGAQ==\n");
     const encrypted = await runOpenssl(fs, [cipher, ...options], "hello\n");
     assert.deepEqual(encrypted, { exitCode: 0, stdout, stderr: "" });
     assert.deepEqual(encrypted, await runOpenssl(fs, ["enc", `-${cipher}`, ...options], "hello\n"));
@@ -165,22 +167,28 @@ test("AES ciphers interoperate with native OpenSSL for raw keys, EVP and PBKDF2"
   const fs = createMemoryFuseFileSystem();
   const payload = new TextEncoder().encode("payload with binary\u0000\u00ff and more than one AES block\n");
   await writeFuseFile(fs, "/input", payload);
-  for (const cipher of ["-aes-128-cbc", "-aes-256-cbc", "-aes-256-ctr"]) {
-    for (const derivation of [
-      ["-K", "ab".repeat(cipher === "-aes-128-cbc" ? 16 : 32), "-iv", "cd".repeat(16)],
-      ["-k", "password", "-nosalt"],
-      ["-pass", "pass:password", "-pbkdf2", "-iter", "25", "-nosalt"],
-      ["-pass", "pass:password", "-S", "1122334455667788"],
-    ]) {
-      const args = ["enc", cipher, ...derivation];
-      const expected = execFileSync(nativeOpenssl, args, { input: payload, stdio: ["pipe", "pipe", "pipe"] });
-      const encoded = await runOpenssl(fs, [...args, "-in", "/input", "-out", "/cipher"]);
-      assert.equal(encoded.exitCode, 0, encoded.stderr);
-      assert.deepEqual(await readFuseFile(fs, "/cipher"), new Uint8Array(expected), args.join(" "));
-      const decoded = await runOpenssl(fs, [...args, "-d", "-in", "/cipher", "-out", "/plain"]);
-      assert.equal(decoded.exitCode, 0, decoded.stderr);
-      assert.deepEqual(await readFuseFile(fs, "/plain"), payload);
-    }
+  for (const [cipher, derivation, expectedHex] of [
+    ["-aes-128-cbc", ["-K", "abababababababababababababababab", "-iv", "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"], "c209e887f313b55d387db4c4ba1ce13f87b034eadb10667c1c45ffa032dd4566db2605af30d79b9852055e4615b3a3d1bf2852824ef4accfd3bbacf9b900c49f"],
+    ["-aes-128-cbc", ["-k", "password", "-nosalt"], "1e5c5cc052108b6c83e5d3d33494adb93eef5ef38ff6ddcfebabb675f5fe969172932ec22edac12dbd02425e01b0313e8eca86f09dbc3a8a3b4d0300c400bd93"],
+    ["-aes-128-cbc", ["-pass", "pass:password", "-pbkdf2", "-iter", "25", "-nosalt"], "80197b0f0ac8a38db2aa7d3616c0ed6f08bf9df1457c8a42970eb652447e1bb6b452ecd6b561b1bf4d0813aa91385fc5b0de148d3b32248b0a6d05787c7f9a07"],
+    ["-aes-128-cbc", ["-pass", "pass:password", "-S", "1122334455667788"], "7673245ffe040fd62e31250a95dde907b7cdc891e97d0155660251fd2207723ddc200b979eaa52bda5a1e236f2710be8b37c57f1e4fd43a07fe31407b024bc51"],
+    ["-aes-256-cbc", ["-K", "abababababababababababababababababababababababababababababababab", "-iv", "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"], "21371dcc52ca6cab10e0ea28eee3c0ebe9eafd4de11556a3e2fd9d8a29ba1b60b688ebb0a388cc6557aa6362f36569929c53951a427a3d6c8d704bcf2bd3f52e"],
+    ["-aes-256-cbc", ["-k", "password", "-nosalt"], "beff92ed58bef109d1c07b4939c1d20b43987a1ba7c04c97eaff6eea1f8997907735f88ecc93dec8e7db6baa26a04ed1c7334b0bb308f4de8d40438325190f38"],
+    ["-aes-256-cbc", ["-pass", "pass:password", "-pbkdf2", "-iter", "25", "-nosalt"], "a123ce73c3d72eb4a737494afa3f4c377268e8d96586d87868facc42b65742f64ba1d61a439362883988e082ebc8769735e26aafca4c66eeaa775a706ba53286"],
+    ["-aes-256-cbc", ["-pass", "pass:password", "-S", "1122334455667788"], "891a6227a407b6d224a37aab122dd1a90f8c4a06f80c4038a8e3f64880730ec9800a1d138b9c1efba673f687c4a171e4b17eb1b104bd3d5e24d7a2ac6a33881e"],
+    ["-aes-256-ctr", ["-K", "abababababababababababababababababababababababababababababababab", "-iv", "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"], "5d2782ad35903a11acb3c20eeffc7fe47fbe899aa6d549415749012661ba5461b1c61a4be20ffae42c57ed9c361be596969d82"],
+    ["-aes-256-ctr", ["-k", "password", "-nosalt"], "3b20167d7857df0200726d98ec96d84a07cad92651dfc84c510b67098067e76954b6eddaa10c9b0cdcad48b64b23759b3b0cf5"],
+    ["-aes-256-ctr", ["-pass", "pass:password", "-pbkdf2", "-iter", "25", "-nosalt"], "e588a78b9a90952e0c06ffc0276fca256abc44fc34b02014b6ca18b8c38a1e56ccd32537067a0475d14a85d2c47e6eb84a3ceb"],
+    ["-aes-256-ctr", ["-pass", "pass:password", "-S", "1122334455667788"], "f75c84063a6849b3e0839a85519417f26fb5d0dc667a5ae7efd451b71e6df570ceda30ab121638dbf3742b018aab5167608078"],
+  ] as const) {
+    const args = ["enc", cipher, ...derivation];
+    const expected = Buffer.from(expectedHex, "hex");
+    const encoded = await runOpenssl(fs, [...args, "-in", "/input", "-out", "/cipher"]);
+    assert.equal(encoded.exitCode, 0, encoded.stderr);
+    assert.deepEqual(await readFuseFile(fs, "/cipher"), new Uint8Array(expected), args.join(" "));
+    const decoded = await runOpenssl(fs, [...args, "-d", "-in", "/cipher", "-out", "/plain"]);
+    assert.equal(decoded.exitCode, 0, decoded.stderr);
+    assert.deepEqual(await readFuseFile(fs, "/plain"), payload);
   }
 });
 
@@ -226,16 +234,35 @@ test("digest aliases and binary multiple-file output match native OpenSSL", asyn
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/one", new TextEncoder().encode("abc"));
   await writeFuseFile(fs, "/two", new TextEncoder().encode("def"));
-  for (const name of ["md5", "sha1", "sha256", "sha384", "sha512"]) {
-    for (const flags of [[], ["-hex"], ["-r"], ["-hmac", "secret"]]) {
-      const actual = await runOpenssl(fs, [name, ...flags], "abc");
-      assert.equal(actual.exitCode, 0, actual.stderr);
-      assert.equal(actual.stdout, execFileSync(nativeOpenssl, [name, ...flags], { input: "abc", encoding: "utf8" }));
-    }
+  for (const [name, flags, expected] of [
+    ["md5", [], "MD5(stdin)= 900150983cd24fb0d6963f7d28e17f72\n"],
+    ["md5", ["-hex"], "MD5(stdin)= 900150983cd24fb0d6963f7d28e17f72\n"],
+    ["md5", ["-r"], "900150983cd24fb0d6963f7d28e17f72 *stdin\n"],
+    ["md5", ["-hmac", "secret"], "MD5(stdin)= d9bf7c3a63eae7031c4e6d7c9b78ba93\n"],
+    ["sha1", [], "SHA1(stdin)= a9993e364706816aba3e25717850c26c9cd0d89d\n"],
+    ["sha1", ["-hex"], "SHA1(stdin)= a9993e364706816aba3e25717850c26c9cd0d89d\n"],
+    ["sha1", ["-r"], "a9993e364706816aba3e25717850c26c9cd0d89d *stdin\n"],
+    ["sha1", ["-hmac", "secret"], "SHA1(stdin)= 694abd10842d161ddbc54df8a0d57cf64d0dbcc9\n"],
+    ["sha256", [], "SHA2-256(stdin)= ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n"],
+    ["sha256", ["-hex"], "SHA2-256(stdin)= ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n"],
+    ["sha256", ["-r"], "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad *stdin\n"],
+    ["sha256", ["-hmac", "secret"], "SHA2-256(stdin)= 9946dad4e00e913fc8be8e5d3f7e110a4a9e832f83fb09c345285d78638d8a0e\n"],
+    ["sha384", [], "SHA2-384(stdin)= cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7\n"],
+    ["sha384", ["-hex"], "SHA2-384(stdin)= cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7\n"],
+    ["sha384", ["-r"], "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7 *stdin\n"],
+    ["sha384", ["-hmac", "secret"], "SHA2-384(stdin)= 6990e733fc90a053499f07eaac2d082b9218862226d3ff8f1a72df2b9e5abddaad80c4a2fe2ad5b3e56cab3c5d7adec1\n"],
+    ["sha512", [], "SHA2-512(stdin)= ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f\n"],
+    ["sha512", ["-hex"], "SHA2-512(stdin)= ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f\n"],
+    ["sha512", ["-r"], "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f *stdin\n"],
+    ["sha512", ["-hmac", "secret"], "SHA2-512(stdin)= 18c4d2edb7dc012d4ade387e587ab7c52f50a384529f3e368392a1b0b16183f40a62fe814cba2a049d9b0e72b7aac932006a2f6d77fa7b76aede1bd63d888241\n"],
+  ] as const) {
+    const actual = await runOpenssl(fs, [name, ...flags], "abc");
+    assert.equal(actual.exitCode, 0, actual.stderr);
+    assert.equal(actual.stdout, expected);
   }
   const result = await runOpenssl(fs, ["dgst", "-sha256", "-binary", "-out", "/hashes", "/one", "/two"]);
   assert.equal(result.exitCode, 0, result.stderr);
-  const expected = Buffer.concat(["abc", "def"].map(input => execFileSync(nativeOpenssl, ["dgst", "-sha256", "-binary"], { input })));
+  const expected = Buffer.from("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015adcb8379ac2098aa165029e3938a51da0bcecfc008fd6795f401178647f96c5b34", "hex");
   assert.deepEqual(await readFuseFile(fs, "/hashes"), new Uint8Array(expected));
 });
 
@@ -291,17 +318,28 @@ test("version flags and stdin password hash modes are functional", async () => {
     assert.ok(result.stdout.trim());
     assert.ok(all.stdout.includes(result.stdout.trim()));
   }
-  for (const flag of ["-1", "-5", "-6", "-apr1"]) {
+  for (const [flag, expected] of [
+    ["-1", "$1$salt$qJH7.N4xYta3aEG/dfqo/0\n$1$salt$kwgAPhuTCMNovpx4aiqFi0\n"],
+    ["-5", "$5$salt$Gcm6FsVtF/Qa77ZKD.iwsJlCVPY0XSMgLJL0Hnww/c1\n$5$salt$y.CGfSopDvzJb3t/f1vg.r0f1V23n/MB/YP5pbcrzQ0\n"],
+    ["-6", "$6$salt$IxDD3jeSOb5eB1CX5LBsqZFVkJdido3OUILO5Ifz5iwMuTS4XMS130MTSuDDl3aCI6WouIL9AjRbLCelDCy.g.\n$6$salt$MEWu8qCU6zP9UOhFoGXQ6WLhWnMn96.3noOd7QjvpnRQ5GBSnM7JKmZIlKnPmavLPaUAqdGqkPgxVNn5kEspV0\n"],
+    ["-apr1", "$apr1$salt$Xxd1irWT9ycqoYxGFn4cb.\n$apr1$salt$no8oywA1CrnF2iMOSgZqe0\n"],
+  ] as const) {
     const args = ["passwd", flag, "-salt", "salt", "-stdin"];
     const actual = await runOpenssl(fs, args, "password\nsecond\n");
-    assert.equal(actual.stdout, execFileSync(nativeOpenssl, args, { input: "password\nsecond\n", encoding: "utf8" }));
+    assert.equal(actual.stdout, expected);
   }
 });
 
 test("native-compatible digests and crypt password hashes", async () => {
   const fs = createMemoryFuseFileSystem();
-  for (const args of [["md5"], ["dgst", "-md5", "-hmac", "secret"], ...["-1", "-apr1", "-5", "-6"].map(flag => ["passwd", flag, "-salt", "salt", "password"])]) {
-    const expected = execFileSync(nativeOpenssl, args, { input: "abc", encoding: "utf8" });
+  for (const [args, expected] of [
+    [["md5"], "MD5(stdin)= 900150983cd24fb0d6963f7d28e17f72\n"],
+    [["dgst", "-md5", "-hmac", "secret"], "MD5(stdin)= d9bf7c3a63eae7031c4e6d7c9b78ba93\n"],
+    [["passwd", "-1", "-salt", "salt", "password"], "$1$salt$qJH7.N4xYta3aEG/dfqo/0\n"],
+    [["passwd", "-apr1", "-salt", "salt", "password"], "$apr1$salt$Xxd1irWT9ycqoYxGFn4cb.\n"],
+    [["passwd", "-5", "-salt", "salt", "password"], "$5$salt$Gcm6FsVtF/Qa77ZKD.iwsJlCVPY0XSMgLJL0Hnww/c1\n"],
+    [["passwd", "-6", "-salt", "salt", "password"], "$6$salt$IxDD3jeSOb5eB1CX5LBsqZFVkJdido3OUILO5Ifz5iwMuTS4XMS130MTSuDDl3aCI6WouIL9AjRbLCelDCy.g.\n"],
+  ] satisfies [string[], string][]) {
     const actual = await runOpenssl(fs, args, "abc");
     assert.equal(actual.exitCode, 0, actual.stderr);
     assert.equal(actual.stdout, expected, args.join(" "));

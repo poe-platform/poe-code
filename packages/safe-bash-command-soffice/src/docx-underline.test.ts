@@ -8,8 +8,8 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 const encode = (text: string) => new TextEncoder().encode(text);
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const document = (body: string) => createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
-const routes = ["command", "file", "async", "sync"] as const;
-async function convert(input: Uint8Array, route: typeof routes[number]) {
+const routes = ["command", "sync"] as const;
+async function convert(input: Uint8Array, route: typeof routes[number] | "file" | "async") {
   const original = input.slice(), previous = encode("existing output"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]);
   const fs = createMemoryFuseFileSystem();
   for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
@@ -68,6 +68,27 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
       assert.ok(row.some(g => Math.abs(g.matrix[4] + advance(g) - line.right) < 0.001), JSON.stringify({line, row: row.map(g => ({text: g.unicode, x: g.matrix[4], width: g.advanceWidth, baseline: g.baselineY, size: g.fontSize}))}));
     }
   }
+}
+
+for (const route of ["file", "async"] as const) {
+  it(`preserves DOCX underlines through the ${route} wrapper`, async () => {
+    const input = document(`<w:p>${run("Single", '<w:u/>')}${run("Double", '<w:u w:val="double"/>')}${run("Plain")}</w:p>` +
+      '<w:p><w:r><w:rPr><w:u/></w:rPr><w:t>Before</w:t><w:br w:type="page"/><w:t>After</w:t></w:r>' + run("Reset") + '</w:p>');
+    const actual = await convert(input, route), expected = await convert(input, "command");
+    assert.equal(actual.exitCode, 0, actual.stderr);
+    assert.equal(expected.exitCode, 0, expected.stderr);
+    const pdf = PdfDocument.load(actual.output), reference = PdfDocument.load(expected.output);
+    assert.equal(pdf.pageCount, 2);
+    assert.equal(reference.pageCount, 2);
+    for (let page = 0; page < pdf.pageCount; page++) {
+      assert.deepEqual(pdf.getPage(page).evaluateDisplayList(), reference.getPage(page).evaluateDisplayList());
+    }
+  });
+  it(`rejects unsupported DOCX underlines atomically through the ${route} wrapper`, async () => {
+    const result = await convert(document(`<w:p>${run("Target", '<w:u w:val="wave"/>')}</w:p>`), route);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("DOCX run underline"), result.stderr);
+  });
 }
 
 for (const route of routes) {

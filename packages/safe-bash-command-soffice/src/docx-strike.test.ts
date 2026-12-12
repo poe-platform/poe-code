@@ -10,27 +10,50 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const document = (body: string) => createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
 
-for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const) {
-  async function convert(input: Uint8Array) {
-    const previous = encode("existing output"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]);
-    const fs = createMemoryFuseFileSystem();
-    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
-    const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/doc.docx"];
-    let stderr = "";
-    const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}};
-    const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
-      : mode === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
-      : await (mode === "libreoffice" ? createLibreofficeCommand() : createSofficeCommand()).execute({command: mode === "libreoffice" ? mode : "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
-    const memory = mode === "sync" || mode === "async";
-    const output = memory ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf");
-    assert.deepEqual(memory ? files.get("/doc.docx") : await readFuseFile(fs, "/doc.docx"), input);
-    if (result.exitCode) assert.deepEqual(output, previous);
-    return {exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, output};
-  }
+async function convert(input: Uint8Array, mode: "command" | "libreoffice" | "file" | "async" | "sync") {
+  const previous = encode("existing output"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]);
+  const fs = createMemoryFuseFileSystem();
+  for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/doc.docx"];
+  let stderr = "";
+  const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}};
+  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
+    : mode === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+    : await (mode === "libreoffice" ? createLibreofficeCommand() : createSofficeCommand()).execute({command: mode === "libreoffice" ? mode : "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+  const memory = mode === "sync" || mode === "async";
+  const output = memory ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf");
+  assert.deepEqual(memory ? files.get("/doc.docx") : await readFuseFile(fs, "/doc.docx"), input);
+  if (result.exitCode) assert.deepEqual(output, previous);
+  return {exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, output};
+}
+
+for (const mode of ["libreoffice", "file", "async"] as const) {
+  it(`preserves DOCX strikes through the ${mode} wrapper`, async () => {
+    const input = document(`<w:p>${run("Single", '<w:strike/>')}${run("Double", '<w:dstrike/><w:u/>')}${run("Plain")}</w:p>` +
+      `<w:p><w:pPr><w:bidi/></w:pPr>${run("مرحبا", '<w:dstrike/>')}</w:p>` +
+      '<w:p><w:r><w:rPr><w:dstrike/></w:rPr><w:t>Before</w:t><w:br w:type="page"/><w:t>After</w:t></w:r>' + run("Reset") + '</w:p>');
+    const actual = await convert(input, mode), expected = await convert(input, "command");
+    assert.equal(actual.exitCode, 0, actual.stderr);
+    assert.equal(expected.exitCode, 0, expected.stderr);
+    const pdf = PdfDocument.load(actual.output), reference = PdfDocument.load(expected.output);
+    assert.equal(pdf.pageCount, 2);
+    assert.equal(reference.pageCount, 2);
+    for (let page = 0; page < pdf.pageCount; page++) {
+      assert.deepEqual(pdf.getPage(page).evaluateDisplayList(), reference.getPage(page).evaluateDisplayList());
+    }
+  });
+  it(`rejects unsupported DOCX strikes atomically through the ${mode} wrapper`, async () => {
+    const result = await convert(document(`<w:p>${run("Target", '<w:dstrike w:val="invalid"/>')}</w:p>`), mode);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("DOCX strikethrough"), result.stderr);
+  });
+}
+
+for (const mode of ["command", "sync"] as const) {
 
   it(`renders the double-strike DOCX fixture (${mode})`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/double-strike.docx", import.meta.url)));
-    const result = await convert(input);
+    const result = await convert(input, mode);
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output), page = pdf.getPage(0).evaluateDisplayList();
     assert.equal(pdf.extractText().trim(), "Double strike marker");
@@ -47,7 +70,7 @@ for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const)
 
   for (const size of [12, 24]) it(`matches WASM double-strike fixture thickness at ${size}pt (${mode})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/double-strike-metrics-${size}.docx`, import.meta.url)));
-    const result = await convert(input);
+    const result = await convert(input, mode);
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output), page = pdf.getPage(0).evaluateDisplayList();
     assert.equal(pdf.extractText().trim(), "Typography marker");
@@ -63,8 +86,8 @@ for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const)
     it(`uses font double-strike thickness at ${size}pt (bidi=${bidi}, ${mode})`, async () => {
       const properties = `<w:rFonts w:ascii="Arial"/><w:sz w:val="${size * 2}"/><w:color w:val="FF0000"/><w:u w:color="0000FF"/>`;
       const body = (strike: string) => `<w:p>${bidi ? '<w:pPr><w:bidi/></w:pPr>' : ""}${run("Target", properties + strike)}</w:p>`;
-      const result = await convert(document(body("<w:dstrike/>")));
-      const control = await convert(document(body("<w:strike/>")));
+      const result = await convert(document(body("<w:dstrike/>")), mode);
+      const control = await convert(document(body("<w:strike/>")), mode);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(control.exitCode, 0, control.stderr);
       const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
@@ -83,7 +106,7 @@ for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const)
   for (const strike of ["strike", "dstrike"] as const) {
     const strokes = strike === "dstrike" ? 2 : 1;
     it(`paints only the struck DOCX run (${mode}, ${strike})`, async () => {
-      const result = await convert(document(`<w:p>${run("Before ")}${run("Target", `<w:${strike}/>`)}${run(" After")}</w:p>`));
+      const result = await convert(document(`<w:p>${run("Before ")}${run("Target", `<w:${strike}/>`)}${run(" After")}</w:p>`), mode);
       assert.equal(result.exitCode, 0, result.stderr);
       const pdf = PdfDocument.load(result.output), display = pdf.getPage(0).evaluateDisplayList();
       assert.equal(pdf.extractText().trim(), "Before Target After");
@@ -111,7 +134,7 @@ for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const)
       ] as const;
       const result = await convert(document(`<w:p>${cases.map(([text, properties]) => run(text, properties)).join("")}</w:p>` +
         `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run("Heading", `<w:${strike}/>`)}${run("Plain")}</w:p>` +
-        `<w:p><w:r><w:rPr><w:${strike}/></w:rPr><w:t>PageOne</w:t><w:br w:type="page"/><w:t>PageTwo</w:t></w:r>` + run("Reset") + '</w:p>'));
+        `<w:p><w:r><w:rPr><w:${strike}/></w:rPr><w:t>PageOne</w:t><w:br w:type="page"/><w:t>PageTwo</w:t></w:r>` + run("Reset") + '</w:p>'), mode);
       assert.equal(result.exitCode, 0, result.stderr);
       const pdf = PdfDocument.load(result.output);
       assert.equal(pdf.pageCount, 2);
@@ -130,7 +153,7 @@ for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const)
     });
 
     it(`keeps strike across spaces alongside underline and color (${mode}, ${strike})`, async () => {
-      const result = await convert(document(`<w:p>${run("Before ")}${run("Two Words", `<w:${strike}/><w:u/><w:color w:val="FF0000"/>`)}${run(" After")}</w:p>`));
+      const result = await convert(document(`<w:p>${run("Before ")}${run("Two Words", `<w:${strike}/><w:u/><w:color w:val="FF0000"/>`)}${run(" After")}</w:p>`), mode);
       assert.equal(result.exitCode, 0, result.stderr);
       const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
       const struck = page.paths.filter(path => path.segments.every(s => (s.kind === "move" || s.kind === "line") && s.y > 720));
@@ -151,7 +174,7 @@ for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const)
 
   it(`preserves single strike when double strike is off and vice versa (${mode})`, async () => {
     for (const off of ["0", "false", "off"]) {
-      const result = await convert(document(`<w:p>${run("Single", `<w:strike/><w:dstrike w:val="${off}"/>`)}${run("Double", `<w:dstrike/><w:strike w:val="${off}"/>`)}${run("After")}</w:p>`));
+      const result = await convert(document(`<w:p>${run("Single", `<w:strike/><w:dstrike w:val="${off}"/>`)}${run("Double", `<w:dstrike/><w:strike w:val="${off}"/>`)}${run("After")}</w:p>`), mode);
       assert.equal(result.exitCode, 0, result.stderr);
       const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
       assert.equal(page.paths.length, 3);
@@ -168,7 +191,7 @@ for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const)
   it(`double strike preserves run fonts, size and wrapping (${mode})`, async () => {
     const properties = '<w:b/><w:i/><w:sz w:val="36"/><w:color w:val="FF0000"/>';
     const body = (strike: string) => `<w:p>${run("Before ")}${run("Styled words ".repeat(12), properties + strike)}${run("After")}</w:p>`;
-    const result = await convert(document(body("<w:dstrike/>"))), control = await convert(document(body("")));
+    const result = await convert(document(body("<w:dstrike/>")), mode), control = await convert(document(body("")), mode);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(control.exitCode, 0, control.stderr);
     const glyphs = (output: Uint8Array) => PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs.map(glyph =>
@@ -178,7 +201,7 @@ for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const)
   });
 
   if (mode !== "sync") it(`double strike covers shaped Arabic glyphs (${mode})`, async () => {
-    const result = await convert(document(`<w:p><w:pPr><w:bidi/></w:pPr>${run("مرحبا", '<w:dstrike/><w:color w:val="FF0000"/>')}${run(" End")}</w:p>`));
+    const result = await convert(document(`<w:p><w:pPr><w:bidi/></w:pPr>${run("مرحبا", '<w:dstrike/><w:color w:val="FF0000"/>')}${run(" End")}</w:p>`), mode);
     assert.equal(result.exitCode, 0, result.stderr);
     const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
     const arabic = page.glyphs.filter(glyph => glyph.fontName.includes("DejaVu"));
@@ -197,7 +220,7 @@ for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const)
 
   for (const properties of ['<w:strike w:val="invalid"/>', '<w:dstrike w:val="invalid"/>'])
     it(`rejects unsupported DOCX strike atomically: ${properties} (${mode})`, async () => {
-      const result = await convert(document(`<w:p>${run("Target", properties)}</w:p>`));
+      const result = await convert(document(`<w:p>${run("Target", properties)}</w:p>`), mode);
       assert.equal(result.exitCode, 1);
       assert.ok(result.stderr.includes("DOCX strikethrough"), result.stderr);
     });

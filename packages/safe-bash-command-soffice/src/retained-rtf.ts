@@ -1,7 +1,7 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { docxFontFamilies } from "./docx-run-font.js";
-import { docxParagraphAscent, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
+import { docxFontDescent, docxParagraphAscent, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { DocxStoryContent, type DocxStories } from "./docx-stories.js";
 import { rtfTextSteps } from "./rtf-text.js";
 
@@ -9,7 +9,7 @@ import type { RetainedTextSnapshot } from "./retained-blocks.js";
 
 /** One shared bounded metadata cache covers every input in an invocation. */
 export class RetainedRtfText {
-  readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 0}};
+  readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
   private readonly groups: IntegerTable;
   private readonly pages: IntegerTable;
   private readonly blocks: IntegerTable;
@@ -28,7 +28,8 @@ export class RetainedRtfText {
     const { storage, signal, groups, pages, blocks, runs } = this;
     const margins = {...this.stories.margins};
     const stories: DocxStories<never> = {header: [], footer: [], margins};
-    let header: DocxStoryContent | undefined, headerFirstLine = true;
+    let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
+    let storyKind: "header" | "footer" = "header";
     const fonts = new IntegerTable(storage), colors = new IntegerTable(storage);
     const firstPage = this.page, firstBlock = this.count;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
@@ -89,22 +90,27 @@ export class RetainedRtfText {
       }
       else if (step.kind === "color-write") { await colors.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "font-write") { await fonts.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
-      else if (step.kind === "header") {
-        if (step.active) { header = new DocxStoryContent(612 - margins.left - margins.right, 792); headerFirstLine = true; delete stories.headerAscent; }
-        else if (header) { header.finish(); stories.header = header.parts; header = undefined; }
+      else if (step.kind === "header" || step.kind === "footer") {
+        if (step.active) { story = new DocxStoryContent(612 - margins.left - margins.right, 792); storyKind = step.kind; storyFirstLine = true; footerLineDescent = 0;
+          if (storyKind === "header") delete stories.headerAscent; else delete stories.footerDescent; }
+        else if (story) { story.finish(); stories[storyKind] = story.parts; story = undefined; }
         next = steps.next();
       }
-      else if (header && step.kind === "text") {
-        if (step.value === "\n") { header.endLine(); headerFirstLine = false; }
+      else if (story && step.kind === "text") {
+        if (step.value === "\n") { story.endLine(); storyFirstLine = false; footerLineDescent = 0; }
         else {
           const fontFamily = docxFontFamilies[Number(await fonts.get(BigInt(step.font)) ?? 0n)]!;
-          if (headerFirstLine) stories.headerAscent = Math.max(stories.headerAscent ?? 0, docxParagraphAscent(step.size, step.bold, step.italic, fontFamily));
-          header.add(step.value, {size: step.size, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")});
+          if (storyKind === "header" && storyFirstLine) stories.headerAscent = Math.max(stories.headerAscent ?? 0, docxParagraphAscent(step.size, step.bold, step.italic, fontFamily));
+          if (storyKind === "footer") {
+            footerLineDescent = Math.max(footerLineDescent, Math.round(docxFontDescent(step.size, step.bold, step.italic, fontFamily) * 20) / 20);
+            stories.footerDescent = footerLineDescent;
+          }
+          story.add(step.value, {size: step.size, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")});
         }
         next = steps.next();
       }
       else if (step.kind === "page-break") { await paragraph(); await paragraph(true); next = steps.next(); }
-      else {
+      else if (step.kind === "text") {
         centered = step.centered;
         if (step.value === "\n") await paragraph();
         else {
@@ -125,7 +131,7 @@ export class RetainedRtfText {
       }
     }
     await paragraph(); await flush();
-    for (const [index, side] of (["left", "right", "top", "bottom", "header"] as const).entries()) await this.margins.set(BigInt(firstBlock * 5 + index), BigInt(Math.round(margins[side] * 20)));
+    for (const [index, side] of (["left", "right", "top", "bottom", "header", "footer"] as const).entries()) await this.margins.set(BigInt(firstBlock * 6 + index), BigInt(Math.round(margins[side] * 20)));
     const storyBytes = encoder.encode(JSON.stringify(stories)), storyPosition = storage.allocate(storyBytes.length);
     await storage.write(storyPosition, storyBytes);
     await this.storySections.set(BigInt(firstBlock * 2), BigInt(storyPosition));
@@ -138,11 +144,11 @@ export class RetainedRtfText {
     return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
   }
   async pageSizeAt(snapshot: RetainedTextSnapshot) {
-    const at = BigInt(snapshot.firstBlock * 5);
+    const at = BigInt(snapshot.firstBlock * 6);
     return {width: 612, height: 792, sectionIndex: snapshot.firstBlock, margins: {
       left: Number(await this.margins.get(at)) / 20, right: Number(await this.margins.get(at + 1n)) / 20,
       top: Number(await this.margins.get(at + 2n)) / 20, bottom: Number(await this.margins.get(at + 3n)) / 20,
-      header: Number(await this.margins.get(at + 4n)) / 20, footer: 0
+      header: Number(await this.margins.get(at + 4n)) / 20, footer: Number(await this.margins.get(at + 5n)) / 20
     }};
   }
   async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | undefined> {

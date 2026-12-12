@@ -30,6 +30,8 @@ export interface DocxStories<Image = Uint8Array> {
   headerMinHeight?: number;
   /** Retained first-line ascent measured from the authored header top. */
   headerAscent?: number;
+  /** RTF footer baseline is anchored by the final line descent. */
+  footerDescent?: number;
   /** ODT print-area footer minimum; DOCX uses its separate footer offset. */
   footerMinHeight?: number;
   header: DocxStoryPart<Image>[];
@@ -243,7 +245,8 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     ? Math.round((height - margins.header - stories.headerAscent) * 10) / 10 + header[0]!.height - 4
     : height - margins.header;
   const renderedFooterHeight = footer.reduce((sum, line) => sum + line.height, 0);
-  let footerY = margins.footer - 1 + renderedFooterHeight;
+  let footerY = stories.footerDescent === undefined ? margins.footer - 1 + renderedFooterHeight
+    : Math.round((margins.footer + stories.footerDescent) * 10) / 10 + renderedFooterHeight - 4;
   if (stories.footerMinHeight !== undefined && footer.length) {
     const first = footer[0]!, last = footer.at(-1)!;
     let ascent = 0, descent = 0;

@@ -1,5 +1,5 @@
 import { docxMathSymbolFont } from "./docx-math-font.js";
-import { docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleStrikeWidth, docxFontStrike, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
+import { docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleStrikeWidth, docxFontStrike, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
@@ -1816,9 +1816,10 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false): DocBlock[] {
 function parseRtfBlocks(rtfBytes: Uint8Array): {blocks: DocBlock[]; stories: DocxStories[]} {
   const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length), blocks: DocBlock[] = [];
-  const pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 0}};
+  const pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
   const stories: DocxStories = {header: [], footer: [], margins: pageSize.margins};
-  let header: DocxStoryContent | undefined, headerFirstLine = true;
+  let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
+  let storyKind: "header" | "footer" = "header";
   let text = "", styles: NonNullable<DocBlock["styles"]> = [], centered = false;
   const paragraph = () => {
     const value = text.trimEnd();
@@ -1829,7 +1830,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array): {blocks: DocBlock[]; stories: Doc
   let next = steps.next();
   while (!next.done) {
     const step = next.value;
-    if (step.kind === "text" && !header) centered = step.centered;
+    if (step.kind === "text" && !story) centered = step.centered;
     if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));
@@ -1838,21 +1839,26 @@ function parseRtfBlocks(rtfBytes: Uint8Array): {blocks: DocBlock[]; stories: Doc
       else if (step.kind === "margin") pageSize.margins[step.side] = step.value;
       else if (step.kind === "font-write") fonts.set(step.index, step.value);
       else if (step.kind === "color-write") colors.set(step.index, step.value);
-      else if (step.kind === "header") {
-        if (step.active) { header = new DocxStoryContent(612 - pageSize.margins.left - pageSize.margins.right, 792); headerFirstLine = true; delete stories.headerAscent; }
-        else if (header) { header.finish(); stories.header = header.parts; header = undefined; }
+      else if (step.kind === "header" || step.kind === "footer") {
+        if (step.active) { story = new DocxStoryContent(612 - pageSize.margins.left - pageSize.margins.right, 792); storyKind = step.kind; storyFirstLine = true; footerLineDescent = 0;
+          if (storyKind === "header") delete stories.headerAscent; else delete stories.footerDescent; }
+        else if (story) { story.finish(); stories[storyKind] = story.parts; story = undefined; }
       }
-      else if (header && step.kind === "text") {
-        if (step.value === "\n") { header.endLine(); headerFirstLine = false; }
+      else if (story && step.kind === "text") {
+        if (step.value === "\n") { story.endLine(); storyFirstLine = false; footerLineDescent = 0; }
         else {
           const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!;
-          if (headerFirstLine) stories.headerAscent = Math.max(stories.headerAscent ?? 0, docxParagraphAscent(step.size, step.bold, step.italic, fontFamily));
-          header.add(step.value, {size: step.size, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")});
+          if (storyKind === "header" && storyFirstLine) stories.headerAscent = Math.max(stories.headerAscent ?? 0, docxParagraphAscent(step.size, step.bold, step.italic, fontFamily));
+          if (storyKind === "footer") {
+            footerLineDescent = Math.max(footerLineDescent, Math.round(docxFontDescent(step.size, step.bold, step.italic, fontFamily) * 20) / 20);
+            stories.footerDescent = footerLineDescent;
+          }
+          story.add(step.value, {size: step.size, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")});
         }
       }
       else if (step.kind === "page-break") { paragraph(); blocks.push({kind: "pageBreak", pageSize}); }
-      else if (step.value === "\n") paragraph();
-      else if (text.length || step.value.trim()) {
+      else if (step.kind === "text" && step.value === "\n") paragraph();
+      else if (step.kind === "text" && (text.length || step.value.trim())) {
         const start = text.length;
         text += step.value;
         const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = step.color.toString(16).padStart(6, "0");

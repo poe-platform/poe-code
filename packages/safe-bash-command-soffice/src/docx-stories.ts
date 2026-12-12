@@ -567,9 +567,15 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   // Only runs left on the final rendered line anchor a footer. Spacing
   // changes its line box, while baseline-aligned images add no descent.
   let footerDescent = 0;
-  if (footerMetrics) for (const run of footer.at(-1)?.runs ?? []) if ("text" in run)
-    footerDescent = Math.max(footerDescent, Math.round(docxFontDescent(run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily ?? docxRunFont(run.sourceFontFamily)) * 20) / 20
-      - (run.escapementSize === undefined ? run.baselineRise ?? 0 : 0));
+  if (footerMetrics) for (const run of footer.at(-1)?.runs ?? []) if ("text" in run) {
+    const size = run.escapementSize ?? run.size ?? 11, family = run.fontFamily ?? docxRunFont(run.sourceFontFamily);
+    // Signed escapement retains the source descent when raising a run and
+    // expands it when lowering one, just as in the paragraph line box.
+    footerDescent = Math.max(footerDescent, run.position !== undefined
+      ? docxPosition(run.position, size, run.bold, run.italic, family).descent
+      : Math.round(docxFontDescent(size, run.bold, run.italic, family) * 20) / 20
+        - (run.escapementSize === undefined ? run.baselineRise ?? 0 : 0));
+  }
   // DOCX proportional paragraph leading is based on the paragraph-mark font.
   // It remains below the final baseline even when its runs change font size.
   let footerLeading = 0;

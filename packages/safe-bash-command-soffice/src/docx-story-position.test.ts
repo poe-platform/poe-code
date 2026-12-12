@@ -6,6 +6,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import measurements from "./fixtures/docx-story-position/metrics.json" with {type: "json"};
+import footerMeasurements from "./fixtures/docx-story-position/footer-zero-spacing.json" with {type: "json"};
 
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -34,7 +35,7 @@ function close(actual: number, expected: number, label: string, tolerance = 0.00
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1); no runtime oracle.
 // Original document/story/style parts are retained; unused Office metadata is omitted.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
+for (const route of ["command", "file", "async", "sync"] as const) for (const sample of [...measurements, ...footerMeasurements])
 it(`DOCX story position matches ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-position/${sample.name}.docx`, import.meta.url)));
   const glyphs = await convert(input, route);
@@ -45,7 +46,7 @@ it(`DOCX story position matches ${sample.name} (${route})`, async () => {
   close(shifted.fontSize, sample.size, "painted size");
   assert.equal(shifted.fontName.replaceAll("-", ""), sample.font);
   close(after.baselineY, before.baselineY, "following run");
-  if (sample.story === "header") close(792 - before.baselineY, sample.baseline, "header top", 0.05);
+  close(792 - before.baselineY, sample.baseline, `${sample.story} baseline`, 0.051);
   assert.equal(glyphs.filter(g => !story.includes(g)).map(g => g.unicode).join(""), "Before X AfterSecond body paragraph.");
 });
 

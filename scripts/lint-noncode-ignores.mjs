@@ -77,7 +77,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash-command-wkhtmltopdf/fixtures/**",
   "packages/safe-bash/docs/integration/**",
   "packages/safe-bash/docs/plans/**",
-  "packages/safe-bash/docs/upstream-patches/safejs/evidence/**",
   "packages/safe-bash/src/commands/which/design-evidence/**",
   "packages/safe-bash/tests/commands/apply-patch-capture-review-20260828/data-01/**",
   "packages/safe-bash/tests/commands/apply-patch-capture-review-20260828/data-v2-01/**",

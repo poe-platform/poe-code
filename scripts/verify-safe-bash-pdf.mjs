@@ -1,11 +1,44 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 import { build } from "esbuild";
+
+export function verifySafeBashPdfInspection(consumer) {
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { readFileSync } from "node:fs";
+    import { Shell } from "@poe-platform/safe-bash";
+    import { pdfinfoCommands } from "@poe-platform/safe-bash/commands/pdfinfo";
+    import { pdftkCommands } from "@poe-platform/safe-bash/commands/pdftk";
+    import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/core";
+    const bytes = new Uint8Array(readFileSync(process.argv[1]));
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs }).use(pdfinfoCommands()).use(pdftkCommands());
+    try {
+      await writeFuseFile(fs, "/quartz.pdf", bytes);
+      const info = await shell.exec("pdfinfo /quartz.pdf", { signal: AbortSignal.timeout(20000) });
+      assert.equal(info.exitCode, 0, info.stderr);
+      const metadata = Object.fromEntries(info.stdout.trim().split("\\n").map(line => {
+        const colon = line.indexOf(":");
+        return [line.slice(0, colon), line.slice(colon + 1).trim()];
+      }));
+      for (const [key, value] of Object.entries({ Pages: "1", Form: "none", Tagged: "yes", Optimized: "no", "PDF version": "1.3" })) assert.equal(metadata[key], value, key);
+      assert.ok(metadata["Page size"].startsWith("611.976 x 791.968 pts"));
+      const fields = await shell.exec("pdftk /quartz.pdf dump_data_fields", { signal: AbortSignal.timeout(20000) });
+      assert.equal(fields.exitCode, 0, fields.stderr);
+      assert.equal(fields.stdout, "");
+      assert.equal(fields.stderr, "");
+      assert.deepEqual(await readFuseFile(fs, "/quartz.pdf"), bytes);
+    } finally { await shell.dispose(); await fs.destroy(); }
+  `, fileURLToPath(new URL("../packages/pdf-ast/src/fixtures/quartz-w9.pdf", import.meta.url))],
+  { cwd: consumer, stdio: "inherit", timeout: 60000 });
+}
 
 // Run against the installed tarball, with its real exports and sideEffects.
 export async function verifySafeBashPdf(consumer) {
   consumer = path.resolve(consumer);
+  verifySafeBashPdfInspection(consumer);
   // Bidirectional text support predates FUSE (76705d3c21): 16,412 installed
   // bytes, including 12,474 from bidi-js. Keep 2% headroom for this export.
   for (const [name, budget] of [["cosNull", 512], ["formatExtractedPageText", 16741]]) {

@@ -472,6 +472,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            package.json
       - uses: actions/configure-pages@v5
       - name: Authenticate GitHub package reads
         run: |-

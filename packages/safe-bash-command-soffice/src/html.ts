@@ -317,14 +317,20 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   let styles: NonNullable<DocBlock["styles"]> = [];
   const tables: { rows: string[][]; row: string[]; cell: string | undefined; styles: NonNullable<DocBlock["styles"]>; cellStyles: NonNullable<DocBlock["cellStyles"]>; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; styleOffset: number; top: number }[] = [];
   const cellContent = (table: typeof tables[number], offset = 0, styleIndex = 0) => {
-    const source = table.cell ?? "", remaining = source.slice(offset);
-    const start = offset + remaining.length - remaining.trimStart().length;
-    const end = offset + remaining.trimEnd().length;
+    const source = table.cell ?? "";
+    let start = offset, end = source.length;
+    while (start < end && " \t\r\f".includes(source[start]!)) start++;
+    while (end > start && " \t\r\f".includes(source[end - 1]!)) end--;
     let text = "", whitespace = false;
     const styles: NonNullable<DocBlock["styles"]> = [];
     for (let index = start; index < end; index++) {
-      const character = source[index]!, space = " \t\n\r\f".includes(character);
-      if (space && whitespace) continue;
+      const character = source[index]!, space = " \t\r\f".includes(character);
+      if (space && (whitespace || text.endsWith("\n"))) continue;
+      if (space) {
+        let next = index + 1;
+        while (next < end && " \t\r\f".includes(source[next]!)) next++;
+        if (source[next] === "\n") { index = next - 1; continue; }
+      }
       whitespace = space;
       while (table.styles[styleIndex] && table.styles[styleIndex]!.end <= index) styleIndex++;
       const active = table.styles[styleIndex], previous = styles.at(-1);
@@ -458,7 +464,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       } else if (tag === "td" || tag === "th") {
         if (exit) {
           const paragraphs = table.paragraphs.at(-1)!.at(-1)!;
-          if (paragraphs.length) flushCell(table);
+          if (paragraphs.length || table.cell?.includes("\n")) flushCell(table);
           const content = cellContent(table);
           table.row.push(content.text);
           table.cellStyles.at(-1)!.push(content.styles);
@@ -475,7 +481,8 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
             image: {bytes: image.imageBytes!, width: image.width!, height: image.height!}});
           table.top += image.height!;
         }
-      } else if (boundaries.has(tag) || tag === "br") append(" ");
+      } else if (tag === "br" && !exit) append("\n", style);
+      else if (boundaries.has(tag)) append(" ");
     } else if (tag === "img" && !exit && images && "attrs" in node) {
       const image = htmlDataImage(node.attrs);
       if (image) {

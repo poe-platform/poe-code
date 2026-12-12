@@ -76,3 +76,22 @@ it(`DOCX ${kind} subscript preserves labels, anchoring and separator geometry ($
   assert.deepEqual(actual.glyphs.slice(0, start(actual)), control.glyphs.slice(0, start(control)), "body and note label stay anchored");
   assert.deepEqual(actual.glyphs.slice(-"Second paragraph".length).map(({unicode, matrix, fontSize}) => ({unicode, matrix, fontSize})), control.glyphs.slice(-"Second paragraph".length).map(({unicode, matrix, fontSize}) => ({unicode, matrix, fontSize})), "following note paragraph stays anchored");
 });
+
+// Recorded actual LibreOffice WASM 24.8.8 baselines for a 24pt Arial script
+// between 12pt runs, followed by a separate note paragraph.
+for (const route of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"])
+it(`preserves original font bounds around 24pt ${kind} subscript (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-subscript/${kind}-arial-24-subscript.docx`, import.meta.url)));
+  const {glyphs} = await convert(input, route);
+  const text = glyphs.map(g => g.unicode).join("");
+  const note = glyphs.slice(text.lastIndexOf("Before"));
+  assert.equal(note.map(g => g.unicode).join(""), "Before X AfterSecond paragraph");
+  const baseline = kind === "footnote" ? 104.95 : 644;
+  const nextBaseline = kind === "footnote" ? 74.55 : 613.6;
+  for (const [index, glyph] of note.entries()) {
+    const script = glyph.unicode === "X";
+    assert.equal(glyph.fontSize, script ? 13.9 : 12);
+    const expected = index >= "Before X After".length ? nextBaseline : baseline - (script ? 2.2 : 0);
+    assert.ok(Math.abs(glyph.baselineY - expected) < 0.06, `${glyph.unicode} baseline ${glyph.baselineY}, expected ${expected}`);
+  }
+});

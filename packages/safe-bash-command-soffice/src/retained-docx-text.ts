@@ -1031,9 +1031,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(16, Number(Boolean(properties & 2n))); view.setFloat64(24, Number(Boolean(properties & 4n))); view.setFloat64(72, halfPoints / 2); bytes[89] = family; bytes[87] = Number((properties >> 48n) & 3n); bytes[86] = Number(Boolean(properties & (1n << 42n)));
                   const alignment = (properties >> 50n) & 3n;
                   if (alignment === 1n || alignment === 2n) {
-                    const script = docxScript(halfPoints / 2 || (kind === "footnote" ? 11 : 12), alignment === 1n ? "superscript" : "subscript", Boolean(properties & 2n), Boolean(properties & 4n), docxFontFamilies[family - 1]);
-                    view.setFloat64(104, halfPoints / 2 || (kind === "footnote" ? 11 : 12)); bytes[88]! |= 4;
-                    view.setFloat64(72, script.size); view.setFloat64(64, script.baselineRise); bytes[90] = 64;
+                    if (kind === "endnote") {
+                      // Keep automatic scripts in source units for ordinary paragraph layout.
+                      view.setFloat64(72, halfPoints / 2 || 12);
+                      view.setFloat64(64, alignment === 1n ? 1 : -1);
+                    } else {
+                      const script = docxScript(halfPoints / 2 || 11, alignment === 1n ? "superscript" : "subscript", Boolean(properties & 2n), Boolean(properties & 4n), docxFontFamilies[family - 1]);
+                      view.setFloat64(104, halfPoints / 2 || 11); bytes[88]! |= 4;
+                      view.setFloat64(72, script.size); view.setFloat64(64, script.baselineRise); bytes[90] = 64;
+                    }
                   }
                   if ((properties >> 17n) & 33554431n) bytes.set(encoder.encode((Number((properties >> 17n) & 33554431n) - 1).toString(16).padStart(6, "0")), 80);
                   if (highlight) { bytes[88]! |= 2; view.setUint32(48, parseInt(highlight, 16)); }

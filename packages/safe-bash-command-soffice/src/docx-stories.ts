@@ -14,7 +14,7 @@ import { DocxStoryTable } from "./docx-story-table.js";
 import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxFontDescent, docxFontHeight, docxParagraphAscent, docxScript } from "./docx-font-height.js";
-import { nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
+import { docxTabLeader, nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 import { PdfError } from "@poe-code/pdf-ast";
 
 export interface DocxStoryStyle { escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
@@ -167,7 +167,30 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
     last.height += after;
     if (after) last.spaceAfter = after;
   };
-  for (const part of parts) {
+  const fieldText = (part: Extract<DocxStoryPart<Image>, {field: string}>) => part.field === "PAGE"
+    ? formatCounter(page, part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : pageNumberFormat) : String(total);
+  // Measure through formatting boundaries, but never past another tab or line.
+  // Story parts are already bounded by the physical page during collection.
+  const tabField = (index: number, offset: number): [number, number] => {
+    let advance = 0, decimal: number | undefined, previous = "", previousStyle: DocxStoryStyle | undefined;
+    for (; index < parts.length; index++, offset = 0) {
+      const part = parts[index]!;
+      if ("alignment" in part || "row" in part) break;
+      if ("image" in part) { advance += Math.min(part.width, width); previous = ""; previousStyle = undefined; continue; }
+      const text = "text" in part ? part.text.slice(offset) : fieldText(part);
+      if ("field" in part) { previous = ""; previousStyle = undefined; }
+      for (const char of text) {
+        if (char === "\t" || char === "\n") return [advance, decimal ?? advance];
+        if (continuesRunKerning(previousStyle, part)) advance += runKerning(previous, char, !!previousStyle!.bold, !!previousStyle!.italic, previousStyle!.fontFamily) * (previousStyle!.size ?? 11);
+        if (char === ".") decimal ??= advance;
+        advance += measure(char, part.size ?? 11, !!part.bold, !!part.italic, part.fontFamily) + (char === " " ? part.spaceExpansion ?? 0 : 0);
+        previous = char; previousStyle = part;
+      }
+      if ("field" in part) { previous = ""; previousStyle = undefined; }
+    }
+    return [advance, decimal ?? advance];
+  };
+  for (const [index, part] of parts.entries()) {
     if ("alignment" in part) {
       finishParagraph();
       paragraphStart = lines.lines.length;
@@ -176,8 +199,16 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       lines.alignment = part.alignment; lines.lineSpacing = part.lineSpacing;
       lines.tabStops = part.tabStops ?? [];
     }
-    else if ("text" in part) lines.add(part.text, part);
-    else if ("field" in part) lines.addField(part.field === "PAGE" ? formatCounter(page, part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : pageNumberFormat) : String(total), part);
+    else if ("text" in part) {
+      let start = 0;
+      for (let tab = part.text.indexOf("\t"); tab !== -1; tab = part.text.indexOf("\t", start)) {
+        lines.add(part.text.slice(start, tab), part);
+        lines.tab(part, ...tabField(index, tab + 1));
+        start = tab + 1;
+      }
+      lines.add(part.text.slice(start), part);
+    }
+    else if ("field" in part) lines.addField(fieldText(part), part);
     else if ("image" in part) lines.addImage(part.image, part.width, part.height);
     else {
       finishParagraph();
@@ -300,16 +331,7 @@ export class DocxStoryLines<Image = never> {
         }
         this.endLine(undefined, !this.doNotExpandShiftReturn); continue;
       }
-      if (char === "\t") {
-        this.hasTab = true;
-        this.flushText();
-        const next = nextDocxTab(this.tabStops, this.width, this.maximum);
-        if (next > this.width && style.underlineTab && (style.underline === true || style.underline === 1))
-          this.runs.push({...style, text: "", x: this.width, tabWidth: next - this.width, strike: false, highlight: false});
-        this.width = next; this.textX = this.width;
-        this.previousCharacter = "";
-        continue;
-      }
+      if (char === "\t") { this.tab(style); continue; }
       const expansion = char === " " ? style.spaceExpansion ?? 0 : 0;
       const width = expansion + this.measure(char, size, !!style.bold, !!style.italic, style.fontFamily);
       const kern = continuesRunKerning(previousStyle, style) ? runKerning(this.previousCharacter, char, !!previousStyle.bold, !!previousStyle.italic, previousStyle.fontFamily) * (previousStyle.size ?? 11) : 0;
@@ -352,6 +374,17 @@ export class DocxStoryLines<Image = never> {
         this.flushText(); this.textX = this.width;
       } else { this.line += char; this.width += width + kern; }
     }
+  }
+  tab(style: DocxStoryStyle, fieldWidth?: number, decimalWidth = fieldWidth): void {
+    this.hasTab = true;
+    this.flushText();
+    const next = nextDocxTab(this.tabStops, this.width, this.maximum - this.right, fieldWidth, decimalWidth);
+    const dots = fieldWidth === undefined ? "" : docxTabLeader(this.tabStops, this.width, next, this.measure(".", style.size ?? 11, !!style.bold, !!style.italic, style.fontFamily));
+    if (dots) this.runs.push({...style, text: dots, x: this.width});
+    if (next > this.width && style.underlineTab && (style.underline === true || style.underline === 1))
+      this.runs.push({...style, text: "", x: this.width, tabWidth: next - this.width, strike: false, highlight: false});
+    this.width = next; this.textX = this.width;
+    this.previousCharacter = "";
   }
   private wrapWord(): void {
     const pending = !!this.line, style = this.style;

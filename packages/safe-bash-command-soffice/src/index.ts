@@ -48,7 +48,7 @@ import { footnoteLines, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { sameDocxPageSize, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
-import { decodeJpegImage } from "@poe-code/image-ast";
+import { decodeJpegImage, decodePngImage } from "@poe-code/image-ast";
 import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
 import { isCsvNumber } from "./csv-number.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
@@ -60,6 +60,7 @@ import { pdfaCjkData } from "./pdfa-cjk-data.js";
 import { plainTextTabStops, plainTextStories } from "./retained-plain.js";
 import { tryRetainedTextConversion } from "./retained-conversion.js";
 import { docxFontFamilies } from "./docx-run-font.js";
+import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
 import { rtfTextSteps } from "./rtf-text.js";
 import { catRetainedText } from "./retained-text.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
@@ -1822,20 +1823,19 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
   const stories: DocxStories = {header: [], footer: [], margins: pageSize.margins};
   let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
   let storyKind: "header" | "footer" = "header";
-  let text = "", styles: NonNullable<DocBlock["styles"]> = [];
-  let alignment: "center" | "right" | undefined;
+  let text = "", styles: NonNullable<DocBlock["styles"]> = [], centered = false;
   let table: DocBlock | undefined, inRow = false, edge = 0;
   let row: string[] = [], rowStyles: NonNullable<DocBlock["styles"]>[] = [], widths: number[] = [];
   const paragraph = () => {
     const value = text.trimEnd();
-    if (value) blocks.push({kind: "paragraph", text: value, pageSize, alignment,
+    if (value) blocks.push({kind: "paragraph", text: value, pageSize, alignment: centered ? "center" : undefined,
       styles: styles.filter(style => style.start < value.length).map(style => ({...style, end: Math.min(style.end, value.length)}))});
     text = ""; styles = [];
   };
   let next = steps.next();
   while (!next.done) {
     const step = next.value;
-    if (step.kind === "text" && !story) alignment = step.alignment;
+    if (step.kind === "text" && !story) centered = step.centered;
     if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));
@@ -1882,6 +1882,19 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
         table.columnWidths = widths; table.rows!.push(row); table.cellStyles!.push(rowStyles); inRow = false;
       }
       else if (step.kind === "page-break") { table = undefined; paragraph(); blocks.push({kind: "pageBreak", pageSize}); }
+      else if (step.kind === "picture") {
+        paragraph();
+        if (step.position < 0 || !step.length) throw new Error("Empty RTF PNG picture");
+        const payload = rtfBytes.subarray(step.position, step.position + step.length);
+        const decoded = step.binary ? {bytes: payload, nibble: -1} : rtfPictureHex(payload, -1);
+        if (decoded.nibble >= 0) throw new Error("Truncated RTF PNG picture");
+        decodePngImage(decoded.bytes);
+        const dimensions = rtfPictureSize(decoded.bytes, step.width, step.height);
+        const previous = blocks.at(-1);
+        if (previous?.kind === "paragraph") previous.spaceAfter = 0;
+        blocks.push({kind: "image", pageSize, imageBytes: decoded.bytes, ...dimensions,
+          imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
+      }
       else if (step.kind === "text" && step.value === "\n" && !inRow) { table = undefined; paragraph(); }
       else if (step.kind === "text" && (text.length || step.value.trim())) {
         if (!inRow) table = undefined;
@@ -2176,7 +2189,7 @@ function* runSofficeSteps(
         } else if (lower.endsWith(".html") || lower.endsWith(".htm")) {
           chunks.push(parseHtmlBlocks(new TextDecoder().decode(bytes)).map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
         } else if (lower.endsWith(".rtf")) {
-          chunks.push(parseRtfBlocks(bytes).blocks.map((b) => b.text ?? "").join("\n"));
+          chunks.push(parseRtfBlocks(bytes).blocks.filter(block => block.kind !== "image").map((b) => b.text ?? "").join("\n"));
         } else {
           chunks.push(new TextDecoder().decode(bytes));
         }

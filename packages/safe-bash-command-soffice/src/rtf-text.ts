@@ -8,6 +8,7 @@ export type RtfTextStep =
   | { readonly kind: "group-write"; readonly index: number; readonly value: number }
   | { readonly kind: "uri-text"; readonly value: string }
   | { readonly kind: "uri-end"; readonly index: number; readonly valid: boolean }
+  | { readonly kind: "picture"; readonly position: number; readonly length: number; readonly binary: boolean; readonly width: number; readonly height: number }
   | { readonly kind: "page-break" }
   | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape" } }
   | { readonly kind: "row-start" | "cell-end" | "row-end" }
@@ -67,6 +68,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
     if (uriText) yield {kind: "uri-text", value: uriText};
     yield {kind: "uri-end", index: field, valid: instructionState === "done" || instructionState === "unquoted"};
   }
+  let picture: {depth: number; png: boolean; position: number; end: number; binary: boolean; width: number; height: number} | undefined;
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
   function* text(value: string, pageField?: "NUMPAGES"): Generator<RtfTextStep, void, number | undefined> {
     if (uriInstructionDepth) { yield* instructionText(value); return; }
@@ -105,6 +107,13 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       yield {kind: "group-write", index: depth * 15 + 14, value: uri};
       depth++;
     } else if (byte === 125) {
+      if (picture?.depth === depth) {
+        if (picture.png) {
+          if (pending) { yield pending; pending = undefined; }
+          yield {kind: "picture", position: picture.position, length: picture.end - picture.position, binary: picture.binary, width: picture.width, height: picture.height};
+        }
+        picture = undefined;
+      }
       skip = 0;
       if (depth === instructionDepth) {
         if (fieldDepth) yield {kind: "group-write", index: (fieldDepth - 1) * 15 + 12, value: instruction.length < 128 && docxPageField(instruction) === "NUMPAGES" ? 1 : 0};
@@ -177,6 +186,19 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           uriInstructionDepth = depth; instructionState = "keyword"; keywordLength = 0; escaped = false; uriText = ""; hidden = true;
         }
         if (word === "fldrslt" && !hidden) uri = field;
+        if (word === "pict" && !hidden) picture = {depth, png: false, position: -1, end: -1, binary: false, width: 0, height: 0};
+        if (picture?.depth === depth) {
+          if (word === "pngblip") picture.png = true;
+          if (word === "picwgoal" || word === "pichgoal") {
+            if (!hasParameter || !Number.isSafeInteger(parameter) || parameter <= 0) throw new Error("Invalid RTF picture dimensions");
+            if (word === "picwgoal") picture.width = parameter;
+            else picture.height = parameter;
+          }
+          if (word === "bin") {
+            if (!hasParameter || !Number.isSafeInteger(parameter) || parameter <= 0 || position + parameter > size || picture.position >= 0) throw new Error("Invalid RTF picture binary payload");
+            picture.position = position; picture.end = position + parameter; picture.binary = true;
+          }
+        }
         if (word === "uc" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) unicodeFallback = parameter;
         if (word === "u" && hasParameter && Number.isInteger(parameter) && parameter >= -32768 && parameter <= 65535) {
           if (!hidden || uriInstructionDepth) yield* text(String.fromCharCode(parameter & 0xffff));
@@ -251,6 +273,10 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
         }
       } else if (skip && symbol !== 13 && symbol !== 10) skip--;
       else if ((!hidden || uriInstructionDepth) && symbol === 126) yield* text("\u00a0");
+    } else if (picture?.depth === depth && byte !== 32 && byte !== 9 && byte !== 13 && byte !== 10) {
+      if (picture.binary) throw new Error("Invalid RTF picture trailing payload");
+      if (picture.position < 0) picture.position = position - 1;
+      picture.end = position;
     } else if (skip && byte !== 13 && byte !== 10) {
       skip--;
     } else if (instructionDepth && byte !== undefined && byte !== 13 && byte !== 10) {
@@ -268,6 +294,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       } else if (byte !== 13 && byte !== 10 && fontName.length < 128) fontName += latin1[byte]!;
     } else if ((!hidden || uriInstructionDepth) && byte !== undefined && byte !== 13 && byte !== 10) yield* text(latin1[byte]!);
   }
+  if (picture?.png) throw new Error("Truncated RTF picture group");
   if (pending) yield pending;
   // Document paper controls keep their authored axes, including in landscape.
   yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait"}};

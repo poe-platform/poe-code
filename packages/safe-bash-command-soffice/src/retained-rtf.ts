@@ -4,6 +4,7 @@ import { docxFontFamilies } from "./docx-run-font.js";
 import { docxFontDescent, docxParagraphAscent, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { DocxStoryContent, type DocxStories } from "./docx-stories.js";
 import { RetainedSpans } from "./retained-spans.js";
+import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
 import { rtfTextSteps } from "./rtf-text.js";
 
 import type { RetainedTable, RetainedTextSnapshot } from "./retained-blocks.js";
@@ -16,6 +17,7 @@ export class RetainedRtfText {
   private readonly blocks: IntegerTable;
   private readonly runs: IntegerTable;
   private readonly margins: IntegerTable;
+  private readonly images: IntegerTable;
   private readonly storySections: IntegerTable;
   private readonly pageSizes: IntegerTable;
   private readonly cells: IntegerTable;
@@ -29,7 +31,7 @@ export class RetainedRtfText {
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.pageSizes = new IntegerTable(storage);
     this.cells = new IntegerTable(storage); this.cellWidths = new IntegerTable(storage);
-    this.margins = new IntegerTable(storage);
+    this.margins = new IntegerTable(storage); this.images = new IntegerTable(storage);
     this.uris = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
@@ -46,8 +48,7 @@ export class RetainedRtfText {
     const firstPage = this.page, firstBlock = this.count;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
-    let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
-    let alignment: "center" | "right" | undefined;
+    let start: number | undefined, end = 0, work = 0, firstRun = this.runCount, centered = false;
     let runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike = false, runUnderline = false, runFont = 0, runColor = 0;
     let runField: "NUMPAGES" | undefined;
     const finishRun = async () => {
@@ -82,7 +83,7 @@ export class RetainedRtfText {
       await target.set(row, BigInt(start)); await target.set(row + 1n, BigInt(end));
       await target.set(row + 2n, BigInt(firstRun)); await target.set(row + 3n, BigInt(this.runCount));
       await target.set(row + 4n, pageBreak ? 1n : 0n);
-      await target.set(row + 5n, alignment === "right" ? 2n : alignment === "center" ? 1n : 0n);
+      await target.set(row + 5n, centered ? 1n : 0n);
       firstRun = this.runCount; start = undefined;
     };
     const steps = rtfTextSteps(size, pdf);
@@ -180,8 +181,28 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "page-break") { tableBlock = undefined; await paragraph(); await paragraph(true); next = steps.next(); }
+      else if (step.kind === "picture") {
+        await paragraph();
+        if (step.position < 0 || !step.length) throw new Error("Empty RTF PNG picture");
+        const imagePosition = storage.allocate(step.binary ? step.length : Math.floor(step.length / 2));
+        let imageSize = 0, nibble = -1;
+        for (let offset = 0; offset < step.length; offset += 4096) {
+          await yieldTurn(signal);
+          const bytes = await storage.read(position + step.position + offset, Math.min(4096, step.length - offset));
+          if (step.binary) { await storage.write(imagePosition + imageSize, bytes); imageSize += bytes.length; continue; }
+          const decoded = rtfPictureHex(bytes, nibble); nibble = decoded.nibble;
+          await storage.write(imagePosition + imageSize, decoded.bytes); imageSize += decoded.bytes.length;
+        }
+        if (nibble >= 0 || imageSize < 24) throw new Error("Truncated RTF PNG picture");
+        const {width, height} = rtfPictureSize(await storage.read(imagePosition, 24), step.width, step.height);
+        const row = BigInt(this.count * 4);
+        await this.images.set(row, BigInt(imagePosition)); await this.images.set(row + 1n, BigInt(imageSize));
+        await this.images.set(row + 2n, BigInt(Math.round(width * 20))); await this.images.set(row + 3n, BigInt(Math.round(height * 20)));
+        start = end = length; await paragraph();
+        next = steps.next();
+      }
       else if (step.kind === "text") {
-        alignment = step.alignment;
+        centered = step.centered;
         if (!inRow) tableBlock = undefined;
         if (step.value === "\n" && !inRow) await paragraph();
         else {
@@ -230,9 +251,8 @@ export class RetainedRtfText {
   async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | undefined> {
     return await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 4)) === 1n ? "always" : undefined;
   }
-  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | undefined> {
-    const alignment = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5));
-    return alignment === 2n ? "right" : alignment === 1n ? "center" : undefined;
+  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | undefined> {
+    return await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5)) ? "center" : undefined;
   }
   async table(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedTable | undefined> {
     const at = BigInt((snapshot.firstBlock + index) * 6);
@@ -247,6 +267,19 @@ export class RetainedRtfText {
       cells: async () => columns,
       styles: (row, cell) => this.blockStyles(first + row * columns + cell, this.cells),
       streamCell: (row, cell) => this.streamAt(snapshot.firstPage, first + row * columns + cell, this.cells)};
+  }
+  async image(snapshot: RetainedTextSnapshot, index: number) {
+    const row = BigInt((snapshot.firstBlock + index) * 4), size = Number(await this.images.get(row + 1n));
+    if (!size) return undefined;
+    // The PDF cursor includes the default 11pt text baseline inset.
+    // Inline RTF pictures start at the line-box top and retain its full advance.
+    return {margins: {left: 0, right: 0, top: -11, bottom: 11}, position: Number(await this.images.get(row)), size, width: Number(await this.images.get(row + 2n)) / 20, height: Number(await this.images.get(row + 3n)) / 20};
+  }
+  async paragraphSpacing(snapshot: RetainedTextSnapshot, index: number) {
+    // Writer adds no paragraph gap around an inline picture's line box.
+    const image = await this.images.get(BigInt((snapshot.firstBlock + index) * 4 + 1));
+    const next = index + 1 < snapshot.count && await this.images.get(BigInt((snapshot.firstBlock + index + 1) * 4 + 1));
+    return {before: undefined, after: image || next ? 0 : undefined};
   }
   async isHeading(): Promise<boolean> { return false; }
   async *styles(snapshot: RetainedTextSnapshot, index: number) {
@@ -274,8 +307,11 @@ export class RetainedRtfText {
     }
   }
   async *stream(snapshot: RetainedTextSnapshot, separator = "\n"): AsyncGenerator<Uint8Array> {
+    let separated = false;
     for (let index = 0; index < snapshot.count; index++) {
-      if (index) yield new TextEncoder().encode(separator);
+      if (await this.images.get(BigInt((snapshot.firstBlock + index) * 4 + 1))) continue;
+      if (separated) yield new TextEncoder().encode(separator);
+      separated = true;
       yield* this.streamBlock(snapshot, index);
     }
   }

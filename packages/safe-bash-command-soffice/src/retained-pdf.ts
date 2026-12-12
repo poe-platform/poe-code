@@ -203,6 +203,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const color = [16, 8, 0].map(shift => (line.color >> shift & 255) / 255).join(" ");
         await pdf.append(`q\n${color} RG\n`);
         if (line.opacity < 1) await pdf.strokeOpacity(line.opacity);
+        await pdf.append(`[${line.dash.join(" ")}] 0 d\n`);
         await pdf.append(`${line.width} w\n${line.x1} ${height - line.y1} m\n${line.x2} ${height - line.y2} l\nS\nQ\n`);
       }
       continue;

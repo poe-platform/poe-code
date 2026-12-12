@@ -33,6 +33,8 @@ on:
       - scripts/safe-command-publication.mjs
       - scripts/workerd-bundle.fixture.ts
       - scripts/workerd-package.fixture.ts
+      - scripts/pdf-duplicate-destinations.test.ts
+      - packages/safe-bash-command-qpdf/src/**
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -64,6 +66,8 @@ on:
       - scripts/safe-command-publication.mjs
       - scripts/workerd-bundle.fixture.ts
       - scripts/workerd-package.fixture.ts
+      - scripts/pdf-duplicate-destinations.test.ts
+      - packages/safe-bash-command-qpdf/src/**
   workflow_dispatch: {}
 permissions:
   contents: read

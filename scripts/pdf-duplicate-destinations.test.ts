@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { it } from "node:test";
+import { it } from "vitest";
 import { PdfDocument, cosArray, cosDict, cosName, cosString, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
+import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "../packages/safe-bash-command-qpdf/src/index.js";
 
 for (const mode of ["sync", "buffered", "retained"]) for (const specs of [[".", "2,1,2"], [".", "2", ".", "1,2"]]) {
   it(`preserves direct, action, named and bookmark links after removing an extra copy (${mode}, ${specs})`, async () => {

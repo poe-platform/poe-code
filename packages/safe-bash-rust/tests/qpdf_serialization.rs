@@ -394,3 +394,63 @@ fn overlays_repeat_source_pages_only_with_an_explicit_repeat_range() {
         assert_eq!(count, expected, "{repeat}");
     }
 }
+
+#[test]
+fn rewrites_normalize_duplicate_stream_lengths() {
+    for extra in ["", "/Length 4", "/Length 2 /Length 4"] {
+        let input = document(b"q Q\n", &format!("/Custom (kept) {extra}"));
+        let fs = Arc::new(MemoryVfs::new());
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(
+            Arc::new(fs.fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        for options in ["", "--stream-data=uncompress", "--pages . 1 --"] {
+            let result = shell.exec(&format!("qpdf in {options} out")).unwrap();
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            assert!(!result.used_typescript_bridge);
+            let output =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap();
+            assert_eq!(
+                output.windows(7).filter(|w| *w == b"/Length").count(),
+                1,
+                "{extra}: {options}"
+            );
+            let pages = shell.exec("qpdf out --show-pages").unwrap();
+            let id = pages
+                .stdout
+                .split_once("content:\n")
+                .unwrap()
+                .1
+                .split_whitespace()
+                .next()
+                .unwrap();
+            let dictionary = shell.exec(&format!("qpdf out --show-object={id}")).unwrap();
+            assert!(dictionary.stdout.contains("/Custom (kept)"));
+            let stream = shell
+                .exec(&format!(
+                    "qpdf out --show-object={id} --filtered-stream-data"
+                ))
+                .unwrap();
+            assert_eq!((stream.exit_code, stream.stdout.as_str()), (0, "q Q\n"));
+            let raw = shell
+                .exec(&format!("qpdf out --show-object={id} --raw-stream-data"))
+                .unwrap();
+            let length = safe_bash_rust::vfs::stream_string_to_bytes(&raw.stdout).len();
+            assert!(dictionary.stdout.contains(&format!("/Length {length} ")));
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/in", &Default::default())).unwrap(),
+                input
+            );
+        }
+    }
+}

@@ -115,10 +115,17 @@ impl<'a> Value<'a> {
             return None;
         };
         let mut found = false;
-        for (_, value) in entries.iter_mut().filter(|(k, _)| k.as_ref() == b"Length") {
+        entries.retain_mut(|(key, value)| {
+            if key.as_ref() != b"Length" {
+                return true;
+            }
+            if found {
+                return false;
+            }
             *value = Self::Word(length.to_string().into_bytes().into());
             found = true;
-        }
+            true
+        });
         if !found {
             entries.push((
                 b"Length".into(),

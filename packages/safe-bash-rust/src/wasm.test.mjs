@@ -1,3 +1,4 @@
+import "./qpdf-duplicate-length.wasm.test.mjs";
 import "./pdf-annotation-fonts.wasm.test.mjs";
 import "./qpdf-zero-page-recovery.wasm.test.mjs";
 import "./qpdf-trailer-size.wasm.test.mjs";

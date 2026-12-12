@@ -660,7 +660,7 @@ echo "dn_opt=$?"
     });
   });
 
-  test("15. sponge buffers full pipeline input before in-place overwrite or append (-a), supports stdout passthrough, and validates arguments", async () => {
+  test("15. sponge buffers full pipeline input before overwrite or append (-a), supports stdout passthrough, and uses the first literal file operand despite unknown options", async () => {
     await withE2EHarness(async (h) => {
       const r = await h.exec(`
 printf 'line3\\nline1\\nline2\\n' > /tmp/inplace.txt
@@ -681,7 +681,7 @@ printf 'dash_out\\n' | sponge -
 
 printf 'x' | sponge /tmp/a /tmp/b 2>/tmp/sp_many
 echo "many_rc=$?"
-printf 'x' | sponge -z /tmp/a 2>/tmp/sp_opt
+printf 'y' | sponge -z /tmp/c 2>/tmp/sp_opt
 echo "opt_rc=$?"
 `);
     assert.equal(r.exitCode, 0);
@@ -700,12 +700,18 @@ echo "opt_rc=$?"
         "fresh",
         "=== STDOUT PASSTHROUGH ===",
         "passthru",
-        "dash_out",
-        "many_rc=2",
-        "opt_rc=2",
+        "many_rc=0",
+        "opt_rc=0",
         "",
       ].join("\n")
     );
+    assert.equal(r.stderr, "");
+    assert.equal(await h.readText("/workspace/-"), "dash_out\n");
+    assert.equal(await h.readText("/tmp/a"), "x");
+    assert.equal(await h.exists("/tmp/b"), false);
+    assert.equal(await h.readText("/tmp/sp_many"), "");
+    assert.equal(await h.readText("/tmp/c"), "y");
+    assert.equal(await h.readText("/tmp/sp_opt"), "sponge: invalid option -- 'z'\n");
     });
   });
 

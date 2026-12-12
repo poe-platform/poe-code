@@ -591,7 +591,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             : direction === "btLr" ? [0, 1, -1, 0, x + 16, bottom + 6]
             : [1, 0, 0, 1, x + (vertical?.left ?? 6), textY];
           const matrix = transform.join(" ");
-          await pdf.append(`q\n${exactHeight === undefined && !direction ? "" : `${x} ${bottom} ${cellWidth} ${height} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n${runX ? `${runX} 0 Td\n` : ""}`);
+          const clipBottom = bottom + (exactHeight === undefined ? 0 : vertical?.bottom ?? 0);
+          const clipHeight = exactHeight === undefined ? height : Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0));
+          await pdf.append(`q\n${exactHeight === undefined && !direction ? "" : `${x} ${clipBottom} ${cellWidth} ${clipHeight} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n${runX ? `${runX} 0 Td\n` : ""}`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
           const styles = paragraph.styles?.[Symbol.asyncIterator]();
           let style = await styles?.next(), position = 0;

@@ -231,6 +231,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const table = await text.table?.(snapshot, block);
     if (table) {
       if (measuring) continue;
+      const flowY = y, flowLeft = left;
+      if (frame) { left = frame.x; y = height - frame.y - layout.baselineInset; }
       const tableWidth = table.columnWidths?.reduce((sum, width) => sum + width, 0) ?? contentWidth;
       const width = tableWidth / table.columns;
       const headerRows = table.headerRows ?? 0;
@@ -440,16 +442,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for (let row = 0; row < table.rows; row++) {
         signal.throwIfAborted();
         const needed = (await rowHeight(row)) + 6;
-        if (layout.top - needed - (row >= headerRows ? headerHeight : 0) < layout.bottom)
+        if (!frame && layout.top - needed - (row >= headerRows ? headerHeight : 0) < layout.bottom)
           throw new Error("Unsupported DOCX row height: row and repeated headers do not fit on page");
-        const newPage = y - needed < bodyBottom();
+        const newPage = !frame && y - needed < bodyBottom();
         if (newPage) {
           await finishPage();
           for (let header = 0; header < headerRows; header++) await drawRow(header, header === 0, false);
         }
         await drawRow(row, row === 0 || newPage && !headerRows, row === table.rows - 1 || y - needed - (row + 1 < table.rows ? await rowHeight(row + 1) : 22) < bodyBottom());
       }
-      y -= 14; continue;
+      if (frame) { y = flowY; left = flowLeft; }
+      else y -= 14;
+      continue;
     }
     const flowY = y;
     if (frame) {

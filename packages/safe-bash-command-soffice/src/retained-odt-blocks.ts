@@ -186,6 +186,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
   })(), signal);
   let textFrame: {x: number; y: number; width: number; height: number; first: boolean; verticalAlign?: string | undefined} | undefined;
+  let tableFrame: typeof textFrame;
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
   const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false) => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
@@ -442,6 +443,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             // Impress's default text distances: 0.25 cm horizontally, 0.125 cm vertically.
             const left = padding.left ?? 72 / 2.54 / 4, top = padding.top ?? 72 / 2.54 / 8;
             const position = odtFramePosition(await attribute(element, "x"), await attribute(element, "y"), await attribute(element, "transform", 4096));
+            tableFrame = {...position, width: odtLength(width), height: odtLength(height), first: true};
             textFrame = {x: position.x + left, y: position.y + top,
               width: odtLength(width) - left - (padding.right ?? 72 / 2.54 / 4),
               height: odtLength(height) - top - (padding.bottom ?? 72 / 2.54 / 8), first: true,
@@ -449,7 +451,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             if (textFrame.width <= 0 || textFrame.height <= 0) throw new Error("Invalid ODP text frame dimensions");
           }
           for await (const child of index.elements(element.open + 1, element.end, ["p", "h", "table"], true)) yield child;
-          textFrame = undefined;
+          textFrame = undefined; tableFrame = undefined;
         }
         if (blocks.snapshot().count === first) await blocks.paragraph({position: storage.allocate(0), size: 0}, false);
       }
@@ -480,9 +482,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const width = await tableWidth(column, columnStyles);
         for (let repeat = 0; repeat < count; repeat++) grid.push(width);
       }
-      let columns = 0;
+      let columns = 0, rows = 0;
       blocks.beginTable();
       for await (const row of index.elements(element.open + 1, element.end, ["table-row"])) {
+        rows++;
         let covered = 0, rowColumns = 0;
         for await (const cell of index.elements(row.open + 1, row.end, ["table-cell", "covered-table-cell"], true)) {
           if (await index.name(cell.name) === "covered-table-cell") {
@@ -520,6 +523,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (total !== undefined) widths = widths.map(width => width * total / sum);
         if (widths.some(width => !Number.isFinite(width) || width <= 0)) throw new Error("Invalid ODT table width");
       }
+      if (tableFrame && rows) await blocks.setTextFrame(tableFrame);
       await blocks.endTable(false, undefined, widths);
       continue;
     }

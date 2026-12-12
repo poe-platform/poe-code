@@ -109,10 +109,14 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
         hsl = undefined;
       }
     };
-    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint', 'shade', 'lumMod', 'lumOff', 'hueOff', 'hueMod', 'satMod'], true)) {
+    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint', 'shade', 'lumMod', 'lumOff', 'hueOff', 'hueMod', 'satMod', 'satOff'], true)) {
       const name = await index.name(transform.name);
-      const amount = Number((await attribute(index, transform, 'val'))?.trim() || undefined);
-      if (!Number.isInteger(amount) || amount < (name === 'hueOff' ? -2147483648 : name === 'lumOff' ? -100000 : 0)
+      const raw = (await attribute(index, transform, 'val'))?.trim();
+      if (name === 'satOff' && (!raw || !Array.from(raw).every((char, at) =>
+        '0123456789'.includes(char) || at === 0 && raw.length > 1 && (char === '-' || char === '+'))))
+        throw new Error('Invalid PPTX satOff');
+      const amount = Number(raw || undefined);
+      if (!Number.isInteger(amount) || amount < (name === 'hueOff' ? -2147483648 : name === 'lumOff' || name === 'satOff' ? -100000 : 0)
         || amount > (name === 'lumMod' || name === 'hueOff' || name === 'hueMod' || name === 'satMod' ? 2147483647 : 100000))
         throw new Error(`Invalid PPTX ${name}`);
       if (name === 'tint' || name === 'shade') {
@@ -145,6 +149,7 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
         // Retain integer HSL components through authored transform order.
         if (name === 'hueMod') hsl.hue = Math.min(21600000, Math.trunc(hsl.hue * amount / 100000));
         else if (name === 'satMod') hsl.saturation = Math.min(100000, Math.trunc(hsl.saturation * amount / 100000));
+        else if (name === 'satOff') hsl.saturation = Math.max(0, Math.min(100000, hsl.saturation + amount));
         else {
           hsl.luminance = name === 'lumOff' ? Math.max(0, Math.min(100000, hsl.luminance + amount))
             : Math.min(100000, Math.trunc(hsl.luminance * amount / 100000));

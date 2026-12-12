@@ -12,8 +12,13 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
       descent = Math.max(descent, docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily));
     }
     if (!line.runs.length) { natural = docxFontHeight(11); descent = docxFontDescent(11); }
-    return {...line, ...(index === 0 ? {separatorHeight} : {}), fontStrike: false, height: docxLineAdvance(natural, spacing), descent: Math.round(descent * 20) / 20,
-      leading: spacing?.rule === "auto" ? docxLineAdvance(natural, spacing) - docxLineAdvance(natural, undefined) : 0,
+    const height = docxLineAdvance(natural, spacing);
+    const leading = spacing?.rule === "auto" ? height - docxLineAdvance(natural, undefined) : 0;
+    // Auto leading sits below the font; exact spacing places the baseline at
+    // four fifths of the line box. Minimum spacing grows above the font.
+    return {...line, ...(index === 0 ? {separatorHeight} : {}), fontStrike: false, height,
+      descent: spacing?.rule === "exact" ? height / 5 : Math.round(descent * 20) / 20 + leading,
+      leading,
       before: index === 0 ? before : 0, after: index === lines.length - 1 ? after : 0};
   });
 }
@@ -51,7 +56,7 @@ export function footnoteBaselines(lines: readonly FootnoteLine[], bottom: number
     const line = lines[index]!;
     const descent = typeof line === "string" ? 11 * 0.25 : line.descent ?? line.runs.reduce((maximum, run) => "text" in run ? Math.max(maximum, (run.size ?? 11) * 0.25) : maximum, 0);
     if (index < lines.length - 1) y += nextAscent + descent + Math.max(nextBefore, typeof line === "string" ? 0 : line.after ?? 0);
-    else if (typeof line !== "string" && line.descent !== undefined) y += descent;
+    else if (typeof line !== "string" && line.descent !== undefined) y += descent - (line.leading ?? 0);
     baselines[index] = y;
     nextAscent = (typeof line === "string" ? 15 : line.height) - descent;
     nextBefore = typeof line === "string" ? 0 : line.before ?? 0;

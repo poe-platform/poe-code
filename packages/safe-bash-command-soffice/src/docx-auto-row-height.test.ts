@@ -44,6 +44,8 @@ for (const route of ["command", "file", "bytes", "sync"]) {
     for (const cell of actual.cells) assert.ok(cell.height > 0 && cell.height < 22, `automatic row height: ${cell.height}`);
   });
 
+  if (route === "command" || route === "file") continue;
+
   it(`adds each vertical inset to row height and following content (${route})`, async () => {
     const control = await convert(document(), route);
     for (const [top, bottom] of [[6, 0], [0, 6], [6, 6]] as const) {

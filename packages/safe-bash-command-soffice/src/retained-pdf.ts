@@ -1581,7 +1581,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 let previous = previousPaintedStyle;
                 const drawSpaces = async (value: string) => {
                   for (const character of value) {
-                    if (tracking < 0 && previous?.characterSpacing === active?.characterSpacing) x += tracking;
+                    const before = tracking < 0 && previous?.characterSpacing === active?.characterSpacing ? tracking : 0;
+                    if (active?.highlight) await highlight(docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) * scale + before + Math.max(0, tracking), paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
+                    x += before;
                     await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
                     x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily)) * scale;
                     if (tracking > 0) x += tracking;
@@ -1692,6 +1694,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 for (const part of active?.smallCaps ? docxSmallCaps(value, paintSize, active.turkishCase) : [{text: value, size: paintSize}]) {
                   signal.throwIfAborted();
                   let waveLeft = x;
+                  const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   if (active?.highlight) {
                     let width = 0;
                     let previous = paintedCharacter;
@@ -1700,11 +1703,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     for (const character of part.text) {
                       width += docxRunWidth(character, part.size, active.bold ?? heading, !!active.italic, active.fontFamily) * scale;
                       if (enabled) width += runKerning(previous, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousSize * (previousStyle?.horizontalScale ?? 100) / 100;
+                      // Match the painted advance: contraction precedes a continued glyph;
+                      // expansion follows every glyph, including the run's final one.
+                      width += Math.max(0, tracking) + (tracking < 0 && previous && previousStyle?.characterSpacing === active.characterSpacing ? tracking : 0);
                       previous = character; enabled = !!active.autoKerning; previousStyle = active; previousSize = part.size;
                     }
                     await highlight(width, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
                   }
-                  const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   if (active && (active.emphasis || tracking || active.autoKerning || kernEnabled)) {
                     let run = "";
                     for (const character of part.text) {

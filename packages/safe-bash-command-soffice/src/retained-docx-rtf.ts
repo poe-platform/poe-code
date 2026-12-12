@@ -152,7 +152,11 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     await append(`\\${kind === "header" ? "headery" : "footery"}${Math.round(stories.margins[kind] * 20)}{\\${kind} \\pard\\plain `);
     for (const part of stories[kind]) {
       await yieldTurn(signal);
-      if ("alignment" in part) await append(`\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : "ql"} `);
+      if ("alignment" in part) {
+        await append(`\\pard\\plain\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : "ql"}${part.before === undefined ? "" : `\\sb${Math.round(part.before * 20)}`}${part.after === undefined ? "" : `\\sa${Math.round(part.after * 20)}`}`);
+        if (part.lineSpacing) await append(`\\sl${part.lineSpacing.rule === "exact" ? -part.lineSpacing.line : part.lineSpacing.line}\\slmult${part.lineSpacing.rule === "auto" ? 1 : 0}`);
+        await append(" ");
+      }
       else if ("text" in part) {
         await append(`{\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`} `);
         await append(part.text.split("\n").map(text => escape(text)).join("\\par\n"));

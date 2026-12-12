@@ -1,3 +1,4 @@
+import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
@@ -34,7 +35,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-type DocxStoryPart<Image> = {alignment: "left" | "center" | "right"} | ({text: string} & DocxStoryStyle) | { field: "PAGE" | "NUMPAGES" } | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
+type DocxStoryPart<Image> = {alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing} | ({text: string} & DocxStoryStyle) | { field: "PAGE" | "NUMPAGES" } | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 /** Only pagination fields are interpreted; cached results never enter the story. */

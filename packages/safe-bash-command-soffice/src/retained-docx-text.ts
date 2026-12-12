@@ -629,6 +629,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const story = await open(part, true), lines = new DocxStoryContent<SofficeSnapshot>(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             const table = new DocxStoryTable(lines, documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             try {
+              const styleXml = styles ? await open(styles) : undefined;
+              let properties: Awaited<ReturnType<typeof retainDocxParagraphProperties>>;
+              try { properties = await retainDocxParagraphProperties(story, styleXml, storage, context); }
+              finally { await styleXml?.xml.close(); }
               let style: DocxStoryStyle = {};
               let root = false;
               for (let index = 0; index < story.count; index++) {
@@ -645,6 +649,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (token.kind !== "start-name") continue;
                 const name = await story.name(token.range);
                 if (name === "r") style = {};
+                if (name === "p") {
+                  const key = BigInt(index), spacingKey = key * 4n;
+                  const before = await properties.spacing.get(spacingKey), after = await properties.spacing.get(spacingKey + 1n);
+                  const line = await properties.spacing.get(spacingKey + 2n), rule = await properties.spacing.get(spacingKey + 3n);
+                  const alignment = await properties.alignments.get(key);
+                  content.parts.push({
+                    alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
+                    ...(before === undefined ? {} : {before: Number(before - 1n) / 20}),
+                    ...(after === undefined ? {} : {after: Number(after - 1n) / 20}),
+                    ...(line === undefined ? {} : {lineSpacing: {line: Number(line), rule: rule === 1n ? "exact" : rule === 2n ? "atLeast" : "auto"}})
+                  });
+                }
                 if (!root) {
                   if (name !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
                   root = true;

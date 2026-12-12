@@ -28,20 +28,20 @@
     "test:unit": "cd ../.. && vitest run packages/safe-bash-command-dot"
   },
   "dependencies": {
-    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
-    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.3",
-    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
+    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.11",
+    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.15",
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.17"
   },
   "devDependencies": {
-    "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.2",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.0.tgz",
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.7",
-    "safe-bash-command-neato": "npm:@poe-platform/safe-bash-command-neato@0.0.2",
-    "safe-bash-command-svgo": "npm:@poe-platform/safe-bash-command-svgo@0.0.2",
-    "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.1",
-    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
-    "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1"
+    "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.15",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.65",
+    "safe-bash-command-neato": "npm:@poe-platform/safe-bash-command-neato@0.0.14",
+    "safe-bash-command-svgo": "npm:@poe-platform/safe-bash-command-svgo@0.0.14",
+    "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.11",
+    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.20",
+    "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.11"
   },
   "sideEffects": false
 }

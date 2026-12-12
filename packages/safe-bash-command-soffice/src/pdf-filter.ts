@@ -1,7 +1,7 @@
 import { PdfOutline } from "./pdf-outline.js";
 import { usePdfa, writePdfa } from "./pdfa.js";
 import { useTaggedPdf, writePdfStructure } from "./pdf-tags.js";
-import { PdfDocument, cosName, dictSet, dictGet, dictDelete, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosNumber, cosName, dictSet, dictGet, dictDelete, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
 
 /** Parse ordered, one-based page selections without coercing malformed input. */
 export function pdfPageIndices(range: string, pageCount: number): number[] {
@@ -27,6 +27,19 @@ export function pdfPageLayout(value: unknown): string | undefined {
   if (value === 1 || value === "1") return "SinglePage";
   if (value === 2 || value === "2") return "OneColumn";
   if (value === 3 || value === "3") return "TwoColumnRight";
+  return undefined;
+}
+
+/** Opening destinations use final output page identities and geometry. */
+export function pdfOpeningDestination(mode: unknown, zoom: unknown, page: PdfCosNode, height: number): PdfCosNode | undefined {
+  if (mode === 1 || mode === "1") return cosArray([page, cosName("Fit")]);
+  if (mode === 2 || mode === "2") return cosArray([page, cosName("FitH"), cosNumber(height)]);
+  if (mode === 3 || mode === "3") return cosArray([page, cosName("FitBH"), cosNumber(height)]);
+  if (mode === 0 || mode === "0" || mode === 4 || mode === "4") {
+    const percentage = typeof zoom === "number" ? zoom : typeof zoom === "string" && zoom.trim() ? Number(zoom) : 100;
+    const scale = (mode === 4 || mode === "4") && Number.isFinite(percentage) && percentage > 0 ? percentage / 100 : 0;
+    return cosArray([page, cosName("XYZ"), {kind: "null"}, {kind: "null"}, cosNumber(scale)]);
+  }
   return undefined;
 }
 
@@ -78,6 +91,11 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8
     else if (initialView === 0 || initialView === "0") dictDelete(catalog, "PageMode");
     const layout = pdfPageLayout(unwrap("PageLayout"));
     if (layout) dictSet(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "PageLayout", cosName(layout));
+    if (pdfDoc.pageCount) {
+      const page = pdfDoc.getPage(0);
+      const destination = pdfOpeningDestination(unwrap("Magnification"), unwrap("Zoom"), page.ref, page.height);
+      if (destination) dictSet(catalog, "OpenAction", destination);
+    }
     if (useTaggedPdf(filterOptions)) writePdfStructure(pdfDoc);
     const verVal = unwrap("SelectPdfVersion");
     if (verVal === 15 || verVal === "15") pdfDoc.setVersion("1.5");

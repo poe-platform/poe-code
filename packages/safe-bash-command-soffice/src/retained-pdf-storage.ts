@@ -5,7 +5,7 @@ import type { DocxShapedGlyph } from "./docx-bidi.js";
 import { ParsedCosDocument, embedTrueTypeFontInCos, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
-import { pdfPageIndices, pdfPageLayout } from "./pdf-filter.js";
+import { pdfOpeningDestination, pdfPageIndices, pdfPageLayout } from "./pdf-filter.js";
 import { pdfaCjkFont, pdfaMetadata, pdfaStandardFont, usePdfa } from "./pdfa.js";
 import { finalizeRetainedPdfa } from "./pdfa-flatten.js";
 import { SpanMap } from "./retained-office-xml.js";
@@ -329,6 +329,7 @@ export class RetainedPdf {
   let selectedPages: number[] | undefined;
   let pageMode: string | undefined;
   let pageLayout: string | undefined;
+  let magnification: unknown, zoom: unknown;
   let outputPages = pageCount, version = "1.7", copied = false;
   if (filterOptions?.trim().startsWith("{")) {
     let filter: Record<string, unknown> | undefined;
@@ -337,6 +338,8 @@ export class RetainedPdf {
     } catch { /* Preserve LibreOffice's invalid JSON FilterData fallback. */ }
     if (filter) {
       const unwrap = (key: string) => { const value = filter[key]; return value && typeof value === "object" && "value" in value ? value.value : value; };
+      magnification = unwrap("Magnification");
+      zoom = unwrap("Zoom");
       const initialView = unwrap("InitialView");
       if (initialView === 1 || initialView === "1") pageMode = "UseOutlines";
       else if (initialView === 2 || initialView === "2") pageMode = "UseThumbs";
@@ -507,9 +510,10 @@ export class RetainedPdf {
     }
     yield encoder.encode(xml.slice(at));
   }
+  const openingDestination = outputPages ? pdfOpeningDestination(magnification, zoom, cosRef(6), (await pageSize(selectedPages?.[0] ?? 0))?.height ?? height) : undefined;
   let kidsLength = 0; for await (const bytes of kids()) kidsLength += bytes.length;
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
-    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(pageMode ? {PageMode: cosName(pageMode)} : {}), ...(pageLayout ? {PageLayout: cosName(pageLayout)} : {}), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
+    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(openingDestination ? {OpenAction: openingDestination} : {}), ...(pageMode ? {PageMode: cosName(pageMode)} : {}), ...(pageLayout ? {PageLayout: cosName(pageLayout)} : {}), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
       ...(tags ? {StructTreeRoot: cosRef(structureRoot), MarkInfo: cosDict({Marked: {kind: "boolean", value: true}})} : {}) }));
     yield { objectNumber: 2, generationNumber: 0, body: { length: kidsLength, chunks: kids() } };
     if ((typeof title === "object" || author || subject || keywords) && !copied) {

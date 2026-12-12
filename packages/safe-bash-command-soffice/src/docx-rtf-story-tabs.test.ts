@@ -8,7 +8,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from 
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-const tab = (position: number, alignment = "left") => `<w:tab w:val="${alignment}" w:pos="${position}"/>`;
+const tab = (position: number, alignment = "left", leader = "none") => `<w:tab w:val="${alignment}" w:pos="${position}" w:leader="${leader}"/>`;
 const paragraph = (text: string, stops = "", style = "") => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}<w:tabs>${stops}</w:tabs></w:pPr><w:r><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r></w:p>`;
 function document(header: string, footer: string, styles = "") {
   return createStoredZipArchive({
@@ -34,8 +34,8 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 async function inspect(bytes: Uint8Array) {
-  const paragraphs: {story: string; stops: (number | {position: number; alignment: "right"})[]; decimalStops?: number[]; text: string}[] = [], groups: string[] = [];
-  let decimal = false;
+  const paragraphs: {story: string; stops: (number | {position: number; alignment: "right"})[]; decimalStops?: number[]; dottedStops?: number[]; text: string}[] = [], groups: string[] = [];
+  let decimal = false, dotted = false;
   let tabAlignment = "left";
   let story = "body", current: typeof paragraphs[number] | undefined;
   for await (const token of tokenizeRtf(toByteSource(bytes), {signal: new AbortController().signal})) {
@@ -44,15 +44,17 @@ async function inspect(bytes: Uint8Array) {
     if (token.kind === "byte" && current && token.byte !== 10 && token.byte !== 13) current.text += String.fromCharCode(token.byte);
     if (token.kind !== "control") continue;
     if (token.name === "header" || token.name === "footer") story = token.name;
-    if (token.name === "pard") { current = {story, stops: [], text: ""}; tabAlignment = "left"; decimal = false; }
+    if (token.name === "pard") { current = {story, stops: [], text: ""}; tabAlignment = "left"; decimal = false; dotted = false; }
     if (token.name === "tqr") tabAlignment = "right";
     if (token.name === "tql") tabAlignment = "left";
+    if (token.name === "tldot") dotted = true;
     if (token.name === "tqdec") decimal = true;
     if (token.name === "tx") {
       current!.stops.push(tabAlignment === "right" ? {position: token.parameter!, alignment: "right"} : token.parameter!);
       tabAlignment = "left";
       if (decimal) (current!.decimalStops ??= []).push(token.parameter!);
-      decimal = false;
+      if (dotted) (current!.dottedStops ??= []).push(token.parameter!);
+      decimal = false; dotted = false;
     }
     if (token.name === "tab") current!.text += "\t";
     if (token.name === "par") { paragraphs.push(current!); current = undefined; }
@@ -183,5 +185,31 @@ for (const route of ["command", "file"] as const) for (const kind of ["header", 
       {story: "body", stops: [3600], text: "Body\tStop"},
       {story: "body", stops: [], text: "Body\tDefault"}
     ]);
+  });
+}
+
+for (const route of ["command", "file"] as const) for (const kind of ["header", "footer"]) {
+  it(`preserves supplied editable dotted leaders in ${kind} (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-tabs/docx-rtf-story-tabs-${kind}-dots.docx`, import.meta.url)));
+    // Recorded LibreOffice WASM uses tldot/tx2880: Right X234.1pt, 37 generated dots.
+    assert.deepEqual((await inspect(await convert(input, route))).find(part => part.story === kind),
+      {story: kind, stops: [2880], dottedStops: [2880], text: "Left\tRight"});
+  });
+  it(`resolves dotted leader inheritance, resets and edited stops in ${kind} (${route})`, async () => {
+    const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:tabs>${tab(2880, "left", "dot")}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>`;
+    const story = paragraph("Left\tRight", "", "Child")
+      + paragraph("Reset\tRight", tab(2880), "Child")
+      + paragraph("Adjacent\tDefault")
+      + paragraph("Longer text\tMoved", tab(2880, "clear") + tab(3600, "left", "dot"), "Child")
+      + paragraph("Dots\tPlain\tEnd", tab(2880, "left", "dot") + tab(4320));
+    const parts = await inspect(await convert(document(kind === "header" ? story : "", kind === "footer" ? story : "", styles), route));
+    assert.deepEqual(parts.filter(part => part.story === kind), [
+      {story: kind, stops: [2880], dottedStops: [2880], text: "Left\tRight"},
+      {story: kind, stops: [2880], text: "Reset\tRight"},
+      {story: kind, stops: [], text: "Adjacent\tDefault"},
+      {story: kind, stops: [3600], dottedStops: [3600], text: "Longer text\tMoved"},
+      {story: kind, stops: [2880, 4320], dottedStops: [2880], text: "Dots\tPlain\tEnd"}
+    ]);
+    assert.ok(parts.filter(part => part.story === "body").every(part => !part.dottedStops));
   });
 }

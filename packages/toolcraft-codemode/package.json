@@ -23,7 +23,7 @@
   "dependencies": {
     "toolcraft": "*",
     "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
-    "@poe-code/safe-js": "npm:@poe-platform/safe-js@0.0.5"
+    "@poe-code/safe-js": "https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-1.0.39.tgz"
   },
   "engines": {
     "node": ">=18.18"

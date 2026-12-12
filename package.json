@@ -971,7 +971,7 @@
     "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.5",
     "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
-    "@poe-code/safe-js": "npm:@poe-platform/safe-js@0.0.5",
+    "@poe-code/safe-js": "https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-1.0.39.tgz",
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
     "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.16",
     "@poe-code/agent-hook-config": "npm:@poe-platform/agent-hook-config@0.0.2",

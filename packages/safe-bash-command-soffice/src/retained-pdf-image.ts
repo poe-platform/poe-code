@@ -52,7 +52,14 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
       position += length;
     }
     const reduced = dimensions(width, height);
-    if (lossless && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
+    // LibreOffice PDFExtOutDevData::HasAdequateCompression compares the native
+    // stream against quality bands, using a strict integer compression ratio.
+    const targetRatio = quality > 95 ? 400 : quality > 90 ? 700 : quality > 85 ? 1000
+      : quality > 80 ? 1200 : quality > 75 ? 1500 : undefined;
+    const adequate = targetRatio !== undefined && components !== 4 && (width >= 32 || height >= 32)
+      && maxResolution === 0 && !image.crop?.some(value => value !== 0)
+      && Math.floor(400 * width * height / image.size) > targetRatio;
+    if ((lossless || adequate) && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
     decoded = await decodeJpegToStorage(source, storage, signal);
   } else return undefined;
   const reduced = dimensions(decoded.width, decoded.height);

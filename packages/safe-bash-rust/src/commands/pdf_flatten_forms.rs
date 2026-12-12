@@ -148,6 +148,13 @@ impl<'a> Fill<'_, 'a> {
         widget: &Dict<'a>,
         tree: &PageTree<'a>,
     ) -> Result<(), String> {
+        if self
+            .attr(widget, b"F")
+            .and_then(|v| v.number())
+            .is_some_and(|f| f.trunc().rem_euclid(4294967296.) as u32 & 3 != 0)
+        {
+            return Ok(());
+        }
         let [x, y, x2, y2] = self.numbers(widget, b"Rect");
         let (x, y) = (x.unwrap_or(50.), y.unwrap_or(700.));
         let parent = self.attr(widget, b"Parent");
@@ -382,7 +389,13 @@ impl<'a> Fill<'_, 'a> {
                 }
                 continue;
             }
-            if named && !location.is_some_and(|loc| baked.contains(&loc)) {
+            if named
+                && !location.is_some_and(|loc| baked.contains(&loc))
+                && !self
+                    .attr(&d, b"F")
+                    .and_then(|v| v.number())
+                    .is_some_and(|f| f.trunc().rem_euclid(4294967296.) as u32 & 3 != 0)
+            {
                 let [x, y] = self.numbers(&d, b"Rect");
                 let value = get(&d, b"V")
                     .or_else(|| get(&d, b"AS"))

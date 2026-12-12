@@ -74,7 +74,8 @@ fn sqlite_abs_does_not_apply_integer_overflow_to_real_or_text_values() {
             .exec_with_options(
                 "sqlite3 :memory:",
                 ExecOptions {
-                    stdin: Some(format!("SELECT abs({value});")),
+                    // Default CLI real-number formatting need not round-trip binary64.
+                    stdin: Some(format!("SELECT abs({value}) = 9223372036854775808.0;")),
                     ..Default::default()
                 },
             )
@@ -84,10 +85,7 @@ fn sqlite_abs_does_not_apply_integer_overflow_to_real_or_text_values() {
             (0, ""),
             "{value}"
         );
-        assert_eq!(
-            result.stdout.trim().parse::<f64>().unwrap(),
-            9223372036854775808.0
-        );
+        assert_eq!(result.stdout, "1\n", "{value}");
     }
 }
 

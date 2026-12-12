@@ -14,12 +14,15 @@ beforeEach(() => {
     "/repo/packages/engine/package.json": JSON.stringify({name:"engine",private:true,version:"0.0.1"})
   });
 });
-const metadata = vi.fn(async (name: string, registry: string) => ({name,version:name.endsWith("safe-fs")?"1.0.7":"0.0.2",dist:{tarball:registry+name+"/-/"+name.split("/").at(-1)+(name.endsWith("safe-fs")?"-1.0.7.tgz":"-0.0.2.tgz")},dependencies:{new:"2"}}));
+const metadata = vi.fn(async (name: string, registry: string) => {
+  const version = ["@poe-platform/safe-fs", "@poe-platform/safe-bash"].includes(name) ? "1.0.7" : "0.0.2";
+  return {name,version,dist:{tarball:registry+name+"/-/"+name.split("/").at(-1)+"-"+version+".tgz"},dependencies:{new:"2"}};
+});
 it("updates all manifests from each owning registry, preserving local workspaces, peers and unrelated data", async () => {
   metadata.mockClear(); const refresh=vi.fn();
   await updatePublishedPackages("/repo", metadata, refresh);
-  expect(metadata.mock.calls).toEqual(expect.arrayContaining([["@poe-platform/engine","https://npm.pkg.github.com/"],["@poe-platform/safe-fs","https://registry.npmjs.org/"]]));
-  expect(metadata).toHaveBeenCalledTimes(2);
+  expect(metadata.mock.calls).toEqual(expect.arrayContaining([["@poe-platform/engine","https://npm.pkg.github.com/"],["@poe-platform/safe-fs","https://registry.npmjs.org/"],["@poe-platform/safe-bash","https://registry.npmjs.org/"]]));
+  expect(metadata).toHaveBeenCalledTimes(3);
   expect(read("/repo/package.json").dependencies).toEqual({engine:"npm:@poe-platform/engine@0.0.1",local:"*",typescript:"^5.0.0"});
   const local=read("/repo/packages/safe-bash/package.json");
   expect(local.dependencies["@poe-code/safe-fs"]).toBe("https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz");
@@ -85,10 +88,12 @@ it.each(["1.0.6","1.0.7"])("updates independently versioned SafeJS %s alongside 
   expect(read("/repo/packages/safe-bash/package.json").dependencies["@poe-code/safe-fs"]).toBe("https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz");
 });
 
-it("still rejects mismatched SafeFS and Safe Bash releases before editing", async () => {
+it.each([false, true])("rejects mismatched Safe releases before editing, command depends on Bash: %s", async dependsOnBash => {
   const command="/repo/packages/safe-bash-command-example";
-  memoryFs.mkdirSync(command,{recursive:true});
-  write(command+"/package.json",{name:"safe-bash-command-example",private:true,version:"0.0.1",dependencies:{"@poe-platform/safe-bash":"npm:@poe-platform/safe-bash@1.0.6"}});
+  if (dependsOnBash) {
+    memoryFs.mkdirSync(command,{recursive:true});
+    write(command+"/package.json",{name:"safe-bash-command-example",private:true,version:"0.0.1",dependencies:{"@poe-platform/safe-bash":"npm:@poe-platform/safe-bash@1.0.6"}});
+  }
   const before=vol.toJSON();const refresh=vi.fn();
   await expect(updatePublishedPackages("/repo",async(name,registry)=>name.endsWith("safe-bash")?{name,version:"1.0.6"}:metadata(name,registry),refresh)).rejects.toThrow("matching versions");
   expect(vol.toJSON()).toEqual(before);expect(refresh).not.toHaveBeenCalled();

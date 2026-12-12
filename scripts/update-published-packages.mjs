@@ -37,6 +37,10 @@ export async function updatePublishedPackages(root, metadata, refreshLock) {
       edits.push({ entry, field, name, pin, dependency, registry });
     }
   }
+  for (const directory of ["safe-fs", "safe-bash"]) {
+    const name = "@poe-platform/" + directory;
+    requests.set(name, { name, registry: "https://registry.npmjs.org/" });
+  }
   const queue = [...requests.values()];
   const releases = new Map();
   await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
@@ -47,11 +51,8 @@ export async function updatePublishedPackages(root, metadata, refreshLock) {
       releases.set(name, release);
     }
   }));
-  const safeVersions = ["safe-fs", "safe-bash"].flatMap(name => {
-    const release = releases.get("@poe-platform/" + name);
-    return release ? [release.version] : [];
-  });
-  assert.ok(new Set(safeVersions).size <= 1, "SafeFS and Safe Bash must have matching versions; retry after the coordinated release finishes");
+  const safeVersions = ["safe-fs", "safe-bash"].map(name => releases.get("@poe-platform/" + name).version);
+  assert.equal(safeVersions[0], safeVersions[1], "SafeFS and Safe Bash must have matching versions; retry after the coordinated release finishes");
   const changes = [];
   for (const { entry, field, name, pin, dependency, registry } of edits) {
     const release = releases.get(dependency.name);

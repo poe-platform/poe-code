@@ -906,6 +906,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       if (name === "t") {
                         const inherited = await storyRuns?.runs.get(BigInt(element.name.start));
                         if (inherited !== undefined) {
+                          style.emboss = Boolean(inherited & (1n << 63n));
                           style.outline = Boolean(inherited & (1n << 62n));
                           style.bold = Boolean(inherited & 2n);
                           style.italic = Boolean(inherited & 4n);

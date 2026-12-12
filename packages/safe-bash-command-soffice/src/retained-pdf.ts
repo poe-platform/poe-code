@@ -1872,14 +1872,25 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const color = typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0";
               await pdf.append(`q\n${color} rg\n${finalLayout.left + run.x} ${baseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
             }
-            if (run.shadow) {
+            if (run.shadow && !run.emboss) {
               for (const shadow of docxTextShadow(run.text, finalLayout.left + run.x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning)) {
                 signal.throwIfAborted();
                 await pdf.append(serializeContentAst([shadow]));
               }
             }
-            await pdf.append(`q\n${rgb} rg\nBT\n${scale} 0 0 1 ${finalLayout.left + run.x} ${baseline} Tm\n`);
-            if (run.outline) await pdf.append(`2 Tr\n0.25 w\n${rgb} RG\n1 1 1 rg\n`);
+            await pdf.append(`q\n${run.emboss && rgb === "0 0 0" ? "1 1 1" : rgb} rg\nBT\n`);
+            if (run.emboss) {
+              let x = finalLayout.left + run.x, previous = "";
+              for (const character of run.text) {
+                if (previous) x += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * size * scale : 0)
+                  + docxCharacterSpacing(run.characterSpacing, size);
+                await pdf.emboss(docxEmbossPaths(character, x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, scale), rgb);
+                x += docxRunWidth(character, size, !!run.bold, !!run.italic, run.fontFamily) * scale;
+                previous = character;
+              }
+            }
+            await pdf.append(`${scale} 0 0 1 ${finalLayout.left + run.x} ${baseline} Tm\n`);
+            if (run.outline && !run.emboss) await pdf.append(`2 Tr\n0.25 w\n${rgb} RG\n1 1 1 rg\n`);
             let advance = 0, previous = "", segment = "";
             for (const char of run.text) {
               const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) : 0)

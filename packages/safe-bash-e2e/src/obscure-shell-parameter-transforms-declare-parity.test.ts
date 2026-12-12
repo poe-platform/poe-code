@@ -45,8 +45,12 @@ printf 'assoc=<%s>\\n' "\${assoc[@]@A}"
       assert.equal(
         res.stdout,
         [
-          'sparse=<declare -a sparse=([1]="one" [4]="four \\$dollar")>',
-          'assoc=<declare -Ar assoc=(["alpha"]="first val" ["beta"]="second")>',
+          'sparse=<declare>',
+          'sparse=<-a>',
+          'sparse=<sparse=([1]="one" [4]="four \\$dollar")>',
+          'assoc=<declare>',
+          'assoc=<-Ar>',
+          'assoc=<assoc=([alpha]="first val" [beta]="second" )>',
         ].join("\n") + "\n",
       );
     });

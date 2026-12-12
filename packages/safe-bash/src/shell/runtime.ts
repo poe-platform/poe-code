@@ -10020,11 +10020,20 @@ export class Runtime {
       if (!(part.length && binding?.assigned)) this.requireParameter(value === undefined ? undefined : shellValueText(value), parameterName, state, io, part.line);
       if (part.length) return this.valueLength(value ?? "", state, io);
       if (part.substring) return await this.substring(part, value, state, io) ?? "";
-      if (part.transform) return part.transform === "a" || part.transform === "A" || part.transform === "K" || part.transform === "k" ? this.variableMetaTransform(part, state, io) : value === undefined ? "" : this.transformValue(value, part.transform, state, io);
+      if (part.transform) {
+        if (part.transform === "a" || part.transform === "A" || part.transform === "K" || part.transform === "k") {
+          const value = await this.variableMetaTransform(part, state, io);
+          return Array.isArray(value) ? value.join("") : value;
+        }
+        return value === undefined ? "" : this.transformValue(value, part.transform, state, io);
+      }
       if (part.operator) return this.parameterPattern(part, value ?? "", state, io, hereString);
       return value ?? "";
     }
-    if (part.kind === "variable" && (part.transform === "a" || part.transform === "A" || part.transform === "K" || part.transform === "k")) return this.variableMetaTransform(part, state, io);
+    if (part.kind === "variable" && (part.transform === "a" || part.transform === "A" || part.transform === "K" || part.transform === "k")) {
+      const value = await this.variableMetaTransform(part, state, io);
+      return Array.isArray(value) ? value.join("") : value;
+    }
     if (part.kind === "variable" && (part.transform || memberPatternOperators.includes(part.operator ?? ""))) {
       const selector = getArraySelector(part);
       if (selector?.kind === "members" || part.name === "@" || part.name === "*") {
@@ -10116,7 +10125,7 @@ export class Runtime {
     if (state.depth + parameterDepth > this.budget.limits.maxSyntaxDepth) throw new ShellSyntaxError(`Syntax nesting exceeds ${this.budget.limits.maxSyntaxDepth}`, word.offset);
     return { ...io, parameterDepth };
   }
-  private async variableMetaTransform(part: Extract<WordPart, { kind: "variable" }> & { zshType?: boolean }, state: State, io: IO): Promise<ShellValue> {
+  private async variableMetaTransform(part: Extract<WordPart, { kind: "variable" }> & { zshType?: boolean }, state: State, io: IO): Promise<ShellValue | [prefix: string, value: string]> {
     const baseName = this.referenceName(state, part.name);
     const name = part.indirect ? shellValueText(state.variables[baseName] ?? "") : baseName;
     const binding = arrayStore(state)?.get(name);
@@ -10139,6 +10148,7 @@ export class Runtime {
     if (part.transform === "A") {
       if (!hasBindingOrVar) return "";
       if (binding) {
+        if (!binding.assigned) return [`declare -${flags || "a"} ${name}`, ""];
         const pairs: string[] = [];
         for (const idx of [...binding.values.keys()].sort((l, r) => l - r)) {
           const k = binding.associative ? binding.keys.get(binding.keyByIndex.get(idx)!)!.text.shellValue : String(idx);
@@ -10146,7 +10156,7 @@ export class Runtime {
           const qk = binding.associative ? shellValueText(await this.transformValue(k, "Q", state, io, "key")) : k;
           pairs.push(`[${qk}]=${shellValueText(await this.transformValue(v, "Q", state, io, "double"))}`);
         }
-        return `declare -${flags || "a"} ${name}=(${pairs.join(" ")}${binding.associative && pairs.length ? " " : ""})`;
+        return [`declare -${flags || "a"} ${name}=`, `(${pairs.join(" ")}${binding.associative && pairs.length ? " " : ""})`];
       }
       const rawVal = state.variables[name];
       if (rawVal === undefined) return flags ? `declare -${flags} ${name}` : "";
@@ -10871,12 +10881,13 @@ export class Runtime {
         }
       }};
     // Lists retain a leading whitespace boundary, so a following delimiter cannot create an empty field there.
-    const appendSplit = async (value: ShellValue, list = false): Promise<void> => {
+    const appendSplit = async (value: ShellValue, list = false, quoted = false): Promise<void> => {
       this.budget.cpuCheckpoint();
       if (shellValueByteLength(value) === 0) return;
-      if (arrayStore(state)?.get("IFS")) { append(value, true, true); return; }
-      const separators = this.ifs(state) ?? " \t\n";
-      const retainedSeparators = stateMonitor(state)?.values.get("IFS", separators) ?? separators;
+      if (arrayStore(state)?.get("IFS")) { append(value, !quoted, true); return; }
+      const ifs = this.ifs(state);
+      const separators = quoted && ifs === "" ? " \t\n" : ifs ?? " \t\n";
+      const retainedSeparators = quoted && ifs === "" ? separators : stateMonitor(state)?.values.get("IFS", separators) ?? separators;
       let byteSeparators = false;
       if (byteLocale(state.variables) && typeof retainedSeparators === "string") {
         const work = this.splitWork ??= { scanned: 0 };
@@ -10892,7 +10903,7 @@ export class Runtime {
           } else {
             if (splitBoundary) addField();
             splitBoundary = false;
-            append(piece.value, true, true);
+            append(piece.value, !quoted, true);
           }
         }
         return;
@@ -10927,7 +10938,7 @@ export class Runtime {
         } else {
           if (splitBoundary) addField();
           splitBoundary = false;
-          append(piece, true, true);
+          append(piece, !quoted, true);
         }
       }
       } finally { separatorScope.close(); }};
@@ -11003,9 +11014,22 @@ export class Runtime {
             append(tokens[pos]!, !part.quoted, true);
           }
         } else {
-          const value = await this.variableMetaTransform(part, state, partIO);
-          if (part.quoted || !split || this.ifs(state) === "") append(value, !part.quoted, quotedPresence || !split || shellValueByteLength(value) > 0);
-          else await appendSplit(value);
+          const transformed = await this.variableMetaTransform(part, state, partIO);
+          if (part.transform === "A" && part.quoted && split && selector?.kind === "members" && selector.separator === "@" && Array.isArray(transformed)) {
+            // Bash splits the declaration prefix using IFS, but protects the array contents.
+            await appendSplit(transformed[0], false, true);
+            if (transformed[1]) append(transformed[1], false, true);
+          } else {
+            const value = Array.isArray(transformed) ? transformed.join("") : transformed;
+            const emptyMembers = part.transform === "A" && split && selector?.kind === "members" && selector.separator === "@" && shellValueByteLength(value) === 0;
+            if (emptyMembers && quoteGroup) {
+              io[valueScope]?.reserve(32, 0);
+              emptyNameGroups ??= new Set<object>();
+              emptyNameGroups.add(quoteGroup);
+            }
+            if (part.quoted || !split || this.ifs(state) === "") append(value, !part.quoted, !emptyMembers && (quotedPresence || !split || shellValueByteLength(value) > 0));
+            else await appendSplit(value);
+          }
         }
       } else if (part.kind === "variable" && (split || io.nameExpansionContext === "case" && part.quoted && selector && selector.kind !== "element" && selector.separator === "@") && expandMembers && (part.quoted || this.ifs(state) === "" || !memberPatternOperators.includes(part.operator ?? "")) && (selector && selector.kind !== "element" && !part.length && (selector.kind === "members" ? !part.quoted || selector.separator === "@" : selector.separator === "@" && (part.quoted || this.ifs(state) === "")) || (part.transform || memberPatternOperators.includes(part.operator ?? "")) && part.name === "@" || (part.substring || ["#", "##", "%", "%%"].includes(part.operator ?? "") || !part.operator && !part.transform && !part.length) && !part.quoted && this.ifs(state) === "" && (part.name === "@" || part.name === "*"))) {
         const members = selector && selector.kind !== "element" ? await this.arrayMembers(part.name, state, io, selector.kind === "keys" || part.keys === true, part.substring) : part.substring ? await this.positionalSlice(part, state, partIO) : this.positionalValues(state);

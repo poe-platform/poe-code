@@ -185,7 +185,7 @@ impl<'a> PageSource<'a> {
     ) -> Option<(String, bool)> {
         if selector == "trailer" {
             // The merged security/catalog trailer omits xref-stream fields.
-            // Inspection exposes the actual latest revision dictionary.
+            // Inspection exposes the selected recovered or latest strict dictionary.
             let bytes = self.objects.bytes;
             let original = self.objects.recovered_trailer.clone().or_else(|| {
                 super::super::last_xref(bytes).and_then(|offset| {

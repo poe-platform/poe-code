@@ -120,12 +120,18 @@ pub(super) fn recover<'a>(
     }
     // Trailer security parameters must be selected before opening compressed members.
     let protected = trailers.iter().any(|t| t.get(b"Encrypt").is_some());
-    let mut selected = None;
+    let mut selected: Option<Value<'a>> = None;
     let mut score = None;
     let mut missing_page_tree = false;
     for t in trailers {
         if qpdf {
-            selected = Some(t);
+            // A later rootless trailer must not replace the trailer that
+            // supplies the recovered document's catalog and metadata.
+            if t.get(b"Root").is_some()
+                || selected.as_ref().is_none_or(|previous| previous.get(b"Root").is_none())
+            {
+                selected = Some(t);
+            }
             continue;
         }
         let Some(id) = t.get(b"Root").and_then(Value::reference) else {

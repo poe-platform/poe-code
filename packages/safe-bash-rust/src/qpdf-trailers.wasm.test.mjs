@@ -18,3 +18,25 @@ for (const fixture of fixtures) test(`qpdf trailer inspection matches qualified 
     assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
   } finally {await shell.dispose();}
 });
+
+test("qpdf recovered trailer selection preserves usable revisions and input bytes", async () => {
+  const {cases} = JSON.parse(readFileSync(new URL("../tests/fixtures/recovered-catalogs.json", import.meta.url), "utf8"));
+  const original = Buffer.from(cases["latest-trailer-no-root"].pdf, "base64");
+  for (const [suffix, expected] of [
+    ["", "<< /Root 1 0 R /Size 4 >>\n"],
+    ["trailer << /Root 1 0 R /Size 4 /Custom (latest) >>\n", "<< /Custom (latest) /Root 1 0 R /Size 4 >>\n"],
+    ["trailer << /Root 1 0 R /Size 4 /Custom (latest) >>\ntrailer << /Info 1 0 R >>\n", "<< /Custom (latest) /Root 1 0 R /Size 4 >>\n"],
+  ]) {
+    const bytes = Buffer.concat([original, Buffer.from(suffix)]);
+    const shell = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes}});
+    try {
+      for (const flags of ["", "--warning-exit-0"]) {
+        const result = await shell.exec(`qpdf in.pdf --show-object=trailer ${flags}`);
+        assert.equal(result.stdout, expected);
+        assert.equal(result.exitCode, flags === "--warning-exit-0" ? 0 : 3);
+        assert.ok(result.stderr.includes("Attempting to reconstruct cross-reference table"));
+        assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
+      }
+    } finally {await shell.dispose();}
+  }
+});

@@ -10,7 +10,7 @@ const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1
 function document(selection = "default", header = "HEADER preserved", rows = 1) {
   const selected = selection !== "default";
   return createStoredZipArchive({
-    "content.xml": new TextEncoder().encode(`<office:document-content ${namespaces}><office:automatic-styles>${selected ? `<style:style style:name="Body" style:family="paragraph" ${selection === "inherited" ? 'style:parent-style-name="Parent"' : 'style:master-page-name="Selected"'}/>` : ""}</office:automatic-styles><office:body><office:text>${Array.from({length: rows}, (_, i) => `<text:p${selected ? ' text:style-name="Body"' : ""}>ROUNDTRIP marker ${i}</text:p>`).join("")}</office:text></office:body></office:document-content>`),
+    "content.xml": new TextEncoder().encode(`<office:document-content ${namespaces}><office:automatic-styles>${selected ? `<style:style style:name="Body" style:family="paragraph" ${selection === "inherited" ? 'style:parent-style-name="Parent"' : 'style:master-page-name="Selected"'}/>` : ""}</office:automatic-styles><office:body><office:text>${Array.from({length: rows}, (_, i) => `<text:p${selected ? ' text:style-name="Body"' : ""}>P${i}</text:p>`).join("")}</office:text></office:body></office:document-content>`),
     "styles.xml": new TextEncoder().encode(`<office:document-styles ${namespaces}><office:styles><style:style style:name="Parent" style:family="paragraph" style:master-page-name="Selected"/></office:styles><office:master-styles><style:master-page style:name="Default"><style:header><text:p>${selected ? "WRONG HEADER" : header}</text:p></style:header></style:master-page><style:master-page style:name="Selected">${header ? `<style:header><text:p>${header}</text:p></style:header>` : ""}</style:master-page></office:master-styles></office:document-styles>`)
   });
 }
@@ -46,22 +46,22 @@ for (const route of ["command", "file"] as const) {
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output), body: string[] = [];
     assert.ok(pdf.pageCount >= 3);
-    for (let index = 0; index < pdf.pageCount; index++) {
-      const page = pdf.getPage(index), lines = pdf.extractPages()[index]!.blocks.flatMap(block => block.lines), headers = lines.filter(line => line.text === "HEADER & preserved");
+    for (const page of pdf.extractPages()) {
+      const lines = page.blocks.flatMap(block => block.lines), headers = lines.filter(line => line.text === "HEADER & preserved");
       assert.equal(headers.length, 1);
-      assert.ok(!page.extractText().includes("WRONG HEADER"));
-      for (const line of lines.filter(line => line.text.startsWith("ROUNDTRIP marker"))) {
+      assert.ok(lines.every(line => !line.text.includes("WRONG HEADER")));
+      for (const line of lines.filter(line => line.text.startsWith("P"))) {
         assert.ok(headers[0]!.bbox[1] > line.bbox[3]);
         body.push(line.text);
       }
     }
-    assert.deepEqual(body, Array.from({length: 120}, (_, i) => `ROUNDTRIP marker ${i}`));
+    assert.deepEqual(body, Array.from({length: 120}, (_, i) => `P${i}`));
   });
 
   it(`does not borrow an unselected master page's header (${route})`, async () => {
     const {result, diagnostic, output} = await convert(document("explicit", ""), route);
     assert.equal(result.exitCode, 0, diagnostic);
-    assert.equal(PdfDocument.load(output).extractText().trim(), "ROUNDTRIP marker 0");
+    assert.equal(PdfDocument.load(output).extractText().trim(), "P0");
   });
 
   for (const missing of ["styles", "master-pages", "paragraph-style"]) it(`handles absent ODT ${missing} (${route})`, async () => {
@@ -91,7 +91,7 @@ for (const route of ["command", "file"] as const) {
       const lines = page.blocks.flatMap(block => block.lines);
       for (const label of ["HEADER", "Second", "Third", "Fourth"]) assert.equal(lines.filter(line => line.text === label).length, 1);
       const bottom = lines.find(line => line.text === "Fourth")!.bbox[1];
-      assert.ok(lines.filter(line => line.text.startsWith("ROUNDTRIP marker")).every(line => line.bbox[3] < bottom));
+      assert.ok(lines.filter(line => line.text.startsWith("P")).every(line => line.bbox[3] < bottom));
     }
   });
 }

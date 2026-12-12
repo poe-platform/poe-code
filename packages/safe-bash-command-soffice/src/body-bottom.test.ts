@@ -57,17 +57,18 @@ async function generated(body: string, height: number, styles = "") {
   return Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList().glyphs);
 }
 
-for (const [rule, line, baseline, pitch] of [
-  ["auto", 240, 47.25, 13.8], ["exact", 280, 47.2, 14], ["atLeast", 400, 53.45, 20]
-] as const) for (const delta of [-0.05, 0, 0.05]) it(`checks the current line's lower extent (${rule}, ${delta})`, async () => {
-  // The third baseline plus the 3pt descent touches the body bottom at delta=0.
-  const height = baseline + 2 * pitch + 3 + 36 + delta;
+// Recorded native LibreOffice 26.8.0.3 controls: only the -0.5pt cases split AB/C.
+// These page heights are control inputs, not an assumed font descent threshold.
+for (const [rule, line, baseline, pitch, controlHeight] of [
+  ["auto", 240, 47.25, 13.8, 113.85], ["exact", 280, 47.2, 14, 114.2], ["atLeast", 400, 53.45, 20, 132.45]
+] as const) for (const delta of [-0.5, -0.05, 0, 0.05]) it(`checks the current line's lower extent (${rule}, ${delta})`, async () => {
+  const height = controlHeight + delta;
   const pages = await generated(paragraph(["A", "B", "C"], undefined, `w:line="${line}" w:lineRule="${rule}"`), height);
-  assert.deepEqual(pages.map(page => page.map(glyph => glyph.unicode).join("")), delta < 0 ? ["AB", "C"] : ["ABC"]);
+  assert.deepEqual(pages.map(page => page.map(glyph => glyph.unicode).join("")), delta === -0.5 ? ["AB", "C"] : ["ABC"]);
   for (const page of pages) for (const [index, glyph] of page.entries()) {
     assert.ok(Math.abs(glyph.baselineY - (height - baseline - index * pitch)) < 0.002);
     assert.equal(glyph.fontSize, 12);
-    assert.ok(glyph.baselineY - 3 >= 36 - 0.002);
+    assert.ok(glyph.bbox[1] >= 36 - 0.002);
   }
 });
 

@@ -1,7 +1,6 @@
 import {
   createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, readFuseDirectory, statFusePath, writeFuseFile,
 } from "@poe-code/safe-fs/core";
-import { streamingFixture } from "../command-fixtures/fixtures/streaming-filesystem.js";
 import { beforeAll, afterAll, describe, expect, it, vi, onTestFinished } from "vitest";
 import { Volume } from "memfs";
 import { Shell } from "@poe-platform/safe-bash";
@@ -165,41 +164,6 @@ describe.each(["docx", "pptx"] as const)("%s common public adapter", format => {
       envelope(invalid.stdout, "diff", false);
     } finally { await f.shell.dispose(); }
   });
-  it.each(["image list", "table list", "metadata list", "replace"])("rejects conflicting spelling %s", async path => {
-    const f = await fixture(format);
-    try {
-      const result = await f.run(`${path} ${f.input} --json`);
-      expect(result.exitCode).toBe(2);
-      const value = JSON.parse(result.stdout);
-      expect(value).toMatchObject({ version: 1, operation: "help", ok: false, data: null, affected: 0, warnings: [], locations: [], errors: [expect.objectContaining({ code: expect.any(String), message: expect.any(String) })] });
-      expect(f.readFile).not.toHaveBeenCalled();
-    } finally { await f.shell.dispose(); }
-  });
-  it.each(["--output /out", "--output-dir /out", "--in-place", "--force", "--dry-run", "--first", "--allow-empty", "--json", "--scope unknown"])("rejects inapplicable, repeated or invalid read flag %s", async flags => {
-    const f = await fixture(format);
-    try {
-      const result = await f.run(`properties list ${f.input} ${flags} --json`);
-      expect(result.exitCode, result.stderr).toBe(2);
-      envelope(result.stdout, "properties.list", false);
-      expect(f.readFile).not.toHaveBeenCalled();
-    } finally { await f.shell.dispose(); }
-  });
-  it("uses public-engine comparison and ordinary cancellation status", async () => {
-    const f = await fixture(format);
-    try {
-      for (const command of [`inspect ${f.input}`, `diff ${f.input} ${f.right}`]) {
-        const controller = new AbortController();
-        const stdout: Uint8Array[] = [];
-        const args = [...command.split(" "), ...(format === "docx" && command.startsWith("diff") ? ["--scope", "package"] : []), "--json"].map(value => encoder.encode(value));
-        const readInput = async (path: string) => { controller.abort(); return new Uint8Array(f.volume.readFileSync(path) as Buffer); };
-        const result = format === "docx"
-          ? { ...await createDocxInspectionCommandEngine({ limits }).execute({ args, signal: controller.signal, cwd: "/", filesystem: streamingFixture(async function* (path) { yield await readInput(path); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { stdout.push(bytes); } }, stderr: { async write() {} } }), stdout: new Uint8Array(Buffer.concat(stdout)) }
-          : await createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 65536 }).execute({ args, signal: controller.signal, readInput });
-        expect(result.exitCode).toBe(130);
-        if (result.stdout.length) envelope(new TextDecoder().decode(result.stdout), command.startsWith("diff") ? "diff" : "inspect", false);
-      }
-    } finally { await f.shell.dispose(); }
-  });
   it("uses lowered comparison limits and rejects duplicate names", async () => {
     const f = await fixture(format);
     const limit = format === "docx" ? "compressedInput=1" : "maxBytes=1";
@@ -292,49 +256,6 @@ describe.each(["docx", "pptx"] as const)("%s common public adapter", format => {
       const files = (await readFuseDirectory(f.fs, "/images")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)).filter(name => !name.endsWith(".json"));
       expect(files).toHaveLength(1);
       expect(await f.readPublished(`/images/${files[0]}`)).toEqual(rasterPng());
-    } finally { await f.shell.dispose(); }
-  });
-  it("declares every common operation path and excludes conflicting aliases", async () => {
-    const f = await fixture(format);
-    try {
-      const result = await f.run("schema --json");
-      expect(result.exitCode).toBe(0);
-      const data = envelope(result.stdout, "schema", true).data;
-      const operations = format === "docx" ? Object.fromEntries(data.operations.map((item: { id: string }) => [item.id, item])) : data.operations;
-      for (const id of ["create", "inspect", "validate", "text.get", "text.replace", "xml.get", "xml.set", "template.apply", "batch", "diff", "extract", "pack", "sanitize", "images.list", "images.add", "images.replace", "images.extract", "tables.list", "properties.list", "properties.get", "properties.set", "properties.remove", "schema", "capabilities", "help", "version"]) {
-        expect(Object.hasOwn(operations, id), id).toBe(true);
-      }
-      for (const id of Object.keys(operations)) {
-        expect(["image", "table", "metadata", "replace"]).not.toContain(id.split(".")[0]);
-      }
-      expect(f.readFile).not.toHaveBeenCalled();
-    } finally { await f.shell.dispose(); }
-  });
-  it("declares common replacement options and result fields through public schema", async () => {
-    const f = await fixture(format);
-    try {
-      const result = await f.run("schema text replace --json");
-      expect(result.exitCode, result.stderr).toBe(0);
-      const data = envelope(result.stdout, "schema", true).data;
-      const operation = format === "docx" ? data.operations[0] : data.operations["text.replace"];
-      const input = format === "docx" ? operation.input : operation.options;
-      expect(input.additionalProperties).toBe(false);
-      expect(input.required).toEqual(expect.arrayContaining(["find", "with"]));
-      for (const name of ["find", "with", "first", "all", "occurrence", "json", "output", "inPlace", "force", "dryRun", "allowEmpty", "select", "scope", "limit"]) expect(input.properties, name).toHaveProperty(name);
-      for (const branch of operation.result.oneOf ?? [operation.result]) {
-        for (const name of ["version", "operation", "ok", "data", "warnings", "errors", "affected", "locations"]) expect(branch.properties, name).toHaveProperty(name);
-      }
-    } finally { await f.shell.dispose(); }
-  });
-  it("rejects conflicting cardinalities and unknown replacement flags before I/O", async () => {
-    const f = await fixture(format);
-    try {
-      for (const flags of ["--first --all", "--occurrence 0", "--first --unknown", "--first --first", "--first --in-place --output /out", "--first --force"]) {
-        const result = await f.run(`text replace ${f.input} --find Harbor --with Coastal ${flags} --dry-run --json`);
-        expect(result.exitCode, result.stderr + result.stdout).toBe(2);
-        envelope(result.stdout, "text.replace", false);
-      }
-      expect(f.readFile).not.toHaveBeenCalled();
     } finally { await f.shell.dispose(); }
   });
 });

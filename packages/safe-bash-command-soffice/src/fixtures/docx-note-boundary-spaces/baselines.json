@@ -1,0 +1,397 @@
+{
+  "note-space-wrap-footnote-fit": {
+    "lines": [
+      {
+        "text": "1HH HH",
+        "top": 665.5,
+        "x": 90.1
+      },
+      {
+        "text": "HH HH",
+        "top": 689.3,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 717.45,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      643.05,
+      234.0,
+      643.55
+    ]
+  },
+  "note-space-wrap-footnote-wide": {
+    "lines": [
+      {
+        "text": "1HH HH",
+        "top": 665.5,
+        "x": 90.1
+      },
+      {
+        "text": "HH HH",
+        "top": 689.3,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 717.45,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      643.05,
+      234.0,
+      643.55
+    ]
+  },
+  "note-space-wrap-footnote-narrow": {
+    "lines": [
+      {
+        "text": "1HH",
+        "top": 641.7,
+        "x": 90.1
+      },
+      {
+        "text": "HH HH",
+        "top": 665.5,
+        "x": 90.1
+      },
+      {
+        "text": "HH",
+        "top": 689.3,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 717.45,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      619.25,
+      234.0,
+      619.75
+    ]
+  },
+  "note-space-wrap-footnote-short": {
+    "lines": [
+      {
+        "text": "1HH HH",
+        "top": 689.3,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 717.45,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      666.85,
+      234.0,
+      667.35
+    ]
+  },
+  "note-space-wrap-footnote-small": {
+    "lines": [
+      {
+        "text": "1HH HH",
+        "top": 675.75,
+        "x": 90.1
+      },
+      {
+        "text": "HH HH",
+        "top": 691.6,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 717.45,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      658.95,
+      234.0,
+      659.45
+    ]
+  },
+  "note-space-wrap-footnote-two-spaces": {
+    "lines": [
+      {
+        "text": "1HH HH",
+        "top": 665.5,
+        "x": 90.1
+      },
+      {
+        "text": "HH HH",
+        "top": 689.3,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 717.45,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      643.05,
+      234.0,
+      643.55
+    ]
+  },
+  "note-space-wrap-footnote-three-spaces": {
+    "lines": [
+      {
+        "text": "1HH HH",
+        "top": 665.5,
+        "x": 90.1
+      },
+      {
+        "text": "HH HH",
+        "top": 689.3,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 717.45,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      643.05,
+      234.0,
+      643.55
+    ]
+  },
+  "note-space-wrap-footnote-three-wide": {
+    "lines": [
+      {
+        "text": "1HH HH",
+        "top": 665.5,
+        "x": 90.1
+      },
+      {
+        "text": "HH HH",
+        "top": 689.3,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 717.45,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      643.05,
+      234.0,
+      643.55
+    ]
+  },
+  "note-space-wrap-endnote-fit": {
+    "lines": [
+      {
+        "text": "iHH HH",
+        "top": 142.35,
+        "x": 90.1
+      },
+      {
+        "text": "HH HH",
+        "top": 166.15,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 194.3,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      119.9,
+      234.0,
+      120.4
+    ]
+  },
+  "note-space-wrap-endnote-wide": {
+    "lines": [
+      {
+        "text": "iHH HH",
+        "top": 142.35,
+        "x": 90.1
+      },
+      {
+        "text": "HH HH",
+        "top": 166.15,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 194.3,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      119.9,
+      234.0,
+      120.4
+    ]
+  },
+  "note-space-wrap-endnote-narrow": {
+    "lines": [
+      {
+        "text": "iHH HH",
+        "top": 142.35,
+        "x": 90.1
+      },
+      {
+        "text": "HH HH",
+        "top": 166.15,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 194.3,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      119.9,
+      234.0,
+      120.4
+    ]
+  },
+  "note-space-wrap-endnote-short": {
+    "lines": [
+      {
+        "text": "iHH HH",
+        "top": 142.35,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 170.5,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      119.9,
+      234.0,
+      120.4
+    ]
+  },
+  "note-space-wrap-endnote-small": {
+    "lines": [
+      {
+        "text": "iHH HH HH",
+        "top": 136.7,
+        "x": 90.1
+      },
+      {
+        "text": "HH",
+        "top": 152.55,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 178.4,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      119.9,
+      234.0,
+      120.4
+    ]
+  },
+  "note-space-wrap-endnote-two-spaces": {
+    "lines": [
+      {
+        "text": "iHH HH",
+        "top": 142.35,
+        "x": 90.1
+      },
+      {
+        "text": "HH HH",
+        "top": 166.15,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 194.3,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      119.9,
+      234.0,
+      120.4
+    ]
+  },
+  "note-space-wrap-endnote-three-spaces": {
+    "lines": [
+      {
+        "text": "iHH HH",
+        "top": 142.35,
+        "x": 90.1
+      },
+      {
+        "text": "HH HH",
+        "top": 166.15,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 194.3,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      119.9,
+      234.0,
+      120.4
+    ]
+  },
+  "note-space-wrap-endnote-three-wide": {
+    "lines": [
+      {
+        "text": "iHH HH",
+        "top": 142.35,
+        "x": 90.1
+      },
+      {
+        "text": "HH HH",
+        "top": 166.15,
+        "x": 90.1
+      },
+      {
+        "text": "Second paragraph",
+        "top": 194.3,
+        "x": 90.1
+      }
+    ],
+    "separator": [
+      90.0,
+      119.9,
+      234.0,
+      120.4
+    ]
+  }
+}

@@ -181,6 +181,7 @@ export class DocxStoryLines<Image = never> {
   doNotExpandShiftReturn = false;
   tabStops: readonly DocxTabStop[] = [];
   private hasTab = false;
+  private overflowingSpace = 0;
   private runs: DocxStoryLine<Image>["runs"] = [];
   private line = "";
   private textX = 0;
@@ -213,6 +214,15 @@ export class DocxStoryLines<Image = never> {
     }
     const size = style.size ?? 11;
     for (const char of text) {
+      if (this.overflowingSpace) {
+        if (char === " ") continue;
+        if (char !== "\n") {
+          const breakSpace = this.overflowingSpace;
+          this.endLine(undefined, true);
+          const last = this.lines.at(-1)!.runs.at(-1);
+          if (last && "text" in last) last.breakSpace = breakSpace;
+        }
+      }
       if (char === "\n") {
         if (!this.line && !this.runs.length) this.runs.push({...style, text: "", x: this.textX});
         this.flushText();
@@ -250,6 +260,27 @@ export class DocxStoryLines<Image = never> {
       const width = expansion + docxRunWidth(char, size, !!style.bold, !!style.italic, style.fontFamily);
       let kern = style.autoKerning ? runKerning(this.line.slice(-1), char, !!style.bold, !!style.italic, style.fontFamily) * size : 0;
       if (this.width + width + kern > this.maximum - this.right && (this.line || this.runs.length || this.width > this.left)) {
+        if (char === " ") {
+          // A blank cannot displace a fitted word. Consume the boundary blank run,
+          // but defer the wrap so a paragraph end or explicit break adds no empty line.
+          this.overflowingSpace = width;
+          this.flushText();
+          for (let index = this.runs.length - 1; index >= 0; index--) {
+            const run = this.runs[index]!;
+            if (!("text" in run) || run.tabWidth !== undefined) break;
+            let end = run.text.length;
+            while (end && run.text[end - 1] === " ") end--;
+            if (end === run.text.length) break;
+            const previousWidth = this.width;
+            run.text = run.text.slice(0, end);
+            this.width = run.x + docxRunWidth(run.text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning);
+            this.overflowingSpace += previousWidth - this.width;
+            if (end) break;
+            this.runs.pop();
+          }
+          this.textX = this.width;
+          continue;
+        }
         const space = this.line.lastIndexOf(" ");
         if (space > 0) {
           const tail = this.line.slice(space + 1);
@@ -262,7 +293,6 @@ export class DocxStoryLines<Image = never> {
           this.width += docxRunWidth(tail, size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning);
         } else this.endLine(undefined, true);
         kern = style.autoKerning ? runKerning(this.line.slice(-1), char, !!style.bold, !!style.italic, style.fontFamily) * size : 0;
-        if (char === " " && !this.line) continue;
       }
       this.lineHeight = Math.max(this.lineHeight, style.size === undefined ? 15 : size * 1.15);
       if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
@@ -278,6 +308,7 @@ export class DocxStoryLines<Image = never> {
     this.line = "";
   }
   addImage(image: Image, width: number, height: number): void {
+    if (this.overflowingSpace) this.endLine(undefined, true);
     if (width > this.maximum) { height *= this.maximum / width; width = this.maximum; }
     if (this.width + width > this.maximum && (this.line || this.runs.length)) this.endLine();
     this.flushText();
@@ -312,6 +343,7 @@ export class DocxStoryLines<Image = never> {
     this.lines.push({height, runs: this.runs});
     this.usedHeight += height;
     this.hasTab = false;
+    this.overflowingSpace = 0;
     this.runs = []; this.width = this.left; this.textX = this.left; this.lineHeight = 0;
   }
 }

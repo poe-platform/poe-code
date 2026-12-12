@@ -6,12 +6,12 @@ import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseF
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createLibreofficeCommand, createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
-const routes = ["sync", "bytes", "file", "soffice", "libreoffice"] as const;
+const routes = ["sync", "soffice"] as const;
 const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const document = (body: string, margins: string) => createStoredZipArchive({
   "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>${margins}</w:sectPr></w:body></w:document>`)
 });
-async function convert(input: Uint8Array, route: typeof routes[number]) {
+async function convert(input: Uint8Array, route: typeof routes[number] | "bytes" | "file" | "libreoffice") {
   const original = input.slice(), previous = Uint8Array.of(1, 2, 3);
   const files = new Map([["/input.docx", input], ["/input.pdf", previous]]), fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
@@ -26,6 +26,29 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
   const output = route === "sync" || route === "bytes" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
   if (result.exitCode) assert.deepEqual(output, previous, "failure preserves the destination");
   return {output, exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : diagnostic};
+}
+
+for (const route of ["bytes", "file", "libreoffice"] as const) {
+  it(`preserves multipage DOCX margins through the ${route} wrapper`, async () => {
+    const input = document(p("Before") + '<w:p><w:r><w:t>First</w:t><w:br w:type="page"/><w:t>Second</w:t></w:r></w:p>' + p("After"),
+      '<w:pgMar w:left="1800" w:right="1200" w:top="720" w:bottom="1440"/>');
+    const actual = await convert(input, route), expected = await convert(input, "soffice");
+    assert.equal(actual.exitCode, 0, actual.stderr);
+    assert.equal(expected.exitCode, 0, expected.stderr);
+    const pdf = PdfDocument.load(actual.output), reference = PdfDocument.load(expected.output);
+    assert.equal(pdf.pageCount, 2);
+    assert.equal(reference.pageCount, 2);
+    for (let page = 0; page < pdf.pageCount; page++) {
+      assert.equal(pdf.getPage(page).width, reference.getPage(page).width);
+      assert.equal(pdf.getPage(page).height, reference.getPage(page).height);
+      assert.deepEqual(pdf.getPage(page).evaluateDisplayList(), reference.getPage(page).evaluateDisplayList());
+    }
+  });
+  it(`rejects invalid DOCX margins atomically through the ${route} wrapper`, async () => {
+    const result = await convert(document(p("Preserve me"), '<w:pgMar w:left="bad"/>'), route);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("margin"), result.stderr);
+  });
 }
 
 for (const route of routes) {

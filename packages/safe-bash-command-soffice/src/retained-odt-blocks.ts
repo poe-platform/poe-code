@@ -3,7 +3,7 @@ import { DocxStoryLines, type DocxStoryStyle } from "./docx-stories.js";
 import { retainOdtComment } from "./retained-odt-comments.js";
 import { docxFontDescent, docxParagraphAscent, rtfSuperscript } from "./docx-font-height.js";
 import { docxFontFamilies } from "./docx-run-font.js";
-import { odpCellBorders, type OdpCellBorders } from "./odp-cell-borders.js";
+import { odfCellBorders, type OdpCellBorders } from "./odp-cell-borders.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml } from "@poe-code/office-xml";
@@ -160,9 +160,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const span = await cellStyles.get(await key(name));
       if (!span) break;
       const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {borders?: Record<string, string>; parent?: string};
-      result = {...odpCellBorders(new Map(Object.entries(style.borders ?? {}))), ...result}; name = style.parent;
+      result = {...odfCellBorders(new Map(Object.entries(style.borders ?? {})), presentation), ...result}; name = style.parent;
     }
-    return {...odpCellBorders(defaultCellBorders), ...result};
+    return {...odfCellBorders(defaultCellBorders, presentation), ...result};
   };
   const verticalAlign = async (name: string | undefined): Promise<string | undefined> => {
     let remaining = styleCount + 1;
@@ -815,7 +815,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           covered = colSpan - 1; rowColumns += colSpan;
           const styleName = await attribute(cell, "style-name", 4096), padding = await margins(styleName, "padding", true);
           await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell, true), false, true, await cellFill(styleName), undefined, undefined,
-            {...padding, top: padding.top ?? 6, bottom: padding.bottom ?? 6}, colSpan, presentation ? await cellBorders(styleName) : undefined);
+            {...padding, top: padding.top ?? 6, bottom: padding.bottom ?? 6}, colSpan, await cellBorders(styleName));
         }
         if (covered) blocks.hasUnsupportedOdtTable = true;
         columns = Math.max(columns, rowColumns);

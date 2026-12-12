@@ -8,7 +8,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from 
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
-const document = (body: string) => createStoredZipArchive({"content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="Large" style:family="paragraph"><style:text-properties fo:font-size="24pt"/></style:style><style:style style:name="Small" style:family="text"><style:text-properties fo:font-size="8pt"/></style:style></office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`)});
+const document = (body: string) => createStoredZipArchive({"content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:default-style style:family="table-cell"><style:table-cell-properties fo:background-color="#ffffff"/></style:default-style><style:style style:name="Large" style:family="paragraph"><style:text-properties fo:font-size="24pt"/></style:style><style:style style:name="Small" style:family="text"><style:text-properties fo:font-size="8pt"/></style:style></office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`)});
 async function convert(input: Uint8Array) {
   const fs = createMemoryFuseFileSystem();
   try {
@@ -41,7 +41,8 @@ it("wraps authored cell sizes and grows rows without clipping", async () => {
   const lines = [...new Set(glyphs.map(g => g.baselineY))];
   assert.ok(lines.length > 1);
   for (let i = 1; i < lines.length; i++) assert.ok(lines[i - 1]! - lines[i]! >= 24);
-  const frame = display.paths[0]!.segments[0]!;
+  // Measure the authored cell fill; unbordered ODT cells have no frame stroke.
+  const frame = display.paths.find(path => path.fillColor)!.segments[0]!;
   assert.equal(frame.kind, "rect");
   if (frame.kind !== "rect") throw new Error("Missing cell frame");
   assert.ok(glyphs.every(g => g.bbox[0] >= frame.x && g.bbox[2] <= frame.x + frame.width + 0.002 && g.bbox[1] >= frame.y && g.bbox[3] <= frame.y + frame.height));

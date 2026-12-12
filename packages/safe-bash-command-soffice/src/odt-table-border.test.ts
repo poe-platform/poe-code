@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createStoredZipArchive, runSofficeFileCli } from "./index.js";
+
+async function convert(input: Uint8Array) {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.odt", input);
+    let diagnostic = "";
+    const result = await runSofficeFileCli(["--headless", "--convert-to", "pdf", "/input.odt"], {
+      filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes) {diagnostic += new TextDecoder().decode(bytes);}}
+    });
+    assert.equal(result.exitCode, 0, diagnostic);
+    assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
+    return PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList();
+  } finally { await fs.destroy(); }
+}
+
+it("preserves recorded Writer no-border and 2pt red borders without changing table content or geometry", async () => {
+  // Recorded @matbee/libreoffice-converter 2.7.2 / LibreOfficeDev 24.8.8.0.0:
+  // explicit none emits no paths; authored 2pt solid #ff0000 emits red 2pt strokes.
+  const plain = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-table-layout-plain.odt", import.meta.url))));
+  const bordered = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-table-layout-border.odt", import.meta.url))));
+  assert.equal(plain.paths.filter(path => path.strokeColor).length, 0);
+  const paths = bordered.paths.filter(path => path.strokeColor);
+  assert.equal(paths.length, 6);
+  for (const path of paths) {
+    assert.deepEqual(path.strokeColor, {r: 1, g: 0, b: 0});
+    assert.equal(path.strokeWidth, 2);
+  }
+  assert.equal(plain.glyphs.map(glyph => glyph.unicode).join(""), "R1C1R1C2R2C1R2C2After");
+  assert.deepEqual(bordered.glyphs, plain.glyphs);
+});
+
+function styled(attributes: string, parent = 'fo:border="2pt solid #ff0000"', defaults = "") {
+  const namespaces = 'xmlns:office="office" xmlns:style="style" xmlns:table="table" xmlns:text="text" xmlns:fo="fo"';
+  return createStoredZipArchive({
+    "styles.xml": new TextEncoder().encode(`<office:document-styles ${namespaces}><office:styles><style:default-style style:family="table-cell"><style:table-cell-properties ${defaults}/></style:default-style><style:style style:name="Parent" style:family="table-cell"><style:table-cell-properties ${parent}/></style:style></office:styles></office:document-styles>`),
+    "content.xml": new TextEncoder().encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="Cell" style:family="table-cell" style:parent-style-name="Parent"><style:table-cell-properties ${attributes}/></style:style></office:automatic-styles><office:body><office:text><table:table><table:table-row><table:table-cell table:style-name="Cell"><text:p>A</text:p></table:table-cell></table:table-row></table:table></office:text></office:body></office:document-content>`)
+  });
+}
+
+it("inherits Writer cell borders and independently overrides sides including none", async () => {
+  const paths = (await convert(styled('fo:border-left="none" fo:border-top="1pt solid #0000ff"'))).paths.filter(path => path.strokeColor);
+  assert.equal(paths.length, 3);
+  const blue = paths.filter(path => path.strokeColor?.b === 1), red = paths.filter(path => path.strokeColor?.r === 1);
+  assert.equal(blue.length, 1); assert.equal(blue[0]!.strokeWidth, 1);
+  assert.equal(red.length, 2); assert.ok(red.every(path => path.strokeWidth === 2));
+  const [start, end] = blue[0]!.segments;
+  assert.ok(start?.kind === "move" && end?.kind === "line" && start.y === end.y);
+  assert.equal((await convert(styled('fo:border="none"'))).paths.filter(path => path.strokeColor).length, 0);
+});
+
+it("uses authored default borders without inventing unspecified edges", async () => {
+  assert.equal((await convert(styled("", ""))).paths.filter(path => path.strokeColor).length, 0);
+  const paths = (await convert(styled('fo:border-left="none"', "", 'fo:border-left="2pt solid #ff0000" fo:border-bottom="1pt solid #0000ff"'))).paths.filter(path => path.strokeColor);
+  assert.equal(paths.length, 1);
+  assert.deepEqual(paths[0]!.strokeColor, {r: 0, g: 0, b: 1});
+  assert.equal(paths[0]!.strokeWidth, 1);
+});
+
+for (const mode of ["cancel", "budget"] as const) it(`preserves existing output and source on ODT border export ${mode}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const input = styled(""), previous = Uint8Array.of(1, 2, 3), failure = new Error("cancelled");
+  try {
+    await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
+    const filesystem = mode === "cancel" ? {...fs, async publish(...args: Parameters<NonNullable<typeof fs.publish>>) {
+      controller.abort(failure); return fs.publish!(...args);
+    }} : fs;
+    await assert.rejects(runSofficeFileCli(["--convert-to", "pdf", "/input.odt"], {
+      filesystem, signal: controller.signal, limits: mode === "budget" ? {maxOutputBytes: 10} : {},
+      stdout: {async write() {}}, stderr: {async write() {}}
+    }), error => mode === "budget" ? error instanceof RangeError : error === failure);
+    assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+  } finally { await fs.destroy(); }
+});

@@ -4,7 +4,7 @@ import type { RetainedTable } from "./retained-blocks.js";
 interface Border { width: number; color: string }
 export type OdpCellBorders = Partial<Record<"top" | "right" | "bottom" | "left", Border | null>>;
 
-export function odpCellBorders(attributes: Map<string, string>): OdpCellBorders {
+export function odfCellBorders(attributes: Map<string, string>, presentation: boolean): OdpCellBorders {
   const result: OdpCellBorders = {};
   for (const edge of ["top", "right", "bottom", "left"] as const) {
     const value = attributes.get(`border-${edge}`) ?? attributes.get("border");
@@ -14,12 +14,12 @@ export function odpCellBorders(attributes: Map<string, string>): OdpCellBorders 
     const color = parts.find(part => part.startsWith("#")) ?? "#000000";
     const length = parts.find(part => part !== "solid" && !part.startsWith("#"));
     if (!parts.includes("solid") || color.length !== 7 || ![...color.slice(1)].every(char => "0123456789abcdefABCDEF".includes(char)))
-      throw new Error("Unsupported ODP cell border");
+      throw new Error("Unsupported ODF cell border");
     const points = odtLength(length);
-    if (points < 0) throw new Error("Invalid ODP cell border width");
+    if (points < 0) throw new Error("Invalid ODF cell border width");
     // Impress imports the ODF length into hundredths of a millimetre, then
     // uses that integer as SvxBorderLine twips (LO core d1c9e0e4e1d).
-    const width = Math.min(65535, Math.round(points * 2540 / 72)) / 20;
+    const width = presentation ? Math.min(65535, Math.round(points * 2540 / 72)) / 20 : points;
     result[edge] = width ? {width, color: color.slice(1).toLowerCase()} : null;
   }
   return result;

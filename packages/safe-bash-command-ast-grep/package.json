@@ -29,7 +29,7 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
     "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.12",
     "yaml": "2.9.0",
     "picomatch": "^4.0.3",

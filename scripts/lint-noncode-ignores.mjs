@@ -448,7 +448,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash/tests/integration/expr-public-independent-20260827/component-execution-v4-blocker/**",
   "packages/safe-bash/tests/integration/expr-public-independent-20260827/component-execution-v5-result/**",
   "packages/safe-bash/tests/integration/expr-public-independent-20260827/r21-n04-reconciliation-v1-result/**",
-  "packages/safe-bash/tests/integration/first-read-canonical-migration-20260827/**",
   "packages/safe-bash/tests/integration/html-public-admission-rss-diagnosis-20260827/execution-01/**",
   "packages/safe-bash/tests/integration/html-public-admission-v2-independent-20260827/execution/**",
   "packages/safe-bash/tests/integration/html-public-independent-20260827/actual34-v1/execution-01/**",

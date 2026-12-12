@@ -445,7 +445,7 @@ EOF
       assert.equal(r.exitCode, 0);
       assert.equal(
         r.stdout,
-        "func=dump_stack outer_fn|c0=6 outer_fn ./inner.sh|c1=8 source ./inner.sh\n"
+        "func=dump_stack outer_fn source source main|c0=6 outer_fn ./inner.sh|c1=8 source ./inner.sh\n"
       );
     });
   });

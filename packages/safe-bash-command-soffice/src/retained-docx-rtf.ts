@@ -58,7 +58,10 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     }
   }
   const stories = await document.sectionStories(0);
-  for (const kind of ["header", "footer"] as const) for (const part of stories?.[kind] ?? []) if (("text" in part || "field" in part) && part.sourceFontFamily) await fontId(part.sourceFontFamily);
+  for (const kind of ["header", "footer"] as const) for (const part of stories?.[kind] ?? []) {
+    const font = "alignment" in part ? part.paragraphFont : "text" in part || "field" in part ? part : undefined;
+    if (font?.sourceFontFamily) await fontId(font.sourceFontFamily);
+  }
   const escape = (value: string, instruction = false) => {
     let text = "";
     for (let at = 0; at < value.length; at++) {
@@ -97,6 +100,9 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       await style(image ? {...font, size: font.size ?? 11} : {size: font.size, sourceFontFamily: font.sourceFontFamily});
     }
   }
+  let storyStyle = paragraphStyle;
+  for (const kind of ["header", "footer"] as const) for (const part of stories?.[kind] ?? [])
+    if ("alignment" in part && part.paragraphFont) await style(part.paragraphFont);
   await append("}\n");
   paragraphStyle = 0;
   // RGB keys and palette indices live in paged storage, including explicit black.
@@ -199,13 +205,13 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     for (const part of stories[kind]) {
       await yieldTurn(signal);
       if ("alignment" in part) {
-        await append(`\\pard\\plain\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : "ql"}${part.before === undefined ? "" : `\\sb${Math.round(part.before * 20)}`}${part.after === undefined ? "" : `\\sa${Math.round(part.after * 20)}`}`);
+        await append(`\\pard\\plain${part.paragraphFont ? `\\s${++storyStyle}` : ""}\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : "ql"}${part.before === undefined ? "" : `\\sb${Math.round(part.before * 20)}`}${part.after === undefined ? "" : `\\sa${Math.round(part.after * 20)}`}`);
         if (part.lineSpacing) await append(`\\sl${part.lineSpacing.rule === "exact" ? -part.lineSpacing.line : part.lineSpacing.line}\\slmult${part.lineSpacing.rule === "auto" ? 1 : 0}`);
         for (const position of part.tabStopsTwips ?? []) await append(`\\tx${position}`);
         await append(" ");
       }
       else if ("text" in part || "field" in part) {
-        await append(`{\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`} `);
+        await append(`{\\plain\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`} `);
         await append("field" in part ? `{\\field{\\*\\fldinst ${part.field}${part.numberFormat ? ` \\\\* ${part.numberFormat}` : ""}}{\\fldrslt ${part.numberFormat === "ROMAN" ? "I" : part.numberFormat === "roman" ? "i" : "1"}}}` : part.text.split("\n").map(text => escape(text)).join("\\par\n"));
         await append("}");
       }

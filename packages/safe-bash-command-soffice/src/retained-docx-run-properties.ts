@@ -40,7 +40,7 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
 }
 
 /** Index run flags, half-point size and color by source text position, using bounded backing storage. */
-export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false): Promise<IntegerTable | undefined> {
+export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false): Promise<{runs: IntegerTable; paragraphStyles: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) {
     if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "strike", "sz", ...(pdf ? ["color", "kern"] : [])], true, true)) { found = true; break; }
@@ -53,7 +53,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
   let definitions: RetainedXmlDocument | undefined, failed = true;
   try {
     definitions = styles ? await open(styles) : undefined;
-    const names = new SpanMap(storage, context.signal), runProperties = new IntegerTable(storage), scopes = new IntegerTable(storage);
+    const names = new SpanMap(storage, context.signal), runProperties = new IntegerTable(storage), paragraphStyles = new IntegerTable(storage), scopes = new IntegerTable(storage);
     const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of source) { context.signal.throwIfAborted(); await storage.append(bytes); size += bytes.length; }
@@ -140,6 +140,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (await word(document, node, "p")) {
         const selector = await child(document, await child(document, node, "pPr"), "pStyle");
         active = await inherit(await lookup(document, selector) ?? defaultStyle, defaults);
+        await paragraphStyles.set(BigInt(node.name.start), active);
         // Paragraph-mark formatting does not become the default for child runs.
         const markSize = await size(document, await child(document, await child(document, node, "pPr"), "rPr"));
         await runProperties.set(BigInt(node.name.start), markSize === undefined ? active : (active & ~(2047n << 5n)) | (markSize << 5n));
@@ -160,7 +161,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       await scopes.set(BigInt(depth), active);
     }
     failed = false;
-    return runProperties;
+    return {runs: runProperties, paragraphStyles};
   } finally {
     try { await definitions?.close().catch(error => { if (!failed) throw error; }); }
     finally { await document.close().catch(error => { if (!failed) throw error; }); }

@@ -432,7 +432,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       else if (name !== "t" && run.end === run.open) span = name === "tab" ? tab : newline;
       if (!span) continue;
       if (plainText && name === "br" && await fieldValue(await xml.attribute(run, "type")) === "page") pageBreaks++;
-      const inherited = (name === "t" || math || resolveNotes.has(name)) ? await runProperties?.get(BigInt(run.name.start)) ?? 0n : 0n;
+      const inherited = (name === "t" || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
       if (inherited & 1n && !resolveNotes.has(name)) {
         const source = span, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
         span = await retain((async function* () {
@@ -446,9 +446,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (name === "fldSimple") for await (const cached of xml.elements(run.open + 1, run.end, ["r"], true)) { current = cached; break; }
         if (math || (current?.first ?? -1) !== styledOwner) {
           bold = false; italic = false; strike = false; underline = 0; underlineColor = undefined; color = undefined; highlight = false; verticalAlign = undefined; size = undefined; styledOwner = current?.first ?? -1;
-          fontFamily = (math || current) && fonts ? docxFontFamilies[Number(await fonts.get(BigInt((math ? run : current!).first * 3))) - 1] : undefined;
-          sourceFontPosition = current && fonts ? Number(await fonts.get(BigInt(current.first * 3 + 1)) ?? 0n) : 0;
-          sourceFontSize = current && fonts ? Number(await fonts.get(BigInt(current.first * 3 + 2)) ?? 0n) : 0;
+          fontFamily = (math || current) && fonts ? docxFontFamilies[Number(await fonts.runs.get(BigInt((math ? run : current!).first * 3))) - 1] : undefined;
+          sourceFontPosition = current && fonts ? Number(await fonts.runs.get(BigInt(current.first * 3 + 1)) ?? 0n) : 0;
+          sourceFontSize = current && fonts ? Number(await fonts.runs.get(BigInt(current.first * 3 + 2)) ?? 0n) : 0;
           if (current) ({bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size} = await runStyle(current));
         }
         if (inherited & 8n) {
@@ -749,8 +749,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const name = await story.name(token.range);
                 if (name === "r") {
                   style = {};
-                  const position = await storyFonts?.get(BigInt(index * 3 + 1));
-                  const size = await storyFonts?.get(BigInt(index * 3 + 2));
+                  const position = await storyFonts?.runs.get(BigInt(index * 3 + 1));
+                  const size = await storyFonts?.runs.get(BigInt(index * 3 + 2));
                   if (position !== undefined && size !== undefined)
                     style.sourceFontFamily = new TextDecoder().decode(await storage.read(Number(position), Number(size)));
                 }
@@ -765,7 +765,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     const bytes = await storage.read(position + 1, count * 8), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
                     for (let index = 0; index < count; index++) tabStops.push(view.getFloat64(index * 8));
                   }
+                  const paragraphRun = await storyRuns?.paragraphStyles.get(BigInt(token.range.start)) ?? 0n;
+                  const fontPosition = Number(await storyFonts?.paragraphStyles.get(key * 3n + 1n) ?? 0n);
+                  const fontLength = Number(await storyFonts?.paragraphStyles.get(key * 3n + 2n) ?? 0n);
+                  const paragraphSize = Number((paragraphRun >> 5n) & 2047n) / 2;
                   content.parts.push({
+                    ...(paragraphSize || fontLength || (paragraphRun & 6n) ? {paragraphFont: {
+                      ...(paragraphSize ? {size: paragraphSize} : {}),
+                      ...(fontLength ? {sourceFontFamily: new TextDecoder().decode(await storage.read(fontPosition, fontLength))} : {}),
+                      bold: Boolean(paragraphRun & 2n), italic: Boolean(paragraphRun & 4n)
+                    }} : {}),
                     alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
                     ...(tabStops.length ? {tabStopsTwips: tabStops} : {}),
                     ...(before === undefined ? {} : {before: Number(before - 1n) / 20}),
@@ -843,7 +852,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     if (name === "fldChar") content.marker(await value(story, element, "fldCharType"), style);
                     if (name === "t" || name === "instrText") {
                       if (name === "t") {
-                        const inherited = await storyRuns?.get(BigInt(element.name.start));
+                        const inherited = await storyRuns?.runs.get(BigInt(element.name.start));
                         if (inherited !== undefined) {
                           style.bold = Boolean(inherited & 2n);
                           style.italic = Boolean(inherited & 4n);
@@ -983,10 +992,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   await content.add(await literal(name === "endnoteRef" ? "\0" : name === "br" ? "\f" : "\v")); length++;
                 }
                 if (name === "tab") { await content.add(tab); length++; }
-                if (name === "r") { family = Number(await noteFonts?.get(BigInt(element.first * 3)) ?? 0n); underline = 0; highlight = undefined; }
+                if (name === "r") { family = Number(await noteFonts?.runs.get(BigInt(element.first * 3)) ?? 0n); underline = 0; highlight = undefined; }
                 if (name === "u") underline = docxRunUnderline(setting);
                 if (name === "highlight") highlight = docxNoteHighlight(setting);
-                const properties = await noteRuns?.get(BigInt(element.name.start)) ?? 0n;
+                const properties = await noteRuns?.runs.get(BigInt(element.name.start)) ?? 0n;
                 const halfPoints = Number((properties >> 5n) & 2047n);
                 if (name === `${kind}Ref`) { markers++; labelRun = properties; labelFamily = family; }
                 if (name === "t" || name === "cr" || name === "br" && setting !== "page") {
@@ -1166,7 +1175,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
     } finally { try { await theme?.xml.close(); } finally { await settings?.xml.close(); } }
     if (documentBlocks) {
-      const font = await runProperties?.get(0n) ?? 0n, family = Number(await fonts?.get(0n) ?? 0n);
+      const font = await runProperties?.runs.get(0n) ?? 0n, family = Number(await fonts?.runs.get(0n) ?? 0n);
       const size = Number((font >> 5n) & 2047n) / 2 || 11;
       noteSeparatorHeight = docxLineAdvance(docxFontHeight(size, !!(font & 2n), !!(font & 4n), docxFontFamilies[family - 1]), undefined);
     }
@@ -1395,9 +1404,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   Number(await paragraphProperties?.spacing.get(spacingIndex + 3n) ?? 0n),
                   Number(await paragraphProperties?.spacing.get(spacingIndex) ?? 0n),
                   Number(await paragraphProperties?.spacing.get(spacingIndex + 1n) ?? 0n),
-                  Number(((await runProperties?.get(BigInt(paragraph.name.start)) ?? 0n) >> 5n) & 2047n) / 2,
-                  Number(await fonts?.get(BigInt(paragraph.first * 3 + 1)) ?? 0n),
-                  Number(await fonts?.get(BigInt(paragraph.first * 3 + 2)) ?? 0n)].forEach((value, index) => view.setFloat64(index * 8, value));
+                  Number(((await runProperties?.runs.get(BigInt(paragraph.name.start)) ?? 0n) >> 5n) & 2047n) / 2,
+                  Number(await fonts?.runs.get(BigInt(paragraph.first * 3 + 1)) ?? 0n),
+                  Number(await fonts?.runs.get(BigInt(paragraph.first * 3 + 2)) ?? 0n)].forEach((value, index) => view.setFloat64(index * 8, value));
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };
@@ -1617,8 +1626,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
         if (documentBlocks) await documentBlocks.setParagraphFont(firstBlock!, documentBlocks.snapshot().count,
-          await runProperties?.get(BigInt(block.name.start)) ?? 0n,
-          {position: Number(await fonts?.get(BigInt(block.first * 3 + 1)) ?? 0n), size: Number(await fonts?.get(BigInt(block.first * 3 + 2)) ?? 0n)});
+          await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n,
+          {position: Number(await fonts?.runs.get(BigInt(block.first * 3 + 1)) ?? 0n), size: Number(await fonts?.runs.get(BigInt(block.first * 3 + 2)) ?? 0n)});
         if (documentBlocks && justification) await documentBlocks.setImageAlignment(firstBlock!, documentBlocks.snapshot().count, justification);
         if (documentBlocks) await documentBlocks.setOutline(firstBlock!, documentBlocks.snapshot().count, Number(await outlineLevels?.get(BigInt(block.first)) ?? 0n));
         if (documentBlocks && keepNext) await documentBlocks.setKeepNext(firstBlock!, documentBlocks.snapshot().count);

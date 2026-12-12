@@ -933,3 +933,28 @@ test("safe-bash imports GnuPG certificates and verifies a binary signature from 
     await ts.dispose();
   }
 });
+
+test("Pandoc plain wrapping matches native across sustained paragraphs", async (t) => {
+  const pandoc = nativePandoc();
+  const ts = await SafeBashE2EHarness.create({backend: "typescript"});
+  const rust = new RustWasmBash({forceNative: true});
+  const input = "one two three four five\n\n".repeat(100);
+  try {
+    for (const columns of [["--columns=8"], ["--columns", "8"]]) {
+      for (const wrap of ["auto", "none"]) {
+        const args = ["-f", "gfm", "-t", "plain", ...columns, `--wrap=${wrap}`];
+        const start = performance.now();
+        const [status, expected, error] = await runLinuxCommand(pandoc, args, input);
+        assert.equal(status, 0, error.toString());
+        t.diagnostic(`native ${args.join(" ")}: ${(performance.now() - start).toFixed(1)}ms`);
+        for (const [name, shell] of [["TypeScript", ts.shell], ["forceNative Rust/Wasm", rust]] as const) {
+          const start = performance.now();
+          const result = await shell.exec("pandoc " + args.join(" "), {stdin: input});
+          assert.equal(result.exitCode, 0, result.stderr);
+          assert.equal(result.stdout, expected.toString(), name);
+          t.diagnostic(`${name} ${args.join(" ")}: ${(performance.now() - start).toFixed(1)}ms`);
+        }
+      }
+    }
+  } finally {await ts.dispose(); await rust.dispose();}
+});

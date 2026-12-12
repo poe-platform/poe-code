@@ -80,7 +80,7 @@ test("Pandoc plain wrapping parity and sustained paragraph timings", async (t) =
     return { fs, shell: new Shell({ fs, cwd: "/" }).use(pandocCommands()) };
   };
   const ts = createCompanion().shell;
-  const rust = new RustWasmBash({ forceNative: false, cwd: "/", companionFactory: createCompanion });
+  const rust = new RustWasmBash({ forceNative: true, cwd: "/" });
   try {
     for (const sample of plainWrapCases) {
       for (const columns of [["--columns=8"], ["--columns", "8"]]) {
@@ -92,7 +92,7 @@ test("Pandoc plain wrapping parity and sustained paragraph timings", async (t) =
             assert.equal(execFileSync(process.env.PANDOC_BIN, args, { input: sample.input, encoding: "utf8" }), expected);
             if (sample.name === "sustained paragraphs") t.diagnostic(`native ${args.join(" ")}: ${(performance.now() - start).toFixed(1)}ms`);
           }
-          for (const [name, shell] of [["TypeScript", ts], ["bridged Rust/Wasm", rust]] as const) {
+          for (const [name, shell] of [["TypeScript", ts], ["forceNative Rust/Wasm", rust]] as const) {
             const start = performance.now();
             const result = await shell.exec(`pandoc ${args.join(" ")}`, { stdin: sample.input });
             assert.equal(result.exitCode, 0, result.stderr);
@@ -107,7 +107,7 @@ test("Pandoc plain wrapping parity and sustained paragraph timings", async (t) =
   }
 });
 
-test("forceNative rejects plain Pandoc wrapping before writing output", async () => {
+test("forceNative writes wrapped plain output files", async () => {
   const rust = new RustWasmBash({ forceNative: true, cwd: "/" });
   try {
     for (const columns of ["--columns=8", "--columns 8"]) {
@@ -116,10 +116,10 @@ test("forceNative rejects plain Pandoc wrapping before writing output", async ()
         const result = await rust.exec(`pandoc -f gfm -t plain ${columns} --wrap=${wrap} -o /result`, {
           stdin: plainWrapCases[0].input,
         });
-        assert.notEqual(result.exitCode, 0);
+        assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stdout, "");
-        assert.match(result.stderr, /requires the TypeScript safe-bash bridge/);
-        assert.equal(new TextDecoder().decode(await readFuseFile(rust.fs, "/result")), "existing output");
+        assert.equal(new TextDecoder().decode(await readFuseFile(rust.fs, "/result")),
+          wrap === "auto" ? plainWrapCases[0].wrapped : plainWrapCases[0].input);
       }
     }
   } finally {
@@ -145,4 +145,17 @@ test("Pandoc wrapped plain output retains the converter output budget", async ()
   } finally {
     rust.dispose();
   }
+});
+
+test("forceNative wrapped output respects its budget before replacing a file", async () => {
+  const rust = new RustWasmBash({forceNative: true, cwd: "/", limits: {maxOutputBytes: 128}});
+  try {
+    await writeFuseFile(rust.fs, "/result", Buffer.from("existing output"));
+    for (const output of ["", " -o /result"]) {
+      await assert.rejects(rust.exec(`pandoc -f gfm -t plain --wrap=auto --columns=8${output}`, {
+        stdin: "one two three four five ".repeat(20),
+      }), /maxOutputBytes/);
+      assert.equal(new TextDecoder().decode(await readFuseFile(rust.fs, "/result")), "existing output");
+    }
+  } finally {rust.dispose();}
 });

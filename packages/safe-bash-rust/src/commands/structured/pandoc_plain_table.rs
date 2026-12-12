@@ -27,7 +27,7 @@ pub(super) fn render(table: &Table, mut limit: usize) -> Option<String> {
                 .iter()
                 .zip(&mut widths)
                 .map(|(cell, column)| {
-                    let text = render_pandoc_plain(&cell.blocks, limit)?;
+                    let text = render_pandoc_plain(&cell.blocks, limit, None)?;
                     let lines: Vec<_> = text
                         .lines()
                         .filter(|s| !s.is_empty())

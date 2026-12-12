@@ -44925,7 +44925,11 @@ fn render_pandoc_markdown(
     }
 }
 
-fn render_pandoc_plain(blocks: &[PandocBlock], mut limit: usize) -> Option<String> {
+fn render_pandoc_plain(
+    blocks: &[PandocBlock],
+    mut limit: usize,
+    columns: Option<usize>,
+) -> Option<String> {
     fn indent(text: &str, prefix: &str) -> String {
         let mut out = String::new();
         for (i, line) in text.split('\n').enumerate() {
@@ -44945,11 +44949,42 @@ fn render_pandoc_plain(blocks: &[PandocBlock], mut limit: usize) -> Option<Strin
         let part = match b {
             PandocBlock::Vector(_) => unreachable!("Vector requires JSON, DOCX, or PDF output"),
             PandocBlock::Raw(_, text) => text.clone(),
-            PandocBlock::Header(_, _, inlines)
-            | PandocBlock::Para(inlines)
-            | PandocBlock::Plain(inlines) => inlines_plain_text(inlines),
+            PandocBlock::Header(_, _, inlines) => inlines_plain_text(inlines),
+            PandocBlock::Para(inlines) | PandocBlock::Plain(inlines) => {
+                let text = inlines_plain_text(inlines);
+                if let Some(columns) = columns {
+                    let mut wrapped = String::with_capacity(text.len());
+                    for (i, line) in text.split('\n').enumerate() {
+                        if i > 0 {
+                            wrapped.push('\n');
+                        }
+                        let mut width = 0usize;
+                        let mut first = true;
+                        for word in line.split([' ', '\t']).filter(|word| !word.is_empty()) {
+                            let word_width = word.chars().count();
+                            if !first {
+                                if width.saturating_add(1).saturating_add(word_width) > columns {
+                                    wrapped.push('\n');
+                                    width = 0;
+                                } else {
+                                    wrapped.push(' ');
+                                    width += 1;
+                                }
+                            }
+                            wrapped.push_str(word);
+                            width += word_width;
+                            first = false;
+                        }
+                    }
+                    wrapped
+                } else {
+                    text
+                }
+            }
             PandocBlock::List(numbering, items) => {
-                pandoc_list::text(numbering.as_ref(), items, false, limit, render_pandoc_plain)?
+                pandoc_list::text(numbering.as_ref(), items, false, limit, |blocks, limit| {
+                    render_pandoc_plain(blocks, limit, columns)
+                })?
             }
             PandocBlock::HorizontalRule => "-".repeat(72),
             PandocBlock::CodeBlock(_, code) => indent(code.trim_end_matches('\n'), "    "),
@@ -44958,14 +44993,17 @@ fn render_pandoc_plain(blocks: &[PandocBlock], mut limit: usize) -> Option<Strin
                     && attr.classes.is_empty()
                     && attr.properties.is_empty();
                 if implicit {
-                    format!("[{}]", render_pandoc_plain(caption, limit.checked_sub(2)?)?)
+                    format!(
+                        "[{}]",
+                        render_pandoc_plain(caption, limit.checked_sub(2)?, columns)?
+                    )
                 } else {
-                    render_pandoc_plain(children, limit)?
+                    render_pandoc_plain(children, limit, columns)?
                 }
             }
-            PandocBlock::Div(_, children) => render_pandoc_plain(children, limit)?,
+            PandocBlock::Div(_, children) => render_pandoc_plain(children, limit, columns)?,
             PandocBlock::BlockQuote(inner) => {
-                let text = render_pandoc_plain(inner, limit)?;
+                let text = render_pandoc_plain(inner, limit, columns)?;
                 let mut quoted = indent(&text, "  ");
                 if matches!(inner.first(), Some(PandocBlock::Table(..))) {
                     quoted.insert_str(0, "  \n");
@@ -45633,6 +45671,8 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
     }
 
     let mut invalid_option = None;
+    let mut wrap = None;
+    let mut columns = None;
     let mut from_fmt: Option<String> = None;
     let mut to_fmt: Option<String> = None;
     let mut out_path: Option<String> = None;
@@ -45839,6 +45879,8 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
             if name == "--wrap" {
                 if !matches!(value, "none" | "auto" | "preserve") {
                     invalid_option.get_or_insert("--wrap must be auto, none, or preserve\n");
+                } else {
+                    wrap = Some(value);
                 }
             } else {
                 let text = value.trim();
@@ -45849,11 +45891,12 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 } else {
                     (text, 10)
                 };
-                if usize::from_str_radix(digits, radix)
+                if let Some(value) = usize::from_str_radix(digits, radix)
                     .ok()
                     .filter(|v| *v > 0 && !digits.starts_with('+'))
-                    .is_none()
                 {
+                    columns = Some(value);
+                } else {
                     invalid_option
                         .get_or_insert("Argument of --columns must be a number greater than 0\n");
                 }
@@ -46626,9 +46669,14 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         )
         .into_bytes(),
         "plain" => {
+            let columns = match wrap {
+                Some("none" | "preserve") => None,
+                Some("auto") => Some(columns.unwrap_or(72)),
+                _ => columns,
+            };
             let Some(mut text) = plain_limit
                 .checked_sub(1)
-                .and_then(|n| render_pandoc_plain(&blocks, n))
+                .and_then(|n| render_pandoc_plain(&blocks, n, columns))
             else {
                 return output_limit_error();
             };

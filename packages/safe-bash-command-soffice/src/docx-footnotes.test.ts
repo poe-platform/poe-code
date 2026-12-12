@@ -12,7 +12,7 @@ function fixture(problem = "", crowded = false) {
   const ref = (id: number) => `<w:r><w:footnoteReference w:id="${id}"/></w:r>`;
   const note = (id: number, text: string) => `<w:footnote w:id="${id}"><w:p><w:r><w:footnoteRef/><w:t>${text}</w:t></w:r></w:p></w:footnote>`;
   const entries: Record<string, string> = {
-    "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${crowded ? p("Filler").repeat(35) : ""}<w:p><w:r><w:t>Result confirmed.</w:t></w:r>${ref(7)}</w:p><w:p><w:r><w:br w:type="page"/><w:t>Second result.</w:t></w:r>${ref(12)}</w:p><w:sectPr/></w:body></w:document>`,
+    "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${crowded ? p("Filler").repeat(36) : ""}<w:p><w:r><w:t>Result confirmed.</w:t></w:r>${ref(7)}</w:p><w:p><w:r><w:br w:type="page"/><w:t>Second result.</w:t></w:r>${ref(12)}</w:p><w:sectPr/></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="${r}/footnotes" Target="notes/footnotes1.xml"/></Relationships>`,
     "word/notes/footnotes1.xml": `<w:footnotes xmlns:w="${w}"><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>${note(7, "Evidence verified by Ada.")}${note(12, "Second evidence.")}</w:footnotes>`
   };
@@ -82,7 +82,8 @@ for (const mode of modes) {
     const page = pdf.getPage(0), text = page.extractText();
     assert.ok(text.includes("Result confirmed.1"), text);
     assert.ok(text.includes("1 Evidence verified by Ada."), text);
-    assert.ok(page.evaluateDisplayList().glyphs.some(glyph => glyph.baselineY === 72));
+    const baseline = Math.min(...page.evaluateDisplayList().glyphs.map(glyph => glyph.baselineY));
+    assert.ok(baseline > 72 && baseline < 80);
   });
   it(`keeps two notes below body and above a footer (${mode})`, async () => {
     const entries = readZipArchiveEntries(fixture()), decode = new TextDecoder(), encode = new TextEncoder();
@@ -97,7 +98,7 @@ for (const mode of modes) {
     for (const expected of ["1 Evidence verified by Ada.", "2 Second evidence.", "Company footer"]) assert.ok(text.includes(expected), text);
     const baselines = [...new Set(page.evaluateDisplayList().glyphs.map(glyph => glyph.baselineY))].sort((a,b) => a-b);
     assert.ok(baselines[1]! - baselines[0]! >= 20);
-    assert.equal(baselines[2]! - baselines[1]!, 15);
+    assert.ok(Math.abs(baselines[2]! - baselines[1]! - 12.65) < 0.001);
     assert.ok(baselines[3]! > baselines[2]! + 20);
   });
 }

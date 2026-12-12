@@ -47,7 +47,7 @@ import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
-import { footnoteHeight, footnoteBaselines, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
+import { docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { sameDocxPageSize, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
@@ -305,6 +305,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           }
         }
         for (const paragraph of pptxElements(note, "p")) {
+          const firstLine = lines?.lines.length ?? 0;
           const spacing = paragraphProperties(paragraph).spacing;
           noteLineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
           const before = paragraph.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pageBreakBefore");
@@ -333,14 +334,18 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               destination[first]!.spaceBefore = docxParagraphSpacing(spacing?.[0]) ?? 0;
               destination.at(-1)!.spaceAfter = docxParagraphSpacing(spacing?.[1]) ?? 0;
             }
-          } else { text += "\n"; lines?.endLine(); }
+          } else if (lines) {
+            text += "\n"; lines.endLine();
+            pendingFootnotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine), noteLineSpacing,
+              docxParagraphSpacing(spacing?.[0]) ?? 0, docxParagraphSpacing(spacing?.[1]) ?? 0));
+            if (footnoteHeight(pendingFootnotes) > height) throw new Error("DOCX footnotes do not fit on page");
+          }
         }
       } catch (error) {
         if (kind === "endnote") throw error;
         throw new Error("Unsupported DOCX footnote: note does not fit on the page", {cause: error});
       }
       if (kind === "endnote") flush();
-      else pendingFootnotes.push(...lines!.lines);
       return marker;
     });
   }
@@ -1210,7 +1215,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ascent = Math.max(ascent, docxParagraphAscent(styles[0]?.size ?? size, heading || !!styles[0]?.bold, !!styles[0]?.italic, styles[0]?.fontFamily) + ascentOffset);
         }
         const fontHeight = natural;
-        if (equations.length || hasImage) natural = Math.max(natural, ascent + descent);
+        // A graphic-only line uses the image height even below the font height.
+        // Retain fontHeight separately for its proportional leading.
+        if (equations.length || hasImage) natural = graphicOnly ? ascent : Math.max(natural, ascent + descent);
         const extraAbove = ascent - size;
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
         // Writer's graphic-only line has no text descent. Proportional leading

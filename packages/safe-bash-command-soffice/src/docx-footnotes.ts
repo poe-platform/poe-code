@@ -1,6 +1,21 @@
 import type { DocxStoryLine } from "./docx-stories.js";
+import { docxFontDescent, docxFontHeight } from "./docx-font-height.js";
+import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 
-export type FootnoteLine = string | (DocxStoryLine<never> & {descent?: number});
+export type FootnoteLine = string | (DocxStoryLine<never> & {descent?: number; before?: number; after?: number});
+
+export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], spacing: DocxLineSpacing | undefined, before: number, after: number): FootnoteLine[] {
+  return lines.map((line, index) => {
+    let natural = 0, descent = 0;
+    for (const run of line.runs) if ("text" in run) {
+      natural = Math.max(natural, docxFontHeight(run.size ?? 11, run.bold, run.italic, run.fontFamily));
+      descent = Math.max(descent, docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily));
+    }
+    if (!line.runs.length) { natural = docxFontHeight(11); descent = docxFontDescent(11); }
+    return {...line, height: docxLineAdvance(natural, spacing), descent: Math.round(descent * 20) / 20,
+      before: index === 0 ? before : 0, after: index === lines.length - 1 ? after : 0};
+  });
+}
 
 /** Reject structures whose visible content we cannot lay out. */
 export function validateNoteElement(name: string, kind: "footnote" | "endnote", value?: string): void {
@@ -16,20 +31,26 @@ export function validateNoteSetting(name: string, value: string | undefined, kin
 }
 
 export function footnoteHeight(lines: readonly FootnoteLine[]): number {
-  return lines.reduce((height, line) => height + (typeof line === "string" ? 15 : line.height), 0);
+  let height = 0, after = 0;
+  for (const line of lines) {
+    height += (typeof line === "string" ? 15 : line.height) + Math.max(after, typeof line === "string" ? 0 : line.before ?? 0);
+    after = typeof line === "string" ? 0 : line.after ?? 0;
+  }
+  return height;
 }
 
-/** ODT anchors the final font descent; DOCX retains its baseline anchor. */
+/** The print boundary anchors the final descent; paragraph gaps sit between lines. */
 export function footnoteBaselines(lines: readonly FootnoteLine[], bottom: number): number[] {
   const baselines = new Array<number>(lines.length);
-  let y = bottom, nextAscent = 0;
+  let y = bottom, nextAscent = 0, nextBefore = 0;
   for (let index = lines.length - 1; index >= 0; index--) {
     const line = lines[index]!;
     const descent = typeof line === "string" ? 11 * 0.25 : line.descent ?? line.runs.reduce((maximum, run) => "text" in run ? Math.max(maximum, (run.size ?? 11) * 0.25) : maximum, 0);
-    if (index < lines.length - 1) y += nextAscent + descent;
+    if (index < lines.length - 1) y += nextAscent + descent + Math.max(nextBefore, typeof line === "string" ? 0 : line.after ?? 0);
     else if (typeof line !== "string" && line.descent !== undefined) y += descent;
     baselines[index] = y;
     nextAscent = (typeof line === "string" ? 15 : line.height) - descent;
+    nextBefore = typeof line === "string" ? 0 : line.before ?? 0;
   }
   return baselines;
 }

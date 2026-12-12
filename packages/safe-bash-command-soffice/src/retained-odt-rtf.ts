@@ -229,6 +229,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     await append("{\\footer\\pard\\plain\\f0\\fs22 ");
     for (const part of footer) {
       await yieldTurn(signal);
+      if ("field" in part && part.field === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}");
       if ("alignment" in part) {
         await append(`\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : "ql"} `);
         continue;

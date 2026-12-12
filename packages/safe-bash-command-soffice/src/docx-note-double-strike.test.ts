@@ -84,6 +84,8 @@ it(`keeps ${kind} double-strike conversion bounded and atomic (${failure})`, asy
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length);
     if (new TextDecoder().decode(bytes).includes("0.8 w")) {
+      // Exercise caller-owned backing even when this fixture fits in the cache.
+      await this.prepare();
       injected = true;
       if (failure === "cancellation") controller.abort();
       if (failure === "storage") throw new Error("double-strike storage failed");
@@ -108,7 +110,7 @@ it(`keeps ${kind} double-strike conversion bounded and atomic (${failure})`, asy
     else assert.equal((await operation).exitCode, failure === "none" ? 0 : 1);
     if (failure !== "input limit" && failure !== "invalid value") {
       assert.ok(injected, "double-strike paint was reached");
-      if (failure === "none") assert.ok(opened > 0, "caller-owned anonymous storage used");
+      assert.ok(opened > 0, "caller-owned anonymous storage used");
     }
     assert.equal(scratch.size, 0, "all temporary handles released");
     assert.ok(largestRead <= 16384, `read ${largestRead}`);

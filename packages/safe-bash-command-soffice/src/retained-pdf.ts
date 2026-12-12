@@ -1,3 +1,4 @@
+import { rectanglePdfPath } from "./rectangle-pdf-path.js";
 import { runKerning } from "./pptx-kerning.js";
 import { footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
 import { OdpTableBorderLines } from "./odp-cell-borders.js";
@@ -247,9 +248,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`${color} RG\n${formatPdfNumber(rectangle.strokeWidth)} w\n[${rectangle.dash.map(formatPdfNumber).join(" ")}] 0 d\n`);
         }
         // Transform the path itself, keeping even anisotropic outlines in page units.
-        const path = rectangle.corners
-          ? rectangle.corners.map(({x, y}, index) => `${formatPdfNumber(x)} ${formatPdfNumber(height - y)} ${index ? "l" : "m"}`).join("\n") + "\nh"
-          : `${[rectangle.x, height - rectangle.y - rectangle.height, rectangle.width, rectangle.height].map(formatPdfNumber).join(" ")} re`;
+        const path = rectanglePdfPath(rectangle, height);
         // Paint separately so a translucent outline composites over the fill.
         for (const paint of hasFill && hasStroke && rectangle.strokeOpacity < 1 ? ["f", "S"] : hasFill || hasStroke ? [hasFill ? hasStroke ? "B" : "f" : "S"] : [])
           await pdf.append(`${path} ${paint}\n`);

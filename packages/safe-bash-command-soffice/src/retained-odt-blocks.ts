@@ -289,11 +289,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (width <= 0 || height <= 0) throw new Error("Invalid ODP rectangle dimensions");
     const transform = await attribute(element, "transform", 4096);
     const dash = outline ? await strokeDash(paint, outline.width) : [];
+    const cornerRadius = Math.max(0, odtLength(await attribute(element, "corner-radius") ?? "0pt"));
     const corners = transform || dash.length ? [{x, y: y + height}, {x, y}, {x: x + width, y}, {x: x + width, y: y + height}] : undefined;
     // LibreOffice starts rectangle dashes at the bottom midpoint, toward the left.
     if (dash.length) corners!.unshift({x: x + width / 2, y: y + height});
     if (corners && transform) odfDrawTransform(corners, transform);
-    await blocks.addRectangle({x, y, width, height, corners, dash, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0, strokeOpacity});
+    await blocks.addRectangle({x, y, width, height, corners, cornerRadius, dash, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0, strokeOpacity});
     return color;
   };
   const tableProperties = async (element: OfficeElement, styles: SpanMap) => {

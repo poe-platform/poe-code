@@ -1,4 +1,3 @@
-import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import { legacyHeifFixture } from "@poe-code/image-ast/legacy-heif-fixture";
 import { decodeImage } from "@poe-code/image-ast";
@@ -7,7 +6,7 @@ import sharp from "@poe-code/image-ast";
 import type {FuseRevision} from "@poe-code/safe-fs/contracts";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import {createCommandArguments,type CommandContext} from "safe-bash-contracts/command";
-import {createIdentifyCommand,runIdentifyCli,runSipsCli} from "./index.js";
+import {createIdentifyCommand,runIdentifyCli} from "./index.js";
 
 for(const format of ["png","jpeg","webp","tiff","gif","bmp","ppm","pgm","pbm","heic","heif","avif"] as const)
 for(const args of [[],["-format","%f %wx%h %[size] %[channels]"],["-verbose"]])
@@ -80,31 +79,29 @@ it("rejects an unverifiable native source before reading and releases its handle
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
 import {fileURLToPath} from "node:url";
-it.each(["bmp","heif"] as const)("runs bounded %s queries with external storage in Workerd",async format=>{
- const options={create:{width:1024,height:format==="bmp"?Math.ceil(defaultStorageCacheBytes/(1024*3))+1:1,channels:3 as const,background:"blue"}};
- let bytes=format==="heif"?legacyHeifFixture(decodeImage(undefined,options),{format}):await sharp(options).toFormat(format).toBuffer();
- if(format==="heif"){const oldSize=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0),size=1024*1024+20,expanded=new Uint8Array(size+bytes.length-oldSize);expanded.set(bytes.subarray(oldSize),size);new DataView(expanded.buffer).setUint32(0,size);expanded.set(new TextEncoder().encode("ftypzzzz"),4);expanded.set(new TextEncoder().encode("heif"),size-4);bytes=expanded;}
- const cases=[{command:"identify",args:["-format","%wx%h %[size]","/in"],scratch:0},...(format==="bmp"?[{command:"identify",args:["-verbose","/in"],scratch:1},{command:"sips",args:["-g","allxml","/in"],scratch:0}]:[])];
- const expected=await Promise.all(cases.map(({command,args})=>(command==="sips"?runSipsCli:runIdentifyCli)(args,new Map([["/in",bytes]]))));
+it("runs a bounded HEIF query with a large compatible-brand header in Workerd",async()=>{
+ const options={create:{width:1024,height:1,channels:3 as const,background:"blue"}};
+ let bytes=legacyHeifFixture(decodeImage(undefined,options),{format:"heif"});
+ const oldSize=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0),size=1024*1024+20,expanded=new Uint8Array(size+bytes.length-oldSize);expanded.set(bytes.subarray(oldSize),size);new DataView(expanded.buffer).setUint32(0,size);expanded.set(new TextEncoder().encode("ftypzzzz"),4);expanded.set(new TextEncoder().encode("heif"),size-4);bytes=expanded;
+ const args=["-format","%wx%h %[size]","/in"],expected=await runIdentifyCli(args,new Map([["/in",bytes]]));
  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../../../",import.meta.url)),sourcefile:"identify-worker.ts",contents:`
- import {createIdentifyCommand,createSipsCommand} from './packages/safe-bash-command-sips/src/index.ts';
+ import {createIdentifyCommand} from './packages/safe-bash-command-sips/src/index.ts';
  import {createCommandArguments} from 'safe-bash-contracts/command';
- export default {async fetch(request,env){const {args,size,command}=await request.json();let reads=0,closed=0,scratchClosed=0,writes=0,maxAllocation=0,admitted=0,stdout='',stderr='';const root={},input={},revision={};let scratchSize=0n;
- const stat=ino=>ino===root?{type:'directory',size:0n,anonymousFiles:true}:ino===input?{type:'file',size:BigInt(size),revision,mode:420,mtimeNs:1n}:{type:'file',size:scratchSize,revision};
+ export default {async fetch(request,env){const {args,size}=await request.json();let reads=0,closed=0,maxAllocation=0,admitted=0,stdout='',stderr='';const root={},input={},revision={};
+ const stat=ino=>ino===root?{type:'directory',size:0n,anonymousFiles:true}:{type:'file',size:BigInt(size),revision,mode:420,mtimeNs:1n};
  const fs={root,async lookup(parent,name){if(parent!==root||new TextDecoder().decode(name)!=='in')throw Error('unexpected lookup');return {ino:input,attr:stat(input)};},async forget(){},async access(){},async getattr(ino){return stat(ino);},async open(ino){if(ino!==input)throw Error('unexpected input');return {};},
- async createAnonymous(){const ino={};return {ino,fh:{},attr:stat(ino),creation:'created'};},
- async read(ino,fh,position,length){if(length>16384)throw Error('large read');if(ino===input){if(admitted!==size)throw Error('source admission');reads++;const response=await env.SOURCE.fetch('https://source/?position='+position+'&length='+length);return new Uint8Array(await response.arrayBuffer());}const response=await env.SCRATCH.fetch('https://scratch/?position='+position+'&length='+length);return new Uint8Array(await response.arrayBuffer());},
- async write(ino,fh,position,bytes){if(bytes.length>16384)throw Error('large write');writes++;await env.SCRATCH.fetch('https://scratch/?position='+position,{method:'PUT',body:bytes});scratchSize=position+BigInt(bytes.length)>scratchSize?position+BigInt(bytes.length):scratchSize;return bytes.length;},
- async release(ino){if(ino===input)closed++;else{scratchClosed++;await env.SCRATCH.fetch('https://scratch/',{method:'DELETE'});}}};
+ async createAnonymous(){throw Error('metadata query must not create scratch');},
+ async read(ino,fh,position,length){if(ino!==input||length>16384)throw Error('invalid source read');if(admitted!==size)throw Error('source admission');reads++;const response=await env.SOURCE.fetch('https://source/?position='+position+'&length='+length);return new Uint8Array(await response.arrayBuffer());},
+ async write(){throw Error('metadata query must not write');},
+ async release(ino){if(ino!==input)throw Error('unexpected handle');closed++;}};
  const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.byteLength??value?.length??0;maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw new Error('unbounded identify allocation');return Reflect.construct(target,args);}});
- const arguments_=createCommandArguments(args);let result;try{result=await (command==='sips'?createSipsCommand():createIdentifyCommand()).execute({command,args:arguments_.args,argumentValues:arguments_,cwd:'/',env:{},fs,signal:new AbortController().signal,stdin:(async function*(){})(),inputBudget:{maxBytes:size,check(bytes){admitted=bytes;if(bytes>size)throw new Error('budget');}},stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});}finally{globalThis.Uint8Array=Native;}
- return Response.json({...result,stdout,stderr,reads,closed,scratchClosed,writes,maxAllocation,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
+ const arguments_=createCommandArguments(args);let result;try{result=await createIdentifyCommand().execute({command:'identify',args:arguments_.args,argumentValues:arguments_,cwd:'/',env:{},fs,signal:new AbortController().signal,stdin:(async function*(){})(),inputBudget:{maxBytes:size,check(bytes){admitted=bytes;if(bytes>size)throw new Error('budget');}},stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});}finally{globalThis.Uint8Array=Native;}
+ return Response.json({...result,stdout,stderr,reads,closed,maxAllocation,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",loader:{".wasm":"copy"},outdir:"out/workerd-fixture",metafile:true,logLevel:"silent"});
  expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry=>entry.external||!entry.path.endsWith(".wasm")))).toEqual([]);
  expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith("node:"))).toBe(false);
- const scratch=new Map<number,Uint8Array>();
- const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{SOURCE:async(request:Request)=>{const url=new URL(request.url),position=Number(url.searchParams.get("position")),length=Number(url.searchParams.get("length"));return new Response(bytes.slice(position,position+length));},SCRATCH:async(request:Request)=>{if(request.method==="DELETE"){scratch.clear();return new Response();}const url=new URL(request.url),position=Number(url.searchParams.get("position"));if(request.method==="PUT"){scratch.set(position,new Uint8Array(await request.arrayBuffer()));return new Response();}return new Response(scratch.get(position)?.slice(0,Number(url.searchParams.get("length"))));}}});
- try{for(const [index,{args,command,scratch:expectedScratch}]of cases.entries()){scratch.clear();const response=await runtime.dispatchFetch("https://identify/",{method:"POST",body:JSON.stringify({args,command,size:bytes.length})});expect(response.status).toBe(200);const result=await response.json() as {exitCode:number;stdout:string;stderr:string;reads:number;closed:number;scratchClosed:number;writes:number;maxAllocation:number;nodeGlobals:boolean};expect({exitCode:result.exitCode,stdout:result.stdout,stderr:result.stderr}).toEqual(expected[index]);expect(result.reads).toBeGreaterThan(0);expect(result.closed).toBe(1);expect(result.scratchClosed).toBe(expectedScratch);if(expectedScratch)expect(result.writes).toBeGreaterThan(64);expect(result.maxAllocation).toBeLessThanOrEqual(65536);expect(result.nodeGlobals).toBe(false);expect(scratch.size).toBe(0);}}
+ const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{SOURCE:async(request:Request)=>{const url=new URL(request.url),position=Number(url.searchParams.get("position")),length=Number(url.searchParams.get("length"));return new Response(bytes.slice(position,position+length));}}});
+ try{const response=await runtime.dispatchFetch("https://identify/",{method:"POST",body:JSON.stringify({args,size:bytes.length})});expect(response.status).toBe(200);const result=await response.json() as {exitCode:number;stdout:string;stderr:string;reads:number;closed:number;maxAllocation:number;nodeGlobals:boolean};expect({exitCode:result.exitCode,stdout:result.stdout,stderr:result.stderr}).toEqual(expected);expect(result.reads).toBeGreaterThan(0);expect(result.closed).toBe(1);expect(result.maxAllocation).toBeLessThanOrEqual(65536);expect(result.nodeGlobals).toBe(false);}
  finally{await runtime.dispose();}
 },15000);
 

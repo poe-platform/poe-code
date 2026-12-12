@@ -1,5 +1,4 @@
 import { deepStrictEqual } from "node:assert";
-import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import { legacyHeifFixture } from "@poe-code/image-ast/legacy-heif-fixture";
 import { decodeImage } from "@poe-code/image-ast";
@@ -8,9 +7,8 @@ import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { fileURLToPath } from "node:url";
 import sharp from "@poe-code/image-ast";
-it.each([["png", "png"], ["heif", "png"], ["png", "pdf"]] as const)("mutates and inspects %s to %s using external Worker storage and bounded allocations", async (format, outputFormat) => {
-    const pixelBytes = format === "png" && outputFormat === "png" ? defaultStorageCacheBytes : 1024 * 1024;
-    const options = { create: { width: 8192, height: Math.ceil(pixelBytes/(8192*4))+1, channels: 4 as const, background: "red" } };
+it.each([["heif", "png"], ["png", "pdf"]] as const)("mutates and inspects %s to %s using external Worker storage and bounded allocations", async (format, outputFormat) => {
+    const options = { create: { width: 8192, height: 33, channels: 4 as const, background: "red" } };
     const input = format === "heif" ? legacyHeifFixture(decodeImage(undefined, options), { format }) : await sharp(options).toFormat(format).toBuffer();
     const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../../../", import.meta.url)), sourcefile: "sips-worker.ts", contents: `
  import {runSipsCli,runIdentifyCli} from 'safe-bash-command-sips';

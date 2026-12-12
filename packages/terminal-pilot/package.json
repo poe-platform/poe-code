@@ -24,8 +24,8 @@
   },
   "scripts": {
     "build": "tsc --emitDeclarationOnly && node scripts/build.mjs",
-    "prepack": "node ../../scripts/set-bin-executable.mjs && node ../../scripts/manage-bundled-workspace-deps.mjs prepare . @poe-code/agent-skill-config @poe-code/agent-defs @poe-code/config-mutations @poe-code/user-error toolcraft-design @poe-code/frontmatter fast-string-width fast-wrap-ansi jsonc-parser sisteransi smol-toml yaml @noble/hashes @poe-code/terminal-text",
-    "postpack": "node ../../scripts/manage-bundled-workspace-deps.mjs cleanup . @poe-code/agent-skill-config @poe-code/agent-defs @poe-code/config-mutations @poe-code/user-error toolcraft-design @poe-code/frontmatter fast-string-width fast-wrap-ansi jsonc-parser sisteransi smol-toml yaml @noble/hashes @poe-code/terminal-text",
+    "prepack": "node ../../scripts/set-bin-executable.mjs && node ../../scripts/manage-bundled-workspace-deps.mjs prepare . @poe-code/agent-skill-config @poe-code/agent-defs @poe-code/config-mutations @poe-code/user-error toolcraft-design @poe-code/frontmatter fast-string-width fast-wrap-ansi jsonc-parser sisteransi smol-toml yaml @noble/hashes @poe-code/terminal-text terminal-png toolcraft-schema",
+    "postpack": "node ../../scripts/manage-bundled-workspace-deps.mjs cleanup . @poe-code/agent-skill-config @poe-code/agent-defs @poe-code/config-mutations @poe-code/user-error toolcraft-design @poe-code/frontmatter fast-string-width fast-wrap-ansi jsonc-parser sisteransi smol-toml yaml @noble/hashes @poe-code/terminal-text terminal-png toolcraft-schema",
     "pretest": "node -e \"const fs=require('node:fs'); if (!fs.existsSync('dist/cli.js') || !fs.existsSync('dist/commands/index.d.ts')) process.exit(1)\" || npm run build",
     "test": "cd ../.. && vitest run packages/terminal-pilot/src/ --pool=forks",
     "pretest:unit": "node -e \"const fs=require('node:fs'); if (!fs.existsSync('dist/cli.js') || !fs.existsSync('dist/commands/index.d.ts')) process.exit(1)\" || npm run build",
@@ -87,7 +87,9 @@
     "smol-toml",
     "yaml",
     "@noble/hashes",
-    "@poe-code/terminal-text"
+    "@poe-code/terminal-text",
+    "terminal-png",
+    "toolcraft-schema"
   ],
   "optionalDependencies": {
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
@@ -96,9 +98,6 @@
     "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
     "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.1"
-  },
-  "devDependencies": {
-    "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1"
   },
   "peerDependencies": {
     "@poe-platform/safe-fs": "1.0.43"

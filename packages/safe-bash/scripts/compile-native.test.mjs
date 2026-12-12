@@ -4,6 +4,34 @@ import { dirname, join, resolve } from "node:path";
 import { createFsFromVolume, Volume } from "memfs";
 import { compileNative } from "./compile-native.mjs";
 
+for (const [options, code] of [
+  [{ types: ["missing"] }, 2688],
+  [{ lib: ["missing"], noLib: false }, 6046],
+]) test(`native discovery errors survive the closed emit configuration (TS${code})`, () => {
+  const files = new Map([["/fixture/src/index.ts", "export const answer = 42;"]]);
+  const fileSystem = createFsFromVolume(Volume.fromJSON(Object.fromEntries(files)));
+  const result = compileNative({
+    root: "/fixture", configName: "tsconfig.build.json", fileSystem,
+    configuration: {
+      compilerOptions: { noLib: true, types: [], ...options },
+      files: ["./src/index.ts"],
+    },
+    checkCancellation() {},
+    host: {
+      readFile: filename => files.get(filename),
+      fileExists: filename => files.has(filename),
+      directoryExists: filename => filename === "/fixture" || filename === "/fixture/src",
+      getAccessibleEntries: () => ({ files: [], directories: [] }),
+      realpath: filename => filename,
+    },
+    invoke() { assert.fail("invalid native discovery must stop before emit"); },
+  });
+  assert.equal(result.status, 1);
+  assert.ok(result.diagnostics.includes(`TS${code}:`), result.diagnostics);
+  assert.deepEqual(result.emitted, []);
+  assert.equal(fileSystem.existsSync("/fixture/out"), false);
+});
+
 const root = "/fixture";
 const configuration = {
   compilerOptions: { target: "es2023", module: "nodenext", noLib: true, types: [], rootDir: "./src", outDir: "./dist", declaration: true },

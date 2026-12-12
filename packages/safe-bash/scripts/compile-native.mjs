@@ -29,13 +29,19 @@ export function compileNative({ root, configName, configuration, host, checkCanc
       realpath: host.realpath,
     },
   });
-  let sourceNames;
+  let sourceNames, discoveryDiagnostics;
   try {
     const snapshot = api.updateSnapshot({ openProjects: [configPath] });
     try {
       const project = snapshot.getProject(configPath);
       assert.ok(project, "Native compiler must load the selected project");
       sourceNames = [...project.program.getSourceFileNames()];
+      // Closing the emit configuration removes its type/library directives.
+      // Retain discovery errors before that rewrite can hide missing inputs.
+      discoveryDiagnostics = [
+        ...project.program.getConfigFileParsingDiagnostics(),
+        ...project.program.getProgramDiagnostics(),
+      ];
       for (const filename of sourceNames) {
         if (!files.has(filename)) {
           const text = host.readFile(filename);
@@ -46,6 +52,13 @@ export function compileNative({ root, configName, configuration, host, checkCanc
     } finally { snapshot.dispose(); }
   } finally { api.close(); }
   checkCancellation();
+  if (discoveryDiagnostics.length) return {
+    status: 1,
+    diagnostics: discoveryDiagnostics.map(diagnostic =>
+      `${diagnostic.fileName ? diagnostic.fileName + ": " : ""}error TS${diagnostic.code}: ${diagnostic.text}\n`).join(""),
+    sources: sourceNames.map(filename => ({ filename, text: files.get(filename) })),
+    emitted: [],
+  };
   const output = join(root, "out");
   fileSystem.mkdirSync(output, { recursive: true });
   const staging = fileSystem.mkdtempSync(join(output, "native-compiler-"));

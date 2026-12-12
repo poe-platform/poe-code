@@ -1,5 +1,5 @@
 export const docxTableEdges = ["top", "left", "bottom", "right", "insideH", "insideV"] as const;
-export type DocxTableBorders = Partial<Record<typeof docxTableEdges[number], {width: number; color: string}>>;
+export type DocxTableBorders = Partial<Record<typeof docxTableEdges[number], {width: number; color: string} | undefined>>;
 
 export function docxTableBorder(style: string | undefined, size: string | undefined, color: string | undefined): {width: number; color: string} | undefined {
   if (style === "nil" || style === "none") return undefined;

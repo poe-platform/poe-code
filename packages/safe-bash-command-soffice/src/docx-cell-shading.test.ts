@@ -40,7 +40,7 @@ for (const mode of ["sync", "async", "command"] as const) {
       const display = pdf.getPage(page).evaluateDisplayList();
       assert.deepEqual(display.paths.filter(path => path.fillColor), [], "no source shading means no PDF fill");
       assert.ok(display.glyphs.map(glyph => glyph.unicode).join("").startsWith("TargetNeighbor"));
-      assert.ok(display.paths.some(path => path.strokeColor), "table borders remain visible");
+      assert.equal(display.paths.filter(path => path.strokeColor).length, 0, "no source borders means no PDF strokes");
     }
   });
 

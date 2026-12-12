@@ -1,7 +1,7 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { docxTableIndent } from "./docx-table-indent.js";
 import { docxCellMargin } from "./docx-cell-lines.js";
-import { docxTableBorder } from "./docx-table-borders.js";
+import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
 import { docxShading } from "./docx-shading.js";
 
 export function docxTableProperties(styles: XmlElement | undefined, compatibilityMode = 0) {
@@ -21,6 +21,15 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     let margin = child(child(properties, "tblCellMar"), "start") ?? child(child(properties, "tblCellMar"), "left");
     let border = child(child(properties, "tblBorders"), "start") ?? child(child(properties, "tblBorders"), "left");
     let top = child(child(properties, "tblCellMar"), "top"), bottom = child(child(properties, "tblCellMar"), "bottom");
+    const borders: DocxTableBorders = {};
+    const resolveBorders = (properties: XmlElement | undefined) => {
+      for (const edge of docxTableEdges) {
+        if (Object.hasOwn(borders, edge)) continue;
+        const property = child(child(properties, "tblBorders"), edge);
+        if (property) borders[edge] = docxTableBorder(attribute(property, "val"), attribute(property, "sz"), attribute(property, "color"));
+      }
+    };
+    resolveBorders(properties);
     let fill: string | undefined, resolvedFill = false;
     let style = definitions.get(attribute(child(child(table, "tblPr"), "tblStyle"), "val") ?? "") ?? fallback;
     for (let visited = 0; style; visited++) {
@@ -31,11 +40,11 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       indentation ??= child(child(style, "tblPr"), "tblInd");
       alignment ??= attribute(child(child(style, "tblPr"), "jc"), "val");
       const inherited = child(style, "tblPr");
+      resolveBorders(inherited);
       margin ??= child(child(inherited, "tblCellMar"), "start") ?? child(child(inherited, "tblCellMar"), "left");
       border ??= child(child(inherited, "tblBorders"), "start") ?? child(child(inherited, "tblBorders"), "left");
       top ??= child(child(inherited, "tblCellMar"), "top");
       bottom ??= child(child(inherited, "tblCellMar"), "bottom");
-      if (resolvedFill && indentation && alignment !== undefined && margin && border && top && bottom) break;
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
     const cell = child(child(table, "tr"), "tc");
@@ -44,7 +53,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {fill, top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    return {fill, borders, top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

@@ -10,7 +10,7 @@ import { retainDocxCell } from "./retained-docx-cell.js";
 import { DocxBodyFields, docxPageField } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, validateDocxPageBorders } from "./docx-page-borders.js";
-import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
+import type { DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
 import { retainDocxOutline } from "./retained-docx-outline.js";
@@ -1224,27 +1224,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
         documentBlocks?.beginTable();
-        let borders: DocxTableBorders | undefined;
-        if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["tblPr", "tr"], true)) {
-          if (await xml.name(properties.name) === "tr") break;
-          for await (const borderProperties of xml.elements(properties.open + 1, properties.end, ["tblBorders", "tblPrChange"], true)) {
-            if (await xml.name(borderProperties.name) !== "tblBorders") continue;
-            borders = {};
-            for await (const property of xml.elements(borderProperties.open + 1, borderProperties.end, docxTableEdges, true)) {
-              const values: (string | undefined)[] = [];
-              for (const name of ["val", "sz", "color"]) {
-                const range = await xml.attribute(property, name);
-                if (range && range.length > 64) throw new Error("Invalid DOCX table border attribute");
-                const span = range && await retainXmlText(storage, xml.xml.read(range), signal, false);
-                values.push(span ? new TextDecoder().decode(await storage.read(span.position, span.size)) : undefined);
-              }
-              const border = docxTableBorder(values[0], values[1], values[2]);
-              if (border) borders[await xml.name(property.name) as typeof docxTableEdges[number]] = border;
-            }
-            break;
-          }
-          break;
-        }
+        const borderPosition = await tableProperties?.borders.get(BigInt(block.first * 2));
+        const borderSize = await tableProperties?.borders.get(BigInt(block.first * 2 + 1));
+        const borders: DocxTableBorders = borderSize ? JSON.parse(new TextDecoder().decode(await storage.read(Number(borderPosition), Number(borderSize)))) : {};
         const tableVertical: DocxCellVertical = {top: 0, bottom: 0};
         const marginPointer = await tableProperties?.verticalMargins.get(BigInt(block.first));
         if (marginPointer !== undefined) {

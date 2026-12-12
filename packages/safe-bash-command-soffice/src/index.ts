@@ -16,7 +16,7 @@ import { PdfParagraphTags, useTaggedPdf } from "./pdf-tags.js";
 import { usePdfa } from "./pdfa.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderLines, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxParagraphBorder } from "./docx-paragraph-borders.js";
-import { docxTableBorder, docxTableEdges, docxTableBorderLines, type DocxTableBorders } from "./docx-table-borders.js";
+import { docxTableBorderLines } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
 import { isBinaryWordInput } from "./binary-word.js";
@@ -480,17 +480,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         columnWidths = geometry.finish(rows[0]?.length ?? 0);
         if (rows.some(row => row.length !== columnWidths!.length)) throw new Error("Unsupported DOCX fixed table grid");
       }
-      let borders: DocxTableBorders | undefined;
-      const borderProperties = properties?.children.find(child => child.localName === "tblBorders");
-      if (pdf && borderProperties) {
-        borders = {};
-        for (const edge of docxTableEdges) {
-          const property = borderProperties.children.find(child => child.localName === edge);
-          if (!property) continue;
-          const border = docxTableBorder(attribute(property, "val"), attribute(property, "sz"), attribute(property, "color"));
-          if (border) borders[edge] = border;
-        }
-      }
+      const borders = resolvedTable?.borders;
       const exactRowHeights = tableRows.map(row => {
         const height = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "trHeight");
         return pdf && height ? docxExactRowHeight(attribute(height, "val"), attribute(height, "hRule")) : undefined;

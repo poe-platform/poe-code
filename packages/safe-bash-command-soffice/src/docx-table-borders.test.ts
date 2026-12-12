@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
@@ -8,10 +9,10 @@ import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive,
 const edges = ["top", "left", "bottom", "right", "insideH", "insideV"];
 const green = edges.map(edge => `<w:${edge} w:val="single" w:sz="24" w:color="008000"/>`).join("");
 const paragraph = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
-function document(borders: string | undefined, rows = 2, header = false, styleBorders?: string) {
+function document(borders: string | undefined, rows = 2, header = false, styleBorders?: string, defaultStyle = false) {
   return createStoredZipArchive({
-    ...(styleBorders === undefined ? {} : {"word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="table" w:styleId="Bordered"><w:tblPr><w:tblBorders>${styleBorders}</w:tblBorders></w:tblPr></w:style></w:styles>`)}),
-    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr>${styleBorders === undefined ? "" : '<w:tblStyle w:val="Bordered"/>'}${borders === undefined ? "" : `<w:tblBorders>${borders}</w:tblBorders>`}</w:tblPr>${Array.from({length: rows}, (_, i) => `<w:tr>${header && i === 0 ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}<w:tc>${paragraph(`Left${i}`)}</w:tc><w:tc>${paragraph(`Right${i}`)}</w:tc></w:tr>`).join("")}</w:tbl>${paragraph("After")}<w:sectPr><w:pgMar w:left="1080" w:right="1080" w:top="1220" w:bottom="1080"/></w:sectPr></w:body></w:document>`)});
+    ...(styleBorders === undefined ? {} : {"word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="table" w:styleId="Base"><w:tblPr><w:tblBorders>${styleBorders}</w:tblBorders></w:tblPr></w:style><w:style w:type="table" w:styleId="Bordered"${defaultStyle ? ' w:default="1"' : ""}><w:basedOn w:val="Base"/></w:style></w:styles>`)}),
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr>${styleBorders === undefined || defaultStyle ? "" : '<w:tblStyle w:val="Bordered"/>'}${borders === undefined ? "" : `<w:tblBorders>${borders}</w:tblBorders>`}</w:tblPr>${Array.from({length: rows}, (_, i) => `<w:tr>${header && i === 0 ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}<w:tc>${paragraph(`Left${i}`)}</w:tc><w:tc>${paragraph(`Right${i}`)}</w:tc></w:tr>`).join("")}</w:tbl>${paragraph("After")}<w:sectPr><w:pgMar w:left="1080" w:right="1080" w:top="1220" w:bottom="1080"/></w:sectPr></w:body></w:document>`)});
 }
 
 for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const) {
@@ -59,8 +60,34 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
           assert.equal(path.strokeWidth, 3);
           assert.deepEqual([path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b].map(c => Math.round(c * 255)), [0, 128, 0]);
         }
-      } else if (borders === undefined) assert.ok(strokes.every(path => path.strokeColor!.r !== 0), "default grid stays separate");
-      else assert.equal(strokes.length, 0, "explicit empty/none/nil borders suppress the default grid");
+      } else assert.equal(strokes.length, 0, "omitted and empty/none/nil borders have no paint");
+    }
+  });
+
+  it(`preserves inherited table grid paint (${mode})`, async () => {
+    const direct = await convert(document(green));
+    for (const defaultStyle of [false, true]) {
+      const inherited = await convert(document(undefined, 2, false, green, defaultStyle));
+      assert.equal(inherited.exitCode, 0, inherited.stderr);
+      assert.deepEqual(PdfDocument.load(inherited.output).getPage(0).evaluateDisplayList(),
+        PdfDocument.load(direct.output).getPage(0).evaluateDisplayList());
+    }
+  });
+
+  it(`matches the recorded unstyled DOCX border states (${mode})`, async () => {
+    let plain: ReturnType<ReturnType<ReturnType<typeof PdfDocument.load>["getPage"]>["evaluateDisplayList"]> | undefined;
+    for (const state of ["omitted", "nil", "single"]) {
+      const result = await convert(new Uint8Array(await readFile(new URL(`./fixtures/docx-table-border-default/docx-table-border-default-${state}.docx`, import.meta.url))));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+      const strokes = page.paths.filter(path => path.strokeColor);
+      assert.equal(strokes.length, state === "single" ? 5 : 0);
+      if (state === "omitted") plain = page;
+      if (state === "nil") assert.deepEqual(page, plain!);
+      if (state === "single") {
+        assert.equal(page.glyphs.map(g => g.unicode).join(""), plain!.glyphs.map(g => g.unicode).join(""));
+        assert.ok(strokes.every(path => path.strokeWidth === 1 && path.strokeColor?.r === 0 && path.strokeColor.g === 0 && path.strokeColor.b === 0));
+      }
     }
   });
 

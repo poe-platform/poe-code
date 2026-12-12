@@ -204,7 +204,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       await reconstruct();
     }
-    if (options.check || options.jsonVersion !== undefined || options.linearize || options.showPages || options.qdf || options.rotateSpecs.length || options.flattenAnnotations || options.generateAppearances) {
+    if (options.check || options.jsonVersion !== undefined || options.linearize || options.showPages || options.qdf || options.rotateSpecs.length || options.flattenAnnotations || options.generateAppearances || options.pageLabelSpecs.length) {
       for await (const page of document.pages()) {
         let hasMediaBox = false;
         let resources: PdfCosNode | undefined;

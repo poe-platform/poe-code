@@ -1344,7 +1344,7 @@ function* executeQpdfCli(
     return { exitCode: 2, stdout: "", stderr: "qpdf: --json-stream-data=file requires --json-stream-prefix or an output file\n" };
   }
 
-  if (check || jsonVersion !== undefined || linearize || showPages || qdf || rotateSpecs.length || flattenAnnotations || generateAppearances) {
+  if (check || jsonVersion !== undefined || linearize || showPages || qdf || rotateSpecs.length || flattenAnnotations || generateAppearances || pageLabelSpecs.length) {
     for (let index = 0; index < baseDoc.getPageCount(); index++) {
       const page = baseDoc.getPage(index), visited = new Set<PdfCosDict>();
       let current: PdfCosDict | undefined = page.dict, hasMediaBox = false;

@@ -50,12 +50,13 @@ for (const route of ["command", "file"] as const) {
     assert.equal(painted.operations![0]!.kind, "path");
     assert.ok(painted.operations!.slice(1).every(op => op.kind === "glyph"));
   });
-  it(`inherits fill, honors noFill and leaves adjacent frames unfilled (${route})`, async () => {
+  it(`inherits fill, honors noFill and defaults adjacent frames to blue (${route})`, async () => {
     const pdf = (await convert(await variant(xml => xml
       .replace('style:name="TextNeutral" style:family="graphic"', 'style:name="Parent" style:family="graphic"')
       .replace('</office:automatic-styles>', '<style:style style:name="TextNeutral" style:family="graphic" style:parent-style-name="Parent"/><style:style style:name="NoFill" style:family="graphic" style:parent-style-name="Parent"><style:graphic-properties draw:fill="none"/></style:style></office:automatic-styles>')
       .replace('</draw:page>', '<draw:frame draw:style-name="NoFill" svg:x="3in" svg:y="1in" svg:width="2in" svg:height="2in"><draw:text-box><text:p>NO FILL</text:p></draw:text-box></draw:frame><draw:frame svg:x="5in" svg:y="1in" svg:width="2in" svg:height="2in"><draw:text-box><text:p>PLAIN</text:p></draw:text-box></draw:frame></draw:page>')), route))!;
-    assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 1);
+    assert.deepEqual(pdf.getPage(0).evaluateDisplayList().paths.filter(path => path.fillColor).map(path => path.fillColor),
+      [{r: 1, g: 0, b: 0}, {r: 0.447059, g: 0.623529, b: 0.811765}]);
     assert.equal(pdf.extractText().trim(), "MARKER\n\nNO FILL\n\nPLAIN");
   });
   it(`keeps overlapping frame paints interleaved with their text (${route})`, async () => {

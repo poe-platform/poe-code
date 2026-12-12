@@ -7,9 +7,9 @@ import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 
 async function convert(positions: number[][], extension = "odp") {
   const table = '<table:table><table:table-row><table:table-cell><text:p>A1</text:p></table:table-cell><table:table-cell><text:p>B1</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell><text:p>A2</text:p></table:table-cell><table:table-cell><text:p>B2</text:p></table:table-cell></table:table-row></table:table>';
-  const frames = positions.map(([x, y]) => `<draw:frame svg:x="${x}pt" svg:y="${y}pt" svg:width="240pt" svg:height="100pt">${table}</draw:frame>`).join("");
+  const frames = positions.map(([x, y]) => `<draw:frame draw:style-name="Neutral" svg:x="${x}pt" svg:y="${y}pt" svg:width="240pt" svg:height="100pt">${table}</draw:frame>`).join("");
   const body = extension === "odp" ? `<office:presentation><draw:page>${frames}</draw:page></office:presentation>` : `<office:text>${table}${table}</office:text>`;
-  const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:draw="draw" xmlns:svg="svg" xmlns:table="table" xmlns:text="text" xmlns:style="style" xmlns:fo="fo"><office:automatic-styles><style:default-style style:family="table-cell"><style:table-cell-properties fo:border="1pt solid #000000"/></style:default-style></office:automatic-styles><office:body>${body}</office:body></office:document-content>`)});
+  const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:draw="draw" xmlns:svg="svg" xmlns:table="table" xmlns:text="text" xmlns:style="style" xmlns:fo="fo"><office:automatic-styles><style:style style:name="Neutral" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="none"/></style:style><style:default-style style:family="table-cell"><style:table-cell-properties fo:border="1pt solid #000000"/></style:default-style></office:automatic-styles><office:body>${body}</office:body></office:document-content>`)});
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, `/input.${extension}`, input);

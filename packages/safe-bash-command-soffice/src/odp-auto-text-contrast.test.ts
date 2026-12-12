@@ -64,7 +64,7 @@ it("resolves inherited and default fills without leaking into unfilled frames", 
       defaults ? `<style:default-style style:family="graphic">${fill("000000")}</style:default-style>` : style("Parent", "graphic", fill("000000"))));
     assert.equal(display.glyphs.map(g => g.unicode).join(""), "ABCDEFG");
     assert.deepEqual(display.glyphs.map(g => g.color), [white, red, black, red, white, black, defaults ? white : black]);
-    assert.deepEqual(display.paths.map(p => p.fillColor), defaults ? [black, black] : [black]);
+    assert.deepEqual(display.paths.filter(p => p.fillColor).map(p => p.fillColor), defaults ? [black, black] : [black, {r: 0.447059, g: 0.623529, b: 0.811765}]);
   }
 });
 

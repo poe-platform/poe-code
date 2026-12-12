@@ -7,11 +7,11 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
-const slide = (text: string, hidden = false) => `<draw:page${hidden ? ' presentation:visibility="hidden"' : ''}>${text ? `<draw:frame><draw:text-box><text:p>${text}</text:p></draw:text-box></draw:frame>` : ''}<presentation:notes><text:p>NOTES</text:p></presentation:notes></draw:page>`;
+const slide = (text: string, hidden = false) => `<draw:page${hidden ? ' presentation:visibility="hidden"' : ''}>${text ? `<draw:frame draw:style-name="Neutral"><draw:text-box><text:p>${text}</text:p></draw:text-box></draw:frame>` : ''}<presentation:notes><text:p>NOTES</text:p></presentation:notes></draw:page>`;
 for (const mode of ["sync", "async", "retained", "command"] as const)
 for (const markers of [["SLIDE1", "SLIDE2"], ["SAME", "", "SAME"], ["", "LAST", ""]])
 it(`keeps ODP slide boundaries and source bytes (${mode}, ${JSON.stringify(markers)})`, async () => {
-  const input = createStoredZipArchive({"content.xml": encode(`<office:document-content xmlns:office="office" xmlns:draw="draw" xmlns:text="text" xmlns:presentation="presentation"><office:body><office:presentation>${slide("HIDDEN", true)}${markers.map(marker => slide(marker)).join("")}${slide("HIDDEN", true)}</office:presentation></office:body></office:document-content>`)});
+  const input = createStoredZipArchive({"content.xml": encode(`<office:document-content xmlns:office="office" xmlns:draw="draw" xmlns:text="text" xmlns:presentation="presentation" xmlns:style="style"><office:automatic-styles><style:style style:name="Neutral" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="none"/></style:style></office:automatic-styles><office:body><office:presentation>${slide("HIDDEN", true)}${markers.map(marker => slide(marker)).join("")}${slide("HIDDEN", true)}</office:presentation></office:body></office:document-content>`)});
   const original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/deck.odp", input]]);
   await writeFuseFile(fs, "/deck.odp", input);
   const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/deck.odp"];

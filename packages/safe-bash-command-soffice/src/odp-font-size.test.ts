@@ -10,7 +10,7 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 function document(body: string, automatic = "", styles = "", presentation = true) {
   return createStoredZipArchive({
-    "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles>${automatic}</office:automatic-styles><office:body>${presentation ? `<office:presentation><draw:page><draw:frame><draw:text-box>${body}</draw:text-box></draw:frame></draw:page></office:presentation>` : `<office:text>${body}</office:text>`}</office:body></office:document-content>`),
+    "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="Neutral" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="none"/></style:style>${automatic}</office:automatic-styles><office:body>${presentation ? `<office:presentation><draw:page><draw:frame draw:style-name="Neutral"><draw:text-box>${body}</draw:text-box></draw:frame></draw:page></office:presentation>` : `<office:text>${body}</office:text>`}</office:body></office:document-content>`),
     "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles>${styles}</office:styles></office:document-styles>`)
   });
 }

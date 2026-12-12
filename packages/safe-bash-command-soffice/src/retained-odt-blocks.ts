@@ -236,7 +236,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       paint.stroke ??= style.stroke; paint.strokeColor ??= style.strokeColor; paint.strokeWidth ??= style.strokeWidth; paint.strokeOpacity ??= style.strokeOpacity; paint.strokeDash ??= style.strokeDash;
       name = style.parent;
     }
-    paint.fill ??= defaultFill.fill; paint.fillColor ??= defaultFill.fillColor; paint.opacity ??= defaultFill.opacity;
+    // Impress object defaults apply only after authored styles and document defaults.
+    paint.fill ??= defaultFill.fill ?? "solid"; paint.fillColor ??= defaultFill.fillColor ?? "#729fcf"; paint.opacity ??= defaultFill.opacity;
     paint.stroke ??= defaultStroke.stroke; paint.strokeColor ??= defaultStroke.strokeColor; paint.strokeWidth ??= defaultStroke.strokeWidth; paint.strokeOpacity ??= defaultStroke.strokeOpacity; paint.strokeDash ??= defaultStroke.strokeDash;
     return paint;
   };

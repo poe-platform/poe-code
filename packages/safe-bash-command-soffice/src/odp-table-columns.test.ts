@@ -38,7 +38,7 @@ it("scopes frame widths to each table and resolves inherited column styles", asy
   const ns = 'xmlns:office="office" xmlns:style="style" xmlns:table="table" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg"';
   const display = await convert(createStoredZipArchive({
     "styles.xml": new TextEncoder().encode(`<office:document-styles ${ns}><office:styles><style:style style:name="Base" style:family="table-column"><style:table-column-properties style:column-width="72pt"/></style:style><style:style style:name="Wide" style:family="table-column"><style:table-column-properties style:column-width="216pt"/></style:style></office:styles></office:document-styles>`),
-    "content.xml": new TextEncoder().encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="Child" style:family="table-column" style:parent-style-name="Base"/></office:automatic-styles><office:body><office:presentation><draw:page>${[288, 384].map(width => `<draw:frame svg:width="${width}pt" svg:height="100pt">${table}</draw:frame>`).join("")}${table}</draw:page></office:presentation></office:body></office:document-content>`)
+    "content.xml": new TextEncoder().encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="Neutral" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="none"/></style:style><style:style style:name="Child" style:family="table-column" style:parent-style-name="Base"/></office:automatic-styles><office:body><office:presentation><draw:page>${[288, 384].map(width => `<draw:frame draw:style-name="Neutral" svg:width="${width}pt" svg:height="100pt">${table}</draw:frame>`).join("")}${table}</draw:page></office:presentation></office:body></office:document-content>`)
   }));
   assert.equal(display.paths.filter(path => path.strokeColor).length, 0);
   const left = display.glyphs.filter(glyph => glyph.unicode === "A"), right = display.glyphs.filter(glyph => glyph.unicode === "B");
@@ -49,8 +49,8 @@ it("scopes frame widths to each table and resolves inherited column styles", asy
 const encode = (text: string) => new TextEncoder().encode(text);
 function deck(widths: readonly number[], frameWidth: number, relative = false) {
   return createStoredZipArchive({"content.xml": encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:draw="draw" xmlns:svg="svg" xmlns:table="table" xmlns:text="text" xmlns:fo="fo">
-    <office:automatic-styles>${widths.map((width, index) => `<style:style style:name="col${index}" style:family="table-column"><style:table-column-properties style:${relative ? "rel-column-width" : "column-width"}="${width}${relative ? "*" : "pt"}"/></style:style>`).join("")}</office:automatic-styles>
-    <office:body><office:presentation><draw:page><draw:frame svg:x="100pt" svg:y="100pt" svg:width="${frameWidth}pt" svg:height="200pt"><table:table>
+    <office:automatic-styles><style:style style:name="Neutral" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="none"/></style:style>${widths.map((width, index) => `<style:style style:name="col${index}" style:family="table-column"><style:table-column-properties style:${relative ? "rel-column-width" : "column-width"}="${width}${relative ? "*" : "pt"}"/></style:style>`).join("")}</office:automatic-styles>
+    <office:body><office:presentation><draw:page><draw:frame draw:style-name="Neutral" svg:x="100pt" svg:y="100pt" svg:width="${frameWidth}pt" svg:height="200pt"><table:table>
       ${widths.map((_, index) => `<table:table-column table:style-name="col${index}"/>`).join("")}
       <table:table-row>${widths.map((_, index) => `<table:table-cell><text:p>${index === 0 ? "A" : "B"} alpha beta gamma delta epsilon zeta eta theta</text:p></table:table-cell>`).join("")}</table:table-row>
     </table:table></draw:frame></draw:page></office:presentation></office:body></office:document-content>`)});

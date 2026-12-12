@@ -213,7 +213,6 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
 
 function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill"> & {pageBreakBefore?: boolean} {
   const heading = headings.get(tag);
-  // Keep omitted bottom margins distinct: cells use the default gap only between blocks.
   const result: {spaceBefore: number; spaceAfter?: number; lineSpacing: DocxLineSpacing; indent?: DocxIndent; paragraphFill?: string; pageBreakBefore?: boolean} = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
   const important = new Set<string>();
@@ -556,11 +555,11 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           }
           table.lineSpacing = style.lineSpacing;
           if (exit) {
-            const after = paragraphStyle("attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value ?? "" : "").spaceAfter;
+            const after = paragraphStyle("attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value ?? "" : "").spaceAfter ?? 283 / 20;
             const previous = table.paragraphs.at(-1)!.at(-1)!.at(-1);
             if (previous) previous.after = after;
             // Keep image positions and trailing row height in step with text spacing.
-            table.top += after ?? 283 / 20;
+            table.top += after;
           }
         }
         append(" ");

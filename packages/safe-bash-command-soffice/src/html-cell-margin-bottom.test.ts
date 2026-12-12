@@ -41,6 +41,55 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
+  for (const image of [false, true]) test(`HTML terminal cell paragraphs retain resolved bottom spacing, image=${image} (${route})`, async () => {
+    // Recorded LibreOfficeDev24.8.8.0.0 / @matbee/libreoffice-converter@2.7.2:
+    // final baseline to following body text is 27.95pt by default, or 13.8pt + authored margin.
+    const png = "iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC";
+    const content = image ? `A<img width="40" height="40" src="data:image/png;base64,${png}">B` : "AB";
+    let first: number | undefined;
+    for (const [style, bottom] of [["margin-bottom:0pt", 0], ["margin-bottom:8pt", 8], ["margin-bottom:20pt", 20], ["", 14.15], ["margin:0", 0]] as const) {
+      const display = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td><p style="${style}">${content}</p></td></tr></table><p style="margin:0pt">C</p></div>`, route);
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "ABC");
+      const [a, b, c] = display.glyphs;
+      first ??= a!.baselineY;
+      near(a!.baselineY, first);
+      near(a!.baselineY, b!.baselineY);
+      near(b!.baselineY - c!.baselineY, 13.8 + bottom);
+      assert.equal(display.images.length, image ? 1 : 0);
+      if (image) {
+        const rendered = display.images[0]!;
+        assert.deepEqual([rendered.width, rendered.height], [40, 20]);
+        assert.deepEqual(rendered.matrix.slice(0, 4), [30, 0, 0, 30]);
+        assert.deepEqual(rendered.decodedRgba, Uint8Array.from({length: 40 * 20 * 4}, (_, index) => index % 4 === 0 || index % 4 === 3 ? 255 : 0));
+      }
+    }
+  });
+
+  test(`HTML terminal paragraph defaults accumulate in each row (${route})`, async () => {
+    for (const [style, pitch] of [["margin-bottom:0pt", 13.8], ["", 27.95]] as const) {
+      const {glyphs} = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td><p style="${style}">A</p></td></tr><tr><td><p style="${style}">B</p></td></tr></table><p style="margin:0pt">C</p></div>`, route);
+      assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABC");
+      near(glyphs[0]!.baselineY - glyphs[1]!.baselineY, pitch);
+      near(glyphs[1]!.baselineY - glyphs[2]!.baselineY, pitch);
+    }
+  });
+
+  test(`HTML row height takes the maximum neighboring paragraph margin (${route})`, async () => {
+    for (const [neighbor, bottom] of [[0, 14.15], [20, 20]]) {
+      const {glyphs} = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr valign="top"><td><p>A</p></td><td><p style="margin-bottom:${neighbor}pt">B</p></td></tr></table><p style="margin:0pt">C</p></div>`, route);
+      assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABC");
+      near(glyphs[0]!.baselineY, glyphs[1]!.baselineY);
+      near(glyphs[0]!.baselineY - glyphs[2]!.baselineY, 13.8 + bottom!);
+    }
+  });
+
+  test(`HTML adjacent bare-text tables have no default paragraph spacer (${route})`, async () => {
+    const {glyphs} = await convert('<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td>A</td></tr></table><table border="0" cellpadding="0"><tr><td>B</td></tr></table><p style="margin:0pt">C</p></div>', route);
+    assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABC");
+    near(glyphs[0]!.baselineY - glyphs[1]!.baselineY, 13.8);
+    near(glyphs[1]!.baselineY - glyphs[2]!.baselineY, 13.8);
+  });
+
   test(`HTML cell bottom spacing grows rows and stays local to its paragraph (${route})`, async () => {
     const displays = [];
     for (const bottom of [0, 20]) {

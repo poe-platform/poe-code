@@ -25,15 +25,13 @@ const scripts = [
 
 const cases = (["Error", "TypeError"] as const).flatMap((errorName) =>
   [false, true].flatMap((asynchronous) =>
-    scripts.flatMap((script) =>
-      messages.map((message) => ({ errorName, asynchronous, script, message }))
-    )
+    scripts.map((script) => ({ errorName, asynchronous, script }))
   )
 );
 
 it.each(cases)(
-  "preserves $errorName message $message once through $script.name, asynchronous: $asynchronous",
-  async ({ errorName, asynchronous, script, message }) => {
+  "preserves $errorName multiline messages once through $script.name, asynchronous: $asynchronous",
+  async ({ errorName, asynchronous, script }) => {
     async function captureError(text: string): Promise<Error> {
       const error = errorName === "TypeError" ? new TypeError(text) : new Error(text);
       const fail = asynchronous
@@ -52,12 +50,15 @@ it.each(cases)(
     }
 
     const baseline = await captureError("one");
-    const actual = await captureError(message);
     const baselineStack = baseline.stack!;
 
     expect(baselineStack.startsWith(`${errorName}: one\n`)).toBe(true);
     expect(baselineStack.split("\n").slice(1).every((line) => line.startsWith("    at ")))
       .toBe(true);
-    expect(actual.stack).toBe(baselineStack.replace(`${errorName}: one`, `${errorName}: ${message}`));
+    for (const message of messages) {
+      const actual = await captureError(message);
+      expect(actual.stack, JSON.stringify(message))
+        .toBe(baselineStack.replace(`${errorName}: one`, `${errorName}: ${message}`));
+    }
   }
 );

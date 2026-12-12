@@ -68,6 +68,19 @@ for (const width of [85, 87]) it(`resolves first-line ascent at the ${width}pt w
   near(792 - glyphs[0]!.baselineY, (width === 85 ? 47.25 : 69.8) + 18);
 });
 
+for (const size of [9, 18, 24]) it(`uses the actual ${size}pt Courier first line after wrapping`, async () => {
+  const baselines = [];
+  for (const mode of ["wrap", "manual"]) {
+    const source = fixtures.find(f => f.name === `font1-size36-${mode}`)!.input
+      .replace(String.raw`\pard\f0\fs24 HHHH`, String.raw`\pard\f2\fs${size * 2} H`);
+    const pdf = (await convert(source, "command"))!;
+    const glyph = pdf.getPage(0).evaluateDisplayList().glyphs.find(g => g.unicode === "H")!;
+    assert.equal(glyph.fontSize, size);
+    baselines.push(glyph.baselineY);
+  }
+  near(baselines[0]!, baselines[1]!, 0.001);
+});
+
 for (const failure of ["cancellation", "output limit"] as const)
 it(`keeps wrapped header output atomic on ${failure}`, async () => {
   await convert(fixtures[0]!.input, "command", failure);

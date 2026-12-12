@@ -70,15 +70,20 @@ it("publishes portable routes and explicitly blocks native opt-ins", () => {
   }
 });
 
-it.each([
-  ["./commands/graphviz", ["createGraphvizCommands", "graphvizCommands", "createDotCommand", "createNeatoCommand", "createSvgoCommand", "parseDot"]],
-  ["./commands/audio", ["createAudioCommands", "createFfprobeCommand", "createSoxCommand", "createSoxiCommand"]],
-  ["./audio-ast", ["parseAudio", "encodeWav", "decodePcm"]],
-  ["./ts-ast", ["parseCode", "findMatches", "matchPattern"]],
-  ["./ast-grep", ["astGrepCommands", "createAstGrepCommand", "createAstGrepCommands"]],
-] as const)("preserves the public %s export surface", async (route, names) => {
-  const result = await build({ ...publishedOptions(), entryPoints: [publishedEntry(manifest.name, route)] });
-  expect(Object.values(result.metafile!.outputs).flatMap(output => output.exports)).toEqual(expect.arrayContaining(names));
+it("preserves the public export surfaces", async () => {
+  const entries = [
+    ["./commands/graphviz", ["createGraphvizCommands", "graphvizCommands", "createDotCommand", "createNeatoCommand", "createSvgoCommand", "parseDot"]],
+    ["./commands/audio", ["createAudioCommands", "createFfprobeCommand", "createSoxCommand", "createSoxiCommand"]],
+    ["./audio-ast", ["parseAudio", "encodeWav", "decodePcm"]],
+    ["./ts-ast", ["parseCode", "findMatches", "matchPattern"]],
+    ["./ast-grep", ["astGrepCommands", "createAstGrepCommand", "createAstGrepCommands"]],
+  ] as const;
+  const result = await build({ ...publishedOptions(),
+    entryPoints: Object.fromEntries(entries.map(([route]) => [route, publishedEntry(manifest.name, route)])) });
+  for (const [route, names] of entries) {
+    const output = Object.entries(result.metafile!.outputs).find(([filename]) => path.basename(filename) === path.basename(route) + ".js")![1];
+    expect(output.exports).toEqual(expect.arrayContaining(names));
+  }
   expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports).filter(entry => entry.external)).toEqual([]);
 });
 
@@ -166,19 +171,22 @@ it.each([["cmp", "createCmpCommand"], ["truncate", "createTruncateCommand"]])("t
 
 // Dependency manifests and their installed graph replace the old requirement
 // for one private, dependency-free file per source workspace.
-it.each([
-  "graphviz-ast", "audio-ast", "ts-ast", "safe-bash-graphviz-engine",
-  "safe-bash-command-dot", "safe-bash-command-neato", "safe-bash-command-svgo",
-  "safe-bash-command-audio", "safe-bash-command-ffprobe", "safe-bash-command-sox",
-  "safe-bash-command-soxi", "safe-bash-command-ast-grep", "safe-bash-command-rgrep",
-])("ships the installed published closure of %s", async name => {
-  const specifier = Object.keys({...manifest.devDependencies, ...manifest.dependencies}).find(key => key.split("/").at(-1) === name) ?? "@poe-code/" + name;
-  const pkg = JSON.parse(readFileSync(path.join(installedPackage(specifier), "package.json"), "utf8"));
-  expect(pkg.private).not.toBe(true);
-  const owner = specifier === "@poe-code/graphviz-ast"
-    ? JSON.parse(readFileSync(path.join(installedPackage("safe-bash-graphviz-engine"), "package.json"), "utf8")) : manifest;
-  expect((owner.dependencies?.[specifier] ?? owner.devDependencies[specifier])).toContain(pkg.version);
-  const result = await build({ ...publishedOptions("workerd"), entryPoints: [publishedEntry(specifier, ".", "workerd")] });
+it("ships the installed published closures", async () => {
+  const entryPoints = Object.fromEntries([
+    "graphviz-ast", "audio-ast", "ts-ast", "safe-bash-graphviz-engine",
+    "safe-bash-command-dot", "safe-bash-command-neato", "safe-bash-command-svgo",
+    "safe-bash-command-audio", "safe-bash-command-ffprobe", "safe-bash-command-sox",
+    "safe-bash-command-soxi", "safe-bash-command-ast-grep", "safe-bash-command-rgrep",
+  ].map(name => {
+    const specifier = Object.keys({...manifest.devDependencies, ...manifest.dependencies}).find(key => key.split("/").at(-1) === name) ?? "@poe-code/" + name;
+    const pkg = JSON.parse(readFileSync(path.join(installedPackage(specifier), "package.json"), "utf8"));
+    expect(pkg.private).not.toBe(true);
+    const owner = specifier === "@poe-code/graphviz-ast"
+      ? JSON.parse(readFileSync(path.join(installedPackage("safe-bash-graphviz-engine"), "package.json"), "utf8")) : manifest;
+    expect((owner.dependencies?.[specifier] ?? owner.devDependencies[specifier])).toContain(pkg.version);
+    return [name, publishedEntry(specifier, ".", "workerd")];
+  }));
+  const result = await build({ ...publishedOptions("workerd"), entryPoints });
   expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports).filter(entry => entry.external)).toEqual([]);
   expect(Object.keys(result.metafile!.inputs).filter(input => input.includes("/src/") && !input.includes("node_modules/"))).toEqual([]);
 });

@@ -23,7 +23,12 @@ export function htmlDataImage(attributes: readonly {name: string; value: string}
     const value = Number(attributes.find(attribute => attribute.name === name)?.value);
     return Number.isFinite(value) && value > 0 ? value * 0.75 : undefined;
   };
-  const dimensions = {width: dimension("width"), height: dimension("height")};
+  const width = dimension("width"), height = dimension("height");
+  // Resolve HTML sizing first; CSS replaces each axis independently.
+  const dimensions = {
+    width: width ?? (height === undefined ? intrinsic.width * 0.75 : height * intrinsic.width / intrinsic.height),
+    height: height ?? (width === undefined ? intrinsic.height * 0.75 : width * intrinsic.height / intrinsic.width)
+  };
   const declarations = parseCss(attributes.find(attribute => attribute.name === "style")?.value ?? "", {context: "declarationList"});
   const important = new Set<string>();
   if (declarations.type === "DeclarationList") declarations.children.forEach(declaration => {
@@ -37,10 +42,7 @@ export function htmlDataImage(attributes: readonly {name: string; value: string}
     dimensions[property] = length;
     if (declaration.important) important.add(property);
   });
-  const {width, height} = dimensions;
-  return {kind: "image", imageBytes,
-    width: width ?? (height === undefined ? intrinsic.width * 0.75 : height * intrinsic.width / intrinsic.height),
-    height: height ?? (width === undefined ? intrinsic.height * 0.75 : width * intrinsic.height / intrinsic.width)};
+  return {kind: "image", imageBytes, ...dimensions};
 }
 
 /** Rasterize through the shared inert SVG renderer, yielding for cancellation.

@@ -17,8 +17,11 @@ for (const [attributes, width, height] of [
   ['width="160" height="80"', 120, 60],
   ['style="width:160px;height:80px"', 120, 60],
   ['width="40" height="20" style="width:160px;height:80px"', 120, 60],
-  ['style="width:160px"', 120, 60],
-  ['style="height:80px"', 120, 60],
+  ['style="width:160px"', 120, 30],
+  ['style="height:80px"', 60, 60],
+  ['style="height:1in"', 60, 72],
+  ['style="width:auto;height:72pt"', 60, 72],
+  ['width="240" height="120" style="width:72pt;height:auto"', 72, 90],
   ['height="40" style="width:160px"', 120, 30],
   ['width="80" style="height:80px"', 60, 60],
   ['style="width:120pt;height:5pc"', 120, 60],
@@ -67,7 +70,7 @@ it("honors valid CSS declarations and precedence without inheriting image dimens
     assert.equal(block.kind, "paragraph");
     const image = block.styles?.[0]?.image;
     assert.ok(image, style);
-    assert.deepEqual([image.width, image.height], [width, width / 2], style);
+    assert.deepEqual([image.width, image.height], [width, 30], style);
   }
 });
 

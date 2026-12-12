@@ -22,7 +22,7 @@ describe("safe-bash e2e: yq, xml, htmlq, xan, csvkit, jq, and sqlite3 cross-form
       },
       async (h) => {
         const r = await h.expectOk(
-          "yq -o json '{staging: .staging, production: .production}' /cfg/deploy.yaml | jq -c .",
+          "yq -o json '{\"staging\": .staging, \"production\": .production}' /cfg/deploy.yaml | jq -c .",
         );
         const parsed = JSON.parse(r.stdout);
         assert.deepEqual(parsed, {

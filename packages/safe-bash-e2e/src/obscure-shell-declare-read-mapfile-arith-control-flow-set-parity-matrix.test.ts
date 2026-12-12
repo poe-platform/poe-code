@@ -76,11 +76,11 @@ describe("obscure shell declare -F, read -n/-N, readonly builtins/arithmetic/loo
     });
   });
 
-  it("8. getopts with a readonly option variable updates OPTIND and fails with exit code 1", async () => {
+  it("8. getopts with a readonly option variable updates OPTIND and fails with exit code 2", async () => {
     await withE2EHarness(async (h) => {
       const r = await h.exec('readonly R_OPT=z; set -- -a -b; getopts "ab" R_OPT; echo "rc:$? OPTIND=$OPTIND R_OPT=$R_OPT"');
       assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "rc:1 OPTIND=2 R_OPT=z\n");
+      assert.equal(r.stdout, "rc:2 OPTIND=2 R_OPT=z\n");
       assert.match(r.stderr, /R_OPT: readonly variable/);
     });
   });

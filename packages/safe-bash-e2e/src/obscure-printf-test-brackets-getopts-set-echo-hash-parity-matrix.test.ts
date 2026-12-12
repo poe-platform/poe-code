@@ -332,7 +332,7 @@ echo "quiet:$?:$opt:\${OPTARG:-unset}"
 readonly RO_OPT=init
 getopts "ab" RO_OPT -a
 `);
-      assert.equal(ro.exitCode, 1);
+      assert.equal(ro.exitCode, 2);
       assert.match(normErr(ro.stderr), /RO_OPT: readonly variable\n$/);
     });
   });

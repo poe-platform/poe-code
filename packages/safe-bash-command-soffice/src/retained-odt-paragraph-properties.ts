@@ -6,6 +6,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 /** Resolve paragraph alignment, indentation and breaks with style names and cached results in caller storage. */
 export async function retainOdtParagraphProperties(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
   const named = new SpanMap(storage, signal), alignments = new IntegerTable(storage), breaks = new IntegerTable(storage), indents = new IntegerTable(storage), backgrounds = new IntegerTable(storage);
+  const masters = new SpanMap(storage, signal), masterBreaks = new IntegerTable(storage);
   const offset = styles?.count ?? 0;
   let defaultLeft = 0, defaultRight = 0, defaultFirstLine = 0;
   let defaultBackground = 0n, defaultAlignment = 0n, defaultBreak = 0n, count = 0;
@@ -38,6 +39,10 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
     }
     return {background, alignment, breakBefore, left, right, firstLine};
   };
+  if (styles) for await (const master of styles.elements(0, styles.count, ["master-page"], true)) {
+    const name = await key(styles, master, "name");
+    if (name?.size) await masters.set(name, {position: master.first, size: master.end + 1 - master.first});
+  }
   for (const owner of [styles, content]) if (owner) {
     for await (const style of owner.elements(0, owner.count, ["style", "default-style"], true)) {
       if (await small(owner, style, "family") !== "paragraph") continue;
@@ -59,7 +64,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
     }
   }
   return async (paragraph: OfficeElement, owner = content) => {
-    let background: bigint | undefined;
+    let background: bigint | undefined, masterBreak: bigint | undefined;
     let left: number | undefined, right: number | undefined, firstLine: number | undefined;
     let name = await key(owner, paragraph, "style-name"), value: bigint | undefined, breakBefore: bigint | undefined, first: number | undefined;
     for (let visited = 0; name; visited++) {
@@ -71,24 +76,30 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       background ??= await backgrounds.get(BigInt(span.position));
       value ??= await alignments.get(BigInt(span.position));
       breakBefore ??= await breaks.get(BigInt(span.position));
+      masterBreak ??= await masterBreaks.get(BigInt(span.position));
       const cached = await indents.get(BigInt(span.position));
       if (cached !== undefined) {
         const bytes = await storage.read(Number(cached), 24), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         left ??= view.getFloat64(0); firstLine ??= view.getFloat64(8); right ??= view.getFloat64(16);
       }
-      if (value !== undefined && breakBefore !== undefined && left !== undefined && right !== undefined && firstLine !== undefined && background !== undefined) break;
+      if (value !== undefined && breakBefore !== undefined && left !== undefined && right !== undefined && firstLine !== undefined && background !== undefined && masterBreak !== undefined) break;
       const owner = span.position >= offset ? content : styles!;
       const start = span.position - (owner === content ? offset : 0);
       name = undefined;
       for await (const style of owner.elements(start, start + span.size, ["style"], true)) {
         const direct = await properties(owner, style);
+        // A valid page-style assignment breaks even when break-before is auto.
+        if (masterBreak === undefined) {
+          const master = await key(owner, style, "master-page-name");
+          if (master?.size) masterBreak = await masters.get(master) ? 1n : 0n;
+        }
         background ??= direct.background;
         value ??= direct.alignment;
         breakBefore ??= direct.breakBefore;
         left ??= direct.left; right ??= direct.right; firstLine ??= direct.firstLine;
-        if (value === undefined || breakBefore === undefined || left === undefined || right === undefined || firstLine === undefined || background === undefined) name = await key(owner, style, "parent-style-name");
+        if (value === undefined || breakBefore === undefined || left === undefined || right === undefined || firstLine === undefined || background === undefined || masterBreak === undefined) name = await key(owner, style, "parent-style-name");
       }
-      if (value !== undefined && breakBefore !== undefined && left !== undefined && right !== undefined && firstLine !== undefined && background !== undefined) break;
+      if (value !== undefined && breakBefore !== undefined && left !== undefined && right !== undefined && firstLine !== undefined && background !== undefined && masterBreak !== undefined) break;
     }
     background ??= defaultBackground;
     value ??= defaultAlignment;
@@ -98,10 +109,11 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       await backgrounds.set(BigInt(first), background);
       await alignments.set(BigInt(first), value);
       await breaks.set(BigInt(first), breakBefore);
+      await masterBreaks.set(BigInt(first), masterBreak ?? 0n);
       const bytes = new Uint8Array(24), view = new DataView(bytes.buffer);
       view.setFloat64(0, left); view.setFloat64(8, firstLine); view.setFloat64(16, right);
       await indents.set(BigInt(first), BigInt(await storage.append(bytes)));
     }
-    return {background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? "both" as const : undefined, breakBefore: breakBefore === 1n};
+    return {background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? "both" as const : undefined, breakBefore: breakBefore === 1n || masterBreak === 1n};
   };
 }

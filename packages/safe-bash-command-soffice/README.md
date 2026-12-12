@@ -45,7 +45,9 @@ headers, images, tables, styles, relationships, and content types.
 ODT PDF body paragraphs honor physical and percentage `fo:line-height`, including
 inherited styles and `normal` resets. Fixed heights position the baseline within
 the line box; percentages scale the resolved font metrics and retain the following
-paragraph's position.
+paragraph's position. Applying a valid paragraph master-page style starts a new
+page, including inherited and repeated assignments, without a leading blank page.
+PAGE and NUMPAGES fields reflect the resulting pagination.
 Asynchronous ODT-to-DOCX conversion preserves the selected page dimensions, margins,
 and header separately from body text, including Unicode text and inherited master-page selection. Body
 paragraphs and spans retain inherited bold and italic formatting, including explicit

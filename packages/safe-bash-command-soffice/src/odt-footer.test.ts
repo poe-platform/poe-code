@@ -120,10 +120,10 @@ for (const route of ["command", "file"] as const) {
   for (const selection of ["default", "explicit", "inherited"]) it(`repeats only the ${selection} master-page footer below every page (${route})`, async () => {
     const {result, diagnostic, output} = await convert(document(selection, "FOOTER &amp; <text:span>preserved</text:span>", 120), route);
     assert.equal(result.exitCode, 0, diagnostic);
-    const pdf = PdfDocument.load(output), body: string[] = [];
+    const pdf = PdfDocument.load(output), body: string[] = [], pages = pdf.extractPages();
     assert.ok(pdf.pageCount >= 3);
     for (let index = 0; index < pdf.pageCount; index++) {
-      const page = pdf.getPage(index), lines = pdf.extractPages()[index]!.blocks.flatMap(block => block.lines), footers = lines.filter(line => line.text === "FOOTER & preserved");
+      const page = pdf.getPage(index), lines = pages[index]!.blocks.flatMap(block => block.lines), footers = lines.filter(line => line.text === "FOOTER & preserved");
       assert.equal(footers.length, 1);
       assert.ok(!page.extractText().includes("WRONG FOOTER"));
       for (const line of lines.filter(line => line.text.startsWith("ROUNDTRIP marker"))) {

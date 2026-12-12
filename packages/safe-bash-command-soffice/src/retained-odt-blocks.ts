@@ -708,7 +708,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       continue;
     }
     const properties = await paragraphProperties(element);
-    if (!presentation && properties.breakBefore) await blocks.addPageBreak(true);
+    if (!presentation && properties.breakBefore && blocks.snapshot().count) await blocks.addPageBreak(true);
     firstParagraph = lastParagraph = undefined;
     let first = element.open + 1;
     const images = index.elements(first, element.end, ["frame"], true)[Symbol.asyncIterator]();

@@ -126,6 +126,7 @@ export interface RetainedEllipse {
 }
 
 export interface RetainedRectangle {
+  readonly dash: number[];
   readonly corners?: readonly {x: number; y: number}[] | undefined;
   readonly x: number;
   readonly y: number;

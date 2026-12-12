@@ -246,7 +246,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (hasStroke) {
           if (rectangle.strokeOpacity < 1) await pdf.strokeOpacity(rectangle.strokeOpacity);
           const color = [16, 8, 0].map(shift => formatPdfNumber((rectangle.stroke >> shift & 255) / 255)).join(" ");
-          await pdf.append(`${color} RG\n${formatPdfNumber(rectangle.strokeWidth)} w\n`);
+          await pdf.append(`${color} RG\n${formatPdfNumber(rectangle.strokeWidth)} w\n[${rectangle.dash.map(formatPdfNumber).join(" ")}] 0 d\n`);
         }
         // Transform the path itself, keeping even anisotropic outlines in page units.
         const path = rectangle.corners

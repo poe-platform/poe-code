@@ -266,7 +266,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   };
   const rectangle = async (element: OfficeElement) => {
     const paint = await graphicPaint(element);
-    const outline = paint.stroke === "solid" ? stroke(paint) : undefined;
+    const outline = paint.stroke === "solid" || paint.stroke === "dash" ? stroke(paint) : undefined;
     const alpha = paint.strokeOpacity;
     const strokeOpacity = alpha === undefined ? 1 : alpha.endsWith("%") ? Number(alpha.slice(0, -1)) / 100 : NaN;
     if (outline && (!Number.isFinite(strokeOpacity) || strokeOpacity < 0 || strokeOpacity > 1)) throw new Error("Invalid ODP rectangle stroke opacity");
@@ -285,9 +285,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
     if (width <= 0 || height <= 0) throw new Error("Invalid ODP rectangle dimensions");
     const transform = await attribute(element, "transform", 4096);
-    const corners = transform ? [{x, y: y + height}, {x, y}, {x: x + width, y}, {x: x + width, y: y + height}] : undefined;
-    if (corners) odfDrawTransform(corners, transform!);
-    await blocks.addRectangle({x, y, width, height, corners, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0, strokeOpacity});
+    const dash = outline ? await strokeDash(paint, outline.width) : [];
+    const corners = transform || dash.length ? [{x, y: y + height}, {x, y}, {x: x + width, y}, {x: x + width, y: y + height}] : undefined;
+    // LibreOffice starts rectangle dashes at the bottom midpoint, toward the left.
+    if (dash.length) corners!.unshift({x: x + width / 2, y: y + height});
+    if (corners && transform) odfDrawTransform(corners, transform);
+    await blocks.addRectangle({x, y, width, height, corners, dash, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0, strokeOpacity});
     return color;
   };
   const tableProperties = async (element: OfficeElement, styles: SpanMap) => {

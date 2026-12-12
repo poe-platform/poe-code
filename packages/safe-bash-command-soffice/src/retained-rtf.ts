@@ -3,6 +3,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { docxFontDescent, docxParagraphAscent, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { DocxStoryContent, type DocxStories } from "./docx-stories.js";
+import { RetainedSpans } from "./retained-spans.js";
 import { rtfTextSteps } from "./rtf-text.js";
 
 import type { RetainedTable, RetainedTextSnapshot } from "./retained-blocks.js";
@@ -20,6 +21,8 @@ export class RetainedRtfText {
   private readonly cells: IntegerTable;
   private readonly cellWidths: IntegerTable;
   private cellCount = 0;
+  private readonly uris: IntegerTable;
+  private uriCount = 0;
   private runCount = 0;
   private page = 0;
   private count = 0;
@@ -27,6 +30,7 @@ export class RetainedRtfText {
     this.pageSizes = new IntegerTable(storage);
     this.cells = new IntegerTable(storage); this.cellWidths = new IntegerTable(storage);
     this.margins = new IntegerTable(storage);
+    this.uris = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
   }
@@ -36,7 +40,9 @@ export class RetainedRtfText {
     const stories: DocxStories<never> = {header: [], footer: [], margins};
     let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
     let storyKind: "header" | "footer" = "header";
-    const fonts = new IntegerTable(storage), colors = new IntegerTable(storage);
+    const fonts = new IntegerTable(storage), colors = new IntegerTable(storage), links = new IntegerTable(storage);
+    const uriSpans = new RetainedSpans(storage, signal);
+    let firstUriSpan = 0, runUri = 0;
     const firstPage = this.page, firstBlock = this.count;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
@@ -45,7 +51,7 @@ export class RetainedRtfText {
     let runField: "NUMPAGES" | undefined;
     const finishRun = async () => {
       if (runStart === length) return;
-      const row = BigInt(this.runCount++ * 11);
+      const row = BigInt(this.runCount++ * 12);
       await runs.set(row, BigInt(runStart)); await runs.set(row + 1n, BigInt(length));
       await runs.set(row + 2n, BigInt(Math.round(runSize * 20))); await runs.set(row + 3n, runBold ? 1n : 0n);
       await runs.set(row + 4n, BigInt(runFont));
@@ -55,6 +61,7 @@ export class RetainedRtfText {
       await runs.set(row + 8n, runUnderline ? 1n : 0n);
       await runs.set(row + 9n, BigInt(Math.round(Math.abs(runRise) * 20) * 2 + (runRise < 0 ? 1 : 0)));
       await runs.set(row + 10n, runField ? 1n : 0n);
+      await runs.set(row + 11n, BigInt(runUri));
       runStart = length;
     };
     const flush = async () => {
@@ -91,6 +98,19 @@ export class RetainedRtfText {
           sourcePage = selected;
         }
         next = steps.next(sourceBytes[step.position % 4096]);
+      } else if (step.kind === "uri-text") {
+        const bytes = encoder.encode(step.value);
+        await uriSpans.add({position: await storage.append(bytes), size: bytes.length}); next = steps.next();
+      } else if (step.kind === "uri-end") {
+        if (step.valid) {
+          const uri = await uriSpans.finish(firstUriSpan);
+          // Stored URI IDs survive retain() calls; field IDs are local to this input.
+          const id = ++this.uriCount;
+          await this.uris.set(BigInt(id * 2), BigInt(uri.position));
+          await this.uris.set(BigInt(id * 2 + 1), BigInt(uri.size));
+          await links.set(BigInt(step.index), BigInt(id));
+        }
+        firstUriSpan = uriSpans.count; next = steps.next();
       } else if (step.kind === "group-read") next = steps.next(Number(await groups.get(BigInt(step.index)) ?? 0n));
       else if (step.kind === "group-write") { await groups.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "margin") { margins[step.side] = step.value; next = steps.next(); }
@@ -167,10 +187,11 @@ export class RetainedRtfText {
           const whitespace = step.value.trim().length === 0;
           if (start !== undefined || !whitespace) {
             start ??= length;
+            const uri = step.uri ? Number(await links.get(BigInt(step.uri)) ?? 0n) : 0;
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
             const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, docxFontFamilies[font]!) : {size: step.size, baselineRise: step.baselineRise};
-            if (step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== step.color) {
-              await finishRun(); runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = step.color;
+            if (runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== step.color) {
+              await finishRun(); runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = step.color;
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
@@ -236,10 +257,13 @@ export class RetainedRtfText {
     for (let run = first; run < last; run++) {
       this.signal.throwIfAborted();
       if ((run - first) % 256 === 255) await yieldTurn(this.signal);
-      const at = BigInt(run * 11), from = Number(await this.runs.get(at));
+      const at = BigInt(run * 12), from = Number(await this.runs.get(at));
       const to = Math.min(end, Number(await this.runs.get(at + 1n)));
       const rise = Number(await this.runs.get(at + 9n));
+      const uriId = Number(await this.runs.get(at + 11n));
+      const uriSize = uriId ? Number(await this.uris.get(BigInt(uriId * 2 + 1))) : 0;
       if (to > from) yield {pageField: await this.runs.get(at + 10n) ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
+        ...(uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),
         baselineRise: Math.floor(rise / 2) / 20 * (rise % 2 ? -1 : 1),
         strike: !!(await this.runs.get(at + 7n)),
         underline: Number(await this.runs.get(at + 8n)),

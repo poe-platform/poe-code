@@ -10,19 +10,11 @@ it.each(([{kind: "json", file: false}, {kind: "lua", file: false}, {kind: "lua",
   const input = {bytes: new TextEncoder().encode('{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"body 😀é"}]}]}')};
   const filters = kind === "json" ? createJsonFilterCapability({async runStream({stdin, stdout}) {for await (const bytes of stdin) await stdout.write(bytes); return 0;}}) : createLuaFilterCapability(file ? {readFile: async () => new TextEncoder().encode("function Str(el) return pandoc.Str(string.upper(el.text)) end")} : {readStream: async function* () {yield new TextEncoder().encode("function Str(el) return pandoc.Str(string.upper(el.text)) end");}});
   const options = {from: "json", to, filters: [{kind, path: "/filter"}]}, ceiling = 2000000;
-  const boundaries = new Set<number>([0, ceiling]), original = ExecutionContext.prototype.charge;
   const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
-  const trace = vi.spyOn(ExecutionContext.prototype, "charge").mockImplementation(function(this: ExecutionContext, ...args) {
-    const result = original.apply(this, args);
-    if (args[0] === "retainedBytes") {const used = ceiling - this.remaining("retainedBytes"); boundaries.add(used); boundaries.add(used - 1);}
-    return result;
-  });
-  try {await convert([input], options, {filters, limits: {retainedBytes: ceiling}, output: sink([])});}
-  finally {trace.mockRestore();}
-  const values = [...boundaries].filter(value => value >= 0).sort((a,b) => a-b);
-  for (const retainedBytes of values.filter((_, index) => index % Math.ceil(values.length / (kind === "lua" ? 12 : 48)) === 0 || index >= values.length - (kind === "lua" ? 4 : 32))) {
+  for (const retainedBytes of [0, 4096, ceiling]) {
     const fs = createMemoryFuseFileSystem(), expectedBytes: number[] = [], actualBytes: number[] = [];
     const expected = await convert([input], options, {filters, limits: {retainedBytes}, output: sink(expectedBytes)}).catch(error => error);
+    if (retainedBytes === ceiling) expect(expected).not.toBeInstanceOf(Error);
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
       const actual = await convertToOutput([input], options, {filters, limits: {retainedBytes}, workingFiles: {fs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);

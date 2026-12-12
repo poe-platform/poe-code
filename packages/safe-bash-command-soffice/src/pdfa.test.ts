@@ -20,7 +20,7 @@ const transparent = document(paragraph("Text behind image", '<w:shd w:val="clear
     "word/media/image.png": encodePng({width: 2, height: 1, data: Uint8Array.of(255, 0, 0, 128, 0, 0, 255, 255)})
   });
 
-for (const part of [1, 2]) for (const route of ["sync", "async", "retained", "command"] as const) {
+for (const part of [1, 2, 3]) for (const route of ["sync", "async", "retained", "command"] as const) {
   const archival = {SelectPdfVersion: {type: "long", value: String(part)}};
   async function convert(filter: Record<string, unknown>, input: Uint8Array = fixture) {
     const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
@@ -86,7 +86,7 @@ for (const part of [1, 2]) for (const route of ["sync", "async", "retained", "co
     for (const [index, source] of [1, 0, 1].entries()) assert.equal(pdf.getPage(index).extractText(), ordinary.getPage(source).extractText());
   });
 
-  if (part === 2) it(`preserves transparency and searchable text in PDF/A-2 (${route})`, async () => {
+  if (part !== 1) it(`preserves transparency and searchable text in PDF/A-${part} (${route})`, async () => {
     const plain = PdfDocument.load(await convert({}, transparent));
     const archived = PdfDocument.load(await convert(archival, transparent));
     assert.equal(archived.extractText(), plain.extractText());

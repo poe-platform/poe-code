@@ -56,7 +56,7 @@ export function flattenPdfa(pdf: PdfDocument): void {
 }
 
 /** Tile rasterization, source text, and replacement objects stay in caller storage. */
-export async function* finalizeRetainedPdfa(input: AsyncIterable<Uint8Array>, storage: PagedStorage, context: RetainedSofficeContext, part: 1 | 2): AsyncGenerator<Uint8Array> {
+export async function* finalizeRetainedPdfa(input: AsyncIterable<Uint8Array>, storage: PagedStorage, context: RetainedSofficeContext, part: 1 | 2 | 3): AsyncGenerator<Uint8Array> {
   const {signal} = context, backing = {fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || context.cwd)};
   const source = await PdfFileSource.fromStream(backing.fs, backing.directory, input, {signal, chunkBytes: 16384});
   let document: PdfRetainedDocument | undefined;

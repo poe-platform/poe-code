@@ -8,15 +8,15 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeFileCli } from "./index.js";
 
-for (const route of ["command", "file"] as const) for (const name of [
+for (const part of [2, 3]) for (const route of ["command", "file"] as const) for (const name of [
   "odt-metadata-next-unicode.odt", "docx-metadata-next-unicode.docx", "odp-shape-rectangle-half-opacity.odp"
-]) it(`preserves PDF/A-2 text, metadata and transparency for ${name} (${route})`, async () => {
+]) it(`preserves PDF/A-${part} text, metadata and transparency for ${name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/pdfa2/${name}`, import.meta.url)));
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, `/${name}`, input);
     const outputs = [];
-    for (const value of [undefined, 2, "2"]) {
+    for (const value of [undefined, part, String(part)]) {
       const options = value === undefined ? {} : {SelectPdfVersion: {type: "long", value}, EncryptFile: true, DocumentOpenPassword: "ignored"};
       const args = ["--headless", "--convert-to", `pdf:${name.endsWith("odp") ? "impress" : "writer"}_pdf_Export:${JSON.stringify(options)}`, "--outdir", "/output", `/${name}`];
       const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
@@ -34,7 +34,7 @@ for (const route of ["command", "file"] as const) for (const name of [
       const metadata = pdf.catalog.lookup(PDFName.of("Metadata"));
       assert.ok(metadata instanceof PDFRawStream);
       const xmp = new TextDecoder().decode(decodePDFRawStream(metadata).decode());
-      assert.ok(xmp.includes("<pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance>"));
+      assert.ok(xmp.includes(`<pdfaid:part>${part}</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance>`));
       for (const value of Object.values(parsed.getMetadata())) if (value) {
         assert.ok(xmp.includes(value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")), value);
       }
@@ -56,8 +56,8 @@ for (const route of ["command", "file"] as const) for (const name of [
   } finally {await fs.destroy();}
 });
 
-for (const failure of ["storage", "cancellation", "output limit"] as const)
-it(`preserves source and previous output on PDF/A-2 ${failure}`, async t => {
+for (const part of [2, 3]) for (const failure of ["storage", "cancellation", "output limit"] as const)
+it(`preserves source and previous output on PDF/A-${part} ${failure}`, async t => {
   const input = new Uint8Array(await readFile(new URL("./fixtures/pdfa2/odt-metadata-next-unicode.odt", import.meta.url)));
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3);
   try {
@@ -67,7 +67,7 @@ it(`preserves source and previous output on PDF/A-2 ${failure}`, async t => {
     const write = PagedStorage.prototype.write;
     t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
       largest = Math.max(largest, bytes.length);
-      if (new TextDecoder().decode(bytes).includes("<pdfaid:part>2</pdfaid:part>")) {
+      if (new TextDecoder().decode(bytes).includes(`<pdfaid:part>${part}</pdfaid:part>`)) {
         injected = true;
         if (failure === "storage") throw new Error("archival storage failed");
         if (failure === "cancellation") controller.abort();
@@ -76,7 +76,7 @@ it(`preserves source and previous output on PDF/A-2 ${failure}`, async t => {
     });
     const command = createSofficeCommand(failure === "output limit" ? {limits: {maxOutputBytes: 1}} : {});
     const run = async () => command.execute({command: "soffice", cwd: "/", env: {}, fs,
-      ...createCommandArguments(["--convert-to", 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":"2"}}', "/input.odt"]),
+      ...createCommandArguments(["--convert-to", `pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":"${part}"}}`, "/input.odt"]),
       signal: controller.signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
     if (failure === "storage") {
       assert.equal((await run()).exitCode, 1);

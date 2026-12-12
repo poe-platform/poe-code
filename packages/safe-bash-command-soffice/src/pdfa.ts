@@ -42,12 +42,13 @@ export function pdfaCjkFont(cos: ParsedCosDocument, dictionary: PdfCosDict): Pdf
     Encoding: encoding, ToUnicode: dictGet(dictionary, "ToUnicode"), DescendantFonts: dictGet(embedded, "DescendantFonts")});
 }
 
-export function pdfaPart(filterOptions?: string): 1 | 2 | undefined {
+export function pdfaPart(filterOptions?: string): 1 | 2 | 3 | undefined {
   try {
     const option = JSON.parse(filterOptions ?? "{}").SelectPdfVersion;
     const value = option && typeof option === "object" ? option.value : option;
     if (value === 1 || value === "1") return 1;
     if (value === 2 || value === "2") return 2;
+    if (value === 3 || value === "3") return 3;
   } catch { /* Ignore invalid FilterData, matching ordinary PDF export. */ }
 }
 
@@ -71,7 +72,7 @@ export function pdfaStandardFont(cos: ParsedCosDocument, name: Standard14FontNam
   return font;
 }
 
-export function pdfaMetadata(cos: ParsedCosDocument, info: PdfMetadataInfo, part: 1 | 2) {
+export function pdfaMetadata(cos: ParsedCosDocument, info: PdfMetadataInfo, part: 1 | 2 | 3) {
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
   const xmp = `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -94,7 +95,7 @@ ${info.keywords === undefined ? "" : `<pdf:Keywords>${escape(info.keywords)}</pd
   return {Metadata: metadata, OutputIntents: cosArray([intent])};
 }
 
-export function writePdfa(pdf: PdfDocument, part: 1 | 2): void {
+export function writePdfa(pdf: PdfDocument, part: 1 | 2 | 3): void {
   const cos = pdf.cos;
   if (part === 1) flattenPdfa(pdf);
   // Snapshot: allocating font programs while walking the live map would revisit them.

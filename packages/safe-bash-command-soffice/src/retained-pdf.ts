@@ -330,7 +330,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Fly pictures use the paragraph paint area, including its upper spacing,
       // rather than text's per-line clip. Keep original pixels and transforms.
       const clipImage = fixedHeight !== undefined && fixedAscent < naturalHeight;
-      if (clipImage) await pdf.append(`q\n${imageLeft} ${imageTop - image.height} ${image.width} ${Math.max(0, Math.min(imageTop, imageParagraphTop) - (imageTop - image.height))} re W n\n`);
+      if (clipImage) {
+        const clipHeight = Math.max(0, Math.min(imageTop, imageParagraphTop) - (imageTop - image.height));
+        await pdf.append(`q\n${imageLeft} ${imageTop - image.height} ${image.width} ${clipHeight} re W n\n`);
+      }
       if (pdf.tags) await pdf.append(await pdf.tags.begin("Figure", image.alt));
       await pdf.image(retained, {
         x: imageLeft + (image.flipHorizontal ? image.width : 0),

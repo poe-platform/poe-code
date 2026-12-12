@@ -38,6 +38,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     for await (const bytes of source.xml.value(range, true)) value += decoder.decode(bytes, {stream: true});
     return value + decoder.decode();
   };
+  const pageStyles = new SpanMap(storage, signal);
   const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal), tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
   let defaultFill: {fill?: string | undefined; fillColor?: string | undefined; opacity?: string | undefined} = {};
   let defaultStroke: {stroke?: string | undefined; color?: string | undefined; width?: string | undefined} = {};
@@ -68,9 +69,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         styleCount++;
         continue;
       }
-      if (family !== "graphic" && family !== "table-cell") continue;
+      if (family !== "graphic" && family !== "table-cell" && family !== "drawing-page") continue;
       const attributes = new Map<string, string>();
-      for await (const properties of source.elements(style.open + 1, style.end, [family === "graphic" ? "graphic-properties" : "table-cell-properties"], true)) {
+      for await (const properties of source.elements(style.open + 1, style.end, [`${family}-properties`], true)) {
         for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "opacity", "stroke", "stroke-color", "stroke-width"]) {
           const value = await attribute(properties, name, 64, source);
           if (value !== undefined) attributes.set(name, value);
@@ -81,6 +82,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const margins = odtGraphicMargins(attributes);
       const padding = odtGraphicMargins(new Map([...attributes].filter(([name]) => name.startsWith("padding")).map(([name, value]) => [name.replace("padding", "margin"), value])));
       if (await source.name(style.name) === "default-style") {
+        if (family === "drawing-page") continue;
         if (family === "table-cell") defaultCellPadding = padding;
         else { defaults = margins; defaultPadding = padding; defaultFill = fill; defaultStroke = stroke; }
         continue;
@@ -90,7 +92,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const parent = await attribute(style, "parent-style-name", 4096, source);
       const value = new TextEncoder().encode(JSON.stringify({margins, padding, parent, ...fill, stroke: stroke.stroke, strokeColor: stroke.color, strokeWidth: stroke.width}));
       const position = await storage.append(value);
-      await (family === "graphic" ? graphicStyles : cellStyles).set(await key(name), {position, size: value.length}); styleCount++;
+      await (family === "drawing-page" ? pageStyles : family === "graphic" ? graphicStyles : cellStyles).set(await key(name), {position, size: value.length}); styleCount++;
     }
   }
   const margins = async (name: string | undefined, field: "margins" | "padding" = "margins", cell = false): Promise<OdtImageMargins> => {
@@ -370,6 +372,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const selected = range ? await retainXmlText(storage, xml.read(range), signal, false) : undefined;
         const layout = await pageLayout?.(selected);
         blocks.pageSize = {...defaultSize, ...layout?.size};
+        let styleName = await attribute(page, "style-name", 4096), remaining = styleCount + 1;
+        let fill: string | undefined, color: string | undefined;
+        while (styleName !== undefined) {
+          signal.throwIfAborted();
+          if (!remaining--) throw new Error("Cyclic ODP page style inheritance");
+          const span = await pageStyles.get(await key(styleName));
+          if (!span) break;
+          const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {fill?: string; fillColor?: string; parent?: string};
+          fill ??= style.fill; color ??= style.fillColor; styleName = style.parent;
+        }
+        blocks.slideBackground = fill === "solid" && color?.length === 7 && color[0] === "#" &&
+          Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? color.slice(1) : undefined;
         const first = blocks.snapshot().count;
         const name = await index.attribute(page, "name");
         if (name?.length) await blocks.setPageOutline(first, xml.value(name, true));

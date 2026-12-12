@@ -822,9 +822,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues);
   }
   let imageSection: number | undefined;
-  if (stories || text.pageBackground) await pdf.decoratePages(async (page, total) => {
+  if (stories || text.pageBackground || text.pageBackgroundAt) await pdf.decoratePages(async (page, total) => {
     const {width, height} = (await pdf.pageSize(page - 1))!;
-    const background = text.pageBackground;
+    const background = text.pageBackgroundAt ? await text.pageBackgroundAt(snapshot, Number(await pageBlocks.get(BigInt(page)))) : text.pageBackground;
     if (background) {
       const color = [0, 2, 4].map(offset => Number.parseInt(background.slice(offset, offset + 2), 16) / 255).join(" ");
       await pdf.append(`q\n${color} rg\n0 0 ${width} ${height} re f\nQ\n`);

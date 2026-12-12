@@ -26,6 +26,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   doNotExpandShiftReturn = false;
   hasUnsupportedOdtTable = false;
   pageBackground?: string | undefined;
+  slideBackground: string | undefined;
+  private readonly slideBackgrounds: IntegerTable;
   pageSize: DocxPageSize = { width: 612, height: 792 };
   pageNumberStart: number | undefined;
   pageNumberFormat: string | undefined;
@@ -75,6 +77,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.cellVerticals = new IntegerTable(storage);
     this.cellColSpans = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
+    this.slideBackgrounds = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
     this.pageNumberStarts = new IntegerTable(storage);
     this.pageNumberFormats = new IntegerTable(storage);
@@ -439,6 +442,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const position = Number(await this.storySections.get(BigInt(index * 2)));
     return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
   }
+  async pageBackgroundAt(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined> {
+    const color = await this.slideBackgrounds.get(BigInt(snapshot.firstBlock + index));
+    return color ? Number(color - 1n).toString(16).padStart(6, "0") : this.pageBackground;
+  }
   async pageSizeAt(snapshot: RetainedTextSnapshot, index: number): Promise<DocxPageSize> {
     const key = (snapshot.firstBlock + index) * 11;
     const size: DocxPageSize = {width: Number(await this.pageSizes.get(BigInt(key))) / 20, height: Number(await this.pageSizes.get(BigInt(key + 1))) / 20};
@@ -460,6 +467,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     return value ? docxPageNumberFormats[Number(value - 1n)] : undefined;
   }
   private async record(kind: number, first: number, length: number, columns: number): Promise<void> {
+    if (this.slideBackground !== undefined)
+      await this.slideBackgrounds.set(BigInt(this.count), BigInt(parseInt(this.slideBackground, 16)) + 1n);
     if (this.pageNumberFormat !== undefined) {
       await this.pageNumberFormats.set(BigInt(this.count), BigInt(Math.max(0, docxPageNumberFormats.indexOf(this.pageNumberFormat))) + 1n);
       this.pageNumberFormat = undefined;

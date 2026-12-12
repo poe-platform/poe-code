@@ -227,7 +227,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const path = points.map(({x, y}, index) => `${x} ${height - y}${index === 0 ? " m\n" : index % 3 === 0 ? " c\n" : " "}`).join("");
         // Paint separately so a translucent outline composites over the fill.
         for (const paint of fill !== undefined && stroke && stroke.opacity < 1 ? ["f", "S"] : [stroke ? fill === undefined ? "S" : "B" : "f"])
-          await pdf.append(`${path}h ${paint}\n`);
+          await pdf.append(`${path}${ellipse.open ? "" : "h "}${paint}\n`);
         await pdf.append("Q\n");
       }
       continue;

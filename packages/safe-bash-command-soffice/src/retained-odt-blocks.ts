@@ -25,6 +25,7 @@ import { retainOdtInsertions } from "./retained-odt-insertions.js";
 import { odfStrokeDash } from "./odf-stroke-dash.js";
 import { odtLength } from "./odt-length.js";
 import { odtFramePosition } from "./odt-frame-position.js";
+import { ellipseArc } from "./ellipse-arc.js";
 import { odfDrawTransform } from "./odf-draw-transform.js";
 import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
 
@@ -814,16 +815,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             }
             if (tag === "line") { await line(element); continue; }
             if (tag === "ellipse" || tag === "circle") {
-              // Arcs and sectors have different geometry; retain only full ellipses.
+              // Sectors and chord segments need their own closure geometry.
               const kind = await attribute(element, "kind");
-              if (kind !== undefined && kind !== "full") continue;
+              if (kind !== undefined && kind !== "full" && kind !== "arc") continue;
+              const open = kind === "arc";
               const paint = await graphicPaint(element), outline = stroke(paint);
               const strokeAlpha = paint.strokeOpacity;
               const strokeOpacity = strokeAlpha === undefined ? 1 : strokeAlpha.endsWith("%") ? Number(strokeAlpha.slice(0, -1)) / 100 : NaN;
               if (outline && (!Number.isFinite(strokeOpacity) || strokeOpacity < 0 || strokeOpacity > 1)) throw new Error("Invalid ODP ellipse stroke opacity");
               const ellipseStroke = outline && strokeOpacity > 0 ? {...outline, opacity: strokeOpacity, dash: await strokeDash(paint, outline.width)} : undefined;
               const color = paint.fillColor, alpha = paint.opacity;
-              let fillColor = paint.fill === "solid" && color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? parseInt(color.slice(1), 16) : undefined;
+              let fillColor = !open && paint.fill === "solid" && color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? parseInt(color.slice(1), 16) : undefined;
               let opacity = 1;
               if (fillColor !== undefined) {
                 opacity = alpha === undefined ? 1 : alpha.endsWith("%") ? Number(alpha.slice(0, -1)) / 100 : NaN;
@@ -842,16 +844,19 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                   const rx = width / 2, ry = height / 2, k = 4 * (Math.sqrt(2) - 1) / 3;
                   const cx = x + rx, cy = y + ry;
                   // Start at the bottom and trace leftward to preserve ODF dash placement.
-                  const points = [
+                  const points = open
+                    ? ellipseArc(cx, cy, rx, ry, Number(await attribute(element, "start-angle") ?? 0), Number(await attribute(element, "end-angle") ?? 0))
+                    : [
                     {x: cx, y: cy + ry},
                     {x: cx - k * rx, y: cy + ry}, {x: cx - rx, y: cy + k * ry}, {x: cx - rx, y: cy},
                     {x: cx - rx, y: cy - k * ry}, {x: cx - k * rx, y: cy - ry}, {x: cx, y: cy - ry},
                     {x: cx + k * rx, y: cy - ry}, {x: cx + rx, y: cy - k * ry}, {x: cx + rx, y: cy},
                     {x: cx + rx, y: cy + k * ry}, {x: cx + k * rx, y: cy + ry}, {x: cx, y: cy + ry}
                   ];
+                  if (!points.length) continue;
                   const transform = await attribute(element, "transform", 4096);
                   if (transform) odfDrawTransform(points, transform);
-                  await blocks.addEllipse({points, fill: fillColor, stroke: ellipseStroke, opacity});
+                  await blocks.addEllipse({points, open, fill: fillColor, stroke: ellipseStroke, opacity});
                 }
               }
               continue;

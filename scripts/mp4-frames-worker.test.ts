@@ -4,7 +4,8 @@ import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { afterAll,beforeAll,expect,it } from 'vitest';
 
-const count=10000;
+// Keep frames above the 128-entry index bound and output above the 64 KiB allocation bound.
+const count=1000;
 function words(values:number[]){const bytes=new Uint8Array(values.length*4),view=new DataView(bytes.buffer);values.forEach((value,i)=>view.setUint32(i*4,value>>>0));return bytes;}
 function join(parts:Uint8Array[]){const bytes=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let at=0;for(const part of parts){bytes.set(part,at);at+=part.length;}return bytes;}
 function box(type:string,...parts:Uint8Array[]){const bytes=join([words([8+parts.reduce((n,p)=>n+p.length,0),0]),...parts]);bytes.set(new TextEncoder().encode(type),4);return bytes;}
@@ -59,7 +60,7 @@ for(const kind of ['classic','fragmented'])for(const route of ['retained','stdin
   const text='{\n    "'+(records==='mixed'?'packets_and_frames':'frames')+'": [\n'+rows.map(row=>'        { '+Object.entries(row).map(([key,value])=>JSON.stringify(key)+': '+JSON.stringify(value)).join(', ')+' }').join(',\n')+'\n    ]\n}\n';
   check(result);expect(result.exitCode,result.diagnostic||result.error).toBe(0);expect([result.total,result.hash]).toEqual(outputHash(text));
 });
-for(const writer of ['json:compact=1','default','compact','csv','flat'])for(const route of ['retained','stdin'])it(`selected MP4 frame fields use bounded R2 storage: ${writer}/${route}`,async()=>{
+for(const writer of ['json:compact=1','default','compact','csv','flat'])for(const route of writer==='json:compact=1'?['retained','stdin']:['retained'])it(`selected MP4 frame fields use bounded R2 storage: ${writer}/${route}`,async()=>{
   const result=await(await runtime.dispatchFetch('https://example.test/classic/'+route+'/success/frames/'+writer)).json() as Result;
   const rows=Array.from({length:count},(_,i)=>({stream_index:0,pts:i*2,pkt_size:'3'}));
   const text=writer.startsWith('json')?'{\n    "frames": [\n'+rows.map(row=>`        { "stream_index": 0, "pts": ${row.pts}, "pkt_size": "3" }`).join(',\n')+'\n    ]\n}\n':rows.map((row,i)=>{

@@ -1,6 +1,6 @@
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -63,15 +63,11 @@ it("keeps exact YUV crop dimensions and addresses chroma at the containing sampl
   }
 });
 
-const nativeAvailable = spawnSync("ffmpeg", ["-version"]).status === 0;
-it("matches native FFmpeg for odd default YUV420 crop offsets", { skip: !nativeAvailable }, async () => {
+it("matches recorded FFmpeg for odd default YUV420 crop offsets", async () => {
   const filter = "crop=32:24:11:7";
   const output = await crop(filter, true);
-  const native = spawnSync("ffmpeg", [
-    "-v", "error", "-i", "pipe:0", "-vf", filter,
-    "-frames:v", "1", "-pix_fmt", "yuv420p", "-f", "rawvideo", "pipe:1"
-  ], { input });
-  assert.equal(native.status, 0, native.stderr.toString());
-  // Plane bytes are independent of host-specific RGB conversion rounding.
-  assert.deepEqual(output, native.stdout);
+  // FFmpeg n9.0.2-39-g7adfbe40dc-20261031, original YUV planes.
+  assert.equal(output.length, 1152);
+  assert.equal(createHash("sha256").update(output).digest("hex"),
+    "34a344fcc136afa2ee55a0339d708e8010b459734b6abf130d8a13c2d0669308");
 });

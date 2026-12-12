@@ -1,7 +1,6 @@
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -54,18 +53,15 @@ it("preserves odd pad offsets for RGBA video and PNG images", async () => {
   }
 });
 
-const nativeAvailable = spawnSync("ffmpeg", ["-version"]).status === 0;
-it("matches native FFmpeg for odd YUV420 pad offsets", { skip: !nativeAvailable }, async () => {
+it("matches recorded FFmpeg for odd YUV420 pad offsets", async () => {
   const filter = "pad=80:60:5:5:black";
   // Compare original planes: our deterministic AArch64 RGBA conversion differs
   // from x86 FFmpeg even without padding. PNG layout remains checked above.
   const output = await pad(filter, input, "yuv420p");
-  const native = spawnSync("ffmpeg", [
-    "-v", "error", "-i", "pipe:0", "-vf", filter,
-    "-frames:v", "1", "-pix_fmt", "yuv420p", "-f", "rawvideo", "pipe:1"
-  ], { input });
-  assert.equal(native.status, 0, native.stderr.toString());
-  assert.deepEqual(output, native.stdout);
+  // FFmpeg n9.0.2-39-g7adfbe40dc-20261031, original YUV planes.
+  assert.equal(output.length, 7200);
+  assert.equal(createHash("sha256").update(output).digest("hex"),
+    "6e39e4af66e85db9ce7da21fff417ef76fff8a5380f41dec5252325d3b67f978");
 });
 
 // FFmpeg n9.0.2-61-gd59078794d linuxarm64-gpl-9.0, raw RGBA output.

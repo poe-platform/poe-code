@@ -1,7 +1,6 @@
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -35,42 +34,36 @@ it("blends translucent drawbox in the source YUV planes", async () => {
   assert.deepEqual(Array.from(output.data.slice((10 * 64 + 15) * 4, (10 * 64 + 15) * 4 + 4)), [255, 42, 31, 255]);
 });
 
-const nativeAvailable = spawnSync("ffmpeg", ["-version"]).status === 0;
-for (const filter of [
-  "null",
-  "drawbox=x=10:y=5:w=20:h=15:color=red@0.5:t=fill",
-  "drawbox=x=10:y=5:w=20:h=15:color=red@1:t=fill",
-  "drawbox=x=11:y=5:w=19:h=15:color=blue@0.3:t=2",
-  "drawbox=x=-3:y=-1:w=20:h=15:color=green@0.7:t=3",
-  "drawbox=x=10:y=5:w=20:h=15:color=red@0.5:t=fill:replace=1",
-  "drawbox=x=10:y=5:w=20:h=15:color=red@0.5:t=fill,negate",
-  "drawbox=x=10:y=5:w=20:h=15:color=red@0.5:t=fill,drawbox=x=15:y=7:w=8:h=9:color=blue@0.5:t=1"
-]) {
-  it(`matches native FFmpeg YUV planes for ${filter}`, { skip: !nativeAvailable }, async () => {
+// FFmpeg n9.0.2-39-g7adfbe40dc-20261031, original YUV420 planes.
+for (const [filter, digest] of [
+  ["null", "237fecffe96f53bd805cd140f1726b2133a3d7384a7ea66cc6c85acdedb43a23"],
+  ["drawbox=x=10:y=5:w=20:h=15:color=red@0.5:t=fill", "113faa42258f6580db7fd2c5fae95193dc26d3eb81419ecd95e01ed32ee360df"],
+  ["drawbox=x=10:y=5:w=20:h=15:color=red@1:t=fill", "d05959671edcbe16861b336d60344a4931611a2de52cba45b77029fb93a0d2e1"],
+  ["drawbox=x=11:y=5:w=19:h=15:color=blue@0.3:t=2", "e90baea2aa63186ebc390aaeb7a7fdcd913733a271f96a52adc385c744115ff7"],
+  ["drawbox=x=-3:y=-1:w=20:h=15:color=green@0.7:t=3", "0cb7c327b057c2d3543ddf626e68d967bfda5b30cd8b2950c0bf1e611adb9633"],
+  ["drawbox=x=10:y=5:w=20:h=15:color=red@0.5:t=fill:replace=1", "113faa42258f6580db7fd2c5fae95193dc26d3eb81419ecd95e01ed32ee360df"],
+  ["drawbox=x=10:y=5:w=20:h=15:color=red@0.5:t=fill,negate", "baf8f2f1efafe41cdfd2dc0c682027f0101ad97e62252c67c361d8ce64261233"],
+  ["drawbox=x=10:y=5:w=20:h=15:color=red@0.5:t=fill,drawbox=x=15:y=7:w=8:h=9:color=blue@0.5:t=1", "68930e8f8a97a7d428bb284e19046370b614865545d66db24b52fafd69abf9c6"],
+] as const) {
+  it(`matches recorded FFmpeg YUV planes for ${filter}`, async () => {
     // The deterministic codec uses AArch64 RGBA rounding, which differs from x86
     // even for the unfiltered clip. Compare the filter's original planes instead.
     const output = await drawbox(filter, "yuv420p");
-    const native = spawnSync("ffmpeg", [
-      "-v", "error", "-i", "pipe:0", "-vf", filter,
-      "-frames:v", "1", "-pix_fmt", "yuv420p", "-f", "rawvideo", "pipe:1"
-    ], { input });
-    assert.equal(native.status, 0, native.stderr.toString());
-    assert.deepEqual(output, native.stdout);
+    assert.equal(output.length, 64 * 48 * 3 / 2);
+    assert.equal(createHash("sha256").update(output).digest("hex"), digest);
   });
 }
 
-it("matches native FFmpeg RGBA drawbox with identical decoded input", { skip: !nativeAvailable }, async () => {
+it("matches recorded FFmpeg RGBA drawbox with identical decoded input", async () => {
   // Share PNG input so the RGBA filter comparison is independent of CPU-specific
   // YUV conversion. The H.264-to-PNG path remains covered by the golden above.
   const source = await drawbox("null");
   const filter = "format=rgba,drawbox=x=10:y=5:w=20:h=15:color=red@0.5:t=fill";
   const output = await drawbox(filter, "rgba", source);
-  const native = spawnSync("ffmpeg", [
-    "-v", "error", "-i", "pipe:0", "-vf", filter,
-    "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"
-  ], { input: source });
-  assert.equal(native.status, 0, native.stderr.toString());
-  assert.deepEqual(output, native.stdout);
+  // Same pinned reference, with RGBA input to avoid CPU-specific YUV rounding.
+  assert.equal(output.length, 12288);
+  assert.equal(createHash("sha256").update(output).digest("hex"),
+    "f6c5a8dd2a386026af491294442cfd836476ea7760b12cff8e83133a87b4c8eb");
 });
 
 // FFmpeg n9.0.2-61-gd59078794d linuxarm64-gpl-9.0, raw RGBA output.

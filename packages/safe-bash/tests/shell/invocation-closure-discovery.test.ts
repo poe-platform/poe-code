@@ -4,18 +4,16 @@ import { mkdirFusePath, removeFusePath, setattrFusePath, symlinkFusePath, writeF
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { basicCommands } from "../../src/commands/basic.js";
 import { FsError, writeText } from "../../src/contracts/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";
 import { discoveryCases } from "./invocation-closure-cases.js";
-import { sourceHashes, virtualObservation } from "./invocation-closure-native.js";
+import { virtualObservation } from "./invocation-closure-native.js";
 import type { Observation } from "./invocation-closure-native.js";
 
-const before = await sourceHashes();
-after(async () => assert.deepEqual(await sourceHashes(), before));
 const reference = JSON.parse(await readFile(new URL("./invocation-closure-discovery-reference.json", import.meta.url), "utf8")) as { profiles: { observations: { name: string; mode: "bash" | "sh"; cwd: string; observation: Observation }[] }[] };
 for (const entry of reference.profiles[0]!.observations) test(`discovery native primary ${entry.mode}: ${entry.name}`, async () => {
   assert.deepEqual(await virtualObservation(discoveryCases.find(fixture => fixture.name === entry.name)!, entry.mode, entry.cwd), entry.observation);

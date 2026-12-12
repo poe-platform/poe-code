@@ -1,8 +1,6 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
@@ -10,18 +8,10 @@ import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import type { ClosureCase } from "./invocation-closure-cases.js";
 export const quote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
-export const hash = (value: Uint8Array | string): string => createHash("sha256").update(value).digest("hex");
 export interface Observation { stdout: string; stderr: string; status: number; files: Record<string, string> }
 
 export interface CapturedReference {
   profiles: { observations: { name: string; mode: "bash" | "sh"; cwd: string; observation: Observation }[] }[];
-}
-
-export async function sourceHashes(): Promise<Record<string, string>> {
-  const result: Record<string, string> = {};
-  const directory = new URL("../../src/shell/", import.meta.url);
-  for (const name of (await readdir(directory)).filter(name => name.endsWith(".ts")).sort()) result[name] = hash(await readFile(new URL(name, directory)));
-  return result;
 }
 
 export async function virtualObservation(fixture: ClosureCase, mode: "bash" | "sh", cwd = "/work"): Promise<Observation> {

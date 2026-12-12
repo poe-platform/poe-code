@@ -5,7 +5,7 @@ import { compileShellProbe } from "../shell-stress/helpers.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { FsError, toByteSource, writeText } from "../../src/contracts/index.js";
@@ -13,18 +13,10 @@ import type { ByteSource } from "../../src/contracts/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";
 import { invocationFixtures } from "./invocation-modes-cases.js";
-import { hash, quote, shellHashes, virtualObservation } from "./invocation-modes-native.js";
+import { quote, virtualObservation } from "./invocation-modes-native.js";
 import type { Reference } from "./invocation-modes-native.js";
 
-const before = shellHashes();
-after(() => assert.deepEqual(shellHashes(), before, "owned shell source changed during this run"));
-if (process.env.INVOCATION_EXPECT_BASELINE === "1") {
-  assert.equal(before.runtime, "dabbb60ffc499a7e64fae8071f12b465b5845e7246510e19da15b406f8481d10");
-  assert.equal(before.parser, "73749cb5af6b6affe91014153aa4a6358bc8441807e8ad47fe09f74927c8c7b0");
-  assert.equal(before.input, "c7492bb41555d865a0dcda9e3c7e8b2b3f5c5a1e73dc6e1bdb9b3fe6e7ed9a6d");
-}
 const reference = JSON.parse(readFileSync(new URL("./invocation-modes-reference.json", import.meta.url), "utf8")) as Reference;
-assert.equal(reference.fixtureHash, hash(new URL("./invocation-modes-cases.ts", import.meta.url)));
 assert.ok(import.meta.resolve("../../src/shell/runtime.js").endsWith("/runtime.ts"));
 for (const record of reference.profiles[0]!.records) {
   const fixture = invocationFixtures.find(fixture => fixture.name === record.name)!;

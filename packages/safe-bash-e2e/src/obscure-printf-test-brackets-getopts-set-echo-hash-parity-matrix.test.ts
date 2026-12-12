@@ -17,11 +17,11 @@ echo "$sep|$att"
 
       const miss = await h.exec("printf -v");
       assert.equal(miss.exitCode, 2);
-      assert.equal(normErr(miss.stderr), "printf: -v: option requires an argument\n");
+      assert.equal(normErr(miss.stderr), "printf: -v: option requires an argument\nprintf: usage: printf [-v var] format [arguments]\n");
 
       const badId = await h.exec("printf -v '1bad' '%s' hi");
       assert.equal(badId.exitCode, 2);
-      assert.equal(normErr(badId.stderr), "printf: '1bad': not a valid identifier\n");
+      assert.equal(normErr(badId.stderr), "printf: `1bad': not a valid identifier\n");
     });
   });
 
@@ -32,12 +32,12 @@ echo "$sep|$att"
       assert.equal(normErr(missFmt.stderr), "printf: usage: printf [-v var] format [arguments]\n");
 
       const missOp = await h.exec("printf");
-      assert.equal(missOp.exitCode, 1);
-      assert.equal(normErr(missOp.stderr), "printf: missing operand\n");
+      assert.equal(missOp.exitCode, 2);
+      assert.equal(normErr(missOp.stderr), "printf: usage: printf [-v var] format [arguments]\n");
 
       const badOpt = await h.exec("printf -z hi");
-      assert.equal(badOpt.exitCode, 1);
-      assert.equal(normErr(badOpt.stderr), "printf: invalid option '-z'\n");
+      assert.equal(badOpt.exitCode, 2);
+      assert.equal(normErr(badOpt.stderr), "printf: -z: invalid option\nprintf: usage: printf [-v var] format [arguments]\n");
     });
   });
 

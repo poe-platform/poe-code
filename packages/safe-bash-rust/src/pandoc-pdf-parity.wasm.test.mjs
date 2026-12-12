@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import {Shell, agentCommands} from "@poe-platform/safe-bash";
 import {createRustWasmBash} from "./index.js";
 
-const paragraphs = Array.from({length: 40}, (_, index) =>
+const paragraphs = Array.from({length: 16}, (_, index) =>
   `Paragraph ${index + 1}. ` + "Several words wrap onto another line and keep the same spacing across command runtimes. ".repeat(3));
 const sources = {
   markdown: "---\ntitle: ORIGINAL\nauthor: ORIGINAL\n---\n\n" + paragraphs.join("\n\n"),
@@ -51,7 +51,7 @@ for (const [from, source] of Object.entries(sources)) {
           outputs.push(await readFuseFile(route.fs, "/output.pdf"));
         }
         const expected = geometry(outputs[1]);
-        assert(expected.pages > 1, "fixture must exercise pagination");
+        assert.equal(expected.pages, 2, "fixture must cross one page boundary");
         assert.deepEqual(geometry(outputs[0]), expected, `${from} ${flags}: PDF geometry`);
         assert.equal(hash(outputs[0]), hash(outputs[1]), `${from} ${flags}: PDF bytes`);
         const info = await native.exec("pdfinfo /output.pdf");

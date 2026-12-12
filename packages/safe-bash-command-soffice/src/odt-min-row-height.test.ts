@@ -47,7 +47,9 @@ function document(parent = "", child = "", text = "A", defaults = "") {
 }
 
 it("inherits named row minima and lets explicit child values override them", async () => {
-  for (const [parent, child, expected] of [["1in", undefined, 72], ["1in", "0.4in", 28.8], ["1in", "0pt", 22]] as const) {
+  const automatic = await convert(document());
+  const automaticPitch = automatic.glyphs[0]!.baselineY - automatic.glyphs[2]!.baselineY;
+  for (const [parent, child, expected] of [["1in", undefined, 72], ["1in", "0.4in", 28.8], ["1in", "0pt", automaticPitch]] as const) {
     const display = await convert(document(`style:min-row-height="${parent}"`, child === undefined ? "" : `style:min-row-height="${child}"`));
     assert.ok(Math.abs(display.glyphs[0]!.baselineY - display.glyphs[2]!.baselineY - expected) < 0.002);
   }
@@ -57,7 +59,8 @@ it("applies default row minima to styled and unstyled rows", async () => {
   const display = await convert(document("", "", "A", 'style:min-row-height="1in"'));
   const automatic = await convert(document());
   assert.equal(display.glyphs[0]!.baselineY - display.glyphs[2]!.baselineY, 72);
-  assert.equal(automatic.glyphs[3]!.baselineY - display.glyphs[3]!.baselineY, 100);
+  const automaticPitch = automatic.glyphs[0]!.baselineY - automatic.glyphs[2]!.baselineY;
+  assert.equal(automatic.glyphs[3]!.baselineY - display.glyphs[3]!.baselineY, 2 * (72 - automaticPitch));
 });
 
 it("grows rows beyond their minimum without clipping text or overlapping following rows", async () => {

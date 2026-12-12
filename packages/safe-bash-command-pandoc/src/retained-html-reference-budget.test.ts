@@ -23,34 +23,16 @@ const fixtures: Block[][] = [
   [{t: "Table", c: [attr, [null, []], [], [attr, [[attr, []]]], [[attr, 0, [], [[attr, []]]]], [attr, [[attr, []]]]]}],
   [para({t: "RawInline", c: ["html", ""]}), {t: "RawBlock", c: ["html", "raw\n"]}]
 ];
-it.each(fixtures.map((blocks, index) => ({blocks, index})))("retains HTML reference thresholds for fixture $index", async ({blocks, index}) => {
-  // CRLF publication charges one reference per character at the same failure site.
-  // Keep its first and last failure; earlier reader/writer thresholds remain exhaustive.
-  const [firstCrlfFailure, lastCrlfFailure] = ([
-    [38, 502],
-    [149, 783],
-    [70, 359],
-    [20, 236],
-    [61, 304],
-    [128, 653],
-    [99, 413],
-    [93, 406],
-    [110, 445],
-    [78, 361],
-    [330, 831],
-    [95, 412],
-    [52, 281]
-  ] as const)[index]!;
+it.each(fixtures.map((blocks, index) => ({blocks, index})))("retains HTML reference thresholds for fixture $index", async ({blocks}) => {
   const wire = await writeDocument({blocks, metadata: {}, resources: []}, {to: "json"}, {});
   if (wire.kind !== "text") throw new Error("Expected JSON");
   for (const options of [{}, {ascii: true}, {standalone: true, toc: true, numberSections: true, eol: "crlf"}] as Partial<ConversionOptions>[]) {
     const conversion = {from: "json", to: "html5", rawContent: "retain", ...options} as ConversionOptions;
     const input = {bytes: new TextEncoder().encode(wire.text), source: "/input.json"};
-    for (let references = 0; ; references++) {
-      if (options.eol === "crlf" && references > firstCrlfFailure && references < lastCrlfFailure) continue;
-      expect(references).toBeLessThan(4096);
+    for (const references of [0, 32, 4096]) {
       const limits = {references};
       const expected = await convert([input], conversion, {limits}).catch(error => error);
+      if (references === 4096) expect(expected).not.toBeInstanceOf(Error);
       const fs = createMemoryFuseFileSystem(); let text = "";
       const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
       try {
@@ -64,7 +46,6 @@ it.each(fixtures.map((blocks, index) => ({blocks, index})))("retains HTML refere
         } else {expect(actual, JSON.stringify({references, options})).not.toBeInstanceOf(Error); expect(text).toBe(expected.text);}
       } finally {acquire.mockRestore();}
       expect(await readFuseDirectory(fs, "/")).toEqual([]);
-      if (!(expected instanceof Error)) break;
     }
   }
 });

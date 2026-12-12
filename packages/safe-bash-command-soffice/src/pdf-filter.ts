@@ -1,7 +1,7 @@
 import { PdfOutline } from "./pdf-outline.js";
 import { usePdfa, writePdfa } from "./pdfa.js";
 import { useTaggedPdf, writePdfStructure } from "./pdf-tags.js";
-import { PdfDocument, dictGet, dictDelete, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
+import { PdfDocument, cosName, dictSet, dictGet, dictDelete, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
 
 /** Parse ordered, one-based page selections without coercing malformed input. */
 export function pdfPageIndices(range: string, pageCount: number): number[] {
@@ -64,6 +64,11 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8
         pdfDoc = filteredDoc;
       }
     }
+    const initialView = unwrap("InitialView");
+    const catalog = pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!;
+    if (initialView === 1 || initialView === "1") dictSet(catalog, "PageMode", cosName("UseOutlines"));
+    else if (initialView === 2 || initialView === "2") dictSet(catalog, "PageMode", cosName("UseThumbs"));
+    else if (initialView === 0 || initialView === "0") dictDelete(catalog, "PageMode");
     if (useTaggedPdf(filterOptions)) writePdfStructure(pdfDoc);
     const verVal = unwrap("SelectPdfVersion");
     if (verVal === 15 || verVal === "15") pdfDoc.setVersion("1.5");

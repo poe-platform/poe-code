@@ -16,11 +16,12 @@ const options = [undefined, true, false, {type: "boolean", value: "true"}, {type
 
 for (const route of ["sync", "async", "command"] as const)
 for (const range of [undefined, "2", "2,1,2"])
-for (const option of options) {
-  it(`ExportBookmarks=${JSON.stringify(option)} preserves text, links and page selection (${route}, ${range ?? "all"})`, async () => {
+for (const option of options)
+for (const initialView of [0, 1, 2]) {
+  it(`ExportBookmarks=${JSON.stringify(option)} preserves text, links and page selection (${route}, ${range ?? "all"}, InitialView=${initialView})`, async () => {
     const selected = range === "2" ? [1] : range ? [1, 0, 1] : [0, 1];
     const disabled = option === false || typeof option === "object" && option.value === "false";
-    const filter = {...(option === undefined ? {} : {ExportBookmarks: option}), ...(range ? {PageRange: {type: "string", value: range}} : {})};
+    const filter = {InitialView: {type: "long", value: initialView}, ...(option === undefined ? {} : {ExportBookmarks: option}), ...(range ? {PageRange: {type: "string", value: range}} : {})};
     const args = ["--headless", "--convert-to", `pdf:writer_pdf_Export:${JSON.stringify(filter)}`, "/input.docx"];
     const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
     try {
@@ -33,6 +34,7 @@ for (const option of options) {
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       const bytes = route === "command" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!;
       const pdf = PdfDocument.load(bytes), independent = await PDFDocument.load(bytes);
+      assert.equal(independent.catalog.get(PDFName.of("PageMode"))?.toString(), [undefined, "/UseOutlines", "/UseThumbs"][initialView]);
       assert.equal(pdf.pageCount, selected.length);
       const texts = pdf.getPages().map(page => page.extractText());
       for (const [index, source] of selected.entries()) {

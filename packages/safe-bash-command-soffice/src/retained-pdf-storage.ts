@@ -327,6 +327,7 @@ export class RetainedPdf {
     const unicode = unicodeMappings.size > 0;
     const {title, subject, keywords, author, creator, filterOptions, width = 612, height = 792} = options;
   let selectedPages: number[] | undefined;
+  let pageMode: string | undefined;
   let outputPages = pageCount, version = "1.7", copied = false;
   if (filterOptions?.trim().startsWith("{")) {
     let filter: Record<string, unknown> | undefined;
@@ -335,6 +336,9 @@ export class RetainedPdf {
     } catch { /* Preserve LibreOffice's invalid JSON FilterData fallback. */ }
     if (filter) {
       const unwrap = (key: string) => { const value = filter[key]; return value && typeof value === "object" && "value" in value ? value.value : value; };
+      const initialView = unwrap("InitialView");
+      if (initialView === 1 || initialView === "1") pageMode = "UseOutlines";
+      else if (initialView === 2 || initialView === "2") pageMode = "UseThumbs";
       const bookmarks = unwrap("ExportBookmarks");
       if (bookmarks === false || bookmarks === "false") outlineCount = 0;
       const range = unwrap("PageRange"), requestedVersion = unwrap("SelectPdfVersion");
@@ -503,7 +507,7 @@ export class RetainedPdf {
   }
   let kidsLength = 0; for await (const bytes of kids()) kidsLength += bytes.length;
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
-    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
+    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(pageMode ? {PageMode: cosName(pageMode)} : {}), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
       ...(tags ? {StructTreeRoot: cosRef(structureRoot), MarkInfo: cosDict({Marked: {kind: "boolean", value: true}})} : {}) }));
     yield { objectNumber: 2, generationNumber: 0, body: { length: kidsLength, chunks: kids() } };
     if ((typeof title === "object" || author || subject || keywords) && !copied) {

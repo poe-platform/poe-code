@@ -84,7 +84,7 @@ export async function retainOdtFamilies(content: OfficeXml, styles: OfficeXml | 
     const token = await content.token(at);
     if (token.kind === "start-name") {
       const first = at, name = await content.name(token.range);
-      if ((name === "s" || name === "tab" || name === "page-number") && active) await fonts.set(BigInt(at), active);
+      if ((name === "s" || name === "tab" || name === "page-number" || name === "line-break") && active) await fonts.set(BigInt(at), active);
       while (++at < content.count && (await content.token(at)).kind !== "start-end") { /* Opening attributes. */ }
       if (at === content.count) break;
       if ((await content.token(at)).empty) continue;

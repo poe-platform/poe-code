@@ -4,6 +4,7 @@ import { openRetainedXmlDocument, type RetainedXmlDocument, type RetainedXmlNode
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { OfficeXml, SpanMap } from "./retained-office-xml.js";
 import { docxRunSize } from "./docx-run-size.js";
+import { docxRunStrike } from "./docx-strike.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 async function small(source: AsyncIterable<Uint8Array>): Promise<string> {
@@ -30,6 +31,7 @@ async function attribute(document: RetainedXmlDocument, node: RetainedXmlNode, n
 }
 async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Promise<boolean> {
   const value = await attribute(document, node, "val");
+  if (await word(document, node, "strike")) return docxRunStrike("strike", value ? await small(document.text(value)) : undefined) === true;
   if (!value) return true;
   const setting = await small(document.text(value));
   if (["true", "1", "on"].includes(setting)) return true;
@@ -41,7 +43,7 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
 export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false): Promise<IntegerTable | undefined> {
   let found = false;
   for (const source of [xml, styles]) {
-    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "sz", ...(pdf ? ["color", "kern"] : [])], true, true)) { found = true; break; }
+    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "strike", "sz", ...(pdf ? ["color", "kern"] : [])], true, true)) { found = true; break; }
   }
   if (!found) return undefined;
   const open = (source: OfficeXml) => openRetainedXmlDocument(source.xml.read({start: 0, length: source.xml.byteLength}), {
@@ -73,19 +75,19 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       return threshold !== 0;
     };
     // Low five bits hold flags, the next eleven hold half-point size, bit 16
-    // holds automatic kerning, and upper bits hold RGB + 1.
+    // holds automatic kerning, bits 17–41 hold RGB + 1, and bit 42 holds strike.
     const paint = async (owner: RetainedXmlDocument, property: RetainedXmlNode, active: bigint) => {
       const value = await attribute(owner, property, "val");
       const themed = !!(await attribute(owner, property, "themeColor") || await attribute(owner, property, "themeTint") || await attribute(owner, property, "themeShade"));
       const color = docxRunColor(value ? await small(owner.text(value)) : undefined, themed);
-      return (active & 131071n) | (color === undefined ? 0n : BigInt(parseInt(color, 16) + 1) << 17n);
+      return (active & ~(33554431n << 17n)) | (color === undefined ? 0n : BigInt(parseInt(color, 16) + 1) << 17n);
     };
     let defaults = 0n, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
     if (definitions) {
       const documentDefaults = await child(definitions, definitions.root, "docDefaults");
       const properties = await child(definitions, await child(definitions, documentDefaults, "rPrDefault"), "rPr");
       defaults = (await size(definitions, properties) ?? 0n) << 5n;
-      for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n]] as const) {
+      for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n], ["strike", 1n << 42n]] as const) {
         const value = await child(definitions, properties, name);
         if (value && await enabled(definitions, value)) defaults |= bit;
       }
@@ -116,7 +118,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         inheritedKerning ??= await kerning(definitions, properties);
         // Word run properties in styles toggle the inherited value; direct
         // formatting below assigns it, including an explicit false reset.
-        for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n]] as const) {
+        for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n], ["strike", 1n << 42n]] as const) {
           const property = await child(definitions, properties, name);
           if (property && await enabled(definitions, property)) active ^= bit;
         }
@@ -148,7 +150,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (directKerning !== undefined) active = directKerning ? active | 65536n : active & ~65536n;
         const directSize = await size(document, properties);
         if (directSize !== undefined) active = (active & ~(2047n << 5n)) | (directSize << 5n);
-        for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n]] as const) {
+        for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n], ["strike", 1n << 42n]] as const) {
           const property = await child(document, properties, name);
           if (property) active = await enabled(document, property) ? active | bit : active & ~bit;
         }

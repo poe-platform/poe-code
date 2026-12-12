@@ -1,6 +1,7 @@
 import { docxRunColor } from "./docx-color.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { docxRunSize } from "./docx-run-size.js";
+import { docxRunStrike } from "./docx-strike.js";
 
 function word(node: XmlElement, name: string): boolean {
   return node.localName === name && ["http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main"].includes(node.namespace);
@@ -13,6 +14,7 @@ function attribute(node: XmlElement | undefined, name: string): string | undefin
 }
 function enabled(node: XmlElement): boolean {
   const value = attribute(node, "val");
+  if (word(node, "strike")) return docxRunStrike("strike", value) === true;
   if ([undefined, "1", "true", "on"].includes(value)) return true;
   if (["0", "false", "off"].includes(value!)) return false;
   throw new Error("Invalid DOCX run property on/off value");
@@ -69,6 +71,6 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false) {
       return undefined;
     };
     const color = pdf ? child(properties, "color") ?? inheritedColor(characterStyle) ?? inheritedColor(paragraphStyle) ?? child(defaults, "color") : undefined;
-    return {size, color: color ? docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, bold: resolve("b"), italic: resolve("i"), smallCaps: resolve("smallCaps") && !resolve("caps")};
+    return {size, color: color ? docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, strike: resolve("strike"), bold: resolve("b"), italic: resolve("i"), smallCaps: resolve("smallCaps") && !resolve("caps")};
   };
 }

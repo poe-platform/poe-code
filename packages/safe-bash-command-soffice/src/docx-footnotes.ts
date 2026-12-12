@@ -2,7 +2,7 @@ import type { DocxStoryLine } from "./docx-stories.js";
 import { docxFontDescent, docxFontHeight } from "./docx-font-height.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 
-export type FootnoteLine = string | (DocxStoryLine<never> & {descent?: number; before?: number; after?: number});
+export type FootnoteLine = string | (DocxStoryLine<never> & {fontStrike?: boolean; descent?: number; before?: number; after?: number});
 
 export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], spacing: DocxLineSpacing | undefined, before: number, after: number): FootnoteLine[] {
   return lines.map((line, index) => {
@@ -12,14 +12,14 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
       descent = Math.max(descent, docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily));
     }
     if (!line.runs.length) { natural = docxFontHeight(11); descent = docxFontDescent(11); }
-    return {...line, height: docxLineAdvance(natural, spacing), descent: Math.round(descent * 20) / 20,
+    return {...line, fontStrike: false, height: docxLineAdvance(natural, spacing), descent: Math.round(descent * 20) / 20,
       before: index === 0 ? before : 0, after: index === lines.length - 1 ? after : 0};
   });
 }
 
 /** Reject structures whose visible content we cannot lay out. */
 export function validateNoteElement(name: string, kind: "footnote" | "endnote", value?: string): void {
-  if ([kind, "p", "r", "t", "tab", `${kind}Ref`, "pPr", "rPr", "pStyle", "rStyle", "rFonts", "sz", "b", "i", "color"].includes(name)) return;
+  if ([kind, "p", "r", "t", "tab", `${kind}Ref`, "pPr", "rPr", "pStyle", "rStyle", "rFonts", "sz", "b", "i", "color", "strike"].includes(name)) return;
   if (name === "u" && [undefined, "single", "none"].includes(value)) return;
   if (name === "cr" || name === "br" && [undefined, "textWrapping"].includes(value)) return;
   if (kind === "endnote" && (name === "spacing" || name === "br" && value === "page" ||

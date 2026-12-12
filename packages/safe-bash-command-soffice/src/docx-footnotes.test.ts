@@ -19,7 +19,7 @@ function fixture(problem = "", crowded = false) {
   if (problem === "dangling") entries["word/notes/footnotes1.xml"] = `<w:footnotes xmlns:w="${w}"/>`;
   if (problem === "missing-part") delete entries["word/notes/footnotes1.xml"];
   if (problem === "missing-rels") delete entries["word/_rels/document.xml.rels"];
-  if (problem === "table" || problem === "field" || problem === "format") entries["word/notes/footnotes1.xml"] = entries["word/notes/footnotes1.xml"]!.replace("<w:footnoteRef/>", problem === "table" ? `<w:tbl>${p("Lost content")}</w:tbl><w:footnoteRef/>` : problem === "field" ? '<w:fldChar w:fldCharType="begin"/><w:footnoteRef/>' : '<w:rPr><w:strike/></w:rPr><w:footnoteRef/>');
+  if (problem === "table" || problem === "field" || problem === "format") entries["word/notes/footnotes1.xml"] = entries["word/notes/footnotes1.xml"]!.replace("<w:footnoteRef/>", problem === "table" ? `<w:tbl>${p("Lost content")}</w:tbl><w:footnoteRef/>` : problem === "field" ? '<w:fldChar w:fldCharType="begin"/><w:footnoteRef/>' : '<w:rPr><w:dstrike/></w:rPr><w:footnoteRef/>');
   if (problem === "overflow") entries["word/notes/footnotes1.xml"] = entries["word/notes/footnotes1.xml"]!.replace("Evidence verified by Ada.", "Long note ".repeat(10000));
   if (problem === "custom") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:sectPr/>', '<w:sectPr><w:footnotePr><w:numFmt w:val="lowerRoman"/></w:footnotePr></w:sectPr>');
   if (problem === "columns") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:sectPr/>', '<w:sectPr><w:cols w:num="2"/></w:sectPr>');

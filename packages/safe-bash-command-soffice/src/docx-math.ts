@@ -440,7 +440,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       for (const property of properties?.children ?? []) {
         const value = property.attributes.find(attribute => attribute.localName === "val")?.value ?? "1";
         if (property.children.length || settings.has(property.localName) ||
-            !(property.localName === "chr" && ["∑", "∏", "∫"].includes(value) || property.localName === "limLoc" && ["undOvr", "subSup"].includes(value) ||
+            !(property.localName === "chr" && ["∑", "∏", "∫", "∭"].includes(value) || property.localName === "limLoc" && ["undOvr", "subSup"].includes(value) ||
               ["subHide", "supHide", "grow"].includes(property.localName) && ["0", "1", "false", "true", "off", "on"].includes(value))) unsupported("nary properties");
         settings.set(property.localName, value);
       }
@@ -461,13 +461,15 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       const width = Math.max(symbolWidth, sub?.width ?? 0, sup?.width ?? 0);
       // Integral limits center on its advance rectangle; the operand still
       // follows the ink border. Hidden limits leave the operator at the origin.
-      const symbolX = operator === "∫" ? Math.max(0, (width - font.measureTextWidth(operator, symbolSize)) / 2) : (width - symbolWidth) / 2;
+      const integral = ["∫", "∭"].includes(operator);
+      const limitWidth = integral ? Math.max(width, font.measureTextWidth(operator, symbolSize)) : width;
+      const symbolX = integral ? Math.max(0, (width - font.measureTextWidth(operator, symbolSize)) / 2) : (width - symbolWidth) / 2;
       place({width: symbolWidth, ascent: Math.max(...outline.map(point => point.y)) * symbolSize + border,
         descent: -Math.min(...outline.map(point => point.y)) * symbolSize + border,
         display: false, runs: [{text: operator, italic: false, symbol: true, x: 0, y: 0, size: symbolSize}], bars: []}, symbolX, symbolY);
       // The integral's taller ink needs wider vertical limit spacing.
-      if (sub) place(sub, (width - sub.width) / 2, -Math.max(size * (operator === "∫" ? 11.45 : 10.65) / 12, sub.ascent + size * 0.35));
-      if (sup) place(sup, (width - sup.width) / 2, Math.max(size * (operator === "∫" ? 14.7 : 13.85) / 12, sup.descent + size));
+      if (sub) place(sub, (limitWidth - sub.width) / 2, -Math.max(size * (integral ? 11.45 : 10.65) / 12, sub.ascent + size * 0.35));
+      if (sup) place(sup, (limitWidth - sup.width) / 2, Math.max(size * (integral ? 14.7 : 13.85) / 12, sup.descent + size));
       place(body, width + size * 0.2, 0);
     } else if (node.localName === "rad") {
       const properties = node.children[0]?.localName === "radPr" ? node.children[0] : undefined;

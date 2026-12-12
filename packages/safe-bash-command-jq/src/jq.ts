@@ -333,6 +333,7 @@ async function* inputSources(context: CommandContext, options: Pick<Options, "fi
   let usedStdin = false;
   for (const file of files) {
     let source: ByteSource;
+    let inputError: FsError | undefined;
     if (file === "-") {
       if (options.rawInput && usedStdin) continue;
       usedStdin = true;
@@ -344,10 +345,20 @@ async function* inputSources(context: CommandContext, options: Pick<Options, "fi
         const remaining = budget.limits.maxInputBytes - budget.inputBytes;
         await budget.tick();
         return readFuseFileStream(context.fs, absolute, { signal: context.signal, chunkSize: Math.max(1, Math.min(65536, remaining)) });
-      }, onFileError);
+      }, convert && onFileError ? async (_file, error) => {
+        // A failed read must abort conversion, not look like an empty document.
+        inputError = error;
+        throw error;
+      } : onFileError);
     }
     budget.inputLocation = { name: file === "-" ? "<stdin>" : file, line: 0, complete: false };
-    yield convert ? await convert(source) : source;
+    try { if (convert) source = await convert(source); }
+    catch (error) {
+      if (!inputError || error !== inputError || !onFileError) throw error;
+      await onFileError(file, inputError);
+      continue;
+    }
+    yield source;
   }
 }
 async function fileVariable(context: CommandContext, path: string, raw: boolean, budget: Budget): Promise<Json> {

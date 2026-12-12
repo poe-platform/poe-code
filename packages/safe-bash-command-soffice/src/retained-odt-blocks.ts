@@ -798,6 +798,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
     await paragraph(first, element.end, tag === "h", element, properties);
     if (!presentation && firstParagraph !== undefined && lastParagraph !== undefined) {
+      if (tag === "h") {
+        const value = Number(await attribute(element, "outline-level"));
+        const level = Number.isInteger(value) && value >= 1 ? Math.min(value, 10) : 1;
+        await blocks.setOutline(firstParagraph, lastParagraph + 1, level);
+      }
       const {before, after, lineSpacing} = await spacing(element);
       await blocks.setParagraphSpacing(firstParagraph, lastParagraph, before ?? 0, after ?? 0);
       await blocks.setLineSpacing(firstParagraph, lastParagraph + 1, lineSpacing);

@@ -60,7 +60,7 @@ describe("obscure env, umask, builtin, command, shopt, readonly, cd, and timeout
       await h.exec("mkdir -p /workspace/sub && printf 'hi' > /workspace/file.txt");
       const r1 = await h.exec("env -C /workspace/missing_dir pwd");
       assert.equal(r1.exitCode, 125);
-      assert.equal(r1.stderr, "env: ENOENT: no such file or directory, stat '/workspace/missing_dir'\n");
+      assert.equal(r1.stderr, "env: ENOENT: no such file or directory, lookup '/workspace/missing_dir'\n");
 
       const r2 = await h.exec("env -C /workspace/file.txt pwd");
       assert.equal(r2.exitCode, 125);

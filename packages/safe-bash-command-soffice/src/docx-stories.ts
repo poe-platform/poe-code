@@ -302,7 +302,7 @@ export class DocxStoryLines<Image = never> {
       this.previousCharacter = expansion ? "" : char;
       // The new paint run starts after the preceding run's contextual advance.
       if (!this.line) this.textX += kern;
-      this.lineHeight = Math.max(this.lineHeight, style.size === undefined ? 15 : size * 1.15);
+      this.lineHeight = Math.max(this.lineHeight, style.size === undefined ? 15 : docxFontHeight(size, style.bold, style.italic, style.fontFamily));
       if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
       if (expansion) {
         this.flushText(); this.textX = this.width + expansion;

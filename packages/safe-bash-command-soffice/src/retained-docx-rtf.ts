@@ -90,7 +90,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   await append("}\n");
   const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
     const iterator = styles[Symbol.asyncIterator]();
-    let next = await iterator.next(), position = 0, opened = false;
+    let next = await iterator.next(), position = 0, closing = "";
     let uri: SofficeSnapshot | undefined;
     const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     for await (const chunk of bytes) {
@@ -98,14 +98,14 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       let offset = 0;
       while (offset < chunk.length) {
         while (!next.done && position >= next.value.start + next.value.length) {
-          if (opened) { await append(escape(decoder.decode()) + "}"); opened = false; }
+          if (closing) { await append(escape(decoder.decode()) + closing); closing = ""; }
           next = await iterator.next();
           if (uri && (next.done || next.value.start !== position || next.value.uri?.position !== uri.position || next.value.uri.size !== uri.size)) {
             await append("}}"); uri = undefined;
           }
         }
         const run = next.done ? undefined : next.value;
-        if (run && position >= run.start && !opened) {
+        if (run && position >= run.start && !closing) {
           await append(escape(decoder.decode()));
           if (run.uri && !uri) {
             uri = run.uri;
@@ -120,14 +120,15 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           await append(`{\\cf${run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0}`);
           await append(`${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`} `);
           if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt }}");
-          opened = true;
+          if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ");
+          closing = run.pageField === "PAGE" ? "}}}" : "}";
         }
-        const end = Math.min(chunk.length, offset + (run ? (opened ? run.start + run.length : run.start) - position : chunk.length));
-        if (!opened || run?.pageField !== "NUMPAGES") await append(escape(decoder.decode(chunk.subarray(offset, end), {stream: true})));
+        const end = Math.min(chunk.length, offset + (run ? (closing ? run.start + run.length : run.start) - position : chunk.length));
+        if (!closing || run?.pageField !== "NUMPAGES") await append(escape(decoder.decode(chunk.subarray(offset, end), {stream: true})));
         position += end - offset; offset = end;
       }
     }
-    await append(escape(decoder.decode()) + (opened ? "}" : "") + (uri ? "}}" : ""));
+    await append(escape(decoder.decode()) + closing + (uri ? "}}" : ""));
   };
   let sectionIndex: number | undefined;
   const section = async (block: number) => {
@@ -138,6 +139,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     await append(`\\sectd\\pgwsxn${Math.round(page.width * 20)}\\pghsxn${Math.round(page.height * 20)}${page.orientation === "landscape" ? "\\lndscpsxn" : ""}`);
     if (page.margins) for (const [side, control] of [["left", "l"], ["right", "r"], ["top", "t"], ["bottom", "b"]] as const)
       await append(`\\marg${control}sxn${Math.round(page.margins[side] * 20)}`);
+    const numberStart = await document.pageNumberStartAt(snapshot, block);
+    if (numberStart !== undefined) await append(`\\pgnrestart\\pgnstarts${numberStart}`);
     await append("\n");
     return true;
   };

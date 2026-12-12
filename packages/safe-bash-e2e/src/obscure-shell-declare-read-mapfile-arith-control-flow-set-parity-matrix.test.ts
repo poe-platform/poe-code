@@ -93,8 +93,11 @@ describe("obscure shell declare -F, read -n/-N, readonly builtins/arithmetic/loo
       );
       assert.equal(r.exitCode, 0);
       assert.equal(r.stdout, "let_rc:1 val=10\narith_rc:1 val=10\n");
-      assert.match(r.stderr, /let: R_NUM: readonly variable/);
-      assert.match(r.stderr, /\(\(: R_NUM: readonly variable/);
+      assert.equal(
+        r.stderr,
+        "shell: line 1: let: R_NUM: readonly variable\n" +
+          "shell: line 1: R_NUM: readonly variable\n"
+      );
     });
   });
 

@@ -305,7 +305,6 @@
     "tests/contracts/io.test.ts": 234,
     "tests/contracts/value.test.ts": 203,
     "tests/fs/canonical-boundaries.test.ts": 245,
-    "tests/fs/conformance/provenance.test.ts": 234,
     "tests/fs/conformance/shared.test.ts": 2237,
     "tests/fs/memory/comparison.test.ts": 390,
     "tests/fs/memory/memory-core.test.ts": 362,

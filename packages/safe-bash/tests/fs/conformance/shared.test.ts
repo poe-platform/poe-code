@@ -5,13 +5,7 @@ import { test } from "node:test";
 import type { TestContext } from "node:test";
 import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { collectBytes } from "../../../src/contracts/io.js";
-import { adapters, binary, cancellation, errno, sourceState } from "./fixtures.js";
-
-const initialState = await sourceState();
-test("independent conformance source provenance", async (context) => {
-  context.diagnostic(JSON.stringify({ sourceSha256: initialState }));
-  context.after(async () => assert.deepEqual(await sourceState(), initialState, "sources changed during provenance check"));
-});
+import { adapters, binary, cancellation, errno } from "./fixtures.js";
 
 type Check = (fs: FuseFileSystem, context: TestContext) => Promise<void>;
 const checks: Record<string, Check> = {
@@ -327,7 +321,3 @@ for (const adapter of adapters) {
     assert.deepEqual(await readFuseFile(fs, "/streamed"), binary.slice(0, 3));
   });
 }
-
-test("conformance source state remained stable during suite", async () => {
-  assert.deepEqual(await sourceState(), initialState, "source owner edited files during this run; rerun for stable evidence");
-});

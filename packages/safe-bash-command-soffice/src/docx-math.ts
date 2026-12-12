@@ -421,7 +421,9 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         {x: offset + size * hook, y: hookY, width: size * (elbow - hook), rise: elbowY - hookY},
         {x: offset + size * elbow, y: elbowY, width: size * (tip - elbow), rise: bottom - elbowY},
         {x: offset + size * tip, y: bottom, width: size * (shoulder - tip), rise: top - bottom},
-        {x: offset + size * shoulder, y: top, width: box.width - offset - size * (shoulder + (index ? 0 : 0.05))}
+        // LibreOffice's unscaled radical metric yields a 0.4pt rule at 12pt.
+        // Scale with the equation font, independently of the stretched hook.
+        {x: offset + size * shoulder, y: top, width: box.width - offset - size * (shoulder + (index ? 0 : 0.05)), thickness: size / 30}
       );
     } else if (node.localName === "sPre") {
       const properties = node.children[0]?.localName === "sPrePr" ? node.children[0] : undefined;

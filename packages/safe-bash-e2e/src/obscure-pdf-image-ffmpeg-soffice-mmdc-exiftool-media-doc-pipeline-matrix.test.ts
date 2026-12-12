@@ -334,12 +334,17 @@ YAML
         tar -czf bundle.tar.gz release.pdf cover.png
         tar -tzf bundle.tar.gz | sort
         qpdf --list-attachments release.pdf
+        qpdf --show-attachment=manifest release.pdf > extracted.yaml
         exiftool -s3 -Artist cover.png
       `);
       assert.equal(res.exitCode, 0, res.stderr);
-      assert.equal(
+      assert.match(
         res.stdout,
-        "cover.png\nrelease.pdf\nmanifest -> release.yaml\nCore Runtime Team\n"
+        /^cover\.png\nrelease\.pdf\nmanifest -> [1-9][0-9]*,[0-9]+\nCore Runtime Team\n$/
+      );
+      assert.deepEqual(
+        await sh.readBytes("/workspace/extracted.yaml"),
+        await sh.readBytes("/workspace/release.yaml")
       );
     });
   });

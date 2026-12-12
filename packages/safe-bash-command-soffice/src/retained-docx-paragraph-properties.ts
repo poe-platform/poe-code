@@ -54,7 +54,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     return [undefined, undefined, undefined, undefined];
   };
   // Resolve nearest definitions first; a clear stop masks the same inherited position.
-  const inheritTabs = async (owner: OfficeXml, element: OfficeElement, stops: Map<number, "left" | "right" | "decimal" | undefined>) => {
+  const inheritTabs = async (owner: OfficeXml, element: OfficeElement, stops: Map<number, "left" | "right" | "center" | "decimal" | undefined>) => {
     for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
       for await (const tabs of owner.elements(properties.open + 1, properties.end, ["tabs", "pPrChange"], true)) {
         if (await owner.name(tabs.name) !== "tabs") continue;
@@ -68,11 +68,11 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
           const twips = Number(position);
           if (stops.has(twips)) continue;
           if (stops.size >= 64) throw new Error("Unsupported DOCX tab stops: more than 64 stops");
-          stops.set(twips, alignment === "left" || alignment === "right" || alignment === "decimal" ? alignment : undefined);
+          stops.set(twips, alignment === "left" || alignment === "right" || alignment === "center" || alignment === "decimal" ? alignment : undefined);
         }
       }
   };
-  const defaultTabs = new Map<number, "left" | "right" | "decimal" | undefined>();
+  const defaultTabs = new Map<number, "left" | "right" | "center" | "decimal" | undefined>();
   let defaultSpacing: (string | undefined)[] = [];
   let defaultIndent: (string | undefined)[] = [];
   let defaults: boolean | undefined, defaultStyle: OfficeElement | undefined, count = 0;
@@ -104,7 +104,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     return undefined;
   };
   for await (const paragraph of xml.elements(0, xml.count, ["p"], true)) {
-    const stops = new Map<number, "left" | "right" | "decimal" | undefined>();
+    const stops = new Map<number, "left" | "right" | "center" | "decimal" | undefined>();
     await inheritTabs(xml, paragraph, stops);
     let enabled = await property(xml, paragraph);
     let rtl = await property(xml, paragraph, "bidi");
@@ -137,7 +137,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       bytes[0] = resolvedStops.length;
       for (const [index, [position, alignment]] of resolvedStops.entries()) {
         view.setFloat64(1 + index * 9, position);
-        bytes[1 + index * 9 + 8] = alignment === "decimal" ? 1 : alignment === "right" ? 2 : 0;
+        bytes[1 + index * 9 + 8] = alignment === "decimal" ? 1 : alignment === "right" ? 2 : alignment === "center" ? 3 : 0;
       }
       await tabStops.set(BigInt(paragraph.first), BigInt(await storage.append(bytes)));
     }

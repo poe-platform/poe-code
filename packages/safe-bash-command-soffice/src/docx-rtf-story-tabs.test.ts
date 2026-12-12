@@ -35,7 +35,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 }
 async function inspect(bytes: Uint8Array) {
   const paragraphs: {story: string; stops: (number | {position: number; alignment: "right"})[]; decimalStops?: number[]; text: string}[] = [], groups: string[] = [];
-  let decimal = false, right = false;
+  let decimal = false;
   let tabAlignment = "left";
   let story = "body", current: typeof paragraphs[number] | undefined;
   for await (const token of tokenizeRtf(toByteSource(bytes), {signal: new AbortController().signal})) {
@@ -52,7 +52,7 @@ async function inspect(bytes: Uint8Array) {
       current!.stops.push(tabAlignment === "right" ? {position: token.parameter!, alignment: "right"} : token.parameter!);
       tabAlignment = "left";
       if (decimal) (current!.decimalStops ??= []).push(token.parameter!);
-      decimal = false; right = false;
+      decimal = false;
     }
     if (token.name === "tab") current!.text += "\t";
     if (token.name === "par") { paragraphs.push(current!); current = undefined; }

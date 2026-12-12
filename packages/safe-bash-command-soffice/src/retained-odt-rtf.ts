@@ -270,16 +270,17 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       for (let row = 0; row < table.rows; row++) {
         const cells = await table.cells(row);
         await append("\\trowd\\trgaph0\\trleft0");
-        let columns = 0, edge = 0;
+        let columns = 0, edge = 0, width = 0;
         for (let column = 0; column < cells; column++) columns += await table.colSpan!(row, column);
         // RTF represents a horizontal span as one cell ending at the last covered column.
         for (let column = 0; column < cells; column++) {
-          edge += await table.colSpan!(row, column);
+          const end = edge + await table.colSpan!(row, column);
+          for (; edge < end; edge++) width += table.columnWidths?.[edge] ?? 468 / columns;
           const padding = await table.vertical!(row, column);
           // Writer's RTF importer uses the legacy swapped top/left cell controls.
           for (const [side, control] of [["left", "t"], ["top", "l"], ["right", "r"], ["bottom", "b"]] as const)
             await append(`\\clpadf${control}3\\clpad${control}${Math.round((padding?.[side] ?? 0) * 20)}`);
-          await append(`\\cellx${Math.round(edge * 9360 / columns)}`);
+          await append(`\\cellx${Math.round(width * 20)}`);
         }
         await append("\n");
         for (let column = 0; column < cells; column++) {

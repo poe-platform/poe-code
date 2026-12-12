@@ -8,8 +8,8 @@ import { parseFragment } from "parse5";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
-function document(table: string) {
-  return createStoredZipArchive({"content.xml": encode(`<office:document-content xmlns:office="office" xmlns:text="text" xmlns:table="table" xmlns:style="style" xmlns:fo="fo"><office:automatic-styles><style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles><office:body><office:text><table:table>${table}</table:table><text:p>Following paragraph</text:p></office:text></office:body></office:document-content>`)});
+function document(table: string, styles = "", tableStyle = "") {
+  return createStoredZipArchive({"content.xml": encode(`<office:document-content xmlns:office="office" xmlns:text="text" xmlns:table="table" xmlns:style="style" xmlns:fo="fo"><office:automatic-styles>${styles}<style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles><office:body><office:text><table:table${tableStyle ? ` table:style-name="${tableStyle}"` : ""}>${table}</table:table><text:p>Following paragraph</text:p></office:text></office:body></office:document-content>`)});
 }
 const merged = '<table:table-row><table:table-cell table:number-columns-spanned="2"><text:p><text:span text:style-name="Bold">BOLD cell</text:span></text:p></table:table-cell><table:covered-table-cell/></table:table-row>';
 const row = '<table:table-row><table:table-cell><text:p><text:span text:style-name="Bold">BOLD cell</text:span></text:p></table:table-cell><table:table-cell><text:p>PLAIN cell</text:p></table:table-cell></table:table-row>';
@@ -126,5 +126,42 @@ it("retains the PNG in its source cell before the adjacent text cell", async () 
   assert.ok(!cells[0]!.includes("BESIDE"));
   assert.ok(cells[1]!.includes("BESIDE image"));
   assert.equal(output.split("\\pict").length - 1, 1);
+  assert.deepEqual(await readFuseFile(result.fs, "/input.odt"), input);
+});
+
+for (const [name, boundaries] of [["equal", [2880, 5760]], ["unequal", [1440, 5760]]] as const) {
+  it(`preserves authored ${name} column widths in editable RTF cells`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-rtf-grid-${name}.odt`, import.meta.url)));
+    const result = await convert(input);
+    assert.equal((await result.run()).exitCode, 0, result.diagnostic());
+    const output = await readFuseFile(result.fs, "/input.rtf"), edges: number[] = [];
+    for await (const token of tokenizeRtf(toByteSource(output), {signal: new AbortController().signal})) {
+      if (token.kind === "control" && token.name === "cellx") edges.push(token.parameter!);
+    }
+    assert.deepEqual(edges, boundaries);
+    const rendered = await html(output);
+    assert.ok(rendered.includes("BOLD cell"));
+    assert.ok(rendered.includes("PLAIN cell"));
+    assert.deepEqual(await readFuseFile(result.fs, "/input.odt"), input);
+  });
+}
+
+for (const [name, styles, columns, total, boundaries] of [
+  ["repeated equal columns", '<style:style style:name="Col" style:family="table-column"><style:table-column-properties style:column-width="90pt"/></style:style>', '<table:table-column table:style-name="Col" table:number-columns-repeated="2"/>', "180pt", [[3600], [1800, 3600]]],
+  ["inherited unequal columns", '<style:style style:name="Base" style:family="table-column"><style:table-column-properties style:column-width="1in"/></style:style><style:style style:name="Col" style:family="table-column" style:parent-style-name="Base"/><style:style style:name="Wide" style:family="table-column"><style:table-column-properties style:column-width="3in"/></style:style>', '<table:table-column table:style-name="Col"/><table:table-column table:style-name="Wide"/>', "4in", [[5760], [1440, 5760]]],
+  ["relative columns", '<style:style style:name="Col" style:family="table-column"><style:table-column-properties style:rel-column-width="1*"/></style:style><style:style style:name="Wide" style:family="table-column"><style:table-column-properties style:rel-column-width="3*"/></style:style>', '<table:table-column table:style-name="Col"/><table:table-column table:style-name="Wide"/>', "6in", [[8640], [2160, 8640]]],
+  ["table width without column declarations", "", "", "5in", [[7200], [3600, 7200]]],
+  ["column widths without table width", '<style:style style:name="Col" style:family="table-column"><style:table-column-properties style:column-width="90pt"/></style:style>', '<table:table-column table:style-name="Col" table:number-columns-repeated="2"/>', "", [[3600], [1800, 3600]]]
+] as const) it(`preserves ${name} through merged and ordinary rows`, async () => {
+  const input = document(columns + merged + row, styles + `<style:style style:name="Table" style:family="table"><style:table-properties${total ? ` style:width="${total}"` : ""}/></style:style>`, "Table");
+  const result = await convert(input);
+  assert.equal((await result.run()).exitCode, 0, result.diagnostic());
+  const edges: number[][] = [];
+  for await (const token of tokenizeRtf(toByteSource(await readFuseFile(result.fs, "/input.rtf")), {signal: new AbortController().signal})) {
+    if (token.kind !== "control") continue;
+    if (token.name === "trowd") edges.push([]);
+    if (token.name === "cellx") edges.at(-1)!.push(token.parameter!);
+  }
+  assert.deepEqual(edges, boundaries);
   assert.deepEqual(await readFuseFile(result.fs, "/input.odt"), input);
 });

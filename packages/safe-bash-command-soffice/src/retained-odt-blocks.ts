@@ -38,7 +38,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     for await (const bytes of source.xml.value(range, true)) value += decoder.decode(bytes, {stream: true});
     return value + decoder.decode();
   };
-  const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal);
+  const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal), tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
   let styleCount = 0, defaults: OdtImageMargins = {}, defaultPadding: OdtImageMargins = {}, defaultCellPadding: OdtImageMargins = {};
   const key = async (name: string) => {
     const bytes = new TextEncoder().encode(name);
@@ -48,6 +48,24 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (!source) continue;
     for await (const style of source.elements(0, source.count, ["style", "default-style"], true)) {
       const family = await attribute(style, "family", 64, source);
+      if (family === "table" || family === "table-column") {
+        const name = await attribute(style, "name", 4096, source);
+        if (name === undefined) continue;
+        let width: number | undefined, relative: number | undefined;
+        for await (const properties of source.elements(style.open + 1, style.end, [`${family}-properties`], true)) {
+          const value = await attribute(properties, family === "table" ? "width" : "column-width", 64, source);
+          if (value !== undefined) width = odtLength(value);
+          const weight = await attribute(properties, "rel-column-width", 64, source);
+          if (weight?.endsWith("*")) relative = Number(weight.slice(0, -1));
+        }
+        if (width !== undefined && width <= 0 || relative !== undefined && (!Number.isFinite(relative) || relative <= 0))
+          throw new Error("Invalid ODT table width");
+        const parent = await attribute(style, "parent-style-name", 4096, source);
+        const bytes = new TextEncoder().encode(JSON.stringify({width, relative, parent}));
+        await (family === "table" ? tableStyles : columnStyles).set(await key(name), {position: await storage.append(bytes), size: bytes.length});
+        styleCount++;
+        continue;
+      }
       if (family !== "graphic" && family !== "table-cell") continue;
       const attributes = new Map<string, string>();
       for await (const properties of source.elements(style.open + 1, style.end, [family === "graphic" ? "graphic-properties" : "table-cell-properties"], true)) {
@@ -81,6 +99,20 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       result = {...style[field], ...result}; name = style.parent;
     }
     return {...(cell ? defaultCellPadding : field === "padding" ? defaultPadding : defaults), ...result};
+  };
+  const tableWidth = async (element: OfficeElement, styles: SpanMap) => {
+    let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
+    const result: {width?: number; relative?: number} = {};
+    while (name !== undefined) {
+      if (!remaining--) throw new Error("Cyclic ODT style inheritance");
+      const span = await styles.get(await key(name));
+      if (!span) break;
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {width?: number; relative?: number; parent?: string};
+      if (style.width !== undefined) result.width ??= style.width;
+      if (style.relative !== undefined) result.relative ??= style.relative;
+      name = style.parent;
+    }
+    return result;
   };
   const text = (first: number, end: number) => retainXmlText(storage, (async function* () {
     for (let at = first; at < end; at++) {
@@ -329,9 +361,19 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           if (value !== undefined && value !== "1") blocks.hasUnsupportedOdtTable = true;
         }
       }
+      const total = (await tableWidth(element, tableStyles)).width;
+      const grid: {width?: number; relative?: number}[] = [];
+      for await (const column of index.elements(element.open + 1, element.end, ["table-column"], true)) {
+        const count = Number(await attribute(column, "number-columns-repeated") ?? 1);
+        if (!Number.isSafeInteger(count) || count < 1 || grid.length + count > 63)
+          throw new Error("Unsupported ODT table grid: expected at most 63 columns");
+        const width = await tableWidth(column, columnStyles);
+        for (let repeat = 0; repeat < count; repeat++) grid.push(width);
+      }
+      let columns = 0;
       blocks.beginTable();
       for await (const row of index.elements(element.open + 1, element.end, ["table-row"])) {
-        let covered = 0;
+        let covered = 0, rowColumns = 0;
         for await (const cell of index.elements(row.open + 1, row.end, ["table-cell", "covered-table-cell"], true)) {
           if (await index.name(cell.name) === "covered-table-cell") {
             if (covered) covered--;
@@ -343,15 +385,32 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           if (!Number.isSafeInteger(colSpan) || colSpan < 1) {
             blocks.hasUnsupportedOdtTable = true; colSpan = 1;
           }
-          covered = colSpan - 1;
+          covered = colSpan - 1; rowColumns += colSpan;
           const padding = await margins(await attribute(cell, "style-name", 4096), "padding", true);
           await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell, true), false, true, undefined, undefined, undefined,
             {...padding, top: padding.top ?? 6, bottom: padding.bottom ?? 6}, colSpan);
         }
         if (covered) blocks.hasUnsupportedOdtTable = true;
+        columns = Math.max(columns, rowColumns);
         await blocks.endRow();
       }
-      await blocks.endTable();
+      let widths: number[] | undefined;
+      if (total !== undefined || grid.some(column => column.width !== undefined)) {
+        if (columns > 63 || grid.length && grid.length !== columns) throw new Error("Unsupported ODT table grid");
+        if (!grid.length) for (let column = 0; column < columns; column++) grid.push({});
+        const relative = grid.every(column => column.relative !== undefined);
+        if (relative && total !== undefined) widths = grid.map(column => column.relative!);
+        else {
+          const specified = grid.reduce((sum, column) => sum + (column.width ?? 0), 0);
+          const missing = grid.filter(column => column.width === undefined).length;
+          const fallback = total !== undefined && missing ? (total - specified) / missing : 468 / columns;
+          widths = grid.map(column => column.width ?? fallback);
+        }
+        const sum = widths.reduce((sum, width) => sum + width, 0);
+        if (total !== undefined) widths = widths.map(width => width * total / sum);
+        if (widths.some(width => !Number.isFinite(width) || width <= 0)) throw new Error("Invalid ODT table width");
+      }
+      await blocks.endTable(false, undefined, widths);
       continue;
     }
     const properties = await paragraphProperties(element);

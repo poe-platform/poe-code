@@ -3,7 +3,7 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { slideKerning } from "./pptx-kerning.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
-import { docxFontStrike } from "./docx-font-height.js";
+import { docxFontAscent, docxFontStrike } from "./docx-font-height.js";
 import { docxRunWidth } from "./docx-run-size.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
@@ -410,8 +410,19 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         let y=rowTop-marginTop!,previous=0;
         for(let paragraph=first!;paragraph<first!+paragraphCount!;paragraph++){
           const content=await layout(paragraph,10,usable,false,slide.cellParagraphs);
-          const size=(await content.lines.get(0))[3]!;
-          y-=previous?Math.max(previous,size)*1.35:size;
+          const [start,end,,size]=await content.lines.get(0);
+          if(previous)y-=Math.max(previous,size!)*1.35;
+          else {
+            let ascent=0;
+            for(let piece=start!;piece<end!;piece++){
+              const [,,fontSize,,family,bold,italic]=await content.pieces.get(piece);
+              ascent=Math.max(ascent,docxFontAscent(fontSize!,!!bold,!!italic,docxFontFamilies[family!]));
+              await yieldTurn(signal);
+            }
+            // Impress measures fonts on its 600dpi reference device, then
+            // converts the ascent to DrawingML layout's hundredths of a mm.
+            y-=Math.round(Math.round((ascent||docxFontAscent(size!))*600/72)*2540/600)*72/2540;
+          }
           y=await paint(content,left+marginLeft!,y,usable,undefined,"0.15 0.15 0.15");
           previous=(await content.lines.get(content.lines.count-1))[3]!;
           y+=previous*1.35;

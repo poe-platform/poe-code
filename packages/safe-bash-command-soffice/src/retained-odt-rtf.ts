@@ -236,6 +236,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       await append(`\\b${Number(Boolean(part.bold))} `);
       await append(`\\fs${Math.round((part.size ?? 11) * 2)} `);
       await append(`\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0} `);
+      await append(`\\ul${Number(Boolean(part.underline))} `);
       const lines = part.text.split("\n");
       for (let index = 0; index < lines.length; index++) {
         if (index) await append("\\par\n");

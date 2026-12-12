@@ -1,0 +1,20 @@
+{
+  "cases": [
+    {"args": ["-f", "%f %f", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format '%f %f' has too many % directives\n"}},
+    {"args": ["-f", "%g %e", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format '%g %e' has too many % directives\n"}},
+    {"args": ["-f", "", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format '' has no % directive\n"}},
+    {"args": ["-f", "literal", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format 'literal' has no % directive\n"}},
+    {"args": ["-f", "%%", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format '%%' has no % directive\n"}},
+    {"args": ["-f", "%%f", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format '%%f' has no % directive\n"}},
+    {"args": ["-f", "%", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format '%' ends in %\n"}},
+    {"args": ["-f", "%%%", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format '%%%' ends in %\n"}},
+    {"args": ["-f", "%s", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format '%s' has unknown %s directive\n"}},
+    {"args": ["-f", "%%%s", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format '%%%s' has unknown %s directive\n"}},
+    {"args": ["-f", "%f %", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format '%f %' has too many % directives\n"}},
+    {"args": ["-f", "%f %s", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format '%f %s' has too many % directives\n"}},
+    {"args": ["-f", "%f %% %g", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format '%f %% %g' has too many % directives\n"}},
+    {"args": ["-f", "%f %%%", "3"], "native": {"exitCode": 1, "stdoutHex": "", "stderr": "seq: format '%f %%%' has too many % directives\n"}},
+    {"args": ["-f", "%f %%", "3"], "native": {"exitCode": 0, "stdoutHex": "312e30303030303020250a322e30303030303020250a332e30303030303020250a", "stderr": ""}},
+    {"args": ["-f", "%%%f%%", "3"], "native": {"exitCode": 0, "stdoutHex": "25312e303030303030250a25322e303030303030250a25332e303030303030250a", "stderr": ""}}
+  ]
+}

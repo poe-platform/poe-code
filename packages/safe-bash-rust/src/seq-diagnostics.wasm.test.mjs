@@ -5,7 +5,7 @@ import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
 const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
-const captured = JSON.parse(await readFile(new URL("../../safe-bash/tests/commands/stream-format/evidence/seq-diagnostic-initial.json", import.meta.url), "utf8"));
+const captured = JSON.parse(await readFile(new URL("../tests/fixtures/seq-diagnostics.json", import.meta.url), "utf8"));
 for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} seq rejects malformed formats and numeric suffixes`, {skip: !WebAssembly.Suspending}, async () => {
     const { Shell } = await import("@poe-platform/safe-bash");

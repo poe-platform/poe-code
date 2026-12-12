@@ -295,7 +295,9 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
               assert.equal(dependency.version, version, "published dependency version");
             } else assert.ok(semver.satisfies(dependency.version, version), "published dependency version");
           } else assert.equal(dependency.name, name, "declaration dependency identity");
-          if (aliased) {
+          // Our published packages own the dist layout; third-party tarballs
+          // resolve their declarations through their own package exports.
+          if (spec.startsWith("npm:@poe-platform/")) {
             for (const [route, target] of Object.entries(dependency.exports ?? {})) {
               const types = selectConditionalTarget(target?.types, new Set(["node", "import", "default"]));
               if (types == null) continue;

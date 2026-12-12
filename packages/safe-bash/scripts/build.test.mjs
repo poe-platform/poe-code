@@ -91,6 +91,19 @@ for (const defect of ["none", "identity", "version"]) test(`build declarations f
   assert.equal(owned.descriptors.size, 0);
 });
 
+test("third-party tarball dependencies retain their published declaration layout", async () => {
+  const owned = fixture({
+    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: { "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2" } }),
+    "src/index.ts": 'export { answer } from "safe-bash-contracts";',
+    "node_modules/safe-bash-contracts/package.json": JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.2", type: "module", exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } }, dependencies: { external: "https://registry.npmjs.org/external/-/external-1.0.0.tgz" } }),
+    "node_modules/safe-bash-contracts/dist/index.d.ts": 'export { answer } from "external";',
+    "node_modules/external/package.json": JSON.stringify({ name: "external", version: "1.0.0", type: "module", exports: { ".": { types: "./index.d.ts", import: "./index.js" } } }),
+    "node_modules/external/index.d.ts": "export declare const answer: number;",
+  });
+  assert.equal((await owned.run()).status, 0, owned.output.join(""));
+  assert.equal(owned.descriptors.size, 0);
+});
+
 for (const defect of ["none", "version", "identity", "link", "source"]) test(`build published declarations without sibling workspaces: ${defect}`, async () => {
   const owned = fixture({
     "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: { "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2" } }),

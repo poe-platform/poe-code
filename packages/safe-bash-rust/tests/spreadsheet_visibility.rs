@@ -78,7 +78,22 @@ fn hidden_worksheets_survive_import_native_save_edit_and_excel_export() {
     let exported = book.export_xlsx(LIMIT).unwrap();
     let reopened = Spreadsheet::import_xlsx(&exported, LIMIT).unwrap();
     assert_eq!(states(&reopened), expected);
-    assert_eq!(reopened.to_json(), book.to_json());
+    assert!(!book.has_unchanged_xlsx());
+    assert!(reopened.source_package.is_some());
+    assert!(reopened.has_unchanged_xlsx());
+    assert_eq!(reopened.export_xlsx(LIMIT).unwrap(), exported);
+
+    let before = book.to_json();
+    let mut after = reopened.to_json();
+    assert!(before.get("xlsx_package").is_none());
+    assert!(after.get("xlsx_package").is_some());
+    // Compare every authored field separately from the retained ZIP snapshot.
+    let Value::Object(fields) = &mut after else {
+        panic!("workbook JSON must be an object");
+    };
+    fields.retain(|(name, _)| !name.iter().copied().eq("xlsx_package".encode_utf16()));
+    assert_eq!(after, before);
+    assert_eq!(reopened.display(0, 0, 0, LIMIT).unwrap(), "130");
     assert_eq!(
         reopened.display(2, 0, 0, LIMIT).unwrap(),
         "Supporting notes"

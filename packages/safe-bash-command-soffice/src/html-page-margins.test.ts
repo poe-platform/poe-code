@@ -52,7 +52,12 @@ for (const route of ["command", "file", "async", "sync"] as const) {
       }
       assert.ok(Math.abs(page.height - glyphs[0]!.baselineY - 39.6) < 1);
       assert.ok([...lines.values()].every(length => length < 50), "fifty wide letters must wrap within the HTML margins");
-      if (index === 0) assert.ok(Math.min(...lines.keys()) < 54, "the HTML bottom margin permits content below the generic PDF margin");
+      if (index === 0) {
+        const baselines = [...lines.keys()].sort((a, b) => b - a);
+        const pitch = baselines[0]! - baselines[1]!;
+        // Pagination reserves a full line advance below the next baseline.
+        assert.ok(Math.min(...baselines) - 2 * pitch < 28.35, "the page fills to the HTML bottom margin within the line reservation");
+      }
       count += glyphs.length;
     }
     assert.equal(count, 3000);

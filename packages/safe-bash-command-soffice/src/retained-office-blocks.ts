@@ -70,6 +70,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly cellBorders: IntegerTable;
   private readonly cellVerticals: IntegerTable;
   private readonly cellColSpans: IntegerTable;
+  private readonly cellRowSpans: IntegerTable;
   private readonly images: IntegerTable;
   private readonly cellImages: IntegerTable;
   private imageCount = 0;
@@ -92,6 +93,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.cellBorders = new IntegerTable(storage);
     this.cellVerticals = new IntegerTable(storage);
     this.cellColSpans = new IntegerTable(storage);
+    this.cellRowSpans = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
     this.slideBackgrounds = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
@@ -434,13 +436,14 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     return {alt: view.getFloat64(136) ? {position: view.getFloat64(128), size: view.getFloat64(136)} : undefined, margins: {left: view.getFloat64(88), top: view.getFloat64(96), right: view.getFloat64(104), bottom: view.getFloat64(112)}, continues: !!view.getFloat64(120), textOffset: Number(await this.images.get(BigInt(index * 3 + 2))), pagePosition: Number.isNaN(view.getFloat64(72)) ? undefined : {x: view.getFloat64(72), y: view.getFloat64(80)}, position: view.getFloat64(0), size: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), rotation: view.getFloat64(32), flipHorizontal: !!(flips & 1), flipVertical: !!(flips & 2), crop: [view.getFloat64(40), view.getFloat64(48), view.getFloat64(56), view.getFloat64(64)]};
   }
   beginTable(): void { this.tableFirst = this.rowCount; this.columns = 0; }
-  async cell(span: SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number; alignments?: SofficeSnapshot}, numeric = false, text = !numeric, fill?: string, direction?: "tbRl" | "btLr", layout?: SofficeSnapshot, vertical?: DocxCellVertical, colSpan = 1, borders?: OdpCellBorders): Promise<void> {
+  async cell(span: SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number; alignments?: SofficeSnapshot}, numeric = false, text = !numeric, fill?: string, direction?: "tbRl" | "btLr", layout?: SofficeSnapshot, vertical?: DocxCellVertical, colSpan = 1, borders?: OdpCellBorders, rowSpan = 1): Promise<void> {
     if (borders) {
       const bytes = new TextEncoder().encode(JSON.stringify(borders));
       await this.cellBorders.set(BigInt(this.cellCount * 2), BigInt(await this.storage.append(bytes)));
       await this.cellBorders.set(BigInt(this.cellCount * 2 + 1), BigInt(bytes.length));
     }
     if (colSpan > 1) await this.cellColSpans.set(BigInt(this.cellCount), BigInt(colSpan));
+    if (rowSpan !== 1) await this.cellRowSpans.set(BigInt(this.cellCount), BigInt(rowSpan + 1));
     if (vertical) {
       await this.cellVerticals.set(BigInt(this.cellCount * 5), vertical.alignment === "bottom" ? 3n : vertical.alignment === "center" ? 2n : 1n);
       await this.cellVerticals.set(BigInt(this.cellCount * 5 + 1), BigInt(Math.round(vertical.top * 20)));
@@ -569,6 +572,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (await this.blocks.get(BigInt(block)) !== 2n) return undefined;
     const first = Number(await this.blocks.get(BigInt(block + 1))), rows = Number(await this.blocks.get(BigInt(block + 2))), columns = Number(await this.blocks.get(BigInt(block + 3)));
     const minimumRowHeights = this.minimumRowHeights;
+    const cellRowSpans = this.cellRowSpans;
     const rowTable = this.rows, cellTable = this.cells, read = this.read.bind(this), readStyles = this.readStyles.bind(this), readComments = this.readComments.bind(this);
     let headerRows = 0;
     while (headerRows < rows && await rowTable.get(BigInt((first + headerRows) * 4 + 2)) === 1n) {
@@ -662,6 +666,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async colSpan(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         return Number(await cellColSpans.get(BigInt(cell))) || 1;
+      },
+      async rowSpan(row, column) {
+        const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
+        const value = await cellRowSpans.get(BigInt(cell));
+        return value ? Number(value) - 1 : 1;
       },
       async cells(row) { return Number(await rowTable.get(BigInt((first + row) * 4 + 1))); },
       async vertical(row, column) {

@@ -68,6 +68,8 @@ export interface RetainedTable {
   paragraphs?(row: number, column: number, width: number): AsyncIterable<{left: number; top: number; height?: number; continuation?: boolean; inset?: number; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
   cells(row: number): Promise<number>;
   colSpan?(row: number, column: number): Promise<number>;
+  /** Zero reserves a cell covered by a vertical merge. */
+  rowSpan?(row: number, column: number): Promise<number>;
   vertical?(row: number, column: number): Promise<DocxCellVertical | undefined>;
   direction?(row: number, column: number): Promise<"tbRl" | "btLr" | undefined>;
   fill?(row: number, column: number): Promise<string | undefined>;

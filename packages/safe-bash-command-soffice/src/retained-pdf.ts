@@ -265,7 +265,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const width = tableWidth / table.columns;
       const headerRows = table.headerRows ?? 0;
       const rowHeights = new IntegerTable(storage), cellHeights = new IntegerTable(storage);
+      const mergeEnds = new IntegerTable(storage), groupHeights = new IntegerTable(storage);
       let tableHeight = 0;
+      let hasRowSpans = false;
       for (let row = 0; row < table.rows; row++) {
         signal.throwIfAborted();
         const exact = await table.exactRowHeight?.(row);
@@ -274,6 +276,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const colSpan = await table.colSpan?.(row, cell) ?? 1;
           const cellWidth = table.columnWidths?.slice(column, column + colSpan).reduce((sum, width) => sum + width, 0) ?? width * colSpan;
           column += colSpan;
+          const rowSpan = await table.rowSpan?.(row, cell) ?? 1;
+          hasRowSpans ||= rowSpan > 1;
+          if (rowSpan > 1) await mergeEnds.set(BigInt(row), BigInt(Math.max(Number(await mergeEnds.get(BigInt(row)) ?? 0n), Math.min(table.rows, row + rowSpan))));
+          if (!rowSpan) continue;
           let contentHeight = 10;
           if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell, cellWidth))
             contentHeight = Math.max(contentHeight, paragraph.top + (paragraph.height ?? 10));
@@ -309,17 +315,61 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             contentHeight = Math.max(contentHeight, lines.height + imageHeight);
           }
           await cellHeights.set(BigInt(row * table.columns + cell), BigInt(Math.ceil(contentHeight * 1000)));
-          height = Math.max(height, contentHeight + (vertical?.top ?? 6) + (vertical?.bottom ?? 6));
+          if (rowSpan === 1) height = Math.max(height, contentHeight + (vertical?.top ?? 6) + (vertical?.bottom ?? 6));
         }
         tableHeight += exact ?? height;
         await rowHeights.set(BigInt(row), BigInt(Math.ceil((exact ?? height) * 1000)));
         await yieldTurn(signal);
       }
+      // A merged cell consumes the combined row heights. Grow only its final row
+      // when that space is insufficient, leaving unrelated first-row cells in place.
+      for (let row = 0; hasRowSpans && row < table.rows; row++) {
+        for (let cell = 0, count = await table.cells(row); cell < count; cell++) {
+          signal.throwIfAborted();
+          const span = Math.min(await table.rowSpan?.(row, cell) ?? 1, table.rows - row);
+          if (span <= 1) continue;
+          let available = 0;
+          for (let covered = row; covered < row + span; covered++) {
+            signal.throwIfAborted();
+            available += Number(await rowHeights.get(BigInt(covered)));
+          }
+          const vertical = await table.vertical?.(row, cell);
+          const needed = Number(await cellHeights.get(BigInt(row * table.columns + cell))) + Math.ceil(((vertical?.top ?? 6) + (vertical?.bottom ?? 6)) * 1000);
+          if (needed > available) {
+            const last = BigInt(row + span - 1);
+            await rowHeights.set(last, (await rowHeights.get(last) ?? 0n) + BigInt(needed - available));
+            tableHeight += (needed - available) / 1000;
+          }
+        }
+      }
       // Impress distributes unused frame height evenly, but lets content enlarge the table.
       const extra = frame && table.rows ? Math.max(0, frame.height - tableHeight) / table.rows : 0;
       const rowHeight = async (row: number) => Number(await rowHeights.get(BigInt(row))) / 1000 + extra;
+      for (let row = 0; hasRowSpans && row < table.rows;) {
+        const first = row;
+        let end = row + 1, height = 0;
+        while (row < end) {
+          signal.throwIfAborted();
+          end = Math.max(end, Number(await mergeEnds.get(BigInt(row)) ?? 0n));
+          height += await rowHeight(row++);
+        }
+        if (end > first + 1) await groupHeights.set(BigInt(first), BigInt(Math.ceil(height * 1000)));
+      }
+      const cellHeight = async (row: number, cell: number) => {
+        const span = Math.min(await table.rowSpan?.(row, cell) ?? 1, table.rows - row);
+        let height = 0;
+        for (let covered = row; covered < row + span; covered++) {
+          signal.throwIfAborted();
+          height += await rowHeight(covered);
+        }
+        return height;
+      };
       let headerHeight = 0;
       for (let header = 0; header < headerRows; header++) headerHeight += await rowHeight(header);
+      const neededHeight = async (row: number) => {
+        const group = Number(await groupHeights.get(BigInt(row)) ?? 0n) / 1000;
+        return (group && group + 6 + headerHeight <= layout.top - layout.bottom ? group : await rowHeight(row)) + 6;
+      };
       if (headerRows) {
         const needed = headerHeight + (headerRows < table.rows ? await rowHeight(headerRows) : 0) + 6;
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported table headers: do not fit on page with a data row");
@@ -344,7 +394,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const cellWidth = table.columnWidths?.slice(column, column + colSpan).reduce((sum, width) => sum + width, 0) ?? width * colSpan;
           column += colSpan;
           const fill = await table.fill?.(row, cell);
-          if (fill) await pdf.append(`q\n${[0, 2, 4].map(offset => Number.parseInt(fill.slice(offset, offset + 2), 16) / 255).join(" ")} rg\n${fillX} ${bottom} ${cellWidth} ${height} re\nf\nQ\n`);
+          if (fill) {
+            const height = await cellHeight(row, cell);
+            await pdf.append(`q\n${[0, 2, 4].map(offset => Number.parseInt(fill.slice(offset, offset + 2), 16) / 255).join(" ")} rg\n${fillX} ${top - height} ${cellWidth} ${height} re\nf\nQ\n`);
+          }
           fillX += cellWidth;
         }
         if (table.borders) {
@@ -358,6 +411,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const colSpan = await table.colSpan?.(row, cell) ?? 1;
           const cellWidth = table.columnWidths?.slice(column, column + colSpan).reduce((sum, width) => sum + width, 0) ?? width * colSpan;
           column += colSpan;
+          if ((await table.rowSpan?.(row, cell) ?? 1) === 0) { x += cellWidth; continue; }
+          const height = await cellHeight(row, cell);
           if (cell && !table.borders && !cellBorderLines) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${top} l\nS\nQ\n`);
           const cellTag = await pdf.tags?.structure("TD", rowTag, colSpan);
           const direction = await table.direction?.(row, cell);
@@ -510,7 +565,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       };
       for (let row = 0; row < table.rows; row++) {
         signal.throwIfAborted();
-        const needed = (await rowHeight(row)) + 6;
+        const needed = await neededHeight(row);
         if (!frame && layout.top - needed - (row >= headerRows ? headerHeight : 0) < layout.bottom)
           throw new Error("Unsupported DOCX row height: row and repeated headers do not fit on page");
         const newPage = !frame && y - needed < bodyBottom();
@@ -518,7 +573,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await finishPage();
           for (let header = 0; header < headerRows; header++) await drawRow(header, header === 0, false);
         }
-        await drawRow(row, row === 0 || newPage && !headerRows, row === table.rows - 1 || !frame && y - needed - (row + 1 < table.rows ? await rowHeight(row + 1) : 22) < bodyBottom());
+        await drawRow(row, row === 0 || newPage && !headerRows, row === table.rows - 1 || !frame && y - await rowHeight(row) - await neededHeight(row + 1) < bodyBottom());
       }
       if (frame) { y = flowY; left = flowLeft; }
       else y -= 14;

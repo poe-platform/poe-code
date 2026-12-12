@@ -816,14 +816,23 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         for (let repeat = 0; repeat < count; repeat++) grid.push(width);
       }
       let columns = 0, rows = 0;
+      // One active owner per grid column; covered rows retain empty grid cells.
+      const merges: ({end: number; columns: number; borders: OdpCellBorders} | undefined)[] = [];
       blocks.beginTable();
       for await (const row of index.elements(element.open + 1, element.end, ["table-row"])) {
         rows++;
         let covered = 0, rowColumns = 0;
         for await (const cell of index.elements(row.open + 1, row.end, ["table-cell", "covered-table-cell"], true)) {
           if (await index.name(cell.name) === "covered-table-cell") {
-            if (covered) covered--;
-            else blocks.hasUnsupportedOdtTable = true;
+            if (covered) { covered--; continue; }
+            const merge = merges[rowColumns];
+            const span = merge && merge.end >= rows ? merge.columns : 1;
+            const borders = merge && merge.end >= rows ? {...merge.borders, top: null,
+              ...(merge.end > rows ? {bottom: null} : {})} : {};
+            if (!merge || merge.end < rows) blocks.hasUnsupportedOdtTable = true;
+            if (rowColumns + span > 63) throw new Error("Unsupported ODT table grid");
+            await blocks.cell({position: 0, size: 0}, false, true, undefined, undefined, undefined, undefined, span, borders, 0);
+            covered = span - 1; rowColumns += span;
             continue;
           }
           if (covered) blocks.hasUnsupportedOdtTable = true;
@@ -831,11 +840,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           if (!Number.isSafeInteger(colSpan) || colSpan < 1) {
             blocks.hasUnsupportedOdtTable = true; colSpan = 1;
           }
-          covered = colSpan - 1; rowColumns += colSpan;
+          if (rowColumns + colSpan > 63) throw new Error("Unsupported ODT table grid");
+          const rowSpan = Number(await attribute(cell, "number-rows-spanned") ?? 1);
+          if (!Number.isSafeInteger(rowSpan) || rowSpan < 1 || !Number.isSafeInteger(rows + rowSpan))
+            throw new Error("Invalid ODT row span");
           const styleName = await attribute(cell, "style-name", 4096), padding = await margins(styleName, "padding", true);
           const alignment = await verticalAlign(styleName, true);
+          const borders = await cellBorders(styleName);
+          if (rowSpan > 1) merges[rowColumns] = {end: rows + rowSpan - 1, columns: colSpan, borders};
+          covered = colSpan - 1; rowColumns += colSpan;
           await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell, true), false, true, await cellFill(styleName), undefined, undefined,
-            {...padding, top: padding.top ?? 6, bottom: padding.bottom ?? 6, ...(alignment === "bottom" ? {alignment: "bottom" as const} : alignment === "middle" ? {alignment: "center" as const} : {})}, colSpan, await cellBorders(styleName));
+            {...padding, top: padding.top ?? 6, bottom: padding.bottom ?? 6, ...(alignment === "bottom" ? {alignment: "bottom" as const} : alignment === "middle" ? {alignment: "center" as const} : {})}, colSpan, rowSpan > 1 ? {...borders, bottom: null} : borders, rowSpan);
         }
         if (covered) blocks.hasUnsupportedOdtTable = true;
         columns = Math.max(columns, rowColumns);

@@ -207,12 +207,15 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   await append(`\\sectd\\pgwsxn${Math.round(page.width * 20)}\\pghsxn${Math.round(page.height * 20)}${page.orientation === "landscape" ? "\\lndscpsxn" : ""}`);
   const header = document.stories?.header;
   const headerMinHeight = header?.length ? document.stories?.headerMinHeight : undefined;
+  const footerMinHeight = footer?.length ? document.stories?.footerMinHeight : undefined;
   const margins = page.margins;
   if (margins) for (const [side, control] of [["left", "l"], ["top", "t"], ["right", "r"], ["bottom", "b"]] as const) {
-    await append(`\\marg${control}sxn${Math.round((margins[side] + (side === "top" ? headerMinHeight ?? 0 : 0)) * 20)}`);
+    await append(`\\marg${control}sxn${Math.round((margins[side] + (side === "top" ? headerMinHeight ?? 0 : side === "bottom" ? footerMinHeight ?? 0 : 0)) * 20)}`);
     // RTF measures the body and header from the page edge independently.
     // The importer can still grow the header beyond this minimum for tall text.
     if (side === "top" && headerMinHeight !== undefined) await append(`\\headery${Math.round(margins.top * 20)}`);
+    // ODT's footer ends at the print-area bottom; RTF measures it from the page edge.
+    if (side === "bottom" && footer?.length) await append(`\\footery${Math.round(margins.bottom * 20)}`);
   }
   await append("\n");
   if (header?.length) {

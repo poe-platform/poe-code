@@ -8,10 +8,11 @@ export function ellipseArc(cx: number, cy: number, rx: number, ry: number, start
   start = (start % 36000 + 36000) % 36000 / 100;
   end = (end % 36000 + 36000) % 36000 / 100;
   const sweep = (end - start + 360) % 360;
-  if (!sweep) return [];
-  const count = Math.ceil(sweep / 30), step = -sweep * Math.PI / 180 / count;
   const angle = end * Math.PI / 180;
   const points = [{x: cx + rx * Math.cos(angle), y: cy - ry * Math.sin(angle)}];
+  // Equal angles retain the endpoint so a sector can close through its center.
+  if (!sweep) return points;
+  const count = Math.ceil(sweep / 30), step = -sweep * Math.PI / 180 / count;
   const k = 4 / 3 * Math.tan(step / 4);
   for (let index = 0; index < count; index++) {
     const from = angle + index * step, to = angle + (index + 1) * step;

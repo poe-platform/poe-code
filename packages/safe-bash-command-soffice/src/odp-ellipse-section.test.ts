@@ -25,7 +25,7 @@ async function convert(input: Uint8Array, route: "command" | "file" = "command")
 // Recorded actual LibreOffice WASM 24.8.8.0.0, @matbee/libreoffice-converter 2.7.2,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. No reference runtime in tests.
 const reference = JSON.parse(await readFile(new URL("./fixtures/odp-ellipse-section/wasm-paths.json", import.meta.url), "utf8")) as Record<string, {
-  rect: number[]; width: number; items: (["l", number[], number[]] | ["c", number[], number[], number[], number[]])[];
+  rect: number[]; width: number; fill: number[] | null; items: (["l", number[], number[]] | ["c", number[], number[], number[], number[]])[];
 }>;
 function near(actual: readonly number[], expected: readonly number[], tolerance = 0.04) {
   assert.equal(actual.length, expected.length);
@@ -33,7 +33,7 @@ function near(actual: readonly number[], expected: readonly number[], tolerance 
 }
 
 for (const route of ["command", "file"] as const)
-for (const name of ["section-0-90", "section-0-180", "section-30-270", "full-0-90"])
+for (const name of Object.keys(reference))
 it(`retains the recorded ${name} sweep, endpoints and paint (${route})`, async () => {
   const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-ellipse-section/${name}.odp`, import.meta.url))), route);
   assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540]]);
@@ -42,7 +42,7 @@ it(`retains the recorded ${name} sweep, endpoints and paint (${route})`, async (
   assert.equal(paths.length, 1, "ellipse must be retained");
   const path = paths[0]!, expected = reference[name]!, full = name.startsWith("full");
   assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
-  assert.deepEqual(path.fillColor, {r: 1, g: 0, b: 0});
+  assert.deepEqual(path.fillColor, expected.fill ? {r: 1, g: 0, b: 0} : undefined);
   near([path.strokeWidth!], [expected.width]);
   assert.equal(path.strokeAlpha, 1);
   assert.equal(path.segments.some(segment => segment.kind === "close"), true);
@@ -51,7 +51,7 @@ it(`retains the recorded ${name} sweep, endpoints and paint (${route})`, async (
   if (start.kind !== "move") return;
   near([start.x, 540 - start.y], expected.items[0]![1]);
   const curves = path.segments.filter(segment => segment.kind === "cubic");
-  assert.ok(curves.length > 0 && curves.length <= 12, "bounded cubic geometry");
+  assert.ok(curves.length <= 12, "bounded cubic geometry");
   const endpoints = path.segments.filter(segment => segment.kind === "move" || segment.kind === "line" || segment.kind === "cubic");
   near([Math.min(...endpoints.map(point => point.x)), Math.min(...endpoints.map(point => 540 - point.y)),
     Math.max(...endpoints.map(point => point.x)), Math.max(...endpoints.map(point => 540 - point.y))], expected.rect);
@@ -70,7 +70,7 @@ it(`retains the recorded ${name} sweep, endpoints and paint (${route})`, async (
     if (radial.kind !== "line") return;
     near([radial.x, 540 - radial.y], expected.items[0]![2]);
     const last = expected.items.at(-1)!;
-    near([curves.at(-1)!.x, 540 - curves.at(-1)!.y], last[1]);
+    near([endpoints.at(-1)!.x, 540 - endpoints.at(-1)!.y], last[1]);
     near([start.x, 540 - start.y], last[2]);
     assert.equal(path.segments.at(-1)!.kind, "close");
   }
@@ -80,6 +80,7 @@ function deck(attributes = "", paint = "", start = "0", end = "90") {
   return createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:draw="draw" xmlns:svg="svg" xmlns:style="style" xmlns:text="text"><office:automatic-styles><style:style style:name="Neutral" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="none"/></style:style><style:style style:name="Parent" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="solid" svg:stroke-color="#0000ff" svg:stroke-width="2pt"/></style:style><style:style style:name="Sector" style:family="graphic" style:parent-style-name="Parent"><style:graphic-properties ${paint}/></style:style></office:automatic-styles><office:body><office:presentation><draw:page><draw:ellipse draw:style-name="Sector" draw:kind="section" draw:start-angle="${start}" draw:end-angle="${end}" svg:x="72pt" svg:y="72pt" ${attributes || 'svg:width="144pt" svg:height="72pt"'}/><draw:ellipse draw:style-name="Parent" svg:x="300pt" svg:y="72pt" svg:width="144pt" svg:height="72pt"/><draw:frame draw:style-name="Neutral" svg:x="40pt" svg:y="300pt" svg:width="200pt" svg:height="50pt"><draw:text-box><text:p>Following marker</text:p></draw:text-box></draw:frame></draw:page></office:presentation></office:body></office:document-content>`)});
 }
 
+for (const end of ["90", "0"])
 for (const [paint, fill, stroke] of [
   ['draw:opacity="25%" svg:stroke-opacity="50%"', 0.25, 0.5],
   ['draw:fill="none"', 0, 1],
@@ -88,8 +89,8 @@ for (const [paint, fill, stroke] of [
   ['draw:opacity="0%"', 0, 1],
   ['draw:fill="none" draw:stroke="none"', 0, 0]
 ] as const)
-it(`retains sector paint and isolates subsequent shapes (${paint})`, async () => {
-  const pdf = await convert(deck("", paint));
+it(`retains sector paint and isolates subsequent shapes (0/${end}, ${paint})`, async () => {
+  const pdf = await convert(deck("", paint, "0", end));
   assert.equal(pdf.extractText().trim(), "Following marker");
   const paths = pdf.getPage(0).evaluateDisplayList().paths;
   const sectors = paths.slice(0, -1);
@@ -138,16 +139,23 @@ it("normalizes wrapped angles without adding revolutions", async () => {
   assert.deepEqual(wrapped.getPage(0).evaluateDisplayList().paths, reference.getPage(0).evaluateDisplayList().paths);
 });
 
-it("keeps equal sector angles empty instead of painting a full ellipse", async () => {
+it("retains the radius for wrapped equal sector angles", async () => {
   const pdf = await convert(deck("", "", "90", "450"));
   const paths = pdf.getPage(0).evaluateDisplayList().paths;
-  assert.equal(paths.length, 1, "only the following full ellipse is painted");
+  assert.equal(paths.length, 2, "sector radius and following full ellipse are painted");
+  const height = pdf.extractPages()[0]!.height;
+  assert.deepEqual(paths[0]!.segments, [
+    {kind: "move", x: 144, y: height - 108},
+    {kind: "line", x: 144, y: height - 72},
+    {kind: "close"}
+  ]);
   assert.deepEqual(paths[0]!.fillColor, {r: 1, g: 0, b: 0});
 });
 
-it("transforms sector geometry without transforming its stroke or following shapes", async () => {
-  const pdf = await convert(deck('svg:width="144pt" svg:height="72pt" draw:transform="scale(2 0.5) translate(10pt 20pt)"'));
-  const control = await convert(deck());
+for (const end of ["90", "0"])
+it(`transforms sector geometry without transforming its stroke or following shapes (0/${end})`, async () => {
+  const pdf = await convert(deck('svg:width="144pt" svg:height="72pt" draw:transform="scale(2 0.5) translate(10pt 20pt)"', "", "0", end));
+  const control = await convert(deck("", "", "0", end));
   const paths = pdf.getPage(0).evaluateDisplayList().paths, original = control.getPage(0).evaluateDisplayList().paths;
   const points = paths[0]!.segments.filter(segment => segment.kind === "move" || segment.kind === "line" || segment.kind === "cubic");
   const expected = original[0]!.segments.filter(segment => segment.kind === "move" || segment.kind === "line" || segment.kind === "cubic");

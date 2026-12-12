@@ -853,8 +853,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                     {x: cx + k * rx, y: cy - ry}, {x: cx + rx, y: cy - k * ry}, {x: cx + rx, y: cy},
                     {x: cx + rx, y: cy + k * ry}, {x: cx + k * rx, y: cy + ry}, {x: cx, y: cy + ry}
                   ];
-                  if (!points.length) continue;
                   if (kind === "section") points.unshift({x: cx, y: cy});
+                  if (points.length < 2) continue;
                   const transform = await attribute(element, "transform", 4096);
                   if (transform) odfDrawTransform(points, transform);
                   await blocks.addEllipse({points, open, fill: fillColor, stroke: ellipseStroke, opacity});

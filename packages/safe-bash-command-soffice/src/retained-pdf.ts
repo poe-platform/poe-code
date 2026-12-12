@@ -1840,6 +1840,28 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             advance *= scale;
             if (run.text) advance += Math.max(0, docxCharacterSpacing(run.characterSpacing, size));
             await pdf.append("ET\n");
+            if (run.emphasis) {
+              let x = finalLayout.left + run.x, previous = "";
+              await pdf.append(`${rgb} rg\n`);
+              for (const character of run.text) {
+                signal.throwIfAborted();
+                if (previous) x += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * size * scale : 0)
+                  + docxCharacterSpacing(run.characterSpacing, size);
+                const segments = docxEmphasisPath(character, run.emphasis, x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, scale);
+                if (segments.length) {
+                  let path = "";
+                  for (const segment of segments) {
+                    if (segment.kind === "move") path += `${segment.x} ${segment.y} m\n`;
+                    else if (segment.kind === "line") path += `${segment.x} ${segment.y} l\n`;
+                    else if (segment.kind === "cubic") path += `${segment.x1} ${segment.y1} ${segment.x2} ${segment.y2} ${segment.x} ${segment.y} c\n`;
+                    else if (segment.kind === "close") path += "h\n";
+                  }
+                  await pdf.append(`${path}f*\n`);
+                }
+                x += docxRunWidth(character, size, !!run.bold, !!run.italic, run.fontFamily) * scale;
+                previous = character;
+              }
+            }
             const underlineAdvance = advance + (run.breakSpace ?? 0);
             if (run.underline === 4) {
               await pdf.append(`${rgb} RG\n`);

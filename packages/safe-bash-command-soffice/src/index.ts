@@ -2132,6 +2132,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             advance *= scale;
             if (run.text) advance += Math.max(0, docxCharacterSpacing(run.characterSpacing, size));
+            if (run.emphasis) {
+              let markX = x, previous = "";
+              for (const character of run.text) {
+                if (previous) markX += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * size * scale : 0)
+                  + docxCharacterSpacing(run.characterSpacing, size);
+                const segments = docxEmphasisPath(character, run.emphasis, markX, baseline, size, !!run.bold, !!run.italic, run.fontFamily, scale);
+                if (segments.length) page.drawPath(segments, {fill: paint, fillRule: "evenodd"});
+                markX += font.widthOfTextAtSize(character, size) * scale;
+                previous = character;
+              }
+            }
             const underlineAdvance = advance + (run.breakSpace ?? 0);
             if (run.underline === 4) {
               for (const [left, right] of waveUnderlineRanges(run.text, value => docxRunWidth(value, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale)) {

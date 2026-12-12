@@ -911,6 +911,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                           const rgb = (inherited >> 17n) & 33554431n;
                           style.color = rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
                         }
+                        style.emphasis = Number(await storyRuns?.emphasis.get(BigInt(element.name.start)) ?? 0n) || undefined;
                         const shading = await storyRuns?.shading.get(BigInt(element.name.start)) ?? 0n;
                         style.highlight = Object.values(docxNoteHighlightColors)[Number(((inherited ?? 0n) >> 43n) & 31n) - 1]
                           ?? (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);

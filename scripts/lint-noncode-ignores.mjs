@@ -444,7 +444,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash/tests/integration/expr-public-independent-20260827/component-execution-v4-blocker/**",
   "packages/safe-bash/tests/integration/expr-public-independent-20260827/component-execution-v5-result/**",
   "packages/safe-bash/tests/integration/expr-public-independent-20260827/r21-n04-reconciliation-v1-result/**",
-  "packages/safe-bash/tests/integration/node-public-design-20260829/**",
   "packages/safe-bash/tests/integration/owned-output-production-rebase/author/committed-legacy-followup/**",
   "packages/safe-bash/tests/integration/owned-output-production-rebase/author/compiled-legacy-v1/**",
   "packages/safe-bash/tests/integration/owned-output-production-rebase/author/compiled-legacy-v2/**",

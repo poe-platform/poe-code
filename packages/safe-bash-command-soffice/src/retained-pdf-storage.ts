@@ -100,6 +100,11 @@ export class RetainedPdf {
     await this.graphicsStates.append(this.encoder.encode(`/${name} << /ca ${formatPdfNumber(opacity)} >> `));
     await this.append(`/${name} gs\n`);
   }
+  async strokeOpacity(opacity: number): Promise<void> {
+    const name = `Alpha${this.graphicsStates.size}`;
+    await this.graphicsStates.append(this.encoder.encode(`/${name} << /CA ${formatPdfNumber(opacity)} >> `));
+    await this.append(`/${name} gs\n`);
+  }
   async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]}, x: number, y: number): Promise<void> {
     // A line form keeps PDFium from guessing vertical page flow from repeated
     // columns of individually positioned glyphs. Coordinates and fonts stay put.

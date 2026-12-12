@@ -67,7 +67,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   let defaultMinimumRowHeight: number | undefined;
   let defaultFill: {fill?: string | undefined; fillColor?: string | undefined; opacity?: string | undefined} = {};
   let defaultCellFill: typeof defaultFill = {};
-  let defaultStroke: {stroke?: string | undefined; strokeColor?: string | undefined; strokeWidth?: string | undefined} = {};
+  let defaultStroke: {stroke?: string | undefined; strokeColor?: string | undefined; strokeWidth?: string | undefined; strokeOpacity?: string | undefined} = {};
   let styleCount = 0, defaults: OdtImageMargins = {}, defaultPadding: OdtImageMargins = {}, defaultCellPadding: OdtImageMargins = {};
   const key = async (name: string) => {
     const bytes = new TextEncoder().encode(name);
@@ -121,7 +121,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (family !== "graphic" && family !== "table-cell" && family !== "drawing-page") continue;
       const attributes = new Map<string, string>();
       for await (const properties of source.elements(style.open + 1, style.end, family === "table-cell" ? ["table-cell-properties", "graphic-properties"] : [`${family}-properties`], true)) {
-        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "textarea-vertical-align", "vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility"]) {
+        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "stroke-opacity", "textarea-vertical-align", "vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility"]) {
           const value = await attribute(properties, name, 64, source);
           if (value !== undefined) attributes.set(name, value);
         }
@@ -134,7 +134,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         fill.fill ??= background === "transparent" ? "none" : "solid";
         if (background !== "transparent") fill.fillColor ??= background;
       }
-      const stroke = {stroke: attributes.get("stroke"), strokeColor: attributes.get("stroke-color"), strokeWidth: attributes.get("stroke-width")};
+      const stroke = {stroke: attributes.get("stroke"), strokeColor: attributes.get("stroke-color"), strokeWidth: attributes.get("stroke-width"), strokeOpacity: attributes.get("stroke-opacity")};
       const margins = odtGraphicMargins(attributes);
       const padding = odtGraphicMargins(new Map([...attributes].filter(([name]) => name.startsWith("padding")).map(([name, value]) => [name.replace("padding", "margin"), value])));
       if (await source.name(style.name) === "default-style") {
@@ -214,11 +214,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (!span) break;
       const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as typeof paint & {parent?: string};
       paint.fill ??= style.fill; paint.fillColor ??= style.fillColor; paint.opacity ??= style.opacity;
-      paint.stroke ??= style.stroke; paint.strokeColor ??= style.strokeColor; paint.strokeWidth ??= style.strokeWidth;
+      paint.stroke ??= style.stroke; paint.strokeColor ??= style.strokeColor; paint.strokeWidth ??= style.strokeWidth; paint.strokeOpacity ??= style.strokeOpacity;
       name = style.parent;
     }
     paint.fill ??= defaultFill.fill; paint.fillColor ??= defaultFill.fillColor; paint.opacity ??= defaultFill.opacity;
-    paint.stroke ??= defaultStroke.stroke; paint.strokeColor ??= defaultStroke.strokeColor; paint.strokeWidth ??= defaultStroke.strokeWidth;
+    paint.stroke ??= defaultStroke.stroke; paint.strokeColor ??= defaultStroke.strokeColor; paint.strokeWidth ??= defaultStroke.strokeWidth; paint.strokeOpacity ??= defaultStroke.strokeOpacity;
     return paint;
   };
   const stroke = (paint: typeof defaultStroke) => {
@@ -231,10 +231,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     return {width, color: parseInt(color.slice(1), 16)};
   };
   const line = async (element: OfficeElement) => {
-    const paint = stroke(await graphicPaint(element));
+    const style = await graphicPaint(element), paint = stroke(style);
     if (!paint) return;
+    const alpha = style.strokeOpacity;
+    const opacity = alpha === undefined ? 1 : alpha.endsWith("%") ? Number(alpha.slice(0, -1)) / 100 : NaN;
+    if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw new Error("Invalid ODP line opacity");
+    if (opacity === 0) return;
     await blocks.addLine({x1: odtLength(await attribute(element, "x1") ?? "0pt"), y1: odtLength(await attribute(element, "y1") ?? "0pt"),
-      x2: odtLength(await attribute(element, "x2") ?? "0pt"), y2: odtLength(await attribute(element, "y2") ?? "0pt"), ...paint});
+      x2: odtLength(await attribute(element, "x2") ?? "0pt"), y2: odtLength(await attribute(element, "y2") ?? "0pt"), ...paint, opacity});
   };
   const rectangle = async (element: OfficeElement) => {
     const paint = await graphicPaint(element);

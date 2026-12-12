@@ -20,10 +20,10 @@ it("paints XLSX chart-space fills through both APIs without covering the plot, s
   const start = xml.lastIndexOf("<a:gradFill"), end = xml.indexOf("</a:gradFill>", start) + "</a:gradFill>".length;
   assert.ok(start >= 0 && end > start);
   const pictures = new Map<string, Uint8Array>();
-  for (const mode of ["gradient", "red", "blue", "none", "plot"]) {
+  for (const mode of ["red", "blue", "none", "plot"]) {
     const entries = new Map(original);
     const replacement = mode === "none" ? "<a:noFill/>" : `<a:solidFill><a:srgbClr val="${mode === "blue" ? "0000FF" : "FF0000"}"/></a:solidFill>`;
-    let control = mode === "gradient" ? xml : xml.slice(0, start) + replacement + xml.slice(end);
+    let control = xml.slice(0, start) + replacement + xml.slice(end);
     if (mode === "plot") {
       const plotStart = control.indexOf("<c:plotArea>"), plotEnd = control.indexOf("</c:plotArea>");
       const plot = control.slice(plotStart, plotEnd);
@@ -59,11 +59,16 @@ it("paints XLSX chart-space fills through both APIs without covering the plot, s
         const rgba = image.decodedRgba!;
         const pixel = (x: number, y: number) => [...rgba.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 3)];
         const expected = mode === "blue" ? [0, 0, 255] : mode === "none" ? [255, 255, 255] : [255, 0, 0];
-        if (mode === "gradient") {
-          const first = pixel(2, 2), last = pixel(image.width - 3, image.height - 3);
-          for (const [actual, color] of [[first, [138, 226, 52]], [last, [78, 154, 6]]])
-            assert.ok(actual!.every((value, channel) => Math.abs(value - color![channel]!) <= 2), `gradient endpoint: ${actual}`);
-        } else assert.deepEqual(pixel(2, 2), expected, `${mode}: background on page ${page + 1}`);
+        assert.deepEqual(pixel(2, 2), expected, `${mode}: background on page ${page + 1}`);
+        if (mode === "red") {
+          let background = 0, series = 0;
+          for (let i = 0; i < rgba.length; i += 4) {
+            if (rgba[i] === 255 && rgba[i + 1] === 0 && rgba[i + 2] === 0) background++;
+            if (rgba[i] === 255 && rgba[i + 1] === 0 && rgba[i + 2] === 127) series++;
+          }
+          assert.ok(background > rgba.length / 8, "background shows through the transparent plot and around the chart");
+          assert.ok(series > 100, "series remain above the background");
+        }
         if (page === 0 && route === "buffered") pictures.set(mode, rgba);
       }
     }
@@ -83,11 +88,11 @@ it("paints XLSX chart-space fills through both APIs without covering the plot, s
   assert.ok(plotFill > 1000 && plotFill < background, `explicit plot fill covers only its own rectangle (${plotFill}/${background})`);
 });
 
-for (const native of [false, true]) it(`paints XLSX chart-space gradient and solid controls through both APIs (native export: ${native})`, async () => {
+for (const native of [false, true]) it(`paints XLSX chart-space ${native ? "gradient and solid controls" : "gradient"} through both APIs (native export: ${native})`, async () => {
   const files = new Map<string, Uint8Array>([["/input.ods", readFileSync(new URL("./fixtures/normal-column-chart.ods", import.meta.url))]]);
   if (!native) assert.equal((await runSofficeCli(["--convert-to", "xlsx", "/input.ods"], files)).exitCode, 0);
   const original = native ? readFileSync(new URL("./fixtures/normal-column-chart-libreoffice.xlsx", import.meta.url)) : files.get("/input.xlsx")!;
-  for (const solid of [false, true]) {
+  for (const solid of native ? [false, true] : [false]) {
     const entries = readZipArchiveEntries(original);
     if (solid) for (const [path, bytes] of entries) {
       if (!path.startsWith("xl/charts/") || !path.endsWith(".xml")) continue;
@@ -129,7 +134,16 @@ for (const native of [false, true]) it(`paints XLSX chart-space gradient and sol
           if (r === 255 && g === 0 && b === 127) series++;
         }
         assert.ok(background > pixels.length / 8, "background shows through the transparent plot and around the chart");
-        if (!solid) assert.ok(shades.size > 30, "green gradient varies across the chart");
+        if (!solid) {
+          assert.ok(shades.size > 30, "green gradient varies across the chart");
+          if (!native) for (const [offset, color] of [
+            [(2 * image.width + 2) * 4, [138, 226, 52]],
+            [((image.height - 3) * image.width + image.width - 3) * 4, [78, 154, 6]]
+          ] as const) {
+            const actual = pixels.subarray(offset, offset + 3);
+            assert.ok(actual.every((value, channel) => Math.abs(value - color[channel]!) <= 2), `gradient endpoint: ${actual}`);
+          }
+        }
         assert.ok(series > 100, "series remain above the background");
       }
     }

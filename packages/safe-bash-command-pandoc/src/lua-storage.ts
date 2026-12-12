@@ -40,7 +40,9 @@ export class LuaStorage {
   constructor(private readonly storage: PagedStorage, private readonly cooperate: (units?: number) => Promise<void>) {}
   private async fields(position: number, count: number): Promise<number[]> {
     const bytes = await this.storage.read(position, count * 8), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-    return Array.from({length: count}, (_, index) => view.getFloat64(index * 8, true));
+    const values: number[] = [];
+    for (let index = 0; index < count; index++) values.push(view.getFloat64(index * 8, true));
+    return values;
   }
   private async put(position: number, ...values: number[]): Promise<void> {
     const bytes = new Uint8Array(values.length * 8), view = new DataView(bytes.buffer);

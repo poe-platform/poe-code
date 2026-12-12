@@ -290,8 +290,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const destination = placement && attribute(placement, "val") === "sectEnd" ? sectionEndnotes : endnotes;
       let styles: NonNullable<DocBlock["styles"]> = [];
       let noteLineSpacing: DocBlock["lineSpacing"];
+      let noteAlignment: DocBlock["alignment"];
       const flush = (empty = false) => {
-        if (text.trim() || empty) destination.push({kind: "paragraph", text: text.trimEnd(), styles, lineSpacing: noteLineSpacing,
+        if (text.trim() || empty) destination.push({kind: "paragraph", text: text.trimEnd(), styles, lineSpacing: noteLineSpacing, alignment: noteAlignment,
           ...(text.includes("\t") ? {tabStops: [{position: 36, alignment: "left"}]} : {})});
         text = ""; styles = [];
       };
@@ -309,7 +310,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         }
         for (const paragraph of pptxElements(note, "p")) {
           const firstLine = lines?.lines.length ?? 0;
-          const spacing = paragraphProperties(paragraph).spacing;
+          const {spacing, alignment} = paragraphProperties(paragraph);
+          noteAlignment = alignment === "center" || alignment === "right" ? alignment : undefined;
+          if (lines) lines.alignment = noteAlignment ?? "left";
           noteLineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
           const before = paragraph.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pageBreakBefore");
           if (kind === "endnote" && before && [undefined, "1", "true", "on"].includes(attribute(before, "val"))) {

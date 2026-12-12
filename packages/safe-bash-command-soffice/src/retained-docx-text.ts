@@ -317,12 +317,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (bytes[i] === 9) tabbed = true;
           if (bytes[i] !== 11 && bytes[i] !== 12 && bytes[i] !== 30) continue;
           const end = offset + i;
+          const properties = await storage.read(paragraphs.position + paragraph * 40, 40), view = new DataView(properties.buffer, properties.byteOffset, 40);
+          const alignment = view.getFloat64(32);
           if (end > start || bytes[i] === 30 && documentBlocks!.snapshot().count === first)
             await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start,
-              undefined, undefined, tabbed ? [{position: 36, alignment: "left"}] : []);
+              alignment === 1 ? "center" : alignment === 2 ? "right" : undefined, undefined, tabbed ? [{position: 36, alignment: "left"}] : []);
           tabbed = false;
           if (bytes[i] === 30) {
-            const properties = await storage.read(paragraphs.position + paragraph++ * 32, 32), view = new DataView(properties.buffer, properties.byteOffset, 32);
+            paragraph++;
             const before = view.getFloat64(0), after = view.getFloat64(8), line = view.getFloat64(16), rule = view.getFloat64(24);
             const end = documentBlocks!.snapshot().count;
             await documentBlocks!.setParagraphSpacing(first, end - 1, before ? (before - 1) / 20 : 0, after ? (after - 1) / 20 : 0);
@@ -953,7 +955,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const setting = await value(noteXml, element, name === "br" ? "type" : "val");
                 validateNoteElement(name, kind, setting);
                 if (name === "p" && noteProperties) {
-                  const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
+                  const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
+                  view.setFloat64(32, Number(await noteProperties.alignments.get(BigInt(element.first)) ?? 0n));
                   for (let field = 0; field < 4; field++) view.setFloat64(field * 8, Number(await noteProperties.spacing.get(BigInt(element.first * 4 + field))));
                   await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 }
@@ -1032,17 +1035,25 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           const lines = new DocxStoryLines(layout.contentWidth, documentBlocks.pageSize.height);
           try {
+            const paragraphs = (await noteParagraphs.get(key))!;
+            const alignmentBytes = await storage.read(paragraphs.position + 32, 8);
+            const alignment = new DataView(alignmentBytes.buffer, alignmentBytes.byteOffset, 8).getFloat64(0);
+            lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : "left";
             lines.add(marker, {bold: labelBold, italic: labelItalic, strike: Boolean(labelRun & (1n << 42n)), fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
             const styles = (await noteStyles.get(key))!;
-            const paragraphs = (await noteParagraphs.get(key))!;
             let cursor = 0, paragraph = 0, firstLine = 0;
             const finishParagraph = async () => {
               lines.endLine();
-              const bytes = await storage.read(paragraphs.position + paragraph++ * 32, 32), view = new DataView(bytes.buffer, bytes.byteOffset, 32);
+              const bytes = await storage.read(paragraphs.position + paragraph++ * 40, 40), view = new DataView(bytes.buffer, bytes.byteOffset, 40);
               const before = view.getFloat64(0), after = view.getFloat64(8), line = view.getFloat64(16), rule = view.getFloat64(24);
               segmentNotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine),
                 line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined,
                 before ? (before - 1) / 20 : 0, after ? (after - 1) / 20 : 0));
+              if (paragraph * 40 < paragraphs.size) {
+                const bytes = await storage.read(paragraphs.position + paragraph * 40 + 32, 8);
+                const alignment = new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0);
+                lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : "left";
+              }
               firstLine = lines.lines.length;
               if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error("DOCX footnotes do not fit on page");
             };

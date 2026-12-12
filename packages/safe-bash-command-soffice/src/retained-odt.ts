@@ -1,9 +1,10 @@
+import { retainTextPdf } from "./retained-pdf.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { OdtDocxParts } from "./retained-odt-docx-parts.js";
 import { OfficeXml, SpanMap } from "./retained-office-xml.js";
 import { retainOdtLists } from "./retained-odt-lists.js";
 import { retainOdtBlocks } from "./retained-odt-blocks.js";
-import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
+import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
 import { createZipCodec } from "@poe-code/office-package/zip";
 import { openRetainedXml, resolveOfficeResources, type RetainedXml, type XmlLexicalToken } from "@poe-code/office-xml";
@@ -107,6 +108,20 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       if (page.pageSize.margins) section += `<w:pgMar ${Object.entries(page.pageSize.margins).map(([name, points]) => `w:${name}="${Math.round(points * 20)}"`).join(" ")} w:gutter="0"/>`;
       if (section) section = `<w:sectPr>${section}</w:sectPr>`;
     }
+    let fieldValues: IntegerTable | undefined;
+    if (!options.docx && options.htmlTitle === undefined) {
+      for await (const token of xml.tokens()) {
+        if (token.kind !== "start-name" || token.range.length !== 16) continue;
+        let name = "";
+        for await (const bytes of xml.read(token.range)) name += new TextDecoder().decode(bytes);
+        if (name !== "text:page-number") continue;
+        const document = new RetainedOfficeBlocks(storage, signal);
+        await retainOdtText(storage, source, context, {blocks: document});
+        fieldValues = new IntegerTable(storage);
+        await retainTextPdf(storage, document, document.snapshot(), "", context, undefined, 1, fieldValues);
+        break;
+      }
+    }
     let prefixes: IntegerTable | undefined;
     if (options.numberedText) {
       const styleXml = styles ? await open(styles) : undefined;
@@ -129,13 +144,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         }
       } finally { await styleXml?.close(); }
     }
-    const result = await extract(xml, storage, signal, options, resources, section, runs, paragraphs, lists, prefixes);
+    const result = await extract(xml, storage, signal, options, resources, section, runs, paragraphs, lists, prefixes, fieldValues);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   let count = 0, size = 0, blocks = 0;
@@ -201,6 +216,14 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (next.done) return;
       const token = next.value;
       if (end && token.kind === "end-name" && await name(token) === end) return;
+      if (token.kind === "start-name" && fieldValues && await name(token) === "text:page-number") {
+        const size = Number(await fieldValues.get(BigInt(token.range.start * 2 + 1)) ?? 0n);
+        if (size) {
+          yield new Uint8Array(await storage.read(Number(await fieldValues.get(BigInt(token.range.start * 2))), size));
+          if (await opening()) for await (const ignoredBytes of textUntil("text:page-number")) { /* Omit the stale cached value. */ }
+          continue;
+        }
+      }
       if (token.kind === "text") yield* xml.read(token.range);
     }
   }

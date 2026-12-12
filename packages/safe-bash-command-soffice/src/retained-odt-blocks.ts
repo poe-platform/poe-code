@@ -212,7 +212,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           bytes[90] = counted ? 2 : 0;
           bytes[91] = pageCount ? 2 : 0;
           // Low bits identify PAGE; upper bits carry its per-field number format.
-          if (pageField) bytes[91] = 1 | (pageFieldFormat << 2);
+          if (pageField) {
+            bytes[91] = 1 | (pageFieldFormat << 2);
+            // Source identity lets text export reuse the paginated field value.
+            bytes[90] |= 4;
+            view.setFloat64(96, token.range.start);
+          }
           if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);
           bytes[89] = Number(family ?? 0n);
           const position = storage.allocate(112); await storage.write(position, bytes);

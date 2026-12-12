@@ -28,8 +28,14 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 /** Preserve Writer's wrapping and page layout while words, page content and
  * output objects live in caller storage, including arbitrarily long words. */
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
-  title: string, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
+  title: string, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
+  const retainField = async (source: number | undefined, value: string) => {
+    if (source === undefined || !fieldValues) return;
+    const bytes = new TextEncoder().encode(value);
+    await fieldValues.set(BigInt(source * 2), BigInt(await storage.append(bytes)));
+    await fieldValues.set(BigInt(source * 2 + 1), BigInt(bytes.length));
+  };
   const initialSize = snapshot.count && text.pageSizeAt ? await text.pageSizeAt(snapshot, 0) : text.pageSize ?? {width: 612, height: 792};
   let currentSize = initialSize;
   let {width, height} = initialSize;
@@ -322,6 +328,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const length = Math.min(bytes.length - offset, nextImage && !nextImage.done ? nextImage.value.textOffset - position : Infinity, (active ? active.start + active.length : next?.start ?? Infinity) - position);
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
               hasPageFields ||= !!active?.pageField;
+              if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size);
               offset += length; position += length;
             }
@@ -675,6 +682,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
               };
               const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+              if (fieldValues && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (active?.pageField) await draw((active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)));
               else for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                 const value = decoder.decode(bytes, { stream: true });
@@ -736,7 +744,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   await finishPage();
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && pdf.pageCount > storyPageCount)
-    return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount);
+    return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let page = 1; stories && page <= pdf.pageCount; page++) {
     signal.throwIfAborted();
@@ -749,7 +757,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const before = docxStoryLayout(width, height, stories, page, storyPageCount, number, size?.margins, sectionPage, pageNumberFormat);
     const after = docxStoryLayout(width, height, stories, page, pdf.pageCount, number, size?.margins, sectionPage, pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
-      return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount);
+      return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues);
   }
   let imageSection: number | undefined;
   if (stories || text.pageBackground) await pdf.decoratePages(async (page, total) => {

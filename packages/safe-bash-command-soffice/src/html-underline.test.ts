@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, encodePng } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -130,3 +130,49 @@ for (const failure of ["input limit", "output limit", "cancel"] as const) {
     } finally { await fs.destroy(); }
   });
 }
+
+for (const size of [12, 24]) {
+  for (const target of ['<u>Target</u>', '<span style="text-decoration:underline">Target</span>', '<u style="text-decoration:none">Target</u>', 'Target']) {
+    test(`HTML cell underline is scoped and size-relative: ${size} ${target}`, async () => {
+      const [page] = await convert(`<table><tr><td style="font-size:${size}pt"> Before ${target} After </td></tr></table>`, "command");
+      const lines = page!.paths.filter(path => path.segments.length === 2 && path.segments[0]?.kind === "move" && path.segments[1]?.kind === "line");
+      const marked = target.includes("underline") || target === "<u>Target</u>";
+      assert.equal(lines.length, Number(marked));
+      for (const glyph of page!.glyphs) {
+        const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+        const strokes = lines.filter(path => {
+          const [start, end] = path.segments;
+          return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle;
+        });
+        const index = page!.glyphs.indexOf(glyph);
+        assert.equal(strokes.length, Number(marked && index >= 7 && index < 13), glyph.unicode);
+        for (const stroke of strokes) {
+          const start = stroke.segments[0]!;
+          assert.ok(start.kind === "move");
+          assert.ok(Math.abs(stroke.strokeWidth - size * 0.05) < 0.001);
+          assert.ok(Math.abs(glyph.baselineY - start.y - size * 13 / 120) < 0.001);
+        }
+      }
+    });
+  }
+}
+
+test("HTML cell underline ranges survive whitespace, resets, images and following cells", async () => {
+  const png = Buffer.from(encodePng({width: 1, height: 1, data: new Uint8Array([255, 0, 0, 255])})).toString("base64");
+  const body = `<table><tr><td><u> A<span>  B</span><span style="text-decoration:none"> C </span>D</u><img src="data:image/png;base64,${png}"> <u>E</u> F</td><td>G</td></tr><tr><td>H</td></tr></table>`;
+  const [block] = parseHtmlBlocks(body, true);
+  assert.deepEqual(block!.rows, [["A B C D E F", "G"], ["H"]]);
+  assert.deepEqual(block!.cellParagraphs![0]![0]!.filter(p => !p.image).map(p =>
+    p.styles.filter(s => s.underline).map(s => p.text.slice(s.start, s.end))), [["A B", "D"], ["E"]]);
+  const [page] = await convert(body, "command");
+  assert.equal(page!.images.length, 1);
+  for (const glyph of page!.glyphs.filter(g => g.unicode !== " ")) {
+    const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+    const strokes = page!.paths.filter(path => {
+      const [start, end] = path.segments;
+      return path.segments.length === 2 && start?.kind === "move" && end?.kind === "line" &&
+        start.x < middle && end.x > middle && Math.abs(glyph.baselineY - start.y - glyph.fontSize * 13 / 120) < 0.001;
+    });
+    assert.equal(strokes.length, Number("ABDE".includes(glyph.unicode)), glyph.unicode);
+  }
+});

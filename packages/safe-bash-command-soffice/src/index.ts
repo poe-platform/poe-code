@@ -1559,7 +1559,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               draws++;
             }
             page.drawText(value, {x, y, size, font});
-            x += font.widthOfTextAtSize(value, active?.size ?? 10); offset = end; draws++;
+            const advance = font.widthOfTextAtSize(value, size);
+            if (active?.underline === 1) {
+              const metrics = active.underlineOffset === undefined ? docxSingleUnderline(size, active.bold, active.italic, active.fontFamily) : undefined;
+              const underlineY = y + (metrics ? -metrics.offset : size * active.underlineOffset!);
+              page.drawLine({x1: x, x2: x + advance, y1: underlineY, y2: underlineY,
+                stroke: rgb(0, 0, 0), strokeWidth: metrics?.width ?? size * 0.05});
+              draws++;
+            }
+            x += advance; offset = end; draws++;
           }
           if ((exact || direction) && draws) {
             const nodes = page.getContentAst(), text = nodes.splice(-draws);

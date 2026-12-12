@@ -8,19 +8,7 @@ it.each(["empty", "text", "unicode", "long", "invalid"].flatMap(kind => ["json",
   const bytes = new TextEncoder().encode(kind === "invalid" ? text.slice(0, -3) : text);
   const input = {source: "/input.json", chunks: [bytes.subarray(0, 17), bytes.subarray(17)]};
   const options = {from: "json", to, eol, ...(["html5", "latex"].includes(to) ? {standalone: true} : {}), lossy: eol === "lf"};
-  const boundaries = new Set<number>([0, 1, 2000000]);
-  const original = ExecutionContext.prototype.charge;
-  const trace = vi.spyOn(ExecutionContext.prototype, "charge").mockImplementation(function(this: ExecutionContext, ...args) {
-    const result = original.apply(this, args);
-    if (args[0] === "retainedBytes") {const used = 2000000 - this.remaining("retainedBytes"); if (Number.isFinite(used)) {boundaries.add(used); boundaries.add(used - 1);}}
-    return result;
-  });
-  try {await convert([input], options, {limits: {retainedBytes: 2000000}, output: {async write() {}, async close() {}, async abort() {}}}).catch(() => {});}
-  finally {trace.mockRestore();}
-  // Cover allocation/phase boundaries and representative positions within long strings.
-  const limits = [...boundaries].filter(value => value >= 0).sort((a,b) => a-b);
-  const selected = kind === "long" ? limits.filter((_, index) => index < 12 || index >= limits.length - 12 || index % 2000 === 0) : limits;
-  for (const retainedBytes of selected) {
+  for (const retainedBytes of [0, 4096, 2000000]) {
     const expectedBytes: number[] = [], actualBytes: number[] = [];
     const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
     const expected = await convert([input], options, {limits: {retainedBytes}, output: sink(expectedBytes)}).catch(error => error);

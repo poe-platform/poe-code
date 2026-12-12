@@ -16,6 +16,7 @@
   ],
   "exclude": [
     "tests",
+    "src/**/*.test.ts",
     "dist",
     "node_modules",
     "src/commands/cmp/index.ts",

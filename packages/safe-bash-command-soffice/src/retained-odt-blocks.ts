@@ -275,6 +275,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   let textFrame: {x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined} | undefined;
   let tableFrame: typeof textFrame;
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
+  let endnotesStarted = false;
   const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false): Promise<SofficeSnapshot & {styles: SofficeSnapshot; trim: number; hasTabs: boolean; notes: string[]; bookmarks: SofficeSnapshot}> => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal), bookmarks = new RetainedSpans(storage, signal);
     const notes: string[] = [];
@@ -287,6 +288,15 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const bytes = new TextEncoder().encode(list.label);
       await runs.add({position: await storage.append(bytes), size: bytes.length});
       length = last = bytes.length; trim = 0; hasTabs = list.label.includes("\t");
+      if (endnotesStarted) {
+        // The story label uses its paragraph font, independently of the body reference.
+        const style = new Uint8Array(112), view = new DataView(style.buffer);
+        view.setFloat64(8, bytes.length);
+        view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false));
+        view.setFloat64(72, size ?? bodyFontSize);
+        style[89] = Number(await families.get(BigInt(element.open)) ?? 0n);
+        await formats.add({position: await storage.append(style), size: style.length});
+      }
     }
     let resume: {at: number; first: number; end: number; size: typeof size; bold: typeof bold; italic: typeof italic; underline: typeof underline; strike: typeof strike; textPosition: typeof textPosition; hidden: typeof hidden} | undefined;
     for (let at = first; at < end || resume; at++) {
@@ -712,10 +722,15 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     yield* lists(0, index.count);
     // Endnotes are a separate story, paginated after the complete document body.
     // Walk the retained XML again instead of keeping an unbounded note queue.
-    let endnotesStarted = false;
     for await (const note of index.elements(0, index.count, ["note"], true)) {
       if (await attribute(note, "note-class") !== "endnote") continue;
-      if (!endnotesStarted) { await blocks.addPageBreak(); endnotesStarted = true; }
+      if (!endnotesStarted) {
+        await blocks.addPageBreak();
+        // Writer's separate Endnote page style defaults to 2 cm margins.
+        const margin = Math.round(2 * 72 / 2.54 * 20) / 20;
+        blocks.pageSize = {...blocks.pageSize, margins: {top: margin, bottom: margin, left: margin, right: margin, header: 0, footer: 0}};
+        endnotesStarted = true;
+      }
       let label = "";
       for await (const citation of index.elements(note.open + 1, note.end, ["note-citation"])) {
         const span = await text(citation.open + 1, citation.end);

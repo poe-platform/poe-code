@@ -80,3 +80,23 @@ for (const failure of ["input limit", "output limit", "cancellation"] as const) 
   assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
 });
+
+// Recorded LibreOffice WASM controls: 2 cm story origin, 12 pt sans / 18 pt serif labels.
+for (const route of ["command", "file"] as const) for (const control of ["two", "later", "serif18"] as const) test(`ODT endnote story retains its origin and paragraph label font (${control}, ${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-endnotes/odt-note-next-endnote-${control}.odt`, import.meta.url)));
+  const pdf = await convert(input, route);
+  assert.equal(pdf.pageCount, control === "later" ? 3 : 2);
+  const page = pdf.getPage(pdf.pageCount - 1), glyphs = page.evaluateDisplayList().glyphs;
+  const marker = glyphs[0]!, body = glyphs.find(g => g.unicode === "E")!;
+  assert.equal(marker.fontSize, control === "serif18" ? 18 : 12);
+  assert.equal(marker.fontName, body.fontName);
+  assert.ok(Math.abs(marker.matrix[4] - 56.8) < 0.15, `marker x: ${marker.matrix[4]}`);
+  assert.ok(Math.abs(marker.baselineY - (792 - (control === "serif18" ? 73.5 : 67.95))) < 0.05, `marker baseline: ${marker.baselineY}`);
+  if (control !== "serif18") {
+    const second = glyphs.find(g => g.baselineY < marker.baselineY)!;
+    assert.ok(Math.abs(second.baselineY - (792 - 81.75)) < 0.05);
+    assert.equal(second.fontSize, 12);
+    assert.ok(page.extractText().includes("iiENDNOTE SECOND"));
+  }
+  assert.ok(!pdf.getPage(0).extractText().includes("ENDNOTE"));
+});

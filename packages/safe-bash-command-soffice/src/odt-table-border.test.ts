@@ -102,3 +102,42 @@ for (const [name, dx, dy, rowHeight, strokes] of [
     ]);
   }
 });
+
+for (const model of ["collapsing", "separating"] as const) it(`matches recorded Writer ${model} edges and content box`, async () => {
+  const result = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-border-model-${model}.odt`, import.meta.url))));
+  const paths = result.paths.filter(path => path.strokeColor);
+  assert.equal(paths.length, model === "collapsing" ? 6 : 16);
+  for (const path of paths) {
+    assert.equal(path.strokeWidth, 4);
+    assert.deepEqual(path.strokeColor, {r: 1, g: 0, b: 0});
+  }
+  assert.equal(result.glyphs[0]!.matrix[4], model === "collapsing" ? 54 : 58);
+  assert.ok(Math.abs(result.glyphs[0]!.baselineY - 722.75) < 0.01);
+  assert.ok(Math.abs(result.glyphs[8]!.baselineY - 693.95) < 0.01);
+  if (model === "collapsing") {
+    const expected = [[52, 736, 344, 736], [52, 707.2, 344, 707.2], [52, 678.4, 344, 678.4],
+      [54, 738, 54, 676.4], [198, 738, 198, 676.4], [342, 738, 342, 676.4]];
+    assert.deepEqual(paths.map(path => path.segments.flatMap(segment => {
+      assert.ok(segment.kind === "move" || segment.kind === "line");
+      return [segment.x, segment.y].map(value => Math.round(value * 100) / 100);
+    })), expected);
+  }
+});
+
+for (const order of [["Collapsed", "Separate"], ["Separate", "Collapsed"]]) it(`retains inherited border models per table: ${order.join(", ")}`, async () => {
+  const ns = 'xmlns:office="office" xmlns:style="style" xmlns:table="table" xmlns:text="text" xmlns:fo="fo"';
+  const input = createStoredZipArchive({
+    "content.xml": new TextEncoder().encode(`<office:document-content ${ns}><office:automatic-styles>
+      <style:style style:name="Parent" style:family="table"><style:table-properties table:border-model="collapsing"/></style:style>
+      <style:style style:name="Collapsed" style:family="table" style:parent-style-name="Parent"/>
+      <style:style style:name="Separate" style:family="table" style:parent-style-name="Parent"><style:table-properties table:border-model="separating"/></style:style>
+      <style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:border="4pt solid #ff0000" fo:padding="6pt"/></style:style>
+      </office:automatic-styles><office:body><office:text>${order.map(name => `<table:table table:style-name="${name}"><table:table-row>${[1, 2].map(() => '<table:table-cell table:style-name="Cell"><text:p>A</text:p></table:table-cell>').join("")}</table:table-row></table:table>`).join("")}</office:text></office:body></office:document-content>`)
+  });
+  const result = await convert(input);
+  const paths = result.paths.filter(path => path.strokeColor);
+  assert.equal(paths.length, 13); // Five shared edges plus eight separate cell edges.
+  for (let table = 0; table < 2; table++) {
+    assert.equal(result.glyphs[table * 2]!.matrix[4], order[table] === "Collapsed" ? 60 : 64);
+  }
+});

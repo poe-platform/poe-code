@@ -65,6 +65,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly paragraphBoxes: IntegerTable;
   private readonly paragraphBorders: IntegerTable;
   private readonly tableWidths: IntegerTable;
+  private readonly tableBorderModels: IntegerTable;
   private readonly tableAlignments: IntegerTable;
   private readonly tableIndents: IntegerTable;
   private readonly rows: IntegerTable;
@@ -106,6 +107,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.pageNumberStarts = new IntegerTable(storage);
     this.pageNumberFormats = new IntegerTable(storage);
     this.tableWidths = new IntegerTable(storage);
+    this.tableBorderModels = new IntegerTable(storage);
     this.tableAlignments = new IntegerTable(storage);
     this.tableIndents = new IntegerTable(storage);
     this.tableBorders = new IntegerTable(storage);
@@ -463,7 +465,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const flips = Number(await this.images.get(BigInt(index * 3 + 1)));
     return {alt: view.getFloat64(136) ? {position: view.getFloat64(128), size: view.getFloat64(136)} : undefined, margins: {left: view.getFloat64(88), top: view.getFloat64(96), right: view.getFloat64(104), bottom: view.getFloat64(112)}, continues: !!view.getFloat64(120), textOffset: Number(await this.images.get(BigInt(index * 3 + 2))), pagePosition: Number.isNaN(view.getFloat64(72)) ? undefined : {x: view.getFloat64(72), y: view.getFloat64(80)}, position: view.getFloat64(0), size: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), rotation: view.getFloat64(32), flipHorizontal: !!(flips & 1), flipVertical: !!(flips & 2), crop: [view.getFloat64(40), view.getFloat64(48), view.getFloat64(56), view.getFloat64(64)]};
   }
-  separateCellBorders = false;
+  cellBorderModel?: "separating" | "collapsing" | undefined;
   beginTable(): void { this.tableFirst = this.rowCount; this.columns = 0; }
   async cell(span: SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number; alignments?: SofficeSnapshot}, numeric = false, text = !numeric, fill?: string, direction?: "tbRl" | "btLr", layout?: SofficeSnapshot, vertical?: DocxCellVertical, colSpan = 1, borders?: OdpCellBorders, rowSpan = 1): Promise<void> {
     if (borders) {
@@ -511,6 +513,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   }
   async endTable(preserveEmpty = false, rows = this.rowCount - this.tableFirst, columnWidths?: number[], borders?: DocxTableBorders, indent = 0, alignment = 0n): Promise<void> {
     if (!preserveEmpty && rows === 0) return;
+    if (this.cellBorderModel) await this.tableBorderModels.set(BigInt(this.count), this.cellBorderModel === "separating" ? 1n : 2n);
     if (alignment) await this.tableAlignments.set(BigInt(this.count), alignment);
     if (indent) {
       const bytes = new Uint8Array(8);
@@ -625,7 +628,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const indentBytes = indentPointer === undefined ? undefined : await storage.read(Number(indentPointer), 8);
     const indent = indentBytes ? new DataView(indentBytes.buffer, indentBytes.byteOffset, 8).getFloat64(0) : 0;
     const alignment = await this.tableAlignments.get(BigInt(snapshot.firstBlock + index));
-    return { rows, columns, headerRows, borders, columnWidths, indent, separateCellBorders: this.separateCellBorders, alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
+    const borderModel = await this.tableBorderModels.get(BigInt(snapshot.firstBlock + index));
+    return { rows, columns, headerRows, borders, columnWidths, indent, cellBorderModel: borderModel === 1n ? "separating" : borderModel === 2n ? "collapsing" : undefined, alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
       ...(hasCellBorders ? {async cellBorders(row: number, column: number): Promise<OdpCellBorders> {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const size = Number(await cellBorders.get(BigInt(cell * 2 + 1)));

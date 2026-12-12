@@ -56,7 +56,7 @@ export class OdpTableBorderLines {
     return result;
   }
   async *rowLines(row: number, left: number, top: number, bottom: number, width: number, first: boolean, last: boolean): AsyncIterable<Line> {
-    if (this.table.separateCellBorders) {
+    if (this.table.cellBorderModel === "separating") {
       const count = await this.table.cells(row);
       for (let cell = 0, column = 0; cell < count; cell++) {
         this.signal.throwIfAborted();
@@ -78,6 +78,10 @@ export class OdpTableBorderLines {
       }
       return;
     }
+    // Writer centers horizontal edges half a border below each row boundary;
+    // vertical edges reach from the top boundary through the final border.
+    const writer = this.table.cellBorderModel === "collapsing";
+    const extend = (border: Border | undefined) => writer ? (border?.width ?? 0) / 2 : extension(border);
     const cells = await this.row(row), above = first ? [] : await this.row(row - 1), below = last ? [] : await this.row(row + 1);
     const xs = [left];
     for (let column = 0; column < cells.length; column++) xs.push(xs[column]! + (this.table.columnWidths?.[column] ?? width));
@@ -90,7 +94,7 @@ export class OdpTableBorderLines {
         if (!border) { column++; continue; }
         let end = column + 1;
         while (end < cells.length && same(border, borders[end])) end++;
-        yield {x1: xs[column]! - extension(sides[column]), y1: y, x2: xs[end]! + extension(sides[end]), y2: y, border};
+        yield {x1: xs[column]! - extend(sides[column]), y1: y - (writer ? border.width / 2 : 0), x2: xs[end]! + extend(sides[end]), y2: y - (writer ? border.width / 2 : 0), border};
         column = end;
       }
     }
@@ -100,9 +104,9 @@ export class OdpTableBorderLines {
         yield previous; this.vertical[column] = undefined;
       }
       if (border) {
-        const end = bottom - extension(strongest(lower[column - 1], lower[column]));
+        const end = bottom - extend(strongest(lower[column - 1], lower[column])) * (writer ? 2 : 1);
         if (this.vertical[column]) this.vertical[column]!.y2 = end;
-        else this.vertical[column] = {x1: xs[column]!, y1: top + extension(strongest(upper[column - 1], upper[column])), x2: xs[column]!, y2: end, border};
+        else this.vertical[column] = {x1: xs[column]!, y1: top + (writer ? 0 : extend(strongest(upper[column - 1], upper[column]))), x2: xs[column]!, y2: end, border};
       }
     }
     if (last) {

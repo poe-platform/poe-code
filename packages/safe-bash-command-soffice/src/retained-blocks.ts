@@ -69,7 +69,7 @@ export interface RetainedTable {
   readonly rows: number;
   readonly columns: number;
   readonly headerRows?: number;
-  readonly separateCellBorders?: boolean;
+  readonly cellBorderModel?: "separating" | "collapsing" | undefined;
   readonly borders?: DocxTableBorders | undefined;
   cellBorders?(row: number, column: number): Promise<import("./odp-cell-borders.js").OdpCellBorders>;
   readonly columnWidths?: number[] | undefined;

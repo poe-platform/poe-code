@@ -102,17 +102,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (family === "table" || family === "table-column") {
         const name = await attribute(style, "name", 4096, source);
         if (name === undefined) continue;
-        let width: number | undefined, relative: number | undefined;
+        let width: number | undefined, relative: number | undefined, borderModel: string | undefined;
         for await (const properties of source.elements(style.open + 1, style.end, [`${family}-properties`], true)) {
           const value = await attribute(properties, family === "table" ? "width" : "column-width", 64, source);
           if (value !== undefined) width = odtLength(value);
+          borderModel = await attribute(properties, "border-model", 64, source) ?? borderModel;
           const weight = await attribute(properties, "rel-column-width", 64, source);
           if (weight?.endsWith("*")) relative = Number(weight.slice(0, -1));
         }
         if (width !== undefined && width <= 0 || relative !== undefined && (!Number.isFinite(relative) || relative <= 0))
           throw new Error("Invalid ODT table width");
         const parent = await attribute(style, "parent-style-name", 4096, source);
-        const bytes = new TextEncoder().encode(JSON.stringify({width, relative, parent}));
+        const bytes = new TextEncoder().encode(JSON.stringify({width, relative, borderModel, parent}));
         await (family === "table" ? tableStyles : columnStyles).set(await key(name), {position: await storage.append(bytes), size: bytes.length});
         styleCount++;
         continue;
@@ -247,16 +248,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (width <= 0 || height <= 0) throw new Error("Invalid ODP rectangle dimensions");
     await blocks.addRectangle({x, y, width, height, color: parseInt(color.slice(1), 16), opacity});
   };
-  const tableWidth = async (element: OfficeElement, styles: SpanMap) => {
+  const tableProperties = async (element: OfficeElement, styles: SpanMap) => {
     let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
-    const result: {width?: number; relative?: number} = {};
+    const result: {width?: number; relative?: number; borderModel?: string} = {};
     while (name !== undefined) {
       if (!remaining--) throw new Error("Cyclic ODT style inheritance");
       const span = await styles.get(await key(name));
       if (!span) break;
-      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {width?: number; relative?: number; parent?: string};
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {width?: number; relative?: number; borderModel?: string; parent?: string};
       if (style.width !== undefined) result.width ??= style.width;
       if (style.relative !== undefined) result.relative ??= style.relative;
+      if (style.borderModel !== undefined) result.borderModel ??= style.borderModel;
       name = style.parent;
     }
     return result;
@@ -825,7 +827,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const tag = await index.name(element.name);
     if (tag === "frame") { await frame(element); continue; }
     if (tag === "table") {
-      blocks.separateCellBorders = !presentation;
+      const properties = await tableProperties(element, tableStyles);
+      blocks.cellBorderModel = presentation ? undefined : properties.borderModel === "collapsing" ? "collapsing" : "separating";
       // Retain the loss of structure so editable exporters can reject atomically.
       for await (const part of index.elements(element.open + 1, element.end,
         ["table", "covered-table-cell", "table-cell", "table-row"], true, true)) {
@@ -836,13 +839,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           if (value !== undefined && value !== "1") blocks.hasUnsupportedOdtTable = true;
         }
       }
-      const total = tableFrame?.width ?? (await tableWidth(element, tableStyles)).width;
+      const total = tableFrame?.width ?? properties.width;
       const grid: {width?: number; relative?: number}[] = [];
       for await (const column of index.elements(element.open + 1, element.end, ["table-column"], true)) {
         const count = Number(await attribute(column, "number-columns-repeated") ?? 1);
         if (!Number.isSafeInteger(count) || count < 1 || grid.length + count > 63)
           throw new Error("Unsupported ODT table grid: expected at most 63 columns");
-        const width = await tableWidth(column, columnStyles);
+        const width = await tableProperties(column, columnStyles);
         for (let repeat = 0; repeat < count; repeat++) grid.push(width);
       }
       let columns = 0, rows = 0;
@@ -878,7 +881,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const alignment = await verticalAlign(styleName, true);
           const borders = await cellBorders(styleName);
           if (!presentation) for (const side of ["top", "right", "bottom", "left"] as const)
-            padding[side] = (padding[side] ?? 6) + (borders[side]?.width ?? 0);
+            padding[side] = (padding[side] ?? 6) + (blocks.cellBorderModel === "separating" || side === "top" || side === "bottom" ? borders[side]?.width ?? 0 : 0);
           if (rowSpan > 1) merges[rowColumns] = {end: rows + rowSpan - 1, columns: colSpan, borders};
           covered = colSpan - 1; rowColumns += colSpan;
           await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell, true), false, true, await cellFill(styleName), undefined, undefined,

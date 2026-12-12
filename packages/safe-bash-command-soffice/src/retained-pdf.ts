@@ -333,7 +333,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             for (const character of decoder.decode()) length += docxRunWidth(character, 10, false, false);
             contentHeight = Math.max(contentHeight, length);
           } else {
-            const lines = await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, table.separateCellBorders ? "writer" : !!frame);
+            const lines = await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, table.cellBorderModel ? "writer" : !!frame);
             contentHeight = Math.max(contentHeight, lines.height + imageHeight);
           }
           await cellHeights.set(BigInt(row * table.columns + cell), BigInt(Math.ceil(contentHeight * 1000)));
@@ -455,7 +455,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (table!.paragraphs) for await (const paragraph of table!.paragraphs(row, cell, cellWidth)) { nested = true; yield paragraph; }
             if (!nested) yield {left: 0, top: undefined, continuation: false, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
           }
-          const cellLines = !direction ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, table.separateCellBorders ? "writer" : !!frame) : undefined;
+          const cellLines = !direction ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, table.cellBorderModel ? "writer" : !!frame) : undefined;
           if (cellLines) textY -= Number(await cellLines.baselines.get(0n)) / 1000 - 10;
           for await (const paragraph of contents()) {
           if (pdf.tags && !paragraph.continuation) await pdf.append(pdf.tags.end());

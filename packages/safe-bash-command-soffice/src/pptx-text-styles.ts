@@ -109,19 +109,20 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
         hsl = undefined;
       }
     };
-    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint', 'lumMod'], true)) {
+    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint', 'shade', 'lumMod'], true)) {
       const name = await index.name(transform.name);
       const amount = Number(await attribute(index, transform, 'val'));
-      if (!Number.isInteger(amount) || amount < 0 || amount > (name === 'tint' ? 100000 : 2147483647))
+      if (!Number.isInteger(amount) || amount < 0 || amount > (name === 'lumMod' ? 2147483647 : 100000))
         throw new Error(`Invalid PPTX ${name}`);
-      if (name === 'tint') {
-        // Retain gamma-corrected integer components between successive tints.
+      if (name === 'tint' || name === 'shade') {
+        // Retain gamma-corrected integer components and authored tint/shade order.
         if (!linear) {
           toRgb();
           linear = channels.map(channel => Math.round((Math.trunc(channel * 100000 / 255) / 100000) ** 2.3 * 100000));
         }
         for (let channel = 0; channel < 3; channel++)
-          linear[channel] = Math.trunc(100000 - (100000 - linear[channel]!) * (amount / 100000));
+          linear[channel] = Math.trunc(name === 'shade' ? linear[channel]! * (amount / 100000)
+            : 100000 - (100000 - linear[channel]!) * (amount / 100000));
       } else {
         if (!hsl) {
           toRgb();

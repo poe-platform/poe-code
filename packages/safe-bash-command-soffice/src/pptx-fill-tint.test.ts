@@ -24,7 +24,7 @@ async function convert(input: Uint8Array) {
 }
 
 // Supplied outputs from LibreOffice WASM 24.8.8.0.0 (converter 2.7.2).
-for (const kind of ["scheme", "direct"]) for (const transform of ["plain", "tint", "alpha"])
+for (const kind of ["scheme", "direct"]) for (const transform of ["plain", "tint", "shade", "alpha"])
   it(`matches WASM shape fill and pixels: ${kind} ${transform}`, async () => {
     const name = `pptx-fill-transform-${kind}-${transform}`;
     const pdf = await convert(fixture(`${name}.pptx`));
@@ -49,10 +49,10 @@ for (const kind of ["scheme", "direct"]) for (const transform of ["plain", "tint
   });
 
 const encode = (text: string) => new TextEncoder().encode(text);
-function deck(transforms: number[]) {
+function deck(transforms: string) {
   return createStoredZipArchive({
     "ppt/presentation.xml": encode('<p:presentation><p:sldSz cx="9144000" cy="6858000"/></p:presentation>'),
-    "ppt/slides/slide1.xml": encode(`<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree><p:sp><p:spPr><a:xfrm><a:off x="914400" y="914400"/><a:ext cx="1828800" cy="914400"/></a:xfrm><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="8040C0">${transforms.map(value => `<a:tint val="${value}"/>`).join("")}</a:srgbClr></a:solidFill></p:spPr></p:sp></p:spTree></p:cSld></p:sld>`)
+    "ppt/slides/slide1.xml": encode(`<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree><p:sp><p:spPr><a:xfrm><a:off x="914400" y="914400"/><a:ext cx="1828800" cy="914400"/></a:xfrm><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="8040C0">${transforms}</a:srgbClr></a:solidFill></p:spPr></p:sp></p:spTree></p:cSld></p:sld>`)
   });
 }
 
@@ -62,18 +62,33 @@ for (const [transforms, expected] of [
   [[50000,50000], [231,226,241]],
   [[94795,46488], [211,200,230]], [[46488,94795], [211,200,229]]
 ] as const) it(`applies tint boundaries and repeated transforms: ${transforms}`, async () => {
-  const pdf = await convert(deck([...transforms]));
+  const pdf = await convert(deck(transforms.map(value => `<a:tint val="${value}"/>`).join("")));
   const color = pdf.getPage(0).evaluateDisplayList().paths[0]!.fillColor!;
   assert.deepEqual([color.r,color.g,color.b].map(value => Math.round(value * 255)), expected);
 });
 
-for (const mode of ["budget", "cancel"] as const) it(`keeps tint output atomic on ${mode}`, async () => {
+// Expected integer components follow the pinned LibreOffice color.cxx arithmetic.
+for (const [transforms, expected] of [
+  ['<a:shade val="0"/>', [0,0,0]], ['<a:shade val="1"/>', [0,0,0]],
+  ['<a:shade val="50000"/>', [94,47,142]],
+  ['<a:shade val="99999"/>', [127,63,191]], ['<a:shade val="100000"/>', [127,64,191]],
+  ['<a:shade val="50000"/><a:shade val="50000"/>', [70,35,105]],
+  ['<a:shade val="50000"/><a:tint val="50000"/>', [196,190,208]],
+  ['<a:tint val="50000"/><a:shade val="50000"/>', [151,142,167]]
+] as const) it(`applies shade boundaries and authored transform order: ${transforms}`, async () => {
+  const pdf = await convert(deck(transforms));
+  const color = pdf.getPage(0).evaluateDisplayList().paths[0]!.fillColor!;
+  assert.deepEqual([color.r,color.g,color.b].map(value => Math.round(value * 255)), expected);
+});
+
+for (const transform of ["tint", "shade"]) for (const mode of ["budget", "cancel"] as const)
+  it(`keeps ${transform} output atomic on ${mode}`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
-    if (mode === "cancel") controller.abort(new Error("cancel tint conversion"));
+    if (mode === "cancel") controller.abort(new Error(`cancel ${transform} conversion`));
     return backing.publish!(...args);
   }};
-  const input = deck([50000]), previous = encode("previous PDF");
+  const input = deck(`<a:${transform} val="50000"/>`), previous = encode("previous PDF");
   try {
     await writeFuseFile(fs, "/input.pptx", input); await writeFuseFile(fs, "/input.pdf", previous);
     await assert.rejects(runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {
@@ -84,3 +99,20 @@ for (const mode of ["budget", "cancel"] as const) it(`keeps tint output atomic o
     assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
   } finally { await backing.destroy(); }
 });
+
+for (const attributes of ['', 'val="-1"', 'val="100001"', 'val="0.5"', 'val="invalid"', `val="${"1".repeat(65)}"`])
+  it(`rejects invalid or oversized shade without replacing output: ${attributes}`, async () => {
+    const fs = createMemoryFuseFileSystem(), input = deck(`<a:shade ${attributes}/>`), previous = encode("previous PDF");
+    try {
+      await writeFuseFile(fs, "/input.pptx", input); await writeFuseFile(fs, "/input.pdf", previous);
+      let stderr = "";
+      const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {
+        filesystem:fs, signal:new AbortController().signal,
+        stdout:{async write() {}}, stderr:{async write(bytes) { stderr += new TextDecoder().decode(bytes); }}
+      });
+      assert.equal(result.exitCode, 1);
+      assert.match(stderr, /Invalid PPTX/);
+      assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+      assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
+    } finally { await fs.destroy(); }
+  });

@@ -155,7 +155,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
 async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
-  let count = 0, size = 0, blocks = 0;
+  let count = 0, size = 0, blocks = 0, terminalTable = false;
   const newline = { position: await storage.append(Uint8Array.of(10)), size: 1 };
   const separatorBytes = encoder.encode(options.paragraphSeparator ?? "\n");
   const separator = { position: await storage.append(separatorBytes), size: separatorBytes.length };
@@ -371,6 +371,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           if (!rows) {
             if (structured) await markup(html ? "<table>\n" : "<w:tbl>"); else if (blocks) await add(separator);
             blocks++;
+            terminalTable = true;
           } else if (!structured) await add(newline);
           if (structured) await markup(html ? "  <tr>" : "<w:tr>");
           rows++;
@@ -392,6 +393,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (next.value.kind !== "start-name") continue;
       const tag = await name(next.value);
       if (!["text:h", "text:p", "table:table"].includes(tag)) continue;
+      if (tag !== "table:table") terminalTable = false;
       const prefixSize = Number(await prefixes?.get(BigInt(next.value.range.start * 2 + 1)) ?? 0n);
       if (!await opening(docx && tag === "text:h")) {
         if (docx && await lists?.get(BigInt(next.value.range.start))) { await paragraphStart(tag, next.value); await markup("</w:p>"); blocks++; }
@@ -424,6 +426,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       }
     }
   } finally { await tokens.return(undefined); }
+  // Writer retains a final empty paragraph after a document-ending table.
+  if (options.plainText && terminalTable) await add(newline);
   if (!blocks) {
     const fallback = await retainXmlText(storage, (async function* () {
       for await (const token of xml.tokens()) if (token.kind === "text") yield* xml.read(token.range);

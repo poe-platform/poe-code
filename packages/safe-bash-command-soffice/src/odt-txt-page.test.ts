@@ -50,7 +50,7 @@ for (const route of ["command", "file"] as const) {
   });
   it(`expands a field in a table on the second page (${route})`, async () => {
     const source = document(`<text:p>First</text:p><text:p text:style-name="Break">Second</text:p><table:table><table:table-row><table:table-cell><text:p>Table: ${field()} literal 99</text:p></table:table-cell></table:table-row></table:table>`);
-    assert.equal(new TextDecoder().decode(await convert(source, route)), "First\nSecond\nTable: 2 literal 99\n");
+    assert.equal(new TextDecoder().decode(await convert(source, route)), "First\nSecond\nTable: 2 literal 99\n\n");
   });
 }
 

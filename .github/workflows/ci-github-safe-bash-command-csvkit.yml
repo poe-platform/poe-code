@@ -14,6 +14,7 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - scripts/command-cooperation.fixture.ts
+      - scripts/strip-wasm-debug.mjs
   pull_request:
     paths:
       - packages/safe-bash-command-csvkit/**
@@ -26,6 +27,7 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - scripts/command-cooperation.fixture.ts
+      - scripts/strip-wasm-debug.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

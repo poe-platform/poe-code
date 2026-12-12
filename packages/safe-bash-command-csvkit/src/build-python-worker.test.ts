@@ -2,17 +2,23 @@ import { expect, it, vi } from "vitest";
 import { Volume, createFsFromVolume } from "memfs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 
-it("generates the Python worker in a clean checkout without an existing dist directory", async () => {
+it("generates the Python worker without debug sections or an existing dist directory", async () => {
   const root = new URL("../", import.meta.url);
   const output = fileURLToPath(new URL("dist/python-worker-source.js", root));
   const wasm = createRequire(import.meta.url).resolve("@antonz/python-wasi/dist/python.wasm");
+  const header = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]);
+  const debugName = Buffer.from(".debug_info");
   const volume = Volume.fromJSON({
     [fileURLToPath(new URL("vendor/python/manifest.json", root))]: "[]",
-    [wasm]: "wasm fixture"
+    [wasm]: Buffer.concat([header, Buffer.from([0, debugName.length + 2, debugName.length]), debugName, Buffer.from([0])])
   });
   vi.doMock("node:fs/promises", () => createFsFromVolume(volume).promises);
-  vi.doMock("esbuild", () => ({ build: async () => ({ outputFiles: [{ text: "worker fixture" }] }) }));
+  vi.doMock("esbuild", () => ({ build: async (options: { define: { PYTHON_WASM: string } }) => {
+    expect(gunzipSync(Buffer.from(JSON.parse(options.define.PYTHON_WASM), "base64"))).toEqual(header);
+    return { outputFiles: [{ text: "worker fixture" }] };
+  } }));
   vi.doMock("../scripts/meter-python.mjs", () => ({ meterPythonWasm: (bytes: Uint8Array) => bytes }));
   try {
     // @ts-expect-error The standalone build script has no public TypeScript API.

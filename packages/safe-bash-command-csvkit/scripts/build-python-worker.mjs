@@ -5,9 +5,11 @@ import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 import {unzipSync} from 'fflate';
 import {meterPythonWasm} from './meter-python.mjs';
+import {stripWasmDebug} from '../../../scripts/strip-wasm-debug.mjs';
 const require=createRequire(import.meta.url);
 const root=new URL('../',import.meta.url);
-const wasm=gzipSync(meterPythonWasm(await readFile(require.resolve('@antonz/python-wasi/dist/python.wasm'))),{level:9}).toString('base64');
+const metered=meterPythonWasm(await readFile(require.resolve('@antonz/python-wasi/dist/python.wasm')));
+const wasm=gzipSync(stripWasmDebug(Buffer.from(metered.buffer,metered.byteOffset,metered.byteLength)),{level:9}).toString('base64');
 const files=new Set();
 const wheels=[];
 for(const entry of JSON.parse(await readFile(new URL('vendor/python/manifest.json',root),'utf8'))){

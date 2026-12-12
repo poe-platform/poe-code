@@ -266,3 +266,56 @@ it("rotates a translucent diamond and preserves shape/text source order", async 
   for (let i = 0; i < fills.length; i++)
     assert.ok(kinds.slice(fills[i]! + 1, fills[i + 1]).includes("glyph"), "each fill precedes its own text and the next fill");
 });
+
+for (const [name, dx, color] of [["none", 0, undefined], ["black-right6", 6, {r:0,g:0,b:0}], ["blue-left12", -12, {r:0,g:0,b:1}]] as const)
+  it(`retains the attached hard outer shadow: ${name}`, async () => {
+    const input = new Uint8Array(readFileSync(new URL(`./fixtures/pptx-shadow-${name}.pptx`, import.meta.url)));
+    const page = (await convert(input)).getPage(0), paths = page.evaluateDisplayList().paths;
+    assert.equal(paths.length, color ? 2 : 1);
+    const foreground = paths.at(-1)!;
+    assert.deepEqual(foreground.fillColor, {r:1,g:0,b:0});
+    assert.deepEqual(foreground.segments, [{kind:"rect",x:72,y:396,width:144,height:72}]);
+    if (color) {
+      assert.deepEqual(paths[0]!.fillColor, color);
+      assert.deepEqual(paths[0]!.segments, [{kind:"rect",x:72+dx,y:396,width:144,height:72}]);
+      // Recorded WASM offsets are +6.009 and -11.991 points.
+      assert.ok(Math.abs(dx - (dx > 0 ? 6.009 : -11.991)) < 0.02);
+    }
+    assert.deepEqual(pixel(decodePngImage(page.renderToPng({scale:1})), 100, 100), [255,0,0,255]);
+  });
+
+const hardShadow = '<a:effectLst><a:outerShdw dist="152400" dir="5400000"><a:srgbClr val="0000FF"/></a:outerShdw></a:effectLst>';
+it("uses the triangle silhouette for a downward shadow behind its foreground and text", async () => {
+  const page = (await convert(deck(shape(solid("FF0000") + hardShadow, "TOP", 72, 72, 144, 72, "triangle")))).getPage(0);
+  const paths = page.evaluateDisplayList().paths;
+  assert.equal(paths.length, 2);
+  assert.deepEqual(paths[0]!.fillColor, {r:0,g:0,b:1});
+  assert.deepEqual(paths[0]!.segments, [
+    {kind:"move",x:72,y:384}, {kind:"line",x:144,y:456},
+    {kind:"line",x:216,y:384}, {kind:"close"}
+  ]);
+  const raster = decodePngImage(page.renderToPng({scale:1}));
+  assert.deepEqual(pixel(raster,144,150), [0,0,255,255]);
+  assert.deepEqual(pixel(raster,144,130), [255,0,0,255]);
+  assert.deepEqual(pixel(raster,73,85), [255,255,255,255]);
+  assert.ok(page.evaluateDisplayList().operations!.findIndex(op => op.kind === "glyph") > 1);
+});
+
+for (const mode of ["budget", "cancel"] as const) it(`keeps shadow conversion atomic on ${mode}`, async () => {
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController();
+  const input = deck(shape(solid("FF0000") + hardShadow)), previous = encode("previous PDF");
+  const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
+    if (mode === "cancel") controller.abort(new Error("cancel shadow conversion"));
+    return backing.publish!(...args);
+  }};
+  try {
+    await writeFuseFile(fs, "/input.pptx", input); await writeFuseFile(fs, "/input.pdf", previous);
+    await assert.rejects(runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {
+      filesystem: fs, signal: controller.signal, limits: mode === "budget" ? {maxOutputBytes:8} : {},
+      stdout: {async write() {}}, stderr: {async write() {}}
+    }));
+    assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.pdf", "input.pptx"]);
+  } finally { await backing.destroy(); }
+});

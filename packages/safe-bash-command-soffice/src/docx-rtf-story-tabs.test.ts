@@ -34,8 +34,9 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 async function inspect(bytes: Uint8Array) {
-  const paragraphs: {story: string; stops: number[]; decimalStops?: number[]; text: string}[] = [], groups: string[] = [];
-  let decimal = false;
+  const paragraphs: {story: string; stops: (number | {position: number; alignment: "right"})[]; decimalStops?: number[]; text: string}[] = [], groups: string[] = [];
+  let decimal = false, right = false;
+  let tabAlignment = "left";
   let story = "body", current: typeof paragraphs[number] | undefined;
   for await (const token of tokenizeRtf(toByteSource(bytes), {signal: new AbortController().signal})) {
     if (token.kind === "open") groups.push(story);
@@ -43,12 +44,15 @@ async function inspect(bytes: Uint8Array) {
     if (token.kind === "byte" && current && token.byte !== 10 && token.byte !== 13) current.text += String.fromCharCode(token.byte);
     if (token.kind !== "control") continue;
     if (token.name === "header" || token.name === "footer") story = token.name;
-    if (token.name === "pard") current = {story, stops: [], text: ""};
+    if (token.name === "pard") { current = {story, stops: [], text: ""}; tabAlignment = "left"; decimal = false; }
+    if (token.name === "tqr") tabAlignment = "right";
+    if (token.name === "tql") tabAlignment = "left";
     if (token.name === "tqdec") decimal = true;
     if (token.name === "tx") {
-      current!.stops.push(token.parameter!);
+      current!.stops.push(tabAlignment === "right" ? {position: token.parameter!, alignment: "right"} : token.parameter!);
+      tabAlignment = "left";
       if (decimal) (current!.decimalStops ??= []).push(token.parameter!);
-      decimal = false;
+      decimal = false; right = false;
     }
     if (token.name === "tab") current!.text += "\t";
     if (token.name === "par") { paragraphs.push(current!); current = undefined; }
@@ -87,6 +91,8 @@ for (const route of ["command", "file"] as const) {
   });
 }
 for (const [name, styles, expected] of [
+  ["right document defaults", `<w:docDefaults><w:pPrDefault><w:pPr><w:tabs>${tab(1440, "right")}</w:tabs></w:pPr></w:pPrDefault></w:docDefaults>`, [{position: 1440, alignment: "right"}]],
+  ["right default paragraph style", `<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:pPr><w:tabs>${tab(2880, "right")}</w:tabs></w:pPr></w:style>`, [{position: 2880, alignment: "right"}]],
   ["document defaults", `<w:docDefaults><w:pPrDefault><w:pPr><w:tabs>${tab(1440)}</w:tabs></w:pPr></w:pPrDefault></w:docDefaults>`, [1440]],
   ["default paragraph style", `<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:pPr><w:tabs>${tab(2880)}</w:tabs></w:pPr></w:style>`, [2880]],
   ["nearest style clear", `<w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:tabs>${tab(1440)}${tab(2880)}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:basedOn w:val="Base"/><w:pPr><w:tabs>${tab(1440, "clear")}</w:tabs></w:pPr></w:style>`, [2880]]
@@ -103,7 +109,7 @@ it("ignores historical paragraph tab stops", async () => {
   const paragraphs = await inspect(await convert(document(header, ""), "command"));
   assert.deepEqual(paragraphs[0], {story: "header", stops: [1440], text: "Left\tRight"});
 });
-for (const alignment of ["left", "decimal"]) for (const failure of ["output limit", "cancel publication", "too many stops"] as const) it(`preserves ${alignment}-tabbed source and existing output on ${failure}`, async () => {
+for (const alignment of ["left", "right", "decimal"]) for (const failure of ["output limit", "cancel publication", "too many stops"] as const) it(`preserves ${alignment}-tabbed source and existing output on ${failure}`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
     if (failure === "cancel publication") controller.abort();
@@ -144,6 +150,38 @@ for (const route of ["command", "file"] as const) for (const kind of ["header", 
       {story: kind, stops: [2880], text: "E\tLeft"},
       {story: kind, stops: [], text: "F\tDefault"},
       {story: kind, stops: [2880, 4320], decimalStops: [2880], text: "G\tDecimal\tLeft"}
+    ]);
+  });
+}
+
+for (const route of ["command", "file"] as const) for (const kind of ["header", "footer"] as const) {
+  it(`preserves supplied editable right tab in ${kind} (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-tabs/docx-rtf-story-tabs-${kind}-right.docx`, import.meta.url)));
+    // Recorded LibreOffice WASM 24.8.8 RTF reimport: Right ends at 234.096pt;
+    // editable DOCX retains w:val="right", w:pos="2880" (144pt from X90.1).
+    assert.deepEqual(await inspect(await convert(input, route)), [
+      {story: kind, stops: [{position: 2880, alignment: "right"}], text: "Left\tRight"},
+      {story: "body", stops: [], text: "BODY marker"}
+    ]);
+  });
+  it(`retains right anchors for changed text, inheritance, overrides and resets in ${kind} (${route})`, async () => {
+    const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:tabs>${tab(2880, "right")}${tab(4320)}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>`;
+    const story = paragraph("Left\tRight", tab(2880, "right"))
+      + paragraph("Left\tLonger following text", "", "Child")
+      + paragraph("Left\tR", "", "Child")
+      + paragraph("Left\tDefault")
+      + paragraph("Left\tCleared", tab(2880, "clear"), "Child")
+      + paragraph("Left\tOverride", tab(2880), "Child");
+    const paragraphs = await inspect(await convert(document(kind === "header" ? story : "", kind === "footer" ? story : "", styles), route));
+    assert.deepEqual(paragraphs, [
+      {story: kind, stops: [{position: 2880, alignment: "right"}], text: "Left\tRight"},
+      {story: kind, stops: [{position: 2880, alignment: "right"}, 4320], text: "Left\tLonger following text"},
+      {story: kind, stops: [{position: 2880, alignment: "right"}, 4320], text: "Left\tR"},
+      {story: kind, stops: [], text: "Left\tDefault"},
+      {story: kind, stops: [4320], text: "Left\tCleared"},
+      {story: kind, stops: [2880, 4320], text: "Left\tOverride"},
+      {story: "body", stops: [3600], text: "Body\tStop"},
+      {story: "body", stops: [], text: "Body\tDefault"}
     ]);
   });
 }

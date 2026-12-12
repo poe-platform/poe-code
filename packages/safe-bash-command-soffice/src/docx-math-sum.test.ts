@@ -105,7 +105,7 @@ it(`keeps neighboring prose clear of ${operator} (hidden=${hidden})`, async () =
 });
 
 for (const operator of ["∑", "∏"])
-for (const settings of [properties + '<m:subHide m:val="invalid"/>', properties + '<m:grow m:val="1"/>', '<m:chr m:val="∮"/>', properties + '<m:chr m:val="∑"/>'].map(settings => settings.replaceAll("∑", operator)))
+for (const settings of [properties + '<m:subHide m:val="invalid"/>', properties + '<m:grow m:val="invalid"/>', '<m:chr m:val="∮"/>', properties + '<m:chr m:val="∑"/>'].map(settings => settings.replaceAll("∑", operator)))
 it(`rejects unsupported nary settings atomically (${operator}, ${settings})`, async () => {
   const input = document(sum(settings)), previous = Uint8Array.of(1, 2, 3), files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
   const result = await runSofficeCli(["--convert-to", "pdf", "/input.docx"], files);

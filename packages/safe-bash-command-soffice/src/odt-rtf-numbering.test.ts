@@ -36,6 +36,30 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally { await fs.destroy(); }
 }
 for (const route of ["command", "file"] as const) {
+  it(`preserves numbering-label sizes independently of body text (${route})`, async () => {
+    const bodies = [];
+    // LibreOffice WASM 24.8.8 (converter 2.7.2) reopens these labels at
+    // 24pt/11pt, with both bodies at 11pt and editable decimal numbering.
+    for (const size of [24, 11]) {
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-rtf-number-label-arial${size}.odt`, import.meta.url)));
+      const {rtf, paragraphs, visible} = await convert(input, route);
+      const definition = rtf.slice(rtf.indexOf("{\\listlevel"), rtf.indexOf("\\listid1"));
+      assert.ok(definition.includes(`\\fs${size * 2}`), definition);
+      assert.ok(definition.includes("\\f5"), definition);
+      assert.ok(rtf.includes("{\\f5 Arial;}"), rtf);
+      assert.ok(definition.includes("\\levelnfc0\\leveljc0\\levelstartat1"));
+      assert.ok(visible.includes("1.\tAlpha item"), visible);
+      assert.ok(visible.includes("2.\tBeta item"), visible);
+      for (const paragraph of paragraphs) {
+        assert.ok(paragraph.includes("\\ls1\\ilvl0"));
+        assert.ok(paragraph.includes(`{\\listtext\\f5\\fs${size * 2} `), paragraph);
+        const body = paragraph.slice(paragraph.indexOf("}") + 1);
+        assert.ok(body.includes("\\fs22\\"), body);
+        bodies.push(body);
+      }
+    }
+    assert.deepEqual(bodies.slice(0, 2), bodies.slice(2));
+  });
   it(`exports the supplied ODT list as semantic RTF numbering (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-numbered-list.odt", import.meta.url)));
     const {rtf, paragraphs, visible} = await convert(input, route);

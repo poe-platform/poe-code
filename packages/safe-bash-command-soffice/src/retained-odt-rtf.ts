@@ -131,9 +131,9 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   if (listCount) {
     for (let id = 1; id <= listCount; id++) {
       const list = (await document.odtList(snapshot, Number(await listBlocks.get(BigInt(id)))))!;
-      if (!list.bullet) continue;
+      if (!list.bullet && list.numbering?.font === undefined) continue;
       await append(`{\\f${id + bodyFonts.length - 1} `);
-      await escaped(list.bullet!.font ?? "Arial");
+      await escaped(list.bullet?.font ?? list.numbering?.font ?? "Arial");
       await append(";}");
     }
     await append("}\n{\\*\\listtable");
@@ -155,6 +155,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
           await escaped(number.suffix);
           await append(`;}{\\levelnumbers${hex(number.prefix.length + 1)};}\\li${Math.round(list.indent.left * 20)}\\fi${Math.round(list.indent.firstLine * 20)}`);
           for (const stop of list.tabStops) await append(`\\tx${Math.round(stop.position * 20)}`);
+          if (number.font !== undefined) await append(`\\f${id + bodyFonts.length - 1}`);
+          if (number.size !== undefined) await append(`\\fs${Math.round(number.size * 2)}`);
           await append("}");
         }
         await append(`\\listid${id}}`);
@@ -294,7 +296,10 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       for (const stop of list.tabStops) await append(`\\tx${Math.round(stop.position * 20)}`);
       await append(" ");
       if (list.numbering) {
-        await append("{\\listtext ");
+        await append("{\\listtext");
+        if (list.numbering.font !== undefined) await append(`\\f${Number(id) + bodyFonts.length - 1}`);
+        if (list.numbering.size !== undefined) await append(`\\fs${Math.round(list.numbering.size * 2)}`);
+        await append(" ");
         await escaped(list.label);
         await append("}");
       }

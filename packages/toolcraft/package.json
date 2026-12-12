@@ -192,7 +192,7 @@
   },
   "devDependencies": {
     "tiny-stdio-mcp-test-server": "npm:@poe-platform/tiny-stdio-mcp-test-server@0.1.0",
-    "@poe-platform/safe-bash": "1.0.5",
+    "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.43.tgz",
     "@poe-code/package-lint": "*"
   },
   "imports": {

@@ -1,7 +1,6 @@
 import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { printfCommand } from "../../src/commands/basic.js";
 import { writeText } from "../../src/contracts/index.js";
@@ -278,6 +277,10 @@ test("arithmetic supplied trees retain path-specific 64-bit normalization", () =
   assert.equal(variables.stored, "3");
 });
 
+// Reference: GNU Bash 5.3.20(1)-release, aarch64-apple-darwin24.6.0, 2026-12-11.
+// All 44 scripts below were checked with --noprofile --norc -c and LC_ALL=C:
+// status 1, empty stdout, and the exact diagnostic suffix below. Keep these
+// expectations recorded: macOS Bash 3.2 accepts the malformed numeral 2#.
 for (const context of ["integer", "OPTIND", "expansion", "let"] as const) {
   test(`arithmetic numeral diagnostics match Bash in ${context}`, async () => {
     for (const [numeral, reason] of [
@@ -292,16 +295,12 @@ for (const context of ["integer", "OPTIND", "expansion", "let"] as const) {
         : context === "expansion" ? `printf '%s\\n' "$(( ${numeral} + 1 ))"`
         : `let '${numeral}'`;
       const diagnostic = `${numeral}: ${reason} (error token is "${numeral}")\n`;
-      const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
-      assert.equal(native.status, 1, source);
-      assert.equal(native.stdout, "", source);
-      assert.ok(native.stderr.endsWith(diagnostic), native.stderr);
       const { shell, commands } = setup();
       commands.register(printfCommand);
       try {
         const result = await shell.exec(source);
-        assert.equal(result.exitCode, native.status, source);
-        assert.equal(result.stdout, native.stdout, source);
+        assert.equal(result.exitCode, 1, source);
+        assert.equal(result.stdout, "", source);
         assert.equal(result.stderr, `shell: line 1: ${context === "let" ? "let: " : ""}${diagnostic}`, source);
       } finally { await shell.dispose(); }
     }

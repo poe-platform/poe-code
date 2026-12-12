@@ -49,8 +49,8 @@ it("aligns the whole wrapped, multiline, multiparagraph block with inherited pad
   const lines = [...new Set(top.slice(0, count).map(g => g.baselineY))];
   assert.equal(lines.length, 5);
   assert.equal(top[0]!.matrix[4], 78);
-  // Five 18pt Liberation Sans line boxes (20.1pt each) in 114pt of padded height.
-  const free = 144 - 10 - 20 - 5 * 20.1;
+  // Five 18pt Liberation Sans line boxes (711 hundredths-mm each) in 114pt of padded height.
+  const free = 144 - 10 - 20 - 5 * 711 * 72 / 2540;
   for (let i = 0; i < count; i++) {
     assert.ok(Math.abs(top[i]!.baselineY - middle[i]!.baselineY - free / 2) < 0.001);
     assert.ok(Math.abs(top[i]!.baselineY - bottom[i]!.baselineY - free) < 0.001);

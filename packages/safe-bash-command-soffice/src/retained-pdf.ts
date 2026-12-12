@@ -6,7 +6,7 @@ import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { cosString, formatPdfNumber, serializeCosNodeBytes } from "@poe-code/pdf-ast";
-import { docxHighlightMetrics, docxFontHeight, docxFontAscent, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
+import { odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
 import { formatCounter } from "./retained-docx-numbering.js";
@@ -746,7 +746,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (paragraphStyle?.presentationMarker && text.styles) {
       for await (const style of text.styles(snapshot, block)) if (!style.presentationMarker) { paragraphStyle = style; break; }
     }
-    let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = 0, descent = hasEscapement || hasInlineImages ? 0 : size * 0.25, natural = 0, hasImage = false;
+    let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = 0, descent = frame || hasEscapement || hasInlineImages ? 0 : size * 0.25, natural = 0, hasImage = false;
     let gapUnits = 0, gapPosition = 0, whitespace = false;
     let tab = -1, spanUnits = 0, decimalUnits: number | undefined, wordDecimal: number | undefined;
     const finishTab = async () => {
@@ -781,7 +781,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (decimalUnits === undefined && wordDecimal !== undefined) decimalUnits = spanUnits + wordDecimal;
         spanUnits += wordUnits;
       }
-      count++; wordBytes = 0; wordUnits = 0; wordDecimal = undefined; ascent = 0; descent = hasEscapement || hasInlineImages ? 0 : size * 0.25; natural = 0; hasImage = false;
+      count++; wordBytes = 0; wordUnits = 0; wordDecimal = undefined; ascent = 0; descent = frame || hasEscapement || hasInlineImages ? 0 : size * 0.25; natural = 0; hasImage = false;
     };
     let previousCharacter = "", previousStyle = paragraphStyle;
     const scan = async (value: string) => {
@@ -792,9 +792,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
         hasPageFields ||= !!active?.pageField;
         const runSize = active?.math ? docxMathSize : active?.size ?? size;
+        const frameMetrics = frame ? odpFontMetrics(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : undefined;
         // Impress line boxes exclude external font leading.
-        const runHeight = frame
-          ? docxFontAscent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) + docxFontDescent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
+        const runHeight = frameMetrics
+          ? frameMetrics.ascent + frameMetrics.descent
           : docxFontHeight(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
         const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? character.toUpperCase() : character;
         const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
@@ -854,9 +855,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               descent = Math.max(descent, d);
               natural = Math.max(natural, a + d);
             } else {
-              descent = Math.max(descent, math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : active?.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : hasInlineImages ? Math.round(docxFontDescent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * 20) / 20 : runSize * 0.25);
+              descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : active?.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : hasInlineImages ? Math.round(docxFontDescent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * 20) / 20 : runSize * 0.25);
               natural = Math.max(natural, runHeight, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
-              ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frame ? docxFontAscent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
+              ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frameMetrics ? frameMetrics.ascent
                 : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, textAscent, textDescent)) : docxParagraphAscent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) + ascentOffset);
             }
           }
@@ -904,7 +905,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const measuredLines = !!text.pageSize || !!text.pageSizeAt || !!spacingRule || !!frame || columns;
     const measureLine = async (first: number, firstLine: boolean) => {
       let end = first;
-      let units = 0, ascent = 0, descent = hasEscapement || hasInlineImages ? 0 : size * 0.25, natural = 0, gaps = 0, hasTab = false, hasImage = false;
+      let units = 0, ascent = 0, descent = frame || hasEscapement || hasInlineImages ? 0 : size * 0.25, natural = 0, gaps = 0, hasTab = false, hasImage = false;
       while (end < count) {
         if (await words.get(BigInt(end * 9 + 7)) === 1n) {
           hasTab = true;
@@ -925,14 +926,21 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (end > first && space) gaps++;
         units += (end > first ? space : 0) + next; end++;
       }
-      natural ||= (frame ? docxFontAscent(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) + docxFontDescent(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) : docxFontHeight(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily));
+      if (frame) {
+        if (!ascent) {
+          const fallback = odpFontMetrics(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily);
+          ascent = fallback.ascent; descent = fallback.descent;
+        }
+        natural = Math.round(Math.max(natural, ascent + descent) * 2540 / 72) * 72 / 2540;
+        ascent = Math.round(ascent * 2540 / 72) * 72 / 2540;
+      } else natural ||= docxFontHeight(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily);
       if (!ascent && !frame) ascent = docxParagraphAscent(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) + ascentOffset;
       // Combine portions after wrapping: the tallest image and deepest font
       // can belong to different words on the same line.
       if (hasEscapement || hasImage) natural = Math.max(natural, ascent - ascentOffset + descent);
       const extraAbove = ascent - baselineInset, extraBelow = descent - size * 0.25;
       if ((extraAbove || extraBelow) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
-      const advance = docxLineAdvance(natural, spacingRule);
+      const advance = frame && !spacingRule ? natural : docxLineAdvance(natural, spacingRule);
       if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
       const border = end === count ? bottomBorder : undefined;
       const borderHeight = border ? border.space + border.width : 0;

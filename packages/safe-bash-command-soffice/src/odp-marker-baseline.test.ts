@@ -36,7 +36,7 @@ for (const [face, size, rise] of [
         const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
         const character = face === "star" ? "★" : face.startsWith("diamond") ? "◆" : "•";
         assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `${character}Alpha${character}Beta`);
-        for (const [offset, baseline] of [[0, 448.16168], [6, 428.06171]] as const) {
+        for (const [offset, baseline] of [[0, 448.129], [6, 427.975]] as const) {
           const marker = glyphs[offset]!, body = glyphs[offset + 1]!;
           assert.equal(marker.fontName, character !== "•" ? "DejaVuSans" : face === "times" ? "Times-Roman" : "Helvetica");
           assert.equal(marker.fontSize, size);

@@ -31,18 +31,31 @@ export function htmlDataImage(attributes: readonly {name: string; value: string}
   };
   const declarations = parseCss(attributes.find(attribute => attribute.name === "style")?.value ?? "", {context: "declarationList"});
   const important = new Set<string>();
+  const imageMargins: NonNullable<DocBlock["imageMargins"]> = {};
   if (declarations.type === "DeclarationList") declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
-    if (property !== "width" && property !== "height" || important.has(property) && !declaration.important) return;
-    const values = declaration.value.children.toArray();
-    if (values.length !== 1) return;
-    const length = cssLength(values[0]);
-    if (length === undefined || length <= 0) return;
-    dimensions[property] = length;
-    if (declaration.important) important.add(property);
+    const values = declaration.value.children.toArray().map(cssLength);
+    if (property === "width" || property === "height") {
+      if (important.has(property) && !declaration.important) return;
+      const length = values[0];
+      if (values.length !== 1 || length === undefined || length <= 0) return;
+      dimensions[property] = length;
+      if (declaration.important) important.add(property);
+    } else if (["margin", "margin-top", "margin-right", "margin-bottom", "margin-left"].includes(property)) {
+      if (!values.length || values.length > (property === "margin" ? 4 : 1) || values.some(value => value === undefined || value < 0)) return;
+      for (const [side, length] of [
+        ["top", values[0]!], ["right", values[1] ?? values[0]!],
+        ["bottom", values[2] ?? values[0]!], ["left", values[3] ?? values[1] ?? values[0]!]
+      ] as const) {
+        const name = `margin-${side}`;
+        if (property !== "margin" && property !== name || important.has(name) && !declaration.important) continue;
+        imageMargins[side] = length;
+        if (declaration.important) important.add(name);
+      }
+    }
   });
-  return {kind: "image", imageBytes, ...dimensions};
+  return {kind: "image", imageBytes, ...dimensions, ...(Object.keys(imageMargins).length ? {imageMargins} : {})};
 }
 
 /** Rasterize through the shared inert SVG renderer, yielding for cancellation.

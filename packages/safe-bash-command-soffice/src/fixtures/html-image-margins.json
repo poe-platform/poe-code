@@ -1,0 +1,200 @@
+[
+  {
+    "name": "bare-top",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" style=\"margin-top:12pt\"><p>After</p></body></html>",
+    "image": [
+      56.7,
+      70.3,
+      116.7,
+      100.3
+    ],
+    "before": [
+      56.8,
+      39.6
+    ],
+    "after": [
+      56.8,
+      127.8
+    ]
+  },
+  {
+    "name": "inline-top",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before <img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" style=\"margin-top:12pt\"> After</p></body></html>",
+    "image": [
+      95.4,
+      40.3,
+      155.4,
+      70.3
+    ],
+    "before": [
+      56.8,
+      70.35
+    ],
+    "after": [
+      158.82,
+      70.35
+    ]
+  },
+  {
+    "name": "bare-bottom",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" style=\"margin-bottom:12pt\"><p>After</p></body></html>",
+    "image": [
+      56.7,
+      58.3,
+      116.7,
+      88.3
+    ],
+    "before": [
+      56.8,
+      39.6
+    ],
+    "after": [
+      56.8,
+      127.8
+    ]
+  },
+  {
+    "name": "inline-bottom",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before <img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" style=\"margin-bottom:12pt\"> After</p></body></html>",
+    "image": [
+      95.4,
+      28.3,
+      155.4,
+      58.3
+    ],
+    "before": [
+      56.8,
+      70.35
+    ],
+    "after": [
+      158.82,
+      70.35
+    ]
+  },
+  {
+    "name": "bare-left",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" style=\"margin-left:12pt\"><p>After</p></body></html>",
+    "image": [
+      68.7,
+      58.3,
+      128.7,
+      88.3
+    ],
+    "before": [
+      56.8,
+      39.6
+    ],
+    "after": [
+      56.8,
+      115.8
+    ]
+  },
+  {
+    "name": "inline-left",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before <img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" style=\"margin-left:12pt\"> After</p></body></html>",
+    "image": [
+      107.4,
+      28.3,
+      167.4,
+      58.3
+    ],
+    "before": [
+      56.8,
+      58.35
+    ],
+    "after": [
+      170.82,
+      58.35
+    ]
+  },
+  {
+    "name": "bare-right",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" style=\"margin-right:12pt\"><p>After</p></body></html>",
+    "image": [
+      56.7,
+      58.3,
+      116.7,
+      88.3
+    ],
+    "before": [
+      56.8,
+      39.6
+    ],
+    "after": [
+      56.8,
+      115.8
+    ]
+  },
+  {
+    "name": "inline-right",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before <img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" style=\"margin-right:12pt\"> After</p></body></html>",
+    "image": [
+      95.4,
+      28.3,
+      155.4,
+      58.3
+    ],
+    "before": [
+      56.8,
+      58.35
+    ],
+    "after": [
+      170.82,
+      58.35
+    ]
+  },
+  {
+    "name": "zero",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" style=\"margin:0\"><p>After</p></body></html>",
+    "image": [
+      56.7,
+      58.3,
+      116.7,
+      88.3
+    ],
+    "before": [
+      56.8,
+      39.6
+    ],
+    "after": [
+      56.8,
+      115.8
+    ]
+  },
+  {
+    "name": "all",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" style=\"margin:6pt\"><p>After</p></body></html>",
+    "image": [
+      62.7,
+      64.3,
+      122.7,
+      94.3
+    ],
+    "before": [
+      56.8,
+      39.6
+    ],
+    "after": [
+      56.8,
+      127.8
+    ]
+  },
+  {
+    "name": "sides",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" style=\"margin:3pt 6pt 9pt 12pt\"><p>After</p></body></html>",
+    "image": [
+      68.7,
+      61.3,
+      128.7,
+      91.3
+    ],
+    "before": [
+      56.8,
+      39.6
+    ],
+    "after": [
+      56.8,
+      127.8
+    ]
+  }
+]

@@ -1121,7 +1121,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           } else {
             width += gap; gap = 0; whitespace = false;
             if (char === "." && decimal === undefined) decimal = width;
-            width += active?.image ? active.image.width : active?.start === offset && active.math ? active.math.width * runSize : docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily);
+            width += active?.image ? active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0) : active?.start === offset && active.math ? active.math.width * runSize : docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily);
           }
           offset += char.length;
         }
@@ -1168,7 +1168,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (char === "\n") { manualBreaks.add(lines.length); lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
           } else {
             whitespace = false;
-            const next = active?.image ? Math.ceil(active.image.width * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            const next = active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
             if ((columns || sized) && word && wordUnits + next > lineMaximum(lines.length === 0 && !line)) {
               finishWord(); lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0;
@@ -1214,7 +1214,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           covered = Math.max(covered, style.end);
           natural = Math.max(natural, docxFontHeight(runSize, heading || !!style.bold, !!style.italic, style.fontFamily));
-          ascent = Math.max(ascent, style.image ? style.image.height : style.math ? Math.max(textAscent + ascentOffset, style.math.ascent * runSize + docxMathRise(style.math, textAscent, textDescent))
+          ascent = Math.max(ascent, style.image ? style.image.height + (style.image.margins?.top ?? 0) + (style.image.margins?.bottom ?? 0) : style.math ? Math.max(textAscent + ascentOffset, style.math.ascent * runSize + docxMathRise(style.math, textAscent, textDescent))
             : docxParagraphAscent(runSize, heading || !!style.bold, !!style.italic, style.fontFamily) + ascentOffset);
           descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, textAscent, textDescent)) : style.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : hasInlineImages ? Math.round(docxFontDescent(runSize, heading || !!style.bold, !!style.italic, style.fontFamily) * 20) / 20 : runSize * 0.25);
         }
@@ -1360,22 +1360,23 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
               const part = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
               if (active?.image) {
-                const {bytes, width, height} = active.image;
+                const {bytes, width, height, margins} = active.image;
+                const imageLeft = x + (margins?.left ?? 0), imageBottom = y + (margins?.bottom ?? 0);
                 const png = bytes[0] === 0x89 && bytes[1] === 0x50;
                 if (!png) decodeJpegImage(bytes);
                 const embedded = png ? doc.embedPng(bytes) : doc.embedJpg(bytes);
                 const crop = active.image.crop;
                 const imageWidth = crop ? width * 100000 / (100000 - crop[0] - crop[2]) : width;
                 const imageHeight = crop ? height * 100000 / (100000 - crop[1] - crop[3]) : height;
-                page.drawImage(embedded, {x: x - imageWidth * (crop?.[0] ?? 0) / 100000, y: y - imageHeight * (crop?.[3] ?? 0) / 100000, width: imageWidth, height: imageHeight});
+                page.drawImage(embedded, {x: imageLeft - imageWidth * (crop?.[0] ?? 0) / 100000, y: imageBottom - imageHeight * (crop?.[3] ?? 0) / 100000, width: imageWidth, height: imageHeight});
                 if (crop?.some(value => value !== 0)) {
                   const nodes = page.getContentAst(), image = nodes.pop()!;
                   nodes.push({kind: "graphics-group", ops: [
-                    {kind: "path-op", segments: [{kind: "rect", x, y, width, height}], paint: "n", clip: "W"}, image
+                    {kind: "path-op", segments: [{kind: "rect", x: imageLeft, y: imageBottom, width, height}], paint: "n", clip: "W"}, image
                   ]});
                   page.setContentAst(nodes);
                 }
-                x += width;
+                x += width + (margins?.left ?? 0) + (margins?.right ?? 0);
               } else if (active?.math) {
                 const mathY = y + docxMathRise(active.math, textAscent, textDescent);
                 for (const run of active.math.runs) {

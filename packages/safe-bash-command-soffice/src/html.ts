@@ -42,7 +42,7 @@ export interface DocBlock {
   alignment?: "center" | "right" | "both" | undefined;
   doNotExpandShiftReturn?: boolean;
   preformatted?: boolean;
-  styles?: { preserveSpace?: boolean; start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean | "double"; fontStrike?: boolean; underline?: number | undefined; underlineOffset?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | string | undefined; size?: number | undefined; baselineRise?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined; image?: {bytes: Uint8Array; width: number; height: number; crop?: RetainedImage["crop"]} }[];
+  styles?: { preserveSpace?: boolean; start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean | "double"; fontStrike?: boolean; underline?: number | undefined; underlineOffset?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | string | undefined; size?: number | undefined; baselineRise?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined; image?: {bytes: Uint8Array; width: number; height: number; crop?: RetainedImage["crop"]; margins?: RetainedImage["margins"]} }[];
   rows?: string[][];
   cellVerticals?: DocxCellVertical[][];
   cellColSpans?: number[][];
@@ -522,7 +522,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (image) {
         styles.push({start: text.length, end: text.length + 1, bold: false, italic: false,
           size: style.size ?? 12, fontFamily: style.fontFamily ?? "Times-Roman",
-          image: {bytes: image.imageBytes!, width: image.width!, height: image.height!}});
+          image: {bytes: image.imageBytes!, width: image.width!, height: image.height!, margins: image.imageMargins}});
         text += "\uFFFC";
       }
     } else if (tag === "pre") {

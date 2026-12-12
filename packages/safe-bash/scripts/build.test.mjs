@@ -316,12 +316,13 @@ function optionalFixture(extra = {}) {
   });
 }
 
-test("optional profile compiles its declared root and reachable admitted sources with byte bindings", async () => {
-  const owned = optionalFixture();
+test("optional distribution compiles core entrypoints and optional sources together with byte bindings", async () => {
+  const owned = optionalFixture({ "src/standalone.ts": "export const standalone = 19;\n" });
   const result = await buildPackage({ root, tools, fileSystem: owned.fileSystem, profile: "optional", write: text => owned.output.push(text) });
   assert.equal(result.status, 0, owned.output.join(""));
-  assert.deepEqual(result.rootNames, [root + "/src/optional.ts"]);
-  assert.equal(result.emittedFiles.length, 16);
+  assert.deepEqual(result.rootNames, [root + "/src/index.ts", root + "/src/standalone.ts", root + "/src/optional.ts"]);
+  assert.equal(result.emittedFiles.length, 20);
+  assert.ok(owned.memory.readFileSync(root + "/dist/standalone.js", "utf8").includes("standalone"));
   assert.deepEqual(Object.keys(result.emittedHashes).sort(), [...result.emittedFiles].sort());
   for (const [filename, digest] of Object.entries({ ...result.inputHashes, ...result.emittedHashes })) {
     assert.equal(digest, createHash("sha256").update(owned.memory.readFileSync(filename)).digest("hex"), filename);
@@ -336,7 +337,7 @@ test("optional CLI flag selects the same fixed profile without selecting arbitra
   const owned = optionalFixture();
   const result = await owned.run(["--optional", "-p", "tsconfig.optional.json"]);
   assert.equal(result.status, 0, owned.output.join(""));
-  assert.deepEqual(result.rootNames, [root + "/src/optional.ts"]);
+  assert.deepEqual(result.rootNames, [root + "/src/index.ts", root + "/src/optional.ts"]);
   assert.ok(result.inputHashes[root + "/tsconfig.optional.json"]);
   noHeldReads(owned);
 });

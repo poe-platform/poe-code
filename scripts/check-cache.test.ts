@@ -533,15 +533,14 @@ describe("content-addressed check cache", () => {
     expect(system.restore(stages[0])).toBe(true);
   });
 
-  it("treats cached safe-bash build records without postbuild dist/opt-in and dist/browser outputs as cache misses", () => {
+  it("treats cached safe-bash build records without aggregate opt-in and browser outputs as cache misses", () => {
     const state = fixture();
-    const buildScript = "node ../../scripts/guard-package-dist.mjs && rm -rf dist/opt-in && node scripts/build.mjs";
-    const postbuildScript = "node scripts/build-optional-cli.mjs";
+    const buildScript = "node ../../scripts/guard-package-dist.mjs && rm -rf dist/opt-in && node scripts/build-optional-cli.mjs";
     const stage = {
       name: "alpha",
       path: "packages/alpha",
       event: "build",
-      manifest: { name: "alpha", scripts: { build: buildScript, postbuild: postbuildScript } }
+      manifest: { name: "alpha", scripts: { build: buildScript } }
     };
     const plan = {
       ...state.plan,

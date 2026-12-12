@@ -4508,7 +4508,7 @@
   },
   "private": true,
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist/opt-in && node scripts/build.mjs",
+    "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist/opt-in && node scripts/build-optional-cli.mjs",
     "build:optional": "node ../../scripts/guard-package-dist.mjs && tsc -p tsconfig.optional.json",
     "typecheck": "node scripts/typecheck.mjs",
     "typecheck:all": "node scripts/typecheck.mjs --build",
@@ -4520,7 +4520,6 @@
     "test:unit": "npm run test:commands && npm run test:runner && node scripts/test.mjs --aggregate",
     "provision:python:integration": "npm --prefix tests/integration/pyodide-runtime ci && npm --prefix tests/integration/pyodide-runtime run provision:public",
     "test:python:integration": "npm --prefix tests/integration/pyodide-runtime run test:public",
-    "postbuild": "node scripts/build-optional-cli.mjs",
     "test:csvpy-runtime": "node --import tsx --conditions=poe-code-source --test tests/integration/csvpy-runtime/*.test.mjs",
     "test:workerd": "node --test scripts/workerd.test.mjs",
     "lint": "eslint src scripts",

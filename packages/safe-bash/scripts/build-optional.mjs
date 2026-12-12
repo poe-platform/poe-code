@@ -163,7 +163,7 @@ export async function buildOptionalPackage({ rootDir, compile, fileSystem = fs }
   if (compilation?.status !== 0 || !Array.isArray(compilation.rootNames) || !Array.isArray(compilation.emittedFiles)) {
     throw new Error("Successful maintained compilation required");
   }
-  if (compilation.rootNames.length !== 1 || compilation.rootNames[0] !== parsed.fileNames[0]) {
+  if (!compilation.rootNames.includes(parsed.fileNames[0])) {
     throw new Error("Compilation must match the declared optional config");
   }
   if (!compilation.inputHashes || !compilation.emittedHashes ||

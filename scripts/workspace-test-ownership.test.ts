@@ -164,7 +164,8 @@ describe("workspace test ownership", () => {
     const manifest = JSON.parse(fs.readFileSync(new URL("../packages/safe-bash/package.json", import.meta.url), "utf8"));
     expect(manifest.name).toBe("@poe-platform/safe-bash");
     expect(manifest.private).toBe(true);
-    expect(manifest.scripts.postbuild).toContain("build-optional-cli.mjs");
+    expect(manifest.scripts.build).toContain("build-optional-cli.mjs");
+    expect(manifest.scripts.postbuild).toBeUndefined();
     expect(fs.existsSync(new URL("../packages/safe-bash-optional/package.json", import.meta.url))).toBe(false);
     const fileSystem = createFsFromVolume(Volume.fromJSON({
       "/repo/package.json": JSON.stringify({ workspaces: ["packages/*"] }),

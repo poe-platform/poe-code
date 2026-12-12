@@ -733,20 +733,19 @@ export async function buildPackage({ root = packageRoot, args = [], profile = "d
     assert.ok(!parsed.options.declarationDir || parsed.options.declarationDir === join(root, "dist"), "optional declarations must remain in dist");
   }
   const errors = [...command.errors, ...(configuration.error ? [configuration.error] : []), ...parsed.errors];
-  let admitted = parsed.fileNames;
   if (optional) {
     const baseConfig = ts.readConfigFile(join(root, "tsconfig.build.json"), inputs.host.readFile);
     const base = ts.parseJsonConfigFileContent(baseConfig.config ?? {}, inputs.host, root, undefined, join(root, "tsconfig.build.json"));
     assert.ok(!base.projectReferences?.length, "project references are not supported by the guarded one-shot build");
     errors.push(...(baseConfig.error ? [baseConfig.error] : []), ...base.errors);
-    admitted = [...new Set([...base.fileNames, ...parsed.fileNames])];
+    parsed.fileNames = [...new Set([...base.fileNames, ...parsed.fileNames])];
   }
   const formatHost = { getCanonicalFileName: path => path, getCurrentDirectory: () => root, getNewLine: () => "\n" };
   const report = diagnostics => write((parsed.options.pretty ? ts.formatDiagnosticsWithColorAndContext : ts.formatDiagnostics)(diagnostics, formatHost));
   if (errors.length) { report(errors); return { status: 1, rootNames: parsed.fileNames, emittedFiles: [], ...(optional ? inputs.bindings() : {}) }; }
   const peerPaths = inputs.admitPeer();
   if (peerPaths) parsed.options.paths = { ...parsed.options.paths, ...peerPaths };
-  inputs.admitSources(admitted);
+  inputs.admitSources(parsed.fileNames);
   const emittedFiles = [];
   let emissionFailed = false, emissionFailure;
   const host = {

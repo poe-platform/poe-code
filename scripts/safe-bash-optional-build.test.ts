@@ -455,6 +455,12 @@ describe("optional-owned compiled graph", () => {
     expect(volume.existsSync(optional + "/dist/opt-in")).toBe(false);
   });
 
+  it("stages optional outputs from the aggregate core and optional compilation", async () => {
+    const { compilation, options } = fixture();
+    compilation.rootNames.unshift(core + "/src/index.ts");
+    await expect(buildOptionalPackage(options)).resolves.toMatchObject({ status: 0 });
+  });
+
   it("rejects a different compiler root even when emitted files are present", async () => {
     const { volume, compilation, options } = fixture();
     compilation.rootNames = [core + "/src/index.ts"];

@@ -12,7 +12,7 @@ import { docxRunColor } from "./docx-color.js";
 import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 import { nextDocxTab } from "./docx-tab-stops.js";
 
-export interface DocxStoryStyle { autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; color?: string | undefined; fontFamily?: DocxFontFamily | undefined }
+export interface DocxStoryStyle { autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export interface DocxStoryLine<Image> {
   height: number;
@@ -78,7 +78,7 @@ export class DocxStoryContent<Image = never> {
     if (!text) return;
     this.bounds.add(text, style);
     const last = this.parts.at(-1);
-    if (last && "text" in last && last.size === style.size && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.strike === style.strike && last.color === style.color && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
+    if (last && "text" in last && last.size === style.size && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
   simple(instruction: string, style: DocxStoryStyle = {}): void {
@@ -190,7 +190,7 @@ export class DocxStoryLines<Image = never> {
     this.width = Math.max(0, this.width); this.textX = this.width;
   }
   add(text: string, style: DocxStoryStyle = {}): void {
-    if (this.style.size !== style.size || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.fontFamily !== style.fontFamily) {
+    if (this.style.size !== style.size || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
       this.flushText(); this.textX = this.width; this.style = style;
     }
     const font = style.fontFamily === "Arial" || style.fontFamily === "Caladea" || style.fontFamily === "Carlito" || style.fontFamily === "NotoSerif"
@@ -223,7 +223,7 @@ export class DocxStoryLines<Image = never> {
     }
   }
   private flushText(): void {
-    if (this.line) this.runs.push({text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: !!this.style.underline, strike: !!this.style.strike, color: this.style.color, fontFamily: this.style.fontFamily});
+    if (this.line) this.runs.push({text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: !!this.style.underline, strike: !!this.style.strike, color: this.style.color, highlight: this.style.highlight, fontFamily: this.style.fontFamily});
     this.line = "";
   }
   addImage(image: Image, width: number, height: number): void {

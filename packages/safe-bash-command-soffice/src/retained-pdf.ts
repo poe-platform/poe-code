@@ -105,6 +105,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;
         const style: DocxStoryStyle = run, size = style.size ?? 11, baseline = baselines[index]!;
+        if (style.highlight) {
+          const {ascent, descent} = docxHighlightMetrics(size, !!style.bold, !!style.italic, style.fontFamily);
+          const width = docxRunWidth(run.text, size, !!style.bold, !!style.italic, style.fontFamily);
+          const highlight = style.highlight;
+          const color = typeof highlight === "string" ? [0, 2, 4].map(offset => parseInt(highlight.slice(offset, offset + 2), 16) / 255).join(" ") : "1 1 0";
+          await pdf.append(`q\n${color} rg\n${left + run.x} ${baseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
+        }
         const color = style.color ?? "000000";
         const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
         await pdf.append(`q\n${rgb} rg\nBT\n1 0 0 1 ${left + run.x} ${baseline} Tm\n`);

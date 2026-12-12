@@ -34,7 +34,7 @@ import { docxSmallCaps } from "./docx-small-caps.js";
 import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
 import { docxMathBox, docxMathFont, docxMathSize, docxMathRise } from "./docx-math.js";
-import { docxRunHighlight } from "./docx-highlight.js";
+import { docxRunHighlight, docxNoteHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxShading } from "./docx-shading.js";
@@ -323,6 +323,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
             const decoration = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "u");
             const underline = decoration ? docxRunUnderline(attribute(decoration, "val")) : 0;
+            const background = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "highlight");
+            const highlight = background ? docxNoteHighlight(attribute(background, "val")) : undefined;
             for (const node of run.children) {
               if (kind === "endnote" && node.localName === "endnoteRef") {
                 styles.push({start: text.length, end: text.length + marker.length, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size});
@@ -330,8 +332,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               }
               if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }
               if (node.localName === "br" || node.localName === "cr") {
-                styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, underline, color: inherited.color});
-                text += "\n"; lines?.add("\n", {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, underline: !!underline, ...(size === undefined ? {} : {size})});
+                styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, underline, highlight, color: inherited.color});
+                text += "\n"; lines?.add("\n", {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size})});
                 continue;
               }
               if (node.localName === "tab") { text += "\t"; lines?.add("\t"); continue; }
@@ -343,8 +345,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
                 while (end > start && " \t\r\n".includes(node.text[end - 1]!)) end--;
               }
               const value = node.text.slice(start, end);
-              styles.push({preserveSpace: space === "preserve", start: text.length, end: text.length + value.length, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, underline, color: inherited.color});
-              text += value; lines?.add(value, {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, underline: !!underline, ...(size === undefined ? {} : {size})});
+              styles.push({preserveSpace: space === "preserve", start: text.length, end: text.length + value.length, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, underline, highlight, color: inherited.color});
+              text += value; lines?.add(value, {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size})});
             }
           }
           if (kind === "endnote") {
@@ -1023,6 +1025,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const font = runFont(family, "bold" in run && run.bold, "italic" in run && run.italic, run.text), x = layout.left + run.x;
         const paint = "color" in run ? run.color : undefined;
         const color = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : rgb(0, 0, 0);
+        if ("highlight" in run && run.highlight) {
+          const {ascent, descent} = docxHighlightMetrics(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
+          page.drawRect({x, y: baselines[index]! - descent, width: font.widthOfTextAtSize(run.text, size), height: ascent + descent,
+            fill: typeof run.highlight === "string" ? rgb(parseInt(run.highlight.slice(0, 2), 16) / 255, parseInt(run.highlight.slice(2, 4), 16) / 255, parseInt(run.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
+        }
         page.drawText(run.text, {x, y: baselines[index]!, size, font, color});
         if ("strike" in run && run.strike) {
           const metrics = docxSingleStrike(size, "bold" in run && run.bold, "italic" in run && run.italic, family), y = baselines[index]! + metrics.offset;

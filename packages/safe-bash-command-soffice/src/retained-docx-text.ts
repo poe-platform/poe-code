@@ -23,7 +23,7 @@ import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
 import { docxFontHeight, rtfSuperscript } from "./docx-font-height.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
-import { docxRunHighlight } from "./docx-highlight.js";
+import { docxRunHighlight, docxNoteHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxShading } from "./docx-shading.js";
@@ -943,6 +943,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
             const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), paragraphs = new RetainedSpans(storage, signal);
             let markers = 0, length = 0, family = 0, underline = 0, labelRun = 0n, labelFamily = 0;
+            let highlight: string | undefined;
             for (let index = note.open + 1; index < note.end; index++) {
               const token = await noteXml.token(index);
               if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(await literal("\x1e")); length++; }
@@ -961,8 +962,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   await content.add(await literal(name === "endnoteRef" ? "\0" : name === "br" ? "\f" : "\v")); length++;
                 }
                 if (name === "tab") { await content.add(tab); length++; }
-                if (name === "r") { family = Number(await noteFonts?.get(BigInt(element.first * 3)) ?? 0n); underline = 0; }
+                if (name === "r") { family = Number(await noteFonts?.get(BigInt(element.first * 3)) ?? 0n); underline = 0; highlight = undefined; }
                 if (name === "u") underline = docxRunUnderline(setting);
+                if (name === "highlight") highlight = docxNoteHighlight(setting);
                 const properties = await noteRuns?.get(BigInt(element.name.start)) ?? 0n;
                 const halfPoints = Number((properties >> 5n) & 2047n);
                 if (name === `${kind}Ref`) { markers++; labelRun = properties; labelFamily = family; }
@@ -971,6 +973,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
                   view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(16, Number(Boolean(properties & 2n))); view.setFloat64(24, Number(Boolean(properties & 4n))); view.setFloat64(72, halfPoints / 2); bytes[89] = family; bytes[87] = underline; bytes[86] = Number(Boolean(properties & (1n << 42n)));
                   if ((properties >> 17n) & 33554431n) bytes.set(encoder.encode((Number((properties >> 17n) & 33554431n) - 1).toString(16).padStart(6, "0")), 80);
+                  if (highlight) { bytes[88] = 2; view.setUint32(48, parseInt(highlight, 16)); }
                   const position = await storage.append(bytes); await styles.add({position, size: bytes.length});
                   await content.add(span); length += span.size;
                 }
@@ -1043,8 +1046,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               firstLine = lines.lines.length;
               if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error("DOCX footnotes do not fit on page");
             };
-            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = false, bold = false, italic = false, color?: string, strike = false) => {
-              const decoder = new TextDecoder(), style = {bold, italic, strike, fontFamily, underline, color, ...(fontSize ? {size: fontSize} : {})};
+            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = false, bold = false, italic = false, color?: string, strike = false, highlight?: string) => {
+              const decoder = new TextDecoder(), style = {bold, italic, strike, fontFamily, underline, color, highlight, ...(fontSize ? {size: fontSize} : {})};
               for await (const bytes of read({position: note.position + start, size})) {
                 const parts = decoder.decode(bytes, {stream: true}).split("\x1e");
                 for (const [index, part] of parts.entries()) {
@@ -1059,7 +1062,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const bytes = await storage.read(styles.position + offset, 112), view = new DataView(bytes.buffer, bytes.byteOffset, 112);
               const start = view.getFloat64(0), size = view.getFloat64(8);
               await add(cursor, start - cursor);
-              await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72), bytes[87] === 1, Boolean(view.getFloat64(16)), Boolean(view.getFloat64(24)), bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined, Boolean(bytes[86]));
+              await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72), bytes[87] === 1, Boolean(view.getFloat64(16)), Boolean(view.getFloat64(24)), bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined, Boolean(bytes[86]), bytes[88] === 2 ? view.getUint32(48).toString(16).padStart(6, "0") : undefined);
               cursor = start + size;
             }
             await add(cursor, note.size - cursor);

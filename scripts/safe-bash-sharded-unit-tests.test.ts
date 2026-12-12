@@ -170,19 +170,6 @@ describe("safe-bash sharded unit runner", () => {
     for (const file of shards[0].files) expect(after[0].fileKeys[file]).not.toBe(before[0].fileKeys[file]);
   });
 
-  it.each(["SAFE_BASH_TEST_BASH", "SAFE_BASH_TEST_BASH_SHA256"])("includes native oracle identity %s in both cache levels", key => {
-    const fileSystem = createSafeBashFixture();
-    const root = "/repo/packages/safe-bash";
-    const shards = partitionSafeBashTestShards(root, ["src/a.test.ts"], { fileSystem });
-    const before = computeSafeBashShardKeys(root, shards, { fileSystem, env: {} });
-    const configured = computeSafeBashShardKeys(root, shards, { fileSystem, env: { [key]: "first" } });
-    const changed = computeSafeBashShardKeys(root, shards, { fileSystem, env: { [key]: "second" } });
-    expect(configured[0].key).not.toBe(before[0].key);
-    expect(changed[0].key).not.toBe(configured[0].key);
-    expect(configured[0].fileKeys["src/a.test.ts"]).not.toBe(before[0].fileKeys["src/a.test.ts"]);
-    expect(changed[0].fileKeys["src/a.test.ts"]).not.toBe(configured[0].fileKeys["src/a.test.ts"]);
-  });
-
   it("hashes new source inputs without historical admission metadata", () => {
     const fileSystem = createSafeBashFixture();
     const root = "/repo/packages/safe-bash";

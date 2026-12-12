@@ -43,9 +43,7 @@ for (const [name, source, expected] of cases) test(name, async () => {
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(source);
-    // Bash 3.2 strips export assignment values from $_; target Bash 5.2
-    // retains the expanded argument. Keep this assertion portable on macOS.
-    if (expected !== undefined && process.env.SAFE_BASH_TEST_BASH) assert.equal(oracle.stdout, expected);
+    if (expected !== undefined) assert.equal(oracle.stdout, expected);
     assert.equal(result.stdout, expected ?? oracle.stdout);
     assert.equal(result.stderr, oracle.stderr);
     assert.equal(result.exitCode, oracle.status);

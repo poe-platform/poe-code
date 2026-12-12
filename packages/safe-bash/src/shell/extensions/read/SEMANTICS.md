@@ -294,10 +294,12 @@ The case compares status 142, partial array bytes, and the next read; it does no
 compare elapsed milliseconds. The child has a 2-second kill guard and 64-KiB
 output bound. Authentication occurs before and after that asynchronous case.
 
-Native prerequisites are explicit `SAFE_BASH_TEST_BASH` and
-`SAFE_BASH_TEST_BASH_SHA256`. If both are absent, native cases have named skips.
-If either is supplied, invalid/missing path, hash, or version fails rather than
+The original live tests required explicit `SAFE_BASH_TEST_BASH` and
+`SAFE_BASH_TEST_BASH_SHA256`. With both absent, native cases had named skips.
+If either was supplied, invalid/missing path, hash, or version failed rather than
 silently skipping. Acceptance was run with both supplied and zero skips.
+Current tests read recorded results without a native executable or environment
+prerequisites.
 
 Initial TDD: 43 native assertions passed; the absent product import failed. A
 minimal executable stub then produced 41 behavioral failures and one passing

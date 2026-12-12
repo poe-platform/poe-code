@@ -31,19 +31,19 @@ The primary executable SHA256 is
 The observations used `LC_ALL=C` and
 `PATH=/__safe_bash_oracle_no_path__`, with the existing bounded authenticated
 helper's invocation settings. Only a temporary copy's version qualification was
-adapted for capture. The shared `trap/oracle.ts` remains unchanged. Its 5.2
-prerequisite policy is not silently changed for other extensions.
+adapted for capture. The shared `trap/oracle.ts` now reads recorded results
+without a native executable or environment prerequisites.
 
 ## Original 5.2 native binding (historical)
 
 The original tests reused `tests/shell/extensions/trap/oracle.ts`. Both explicit
-`SAFE_BASH_TEST_BASH` and `SAFE_BASH_TEST_BASH_SHA256` are required for live tests.
-Both absent skips only native cases; partial, malformed, inaccessible, wrong-hash,
-or wrong-version prerequisites fail. The reference is Bash 5.2.37 with C locale,
+`SAFE_BASH_TEST_BASH` and `SAFE_BASH_TEST_BASH_SHA256` were required for live tests.
+Both absent skipped only native cases; partial, malformed, inaccessible, wrong-hash,
+or wrong-version prerequisites failed. The reference was Bash 5.2.37 with C locale,
 authenticated by SHA256
 `f5b331844c67482075aea7883153127668cc67f83a60a7b4362cc8469a9dc77d`.
-The authenticated helper bounds executable hashing, process time, and output.
-There is no implicit executable path and no replacement oracle.
+The authenticated helper bounded executable hashing, process time, and output.
+There was no implicit executable path and no replacement oracle.
 
 The bounded regular `builtins/mapfile.def` in the root-provided Bash 5.2.37 source
 was inspected. Its `mapfile`, `run_callback`, and `mapfile_builtin` functions agree

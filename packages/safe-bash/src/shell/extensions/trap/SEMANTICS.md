@@ -105,11 +105,12 @@ accepted-combination cross-product is inferred from these source controls.
 
 ## Evidence, September 4, 2026
 
-Native tests require both `SAFE_BASH_TEST_BASH` and
-`SAFE_BASH_TEST_BASH_SHA256`. With both absent, only native comparisons skip:
-66 tests pass and 118 are explicitly skipped. Partial, malformed, unavailable,
-wrong-version or hash-mismatched prerequisites fail; no system Bash fallback is
-used. Modern qualification used GNU Bash
+The original live tests required both `SAFE_BASH_TEST_BASH` and
+`SAFE_BASH_TEST_BASH_SHA256`. With both absent, only native comparisons skipped:
+66 tests passed and 118 were explicitly skipped. Partial, malformed, unavailable,
+wrong-version or hash-mismatched prerequisites failed; no system Bash fallback was
+used. Current tests read recorded results without a native executable or
+environment prerequisites. Modern qualification used GNU Bash
 5.2.37(1)-release, aarch64-apple-darwin25.4.0, built by the root coordinator from
 the official archive, executable SHA256
 `f5b331844c67482075aea7883153127668cc67f83a60a7b4362cc8469a9dc77d`.

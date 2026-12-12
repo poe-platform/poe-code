@@ -1,3 +1,4 @@
+import { PdfWatermark } from "./pdf-watermark.js";
 import { docxHighlightMetrics, docxDoubleStrikeWidth, docxFontStrike } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
@@ -327,6 +328,7 @@ export class RetainedPdf {
     const unicode = unicodeMappings.size > 0;
     const {title, subject, keywords, author, creator, filterOptions, width = 612, height = 792} = options;
   let selectedPages: number[] | undefined;
+  let watermark: PdfWatermark | undefined;
   let pageMode: string | undefined;
   let pageLayout: string | undefined;
   let magnification: unknown, zoom: unknown;
@@ -344,6 +346,8 @@ export class RetainedPdf {
       if (initialView === 1 || initialView === "1") pageMode = "UseOutlines";
       else if (initialView === 2 || initialView === "2") pageMode = "UseThumbs";
       pageLayout = pdfPageLayout(unwrap("PageLayout"));
+      const watermarkText = unwrap("Watermark");
+      if (typeof watermarkText === "string" && watermarkText) watermark = new PdfWatermark(watermarkText, signal);
       const bookmarks = unwrap("ExportBookmarks");
       if (bookmarks === false || bookmarks === "false") outlineCount = 0;
       const range = unwrap("PageRange"), requestedVersion = unwrap("SelectPdfVersion");
@@ -376,6 +380,10 @@ export class RetainedPdf {
     signal.throwIfAborted();
     const ref = embedTrueTypeFontInCos(fontObjects, font, resource.glyphs);
     fontResources += `/${resource.name} ${ref.objectNumber} 0 R `;
+  }
+  if (watermark) {
+    const ref = embedTrueTypeFontInCos(fontObjects, watermark.font, watermark.glyphs);
+    fontResources += `/WatermarkFont ${ref.objectNumber} 0 R `;
   }
   const fonts = `/Body 4 0 R /Heading 5 0 R /Italic ${italicFont} 0 R /BoldItalic ${italicFont + 1} 0 R ${fontResources}${unicode ? `/Unicode ${unicodeFont} 0 R ` : ""}`;
   const archiveFonts = new Map<ReturnType<typeof docxFontName>, ReturnType<typeof pdfaStandardFont>>();
@@ -534,8 +542,9 @@ export class RetainedPdf {
         for (let line = first; line < first + count; line++) yield encoder.encode(`/ShapedLine${line} ${firstShapedLine + line} 0 R `);
         yield encoder.encode('>>');
         const graphicsStates = Number(await pageGraphicsStates.get(BigInt(page)));
-        if (graphicsStates) {
+        if (graphicsStates || watermark) {
           yield encoder.encode(' /ExtGState << ');
+          if (watermark) yield encoder.encode('/WatermarkAlpha << /ca 0.5 /CA 0.5 >> ');
           yield* readChain(storage, graphicsStates, signal);
           yield encoder.encode('>>');
         }
@@ -555,7 +564,21 @@ export class RetainedPdf {
       }
       let length = 0; for await (const bytes of pageBody()) length += bytes.length;
       yield {objectNumber: 6 + index * 2, generationNumber: 0, body: {length, chunks: pageBody()}};
-      yield { ...object(7 + index * 2, cosDict({})), stream: { length: Number(await pages.get(BigInt((selectedPages?.[index] ?? index) * 4 + 1))), chunks: readChain(storage, Number(await pages.get(BigInt((selectedPages?.[index] ?? index) * 4))), signal) } };
+      const size = await pageSize(page) ?? {width, height};
+      async function* content() {
+        if (watermark) yield encoder.encode("q\n");
+        yield* readChain(storage, Number(await pages.get(BigInt(page * 4))), signal);
+        if (watermark) {
+          yield encoder.encode("\nQ\n");
+          for (const chunk of watermark.content(size.width, size.height)) {signal.throwIfAborted(); yield encoder.encode(chunk);}
+        }
+      }
+      let contentLength = Number(await pages.get(BigInt(page * 4 + 1)));
+      if (watermark) {
+        contentLength += 5;
+        for (const chunk of watermark.content(size.width, size.height)) contentLength += encoder.encode(chunk).length;
+      }
+      yield {...object(7 + index * 2, cosDict({})), stream: {length: contentLength, chunks: content()}};
     }
     for (let line = 0; line < shapedLineCount; line++) {
       signal.throwIfAborted();

@@ -1,7 +1,8 @@
+import { PdfWatermark } from "./pdf-watermark.js";
 import { PdfOutline } from "./pdf-outline.js";
 import { usePdfa, writePdfa } from "./pdfa.js";
 import { useTaggedPdf, writePdfStructure } from "./pdf-tags.js";
-import { PdfDocument, cosArray, cosNumber, cosName, dictSet, dictGet, dictDelete, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
+import { PdfDocument, dictGet, dictSet, dictDelete, cosName, cosDict, cosNumber, cosArray, embedTrueTypeFontInCos, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
 
 /** Parse ordered, one-based page selections without coercing malformed input. */
 export function pdfPageIndices(range: string, pageCount: number): number[] {
@@ -95,6 +96,26 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8
       const page = pdfDoc.getPage(0);
       const destination = pdfOpeningDestination(unwrap("Magnification"), unwrap("Zoom"), page.ref, page.height);
       if (destination) dictSet(catalog, "OpenAction", destination);
+    }
+    const watermarkText = unwrap("Watermark");
+    if (typeof watermarkText === "string" && watermarkText) {
+      const watermark = new PdfWatermark(watermarkText);
+      const font = embedTrueTypeFontInCos(pdfDoc.cos, watermark.font, watermark.glyphs);
+      for (const page of pdfDoc.getPages()) {
+        const resources = page.getResourcesDict();
+        for (const [kind, key, value] of [
+          ["Font", "WatermarkFont", font],
+          ["ExtGState", "WatermarkAlpha", cosDict({ca: cosNumber(0.5), CA: cosNumber(0.5)})]
+        ] as const) {
+          const dictionary = pdfDoc.cos.resolveDict(dictGet(resources, kind)) ?? cosDict({});
+          dictSet(dictionary, key, value); dictSet(resources, kind, dictionary);
+        }
+        const original = page.getRawContentStream();
+        const suffix = new TextEncoder().encode("\nQ\n" + [...watermark.content(page.width, page.height)].join(""));
+        const content = new Uint8Array(2 + original.length + suffix.length);
+        content.set([113, 10]); content.set(original, 2); content.set(suffix, 2 + original.length);
+        page.setRawContentStream(content);
+      }
     }
     if (useTaggedPdf(filterOptions)) writePdfStructure(pdfDoc);
     const verVal = unwrap("SelectPdfVersion");

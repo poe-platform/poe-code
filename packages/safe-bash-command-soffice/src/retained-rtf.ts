@@ -16,6 +16,7 @@ export class RetainedRtfText {
   private readonly groups: IntegerTable;
   private readonly pages: IntegerTable;
   private readonly blocks: IntegerTable;
+  private readonly indents: IntegerTable;
   private readonly runs: IntegerTable;
   private readonly margins: IntegerTable;
   private readonly images: IntegerTable;
@@ -31,6 +32,7 @@ export class RetainedRtfText {
   private count = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.spacing = new IntegerTable(storage);
+    this.indents = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
     this.cells = new IntegerTable(storage); this.cellWidths = new IntegerTable(storage);
     this.margins = new IntegerTable(storage); this.images = new IntegerTable(storage);
@@ -51,6 +53,7 @@ export class RetainedRtfText {
     let pageNumberStart: number | undefined;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
+    let leftIndent = 0, firstLineIndent = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
     let before = 0, after = 0;
     let alignment: "center" | "right" | undefined;
@@ -83,6 +86,10 @@ export class RetainedRtfText {
       if (pageBreak) start = end = length;
       if (start === undefined) return;
       await finishRun();
+      if (!inRow && !pageBreak) {
+        await this.indents.set(BigInt(this.count * 2), BigInt(Math.abs(leftIndent) * 2 + (leftIndent < 0 ? 1 : 0)));
+        await this.indents.set(BigInt(this.count * 2 + 1), BigInt(Math.abs(firstLineIndent) * 2 + (firstLineIndent < 0 ? 1 : 0)));
+      }
       const target = inRow ? this.cells : blocks;
       if (!inRow) {
         await this.spacing.set(BigInt(this.count * 2), BigInt(before));
@@ -212,12 +219,12 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "text") {
-        alignment = step.alignment; before = step.before; after = step.after;
+        alignment = step.alignment; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; before = step.before; after = step.after;
         if (!inRow) tableBlock = undefined;
         if (step.value === "\n" && !inRow && (!pdf || step.paragraphEnd)) await paragraph();
         else {
           const whitespace = step.value.trim().length === 0;
-          if (start !== undefined || !whitespace) {
+          if (start !== undefined || !whitespace || pdf && step.value === "\n") {
             start ??= length;
             const uri = step.uri ? Number(await links.get(BigInt(step.uri)) ?? 0n) : 0;
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
@@ -227,7 +234,7 @@ export class RetainedRtfText {
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
-            if (!whitespace) end = length;
+            if (!whitespace || pdf && step.value === "\n") end = length;
           }
         }
         next = steps.next();
@@ -269,6 +276,11 @@ export class RetainedRtfText {
   async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | undefined> {
     const alignment = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5));
     return alignment === 2n ? "right" : alignment === 1n ? "center" : undefined;
+  }
+  async indent(snapshot: RetainedTextSnapshot, index: number) {
+    const at = BigInt((snapshot.firstBlock + index) * 2);
+    const left = Number(await this.indents.get(at) ?? 0n), first = Number(await this.indents.get(at + 1n) ?? 0n);
+    return {left: Math.floor(left / 2) / 20 * (left % 2 ? -1 : 1), firstLine: Math.floor(first / 2) / 20 * (first % 2 ? -1 : 1)};
   }
   async table(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedTable | undefined> {
     const at = BigInt((snapshot.firstBlock + index) * 6);

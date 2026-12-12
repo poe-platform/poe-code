@@ -1,5 +1,5 @@
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
-import { posixPath as path } from "@poe-code/safe-fs/contracts";
+import { statFusePath } from "@poe-platform/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs/contracts";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { cloneOrUpdate, fetchRef } from "./github/clone.js";
 import { createWritableCheckout } from "./github/isolation.js";

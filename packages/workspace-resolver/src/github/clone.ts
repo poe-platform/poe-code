@@ -1,5 +1,5 @@
-import { statFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
-import { posixPath as path } from "@poe-code/safe-fs/contracts";
+import { statFusePath, mkdirFusePath } from "@poe-platform/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs/contracts";
 import { UserError } from "@poe-code/user-error";
 import { assertPathHasNoSymbolicLinks } from "../path-safety.js";
 import type { ParsedLocator, WorkspaceResolverOptions } from "../types.js";

@@ -1,11 +1,11 @@
-import { mkdirFusePath, writeFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { createFs } from "../../../tests/helpers/config-filesystem.js";
 import { buildCachePath } from "./github/clone.js";
 import { assertPathHasNoSymbolicLinks } from "./path-safety.js";
 import { resolveWorkspace } from "./resolve.js";
 import { parseLocator } from "./parse.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import type { WorkspaceResolverOptions } from "./types.js";
 
 async function createOptions(

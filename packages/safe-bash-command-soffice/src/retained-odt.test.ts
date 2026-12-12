@@ -103,7 +103,8 @@ for (const extension of ["odt", "ods", "odp"]) for (const format of extension ==
       document(parseXml(new TextDecoder().decode(expectedParts.get("word/document.xml")))));
     actualParts.delete("word/document.xml"); expectedParts.delete("word/document.xml");
     assert.deepEqual(actualParts, expectedParts);
-  } else assert.deepEqual(output, expectedOutput);
+  } else if (format === "txt") assert.equal(new TextDecoder().decode(output), "Title\nBody & text\nA\tB\nC\nEnd\n");
+  else assert.deepEqual(output, expectedOutput);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), [`input.${extension}`, `input.${format}`].sort());
 });
 

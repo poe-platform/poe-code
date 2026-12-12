@@ -17,12 +17,12 @@ async function convert(input: Uint8Array, route: "command" | "file" = "file") {
       await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...sinks});
     assert.equal(result.exitCode, 0, stderr);
     assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
-    return new TextDecoder().decode(await readFuseFile(fs, "/output/input.txt")).split("\n").filter(line => line.length);
+    return new TextDecoder().decode(await readFuseFile(fs, "/output/input.txt"));
   } finally { await fs.destroy(); }
 }
 
 for (const route of ["command", "file"] as const) it(`exports the numbered fixture labels with four spaces of indentation (${route})`, async () => {
-  assert.deepEqual(await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-numbered-list.odt", import.meta.url))), route), ["    1. Alpha item", "    2. Beta item"]);
+  assert.deepEqual(await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-numbered-list.odt", import.meta.url))), route), "    1. Alpha item\n    2. Beta item\n");
 });
 
 for (const mode of ["cancel", "output-limit"] as const) it(`preserves source and previous TXT on numbering ${mode}`, async () => {
@@ -47,5 +47,5 @@ for (const external of [false, true]) it(`exports starts, restarts and nested de
   assert.deepEqual(await convert(createStoredZipArchive({
     "content.xml": encoder.encode(`<office:document-content ${ns}><office:automatic-styles>${external ? "" : styles}</office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`),
     ...(external ? {"styles.xml": encoder.encode(`<office:document-styles ${ns}><office:styles>${styles}</office:styles></office:document-styles>`)} : {})
-  })), ["Before", "Header", "    (3) Alpha", "Extra", "        1. Nested", "        2. Next nested", "    (8) Restart", "    (9) Next", "After"]);
+  })), "Before\nHeader\n    (3) Alpha\nExtra\n        1. Nested\n        2. Next nested\n    (8) Restart\n    (9) Next\nAfter\n");
 });

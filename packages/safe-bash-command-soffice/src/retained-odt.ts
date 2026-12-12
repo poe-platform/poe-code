@@ -17,7 +17,7 @@ import { retainOdtHeader } from "./retained-odt-header.js";
 import { retainOdtDocxRuns, type OdtDocxRuns } from "./retained-odt-docx-runs.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
-interface OdtOutput { readonly paragraphSeparator?: string; readonly numberedText?: boolean; readonly htmlTitle?: string; readonly docx?: OdtDocxParts; readonly blocks?: RetainedOfficeBlocks; readonly bodyFontSize?: number }
+interface OdtOutput { readonly paragraphSeparator?: string; readonly plainText?: boolean; readonly htmlTitle?: string; readonly docx?: OdtDocxParts; readonly blocks?: RetainedOfficeBlocks; readonly bodyFontSize?: number }
 
 /** ODT/ODS/ODP text, HTML and WordprocessingML: values and output spans stay in caller storage. */
 export async function retainOdtText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, options: OdtOutput = {}): Promise<SofficeSnapshot> {
@@ -31,10 +31,10 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) {
         signal.throwIfAborted();
-        if (entry.name === "content.xml" || options.numberedText && entry.name === "styles.xml" || options.blocks || options.docx) { await storage.append(bytes); size += bytes.length; }
+        if (entry.name === "content.xml" || options.plainText && entry.name === "styles.xml" || options.blocks || options.docx) { await storage.append(bytes); size += bytes.length; }
       }
       if (entry.name === "content.xml") content = { position, size };
-      if ((options.numberedText || options.blocks || options.docx) && entry.name === "styles.xml") styles = { position, size };
+      if ((options.plainText || options.blocks || options.docx) && entry.name === "styles.xml") styles = { position, size };
       if (options.blocks || options.docx) {
         const name = new TextEncoder().encode(entry.name);
         await resources.set({position: await storage.append(name), size: name.length}, {position, size});
@@ -123,7 +123,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       }
     }
     let prefixes: IntegerTable | undefined;
-    if (options.numberedText) {
+    if (options.plainText) {
       const styleXml = styles ? await open(styles) : undefined;
       try {
         const content = new OfficeXml(xml, storage, signal), definitions = styleXml ? new OfficeXml(styleXml, storage, signal) : undefined;
@@ -226,6 +226,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           continue;
         }
       }
+      // Expand after trimming so explicit breaks at paragraph edges survive.
+      if (options.plainText && token.kind === "start-name" && await name(token) === "text:line-break") yield encoder.encode("&#10;");
       if (token.kind === "text") yield* xml.read(token.range);
     }
   }
@@ -392,9 +394,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       const prefixSize = Number(await prefixes?.get(BigInt(next.value.range.start * 2 + 1)) ?? 0n);
       if (!await opening(docx && tag === "text:h")) {
         if (docx && await lists?.get(BigInt(next.value.range.start))) { await paragraphStart(tag, next.value); await markup("</w:p>"); blocks++; }
-        if (prefixSize) {
+        if (prefixSize || options.plainText && tag !== "table:table") {
           if (blocks) await add(separator);
-          await add({position: Number(await prefixes!.get(BigInt(next.value.range.start * 2))), size: prefixSize}); blocks++;
+          if (prefixSize) await add({position: Number(await prefixes!.get(BigInt(next.value.range.start * 2))), size: prefixSize});
+          blocks++;
         }
         continue;
       }
@@ -404,7 +407,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await docxRuns(tag); await markup("</w:p>"); blocks++; continue;
       }
       const block = await retainXmlText(storage, textUntil(tag), signal);
-      if (block.size || prefixSize) {
+      if (block.size || prefixSize || options.plainText) {
         if (html) {
           const element = tag === "text:h" ? "h1" : "p";
           await markup(`<${element}>`); await add(await escaped(block)); await markup(`</${element}>\n`);

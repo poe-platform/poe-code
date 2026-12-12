@@ -1410,7 +1410,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const {border, left, right, ascent, descent} = runBox;
         x += border.width + border.space;
         const color = [0, 2, 4].map(i => parseInt(border.color.slice(i, i + 2), 16) / 255).join(" ");
-        await pdf.append(`ET\nq\n${color} RG\n${border.width} w\n`);
+        await pdf.append(`ET\nq\n${border.style === "dashed" ? "0 J\n[8 2.5] 0 d\n" : ""}${color} RG\n${border.width} w\n`);
         for (const [x1, y1, x2, y2] of runBorderLines(border, left, right + border.width + border.space, y + ascent, y - descent))
           await pdf.append(`${x1} ${y1} m ${x2} ${y2} l S\n`);
         await pdf.append(`Q\nBT\n1 0 0 1 ${x} ${y} Tm\n`);

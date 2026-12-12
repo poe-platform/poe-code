@@ -1,17 +1,24 @@
 import type { DocxStoryLine } from "./docx-stories.js";
 import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 import { docxCharacterSpacing, docxRunWidth } from "./docx-run-size.js";
-import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
+import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 
-/** Compact key for the bounded run/word tables: RGB, eighth-point width, padding. */
+/** Character borders share size/color/spacing validation with single paragraph borders. */
+export function docxRunBorder(style: string | undefined, size: string | undefined, color: string | undefined, space: string | undefined): DocxParagraphBorder | undefined {
+  if (style !== "single" && style !== "dashed") return undefined;
+  const border = docxParagraphBorder("single", size, color, space)!;
+  return style === "dashed" ? {...border, style} : border;
+}
+
+/** Compact key for the bounded run/word tables: RGB, eighth-point width, five-bit padding, dashed flag. */
 export function packRunBorder(border: DocxParagraphBorder | undefined): bigint {
-  return border ? BigInt(parseInt(border.color, 16)) | BigInt(border.width * 8) << 24n | BigInt(border.space) << 32n : 0n;
+  return border ? BigInt(parseInt(border.color, 16)) | BigInt(border.width * 8) << 24n | BigInt(border.space) << 32n | (border.style === "dashed" ? 1n << 37n : 0n) : 0n;
 }
 export function unpackRunBorder(value: bigint): DocxParagraphBorder | undefined {
-  return value ? {color: Number(value & 0xffffffn).toString(16).padStart(6, "0"), width: Number(value >> 24n & 255n) / 8, space: Number(value >> 32n)} : undefined;
+  return value ? {color: Number(value & 0xffffffn).toString(16).padStart(6, "0"), width: Number(value >> 24n & 255n) / 8, space: Number(value >> 32n & 31n), ...(value & 1n << 37n ? {style: "dashed" as const} : {})} : undefined;
 }
 export function sameRunBorder(a: DocxParagraphBorder | undefined, b: DocxParagraphBorder | undefined): boolean {
-  return a?.width === b?.width && a?.space === b?.space && a?.color.toLowerCase() === b?.color.toLowerCase();
+  return a?.style === b?.style && a?.width === b?.width && a?.space === b?.space && a?.color.toLowerCase() === b?.color.toLowerCase();
 }
 /** Writer's inclusive portion rectangle ends one twip before the next edge. */
 export function runBorderLines(border: DocxParagraphBorder, left: number, right: number, top: number, bottom: number) {

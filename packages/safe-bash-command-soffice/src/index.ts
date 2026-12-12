@@ -1496,8 +1496,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const {border, left, right, ascent, descent} = runBox;
             x += border.width + border.space;
             const stroke = rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255);
-            for (const [x1, y1, x2, y2] of runBorderLines(border, left, right + border.width + border.space, y + ascent, y - descent))
-              page.drawLine({x1, y1, x2, y2, stroke, strokeWidth: border.width});
+            const content = page.getContentAst();
+            content.push({kind: "graphics-group", ops: [
+              {kind: "state-op", operator: "RG", operands: [stroke.r, stroke.g, stroke.b].map(value => cosNumber(value))},
+              {kind: "state-op", operator: "w", operands: [cosNumber(border.width)]},
+              {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
+              {kind: "state-op", operator: "d", operands: [{kind: "array", items: border.style === "dashed" ? [8, 2.5].map(value => cosNumber(value)) : []}, cosNumber(0)]},
+              ...runBorderLines(border, left, right + border.width + border.space, y + ascent, y - descent).map(([x1, y1, x2, y2]) => ({
+                kind: "path-op" as const, paint: "S" as const, segments: [{kind: "move" as const, x: x1, y: y1}, {kind: "line" as const, x: x2, y: y2}]
+              }))
+            ]});
+            page.setContentAst(content);
             runBox = undefined;
           };
           const changeRunBorder = (active: typeof styles[number] | undefined) => {

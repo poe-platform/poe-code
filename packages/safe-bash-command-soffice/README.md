@@ -34,7 +34,9 @@ from `<s>`, `<strike>`, and inline `text-decoration:line-through` stays on its a
 text, including nested styles, spaces, and wrapped lines.
 HTML PDF paragraphs honor inline CSS `line-height`: absolute lengths set a minimum
 height that grows for taller text, while numbers and percentages scale the font's
-line metrics. Default paragraphs keep 115% spacing and their authored margins.
+line metrics. Paragraphs inherit line height through containing elements; explicit
+child values override it, while `normal` retains the inherited value, matching
+Writer import. Default paragraphs keep 115% spacing and their authored margins.
 Paragraph `background-color` fills the line area within the left and right margins,
 including wrapped lines and page breaks. `transparent` clears the fill; following
 paragraphs keep their own background.

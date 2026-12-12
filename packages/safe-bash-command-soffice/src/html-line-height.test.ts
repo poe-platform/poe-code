@@ -54,5 +54,5 @@ test("HTML line-height retains CSS units, precedence, defaults and independent m
     assert.equal(block!.spaceBefore, 2);
     assert.equal(block!.spaceAfter, 6);
   }
-  assert.deepEqual(parseHtmlBlocks('<p style="line-height:2;line-height:normal">A</p>')[0]!.lineSpacing, {line: 276, rule: "auto"});
+  assert.deepEqual(parseHtmlBlocks('<p style="line-height:2;line-height:normal">A</p>')[0]!.lineSpacing, {line: 480, rule: "auto"});
 });

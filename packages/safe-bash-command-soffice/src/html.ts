@@ -72,7 +72,7 @@ const hidden = new Set(["head", "script", "style", "template"]);
 const boundaries = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
 const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
-type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "highlight" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike" | "underline"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment"> & { firstLine?: number };
+type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "highlight" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike" | "underline"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment" | "lineSpacing"> & { firstLine?: number };
 
 function cssColor(value: CssNode | undefined): string | undefined {
   if (value?.type === "Function" && ident.decode(value.name).toLowerCase() === "rgb") {
@@ -170,6 +170,20 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
       // zero heights and values outside its signed-integer guard are ignored.
       if (unit === "px" && (size < 1 || size >= 0x7fffffff / 2)) return;
       result.size = unit === "px" ? Math.trunc(size) * 0.75 : size;
+    } else if (property === "line-height") {
+      // Writer's normal creates no spacing item, leaving the inherited value intact.
+      if (value?.type === "Number" || value?.type === "Percentage") {
+        const number = Number(value.value), line = Math.round(number * (value.type === "Number" ? 240 : 2.4));
+        if (number < 0 || !Number.isSafeInteger(line) || line > 2147483647) return;
+        result.lineSpacing = {line, rule: "auto"};
+      } else {
+        const length = value?.type === "Dimension" ? cssLength(value) : undefined;
+        if (length === undefined || length < 0) return;
+        // Writer imports absolute CSS lengths as minimum, not exact, heights.
+        const line = Math.round(length * 20);
+        if (!Number.isSafeInteger(line) || line > 2147483647) return;
+        result.lineSpacing = {line, rule: "atLeast"};
+      }
     } else if (property === "text-indent") {
       const length = cssLength(value);
       if (length === undefined) return;
@@ -217,36 +231,12 @@ function paragraphStyle(style: string): Pick<DocBlock, "spaceBefore" | "spaceAft
       if (declaration.important) important.add(property);
       return;
     }
-    if (!["margin", "margin-top", "margin-bottom", "margin-left", "margin-right", "line-height"].includes(property)) return;
-    if (property === "line-height") {
-      if (important.has(property) && !declaration.important) return;
-      const values = declaration.value.children.toArray(), value = values[0];
-      if (values.length !== 1) return;
-      if (value?.type === "Identifier" && ident.decode(value.name).toLowerCase() === "normal") {
-        result.lineSpacing = {line: 276, rule: "auto"};
-      } else if (value?.type === "Number" || value?.type === "Percentage") {
-        const number = Number(value.value), line = Math.round(number * (value.type === "Number" ? 240 : 2.4));
-        if (number < 0 || !Number.isSafeInteger(line) || line > 2147483647) return;
-        result.lineSpacing = {line, rule: "auto"};
-      } else if (value?.type !== "Dimension") return;
-      if (value?.type !== "Dimension") {
-        if (declaration.important) important.add(property);
-        return;
-      }
-    }
+    if (!["margin", "margin-top", "margin-bottom", "margin-left", "margin-right"].includes(property)) return;
     const values = declaration.value.children.toArray().map(value => {
       const length = cssLength(value);
       return length !== undefined && length >= 0 ? length : undefined;
     });
     if (!values.length || values.length > (property === "margin" ? 4 : 1) || values.some(value => value === undefined)) return;
-    if (property === "line-height") {
-      // Writer imports absolute CSS lengths as minimum, not exact, heights.
-      const line = Math.round(values[0]! * 20);
-      if (!Number.isSafeInteger(line) || line > 2147483647) return;
-      result.lineSpacing = {line, rule: "atLeast"};
-      if (declaration.important) important.add(property);
-      return;
-    }
     if ((property === "margin" || property === "margin-left") && (!important.has("margin-left") || declaration.important)) {
       const left = property === "margin" ? values[3] ?? values[1] ?? values[0]! : values[0]!;
       result.indent = {...result.indent, left, firstLine: 0};
@@ -404,7 +394,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     } else {
       if (kind === "paragraph" && !preformatted) style = { size: 12, fontFamily: "Times-Roman", ...style };
       if ((style.bold !== undefined || style.italic !== undefined || style.fontFamily || style.color || style.highlight || style.size !== undefined || style.verticalAlign || style.uri || style.strike || style.underline) && value) {
-        const { verticalAlign, firstLine: ignoredFirstLine, ...run } = style;
+        const { verticalAlign, firstLine: ignoredFirstLine, lineSpacing: ignoredLineSpacing, ...run } = style;
         const size = style.size ?? (kind === "heading" ? 18 : 11);
         // Writer HTML uses HTML_ESC_PROP=80, HTML_ESC_SUPER=33 and HTML_ESC_SUB=-8, in twips.
         styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...run, ...(style.strike ? { fontStrike: true } : {}),
@@ -516,7 +506,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (tag === "br" && !exit) append("\n", style);
     } else if (boundaries.has(tag) || tag === "body") {
       flush();
-      spacing = tag === "p" && !exit ? paragraph : {};
+      spacing = tag === "p" && !exit ? {...paragraph, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
       leftMargin = margin;
       if (tag === "p" && pageBreakBefore) blocks.push({kind: "pageBreakBefore"});
       alignment = style.alignment;

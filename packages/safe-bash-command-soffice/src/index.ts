@@ -1504,6 +1504,25 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               offset = end;
             }
           }
+          // Soft-wrap spaces retain their decoration without emitting text or
+          // participating in line measurement and justification.
+          if (lineIndex < lines.length - 1 && !manualBreaks.has(lineIndex)) {
+            while (text[offset] === " ") {
+              while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
+              const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
+              const paintSize = (active?.size ?? size) * (active?.verticalAlign ? 0.65 : 1);
+              const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+              const paint = active?.underlineColor ?? active?.color;
+              const stroke = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color;
+              if (active?.underline === 4) addWave(active, x + width, paintSize, 0, stroke);
+              const single = active?.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily) : undefined;
+              const double = active?.underline === 2 ? docxDoubleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily) : undefined;
+              for (const shift of double?.offsets ?? (active?.underline === 1 ? [single ? -single.offset : paintSize * (active.underlineOffset ?? -0.1)] : []))
+                page.drawLine({x1: x, x2: x + width, y1: y + shift, y2: y + shift, stroke, strokeWidth: single?.width ?? double?.width ?? paintSize * 0.05});
+              x += width;
+              offset++;
+            }
+          }
           finishWave();
           finishLink();
         }

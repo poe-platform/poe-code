@@ -164,7 +164,7 @@ for (const route of ["command", "file"] as const) it(`decorates a wrap space onl
     const body = changes + `<text:p>${start}${word}${changedSpace ? " " + end : end + " "}${tail}</text:p>`;
     const marked = await convert(document(body, styles), route);
     assert.deepEqual(marked.body, plain.body, "decorations preserve all glyphs and positions");
-    if (!changedSpace) assert.deepEqual(marked.paths, authored.paths, "authored underlines keep their existing wrap extent");
+    if (changedSpace) assert.deepEqual(marked.paths, authored.paths, "authored and revision underlines retain the same selected wrap space");
     const last = marked.body[41]!, space = marked.body.find(g => g.unicode === " ")!;
     const right = last.matrix[4] + last.advanceWidth + (changedSpace ? space.advanceWidth : 0);
     const endpoints = marked.paths.map(path => {

@@ -15,12 +15,14 @@ async function convert(source: string, mode: typeof modes[number]) {
   if (mode === "command" || mode === "file") {
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input.rtf", input);
-    const result = mode === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}})
+    let stderr = "";
+    const errors = {async write(value: Uint8Array) { stderr += new TextDecoder().decode(value); }};
+    const result = mode === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout: {async write() {}}, stderr: errors})
       : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(args), signal: new AbortController().signal,
-        stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
+        stdin: toByteSource(""), stdout: {async write() {}}, stderr: errors
       });
-    assert.equal(result.exitCode, 0);
+    assert.equal(result.exitCode, 0, stderr);
     assert.deepEqual(await readFuseFile(fs, "/input.rtf"), original);
     output = await readFuseFile(fs, "/output/input.pdf");
   } else {
@@ -108,7 +110,8 @@ it(`restarts waves on wrapped ${kind} lines (${mode})`, async () => {
     assert.ok(Math.abs(start.x - glyphs[0]!.matrix[4]) < 0.001);
     const last = glyphs.findIndex(g => g.unicode === "P");
     const selected = last < 0 ? glyphs : glyphs.slice(0, last).filter(g => g.unicode !== " ");
-    const right = selected.at(-1)!.matrix[4] + selected.at(-1)!.advanceWidth;
+    const right = selected.at(-1)!.matrix[4] + selected.at(-1)!.advanceWidth
+      + (kind === "body" && last < 0 ? actual.glyphs.find(g => g.unicode === " ")!.advanceWidth : 0);
     assert.ok(end.x >= right - 0.1 && end.x < right + 2.7);
   }
 });
@@ -146,4 +149,53 @@ it("cancels during wave emission without publishing partial output", async t => 
   assert.equal(curves, 1, "path generation stops at its cancellation checkpoint");
   assert.deepEqual(await readFuseFile(fs, "/input.rtf"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+});
+
+
+// Recorded LibreOffice WASM 24.8.8: a 180pt Arial 24pt body line ends
+// at 237.400 (single) / 238.500 (wave) after three retained selected spaces.
+for (const mode of modes)
+for (const size of [12, 24])
+for (const spaces of [1, 3])
+for (const ending of ["wrap", "manual", "paragraph"] as const)
+it(`retains only automatic body-wrap decoration: ${size}pt, ${spaces} spaces, ${ending} (${mode})`, async () => {
+  const source = (underline: string) => prefix.replace("\\paperw12240", `\\paperw${2880 + size * 150}`)
+    + `\\dntblnsbdb\\fs${size * 2} ${underline} HHHH HHHH${" ".repeat(spaces)}${ending === "manual" ? "\\line " : ending === "paragraph" ? "\\par " : ""}HHHH}`;
+  const plain = await convert(source("\\ulnone"), mode);
+  assert.equal(plain.paths.length, 0);
+  assert.equal(new Set(plain.glyphs.map(g => g.baselineY)).size, 2);
+  for (const underline of ["\\ul", "\\ulwave"]) {
+    const actual = await convert(source(underline), mode);
+    assert.deepEqual(actual.glyphs, plain.glyphs, "decoration leaves text, fonts and glyph positions unchanged");
+    const baseline = actual.glyphs[0]!.baselineY;
+    const last = actual.glyphs.filter(g => g.baselineY === baseline).at(-1)!;
+    const space = plain.glyphs.find(g => g.unicode === " ")!.advanceWidth;
+    const right = last.matrix[4] + last.advanceWidth + (ending === "wrap" ? space * spaces : 0);
+    const paths = actual.paths.filter(p => p.segments[0]?.kind === "move" && Math.abs(p.segments[0].y - baseline + size * 2.6 / 24) < 0.001);
+    const end = paths.at(-1)!.segments.at(-1)!;
+    assert.ok("x" in end);
+    assert.ok(end.x >= right - 0.1 && end.x < right + (underline === "\\ul" ? 0.1 : size * 5.2 / 24 + 0.1), `${underline}: expected end near ${right}, got ${end.x}`);
+  }
+});
+
+for (const mode of modes)
+for (const underline of ["\\ul", "\\ulwave", "\\ulw"])
+it(`honors selected, unselected and differently sized wrap gaps (${underline}, ${mode})`, async () => {
+  const source = (control: string) => prefix.replace("\\paperw12240", "\\paperw6480")
+    + `\\dntblnsbdb\\fs48 ${control} HHHH HHHH{\\ulnone  }{\\fs24  }{\\ulnone  }HHHH}`;
+  const actual = await convert(source(underline), mode);
+  const plain = await convert(source("\\ulnone"), mode);
+  assert.deepEqual(actual.glyphs, plain.glyphs);
+  const baseline = actual.glyphs[0]!.baselineY;
+  const last = actual.glyphs.filter(g => g.baselineY === baseline).at(-1)!;
+  const right = last.matrix[4] + last.advanceWidth;
+  const space = plain.glyphs.find(g => g.unicode === " ")!.advanceWidth;
+  const gap = actual.paths.filter(p => p.segments[0]?.kind === "move" && p.segments[0].x > right);
+  assert.equal(gap.length, underline === "\\ulw" ? 0 : 1, "only the selected middle space receives a decoration");
+  if (!gap.length) return;
+  const start = gap[0]!.segments[0]!, end = gap[0]!.segments.at(-1)!;
+  assert.ok(start.kind === "move" && "x" in end);
+  assert.ok(Math.abs(start.x - right - space) < 0.001);
+  assert.ok(end.x >= right + space * 1.5 - 0.1 && end.x < right + space * 1.5 + (underline === "\\ul" ? 0.1 : 2.7));
+  assert.ok(Math.abs(start.y - baseline + 1.3) < 0.001, "gap uses its own 12pt font metrics");
 });

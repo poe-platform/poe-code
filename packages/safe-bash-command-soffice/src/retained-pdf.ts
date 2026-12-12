@@ -1383,18 +1383,25 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
         }
       }
-      // A revision's soft-wrap gap belongs to this line's decoration, but contributes no
-      // text, justification spacing, or width to the next line.
+      // Retained body spaces belong to the preceding line's decoration at a soft
+      // wrap, but add no text, justification spacing, or width to either line.
       if (!shaped && end > first && end < count && !manualBreak && await words.get(BigInt(end * 9 + 5))) {
-        const offset = Number(await words.get(BigInt(end * 9 + 6)));
-        while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
-        const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
-        if (active?.revision && (active.underline || active.strike) && !active.math && !active.image) {
-          hasRevision = true;
-          const paintSize = (active.size ?? size) * (active.verticalAlign ? 0.65 : 1);
-          const width = docxRunWidth(" ", paintSize, active.bold ?? heading, !!active.italic, active.fontFamily);
-          const color = active.color ? [0, 2, 4].map(i => parseInt(active.color!.slice(i, i + 2), 16) / 255).join(" ") : defaultPaint;
-          await decorate(active, x, x + width, 0, color);
+        let offset = Number(await words.get(BigInt(end * 9 + 6)));
+        const limit = retainGaps && !frame ? Number(await words.get(BigInt(end * 9))) : offset + 1;
+        let left = x;
+        while (offset < limit) {
+          while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
+          const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+          const next = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+          const paintSize = (active?.size ?? size) * (active?.verticalAlign ? 0.65 : 1);
+          const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (next - offset);
+          if (active && ((!frame && retainGaps) || active.revision) && (active.underline || active.strike) && !active.math && !active.image) {
+            hasRevision ||= !!active.revision;
+            const color = active.color ? [0, 2, 4].map(i => parseInt(active.color!.slice(i, i + 2), 16) / 255).join(" ") : defaultPaint;
+            await decorate(active, left, left + width, 0, color, true);
+          }
+          left += width;
+          offset = next;
         }
       }
       await finishWave();

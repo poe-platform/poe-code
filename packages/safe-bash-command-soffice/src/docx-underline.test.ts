@@ -57,6 +57,13 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
     // Every painted endpoint must be a glyph advance boundary, never the page margin.
     for (const line of lines) {
       const row = glyphs.filter(g => line.y < g.baselineY && line.y > g.baselineY - g.fontSize * 0.25);
+      const last = row.at(-1)!;
+      const right = last.matrix[4] + advance(last);
+      if (expected(" ") && Math.abs(line.left - right) < 0.001) {
+        assert.ok(Math.abs(line.right - right - advance({unicode: " ", fontSize: last.fontSize})) < 0.001, "soft-wrap decoration retains exactly one selected space");
+        assert.ok(lines.some(other => other.y === line.y && Math.abs(other.right - line.left) < 0.001), "space continues the selected word's underline");
+        continue;
+      }
       assert.ok(row.some(g => Math.abs(g.matrix[4] - line.left) < 0.001));
       assert.ok(row.some(g => Math.abs(g.matrix[4] + advance(g) - line.right) < 0.001), JSON.stringify({line, row: row.map(g => ({text: g.unicode, x: g.matrix[4], width: g.advanceWidth, baseline: g.baselineY, size: g.fontSize}))}));
     }

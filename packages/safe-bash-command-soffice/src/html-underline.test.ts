@@ -155,7 +155,13 @@ test("HTML underlines track wrapped text, spaces, colors and sizes", async () =>
     assert.ok(start?.kind === "move" && end?.kind === "line");
     assert.ok(Math.abs(path.strokeWidth - 1.3) < 0.001);
     assert.deepEqual(path.strokeColor, { r: 1, g: 0, b: 0 });
-    assert.ok(start.x >= 56.7 && end.x <= 583.651);
+    assert.ok(start.x >= 56.7);
+    if (end.x > 583.651) {
+      const row = page.glyphs.filter(g => Math.abs(g.baselineY - start.y - 2.6) < 0.001);
+      const last = row.at(-1)!;
+      assert.ok(Math.abs(start.x - last.matrix[4] - last.advanceWidth) < 0.001, "only retained wrap spaces extend past the text column");
+      assert.ok(Math.abs(end.x - start.x - 24 * 0.278) < 0.001, "one selected Arial space");
+    }
   }
   for (const glyph of page.glyphs) {
     const middle = glyph.matrix[4] + glyph.advanceWidth / 2;

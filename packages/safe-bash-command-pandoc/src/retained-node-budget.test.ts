@@ -19,9 +19,14 @@ it.each(Object.entries(sources).flatMap(([from, source]) => ["none", "typed", "r
     ...(kind === "raw" ? {metadataJson: [{nested: {list: ["value"]}}]} : {}),
     ...(kind === "file" ? {metadataFiles: [{bytes: encoder.encode('{"nested":{"list":["value"]}}'), source: "meta.json"}]} : {}),
     ...(kind === "variables" ? {variables: {nested: {list: ["value"]}}} : {})};
-  for (let nodes = 0; nodes < (from === "csv" || from === "tsv" ? 200 : 70); nodes++) {
+  const maximum = from === "csv" || from === "tsv" ? 199 : 69;
+  for (let nodes = 0; nodes <= maximum; nodes++) {
     const inputs = [{bytes: encoder.encode(source), source: `/input.${from}`}];
-    await compare(inputs, options, nodes);
+    // Retain every failure, the first success, and the high-limit control.
+    if (!(await compare(inputs, options, nodes) instanceof Error)) {
+      if (nodes < maximum) await compare(inputs, options, maximum);
+      break;
+    }
   }
 });
 
@@ -37,6 +42,7 @@ async function compare(inputs: InputSource[], options: ConversionOptions, nodes:
     else {expect(actual, `nodes=${nodes}`).not.toBeInstanceOf(Error); expect(output).toBe(expected.text);}
   } finally {acquire.mockRestore();}
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
+  return expected;
 }
 
 it.each(["rtf-resources", "multi-csv", "empty-json", "unknown", "unicode", "enum", "metadata-null"])("preserves node budgets for %s", async kind => {

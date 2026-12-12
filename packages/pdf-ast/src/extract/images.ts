@@ -20,7 +20,8 @@ import {
 import { multiplyMatrices } from "../content/evaluator.js";
 import { parseContentStream } from "../content/parser.js";
 import { evalShadingFunctionToComponents, evalShadingFunctionSteps, type PdfFunctionSource } from "../content/evaluator.js";
-import { decodePdfFilter } from "../cos/filters.js";
+import { decodePdfFilter, extractDecodeParms } from "../cos/filters.js";
+import { lzwImageSize } from "./lzw-image-size.js";
 import { ParsedCosDocument } from "../cos/parser.js";
 import type { RgbaBitmap } from "../render/raster.js";
 const cmykColorSpace = new DeviceCmykCS();
@@ -1406,6 +1407,17 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
                         const encodedBytes = encoding === "image" ? undefined
                             : (yield* extractRawJpegFromStreamSteps(doc, { kind: "stream", dict, rawBytes: node.data }, filters));
                         let byteLength = node.data.byteLength;
+                        if (filters.length === 1 && (filters[0] === "LZW" || filters[0] === "LZWDecode")) {
+                            const params = doc.resolve(dictGet(dict, "DecodeParms") ?? dictGet(dict, "DP"));
+                            const parameter = doc.resolveDict(params?.kind === "array" ? params.items[0] : params);
+                            const size = lzwImageSize(height * Math.ceil(width * csInfo.components * bitsPerComponent / 8), parameter ? extractDecodeParms(parameter, node => doc.resolve(node)) : undefined);
+                            let step = size.next(), at = 0;
+                            while (!step.done) {
+                                if (++work % 4096 === 0) { options.signal?.throwIfAborted(); yield; }
+                                step = size.next(node.data[at++]);
+                            }
+                            byteLength = step.value;
+                        }
                         if (filters.length === 1 && (filters[0] === "AHx" || filters[0] === "ASCIIHexDecode")) {
                             // Poppler reads only enough hex digits for the pixel rows, not the trailing >.
                             let digits = 2 * height * Math.ceil(width * csInfo.components * bitsPerComponent / 8);

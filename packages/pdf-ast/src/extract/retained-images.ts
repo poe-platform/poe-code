@@ -8,6 +8,9 @@ import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
 import type { PdfRetainedDocument, PdfRetainedValue } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
+import { extractDecodeParms } from "../cos/filters.js";
+import { resolveRetainedImageColor } from "./retained-color.js";
+import { lzwImageSize } from "./lzw-image-size.js";
 
 type Matrix = [number, number, number, number, number, number];
 export interface PdfImageSelection { readonly firstPage?: number; readonly lastPage?: number; readonly separateMasks?: boolean; readonly separateSoftMasks?: boolean }
@@ -23,6 +26,7 @@ export interface PdfRetainedImage {
   readonly softMaskOf?: PdfCosRef;
   readonly maskOf?: PdfCosRef;
   readonly inline: boolean;
+  /** Encoded listing size; inline LZW counts only bytes consumed by the image rows. */
   readonly byteLength: number;
   contents(options?: { native?: boolean; raw?: boolean }): AsyncGenerator<Uint8Array, void, void>;
 }
@@ -99,7 +103,30 @@ export async function* walkRetainedImages(document: PdfRetainedDocument, storage
             matrix = multiplyMatrices(transform, matrix);
           } else if (op.inlineImage) {
             const { dict, start, end } = op.inlineImage;
-            yield* occurrence(dict, activeResources, matrix, end - start,
+            let byteLength = end - start;
+            const filter = dictGet(dict, "Filter") ?? dictGet(dict, "F");
+            const onlyFilter = filter?.kind === "array" && filter.items.length === 1 ? filter.items[0] : filter;
+            if (onlyFilter?.kind === "name" && (onlyFilter.decoded === "LZW" || onlyFilter.decoded === "LZWDecode")) {
+              const width = Math.max(1, Math.round(await number(dictGet(dict, "Width") ?? dictGet(dict, "W"), 1)));
+              const height = Math.max(1, Math.round(await number(dictGet(dict, "Height") ?? dictGet(dict, "H"), 1)));
+              const mask = dictGet(dict, "ImageMask") ?? dictGet(dict, "IM");
+              const stencil = mask?.kind === "boolean" && mask.value;
+              const bits = await number(dictGet(dict, "BitsPerComponent") ?? dictGet(dict, "BPC"), stencil ? 1 : 8);
+              const components = stencil ? 1 : (await resolveRetainedImageColor(document, dictGet(dict, "ColorSpace") ?? dictGet(dict, "CS"), activeResources, storage, decodeOptions)).components;
+              const parms = dictGet(dict, "DecodeParms") ?? dictGet(dict, "DP");
+              const parameter = parms?.kind === "array" ? parms.items[0] : parms;
+              const size = lzwImageSize(height * Math.ceil(width * components * bits / 8), parameter?.kind === "dict" ? extractDecodeParms(parameter) : undefined);
+              let step = size.next();
+              scan: for await (const chunk of source.stream(start, end - start, options.signal)) {
+                for (const byte of chunk) {
+                  if (step.done) break scan;
+                  step = size.next(byte);
+                }
+              }
+              while (!step.done) step = size.next(undefined);
+              byteLength = step.value;
+            }
+            yield* occurrence(dict, activeResources, matrix, byteLength,
               (native, raw) => decodePdfStreamChunks(dict, () => source.stream(start, end - start, options.signal), { ...decodeOptions, stopBeforeImageCodec: native, raw }), undefined, true);
           } else if (op.operator === "Do" || op.operator === "gs") {
             const name = op.operands[0]; if (name?.kind !== "name") continue;

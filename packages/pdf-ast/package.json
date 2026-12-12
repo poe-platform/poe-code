@@ -55,7 +55,8 @@
     "scriptTests": [
       "scripts/pdf-export-size.test.ts",
       "scripts/workerd-pdf-ast.test.ts",
-      "scripts/pdf-duplicate-destinations.test.ts"
+      "scripts/pdf-duplicate-destinations.test.ts",
+      "scripts/pdf-inline-lzw-size.test.ts"
     ]
   },
   "devDependencies": {

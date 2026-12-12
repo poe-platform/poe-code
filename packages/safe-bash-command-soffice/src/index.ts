@@ -1004,7 +1004,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       const alignment = block.alignment, unitScale = alignment ? 1_000_000 : 1000;
       const tabStops = block.tabStops?.length ? block.tabStops : undefined;
-      const columns = stories?.columnGap !== undefined, sized = !!tabStops || !!stories || alignment !== undefined || styles.some(style => style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined);
+      const columns = stories?.columnGap !== undefined, sized = !!tabStops || !!stories || alignment !== undefined || styles.some(style => style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined);
       const maximum = columns || sized ? Math.floor(layout.contentWidth * unitScale) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
       // Scan only the following tab-delimited span; do not buffer it or cross a hard break.
       const measureTab = (start: number, styleIndex: number) => {
@@ -1023,7 +1023,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           } else {
             width += gap; gap = 0; whitespace = false;
             if (char === "." && decimal === undefined) decimal = width;
-            width += active?.start === offset && active.math ? active.math.width * runSize : docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily);
+            width += active?.image ? active.image.width : active?.start === offset && active.math ? active.math.width * runSize : docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily);
           }
           offset += char.length;
         }
@@ -1066,7 +1066,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (char === "\n") { manualBreaks.add(lines.length); lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
           } else {
             whitespace = false;
-            const next = math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            const next = active?.image ? Math.ceil(active.image.width * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
             if ((columns || sized) && word && wordUnits + next > lineMaximum(lines.length === 0 && !line)) {
               finishWord(); lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0;
@@ -1099,11 +1099,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const equations = [];
         // Layouts without page margins already anchor the default-font baseline.
         const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading);
-        let ascent = 0, descent = size * 0.25, natural = 0, covered = start;
+        let ascent = 0, descent = size * 0.25, natural = 0, covered = start, hasImage = false;
         for (let index = styleIndex; styles[index] && styles[index]!.start < end; index++) {
           const style = styles[index]!;
           if (style.end <= start) continue;
           if (style.math && style.start >= start) equations.push(style.math);
+          hasImage ||= !!style.image;
           const runSize = style.math ? docxMathSize : style.size ?? size;
           if (style.start > covered) {
             natural = Math.max(natural, docxFontHeight(size, heading));
@@ -1111,7 +1112,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           covered = Math.max(covered, style.end);
           natural = Math.max(natural, docxFontHeight(runSize, heading || !!style.bold, !!style.italic, style.fontFamily));
-          ascent = Math.max(ascent, style.math ? Math.max(textAscent + ascentOffset, style.math.ascent * runSize + docxMathRise(style.math, textAscent, textDescent))
+          ascent = Math.max(ascent, style.image ? style.image.height : style.math ? Math.max(textAscent + ascentOffset, style.math.ascent * runSize + docxMathRise(style.math, textAscent, textDescent))
             : docxParagraphAscent(runSize, heading || !!style.bold, !!style.italic, style.fontFamily) + ascentOffset);
           descent = Math.max(descent, style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, textAscent, textDescent)) : (style.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25) * runSize);
         }
@@ -1123,7 +1124,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           natural = docxFontHeight(styles[0]?.size ?? size, heading || !!styles[0]?.bold, !!styles[0]?.italic, styles[0]?.fontFamily);
           ascent = Math.max(ascent, docxParagraphAscent(styles[0]?.size ?? size, heading || !!styles[0]?.bold, !!styles[0]?.italic, styles[0]?.fontFamily) + ascentOffset);
         }
-        if (equations.length) natural = Math.max(natural, ascent + descent);
+        if (equations.length || hasImage) natural = Math.max(natural, ascent + descent);
         const extraAbove = ascent - size;
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
         const advance = docxLineAdvance(natural, spacingRule);
@@ -1220,7 +1221,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               let end = Math.min(limit, active ? active.end : style?.start ?? limit);
               // Keep standard-font spans intact and paint Unicode with its own
               // embedded face, matching the character metrics used for layout.
-              if (!active?.math && !active?.pageField) {
+              if (!active?.image && !active?.math && !active?.pageField) {
                 for (let at = offset; at < end;) {
                   const character = String.fromCodePoint(text.codePointAt(at)!);
                   if (encodeWinAnsiChar(character) === 63 && character !== "?") {
@@ -1231,11 +1232,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 }
               }
               const bold = heading || active?.bold, italic = active?.italic, runSize = active?.math ? docxMathSize : active?.size ?? size;
-              font = runFont(active?.fontFamily, bold, italic, active?.math || active?.pageField ? "" : text.slice(offset, end));
+              font = runFont(active?.fontFamily, bold, italic, active?.image || active?.math || active?.pageField ? "" : text.slice(offset, end));
               if (link?.uri !== active?.uri) finishLink();
               if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
               const part = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
-              if (active?.math) {
+              if (active?.image) {
+                const {bytes, width, height} = active.image;
+                const png = bytes[0] === 0x89 && bytes[1] === 0x50;
+                if (!png) decodeJpegImage(bytes);
+                const embedded = png ? doc.embedPng(bytes) : doc.embedJpg(bytes);
+                page.drawImage(embedded, {x, y, width, height});
+                x += width;
+              } else if (active?.math) {
                 const mathY = y + docxMathRise(active.math, textAscent, textDescent);
                 for (const run of active.math.runs) {
                   page.drawText(run.text, {x: x + run.x * runSize, y: mathY + run.y * runSize, size: run.size * runSize, font: runFont(run.symbol ? docxMathSymbolFont() : docxMathFont, false, run.italic, run.text), color});
@@ -2419,6 +2427,7 @@ function* runSofficeSteps(
         if (targetExt === "pdf") {
           if (isHtml) for (const block of blocks) {
             if (block.imageBytes) block.imageBytes = yield* renderHtmlSvg(block.imageBytes);
+            for (const style of block.styles ?? []) if (style.image) style.image.bytes = yield* renderHtmlSvg(style.image.bytes);
             for (const row of block.cellParagraphs ?? []) for (const cell of row) for (const paragraph of cell) {
               if (paragraph.image) paragraph.image.bytes = yield* renderHtmlSvg(paragraph.image.bytes);
             }

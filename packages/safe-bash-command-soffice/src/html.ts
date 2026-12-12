@@ -39,7 +39,7 @@ export interface DocBlock {
   alignment?: "center" | "right" | "both" | undefined;
   doNotExpandShiftReturn?: boolean;
   preformatted?: boolean;
-  styles?: { start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean | "double"; fontStrike?: boolean; underline?: number | undefined; underlineOffset?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | string | undefined; size?: number | undefined; baselineRise?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined }[];
+  styles?: { start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean | "double"; fontStrike?: boolean; underline?: number | undefined; underlineOffset?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | string | undefined; size?: number | undefined; baselineRise?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined; image?: {bytes: Uint8Array; width: number; height: number} }[];
   rows?: string[][];
   cellVerticals?: DocxCellVertical[][];
   cellColSpans?: number[][];
@@ -337,7 +337,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           const active = styles[styleIndex];
           const previous = normalized.at(-1);
           if (active && active.start <= offset) {
-            if (previous?.bold === active.bold && previous?.italic === active.italic && previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.highlight === active.highlight && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.strike === active.strike && previous?.underline === active.underline && previous?.end === outputOffset) previous.end++;
+            if (!active.image && !previous?.image && previous?.bold === active.bold && previous?.italic === active.italic && previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.highlight === active.highlight && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.strike === active.strike && previous?.underline === active.underline && previous?.end === outputOffset) previous.end++;
             else normalized.push({ ...active, start: outputOffset, end: outputOffset + 1 });
           }
           outputOffset++;
@@ -443,7 +443,12 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       } else if (boundaries.has(tag) || tag === "br") append(" ");
     } else if (tag === "img" && !exit && images && "attrs" in node) {
       const image = htmlDataImage(node.attrs);
-      if (image) { flush(); blocks.push(image); }
+      if (image) {
+        styles.push({start: text.length, end: text.length + 1, bold: false, italic: false,
+          size: style.size ?? 12, fontFamily: style.fontFamily ?? "Times-Roman",
+          image: {bytes: image.imageBytes!, width: image.width!, height: image.height!}});
+        text += "\uFFFC";
+      }
     } else if (tag === "pre") {
       flush();
       spacing = {};

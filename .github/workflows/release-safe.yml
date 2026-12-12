@@ -6,6 +6,7 @@ on:
     paths:
       - packages/safe-fs/**
       - packages/safe-bash/**
+      - "!packages/safe-bash/tests/**"
       - .github/workflows/release-safe.yml
       - .github/workflows/release-safe-fs.yml
       - .github/workflows/release-safe-bash.yml
@@ -39,6 +40,7 @@ on:
     paths:
       - packages/safe-fs/**
       - packages/safe-bash/**
+      - "!packages/safe-bash/tests/**"
       - .github/workflows/release-safe.yml
       - .github/workflows/release-safe-fs.yml
       - .github/workflows/release-safe-bash.yml

@@ -1,6 +1,16 @@
 name: CI safe-bash
 on:
   workflow_dispatch: {}
+  push:
+    branches:
+      - main
+    paths:
+      - packages/safe-bash/tests/**
+      - .github/workflows/ci-github-safe-bash.yml
+  pull_request:
+    paths:
+      - packages/safe-bash/tests/**
+      - .github/workflows/ci-github-safe-bash.yml
 permissions:
   contents: read
   packages: write

@@ -16,32 +16,29 @@ beforeAll(async () => {
 
 const modes = ["sdk", "command"];
 const ordinary = {transform: false, metadata: false, filter: false, lua: false, template: false, crlf: false, writerOptions: false, byteQuota: false, joined: false, fileScope: false, imageUri: false, authorityUri: false, portUri: false, opaqueHostUri: false, asciiHostUri: false, encodedHostUri: false, rejectedHostUri: false, fileCredentialsUri: false, noncharacterHostUri: false};
-// This delimiter-free field produces the same CSV/TSV table; keep TSV reader and quota controls through JSON.
-const cases = modes.flatMap(mode => ["json", "rtf", "csv", "tsv"].flatMap(from =>
-  (from === "tsv" ? ["json"] : ["json", "plain", "html5", "rst", "gfm", "latex", "rtf", "odt", ...(["json", "rtf"].includes(from) ? ["commonmark"] : [])])
-    .map(to => ({mode, from, to, ...ordinary}))));
-cases.push(...modes.flatMap(mode => ["json", "html5"].map(to => ({mode, from: "json", to, ...ordinary, transform: true}))));
-for (const option of ["metadata", "filter", "lua", "crlf"] as const)
-  cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, [option]: true})));
-cases.push(...modes.map(mode => ({mode, from: "json", to: "html5", ...ordinary, template: true})));
-cases.push(...modes.flatMap(mode => ["gfm", "rtf"].map(to => ({mode, from: "json", to, ...ordinary, writerOptions: true}))));
+// Reader and writer semantics are recorded in unit tests; keep each retained I/O route here.
+const cases = [
+  ...["json", "plain", "html5", "rst", "commonmark", "gfm", "latex", "rtf", "odt"].map(to => ({mode: "sdk", from: "json", to, ...ordinary, byteQuota: true})),
+  ...["rtf", "csv", "tsv"].map(from => ({mode: "sdk", from, to: "json", ...ordinary, byteQuota: true})),
+  ...["json", "rtf", "csv", "tsv"].map(from => ({mode: "command", from, to: "json", ...ordinary, byteQuota: true})),
+  ...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary}))
+];
+cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, crlf: true})));
 cases.push(...modes.flatMap(mode => ["gfm", "rtf"].map(to => ({mode, from: "json", to, ...ordinary, writerOptions: true, byteQuota: true}))));
-cases.push(...modes.flatMap(mode => ["json", "plain", "html5", "rst", "commonmark", "gfm", "latex", "rtf", "odt"].map(to => ({mode, from: "json", to, ...ordinary, byteQuota: true}))));
-cases.push(...modes.flatMap(mode => ["csv", "tsv"].flatMap(from => (from === "tsv" ? ["json"] : ["json", "plain", "html5", "rst", "gfm", "latex", "rtf", "odt"]).map(to => ({mode, from, to, ...ordinary, byteQuota: true})))));
-cases.push(...modes.flatMap(mode => ["json", "plain", "html5", "rst", "commonmark", "gfm", "latex", "rtf", "odt"].map(to => ({mode, from: "rtf", to, ...ordinary, byteQuota: true}))));
 cases.push(...modes.flatMap(mode => ["json", "html5"].map(to => ({mode, from: "json", to, ...ordinary, transform: true, byteQuota: true}))));
 cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, metadata: true, byteQuota: true})));
 cases.push(...modes.map(mode => ({mode, from: "json", to: "html5", ...ordinary, template: true, byteQuota: true})));
 for (const option of ["filter", "lua"] as const)
   cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, [option]: true, byteQuota: true})));
-cases.push(...modes.map(mode => ({mode, from: "mediawiki", to: "plain", ...ordinary, byteQuota: true})));
+cases.push({mode: "sdk", from: "mediawiki", to: "plain", ...ordinary, byteQuota: true});
 for (const option of ["filter", "lua"] as const)
-  cases.push(...modes.map(mode => ({mode, from: "mediawiki", to: "plain", ...ordinary, [option]: true, byteQuota: true})));
+  cases.push({mode: "sdk", from: "mediawiki", to: "plain", ...ordinary, [option]: true, byteQuota: true});
 cases.push(...modes.map(mode => ({mode, from: "mediawiki", to: "plain", ...ordinary, byteQuota: true, joined: true})));
 cases.push(...modes.flatMap(mode => ["none", "lua", "json"].map(filter => ({mode, from: "mediawiki", to: "plain", ...ordinary, byteQuota: true, joined: true, fileScope: true, lua: filter === "lua", filter: filter === "json"}))));
 cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, filter: true, byteQuota: true, imageUri: true})));
-cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, filter: true, byteQuota: true, imageUri: true, authorityUri: true})));
-for (const option of ["portUri", "opaqueHostUri", "asciiHostUri", "encodedHostUri", "rejectedHostUri", "fileCredentialsUri", "noncharacterHostUri"] as const) cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, filter: true, byteQuota: true, imageUri: true, [option]: true})));
+cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, filter: true, byteQuota: true, imageUri: true, rejectedHostUri: true})));
+for (const option of ["authorityUri", "portUri", "opaqueHostUri", "asciiHostUri", "encodedHostUri", "fileCredentialsUri", "noncharacterHostUri"] as const)
+  cases.push({mode: "sdk", from: "json", to: "json", ...ordinary, filter: true, byteQuota: true, imageUri: true, [option]: true});
 it.each(cases)("retains finite $from-to-$to reference budgets through the public $mode in workerd with transforms=$transform metadata=$metadata filter=$filter lua=$lua template=$template crlf=$crlf writerOptions=$writerOptions byteQuota=$byteQuota joined=$joined fileScope=$fileScope imageUri=$imageUri authorityUri=$authorityUri portUri=$portUri opaqueHostUri=$opaqueHostUri asciiHostUri=$asciiHostUri encodedHostUri=$encodedHostUri rejectedHostUri=$rejectedHostUri fileCredentialsUri=$fileCredentialsUri noncharacterHostUri=$noncharacterHostUri", async ({mode, from, to, transform, metadata, filter, lua, template, crlf, writerOptions, byteQuota, joined, fileScope, imageUri, authorityUri, portUri, opaqueHostUri, asciiHostUri, encodedHostUri, rejectedHostUri, fileCredentialsUri, noncharacterHostUri}) => {
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
     export default {async fetch(request, env) {

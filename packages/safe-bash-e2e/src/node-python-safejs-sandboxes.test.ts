@@ -575,7 +575,7 @@ describe("safe-bash E2E: node, safejs, python, and playwright-cli sandboxed exec
                 start.onReady();
                 const readHandle = await start.dispatch({
                   op: "open",
-                  args: ["/workspace/raw.txt", { access: "read" }],
+                  args: ["/workspace/raw.txt", 0],
                 });
                 const rawBytes = (await start.dispatch({
                   op: "read",
@@ -591,7 +591,8 @@ describe("safe-bash E2E: node, safejs, python, and playwright-cli sandboxed exec
                   op: "open",
                   args: [
                     "/workspace/py-out/reversed.txt",
-                    { access: "write", creation: "ifMissing", truncate: true, mode: 0o644 },
+                    1 | 64 | 512,
+                    0o644,
                   ],
                 });
                 await start.dispatch({
@@ -974,7 +975,7 @@ describe("safe-bash E2E: node, safejs, python, and playwright-cli sandboxed exec
                 start.onReady();
                 const hRead = await start.dispatch({
                   op: "open",
-                  args: ["/workspace/events.csv", { access: "read" }],
+                  args: ["/workspace/events.csv", 0],
                 });
                 const bytes = (await start.dispatch({
                   op: "read",

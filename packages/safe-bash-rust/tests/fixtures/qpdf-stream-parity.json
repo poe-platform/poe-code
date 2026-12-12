@@ -835,8 +835,8 @@
         }
       },
       "rewritten": {
-        "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkCnJlYWwgcGF5bG9hZA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 34 >>\n",
+        "stream": "QQD/IA==",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n",
         "javascript": {
           "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
           "dictionary": "Object is stream.  Dictionary:\n<< /Length 35 >>\n"

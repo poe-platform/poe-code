@@ -4541,7 +4541,7 @@
   },
   "private": true,
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist/opt-in && node scripts/build-optional-cli.mjs",
+    "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist && node scripts/build-optional-cli.mjs",
     "build:optional": "node ../../scripts/guard-package-dist.mjs && tsc -p tsconfig.optional.json",
     "typecheck": "node scripts/typecheck.mjs",
     "typecheck:all": "node scripts/typecheck.mjs --build",

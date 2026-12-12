@@ -964,7 +964,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const id = await value(noteXml, note, "id"), key = await literal(id ?? "");
             if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
             const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), paragraphs = new RetainedSpans(storage, signal);
-            let markers = 0, length = 0, family = 0, underline = 0, labelRun = 0n, labelFamily = 0;
+            let markers = 0, length = 0, family = 0, labelRun = 0n, labelFamily = 0;
             for (let index = note.open + 1; index < note.end; index++) {
               const token = await noteXml.token(index);
               if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(await literal("\x1e")); length++; }
@@ -991,8 +991,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   await content.add(await literal(name === "endnoteRef" ? "\0" : name === "br" ? "\f" : "\v")); length++;
                 }
                 if (name === "tab") { await content.add(tab); length++; }
-                if (name === "r") { family = Number(await noteFonts?.runs.get(BigInt(element.first * 3)) ?? 0n); underline = 0; }
-                if (name === "u") underline = docxRunUnderline(setting);
+                if (name === "r") { family = Number(await noteFonts?.runs.get(BigInt(element.first * 3)) ?? 0n); }
                 const properties = await noteRuns?.runs.get(BigInt(element.name.start)) ?? 0n;
                 const highlight = Object.values(docxNoteHighlightColors)[Number((properties >> 43n) & 31n) - 1];
                 const halfPoints = Number((properties >> 5n) & 2047n);
@@ -1000,7 +999,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (name === "t" || name === "cr" || name === "br" && setting !== "page") {
                   const span = name === "t" ? await runText(noteXml, element) : newline;
                   const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
-                  view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(16, Number(Boolean(properties & 2n))); view.setFloat64(24, Number(Boolean(properties & 4n))); view.setFloat64(72, halfPoints / 2); bytes[89] = family; bytes[87] = underline; bytes[86] = Number(Boolean(properties & (1n << 42n)));
+                  view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(16, Number(Boolean(properties & 2n))); view.setFloat64(24, Number(Boolean(properties & 4n))); view.setFloat64(72, halfPoints / 2); bytes[89] = family; bytes[87] = Number((properties >> 48n) & 3n); bytes[86] = Number(Boolean(properties & (1n << 42n)));
                   if ((properties >> 17n) & 33554431n) bytes.set(encoder.encode((Number((properties >> 17n) & 33554431n) - 1).toString(16).padStart(6, "0")), 80);
                   if (highlight) { bytes[88] = 2; view.setUint32(48, parseInt(highlight, 16)); }
                   const position = await storage.append(bytes); await styles.add({position, size: bytes.length});

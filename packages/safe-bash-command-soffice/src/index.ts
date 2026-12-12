@@ -332,8 +332,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
             const inherited = styleFonts(paragraph, run);
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
-            const decoration = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "u");
-            const underline = decoration ? docxRunUnderline(attribute(decoration, "val")) : 0;
+            const underline = inherited.underline;
             const highlight = inherited.highlight;
             for (const node of run.children) {
               if (kind === "endnote" && node.localName === "endnoteRef") {

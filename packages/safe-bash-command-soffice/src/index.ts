@@ -1511,9 +1511,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const paragraphs: NonNullable<DocBlock["cellParagraphs"]>[number][number] = block.cellParagraphs?.[rowIndex]?.[column]?.length
           ? block.cellParagraphs[rowIndex]![column]!
           : !block.htmlAutoWidth && (block.cellDirections?.[rowIndex]?.[column] || !block.cellStyles?.[rowIndex]?.[column]?.some(style => style.size !== undefined || style.highlight)) ? [] : [{left: 0, top: 0, text, styles: block.cellStyles?.[rowIndex]?.[column] ?? [], margins: [cellPadding, cellPadding]}];
-        // Inline graphics supply their own ascent; the page cursor already
-        // reserves the body baseline inset for the cell's first paragraph.
-        let extraTop = 0, paragraphTop = twipSpacing && paragraphs[0]?.styles.some(style => style.image) ? -layout.baselineInset : 0, previousAfter = 0;
+        let extraTop = 0, paragraphTop = 0, previousAfter = 0;
         return paragraphs.flatMap(paragraph => {
           if (paragraph.image) {
             const scale = Math.min(1, Math.max(1, (columnWidths?.[column] ?? colWidth) - cellPadding * 2) / paragraph.image.width);

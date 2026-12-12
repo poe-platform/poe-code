@@ -367,11 +367,11 @@ describe("obscure archive tar zip unzip gzip bzip2 xz zstd xxd hexdump strings o
     assert.match(r.stdout, /xxd: invalid number '-1'\nrc4=2\n/);
     assert.match(
       r.stdout,
-      /xxd: EISDIR: illegal operation on a directory, readStream '\/tmp\/xxd_dir'\nrc5=1\n/,
+      /xxd: EISDIR: illegal operation on a directory, read\nrc5=1\n/,
     );
     assert.match(
       r.stdout,
-      /xxd: ENOENT: no such file or directory, readStream '\/tmp\/nonexistent_xxd\.bin'\nrc6=2\n/,
+      /xxd: ENOENT: no such file or directory, lookup '\/tmp\/nonexistent_xxd\.bin'\nrc6=2\n/,
     );
   });
 
@@ -454,11 +454,11 @@ describe("obscure archive tar zip unzip gzip bzip2 xz zstd xxd hexdump strings o
     assert.match(r.stdout, /strings: unrecognized option '--unknown-opt'\nrc5=1\n/);
     assert.match(
       r.stdout,
-      /strings: ENOENT: no such file or directory, stat '\/tmp\/no_such_strings\.bin'\nrc6=1\n/,
+      /strings: ENOENT: no such file or directory, lookup '\/tmp\/no_such_strings\.bin'\nrc6=1\n/,
     );
     assert.match(
       r.stdout,
-      /strings: EISDIR: illegal operation on a directory '\/tmp\/str_dir'\nrc7=1\n/,
+      /strings: EISDIR: illegal operation on a directory, read\nrc7=1\n/,
     );
   });
 

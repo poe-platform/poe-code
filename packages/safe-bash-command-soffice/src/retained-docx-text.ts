@@ -482,12 +482,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const reference = resolveNotes.has(name);
         const characterSpacing = !reference && !math && !image ? Number(await runProperties?.spacing.get(BigInt(run.name.start)) ?? 2147483648n) - 2147483648 : 0;
         const horizontalScale = !reference && !math && !image ? Number((inherited >> 52n) & 1023n) : 0;
-        if (horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        const outline = !reference && !math && !image && Boolean(inherited & (1n << 62n));
+        if (outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold || heading), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
           view.setInt32(112, characterSpacing);
           view.setUint16(116, horizontalScale);
+          bytes[118] = Number(outline);
           view.setFloat64(96, sourceFontPosition); view.setFloat64(104, sourceFontSize);
           bytes[91] = pageField === "NUMPAGES" ? 2 : Number(!!pageField);
           bytes[86] = strike === "double" ? 2 : Number(strike);

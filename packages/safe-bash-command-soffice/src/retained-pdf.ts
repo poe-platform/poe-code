@@ -1337,6 +1337,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const color = active?.color;
             const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
             if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
+            if (active?.outline) await pdf.append(`2 Tr\n0.25 w\n${paint} RG\n1 1 1 rg\n`);
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
             const runSize = active?.math ? docxMathSize : active?.size ?? size;
@@ -1526,6 +1527,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.text("", active?.bold ?? heading, runSize, active?.italic, active?.fontFamily);
               }
             }
+            if (active?.outline) await pdf.append(`0 Tr\n${paint} rg\n`);
             if (scale !== 1) await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
             if ((active?.underline || active?.strike) && !active.math && !active.image) {
               const rise = active.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).baselineRise;

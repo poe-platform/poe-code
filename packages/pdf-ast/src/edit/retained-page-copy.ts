@@ -228,7 +228,10 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         const original = await document.objects.get(node.objectNumber, node.generationNumber);
         if (!original) return { kind: "null" };
         const type = original.value.kind === "dict" ? dictGet(original.value, "Type") : undefined;
-        if (copyCatalog && type?.kind === "name" && (type.decoded === "Page" || type.decoded === "Pages")) return { kind: "null" };
+        if (copyCatalog && type?.kind === "name" && (type.decoded === "Page" || type.decoded === "Pages")) {
+          await memo.set(BigInt(node.objectNumber), 0n);
+          return { kind: "null" };
+        }
         if (!original.stream && original.value.kind === "dict" && dictGet(original.value, "Linearized") !== undefined) mayLinearize = true;
         const reference = await store.allocate(); await memo.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));
         if (pageMap && await pageMap.get(BigInt(node.objectNumber)) === undefined) await pageMap.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));

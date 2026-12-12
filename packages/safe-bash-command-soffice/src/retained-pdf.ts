@@ -502,7 +502,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               comment = await comments!.next();
             }
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0) => {
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike = false) => {
             let chunk = "";
             const flush = async () => {
               if (!chunk) return;
@@ -516,6 +516,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (underline === 1) {
                 const {offset, width} = docxSingleUnderline(size, bold, italic, family);
                 await pdf.append(`ET\nq\n${matrix} cm\n0 0 0 RG\n${width} w\n${startX} ${runY - offset} m\n${runX} ${runY - offset} l S\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+              }
+              if (strike) {
+                const {offset, width} = docxSingleStrike(size, bold, italic, family);
+                await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} RG\n${width} w\n${startX} ${runY + offset} m\n${runX} ${runY + offset} l S\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }
               chunk = "";
             };
@@ -575,7 +579,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike === true);
               offset += length; position += length;
             }
           }

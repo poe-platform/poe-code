@@ -111,8 +111,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const advance = await pdf.text(run.text, !!style.bold, size, style.italic, style.fontFamily);
         await pdf.append("ET\n");
         if (style.underline) {
-          const bottom = baseline - size * 13 / 120;
-          await pdf.append(`${rgb} RG\n${size * 0.05} w\n${left + run.x} ${bottom} m ${left + run.x + advance} ${bottom} l S\n`);
+          const metrics = docxSingleUnderline(size, !!style.bold, !!style.italic, style.fontFamily), bottom = baseline - metrics.offset;
+          await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + run.x} ${bottom} m ${left + run.x + advance} ${bottom} l S\n`);
         }
         if (style.strike) {
           const metrics = docxFontStrike(size, !!style.bold, !!style.italic, style.fontFamily);

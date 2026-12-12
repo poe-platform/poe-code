@@ -936,7 +936,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const id = await value(noteXml, note, "id"), key = await literal(id ?? "");
             if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
             const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), paragraphs = new RetainedSpans(storage, signal);
-            let markers = 0, length = 0, family = 0, labelSize = 0, labelFamily = 0;
+            let markers = 0, length = 0, family = 0, underline = 0, labelSize = 0, labelFamily = 0;
             for (let index = note.open + 1; index < note.end; index++) {
               const token = await noteXml.token(index);
               if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(await literal("\x1e")); length++; }
@@ -954,13 +954,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (kind === "endnote" && (name === "endnoteRef" || name === "br" && setting === "page" || name === "pageBreakBefore" && [undefined, "1", "true", "on"].includes(setting))) {
                   await content.add(await literal(name === "endnoteRef" ? "\0" : name === "br" ? "\f" : "\v")); length++;
                 }
-                if (name === "r") family = Number(await noteFonts?.get(BigInt(element.first * 3)) ?? 0n);
+                if (name === "r") { family = Number(await noteFonts?.get(BigInt(element.first * 3)) ?? 0n); underline = 0; }
+                if (name === "u") underline = docxRunUnderline(setting);
                 const halfPoints = Number(((await noteSizes?.get(BigInt(element.name.start)) ?? 0n) >> 5n) & 2047n);
                 if (name === `${kind}Ref`) { markers++; labelSize = halfPoints; labelFamily = family; }
                 if (name === "t" || name === "cr" || name === "br" && setting !== "page") {
                   const span = name === "t" ? await runText(noteXml, element) : newline;
                   const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
-                  view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(72, halfPoints / 2); bytes[89] = family;
+                  view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(72, halfPoints / 2); bytes[89] = family; bytes[87] = underline;
                   const position = await storage.append(bytes); await styles.add({position, size: bytes.length});
                   await content.add(span); length += span.size;
                 }
@@ -1033,8 +1034,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               firstLine = lines.lines.length;
               if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error("DOCX footnotes do not fit on page");
             };
-            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0) => {
-              const decoder = new TextDecoder(), style = {fontFamily, ...(fontSize ? {size: fontSize} : {})};
+            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = false) => {
+              const decoder = new TextDecoder(), style = {fontFamily, underline, ...(fontSize ? {size: fontSize} : {})};
               for await (const bytes of read({position: note.position + start, size})) {
                 const parts = decoder.decode(bytes, {stream: true}).split("\x1e");
                 for (const [index, part] of parts.entries()) {
@@ -1049,7 +1050,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const bytes = await storage.read(styles.position + offset, 112), view = new DataView(bytes.buffer, bytes.byteOffset, 112);
               const start = view.getFloat64(0), size = view.getFloat64(8);
               await add(cursor, start - cursor);
-              await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72));
+              await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72), bytes[87] === 1);
               cursor = start + size;
             }
             await add(cursor, note.size - cursor);

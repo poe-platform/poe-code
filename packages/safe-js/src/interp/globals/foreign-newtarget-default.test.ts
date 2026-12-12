@@ -4,26 +4,29 @@ import { run } from "../../run.js";
 import { dump } from "../../dump.js";
 import { isSandboxClosure } from "../values.js";
 
-it.each(["Error", "TypeError", "Number", "String", "Boolean", "Object", "Array", "Date", "RegExp", "Map", "Set"].flatMap(constructor =>
-  ["function Target(){}", "const Target = (class {}).bind(null);", "const Target = (function(){}).bind(null);", "const Target = new Proxy(function(){},{});"].flatMap(target =>
-    ["7", "null", "({custom:true})"].map(prototype => ({constructor,prototype,target}))))) (
-  "uses foreign newTarget defaults: $constructor prototype=$prototype target=$target", async ({constructor,prototype,target}) => {
+it.each(["Error", "TypeError", "Number", "String", "Boolean", "Object", "Array", "Date", "RegExp", "Map", "Set"])(
+  "uses foreign newTarget defaults: %s", async constructor => {
     const constructorSource = `return [Reflect.construct,${constructor}]`;
-    // Binding allows a class target to have a replaceable prototype property.
-    // Its visible function prototype chain must not determine its realm.
-    const targetSource = `${target}Target.prototype=${prototype};Object.setPrototypeOf(Target,null);return [Target,${constructor}.prototype,Target.prototype]`;
     const nativeA = runInNewContext(`(()=>{${constructorSource}})()`);
-    const nativeB = runInNewContext(`(()=>{${targetSource}})()`);
-    const expected = nativeA[0](nativeA[1],[],nativeB[0]);
-    const expectedIndex = prototype === "({custom:true})" ? 2 : 1;
-    expect(Object.getPrototypeOf(expected)).toBe(nativeB[expectedIndex]);
     const a = (await run(constructorSource)).returnValue;
-    const b = (await run(targetSource)).returnValue;
     const getter = (await run("return Object.getPrototypeOf")).returnValue;
-    if (!Array.isArray(a) || !isSandboxClosure(a[0]) || !Array.isArray(b) || !isSandboxClosure(getter)) throw new Error("Expected SDK exports");
-    const context = {stack:[],thisValue:undefined};
-    const actual = await a[0].call([a[1],[],b[0]],context);
-    expect(await getter.call([actual],context) === b[expectedIndex]).toBe(true);
+    if (!Array.isArray(a) || !isSandboxClosure(a[0]) || !isSandboxClosure(getter)) throw new Error("Expected SDK exports");
+    for (const target of ["function Target(){}", "const Target = (class {}).bind(null);", "const Target = (function(){}).bind(null);", "const Target = new Proxy(function(){},{});"]) {
+      for (const prototype of ["7", "null", "({custom:true})"]) {
+        // Binding allows a class target to have a replaceable prototype property.
+        // Its visible function prototype chain must not determine its realm.
+        const targetSource = `${target}Target.prototype=${prototype};Object.setPrototypeOf(Target,null);return [Target,${constructor}.prototype,Target.prototype]`;
+        const nativeB = runInNewContext(`(()=>{${targetSource}})()`);
+        const expected = nativeA[0](nativeA[1],[],nativeB[0]);
+        const expectedIndex = prototype === "({custom:true})" ? 2 : 1;
+        expect(Object.getPrototypeOf(expected), targetSource).toBe(nativeB[expectedIndex]);
+        const b = (await run(targetSource)).returnValue;
+        if (!Array.isArray(b)) throw new Error("Expected SDK exports");
+        const context = {stack:[],thisValue:undefined};
+        const actual = await a[0].call([a[1],[],b[0]],context);
+        expect(await getter.call([actual],context) === b[expectedIndex], targetSource).toBe(true);
+      }
+    }
   }
 );
 

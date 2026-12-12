@@ -1,17 +1,29 @@
 {
-  "source": "safe-bash-command-qpdf streaming and buffered routes at e840fc52ef22919bfecaf5119d144874ea533c9a; PDF inputs from stream-recovery.json; native combined-inspection overrides follow qpdf 11.9.0 status and routing, retaining the established recovery diagnostics",
+  "source": "safe-bash-command-qpdf streaming and buffered routes at e840fc52ef22919bfecaf5119d144874ea533c9a; PDF inputs from stream-recovery.json; native combined-inspection overrides follow qpdf 11.9.0 status and routing, retaining the established recovery diagnostics; JavaScript route overrides verified at bc7a0a1e52 with pdf-ast 0.0.65 source: eager recovery diagnostics, terminal stream EOL exclusion, preserved embedded CRLF, and RunLength decoding",
   "cases": {
     "short": {
       "reports": {
         "--show-npages": {
           "status": 0,
           "stdout": "MQo=",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--show-xref": {
           "status": 0,
           "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUKNC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIxOAo1LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMjcwCg==",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--show-object=4": {
           "status": 3,
@@ -31,7 +43,15 @@
         "--check-linearization": {
           "status": 0,
           "stdout": "aW4ucGRmIGlzIG5vdCBsaW5lYXJpemVkCg==",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--json --json-key=pages": {
           "status": 3,
@@ -61,7 +81,11 @@
       },
       "rewritten": {
         "stream": "cSBRCg==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n",
+        "javascript": {
+          "stream": "cSBR",
+          "dictionary": "Object is stream.  Dictionary:\n<< /Length 3 >>\n"
+        }
       }
     },
     "long": {
@@ -69,12 +93,24 @@
         "--show-npages": {
           "status": 0,
           "stdout": "MQo=",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--show-xref": {
           "status": 0,
           "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUKNC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIxOAo1LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMjc0Cg==",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--show-object=4": {
           "status": 3,
@@ -94,7 +130,15 @@
         "--check-linearization": {
           "status": 0,
           "stdout": "aW4ucGRmIGlzIG5vdCBsaW5lYXJpemVkCg==",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--json --json-key=pages": {
           "status": 3,
@@ -124,7 +168,11 @@
       },
       "rewritten": {
         "stream": "cSBRCg==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n",
+        "javascript": {
+          "stream": "cSBR",
+          "dictionary": "Object is stream.  Dictionary:\n<< /Length 3 >>\n"
+        }
       }
     },
     "missing": {
@@ -132,12 +180,24 @@
         "--show-npages": {
           "status": 0,
           "stdout": "MQo=",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--show-xref": {
           "status": 0,
           "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUKNC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIxOAo1LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMjY5Cg==",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--show-object=4": {
           "status": 3,
@@ -157,7 +217,15 @@
         "--check-linearization": {
           "status": 0,
           "stdout": "aW4ucGRmIGlzIG5vdCBsaW5lYXJpemVkCg==",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--json --json-key=pages": {
           "status": 3,
@@ -187,7 +255,11 @@
       },
       "rewritten": {
         "stream": "cSBRCg==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 /Other 1 >>\n"
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 /Other 1 >>\n",
+        "javascript": {
+          "stream": "cSBR",
+          "dictionary": "Object is stream.  Dictionary:\n<< /Length 3 /Other 1 >>\n"
+        }
       }
     },
     "indirect": {
@@ -258,12 +330,24 @@
         "--show-npages": {
           "status": 0,
           "stdout": "MQo=",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--show-xref": {
           "status": 0,
           "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUKNC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIxOAo1LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMzAxCg==",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--show-object=4": {
           "status": 3,
@@ -283,7 +367,15 @@
         "--check-linearization": {
           "status": 0,
           "stdout": "aW4ucGRmIGlzIG5vdCBsaW5lYXJpemVkCg==",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--json --json-key=pages": {
           "status": 3,
@@ -313,7 +405,11 @@
       },
       "rewritten": {
         "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkCnJlYWwgcGF5bG9hZA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 34 >>\n"
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 34 >>\n",
+        "javascript": {
+          "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
+          "dictionary": "Object is stream.  Dictionary:\n<< /Length 35 >>\n"
+        }
       }
     },
     "declared": {
@@ -384,12 +480,24 @@
         "--show-npages": {
           "status": 0,
           "stdout": "MQo=",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--show-xref": {
           "status": 0,
           "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjIvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA3MAozLzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMTMwCjQvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAyMzcKNS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDMzMAo=",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--check": {
           "status": 3,
@@ -429,7 +537,11 @@
       },
       "rewritten": {
         "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkCnJlYWwgcGF5bG9hZA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 34 /Pad 0 >>\n"
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 34 /Pad 0 >>\n",
+        "javascript": {
+          "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
+          "dictionary": "Object is stream.  Dictionary:\n<< /Length 35 /Pad 0 >>\n"
+        }
       }
     },
     "original-missing": {
@@ -437,12 +549,24 @@
         "--show-npages": {
           "status": 0,
           "stdout": "MQo=",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--show-xref": {
           "status": 0,
           "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjIvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA3MAozLzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMTMwCjQvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAyMzcKNS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDMzMAo=",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--check": {
           "status": 3,
@@ -482,7 +606,11 @@
       },
       "rewritten": {
         "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkCnJlYWwgcGF5bG9hZA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Ignore 35 /Length 34 /Pad 0 >>\n"
+        "dictionary": "Object is stream.  Dictionary:\n<< /Ignore 35 /Length 34 /Pad 0 >>\n",
+        "javascript": {
+          "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
+          "dictionary": "Object is stream.  Dictionary:\n<< /Ignore 35 /Length 35 /Pad 0 >>\n"
+        }
       }
     },
     "original-indirect": {
@@ -543,12 +671,24 @@
         "--show-npages": {
           "status": 0,
           "stdout": "MQo=",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--show-xref": {
           "status": 0,
           "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjIvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSA3MAozLzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMTMwCjQvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAyMzcKNS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDMzMAo=",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--check": {
           "status": 3,
@@ -588,7 +728,11 @@
       },
       "rewritten": {
         "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkCnJlYWwgcGF5bG9hZA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 34 >>\n"
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 34 >>\n",
+        "javascript": {
+          "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
+          "dictionary": "Object is stream.  Dictionary:\n<< /Length 35 >>\n"
+        }
       }
     },
     "original-declared": {
@@ -649,12 +793,24 @@
         "--show-npages": {
           "status": 0,
           "stdout": "MQo=",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--show-xref": {
           "status": 0,
           "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUKNC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIxOAo1LzA6IHVuY29tcHJlc3NlZDsgb2Zmc2V0ID0gMjcwCg==",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--show-object=4": {
           "status": 3,
@@ -674,7 +830,15 @@
         "--check-linearization": {
           "status": 0,
           "stdout": "aW4ucGRmIGlzIG5vdCBsaW5lYXJpemVkCg==",
-          "stderr": ""
+          "stderr": "",
+          "buffered": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings\n"
+          },
+          "retained": {
+            "status": 3,
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings\n"
+          }
         },
         "--json --json-key=pages": {
           "status": 3,
@@ -704,7 +868,11 @@
       },
       "rewritten": {
         "stream": "cSBRCg==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n",
+        "javascript": {
+          "stream": "cSBR",
+          "dictionary": "Object is stream.  Dictionary:\n<< /Length 3 >>\n"
+        }
       }
     },
     "reconstructed": {
@@ -817,7 +985,11 @@
       },
       "rewritten": {
         "stream": "cSBRCg==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n",
+        "javascript": {
+          "stream": "cSBR",
+          "dictionary": "Object is stream.  Dictionary:\n<< /Length 3 >>\n"
+        }
       }
     },
     "flate": {
@@ -929,7 +1101,11 @@
       },
       "rewritten": {
         "stream": "A3ENClGA",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Filter /RunLengthDecode /Length 6 >>\n"
+        "dictionary": "Object is stream.  Dictionary:\n<< /Filter /RunLengthDecode /Length 6 >>\n",
+        "javascript": {
+          "stream": "cQ0KUQ==",
+          "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
+        }
       }
     }
   }

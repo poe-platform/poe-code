@@ -1,6 +1,5 @@
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -45,22 +44,22 @@ describe("safe-bash-command-qpdf", () => {
     }
   });
 
-  it("supports editing stream lengths with native fix-qdf", async t => {
+  it("repairs edited QDF stream lengths and offsets in memory", async () => {
     const files = new Map([["in.pdf", createNumberedPdf(1)]]);
     await runQpdfCli(["--qdf", "in.pdf", "out.pdf"], files);
     const edited = Buffer.from(files.get("out.pdf")!).toString("latin1").replace("Doc Page 1", "Edited page with longer text");
-    const fixed = spawnSync("fix-qdf", [], { input: Buffer.from(edited, "latin1") });
-    if (fixed.error && "code" in fixed.error && fixed.error.code === "ENOENT") {
-      t.skip("native fix-qdf is not installed");
-      return;
-    }
-    assert.equal(fixed.status, 0, fixed.stderr.toString());
-    const text = fixed.stdout.toString("latin1");
+    files.set("edited.pdf", Buffer.from(edited, "latin1"));
+    const fixed = await runQpdfCli(["--qdf", "edited.pdf", "fixed.pdf"], files);
+    assert.equal(fixed.exitCode, 3, fixed.stderr);
+    assert.equal(fixed.stderr, "WARNING: edited.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n");
+    const bytes = files.get("fixed.pdf")!;
+    const text = Buffer.from(bytes).toString("latin1");
     assert.ok(text.includes("trailer <<\n"));
     const startxref = text.lastIndexOf("startxref\n") + "startxref\n".length;
     const offset = Number(text.slice(startxref, text.indexOf("\n", startxref)));
     assert.equal(text.slice(offset, offset + 5), "xref\n");
-    assert.ok(PdfDocument.load(fixed.stdout).extractText().includes("Edited page with longer text"));
+    assert.ok(PdfDocument.load(bytes).extractText().includes("Edited page with longer text"));
+    assert.equal((await runQpdfCli(["--check", "fixed.pdf"], files)).exitCode, 0);
   });
 
   for (const option of ["--copy-encryption", "--encryption-file-password"]) {

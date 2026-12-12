@@ -278,7 +278,9 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
             // Header and footer substreams start at 12pt without the body's font selection.
             // Group storage offsets the index by one to retain it in an unsigned table.
             font = -1;
+            italic = false;
             bold = false;
+            underline = false;
             fontSize = 24;
             storyDepth = depth; storyKind = word; yield { kind: storyKind, active: true };
           }

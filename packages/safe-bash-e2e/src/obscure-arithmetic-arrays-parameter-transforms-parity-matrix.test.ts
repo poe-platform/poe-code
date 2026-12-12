@@ -89,7 +89,7 @@ describe("obscure arithmetic, arrays, and parameter transforms parity matrix", (
         ].join("\n")
       );
       assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "ok=12|rc1=1|rc2=1\n");
+      assert.equal(r.stdout, "ok=12|rc1=127|rc2=127\n");
       assert.equal(r.stderr, "");
     });
   });

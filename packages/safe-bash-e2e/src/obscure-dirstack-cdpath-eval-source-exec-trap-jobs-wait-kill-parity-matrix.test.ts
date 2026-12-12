@@ -191,7 +191,7 @@ echo "nohome:$?"
       assert.equal(res.stdout, "opt:2\nmany:1\nnohome:1\n");
       assert.equal(
         res.stderr,
-        "cd: -z: invalid option\ncd: too many arguments\ncd: HOME not set\n"
+        "shell: line 2: cd: -z: invalid option\ncd: usage: cd [-L|[-P [-e]]] [-@] [dir]\ncd: too many arguments\ncd: HOME not set\n"
       );
     });
   });
@@ -310,6 +310,7 @@ echo "isdir:$?"
           "source: filename argument required",
           "source: usage: source [-p path] filename [arguments]",
           ".: -x: unsupported option",
+          ".: usage: . [-p path] filename [arguments]",
           "source: /scripts_dir: is a directory",
           "",
         ].join("\n")

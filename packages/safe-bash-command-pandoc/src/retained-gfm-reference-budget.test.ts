@@ -28,7 +28,8 @@ const fixtures: Block[][] = [
   [para({t: "RawInline", c: ["html", ""]}), {t: "RawBlock", c: ["latex", "raw\n"]}]
 ];
 describe.each(["gfm", "markdown"])("%s", to => {
-it.each(fixtures.map((blocks, index) => ({blocks, index})))("retains GFM reference thresholds for fixture $index", async ({blocks}) => {
+// The alias uses the same writer; keep its pipe-containing table as a full budget control.
+it.each(fixtures.map((blocks, index) => ({blocks, index})).filter(({index}) => to === "gfm" || index === 0))("retains GFM reference thresholds for fixture $index", async ({blocks}) => {
   const wire = await writeDocument({blocks, metadata: {}, resources: []}, {to: "json"}, {});
   if (wire.kind !== "text") throw new Error("Expected JSON");
   for (const options of [{}, {wrap: "auto", columns: 8}, {wrap: "preserve", eol: "crlf"}] as Partial<ConversionOptions>[]) {
@@ -56,7 +57,7 @@ it.each(fixtures.map((blocks, index) => ({blocks, index})))("retains GFM referen
   }
 });
 
-it.each(["json", "rtf", "csv", "tsv"].flatMap(from => [undefined, 0, 5, 20].map(outputBytes => ({from, outputBytes}))))
+it.each(["json", "rtf", "csv", "tsv"].filter(from => to === "gfm" || from === "json").flatMap(from => [undefined, 0, 5, 20].map(outputBytes => ({from, outputBytes}))))
 ("preserves $from-to-GFM reference and output error order at $outputBytes", async ({from, outputBytes}) => {
   const value = "one 😀 two\nthree";
   const source = from === "json" ? JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [{t: "Str", c: value}]}]})
@@ -82,7 +83,7 @@ it.each(["json", "rtf", "csv", "tsv"].flatMap(from => [undefined, 0, 5, 20].map(
   }
 });
 
-it.each(fixtures.map((blocks, index) => ({blocks, index})))("preserves GFM expansion and output error order for fixture $index", async ({blocks}) => {
+it.each(fixtures.map((blocks, index) => ({blocks, index})).filter(({index}) => to === "gfm" || index === 0))("preserves GFM expansion and output error order for fixture $index", async ({blocks}) => {
   const wire = await writeDocument({blocks, metadata: {}, resources: []}, {to: "json"}, {});
   if (wire.kind !== "text") throw new Error("Expected JSON");
   const input = {bytes: new TextEncoder().encode(wire.text)}, conversion = {from: "json", to};
@@ -104,7 +105,8 @@ it.each(fixtures.map((blocks, index) => ({blocks, index})))("preserves GFM expan
 });
 
 describe.each(["gfm", "markdown", "gfm+pipe_tables"])("%s byte quotas", to => {
-it.each(fixtures.map((blocks, index) => ({blocks, index})))("retains GFM byte thresholds for fixture $index", async ({blocks}) => {
+// Tables are enabled by default; the alias and explicit default keep the table control.
+it.each(fixtures.map((blocks, index) => ({blocks, index})).filter(({index}) => to === "gfm" || index === 0))("retains GFM byte thresholds for fixture $index", async ({blocks}) => {
   const wire = await writeDocument({blocks, metadata: {}, resources: []}, {to: "json"}, {});
   if (wire.kind !== "text") throw new Error("Expected JSON");
   for (const outputBytes of [undefined, 0, 256]) for (const writerOptions of [{}, {wrap: "auto", columns: 8}, {wrap: "preserve", eol: "crlf"}] as Partial<ConversionOptions>[]) {

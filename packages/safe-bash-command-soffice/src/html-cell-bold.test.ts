@@ -35,7 +35,7 @@ for (const route of ["command", "file"] as const) {
     const display = await convert(`<table><tr><td><p style="font-family:Arial;font-size:12pt;margin:0">Before ${target} After</p></td></tr></table>`, route);
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "Before Target After");
     assert.deepEqual(display.glyphs.map(glyph => glyph.fontName), Array.from("Before Target After", (_, index) =>
-      bold && index >= 7 && index < 13 ? "Helvetica-Bold" : "Helvetica"));
+      bold && index >= 7 && index < 13 ? "LiberationSans-Bold" : "LiberationSans"));
   });
 
   test(`HTML cell bold ranges survive whitespace, resets, cells and rows (${route})`, async () => {

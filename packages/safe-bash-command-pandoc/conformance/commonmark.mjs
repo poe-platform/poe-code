@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { readDocument } from "../dist/index.js";
-import { parseCommonMarkSource } from "../dist/commonmark.js";
+import { parseCommonMarkSource } from "../src/commonmark.ts";
 
 const corpus = await readFile(new URL("../../../docs/pandoc/commonmark-0.31.2-examples.json", import.meta.url));
 assert.equal(createHash("sha256").update(corpus).digest("hex"), "d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20", "Pinned normative corpus bytes");

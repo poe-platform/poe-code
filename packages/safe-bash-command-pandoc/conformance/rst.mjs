@@ -1,7 +1,7 @@
 // Explicit integration lane: never imported by unit tests or product code.
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
-import {writeDocument} from "../dist/engine.js";
+import {writeDocument} from "../dist/index.js";
 const a = ["", [], []];
 const s = c => ({t: "Str", c});
 const p = (...c) => ({t: "Para", c});

@@ -25,7 +25,8 @@
     "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
     "esbuild": "0.28.1",
-    "miniflare": "4.20260708.1"
+    "miniflare": "4.20260708.1",
+    "highlight.js": "^11.11.1"
   },
   "files": [
     "dist",
@@ -34,14 +35,14 @@
   "name": "safe-bash-command-pandoc",
   "main": "dist/index.js",
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && tsc && node scripts/bundle.mjs",
+    "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc --emitDeclarationOnly && node scripts/bundle.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json && npm run typecheck:public",
     "lint": "eslint src conformance stress scripts && npm run typecheck",
     "test": "cd ../.. && vitest run --config packages/safe-bash-command-pandoc/vitest.config.ts packages/safe-bash-command-pandoc/",
     "test:unit": "cd ../.. && vitest run --config packages/safe-bash-command-pandoc/vitest.config.ts packages/safe-bash-command-pandoc/",
     "test:stress": "cd ../.. && vitest run --config packages/safe-bash-command-pandoc/stress/vitest.config.mjs",
     "pretest:conformance": "cd ../.. && npm run build:workspaces -- --workspace=safe-bash-command-pandoc",
-    "test:conformance": "node conformance/commonmark.mjs",
+    "test:conformance": "node --import tsx conformance/commonmark.mjs",
     "pretest:conformance:rst": "cd ../.. && npm run build:workspaces -- --workspace=safe-bash-command-pandoc",
     "test:conformance:rst": "node conformance/rst.mjs",
     "typecheck:public": "tsc -p tsconfig.public-types.json",
@@ -103,7 +104,6 @@
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
     "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.2",
     "@poe-code/office-xml": "npm:@poe-platform/office-xml@0.0.3",
-    "highlight.js": "^11.11.1",
     "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.1"
   },
   "private": true,

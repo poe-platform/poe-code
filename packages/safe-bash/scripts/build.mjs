@@ -7,8 +7,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import semver from "semver";
 import { assertSafeOutputDirectory } from "../../../scripts/guard-package-dist.mjs";
-import { validateBoundaries } from "./integration-inputs.mjs";
-import { assertLiteralInputPath, isHeldInputPath } from "./typecheck-integration-inputs.mjs";
+import { assertLiteralInputPath } from "./typecheck-integration-inputs.mjs";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -48,12 +47,11 @@ function below(root, path) {
 }
 
 function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
-  let boundaries;
   let sourceNames;
   const optionalSources = [];
   const inputHashes = new Map(), emittedHashes = new Map(), identities = new Map();
   const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
-  const metadataFiles = new Set(["package.json", "tsconfig.json", "tsconfig.build.json", "integration-boundaries.json"]);
+  const metadataFiles = new Set(["package.json", "tsconfig.json", "tsconfig.build.json"]);
   if (optional) metadataFiles.add("tsconfig.optional.json");
   const toolRoots = Object.values(tools).map(path => resolve(path));
   const peerMetadata = new Set();
@@ -135,22 +133,13 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
     indexedCharacters += characters;
     return names.get(foldedComponent);
   };
-  const held = path => {
-    const absolute = resolve(root, path);
-    if (below(root.toLowerCase(), absolute.toLowerCase())) {
-      assert.equal(absolute.slice(0, root.length), root, "case alias of package root");
-      const local = relative(root, absolute).split(sep).join("/");
-      if (local) {
-        assertLiteralInputPath(local);
-        return boundaries ? isHeldInputPath(local, boundaries) : false;
-      }
-    }
-    return false;
-  };
   const scope = path => {
     const absolute = resolve(root, path);
-    assert.ok(!held(absolute), "held compiler input: " + absolute);
     const local = relative(root, absolute).split(sep).join("/");
+    if (below(root.toLowerCase(), absolute.toLowerCase())) {
+      assert.equal(absolute.slice(0, root.length), root, "case alias of package root");
+      if (local) assertLiteralInputPath(local);
+    }
     if (local === "src" || local.startsWith("src/")) return "source";
     if (optional && emittedHashes.has(absolute)) return "output";
     if (metadataFiles.has(local)) return "metadata";
@@ -226,7 +215,6 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
     if (!metadata(path)?.isDirectory()) return { files, directories };
     for (const name of fileSystem.readdirSync(path).sort()) {
       const child = join(path, name);
-      if (held(child)) continue;
       const stat = metadata(child);
       if (stat?.isDirectory()) directories.push(name);
       else if (stat?.isFile()) files.push(name);
@@ -249,7 +237,6 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
       return resolve(root, path);
     },
   };
-  boundaries = validateBoundaries(JSON.parse(read(join(root, "integration-boundaries.json"), 300000)));
   return {
     host,
     bindings() {

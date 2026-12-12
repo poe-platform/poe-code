@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { discoverTests, loadBoundaries } from "./integration-inputs.mjs";
+import { discoverTests } from "./integration-inputs.mjs";
 import { reporterArguments } from "./test-reporting.mjs";
 import { planTestShards, validateShardArguments } from "./test-shards.mjs";
 
@@ -26,8 +26,7 @@ function aggregateFiles(files) {
 }
 
 export function runTests(root, args, spawn = spawnSync, fileSystem, execution) {
-  const boundaries = loadBoundaries(root, fileSystem);
-  let files = discoverTests(root, boundaries, fileSystem);
+  let files = discoverTests(root, fileSystem);
   if (args.includes("--aggregate")) {
     files = aggregateFiles(files);
     args = args.filter(argument => argument !== "--aggregate");
@@ -74,7 +73,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const aggregate = args.length === 1 && args[0] === "--aggregate";
   if ((args.length === 0 || aggregate) && process.env.SAFE_BASH_SHARD_RUNNER !== "0") {
     import("./run-sharded-unit-tests.mjs").then(({ runSafeBashShardedUnitTests }) => {
-      const files = aggregate ? aggregateFiles(discoverTests(root, loadBoundaries(root))) : undefined;
+      const files = aggregate ? aggregateFiles(discoverTests(root)) : undefined;
       if (files) console.log(`# safe-bash aggregate: ${files.length} shell and composition test files`);
       process.exitCode = runSafeBashShardedUnitTests({ root, env: process.env, execution, files });
     });

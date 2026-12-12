@@ -1,22 +1,18 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createFsFromVolume, Volume } from "memfs";
-import { discoverTests, integrationExclusions, loadBoundaries } from "./integration-inputs.mjs";
+import { discoverTests } from "./integration-inputs.mjs";
 import { parseTestExecution, runTests } from "./test.mjs";
 import { planTestShards, validateShardArguments } from "./test-shards.mjs";
 import { verifyTypecheckInputs } from "./typecheck-inputs.mjs";
 import { currentConsumerPaths, currentSourceConsumerGroups } from "../tests/plugins/qualified-current-release/consumers.mjs";
 
-const owner = "fixture producer";
-
 test("type inputs require current consumers without historical inventories", () => {
   const current = [...new Set([...currentConsumerPaths(), ...currentSourceConsumerGroups.flatMap(group => group.files)])];
   const fileSystem = createFsFromVolume(Volume.fromJSON(Object.fromEntries([
-    ["/package/integration-boundaries.json", JSON.stringify({ version: 1, heldSourceFiles: [], heldEvidenceDirectories: [], fixtureDirectories: [] })],
     ["/package/tsconfig.json", JSON.stringify({ include: ["src/**/*.ts", "tests/**/*.test.ts"], exclude: [] })],
     ...current.map(path => ["/package/" + path, "export {};"]),
   ])));
@@ -28,8 +24,6 @@ test("type inputs require current consumers without historical inventories", () 
 function shardFixture() {
   const selected = ["tests/safe-a.test.ts", "tests/safe-b.test.ts", "tests/native.test.ts"];
   const contents = new Map([
-    ["/package/integration-boundaries.json", Buffer.from(JSON.stringify(boundary))],
-    ["/package/" + fixture.owner, Buffer.from(owner)],
     ["/package/tests/safe-a.test.ts", Buffer.from("pure-a")],
     ["/package/tests/safe-b.test.ts", Buffer.from("pure-b")],
     ["/package/tests/helper.ts", Buffer.from("pure-helper")],
@@ -37,7 +31,7 @@ function shardFixture() {
   ]);
   const profile = { version: 1, unknownWeightMs: 5000, weights: { "tests/safe-a.test.ts": 10, "tests/safe-b.test.ts": 10, "tests/native.test.ts": 20 } };
   contents.set("/package/scripts/test-duration-weights.json", Buffer.from(JSON.stringify(profile)));
-  const fileSystem = { ...fileSystemFor(contents), globSync(ignoredPattern, options) { return selected.filter(path => !options.exclude(path)); } };
+  const fileSystem = { ...createFsFromVolume(Volume.fromJSON(Object.fromEntries(contents))), globSync(ignoredPattern, options) { return selected.filter(path => !options.exclude(path)); } };
   return { selected, contents, profile, fileSystem };
 }
 
@@ -147,7 +141,7 @@ test("Bash shards: failure and termination propagate without retries", () => {
 
 test("Bash shards: all four runner selections cover discovery exactly once including new files", () => {
   const specimen = shardFixture();
-  specimen.selected.push("tests/new.test.ts", "tests/review/run/source/frozen.test.ts", "tests/commands/xan-author-20260828/held.test.ts");
+  specimen.selected.push("tests/new.test.ts");
   const executed = [];
   for (let shardIndex = 0; shardIndex < 4; shardIndex++) {
     assert.equal(runTests("/package", [], (ignoredExecutable, args) => { executed.push(...args.filter(value => value.endsWith(".test.ts"))); return { status: 0 }; }, specimen.fileSystem, { shardIndex, shardCount: 4, concurrency: 2 }), 0);
@@ -163,7 +157,7 @@ test("Bash shards: empty shards do not accidentally invoke Node discovery", () =
 
 test("Bash shards: maintained discovery union is dynamic, without profile-only members", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
-  const files = discoverTests(root, loadBoundaries(root));
+  const files = discoverTests(root);
   const profile = JSON.parse(readFileSync(new URL("./test-duration-weights.json", import.meta.url)));
   const shards = planTestShards(files, profile.weights, 4, profile.unknownWeightMs);
   assert.deepEqual(shards.flatMap(shard => shard.files).sort(), files);
@@ -172,44 +166,13 @@ test("Bash shards: maintained discovery union is dynamic, without profile-only m
   assert.deepEqual(expanded.flatMap(shard => shard.files).sort(), [...files, "tests/new-unweighted-shard-control.test.ts"].sort());
 });
 
-
-const fixture = {
-  path: "tests/review/run/source",
-  owner: "tests/review/produce.mjs",
-  sha256: createHash("sha256").update(owner).digest("hex"),
-};
-const boundary = {
-  version: 1,
-  heldSourceFiles: ["src/commands/xan/argv.ts"],
-  heldEvidenceDirectories: ["tests/commands/xan-author-20260828"],
-  fixtureDirectories: [fixture],
-};
-
-
-function fileSystemFor(files) {
-  return {
-    readdirSync(path) { return [...new Set([...files.keys()].filter(file => file.startsWith(path + "/")).map(file => file.slice(path.length + 1).split("/")[0]))]; },
-    lstatSync(path) {
-      assert.ok(files.has(path) || [...files.keys()].some(file => file.startsWith(path + "/")), `unexpected admission: ${path}`);
-      return { isFile: () => files.has(path), isDirectory: () => !files.has(path), isSymbolicLink: () => false, size: files.get(path)?.length ?? 0 };
-    },
-    readFileSync(path) { assert.ok(files.has(path), `unexpected content read: ${path}`); return files.get(path); },
-  };
-}
-
-
-test("discovery preserves YQ and neighboring failures while pruning explicit data roots", () => {
-  const native = "tests/commands/regex-execution/continuation/artifacts/native";
+test("discovery keeps current tests and leaves filesystem backend suites to SafeFS", () => {
   const candidates = [
-    "tests/commands/yq-author-20260828/yq.test.ts",
-    "tests/commands/yq-author-20260828/repair-allocation-v1/repair.test.ts",
-    "tests/canonical/failing.test.ts",
-    "tests/review/run/source-neighbor/failing.test.ts",
-    `${native}-neighbor/failing.test.ts`,
-    "tests/other/artifacts/native/failing.test.ts",
-    "tests/review/run/source/tests/copied.test.ts",
-    "tests/commands/xan-author-20260828/held.test.ts",
-    `${native}/payload.test.ts`,
+    "tests/commands/current.test.ts",
+    "tests/shell/pipeline.test.ts",
+    "tests/fs-neighbor/current.test.ts",
+    "src/commands/op/op.test.ts",
+    "tests/fs/s3/current.test.ts",
   ];
   const fileSystem = {
     globSync(pattern, options) {
@@ -218,12 +181,12 @@ test("discovery preserves YQ and neighboring failures while pruning explicit dat
       return candidates.filter(path => !options.exclude(path));
     },
   };
-  assert.deepEqual(discoverTests("/package", boundary, fileSystem), candidates.slice(0, 6).sort());
+  assert.deepEqual(discoverTests("/package", fileSystem), candidates.slice(0, 4).sort());
 });
 
 test("maintained discovery includes both exact op adapter suites", () => {
   const names = ["src/commands/op/op.test.ts", "tests/commands/op-independent.test.ts"];
-  const files = discoverTests("/package", boundary, {
+  const files = discoverTests("/package", {
     globSync(patterns, options) {
       assert.deepEqual(patterns, ["tests/**/*.test.ts", names[0]]);
       return names.filter(path => !options.exclude(path));
@@ -235,24 +198,14 @@ test("maintained discovery includes both exact op adapter suites", () => {
 });
 
 test("empty discovery fails rather than reporting a green suite", () => {
-  assert.throws(() => discoverTests("/package", boundary, { globSync: () => [] }), /No test files/);
+  assert.throws(() => discoverTests("/package", { globSync: () => [] }), /No test files/);
 });
-
-test("integration exclusions retain exact files and directory boundaries", () => {
-  assert.deepEqual(integrationExclusions(boundary), [
-    "src/commands/xan/argv.ts",
-    "tests/commands/xan-author-20260828",
-    "tests/review/run/source",
-  ]);
-});
-
 
 test("aggregate runner keeps shell composition and leaves command and stress suites opt-in", () => {
   const owned = ["tests/contracts/command.test.ts", "tests/docx/tests/public-shell.test.ts", "tests/plugins/registry.test.ts", "tests/shell/parser.test.ts", "tests/worker/filesystem.test.ts"];
   const extended = ["tests/commands/python/default-runtime.test.ts", "tests/shell-stress/large.test.ts", "tests/stress/agent-capabilities-stress.test.ts"];
   const files = [...owned, ...extended].sort();
   const fileSystem = {
-    ...fileSystemFor(new Map([["/package/integration-boundaries.json", Buffer.from(JSON.stringify(boundary))], ["/package/" + fixture.owner, Buffer.from(owner)]])),
     globSync() { return [...files]; },
   };
   for (const [options, expected] of [[["--aggregate"], owned], [[], files]]) {
@@ -265,9 +218,7 @@ test("aggregate runner keeps shell composition and leaves command and stress sui
 });
 
 test("runner forwards serial options and preserves real failure status", () => {
-  const metadata = Buffer.from(JSON.stringify(boundary));
   const fileSystem = {
-    ...fileSystemFor(new Map([["/package/integration-boundaries.json", metadata], ["/package/" + fixture.owner, Buffer.from(owner)]])),
     globSync() { return ["tests/commands/yq-author-20260828/yq.test.ts"]; },
   };
   const spawn = (executable, args, options) => {
@@ -285,7 +236,6 @@ test("runner forwards serial options and preserves real failure status", () => {
 test("runner defaults to serial execution and preserves explicit concurrency overrides verbatim", () => {
   const files = ["tests/commands/yq-author-20260828/yq.test.ts", "tests/current/failing.test.ts"];
   const fileSystem = {
-    ...fileSystemFor(new Map([["/package/integration-boundaries.json", Buffer.from(JSON.stringify(boundary))], ["/package/" + fixture.owner, Buffer.from(owner)]])),
     globSync() { return [...files]; },
   };
   for (const [options, expected] of [
@@ -307,7 +257,6 @@ test("runner defaults to serial execution and preserves explicit concurrency ove
     assert.deepEqual(forwarded, options);
   }
 });
-
 
 test("built package prerequisites include nested platform conditions and preserve denials", async () => {
   const { requireBuiltPackage } = await import("./typecheck-inputs.mjs");
@@ -354,11 +303,9 @@ test("alternate typecheck emission guards output before compilation and preserve
   await assert.rejects(() => buildForTypecheck("/package", () => ({ status: 2 }), fileSystem), /Production build failed/);
 });
 
-
 test("runner exact file selection uses current discovery and retains serial execution", () => {
   const files = ["tests/commands/yq-author-20260828/yq.test.ts", "tests/current/other.test.ts"];
   const fileSystem = {
-    ...fileSystemFor(new Map([["/package/integration-boundaries.json", Buffer.from(JSON.stringify(boundary))], ["/package/" + fixture.owner, Buffer.from(owner)]])),
     globSync() { return [...files]; },
   };
   assert.equal(runTests("/package", ["--test-file=" + files[0], "--test-reporter=tap"], (executable, args) => {
@@ -370,18 +317,4 @@ test("runner exact file selection uses current discovery and retains serial exec
     assert.throws(() => runTests("/package", selection.map(file => "--test-file=" + file), () => { assert.fail("invalid selection must not spawn"); }, fileSystem), /selection/);
   }
   assert.throws(() => runTests("/package", ["--test-file=" + files[0]], () => { assert.fail("selection must not alter shards"); }, fileSystem, { shardIndex: 0, shardCount: 4, concurrency: 1 }), /selection/);
-});
-
-
-test("current discovery reads exclusion metadata without historical fixture owners", () => {
-  const boundaries = {
-    version: 1,
-    heldSourceFiles: [],
-    heldEvidenceDirectories: [],
-    fixtureDirectories: [{ path: "tests/copied/source", owner: "tests/old/capture.mjs", sha256: "0".repeat(64) }],
-  };
-  const fileSystem = createFsFromVolume(Volume.fromJSON({
-    "/package/integration-boundaries.json": JSON.stringify(boundaries),
-  }));
-  assert.deepEqual(loadBoundaries("/package", fileSystem), boundaries);
 });

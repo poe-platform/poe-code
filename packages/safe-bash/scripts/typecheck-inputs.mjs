@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { join, resolve } from "node:path";
 import { currentConsumerPaths, currentSourceConsumerGroups } from "../tests/plugins/qualified-current-release/consumers.mjs";
-import { loadBoundaries } from "./integration-inputs.mjs";
 import { readRegularInput } from "./typecheck-integration-inputs.mjs";
 import { assertSafeOutputDirectory } from "../../../scripts/guard-package-dist.mjs";
 
@@ -33,8 +32,7 @@ export function parseTypecheckArguments(args) {
 }
 
 export function verifyTypecheckInputs(root, fileSystem = fs) {
-  const boundaries = loadBoundaries(root, fileSystem);
-  const read = path => readRegularInput(root, path, 16 * 1024 * 1024, fileSystem, boundaries);
+  const read = path => readRegularInput(root, path, 16 * 1024 * 1024, fileSystem);
   const config = JSON.parse(read("tsconfig.json"));
   const consumers = currentConsumerPaths();
   for (const path of consumers) read(path);

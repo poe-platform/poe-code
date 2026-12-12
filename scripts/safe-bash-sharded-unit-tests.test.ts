@@ -18,17 +18,6 @@ function createSafeBashFixture() {
     "/repo/packages/safe-bash/tsconfig.json": JSON.stringify({
       compilerOptions: { strict: true }
     }),
-    "/repo/packages/safe-bash/integration-boundaries.json": JSON.stringify({
-      version: 1,
-      heldSourceFiles: [],
-      fixtureDirectories: [],
-      heldEvidenceDirectories: [],
-      records: []
-    }),
-    "/repo/packages/safe-bash/integration-type-inputs.json": JSON.stringify({
-      version: 1,
-      cohorts: []
-    }),
     "/repo/packages/safe-bash/src/index.ts": "export const ok = true;\n",
     "/repo/packages/safe-bash/src/a.test.ts": "import test from \"node:test\";\ntest(\"a\", () => {});\n",
     "/repo/packages/safe-bash/src/b.test.ts": "import test from \"node:test\";\ntest(\"b\", () => {});\n",
@@ -129,24 +118,15 @@ describe("safe-bash sharded unit runner", () => {
     expect(changed[0].fileKeys["src/a.test.ts"]).not.toBe(configured[0].fileKeys["src/a.test.ts"]);
   });
 
-  it("does not enter or read held source directories while hashing active inputs", () => {
+  it("hashes new source inputs without historical admission metadata", () => {
     const fileSystem = createSafeBashFixture();
     const root = "/repo/packages/safe-bash";
-    fileSystem.writeFileSync(`${root}/integration-boundaries.json`, JSON.stringify({
-      version: 1, heldSourceFiles: [], heldEvidenceDirectories: ["src/commands/held"], fixtureDirectories: []
-    }));
-    fileSystem.mkdirSync(`${root}/src/commands/held`, { recursive: true });
-    fileSystem.writeFileSync(`${root}/src/commands/held/evidence.ts`, "held payload");
-    const guarded = new Proxy(fileSystem, { get(target, property) {
-      if (property !== "readdirSync" && property !== "readFileSync") return Reflect.get(target, property);
-      const original = Reflect.get(target, property) as (...args: unknown[]) => unknown;
-      return (...args: unknown[]) => {
-        if (String(args[0]).startsWith(`${root}/src/commands/held`)) throw new Error("held payload accessed");
-        return original.apply(target, args);
-      };
-    } });
     const shards = [{ index: 0, isolate: false, files: ["src/a.test.ts"] }];
-    expect(() => computeSafeBashShardKeys(root, shards, { fileSystem: guarded, env: {} })).not.toThrow();
+    const before = computeSafeBashShardKeys(root, shards, { fileSystem, env: {} });
+    fileSystem.mkdirSync(`${root}/src/commands/new`, { recursive: true });
+    fileSystem.writeFileSync(`${root}/src/commands/new/index.ts`, "export const value = 1;");
+    const after = computeSafeBashShardKeys(root, shards, { fileSystem, env: {} });
+    expect(after[0].key).not.toBe(before[0].key);
   });
 
   it.each([

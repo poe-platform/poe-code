@@ -5,8 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createCheckCache } from "../../../scripts/check-cache.mjs";
 import { createWorkspaceBuildPlan } from "../../../scripts/build-workspaces.mjs";
-import { discoverTests, loadBoundaries } from "./integration-inputs.mjs";
-import { isHeldInputPath } from "./typecheck-integration-inputs.mjs";
+import { discoverTests } from "./integration-inputs.mjs";
 import { planTestShards } from "./test-shards.mjs";
 function defaultReporterArguments(args) {
   if (args.some(argument => argument === "--test-reporter" || argument.startsWith("--test-reporter=") || argument === "--test-reporter-destination" || argument.startsWith("--test-reporter-destination="))) return [];
@@ -33,7 +32,7 @@ const SCOPED_SAFE_BASH_ENV_KEYS = [
   "FULL_GATE_ROOT"
 ];
 
-function walkFiles(fileSystem, baseDir, relDir = "", boundaries, results = []) {
+function walkFiles(fileSystem, baseDir, relDir = "", results = []) {
   const fullDir = relDir ? path.join(baseDir, relDir) : baseDir;
   if (!fileSystem.existsSync || !fileSystem.existsSync(fullDir)) return results;
   const entries = fileSystem.readdirSync(fullDir, { withFileTypes: true })
@@ -43,10 +42,9 @@ function walkFiles(fileSystem, baseDir, relDir = "", boundaries, results = []) {
     if (entry.isDirectory() && ["tests", "test", "fixtures", "benchmarks", "docs", "examples", "integration", "conformance", "stress"].includes(entry.name)) continue;
     if (entry.name.endsWith(".tsbuildinfo") || [".test.ts", ".test.mjs", ".spec.ts", ".schema-test.ts"].some(suffix => entry.name.endsWith(suffix))) continue;
     const relPath = relDir ? path.posix.join(relDir, entry.name) : entry.name;
-    if (boundaries && isHeldInputPath(relPath, boundaries)) continue;
     assert.ok(!entry.isSymbolicLink(), `Symlink cache input: ${path.join(baseDir, relPath)}`);
     if (entry.isDirectory()) {
-      walkFiles(fileSystem, baseDir, relPath, boundaries, results);
+      walkFiles(fileSystem, baseDir, relPath, results);
     } else if (entry.isFile()) {
       results.push(relPath);
     }
@@ -102,7 +100,6 @@ export function computeSafeBashBaseDigest(root, { fileSystem = fs, env = process
   }
 
   const repositoryRoot = path.resolve(root, "../..");
-  const boundaries = loadBoundaries(root, fileSystem);
   const manifest = JSON.parse(fileSystem.readFileSync(path.join(root, "package.json"), "utf8"));
   const published = manifest.devDependencies?.["safe-bash-contracts"]?.startsWith("npm:");
   let selectedWorkspaces;
@@ -135,7 +132,7 @@ export function computeSafeBashBaseDigest(root, { fileSystem = fs, env = process
   ]);
   for (const workspace of selectedWorkspaces) {
     const directory = path.join(repositoryRoot, workspace.path);
-    const files = walkFiles(fileSystem, directory, "", workspace.name === manifest.name ? boundaries : undefined);
+    const files = walkFiles(fileSystem, directory);
     for (const file of files) inputs.add(path.posix.join(workspace.path, file));
   }
   for (const file of [...inputs].sort()) {
@@ -207,10 +204,9 @@ export function runSafeBashShardedUnitTests({
 
   let files = explicitFiles;
   if (!files) {
-    const boundaries = loadBoundaries(root, fileSystem);
-    files = discoverTests(root, boundaries, fileSystem);
+    files = discoverTests(root, fileSystem);
     console.log(
-      `# safe-bash discovery: ${files.length} active TypeScript test files; ${boundaries.fixtureDirectories.length} authenticated fixture roots; ${boundaries.heldEvidenceDirectories.length} held evidence roots`
+      `# safe-bash discovery: ${files.length} active TypeScript test files`
     );
   }
 

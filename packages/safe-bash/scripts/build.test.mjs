@@ -21,13 +21,10 @@ const globals = "interface Array<T> { length: number; } interface Boolean {} int
 function fixture(extra = {}, compilerOptions = {}) {
   const volume = Volume.fromJSON({
     [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash", type: "module" }),
-    [root + "/integration-boundaries.json"]: JSON.stringify({ version: 1, heldSourceFiles: ["src/commands/held/index.ts"], heldEvidenceDirectories: ["src/commands/held/design-evidence"], fixtureDirectories: [] }),
     [root + "/tsconfig.json"]: JSON.stringify({ compilerOptions: { target: "ES2023", module: "NodeNext", moduleResolution: "NodeNext", strict: true, types: ["node"], lib: ["ES2023"], ...compilerOptions } }),
     [root + "/tsconfig.build.json"]: JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { rootDir: "src", outDir: "dist", declaration: true, declarationMap: true, sourceMap: true }, include: ["src/**/*.ts"], exclude: ["src/excluded.ts"] }),
     [root + "/src/index.ts"]: 'export const answer: number = 42;\n',
     [root + "/src/excluded.ts"]: 'this is excluded, not silently included',
-    [root + "/src/commands/held/index.ts"]: 'HELD sentinel',
-    [root + "/src/commands/held/design-evidence/hidden.ts"]: 'HELD sentinel',
     [tools.typescriptLib + "/lib.es2023.d.ts"]: globals,
     [tools.nodeTypes + "/package.json"]: JSON.stringify({ name: "@types/node", types: "index.d.ts" }),
     [tools.nodeTypes + "/index.d.ts"]: 'declare const nodeFixture: number;\n',
@@ -77,13 +74,6 @@ for (const defect of ["none", "version", "identity", "link", "source"]) test(`bu
   assert.equal(owned.reads.some(filename => filename.includes("/node_modules/") && filename.includes("/src/")), false);
   assert.equal(owned.descriptors.size, 0);
 });
-
-function noHeldReads(owned) {
-  assert.equal(owned.reads.filter(path => path.toLowerCase().includes("/held/")).length, 0);
-  assert.equal(owned.listings.filter(path => path.toLowerCase().includes("/held")).length, 0);
-  assert.equal(owned.metadata.filter(path => path.toLowerCase().includes("/held/")).length, 0);
-  assert.equal(owned.descriptors.size, 0);
-}
 
 function afterInputRead(owned, path, action) {
   const open = owned.fileSystem.openSync;
@@ -135,10 +125,10 @@ for (const nested of [false, true]) test(`guarded compiler carries private op de
   host.getSourceFile = (path, version) => { const text = host.readFile(path); return text === undefined ? undefined : ts.createSourceFile(path, text, version, true); };
   const consumer = ts.createProgram(["/relocated/globals.d.ts", "/relocated/consumer.ts"], options, host);
   assert.deepEqual(ts.getPreEmitDiagnostics(consumer).map(diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")), []);
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
-test("build emits admitted ESM, declarations and both maps while pruning held discovery", async () => {
+test("build emits current ESM, declarations and maps without historical boundary metadata", async () => {
   const owned = fixture();
   const result = await owned.run(["--listEmittedFiles"]);
   assert.equal(result.status, 0, owned.output.join(""));
@@ -147,7 +137,7 @@ test("build emits admitted ESM, declarations and both maps while pruning held di
   assert.match(owned.memory.readFileSync(root + "/dist/index.js", "utf8"), /export const answer = 42/);
   assert.match(owned.output.join(""), /TSFILE: .*dist\/index.d.ts/);
   assert.ok(owned.reads.includes(tools.nodeTypes + "/index.d.ts"));
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("build preserves an admitted paths mapping and compiler noEmit option", async () => {
@@ -155,7 +145,7 @@ test("build preserves an admitted paths mapping and compiler noEmit option", asy
   const result = await owned.run(["--noEmit"]);
   assert.equal(result.status, 0, owned.output.join(""));
   assert.equal(owned.writes.length, 0);
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("build rejects out-of-scope imports without opening their payload", async () => {
@@ -163,7 +153,7 @@ test("build rejects out-of-scope imports without opening their payload", async (
   const result = await owned.run(["--noEmit"]);
   assert.notEqual(result.status, 0);
   assert.equal(owned.reads.includes(root + "/tests/escape.ts"), false);
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("build preserves genuine semantic diagnostics and noEmitOnError", async () => {
@@ -172,7 +162,7 @@ test("build preserves genuine semantic diagnostics and noEmitOnError", async () 
   assert.notEqual(result.status, 0);
   assert.match(owned.output.join(""), /TS2322/);
   assert.equal(owned.writes.length, 0);
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("build invokes existing dist guard before source reads or emit", async () => {
@@ -187,9 +177,10 @@ test("build invokes existing dist guard before source reads or emit", async () =
 test("build refuses a symlinked output leaf without truncating target", async () => {
   const owned = fixture();
   owned.memory.mkdirSync(root + "/dist");
-  owned.memory.symlinkSync(root + "/src/commands/held/index.ts", root + "/dist/index.js");
+  owned.memory.symlinkSync(root + "/src/excluded.ts", root + "/dist/index.js");
   await assert.rejects(owned.run(), /link|regular/i);
-  noHeldReads(owned);
+  assert.equal(owned.memory.readFileSync(root + "/src/excluded.ts", "utf8"), "this is excluded, not silently included");
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("build replaces existing outputs without a writable open that changes ctime on macOS", async () => {
@@ -215,7 +206,6 @@ test("build replaces existing outputs without a writable open that changes ctime
   assert.equal(owned.writes.includes(target), false);
   assert.equal(owned.descriptors.size, 0);
   assert.equal(owned.memory.readdirSync(root + "/dist").some(name => name.includes(".emit-")), false);
-  noHeldReads(owned);
 });
 
 test("build refuses a destination that appears while its new output is prepared", async () => {
@@ -231,7 +221,6 @@ test("build refuses a destination that appears while its new output is prepared"
   assert.equal(owned.memory.readFileSync(target, "utf8"), "other publisher");
   assert.equal(owned.descriptors.size, 0);
   assert.equal(owned.memory.readdirSync(root + "/dist").some(name => name.includes(".emit-")), false);
-  noHeldReads(owned);
 });
 
 for (const phase of ["write", "close", "rename"]) test("build preserves prior output when fresh publication fails at " + phase, async () => {
@@ -254,14 +243,13 @@ for (const phase of ["write", "close", "rename"]) test("build preserves prior ou
   assert.equal(owned.memory.readFileSync(target, "utf8"), "prior output");
   assert.equal(owned.descriptors.size, 0);
   assert.equal(owned.memory.readdirSync(root + "/dist").some(name => name.includes(".emit-")), false);
-  noHeldReads(owned);
 });
 
 test("build refuses declaration output redirection before creating any outputs", async () => {
   const owned = fixture();
   await assert.rejects(owned.run(["--declarationDir", "../escape"]), /dist|declarationDir/);
   assert.equal(owned.writes.length, 0);
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("build reports unknown compiler options without reading source payloads", async () => {
@@ -270,19 +258,7 @@ test("build reports unknown compiler options without reading source payloads", a
   assert.equal(result.status, 1);
   assert.match(owned.output.join(""), /Unknown compiler option/);
   assert.equal(owned.reads.some(path => path.startsWith(root + "/src/")), false);
-  noHeldReads(owned);
-});
-
-test("build excludes captured fixtures without opening historical owners", async () => {
-  const owned = fixture();
-  const boundary = JSON.parse(owned.memory.readFileSync(root + "/integration-boundaries.json", "utf8"));
-  boundary.fixtureDirectories.push({ path: "tests/owned-capture/data", owner: "tests/missing-owner.mjs", sha256: "0".repeat(64) });
-  owned.memory.writeFileSync(root + "/integration-boundaries.json", JSON.stringify(boundary));
-  const result = await owned.run();
-  assert.equal(result.status, 0, owned.output.join(""));
-  assert.equal(owned.reads.some(path => path.startsWith(root + "/tests/")), false);
-  assert.equal(owned.listings.includes(root + "/tests/owned-capture/data"), false);
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("build refuses transitive resurrection of an explicitly excluded source", async () => {
@@ -290,7 +266,7 @@ test("build refuses transitive resurrection of an explicitly excluded source", a
   await assert.rejects(owned.run(), /outside admitted root names/);
   assert.equal(owned.reads.includes(root + "/src/excluded.ts"), false);
   assert.equal(owned.writes.length, 0);
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("build accepts an empty project-reference list and retains four-file emit", async () => {
@@ -301,7 +277,7 @@ test("build accepts an empty project-reference list and retains four-file emit",
   const result = await owned.run();
   assert.equal(result.status, 0, owned.output.join(""));
   assert.equal(result.emittedFiles.length, 4);
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 function optionalFixture(extra = {}) {
@@ -327,10 +303,10 @@ test("optional distribution compiles core entrypoints and optional sources toget
   for (const [filename, digest] of Object.entries({ ...result.inputHashes, ...result.emittedHashes })) {
     assert.equal(digest, createHash("sha256").update(owned.memory.readFileSync(filename)).digest("hex"), filename);
   }
-  for (const filename of ["src/optional.ts", "src/commands/yes/helper.ts", "tsconfig.optional.json", "tsconfig.build.json", "tsconfig.json", "package.json", "integration-boundaries.json"]) assert.ok(result.inputHashes[root + "/" + filename], filename);
+  for (const filename of ["src/optional.ts", "src/commands/yes/helper.ts", "tsconfig.optional.json", "tsconfig.build.json", "tsconfig.json", "package.json"]) assert.ok(result.inputHashes[root + "/" + filename], filename);
   assert.ok(result.inputHashes[tools.typescriptLib + "/lib.es2023.d.ts"]);
   assert.equal(owned.reads.includes(root + "/src/excluded.ts"), false);
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("optional CLI flag selects the same fixed profile without selecting arbitrary projects", async () => {
@@ -339,7 +315,7 @@ test("optional CLI flag selects the same fixed profile without selecting arbitra
   assert.equal(result.status, 0, owned.output.join(""));
   assert.deepEqual(result.rootNames, [root + "/src/index.ts", root + "/src/optional.ts"]);
   assert.ok(result.inputHashes[root + "/tsconfig.optional.json"]);
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("default profile retains root membership, result shape, and optional exclusion", async () => {
@@ -350,7 +326,7 @@ test("default profile retains root membership, result shape, and optional exclus
   assert.deepEqual(Object.keys(result).sort(), ["emittedFiles", "rootNames", "status"]);
   assert.equal(owned.reads.some(filename => filename.endsWith("/optional.ts") || filename.includes("/commands/yes/")), false);
   assert.equal(owned.reads.includes(root + "/tsconfig.optional.json"), false);
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("optional compilation never inventories stale output as a fresh emit", async () => {
@@ -361,7 +337,7 @@ test("optional compilation never inventories stale output as a fresh emit", asyn
   assert.equal(Object.hasOwn(result.emittedHashes, root + "/dist/stale.js"), false);
   assert.notEqual(owned.memory.readFileSync(root + "/dist/optional.js", "utf8"), "prior optional");
   assert.equal(owned.memory.readFileSync(root + "/dist/stale.js", "utf8"), "stale");
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("optional diagnostics leave prior output untouched and return no eligible emits", async () => {
@@ -373,7 +349,7 @@ test("optional diagnostics leave prior output untouched and return no eligible e
   assert.deepEqual(result.emittedHashes, {});
   assert.equal(owned.memory.readFileSync(root + "/dist/optional.js", "utf8"), "previous");
   assert.equal(owned.writes.length, 0);
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("optional cancellation during an input read closes its descriptor before settling", async () => {
@@ -385,7 +361,7 @@ test("optional cancellation during an input read closes its descriptor before se
   catch (error) { caught = true; assert.equal(error, 0); }
   assert.equal(caught, true);
   assert.equal(owned.writes.length, 0);
-  noHeldReads(owned);
+  assert.equal(owned.descriptors.size, 0);
 });
 
 test("relocated op declarations preserve linked canonical contract imports", async () => {

@@ -1,6 +1,6 @@
 import { createFs, readText, directoryNames } from "../../../../tests/helpers/fuse-filesystem.js";
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { writeTaskStatus } from "./writer.js";
 import { parsePlan } from "./parser.js";

@@ -4,8 +4,8 @@ import {
   mkdirFusePath,
   symlinkFusePath,
   statFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+} from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { serializePlan } from "./plan/serialize.js";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi, onTestFinished } from "vitest";

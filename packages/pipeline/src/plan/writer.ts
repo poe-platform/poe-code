@@ -4,8 +4,8 @@ import {
   writeFuseFile,
   renameFusePath,
   removeFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+} from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { parseDocument, isMap, isSeq, type YAMLMap, type YAMLSeq } from "yaml";
 import { hasOwnErrorCode } from "../error-codes.js";
 import type { PipelineFinalizationStatus, PipelineStatus } from "../types.js";

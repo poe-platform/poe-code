@@ -1,5 +1,5 @@
 import { createFs } from "../../../../tests/helpers/fuse-filesystem.js";
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { stringify } from "yaml";
 import { runPipeline } from "./pipeline.js";

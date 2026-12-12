@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 export type PipelineStatus = "open" | "done" | "failed";
 export type PipelineFinalizationStatus = "pending" | "teardown_completed" | "completed";
 export const PIPELINE_STEP_MODES = ["yolo", "auto", "edit", "read"] as const;

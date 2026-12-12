@@ -1,5 +1,5 @@
 import { createFs, readText } from "../../../../tests/helpers/fuse-filesystem.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { expect, it } from "vitest";
 import { writeTaskStatus } from "./writer.js";
 it("updates status without creating or consulting disk locks", async () => {

@@ -1008,6 +1008,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (end > first && space) gaps++;
         units += (end > first ? space : 0) + next; end++;
       }
+      if (!frame && first === count && count > 0 && await words.get(BigInt((count - 1) * 9 + 1)) === 0n) {
+        const font = await text.paragraphFont?.(snapshot, block);
+        if (font) {
+          const family = docxRunFont(font.sourceFontFamily);
+          natural = docxFontHeight(font.size ?? size, font.bold, font.italic, family);
+          ascent = docxParagraphAscent(font.size ?? size, font.bold, font.italic, family) + ascentOffset;
+        }
+      }
       if (frame) {
         if (!ascent) {
           const fallback = odpFontMetrics(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily);

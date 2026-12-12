@@ -302,11 +302,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const destination = placement && attribute(placement, "val") === "sectEnd" ? sectionEndnotes : endnotes;
       let styles: NonNullable<DocBlock["styles"]> = [];
       let noteLineSpacing: DocBlock["lineSpacing"];
+      let paragraphFont: DocBlock["paragraphFont"];
       let noteAlignment: DocBlock["alignment"];
       let noteIndent: DocBlock["indent"];
       let noteTabStops: DocxTabStop[] = [];
       const flush = (empty = false) => {
-        if (text.trim() || empty) destination.push({kind: "paragraph", text, styles, lineSpacing: noteLineSpacing, alignment: noteAlignment, doNotExpandShiftReturn, indent: noteIndent,
+        if (text.trim() || empty) destination.push({kind: "paragraph", text, styles, ...(paragraphFont ? {paragraphFont} : {}), lineSpacing: noteLineSpacing, alignment: noteAlignment, doNotExpandShiftReturn, indent: noteIndent,
           ...(text.includes("\t") ? {tabStops: noteTabStops.length ? noteTabStops : [{position: 36, alignment: "left"}]} : {})});
         if (text.length && noteIndent) noteIndent = {...noteIndent, firstLine: 0};
         text = ""; styles = [];
@@ -316,6 +317,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         for (const paragraph of pptxElements(note, "p")) {
           const firstLine = lines?.lines.length ?? 0;
           const {spacing, alignment, indent: indentation, tabStops} = paragraphProperties(paragraph);
+          const mark = paragraph.children.find(child => child.localName === "pPr") ?? paragraph;
+          const inheritedMark = styleFonts(paragraph, mark);
+          const directMark = mark.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
+          paragraphFont = {size: directMark ? docxRunSize(attribute(directMark, "val") ?? "") : inheritedMark.size,
+            bold: inheritedMark.bold, italic: inheritedMark.italic, fontFamily: fonts?.resolve(paragraph, mark)};
           noteTabStops = tabStops;
           if (lines) lines.tabStops = tabStops;
           noteIndent = indentation ? docxIndent(indentation[0], indentation[1], indentation[2], indentation[3]) : undefined;
@@ -381,13 +387,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             }
           } else if (lines) {
             text += "\n"; lines.endLine();
-            const mark = paragraph.children.find(child => child.localName === "pPr") ?? paragraph;
-            const inherited = styleFonts(paragraph, mark);
-            const direct = mark.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
             pendingFootnotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine), noteLineSpacing,
               docxParagraphSpacing(spacing?.[0]) ?? 0, docxParagraphSpacing(spacing?.[1]) ?? 0, noteSeparatorHeight,
-              {size: direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size ?? 11,
-                bold: inherited.bold, italic: inherited.italic, fontFamily: fonts?.resolve(paragraph, mark)}));
+              {...paragraphFont, size: paragraphFont.size ?? 11}));
             if (footnoteHeight(pendingFootnotes) > height) throw new Error("DOCX footnotes do not fit on page");
           }
         }
@@ -1290,6 +1292,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           natural = Math.max(natural, docxFontHeight(size, heading));
           ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
           descent = Math.max(descent, Math.round(docxFontHeight(size, heading) * 20) / 20 - docxParagraphAscent(size, heading));
+        }
+        if (!natural && lineIndex === lines.length - 1 && line === "" && block.paragraphFont) {
+          const font = block.paragraphFont;
+          natural = docxFontHeight(font.size ?? size, font.bold, font.italic, font.fontFamily);
+          ascent = docxParagraphAscent(font.size ?? size, font.bold, font.italic, font.fontFamily) + ascentOffset;
         }
         if (!natural) {
           natural = docxFontHeight(styles[0]?.size ?? size, styles[0]?.bold ?? heading, !!styles[0]?.italic, styles[0]?.fontFamily);

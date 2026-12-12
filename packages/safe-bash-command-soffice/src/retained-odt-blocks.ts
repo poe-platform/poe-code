@@ -638,8 +638,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
     await paragraph(first, element.end, tag === "h", element, properties);
     if (!presentation && firstParagraph !== undefined && lastParagraph !== undefined) {
-      const {before, after} = await spacing(element);
+      const {before, after, lineSpacing} = await spacing(element);
       await blocks.setParagraphSpacing(firstParagraph, lastParagraph, before ?? 0, after ?? 0);
+      await blocks.setLineSpacing(firstParagraph, lastParagraph + 1, lineSpacing);
     }
   }
   if (!blocks.snapshot().count && !presentation) await blocks.paragraph(await text(0, index.count), false);

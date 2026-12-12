@@ -2,12 +2,15 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import { odtLength } from "./odt-length.js";
 import { retainXmlText } from "./retained-xml-text.js";
+import type { DocxLineSpacing } from "./docx-line-spacing.js";
 
-/** Resolve paragraph margins with style names and cached results in caller storage. */
+interface OdtSpacing { before?: number; after?: number; lineSpacing?: DocxLineSpacing }
+
+/** Resolve paragraph spacing with style names and cached results in caller storage. */
 export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
   const named = new SpanMap(storage, signal), resolved = new IntegerTable(storage);
   const offset = styles?.count ?? 0;
-  const defaults: {before?: number; after?: number} = {};
+  const defaults: OdtSpacing = {};
   let count = 0;
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
@@ -21,11 +24,22 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
     return value;
   };
   const spacing = async (owner: OfficeXml, style: OfficeElement) => {
-    const value: {before?: number; after?: number} = {};
+    const value: OdtSpacing = {};
     for await (const properties of owner.elements(style.open + 1, style.end, ["paragraph-properties"], true)) {
       for (const [field, name] of [["before", "margin-top"], ["after", "margin-bottom"]] as const) {
         const length = await small(owner, properties, name);
         if (length !== undefined) value[field] = Math.max(0, odtLength(length));
+      }
+      const height = await small(owner, properties, "line-height");
+      if (height !== undefined) {
+        const proportional = height === "normal" || height.endsWith("%");
+        // The shared layout stores proportional spacing in 240ths. Round up
+        // so its integer-percent conversion retains values such as 101%.
+        const line = height === "normal" ? 240 : proportional
+          ? Math.ceil(Math.trunc(Number(height.slice(0, -1))) * 240 / 100)
+          : Math.round(odtLength(height) * 20);
+        if (!Number.isSafeInteger(line) || line <= 0 || line > 2147483647) throw new Error("Invalid ODT line height");
+        value.lineSpacing = {line, rule: proportional ? "auto" : "exact"};
       }
     }
     return value;
@@ -46,18 +60,20 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
   }
   return async (paragraph: OfficeElement) => {
     let name = await key(content, paragraph, "style-name"), first: number | undefined;
-    const value: {before?: number; after?: number} = {};
+    const value: OdtSpacing = {};
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
       const span = await named.get(name);
       if (!span) break;
       if (visited >= count) throw new Error("Invalid ODT paragraph style inheritance cycle");
       first ??= span.position;
-      const before = await resolved.get(BigInt(span.position * 2));
-      const after = await resolved.get(BigInt(span.position * 2 + 1));
-      if (before !== undefined && after !== undefined) {
+      const before = await resolved.get(BigInt(span.position * 3));
+      const after = await resolved.get(BigInt(span.position * 3 + 1));
+      const line = await resolved.get(BigInt(span.position * 3 + 2));
+      if (before !== undefined && after !== undefined && line !== undefined) {
         if (before) value.before ??= Number(before - 1n) / 20;
         if (after) value.after ??= Number(after - 1n) / 20;
+        if (line) value.lineSpacing ??= {line: Number(line / 2n), rule: line % 2n ? "exact" : "auto"};
         break;
       }
       const owner = span.position >= offset ? content : styles!;
@@ -67,14 +83,16 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
         const inherited = await spacing(owner, style);
         if (inherited.before !== undefined) value.before ??= inherited.before;
         if (inherited.after !== undefined) value.after ??= inherited.after;
+        if (inherited.lineSpacing !== undefined) value.lineSpacing ??= inherited.lineSpacing;
         name = await key(owner, style, "parent-style-name");
       }
-      if (value.before !== undefined && value.after !== undefined) break;
+      if (value.before !== undefined && value.after !== undefined && value.lineSpacing !== undefined) break;
     }
-    const result = {before: value.before ?? defaults.before, after: value.after ?? defaults.after};
+    const result = {before: value.before ?? defaults.before, after: value.after ?? defaults.after, lineSpacing: value.lineSpacing ?? defaults.lineSpacing};
     if (first !== undefined) {
-      await resolved.set(BigInt(first * 2), result.before === undefined ? 0n : BigInt(Math.round(result.before * 20)) + 1n);
-      await resolved.set(BigInt(first * 2 + 1), result.after === undefined ? 0n : BigInt(Math.round(result.after * 20)) + 1n);
+      await resolved.set(BigInt(first * 3), result.before === undefined ? 0n : BigInt(Math.round(result.before * 20)) + 1n);
+      await resolved.set(BigInt(first * 3 + 1), result.after === undefined ? 0n : BigInt(Math.round(result.after * 20)) + 1n);
+      await resolved.set(BigInt(first * 3 + 2), result.lineSpacing ? BigInt(result.lineSpacing.line) * 2n + (result.lineSpacing.rule === "exact" ? 1n : 0n) : 0n);
     }
     return result;
   };

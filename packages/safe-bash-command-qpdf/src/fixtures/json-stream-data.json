@@ -1,0 +1,378 @@
+{
+  "./fixtures/compressed-pages.pdf": {
+    "none": {
+      "obj:7 0 R": {
+        "dict": {
+          "/Filter": "/FlateDecode",
+          "/First": 32,
+          "/Length": 290,
+          "/N": 6,
+          "/Type": "/ObjStm"
+        }
+      },
+      "obj:8 0 R": {
+        "dict": {
+          "/Filter": "/FlateDecode",
+          "/Index": [
+            0,
+            9
+          ],
+          "/Info": "3 0 R",
+          "/Length": 38,
+          "/Root": "2 0 R",
+          "/Size": 9,
+          "/Type": "/XRef",
+          "/W": [
+            1,
+            2,
+            2
+          ]
+        }
+      }
+    },
+    "inline": {
+      "obj:7 0 R": {
+        "dict": {
+          "/First": 32,
+          "/N": 6,
+          "/Type": "/ObjStm"
+        },
+        "sha256": "866723f497adb93e983091b86913f8b6e77ff6317f69bb88910b2ed35c821818"
+      },
+      "obj:8 0 R": {
+        "dict": {
+          "/Index": [
+            0,
+            9
+          ],
+          "/Info": "3 0 R",
+          "/Root": "2 0 R",
+          "/Size": 9,
+          "/Type": "/XRef",
+          "/W": [
+            1,
+            2,
+            2
+          ]
+        },
+        "sha256": "04efc83d3cbd4329f7eaebdbebe66dd03ccbc17cedbfaeb57c83c91e50f40d9a"
+      }
+    }
+  },
+  "./fixtures/pdf-ast/qpdf-shared-images.pdf": {
+    "none": {
+      "obj:13 0 R": {
+        "dict": {
+          "/Length": "14 0 R"
+        }
+      },
+      "obj:17 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Length": "18 0 R",
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        }
+      },
+      "obj:19 0 R": {
+        "dict": {
+          "/Length": "20 0 R"
+        }
+      },
+      "obj:21 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Length": "22 0 R",
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        }
+      },
+      "obj:23 0 R": {
+        "dict": {
+          "/Length": "24 0 R"
+        }
+      },
+      "obj:25 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Length": "26 0 R",
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        }
+      },
+      "obj:27 0 R": {
+        "dict": {
+          "/Length": "28 0 R"
+        }
+      },
+      "obj:29 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Length": "30 0 R",
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        }
+      },
+      "obj:31 0 R": {
+        "dict": {
+          "/Length": "32 0 R"
+        }
+      },
+      "obj:33 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Length": "34 0 R",
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        }
+      },
+      "obj:35 0 R": {
+        "dict": {
+          "/Length": "36 0 R"
+        }
+      },
+      "obj:37 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Length": "38 0 R",
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        }
+      },
+      "obj:39 0 R": {
+        "dict": {
+          "/Length": "40 0 R"
+        }
+      },
+      "obj:41 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Length": "42 0 R",
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        }
+      },
+      "obj:43 0 R": {
+        "dict": {
+          "/Length": "44 0 R"
+        }
+      },
+      "obj:45 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Length": "46 0 R",
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        }
+      },
+      "obj:47 0 R": {
+        "dict": {
+          "/Length": "48 0 R"
+        }
+      },
+      "obj:49 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Length": "50 0 R",
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        }
+      },
+      "obj:51 0 R": {
+        "dict": {
+          "/Length": "52 0 R"
+        }
+      },
+      "obj:53 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Length": "54 0 R",
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        }
+      }
+    },
+    "inline": {
+      "obj:13 0 R": {
+        "dict": {},
+        "sha256": "b7273604303eef8e26da956ee3b1b9b544f09814bf60ee877e565450f4408832"
+      },
+      "obj:17 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        },
+        "sha256": "0bc6ee489cae20cb26162f5e8495d8150d8424f4418f5eee1e8b2c833d25102b"
+      },
+      "obj:19 0 R": {
+        "dict": {},
+        "sha256": "3726fe5ea77f0aa7cf5fd5cbc2e2fc05499af7953152d3d766dffb709edf1e3f"
+      },
+      "obj:21 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        },
+        "sha256": "4c0af3633e94283a5a1ed77f61195b49699934ba4e9483d5befbb2ceb31e88cd"
+      },
+      "obj:23 0 R": {
+        "dict": {},
+        "sha256": "9dda3f9a27debb4e12c045cb2f67e8ffec5e5d52c74a33efbfb0d9905b6b3dd8"
+      },
+      "obj:25 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        },
+        "sha256": "93d1c84456ba3a5c3c96ab23da83c5ce0b0ba1fd85669585225d03040e15e56b"
+      },
+      "obj:27 0 R": {
+        "dict": {},
+        "sha256": "8d698073a85642a15757937434f3b77a72149eb85948b3f8580aadd451bcb952"
+      },
+      "obj:29 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        },
+        "sha256": "1786ead1edfd7f181ac03055981bc1b4177999985444ba8a5bb96ff0e37b21f1"
+      },
+      "obj:31 0 R": {
+        "dict": {},
+        "sha256": "814984fe93f719867db4ecb01909fb219192f7f690a4396f09677eca404e3833"
+      },
+      "obj:33 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        },
+        "sha256": "57f7fa17ef4e99118f313138e8c43eb0c1a1ac3317f58d194472bceb65592cd3"
+      },
+      "obj:35 0 R": {
+        "dict": {},
+        "sha256": "0221e1a4c58b17061886454348d6c8c1876580b09eecf6fde5f589a88cf9dc0c"
+      },
+      "obj:37 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        },
+        "sha256": "cc54c693bf4257733f635bfca07aceaed25201fefb5cc9c15e7c85f077c60a71"
+      },
+      "obj:39 0 R": {
+        "dict": {},
+        "sha256": "fefcbcbdc02779c2a1e349d444212bcb8ed3f2afc1c2524f39c22b61a87ed375"
+      },
+      "obj:41 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        },
+        "sha256": "ae0275b136438f199a587f362b085ad247f45f6279adeed8a1377a45353a88e0"
+      },
+      "obj:43 0 R": {
+        "dict": {},
+        "sha256": "11a878dd6185fc0fc518a16cf06564642cc82266ed819bff08a981128e39e1a4"
+      },
+      "obj:45 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        },
+        "sha256": "e34f200b74dd690846d4c766ec832986f0b2a7199dbbd6dfedc4003efe1e32f0"
+      },
+      "obj:47 0 R": {
+        "dict": {},
+        "sha256": "11ce83af2f676468c655ec14ed164855439a04f7df392c6167ffa381b3239d56"
+      },
+      "obj:49 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        },
+        "sha256": "f101b6c1406b74667a9da83cb403a1833192e5157c97f88f87ae148baad9cb31"
+      },
+      "obj:51 0 R": {
+        "dict": {},
+        "sha256": "d5fc700efb9c4eafef9b38de1e3ecff2e7604c864ef4e1fc5ea400a0ed39f7ea"
+      },
+      "obj:53 0 R": {
+        "dict": {
+          "/BitsPerComponent": 8,
+          "/ColorSpace": "/DeviceGray",
+          "/Height": 50,
+          "/Subtype": "/Image",
+          "/Type": "/XObject",
+          "/Width": 50
+        },
+        "sha256": "5a623d3574177854ed9dc1e29968607bfa9536330da45684ebf634e27aee8509"
+      }
+    }
+  }
+}

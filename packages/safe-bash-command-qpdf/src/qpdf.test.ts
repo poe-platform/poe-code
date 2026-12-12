@@ -1,6 +1,7 @@
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -989,6 +990,8 @@ describe("safe-bash-command-qpdf", () => {
     assert.ok(unpackedDoc.getPages()[0]!.extractText().includes("Packed Object Stream Text"));
   });
 
+  // Stream dictionaries and payload SHA-256 hashes independently recorded from qpdf 12.4.2.
+  const streamOracles = JSON.parse(readFileSync(new URL("./fixtures/json-stream-data.json", import.meta.url), "utf8"));
   for (const fixture of ["./fixtures/compressed-pages.pdf", "./fixtures/pdf-ast/qpdf-shared-images.pdf"]) {
     for (const mode of ["none", "inline", "file"]) {
       it(`describes emitted JSON stream bytes for ${fixture} in ${mode} mode`, async () => {
@@ -1015,18 +1018,18 @@ describe("safe-bash-command-qpdf", () => {
             const data = mode === "inline" ? Buffer.from(stream.data, "base64") : files.get(stream.datafile)!;
             assert.deepEqual(new Uint8Array(data), new Uint8Array(document.cos.decodeStream(object.value)));
           }
+          if (mode !== "file") {
+            const expected = streamOracles[fixture][mode][`obj:${number} ${object.generationNumber} R`];
+            const { data, ...rest } = stream;
+            assert.deepEqual(mode === "inline"
+              ? { ...rest, sha256: createHash("sha256").update(Buffer.from(data, "base64")).digest("hex") }
+              : stream, expected);
+          }
         }
         assert.ok(streams > 0);
         if (mode !== "file") {
-          const native = spawnSync("qpdf", ["--json=2", "--json-key=qpdf", `--json-stream-data=${mode}`, new URL(fixture, import.meta.url).pathname]);
-          if (!native.error) {
-            assert.equal(native.status, 0, native.stderr.toString());
-            const nativeObjects = JSON.parse(native.stdout.toString()).qpdf[1];
-            for (const [key, value] of Object.entries(objects)) {
-              const stream = (value as { stream?: unknown }).stream;
-              if (stream) assert.deepEqual(stream, nativeObjects[key].stream);
-            }
-          }
+          assert.equal(streams, Object.keys(streamOracles[fixture][mode]).length);
+          assert.equal(Object.keys(objects).filter(key => objects[key].stream).length, streams);
         }
       });
     }

@@ -36,32 +36,32 @@ async function convert(source: string, mode: typeof modes[number]) {
 
 // Recorded LibreOffice WASM 24.8 controls: original size, subscript size, baseline drop.
 for (const mode of modes)
-for (const kind of ["body", "header", "footer"] as const)
 for (const [size, subSize, drop] of [[12, 7, 1], [24, 13.9, 2.2]] as const)
 for (const decoration of ["", "ul", "uldb", "strike", "striked"])
-it(`preserves ${kind} subscript and ${decoration || "plain"} at ${size}pt (${mode})`, async () => {
+it(`preserves subscript and ${decoration || "plain"} at ${size}pt across stories (${mode})`, async t => {
   const content = String.raw`\f0\fs${size * 2} A{\sub${decoration ? "\\" + decoration : ""} B{\nosupersub C}D}E\sub F\nosupersub G`;
-  const source = prefix + (kind === "body" ? content : `{\\${kind} ${content}\\par}\\pard Body`) + "}";
-  const page = await convert(source, mode);
-  const glyphs = page.glyphs.filter(g => kind === "body" || (kind === "header" ? g.baselineY > 720 : g.baselineY < 72));
-  assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDEFG");
-  for (const [i, glyph] of glyphs.entries()) {
-    const sub = [1, 3, 5].includes(i);
-    assert.ok(Math.abs(glyph.fontSize - (sub ? subSize : size)) < 0.001, `${glyph.unicode}: size ${glyph.fontSize}`);
-    assert.ok(Math.abs(glyph.baselineY - glyphs[0]!.baselineY + (sub ? drop : 0)) < 0.001, `${glyph.unicode}: baseline ${glyph.baselineY}`);
-  }
-  // Compare each story's decoration geometry to the same body control,
-  // normalized to its glyph baseline and horizontal origin.
-  const body = kind === "body" ? page : await convert(prefix + content + "}", mode);
-  const geometry = (display: typeof page, first: typeof glyphs[number]) => display.paths.map(path => ({
-    width: path.strokeWidth, color: path.strokeColor,
-    points: path.segments.map(point => {
-      assert.ok(point.kind === "move" || point.kind === "line");
-      return [Math.round((point.x - first.matrix[4]) * 1000), Math.round((point.y - first.baselineY) * 1000)];
-    })
-  }));
-  assert.deepEqual(geometry(page, glyphs[0]!), geometry(body, body.glyphs[0]!));
-  assert.equal(page.paths.length, decoration ? (decoration === "uldb" || decoration === "striked" ? 6 : 3) : 0);
+  const body = await convert(prefix + content + "}", mode);
+  for (const kind of ["body", "header", "footer"] as const) await t.test(kind, async () => {
+    const page = kind === "body" ? body : await convert(prefix + `{\\${kind} ${content}\\par}\\pard Body}`, mode);
+    const glyphs = page.glyphs.filter(g => kind === "body" || (kind === "header" ? g.baselineY > 720 : g.baselineY < 72));
+    assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDEFG");
+    for (const [i, glyph] of glyphs.entries()) {
+      const sub = [1, 3, 5].includes(i);
+      assert.ok(Math.abs(glyph.fontSize - (sub ? subSize : size)) < 0.001, `${glyph.unicode}: size ${glyph.fontSize}`);
+      assert.ok(Math.abs(glyph.baselineY - glyphs[0]!.baselineY + (sub ? drop : 0)) < 0.001, `${glyph.unicode}: baseline ${glyph.baselineY}`);
+    }
+    // Compare each story's decoration geometry to the same body control,
+    // normalized to its glyph baseline and horizontal origin.
+    const geometry = (display: typeof page, first: typeof glyphs[number]) => display.paths.map(path => ({
+      width: path.strokeWidth, color: path.strokeColor,
+      points: path.segments.map(point => {
+        assert.ok(point.kind === "move" || point.kind === "line");
+        return [Math.round((point.x - first.matrix[4]) * 1000), Math.round((point.y - first.baselineY) * 1000)];
+      })
+    }));
+    assert.deepEqual(geometry(page, glyphs[0]!), geometry(body, body.glyphs[0]!));
+    assert.equal(page.paths.length, decoration ? (decoration === "uldb" || decoration === "striked" ? 6 : 3) : 0);
+  });
 });
 
 for (const mode of modes)

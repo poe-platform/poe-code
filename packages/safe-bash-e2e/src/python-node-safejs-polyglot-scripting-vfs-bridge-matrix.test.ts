@@ -689,6 +689,7 @@ SQL
   });
 
   it("14. python3 VFS file operations: open, write, ftruncate, stat, rename, symlink, readlink, and unlink", async () => {
+    const diagnostics: unknown[] = [];
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
     await withE2EHarness(
@@ -696,6 +697,7 @@ SQL
         plugins: [
           pythonCommands({
             replace: true,
+            onDiagnostic: (diagnostic) => { diagnostics.push(diagnostic); },
             createExecutor: () => ({
               async run(start: PythonExecutorStart) {
                 start.onReady();
@@ -703,7 +705,8 @@ SQL
                   op: "open",
                   args: [
                     "/workspace/draft.txt",
-                    { access: "write", creation: "ifMissing", truncate: true, mode: 0o644 },
+                    1 | 64 | 512, // musl O_WRONLY | O_CREAT | O_TRUNC
+                    0o644,
                   ],
                 });
                 await start.dispatch({
@@ -728,7 +731,7 @@ SQL
 
                 const rfd = await start.dispatch({
                   op: "open",
-                  args: ["/workspace/final.link", { access: "read" }],
+                  args: ["/workspace/final.link", 0],
                 });
                 const bytes = (await start.dispatch({
                   op: "read",
@@ -747,6 +750,7 @@ SQL
       },
       async (h) => {
         const r = await h.exec("python3 -c 'vfs_ops()'");
+        assert.deepEqual(diagnostics, []);
         assert.equal(r.exitCode, 0, r.stderr);
         assert.equal(r.stdout, "/workspace/final.txt:hello-world\n");
       }
@@ -875,6 +879,7 @@ SQL
 
   it("17. polyglot ETL pipeline: python3 extracts CSV -> node enriches JSON with Buffer hex digest -> sqlite3 aggregates -> jq formats", async () => {
     const runtime = createInMemorySafeJsRuntime();
+    const diagnostics: unknown[] = [];
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
     await withE2EHarness(
@@ -886,12 +891,13 @@ SQL
           sb.nodeCommands({ runtime, replace: true }),
           pythonCommands({
             replace: true,
+            onDiagnostic: (diagnostic) => { diagnostics.push(diagnostic); },
             createExecutor: () => ({
               async run(start: PythonExecutorStart) {
                 start.onReady();
                 const fd = await start.dispatch({
                   op: "open",
-                  args: ["/workspace/events.txt", { access: "read" }],
+                  args: ["/workspace/events.txt", 0],
                 });
                 const raw = (await start.dispatch({
                   op: "read",
@@ -919,6 +925,7 @@ SQL
       },
       async (h) => {
         const r = await h.exec(`
+          set -e -o pipefail
           python3 -c 'extract()' | node -e '
             const fs = require("fs/promises");
             const text = await process.stdin.readText();
@@ -936,6 +943,7 @@ SQL
           '
           sqlite3 /workspace/etl.db < /workspace/load.sql | jq -c '.[] | {actor, hex_tag, total}'
         `);
+        assert.deepEqual(diagnostics, []);
         assert.equal(r.exitCode, 0, r.stderr);
         assert.equal(
           r.stdout.trim(),
@@ -1028,6 +1036,7 @@ SQL
 
   it("20. polyglot archive & verification workflow: node generates manifest -> python3 verifies hashes -> tar packages release", async () => {
     const runtime = createInMemorySafeJsRuntime();
+    const diagnostics: unknown[] = [];
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
     await withE2EHarness(
@@ -1036,12 +1045,13 @@ SQL
           sb.nodeCommands({ runtime, replace: true }),
           pythonCommands({
             replace: true,
+            onDiagnostic: (diagnostic) => { diagnostics.push(diagnostic); },
             createExecutor: () => ({
               async run(start: PythonExecutorStart) {
                 start.onReady();
                 const fd = await start.dispatch({
                   op: "open",
-                  args: ["/workspace/dist/manifest.json", { access: "read" }],
+                  args: ["/workspace/dist/manifest.json", 0],
                 });
                 const bytes = (await start.dispatch({
                   op: "read",
@@ -1066,6 +1076,7 @@ SQL
       },
       async (h) => {
         const r = await h.exec(`
+          set -e -o pipefail
           mkdir -p /workspace/dist
           node -e '
             const fs = require("fs/promises");
@@ -1081,6 +1092,7 @@ SQL
           tar -xzf /workspace/release.tar.gz -C /workspace/unpack
           cat /workspace/unpack/VERIFIED.txt
         `);
+        assert.deepEqual(diagnostics, []);
         assert.equal(r.exitCode, 0, r.stderr);
         assert.equal(r.stdout.trim(), "verified:1.0.0:app.js+manifest.json");
       }

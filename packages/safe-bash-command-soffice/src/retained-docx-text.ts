@@ -890,6 +890,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         const size = Number(((inherited ?? 0n) >> 5n) & 2047n) / 2;
                         if (size) style.size = size;
                         style.autoKerning = Boolean((inherited ?? 0n) & 65536n);
+                        style.horizontalScale = Number(((inherited ?? 0n) >> 52n) & 1023n) || undefined;
                         style.characterSpacing = Number(await storyRuns?.spacing.get(BigInt(element.name.start)) ?? 2147483648n) - 2147483648;
                         const alignment = (inherited ?? 0n) >> 50n & 3n;
                         const verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;

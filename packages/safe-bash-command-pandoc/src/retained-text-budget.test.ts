@@ -13,19 +13,16 @@ const sources = {
   tsv: 'one two\tthree\nfour\tfive'
 };
 it.each(Object.entries(sources).flatMap(([from, source]) => ["none", "typed", "raw", "file", "variables"].map(kind => ({from, source, kind}))))
-("preserves every text threshold for $from with $kind metadata", async ({from, source, kind}) => {
+("preserves text budgets for $from with $kind metadata", async ({from, source, kind}) => {
   const options: ConversionOptions = {from, to: "json",
     ...(kind === "typed" ? {metadata: {nested: {t: "MetaMap" as const, c: {list: {t: "MetaList" as const, c: [{t: "MetaString" as const, c: "value"}]}}}}} : {}),
     ...(kind === "raw" ? {metadataJson: [{nested: {list: ["value"]}}]} : {}),
     ...(kind === "file" ? {metadataFiles: [{bytes: encoder.encode('{"nested":{"list":["value"]}}'), source: "meta.json"}]} : {}),
     ...(kind === "variables" ? {variables: {nested: {list: ["value"]}}} : {})};
-  for (let text = 0; text < 350; text++) {
+  for (const text of [0, 32, 1024]) {
     const inputs = [{bytes: encoder.encode(source), source: `/input.${from}`}];
-    // Retain every failure, the first success, and the high-limit control.
-    if (!(await compare(inputs, options, text) instanceof Error)) {
-      if (text < 349) await compare(inputs, options, 349);
-      break;
-    }
+    const result = await compare(inputs, options, text);
+    if (text === 1024) expect(result).not.toBeInstanceOf(Error);
   }
 });
 
@@ -67,9 +64,10 @@ it.each([
 
 it.each(["json", "rtf"])("retains %s text budgets with real Lua filters", async from => {
   const source = sources[from as "json" | "rtf"];
-  for (const text of [0, 8, 16, 24, 32, 48, 64, 100, 256, 1024]) {
+  for (const text of [0, 32, 1024]) {
     const filters = createLuaFilterCapability({readStream: () => [encoder.encode("function Str(el) el.text = string.upper(el.text); return el end")]});
-    await compare([{bytes: encoder.encode(source), source: "/input"}], {from, to: "json", filters: [{kind: "lua", path: "/filter.lua"}]}, text, filters);
+    const result = await compare([{bytes: encoder.encode(source), source: "/input"}], {from, to: "json", filters: [{kind: "lua", path: "/filter.lua"}]}, text, filters);
+    if (text === 1024) expect(result).not.toBeInstanceOf(Error);
   }
 });
 

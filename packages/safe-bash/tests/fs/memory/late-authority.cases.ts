@@ -5,7 +5,7 @@ import { FsError } from "../../../src/contracts/errors.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
 import { createS3Transport, MockS3Client, createS3FuseFileSystem } from "../../../src/fs/s3/index.js";
-import { runCopy } from "../mount/identity-authority-review/implementation/support.js";
+import { runCopy } from "../copy-support.js";
 
 const payload = new Uint8Array([0, 255, 13, 10, 42]);
 const previous = new Uint8Array([70, 0, 71, 128]);

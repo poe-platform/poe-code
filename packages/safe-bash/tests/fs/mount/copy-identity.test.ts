@@ -1,5 +1,5 @@
 import { linkFusePath, readFuseFile, statFusePath, symlinkFusePath, writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { runCopy } from "./identity-authority-review/implementation/support.js";
+import { runCopy } from "../copy-support.js";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import test from "node:test";

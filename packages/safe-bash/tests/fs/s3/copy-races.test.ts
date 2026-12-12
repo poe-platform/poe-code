@@ -1,7 +1,7 @@
 import { readFuseFile, readFuseFileStream, removeFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runCopy } from "../mount/identity-authority-review/implementation/support.js";
+import { runCopy } from "../copy-support.js";
 import { isFsError } from "../../../src/contracts/errors.js";
 import { MockS3Client, createS3FuseFileSystem, S3ServiceError } from "../../../src/fs/s3/index.js";
 

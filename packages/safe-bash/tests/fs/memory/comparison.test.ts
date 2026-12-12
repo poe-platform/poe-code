@@ -1,5 +1,5 @@
 import { compareEntries } from "../public-comparison.js";
-import { runCopy } from "../mount/identity-authority-review/implementation/support.js";
+import { runCopy } from "../copy-support.js";
 import { compareFuseInodes, linkFusePath, readFuseDirectory, readFuseFile, registerFuseIdentity, resolveFuseIdentity, resolveFusePath, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

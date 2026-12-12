@@ -1,5 +1,5 @@
 import { rmdirFusePath, realpathFusePath, accessFusePath, linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readFuseFileStream, readlinkFusePath, removeFusePath, renameFusePath, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { runCopy } from "../mount/identity-authority-review/implementation/support.js";
+import { runCopy } from "../copy-support.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Readable } from "node:stream";

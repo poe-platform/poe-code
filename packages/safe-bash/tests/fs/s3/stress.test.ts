@@ -1,5 +1,5 @@
 import { readFuseDirectory, readFuseFile, removeFusePath, renameFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { runCopy } from "../mount/identity-authority-review/implementation/support.js";
+import { runCopy } from "../copy-support.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { isFsError } from "../../../src/contracts/errors.js";

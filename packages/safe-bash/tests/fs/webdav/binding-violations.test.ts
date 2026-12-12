@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
 import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
 import { compareEntries } from "../public-comparison.js";
-import { runCopy } from "../mount/identity-authority-review/implementation/support.js";
+import { runCopy } from "../copy-support.js";
 import { MockDav } from "./mock.js";
 
 const baseUrl = "https://binding.invalid/dav/";

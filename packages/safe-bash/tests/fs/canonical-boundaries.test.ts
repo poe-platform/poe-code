@@ -8,7 +8,7 @@ import { createMountFuseFileSystem } from "../../src/fs/mount/index.js";
 import { createReadOnlyFuseFileSystem } from "../../src/fs/readonly/index.js";
 import { MockS3Client, createS3FuseFileSystem, createS3Transport } from "../../src/fs/s3/index.js";
 import { createWebDavFuseFileSystem } from "../../src/fs/webdav/index.js";
-import { runCopy } from "./mount/identity-authority-review/implementation/support.js";
+import { runCopy } from "./copy-support.js";
 import { MockDav } from "./webdav/mock.js";
 import { deferred } from "./conformance/fixtures.js";
 import { compareEntries } from "./public-comparison.js";

@@ -1,4 +1,4 @@
-import { runCopy, wrapped } from "./identity-authority-review/implementation/support.js";
+import { runCopy, wrapped } from "../copy-support.js";
 import { realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readFuseFileStream, readlinkFusePath, removeFusePath, renameFusePath, statFusePath, symlinkFusePath, type FuseStat, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";

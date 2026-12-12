@@ -33,6 +33,19 @@ const packages = new Map<string, { directory: string; manifest: Record<string, u
 ]);
 
 describe("isolated package installation", () => {
+  it("applies the selected package's overrides at the installation root", () => {
+    const selected = structuredClone(packages);
+    const overrides = {
+      "@poe-code/safe-js": {
+        "@poe-platform/safe-fs@1.0.43": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+      }
+    };
+    selected.get("safe-bash-byte-engine")!.manifest.overrides = overrides;
+    const prepared = isolatedPackage({ ...root, overrides: { esbuild: "0.28.1" } }, selected,
+      "safe-bash-byte-engine", { tasks: {} });
+    expect(prepared.root.overrides).toEqual({ esbuild: "0.28.1", ...overrides });
+    expect(prepared.manifest.overrides).toEqual(overrides);
+  });
   it("removes canonical published root runtimes without changing the selected package's older filesystem", () => {
     const catalogue = structuredClone(packages);
     catalogue.set("@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs", version: "1.0.0" } });

@@ -107,7 +107,7 @@ it("routes a public package's exact transitive pin to npm without advancing its 
   const updated = read(file);
   expect(updated.overrides).toEqual({
     "@poe-code/safe-js": {
-      "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.1.tgz",
+      "@poe-platform/safe-fs@1.0.1": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.1.tgz",
       unrelated: "2.0.0"
     },
     other: "3.0.0"

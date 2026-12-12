@@ -74,8 +74,9 @@ export async function updatePublishedPackages(root, metadata, refreshLock) {
         const parent = overrides[name] ??= {};
         assert.equal(typeof parent, "object", "Cannot merge dependency overrides for " + name);
         const tarball = `${registry}${child}/-/${child.split("/").at(-1)}-${version}.tgz`;
-        if (parent[child] !== tarball) {
-          parent[child] = tarball;
+        const selector = `${child}@${version}`;
+        if (parent[selector] !== tarball) {
+          parent[selector] = tarball;
           changes.push(`${path.relative(root, entry.file)}: ${name} → ${child} ${tarball}`);
         }
       }

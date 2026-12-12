@@ -38,6 +38,8 @@ export function isolatedPackage(root, packages, directory, configuration) {
   installation.private = true;
   installation.workspaces = ["packages/" + directory];
   installation.scripts = {};
+  // npm only honors overrides from the installation root, not its workspace.
+  if (manifest.overrides) installation.overrides = { ...installation.overrides, ...manifest.overrides };
   delete installation.peerDependencies;
   delete installation.peerDependenciesMeta;
   const internalNames = new Set([...packages.values()].flatMap(pkg => [pkg.manifest.name,

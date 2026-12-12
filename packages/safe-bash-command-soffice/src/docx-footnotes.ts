@@ -6,12 +6,16 @@ export type FootnoteLine = string | (DocxStoryLine<never> & {fontStrike?: boolea
 
 export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], spacing: DocxLineSpacing | undefined, before: number, after: number, separatorHeight: number, paragraphFont: DocxStoryStyle): FootnoteLine[] {
   return lines.map((line, index) => {
-    let natural = 0, descent = 0;
+    let ascent = 0, descent = 0;
     // Tab spans only paint decoration; they do not change the note line box.
     for (const run of line.runs) if ("text" in run && run.tabWidth === undefined) {
-      natural = Math.max(natural, docxFontHeight(run.size ?? 11, run.bold, run.italic, run.fontFamily));
-      descent = Math.max(descent, docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily));
+      const height = docxFontHeight(run.size ?? 11, run.bold, run.italic, run.fontFamily);
+      const below = Math.round(docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily) * 20) / 20;
+      ascent = Math.max(ascent, height - below);
+      descent = Math.max(descent, below);
     }
+    // Different runs can supply the tallest ascent and deepest descent.
+    let natural = ascent + descent;
     // A trailing break leaves an empty final line in the paragraph-mark font,
     // independent of the preceding run's direct formatting.
     if (!natural) {

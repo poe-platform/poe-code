@@ -1,11 +1,57 @@
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { promisify } from "node:util";
-import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createQrencodeCommand } from "./index.js";
+
+// SHA-256 of exact stdout independently recorded from qrencode 4.1.1.
+const renderersHashes: Record<string, string> = {
+  "ASCII-0": "9e341cecaa7238ce3ded20d1ff635b248441cce9be04b1449e919f7793364eaf",
+  "ASCII-1": "a463661e939c36bc7508b4b4ad085e55c1784db58c5a5bf6ff97638f96abe322",
+  "ASCII-2": "e561af2f38b7bb8f2082fb62132309420bf282f3ba25bb536fd1e647342a3a09",
+  "ASCII-3": "c2dec1cd7e1d86363837d103c302aa318c9de5f3403eb3696c34e117d63a627f",
+  "ASCIIi-0": "1fd6f8677e0db9c0c2b375f85905d39a66e6de3f4d162194fda303507d7ba689",
+  "ASCIIi-1": "8e7dca0f9ea133f053ae9d1d9c7feecd7644d8cac852a023f4bcbb351b02df8d",
+  "ASCIIi-2": "a381714d67159228074efa79e9e4ff4d9c7a6c3a3a31dcf22b25ae8c42262bbc",
+  "ASCIIi-3": "ecdbe04c83015325c5dff004f85207c8ca094cd8034811c29c06ffb2b946bb0e",
+  "UTF8-0": "f6ab440b10db8e29e665f17c547de76767e4e90a2d7963cacc61f2a638d861d2",
+  "UTF8-1": "10de0d69b78619c02f4b75ade911b354f0052c9ab838fe59da0521285a6478df",
+  "UTF8-2": "69c56977e261456f362ae302b99bd0626f30899e5377f46223a5cbeed9d4d1bd",
+  "UTF8-3": "5da026b70129b9d1a32ad9726dc44c16591edf84862f1c9bc8b860af64e243c8",
+  "UTF8i-0": "7102150c44138a40b74d051c8e40acf66f40ac7efee047f764672caa1aead0e4",
+  "UTF8i-1": "8daccb6510f72424a50e1f13d11270b2b41348842fb9eeb292bc536ce9ef74ed",
+  "UTF8i-2": "b3d5fa997c84f5838137756a9a256f974e1ab7060ab49319b9e143ac54c6b021",
+  "UTF8i-3": "92c0229e3a50db27ec9f914d5fc2555891808c1c0d9ad0c2c288e526fc0731f6",
+  "ANSI-0": "c0692b3e1fb0e48c07fb5125bcee876e478114d406442f0a84d6d73846173681",
+  "ANSI-1": "8fbdb4eb19bcf9df81e46acb33d144aa69a332871e0004a53e84254b67fa3047",
+  "ANSI-2": "996339977b289176d8bd61245ff9c2aebf2376610f12cae4f0b302f8f636a28d",
+  "ANSI-3": "0aaa459993eca660bd57f4734375f0bd271bcc995c54ad215a26e58cd5ab655e",
+  "ANSI256-0": "a4ebe504c7c21ee2013dbc5fdfc6c1ca4765f7393f7426d12aedbc48b7f376b4",
+  "ANSI256-1": "471b354b69a0963df3d92f8e850749f6445a520d6c3613cce2db2f4cf727be2c",
+  "ANSI256-2": "6d4e9b5b4ceb84d1a790a1c1fe48ce0df8486a74a498883fbbf22c7fa2bed4de",
+  "ANSI256-3": "af684ecf70e03b69d418c4443dae31cf05864ab7d45b1248aa0fe45f61364b46",
+  "ANSIUTF8-0": "f29d61b9bcaaa1cf274d694bfd93a3bb654cafd435077a7da8a8373dbd4dae06",
+  "ANSIUTF8-1": "66813cea74a81e68a9ec4d9a14d4efc3843d00f3a03960f7431e269e7fea60c4",
+  "ANSIUTF8-2": "c6bd30736cfd8951b4a28e7960bca0397fe8dca310c15a67579b0b13efe88bc3",
+  "ANSIUTF8-3": "0a5e4e56c42ca19e29c765f1f366f31bde86cfa95f28204ff8e4b3d95b2e6dfe",
+  "ANSIUTF8i-0": "2d2c13923fe305d2d600ef73e0ec31c6fd3c12cb53bc57778a3d26b5a4a33c32",
+  "ANSIUTF8i-1": "4a62223a40680622572daf5ad01c792c4fde10e0451849f5cc142ac196263cce",
+  "ANSIUTF8i-2": "da5e0b32da68e526c1eee71a0a0f0a8e0612db3ca6c30cd1e4c7ccd84017e315",
+  "ANSIUTF8i-3": "96c66833d0af0207e4ce3ff091458ecf4700967c174343a28cc50a0c5e5c43ab",
+  "ANSI256UTF8-0": "df9087d09e9eb9c15162d087ad5b5691e07d0b57b9be7b6252efc129b781164f",
+  "ANSI256UTF8-1": "7856b895baf436b0a85aa1bb8c374be8f9255d408769f936738bb32580bf6a35",
+  "ANSI256UTF8-2": "b42ab81383f471f10819034e0291af75146e233897b0a62e3ad60bf1bb2845ab",
+  "ANSI256UTF8-3": "5c514d05dcfee79b12e7b7ccad70e7e9d995554af0a59a4b24a94da23cdb4c4d"
+};
+const stdinHashes: Record<string, string> = {
+  "-8": "3d95331f6444e8f7650ff4d108b5aacf670cd8543b8fcfde0a989f0ddc00d03f",
+  "-k": "29c1de2a5492898ae16ed448347901a012cdac048e9a3951996f19e4d034be0c",
+  "-k -i": "8fd63e54d31cd5a6ce638ff44aba251e6e572df98c737f09343e07bebd1b2d89",
+  "-i": "f427fc81b533f0d9dd3239104ca53bed3755de5193af290d1010f6dea3b6851e",
+  "-v 3": "549c4fc6ab509fe1ae1af440c9ef5301a7674aef3f4de4f41aa6e2cf2ed899e6"
+};
 
 async function run(
   args: string[],
@@ -39,19 +85,13 @@ async function run(
   return { ...result, fs, stdout: Buffer.concat(output), stderr: Buffer.concat(errors).toString() };
 }
 
-const runNative = promisify(execFile);
-const nativeAvailable = await runNative("qrencode", ["--version"]).then(() => true, (error: NodeJS.ErrnoException) => {
-  if (error.code === "ENOENT") return false;
-  throw error;
-});
-
-test("all terminal renderers agree with native qrencode", { skip: !nativeAvailable }, async () => {
+test("all terminal renderers agree with recorded native output", async () => {
   for (const type of ["ASCII", "ASCIIi", "UTF8", "UTF8i", "ANSI", "ANSI256", "ANSIUTF8", "ANSIUTF8i", "ANSI256UTF8"]) {
     for (const margin of ["0", "1", "2", "3"]) {
       const args = ["-t", type, "-m", margin, "--micro", "12345"];
       const result = await run(args);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.equal(result.stdout.toString(), (await runNative("qrencode", args)).stdout, type + " margin " + margin);
+      assert.equal(createHash("sha256").update(result.stdout).digest("hex"), renderersHashes[`${type}-${margin}`], type + " margin " + margin);
     }
   }
 });
@@ -132,7 +172,6 @@ test("small structured symbols fit a bounded encoding workspace", async () => {
 
 test(
   "raw bytes, Kanji, case folding, minimum and strict versions",
-  { skip: !nativeAvailable },
   async () => {
     for (const [args, input] of [
       [["-8"], Uint8Array.from([0, 255, 128, 65])],
@@ -144,9 +183,7 @@ test(
       const flags = ["-t", "ASCII", "-m", "0", ...args];
       const result = await run(flags, input);
       assert.equal(result.exitCode, 0, result.stderr);
-      const native = runNative("qrencode", flags, { timeout: 10000 });
-      native.child.stdin!.end(input);
-      assert.equal(result.stdout.toString(), (await native).stdout);
+      assert.equal(createHash("sha256").update(result.stdout).digest("hex"), stdinHashes[args.join(" ")]);
     }
     assert.equal((await run(["-8", "-v", "1", "-t", "ASCII"], "x".repeat(30))).exitCode, 0);
     assert.equal(

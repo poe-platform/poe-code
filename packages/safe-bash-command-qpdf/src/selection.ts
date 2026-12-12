@@ -1,5 +1,5 @@
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { PdfPasswordError, PdfRetainedDocument, createRetainedPageCopy, type PdfRetainedPageCopy, retainedCosObjects, type PdfFileSource, type PdfIndexStorage, type PdfRetainedPageSelection } from "@poe-code/pdf-ast";
+import { PdfError, PdfPasswordError, PdfRetainedDocument, createRetainedPageCopy, type PdfRetainedPageCopy, retainedCosObjects, type PdfFileSource, type PdfIndexStorage, type PdfRetainedPageSelection } from "@poe-code/pdf-ast";
 import { iterateQpdfPageRange } from "./page-range.js";
 import { QpdfInvalidDocument, retainedQpdfDocumentError } from "./document-validation.js";
 import type { RetainedQpdfOptions } from "./retained.js";
@@ -55,7 +55,9 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
         function* indices() { for (const page of iterateQpdfPageRange(spec.range, count, key)) yield page - 1; }
         yield { document, indices: indices(), ...(key === options.inputFile ? { pageMap: primaryPages } : {}) };
       } catch (error) {
+        signal.throwIfAborted();
         if (error instanceof PdfPasswordError) throw new QpdfPasswordError(key ?? spec.file);
+        if (error instanceof PdfError && error.code === "E_PARSE") throw new QpdfInvalidDocument(`qpdf: ${key ?? spec.file}: ${error.message}\n`);
         throw error;
       }
     }
@@ -100,7 +102,9 @@ async function* collatedSelections(inputs: ReadonlyMap<string, PdfFileSource | u
         states.push({ file: key, primary: key === options.inputFile, resources: new IntegerTable(backing), input, password, indices, next });
       } catch (error) {
         failed = true;
+        signal.throwIfAborted();
         if (error instanceof PdfPasswordError) throw new QpdfPasswordError(key ?? spec.file);
+        if (error instanceof PdfError && error.code === "E_PARSE") throw new QpdfInvalidDocument(`qpdf: ${key ?? spec.file}: ${error.message}\n`);
         throw error;
       }
       finally {

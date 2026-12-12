@@ -10912,7 +10912,9 @@ test("qpdf selects repeated and collated pages with their streams, resources, an
       ["qpdf a.pdf --pages . 1,x1 -- result.pdf",0],
       ["cat a.pdf | qpdf --empty --pages - 1 -- result.pdf",0],
       ["cat a.pdf | qpdf - --pages . 1 -- result.pdf",0],
-      ["qpdf a.pdf --pages bad.pdf 1 -- result.pdf",1],
+      ["qpdf a.pdf --pages bad.pdf 1 -- result.pdf",2],
+      ["qpdf --empty --pages bad.pdf 1 -- result.pdf",2],
+      ["qpdf a.pdf --collate --pages . 1 bad.pdf 1 -- result.pdf",2],
       ["qpdf a.pdf --pages . 9 -- a.pdf",2],
       ["qpdf a.pdf --pages . 9 missing.pdf 1 -- result.pdf",2],
       ["qpdf a.pdf --pages . 9 -- result.pdf",2],
@@ -10920,8 +10922,13 @@ test("qpdf selects repeated and collated pages with their streams, resources, an
       ["qpdf a.pdf --pages missing.pdf 1 -- result.pdf",2],
     ]) {
       const before=code===0?null:await readFuseFile(wasm.fs,"/result.pdf");
-      const want=await js.exec(script), got=await wasm.exec(script);assert.equal(want.exitCode,code,want.stderr);
-      assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],script);
+      const internalErrors=[];
+      const want=await js.exec(script,{onInternalError:error=>internalErrors.push(error)}), got=await wasm.exec(script);assert.equal(want.exitCode,code,want.stderr);
+      assert.deepEqual(internalErrors,[],script);
+      if(script.includes("bad.pdf")) {
+        assert.deepEqual([want.exitCode,want.stdout,want.stderr],[2,"","qpdf: bad.pdf: Invalid PDF header: missing %PDF- signature\n"]);
+        assert.deepEqual([got.exitCode,got.stdout,got.stderr],[2,"","qpdf: bad.pdf: invalid PDF object graph\n"]);
+      } else assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],script);
       const actual=await readFuseFile(wasm.fs,"/result.pdf"),expected=await readFuseFile(fs,"/result.pdf");
       const result=PdfDocument.load(actual),reference=PdfDocument.load(expected);
       const pages=doc=>doc.getPages().map(page=>[page.width,page.height,dictGet(page.pageDict,"Rotate")?.value??0,

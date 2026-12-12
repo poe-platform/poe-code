@@ -1882,8 +1882,8 @@ function* executeQpdfCli(
       let srcDoc: PdfDocument;
       try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { onWarning: message => onWarning(message, spec.file === "." ? inputFile : spec.file), recovery: "repair", xrefMode: "qpdf", ...(srcPw !== undefined ? { password: srcPw } : {}) })); }
       catch (error) {
-        if (!(error instanceof PdfPasswordError)) throw error;
-        return { exitCode: 2, stdout: "", stderr: `qpdf: ${spec.file === "." ? inputFile : spec.file}: invalid password\n` };
+        if (!(error instanceof PdfPasswordError) && !(error instanceof PdfError && error.code === "E_PARSE")) throw error;
+        return { exitCode: 2, stdout: "", stderr: `qpdf: ${spec.file === "." ? inputFile : spec.file}: ${error instanceof PdfPasswordError ? "invalid password" : error.message}\n` };
       }
       const documentError = qpdfDocumentError(srcDoc);
       if (documentError) return { exitCode: 2, stdout: "", stderr: `qpdf: ${spec.file === "." ? inputFile : spec.file}: ${documentError}\n` };

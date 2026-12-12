@@ -14,6 +14,7 @@ const strict = readFileSync(new URL("./fixtures/qpdf-numeric-root-strict.pdf", i
 const recovered = readFileSync(new URL("./fixtures/qpdf-numeric-root-recovered.pdf", import.meta.url), "utf8");
 const corpus = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/qpdf-selection-parity.json", import.meta.url), "utf8")) as { name: string; pdf: string }[];
 const cases = [
+  { name: "invalid PDF header", input: new TextEncoder().encode("broken"), error: "Invalid PDF header: missing %PDF- signature", widths: [] },
   // Native qpdf 12.4.2 rejects both numeric roots with exit 2 and retains KEEP.
   // Changing only the root reference selects the 10 x 20 page in both files.
   ...([["strict", strict], ["recovered", recovered]] as const).flatMap(([name, pdf]) => [
@@ -37,6 +38,7 @@ for (const route of ["buffered", "sync", "retained"]) for (const operation of ["
       try {
         await mkdirFusePath(fs, "/scratch");
         for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
+        const namespace = await readFuseDirectory(fs, "/");
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
         const execution = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
           signal: new AbortController().signal, stdin: (async function* () {})(),
@@ -44,6 +46,7 @@ for (const route of ["buffered", "sync", "retained"]) for (const operation of ["
         result = { exitCode: execution.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
         for (const name of files.keys()) files.set(name, await readFuseFile(fs, `/${name}`));
         assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+        assert.deepEqual(await readFuseDirectory(fs, "/"), namespace);
       } finally { await fs.destroy(); }
     } else result = await (route === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);
     assert.deepEqual(files.get("base.pdf"), primaryBytes);

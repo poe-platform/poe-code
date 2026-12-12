@@ -1067,7 +1067,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             whitespace = false;
             const next = math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
-            if ((columns || sized) && word && wordUnits + next > lineMaximum(lines.length === 0 && !line)) {diff --git a/packages/safe-bash-command-soffice/README.md b/packages/safe-bash-command-soffice/README.md
+            if ((columns || sized) && word && wordUnits + next > lineMaximum(lines.length === 0 && !line)) {
               finishWord(); lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0;
             }
             word += char; wordUnits += next;
@@ -1193,7 +1193,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (sized) font = runFont(active?.fontFamily, heading || active?.bold, active?.italic);
               if (active?.highlight) {
                 const {ascent, descent} = docxHighlightMetrics(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily);
-                page.drawRect({x, y: y - descent, width: font.widthOfTextAtSize(" ", spaceSize) + wordSpacing, height: ascent + descent, fill: rgb(1, 1, 0)});
+                page.drawRect({x, y: y - descent, width: font.widthOfTextAtSize(" ", spaceSize) + wordSpacing, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
               }
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
@@ -1258,7 +1258,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 for (const segment of active?.smallCaps ? docxSmallCaps(part, paintSize) : [{text: part, size: paintSize}]) {
                   if (active?.highlight) {
                     const {ascent, descent} = docxHighlightMetrics(segment.size, heading || !!active.bold, !!active.italic, active.fontFamily);
-                    page.drawRect({x, y: y + rise - descent, width: font.widthOfTextAtSize(segment.text, segment.size), height: ascent + descent, fill: rgb(1, 1, 0)});
+                    page.drawRect({x, y: y + rise - descent, width: font.widthOfTextAtSize(segment.text, segment.size), height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
                   }
                   const paint = active?.color;
                   page.drawText(segment.text, {x, y: y + rise, size: segment.size, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
@@ -1454,7 +1454,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const size = active?.size ?? 10;
             if (active?.highlight) {
               const {ascent, descent} = docxHighlightMetrics(size, !!active.bold, !!active.italic, active.fontFamily);
-              page.drawRect({x, y: y - descent, width: font.widthOfTextAtSize(value, size), height: ascent + descent, fill: rgb(1, 1, 0)});
+              page.drawRect({x, y: y - descent, width: font.widthOfTextAtSize(value, size), height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
               draws++;
             }
             page.drawText(value, {x, y, size, font});

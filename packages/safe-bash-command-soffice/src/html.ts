@@ -38,7 +38,7 @@ export interface DocBlock {
   alignment?: "center" | "right" | "both" | undefined;
   doNotExpandShiftReturn?: boolean;
   preformatted?: boolean;
-  styles?: { start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean | "double"; fontStrike?: boolean; underline?: number | undefined; underlineOffset?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; baselineRise?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined }[];
+  styles?: { start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean | "double"; fontStrike?: boolean; underline?: number | undefined; underlineOffset?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | string | undefined; size?: number | undefined; baselineRise?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined }[];
   rows?: string[][];
   cellVerticals?: DocxCellVertical[][];
   cellColSpans?: number[][];
@@ -68,7 +68,7 @@ const hidden = new Set(["head", "script", "style", "template"]);
 const boundaries = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
 const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
-type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike" | "underline"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment"> & { firstLine?: number };
+type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "highlight" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike" | "underline"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment"> & { firstLine?: number };
 
 function cssLength(value: CssNode | undefined): number | undefined {
   if (value?.type === "Number" && Number(value.value) === 0) return 0;
@@ -124,13 +124,19 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
       return;
     }
     if (values.length !== 1) return;
-    if (property === "color") {
+    if (property === "color" || property === "background-color") {
+      const field = property === "color" ? "color" : "highlight";
+      if (field === "highlight" && value?.type === "Identifier" && ident.decode(value.name).toLowerCase() === "transparent") {
+        result.highlight = false;
+        if (declaration.important) important.add(property);
+        return;
+      }
       if (value?.type === "Function" && ident.decode(value.name).toLowerCase() === "rgb") {
         const parts = value.children.toArray();
         if (parts.length !== 5 || !parts.every((part, index) => index % 2
           ? part.type === "Operator" && part.value === ","
           : (part.type === "Number" || part.type === "Percentage") && Number.isFinite(Number(part.value)))) return;
-        result.color = parts.filter(part => part.type === "Number" || part.type === "Percentage").map(part => {
+        result[field] = parts.filter(part => part.type === "Number" || part.type === "Percentage").map(part => {
           // Writer CSS1Expression::GetColor truncates percentages before scaling,
           // but scales decimal channels by 255 and stores the resulting byte.
           let channel = parseInt(part.value, 10) || 0;
@@ -143,11 +149,11 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
       } else if (value?.type === "Identifier") {
         const color = htmlColors.get(ident.decode(value.name).toLowerCase());
         if (color === undefined) return;
-        result.color = color;
+        result[field] = color;
       } else {
         if (value?.type !== "Hash" || ![3, 6].includes(value.value.length) ||
           !Array.from(value.value).every(char => "0123456789abcdefABCDEF".includes(char))) return;
-        result.color = value.value.length === 3 ? Array.from(value.value, char => char + char).join("") : value.value;
+        result[field] = value.value.length === 3 ? Array.from(value.value, char => char + char).join("") : value.value;
       }
     } else if (property === "font-weight" || property === "font-style") {
       if (value?.type !== "Identifier") return;
@@ -273,7 +279,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           const active = styles[styleIndex];
           const previous = normalized.at(-1);
           if (active && active.start <= offset) {
-            if (previous?.bold === active.bold && previous?.italic === active.italic && previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.strike === active.strike && previous?.underline === active.underline && previous?.end === outputOffset) previous.end++;
+            if (previous?.bold === active.bold && previous?.italic === active.italic && previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.highlight === active.highlight && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.strike === active.strike && previous?.underline === active.underline && previous?.end === outputOffset) previous.end++;
             else normalized.push({ ...active, start: outputOffset, end: outputOffset + 1 });
           }
           outputOffset++;
@@ -302,7 +308,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (table.cell !== undefined) table.cell += value;
     } else {
       if (kind === "paragraph" && !preformatted) style = { size: 12, fontFamily: "Times-Roman", ...style };
-      if ((style.bold !== undefined || style.italic !== undefined || style.fontFamily || style.color || style.size !== undefined || style.verticalAlign || style.uri || style.strike || style.underline) && value) {
+      if ((style.bold !== undefined || style.italic !== undefined || style.fontFamily || style.color || style.highlight || style.size !== undefined || style.verticalAlign || style.uri || style.strike || style.underline) && value) {
         const { verticalAlign, firstLine: ignoredFirstLine, ...run } = style;
         const size = style.size ?? (kind === "heading" ? 18 : 11);
         // Writer HTML uses HTML_ESC_PROP=80, HTML_ESC_SUPER=33 and HTML_ESC_SUB=-8, in twips.

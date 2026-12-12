@@ -1,0 +1,227 @@
+[
+  {
+    "name": "rtf-boundary-kern-body-font0-default",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 \\pard\\f0\\fs36 H A\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.01
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-body-font0-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 \\pard\\f0\\fs36 \\kerning0 H A\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.982
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-body-font0-right-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 \\pard\\f0\\fs36 H {\\kerning0 A}\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.0
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-body-font0-left-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 \\pard\\f0\\fs36 {\\kerning0 H }A\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      18.0
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-body-font0-color",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 \\pard\\f0\\fs36 H {\\cf1 A}\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.0
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font0-default",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs36 H A\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.01
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font0-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs36 \\kerning0 H A\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.982
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font0-right-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs36 H {\\kerning0 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.0
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font0-left-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs36 {\\kerning0 H }A\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      18.0
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font0-color",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f0\\fs36 H {\\cf1 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.0
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font1-default",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f1\\fs36 H A\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      16.506
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font1-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f1\\fs36 \\kerning0 H A\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.496
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font1-right-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f1\\fs36 H {\\kerning0 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      16.5
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font1-left-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f1\\fs36 {\\kerning0 H }A\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.5
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font1-color",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f1\\fs36 H {\\cf1 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      16.5
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font2-default",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f2\\fs36 H A\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      10.8,
+      21.6
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font2-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f2\\fs36 \\kerning0 H A\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      10.8,
+      21.6
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font2-right-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f2\\fs36 H {\\kerning0 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      10.8,
+      21.6
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font2-left-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f2\\fs36 {\\kerning0 H }A\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      10.8,
+      21.6
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-header-font2-color",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header \\pard\\f2\\fs36 H {\\cf1 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      10.8,
+      21.6
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-footer-font0-default",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs36 H A\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.01
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-footer-font0-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs36 \\kerning0 H A\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.982
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-footer-font0-right-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs36 H {\\kerning0 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.0
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-footer-font0-left-zero",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs36 {\\kerning0 H }A\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      18.0
+    ]
+  },
+  {
+    "name": "rtf-boundary-kern-footer-font0-color",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}{\\colortbl;\\red0\\green0\\blue255;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs36 H {\\cf1 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      12.996,
+      17.0
+    ]
+  }
+]

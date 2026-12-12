@@ -19,3 +19,20 @@ export function fontPairKerning(font: Font, left: string, right: string): number
   const run = font.layout(left + right, {kern: true, liga: false, clig: false});
   return run.positions.reduce((sum, position, index) => sum + position.xAdvance - run.glyphs[index]!.advanceWidth, 0) / font.unitsPerEm;
 }
+
+interface KerningStyle {
+  autoKerning?: boolean | undefined;
+  spaceExpansion?: number | undefined;
+  size?: number | undefined;
+  bold?: boolean | undefined;
+  italic?: boolean | undefined;
+  fontFamily?: DocxFontFamily | undefined;
+  baselineRise?: number | undefined;
+}
+
+/** Pair advance belongs to the preceding run; paint changes do not end its context. */
+export function continuesRunKerning(left: KerningStyle | undefined, right: KerningStyle | undefined): boolean {
+  return !!left?.autoKerning && !!right && !left.spaceExpansion && !right.spaceExpansion
+    && left.size === right?.size && !!left.bold === !!right?.bold && !!left.italic === !!right?.italic
+    && left.fontFamily === right?.fontFamily && left.baselineRise === right?.baselineRise;
+}

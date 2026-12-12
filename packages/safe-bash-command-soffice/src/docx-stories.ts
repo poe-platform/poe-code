@@ -3,7 +3,7 @@ import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
-import { runKerning } from "./pptx-kerning.js";
+import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { docxImageDimension } from "./docx-image-size.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
@@ -184,6 +184,7 @@ export class DocxStoryLines<Image = never> {
   private overflowingSpace = 0;
   private runs: DocxStoryLine<Image>["runs"] = [];
   private line = "";
+  private previousCharacter = "";
   private textX = 0;
   private width = 0;
   private left = 0;
@@ -207,8 +208,10 @@ export class DocxStoryLines<Image = never> {
   finishMarker(): void {
     this.flushText();
     this.width = Math.max(0, this.width); this.textX = this.width;
+    this.previousCharacter = "";
   }
   add(text: string, style: DocxStoryStyle = {}): void {
+    let previousStyle = this.style;
     if (this.style.spaceExpansion !== style.spaceExpansion || this.style.autoKerning !== style.autoKerning || this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
       this.flushText(); this.textX = this.width; this.style = style;
     }
@@ -254,11 +257,12 @@ export class DocxStoryLines<Image = never> {
         if (next > this.width && style.underlineTab && (style.underline === true || style.underline === 1))
           this.runs.push({...style, text: "", x: this.width, tabWidth: next - this.width, strike: false, highlight: false});
         this.width = next; this.textX = this.width;
+        this.previousCharacter = "";
         continue;
       }
       const expansion = char === " " ? style.spaceExpansion ?? 0 : 0;
       const width = expansion + docxRunWidth(char, size, !!style.bold, !!style.italic, style.fontFamily);
-      let kern = style.autoKerning ? runKerning(this.line.slice(-1), char, !!style.bold, !!style.italic, style.fontFamily) * size : 0;
+      let kern = continuesRunKerning(previousStyle, style) ? runKerning(this.previousCharacter, char, !!style.bold, !!style.italic, style.fontFamily) * size : 0;
       if (this.width + width + kern > this.maximum - this.right && (this.line || this.runs.length || this.width > this.left)) {
         if (char === " ") {
           // A blank cannot displace a fitted word. Consume the boundary blank run,
@@ -294,6 +298,10 @@ export class DocxStoryLines<Image = never> {
         } else this.endLine(undefined, true);
         kern = style.autoKerning ? runKerning(this.line.slice(-1), char, !!style.bold, !!style.italic, style.fontFamily) * size : 0;
       }
+      previousStyle = style;
+      this.previousCharacter = expansion ? "" : char;
+      // The new paint run starts after the preceding run's contextual advance.
+      if (!this.line) this.textX += kern;
       this.lineHeight = Math.max(this.lineHeight, style.size === undefined ? 15 : size * 1.15);
       if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
       if (expansion) {
@@ -313,6 +321,7 @@ export class DocxStoryLines<Image = never> {
     if (this.width + width > this.maximum && (this.line || this.runs.length)) this.endLine();
     this.flushText();
     this.runs.push({image, x: this.width, width, height});
+    this.previousCharacter = "";
     this.width += width; this.textX = this.width; this.lineHeight = Math.max(this.lineHeight, 15, height + 4);
     if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
   }
@@ -343,6 +352,7 @@ export class DocxStoryLines<Image = never> {
     this.lines.push({height, runs: this.runs});
     this.usedHeight += height;
     this.hasTab = false;
+    this.previousCharacter = "";
     this.overflowingSpace = 0;
     this.runs = []; this.width = this.left; this.textX = this.left; this.lineHeight = 0;
   }

@@ -1,5 +1,5 @@
 import { rectanglePdfPath } from "./rectangle-pdf-path.js";
-import { runKerning } from "./pptx-kerning.js";
+import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
 import { docxNoteSeparator, footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
 import { OdpTableBorderLines } from "./odp-cell-borders.js";
 import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
@@ -875,7 +875,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
         const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? character.toUpperCase() : character;
         const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
-        const kern = !active?.spaceExpansion && active?.autoKerning && active === previousStyle && !active.math && !active.image && !active.pageField && !bidi
+        const kern = continuesRunKerning(previousStyle, active) && active && !active.math && !active.image && !active.pageField
+          && !previousStyle?.math && !previousStyle?.image && !previousStyle?.pageField
+          && active.verticalAlign === previousStyle?.verticalAlign && active.smallCaps === previousStyle?.smallCaps && !bidi
           ? runKerning(previousCharacter, display, active.bold ?? heading, !!active.italic, active.fontFamily) * paintSize : 0;
         const kernUnits = Math.round(kern * unitScale);
         previousStyle = active;
@@ -1274,11 +1276,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const tag = await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0));
               if (tag) await pdf.append(`ET\n${tag}BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
             }
-            if (active !== paintedStyle) paintedCharacter = "";
+            let kernEnabled = continuesRunKerning(paintedStyle, active) && !active?.math && !active?.image && !active?.pageField
+              && !paintedStyle?.math && !paintedStyle?.image && !paintedStyle?.pageField
+              && active?.verticalAlign === paintedStyle?.verticalAlign && active?.smallCaps === paintedStyle?.smallCaps;
             paintedStyle = active;
             if (range.space) {
               const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
-              const kern = !active?.spaceExpansion && active?.autoKerning ? runKerning(paintedCharacter, " ", active.bold ?? heading, !!active.italic, active.fontFamily) : 0;
+              const kern = kernEnabled ? runKerning(paintedCharacter, " ", active?.bold ?? heading, !!active?.italic, active?.fontFamily) : 0;
               if (kern) { await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`); x += kern * paintSize; }
               paintedCharacter = " ";
               if (!retainGaps) x += await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
@@ -1343,17 +1347,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   if (active?.highlight) {
                     let width = 0;
                     let previous = paintedCharacter;
+                    let enabled = kernEnabled;
                     for (const character of part.text) {
                       width += docxRunWidth(character, part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
-                      if (active.autoKerning) width += runKerning(previous, character, active.bold ?? heading, !!active.italic, active.fontFamily) * part.size;
-                      previous = character;
+                      if (enabled) width += runKerning(previous, character, active.bold ?? heading, !!active.italic, active.fontFamily) * part.size;
+                      previous = character; enabled = !!active.autoKerning;
                     }
                     await highlight(width, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
                   }
-                  if (active?.autoKerning) {
+                  if (active && (active.autoKerning || kernEnabled)) {
                     let run = "";
                     for (const character of part.text) {
-                      const kern = runKerning(paintedCharacter, character, active.bold ?? heading, !!active.italic, active.fontFamily);
+                      const kern = kernEnabled ? runKerning(paintedCharacter, character, active.bold ?? heading, !!active.italic, active.fontFamily) : 0;
+                      kernEnabled = !!active.autoKerning;
                       if (firstCharacter && active.underline === 3) runLeft += kern * part.size;
                       firstCharacter = false;
                       if (kern) {
@@ -1364,7 +1370,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       run += character; paintedCharacter = character;
                     }
                     if (run) x += await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily);
-                  } else x += await pdf.text(part.text, active?.bold ?? heading, part.size, active?.italic, active?.fontFamily);
+                  } else {
+                    x += await pdf.text(part.text, active?.bold ?? heading, part.size, active?.italic, active?.fontFamily);
+                    paintedCharacter = part.text.slice(-1);
+                  }
                 }
               };
               const decoder = new TextDecoder("utf-8", { ignoreBOM: true });

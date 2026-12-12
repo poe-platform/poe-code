@@ -26,7 +26,7 @@ it(`spaces separate numeric operands, retaining a single token (${property})`, (
 });
 
 it("retains binary and unary operator spacing across run boundaries", () => {
-  for (const parts of [["1", "+", "2"], ["1=", "+", "2"], ["1+", "-2"]]) {
+  for (const parts of [["1", "+", "2"], ["1=", "+", "2"], ["1+", "-2"], ["11.1", "+", "11,1"], ["11.1=", "+", "2"], ["11.1+", "-2"]]) {
     assert.deepEqual(docxMathBox(node("oMath", parts.map(text => run(text)))),
       docxMathBox(node("oMath", [run(parts.join(""))])));
   }
@@ -64,4 +64,17 @@ it(`converts the supplied numeric-run DOCX through SafeFS (split=${split})`, asy
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
   } finally { await fs.destroy(); }
+});
+
+for (const property of ["", "nor", "lit"])
+it(`keeps decimal shaping inside each numeric run (${property})`, () => {
+  const single = docxMathBox(node("oMath", [run("11.1", property)]));
+  const separate = docxMathBox(node("oMath", [run("11.1", property), run("11.1", property)]));
+  assert.equal(separate.runs.map(r => r.text).join(""), "11.111.1");
+  assert.ok(Math.abs((separate.runs[4]!.x - single.width) * 12 - 1.2) < 0.001);
+  for (let index = 0; index < 4; index++) {
+    assert.ok(Math.abs(separate.runs[index + 4]!.x - separate.runs[4]!.x - single.runs[index]!.x) < 1e-9);
+  }
+  const split = docxMathBox(node("oMath", [run("11", property), run(".1", property)]));
+  assert.ok(Math.abs(split.runs[1]!.x * 12 - 5.77734375) < 0.001, "the first run remains an integer token");
 });

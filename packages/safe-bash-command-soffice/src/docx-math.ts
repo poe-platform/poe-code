@@ -125,13 +125,22 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         const character = characters[index]!;
         if (character >= "0" && character <= "9") {
           let text = character;
-          while (index + 1 < characters.length && characters[index + 1]! >= "0" && characters[index + 1]! <= "9") text += characters[++index];
+          let decimal = false;
+          while (index + 1 < characters.length) {
+            const next = characters[index + 1]!;
+            if (next >= "0" && next <= "9") text += characters[++index];
+            else if (!decimal && (next === "." || next === ",") &&
+                characters[index + 2]! >= "0" && characters[index + 2]! <= "9") {
+              decimal = true;
+              text += characters[++index];
+            } else break;
+          }
           const layout = docxMathNumeralLayout(text, size);
-          if (layout.width === text.length * size / 2) {
+          if (layout.width === measureStandard14TextWidth(text, docxMathFont, size)) {
             box.runs.push({text, italic: false, x: box.width, y: 0, size});
           } else {
             // Layout measures the whole shaped token. PDF drawing positions its
-            // digits separately, including DrawStretchText's last-origin shift.
+            // glyphs separately, including DrawStretchText's last-origin shift.
             for (let digit = 0; digit < text.length; digit++) box.runs.push({
               text: text[digit]!, boundsText: digit === 0 ? text : "", italic: false, x: box.width + layout.origins[digit]!, y: 0, size
             });

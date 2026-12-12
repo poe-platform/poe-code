@@ -11,6 +11,13 @@ const samples = [
   {text: "111", origins: [0, 5.5558, 11.3276], width: 17.109375},
   {text: "123", origins: [0, 5.9998, 11.9995], width: 18},
   {text: "222", origins: [0, 5.9998, 11.9995], width: 18},
+  // Decimal controls recorded from @matbee/libreoffice-converter 2.7.2 WASM.
+  {text: "1.11", origins: [0, 5.9998, 8.9997, 14.7834], width: 20.5546875},
+  {text: "11.1", origins: [0, 5.5558, 11.5556, 14.5554], width: 20.5546875},
+  {text: "11.11", origins: [0, 5.5558, 11.5556, 14.5554, 20.3392], width: 26.109375},
+  {text: "11,1", origins: [0, 5.5558, 11.5556, 14.5554], width: 20.5546875},
+  {text: "0.001", origins: [0, 5.9998, 8.9997, 14.9994, 20.9992], width: 27},
+  {text: "12345", origins: [0, 5.9998, 11.9995, 17.9993, 23.9991], width: 30},
   // Longer token exercises each pair, rather than a special case for 111.
   {text: "11111", origins: [0, 5.5546875, 11.109375, 16.6640625, 22.44140625], width: 28.21875}
 ];
@@ -45,6 +52,7 @@ it(`positions ${sample.text} (${mode}, literal=${literal}, fraction=${fraction})
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs, start = glyphs[0]!.matrix[4];
     for (const [index, origin] of sample.origins.entries())
       assert.ok(Math.abs(glyphs[index]!.matrix[4] - start - origin) < 0.02, `digit ${index}: ${glyphs[index]!.matrix[4] - start}, expected ${origin}`);
+    assert.ok(glyphs.slice(0, sample.text.length).every(glyph => glyph.baselineY === glyphs[0]!.baselineY), "numeric token keeps its baseline");
     if (!fraction) assert.ok(Math.abs(glyphs[sample.text.length]!.matrix[4] - start - sample.width - 0.65) < 0.002, "operator follows shaped expression width");
     else assert.ok(glyphs[sample.text.length]!.matrix[4] > start + sample.width, "fraction slash clears numerator");
     assert.deepEqual(files.get("/input.docx"), original);

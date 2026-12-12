@@ -14095,7 +14095,13 @@ fn cmd_csvsql(
         };
         let db_path = sqlite_db_path_from_url(u, cwd);
         if let Err(error) = check_sqlite_rollback_journal(&db_path, fs, budget) {
-            return err_out(error, 26);
+            return match error {
+                SqliteJournalError::Open => err_out(
+                    &format!("csvsql: unable to open database \"{db_path}\": unable to open database file\n"),
+                    1,
+                ),
+                SqliteJournalError::Journal(error) => err_out(error, 26),
+            };
         }
         let input_tables = match load_input_tables() {
             Ok(t) => t,
@@ -22648,23 +22654,27 @@ fn serialize_sql_db(
     out
 }
 
-fn check_sqlite_rollback_journal(path: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> Result<(), &'static str> {
-    let failure = "Error: unable to resolve database path\n";
-    let resolution = budget.fuse_path_options(path).map_err(|_| failure)?;
+enum SqliteJournalError {
+    Open,
+    Journal(&'static str),
+}
+
+fn check_sqlite_rollback_journal(path: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> Result<(), SqliteJournalError> {
+    let resolution = budget.fuse_path_options(path).map_err(|_| SqliteJournalError::Open)?;
     let mut target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(
         fs, &crate::vfs::stream_string_to_bytes(path), &resolution,
-    ).map_err(|_| failure)?;
+    ).map_err(|_| SqliteJournalError::Open)?;
     let path = crate::vfs::bytes_to_stream_string(&target.canonical_path);
-    target.forget().map_err(|_| failure)?;
+    target.forget().map_err(|_| SqliteJournalError::Open)?;
     let journal = format!("{path}-journal");
     match collect_operand(fs, budget, &journal) {
         // SQLite invalidates PERSIST journals by zeroing the header. Empty
         // TRUNCATE journals also carry no recovery data. Reject other content
         // conservatively: this engine cannot recover it or inspect writer locks.
-        Ok(bytes) if bytes.iter().take(28).any(|byte| *byte != 0) => Err(
+        Ok(bytes) if bytes.iter().take(28).any(|byte| *byte != 0) => Err(SqliteJournalError::Journal(
             "Error: unsupported rollback journal; use SQLite to recover the database before importing\n",
-        ),
-        Err(_) if operand_stat(fs, budget, &journal, true).is_ok() => Err("Error: unable to read database rollback journal\n"),
+        )),
+        Err(_) if operand_stat(fs, budget, &journal, true).is_ok() => Err(SqliteJournalError::Journal("Error: unable to read database rollback journal\n")),
         _ => Ok(()),
     }
 }
@@ -23700,7 +23710,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
     if db_path != ":memory:" {
         let full = resolve_posix_path(cwd, &db_path);
         if let Err(error) = check_sqlite_rollback_journal(&full, fs, budget) {
-            return err_out(error, 26);
+            return match error {
+                SqliteJournalError::Open => err_out(
+                    &format!("Error: unable to open database \"{db_path}\": unable to open database file\n"),
+                    1,
+                ),
+                SqliteJournalError::Journal(error) => err_out(error, 26),
+            };
         }
         match collect_operand(fs, budget, &full) {
             Ok(bytes) => {
@@ -24008,21 +24024,25 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                         }
                         write_operand(fs, budget, &full, &[], FuseCreateFlag::Write)?;
                     }
-                    collect_operand(fs, budget, &full)
+                    let bytes = collect_operand(fs, budget, &full)?;
+                    match check_sqlite_rollback_journal(&full, fs, budget) {
+                        Ok(()) => {}
+                        Err(SqliteJournalError::Open) => return Err("unable to open database file".to_string()),
+                        Err(SqliteJournalError::Journal(error)) => db_load_error = Some(error),
+                    }
+                    Ok(bytes)
                 })();
                 match bytes {
                     Ok(bytes) => {
-                        if let Err(error) =
-                            check_sqlite_rollback_journal(&full, fs, budget).and_then(|()| {
-                                deserialize_sql_db(
-                                    &bytes,
-                                    &mut tables,
-                                    &mut views,
-                                    &mut indexes,
-                                    &mut user_version,
-                                    &mut application_id,
-                                )
-                            })
+                        if db_load_error.is_none()
+                            && let Err(error) = deserialize_sql_db(
+                                &bytes,
+                                &mut tables,
+                                &mut views,
+                                &mut indexes,
+                                &mut user_version,
+                                &mut application_id,
+                            )
                         {
                             db_load_error = Some(error);
                         }
@@ -24380,7 +24400,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             if !target.is_empty() {
                 let full = resolve_posix_path(cwd, target);
                 if let Err(error) = check_sqlite_rollback_journal(&full, fs, budget) {
-                    return err_out(error, 26);
+                    return match error {
+                        SqliteJournalError::Open => err_out(&format!("Error: cannot open \"{target}\"\n"), 1),
+                        SqliteJournalError::Journal(error) => err_out(error, 26),
+                    };
                 }
                 if let Ok(existing) = collect_operand(fs, budget, &full)
                     && let Err(error) = check_sqlite_journal_mode(&existing)
@@ -24406,7 +24429,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             if !target.is_empty() {
                 let full = resolve_posix_path(cwd, target);
                 if let Err(error) = check_sqlite_rollback_journal(&full, fs, budget) {
-                    return err_out(error, 26);
+                    return match error {
+                        SqliteJournalError::Open => err_out(&format!("Error: cannot open \"{target}\"\n"), 1),
+                        SqliteJournalError::Journal(error) => err_out(error, 26),
+                    };
                 }
                 if let Ok(bytes) = collect_operand(fs, budget, &full) {
                     dirty = true;

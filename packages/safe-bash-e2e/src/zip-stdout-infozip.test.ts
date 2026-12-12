@@ -28,8 +28,8 @@ test("zip to a pipe agrees with Info-ZIP 3.0 and extracts with UnZip 6.0", async
     return { status, stdout, stderr };
   };
   const fs = createMemoryFuseFileSystem();
-  const js = new Shell({ fs, cwd: "/" }).use(archiveCommands());
-  const rust = new RustWasmBash({ cwd: "/" });
+  const js = new Shell({ fs, cwd: "/", env }).use(archiveCommands());
+  const rust = new RustWasmBash({ cwd: "/", env });
   try {
     assert.match((await native("zip", ["-v"])).stdout.toString(), /Zip 3\.0\b/);
     assert.match((await native("unzip", ["-v"])).stdout.toString(), /UnZip 6\.00\b/);

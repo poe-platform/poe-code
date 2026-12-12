@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { lstatSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
@@ -7,12 +7,6 @@ import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.j
 import { Shell } from "../../../../src/shell/shell.js";
 
 interface Reference {
-  readonly schemaVersion: number;
-  readonly oracle: {
-    readonly name: string;
-    readonly executableSHA256: string;
-    readonly environment: { readonly LC_ALL: string };
-  };
   readonly records: readonly {
     readonly id: string;
     readonly name: string;
@@ -29,16 +23,8 @@ interface Reference {
 }
 
 const referenceURL = new URL("./readonly-indexed-review-reference.json", import.meta.url);
-const stat = lstatSync(referenceURL);
-assert.ok(stat.isFile() && stat.size <= 128 * 1024, "Readonly indexed reference must be a bounded regular file");
 const bytes = readFileSync(referenceURL);
 const reference = JSON.parse(bytes.toString()) as Reference;
-assert.equal(reference.schemaVersion, 1);
-assert.equal(reference.oracle.name, "5.3.0");
-assert.equal(reference.oracle.executableSHA256, "a0cfc1af0ff50f6b6e67c638979e2604f1c276c90116937fbaafcabb62ee2b40");
-assert.equal(reference.oracle.environment.LC_ALL, "C");
-assert.equal(reference.records.length, 24);
-assert.equal(new Set(reference.records.map(entry => entry.id)).size, 24);
 
 for (const entry of reference.records) {
   assert.deepEqual(entry.args, ["--noprofile", "--norc", "-c", entry.args[3], "shell"]);

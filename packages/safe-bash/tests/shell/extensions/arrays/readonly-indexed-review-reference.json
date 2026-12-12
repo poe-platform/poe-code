@@ -1,24 +1,5 @@
 {
-  "schemaVersion": 1,
-  "oracle": {
-    "name": "5.3.0",
-    "executableSHA256": "a0cfc1af0ff50f6b6e67c638979e2604f1c276c90116937fbaafcabb62ee2b40",
-    "platform": "darwin",
-    "architecture": "arm64",
-    "environment": {
-      "LC_ALL": "C",
-      "PATH": "/__readonly_sidecar_no_native_path__"
-    }
-  },
-  "provenance": {
-    "captureDirectory": "/tmp/readonly-indexed-primary53.w5xYlX",
-    "captureManifest": "capture-manifest-v2.json",
-    "captureManifestSHA256": "adec1b5094ae0e82c5f4c4bedd2ec69f9a3e26bc6ecffda15f40190c4584ae6d",
-    "fixturesSHA256": "1f96a74c444b519a94360b25c93257d08a5516f873802c2ef8d6e4a38d05e6fd",
-    "nativeCaptureSHA256": "4f45f2de542d61fa7445da189426b887785dc159f7e000ef8466c3b8c3579a93",
-    "partitionSHA256": "6aa37f521a636d46f818613217931e68bcaec5055c26256241a409a4921d027f",
-    "policy": "All 24 original programs, argv, stdin, native status, signal and raw output bytes are unchanged. Expected values come only from authenticated primary GNU Bash 5.3.0 captures. Current implementation hashes and native executable availability are not canonical test prerequisites."
-  },
+  "reference": "GNU Bash 5.3.0",
   "records": [
     {
       "id": "RI01",

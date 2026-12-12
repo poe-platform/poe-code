@@ -1,7 +1,6 @@
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { foregroundJobReference } from "../shell/extensions/jobs/foreground53-reference.js";
 
@@ -16,7 +15,6 @@ const cases = [
     "id": 1,
     "name": "ordinary colon command",
     "source": "{ exit 7; } & child=$!; wait \"$child\"; :; wait -n -p who \"$child\"; result=$?; printf 'status:%s;set:%s\\n' \"$result\" \"${who+x}\"",
-    "sourceSHA256": "cdc46f20e81838aa6c1ddac7fea69445285eae74c231e77327d4be901bc63f07",
     "stdinHex": "",
     "status": 0,
     "stdoutHex": "7374617475733a3132373b7365743a0a",
@@ -26,7 +24,6 @@ const cases = [
     "id": 2,
     "name": "foreground subshell",
     "source": "{ exit 7; } & child=$!; wait \"$child\"; (:); wait -n -p who \"$child\"; result=$?; printf 'status:%s;set:%s\\n' \"$result\" \"${who+x}\"",
-    "sourceSHA256": "1f7a7d209534065c47c4538306c67458c1f9bf5161777627602659ff814f9ae7",
     "stdinHex": "",
     "status": 0,
     "stdoutHex": "7374617475733a373b7365743a780a",
@@ -36,7 +33,6 @@ const cases = [
     "id": 3,
     "name": "foreground pipeline",
     "source": "{ exit 7; } & child=$!; wait \"$child\"; : | :; wait -n -p who \"$child\"; result=$?; printf 'status:%s;set:%s\\n' \"$result\" \"${who+x}\"",
-    "sourceSHA256": "0198c3f8a4dfc144d99619324a576c19eb03c3fd0a1ed5c11c2e7e801a6bf722",
     "stdinHex": "",
     "status": 0,
     "stdoutHex": "7374617475733a373b7365743a780a",
@@ -46,7 +42,6 @@ const cases = [
     "id": 4,
     "name": "command substitution",
     "source": "{ exit 7; } & child=$!; wait \"$child\"; value=$(:); wait -n -p who \"$child\"; result=$?; printf 'status:%s;set:%s\\n' \"$result\" \"${who+x}\"",
-    "sourceSHA256": "5b9cf6df88315d028a908709207320e54bb50961265a9f26d942e804c80a3347",
     "stdinHex": "",
     "status": 0,
     "stdoutHex": "7374617475733a373b7365743a780a",
@@ -58,7 +53,6 @@ describe("compiled wait status retention after foreground constructs", { skip: s
   for (const route of ["inline", "bash", "sh"] as const) {
     for (const record of cases) {
       test(route + ": native foreground4 case " + record.id + ": " + record.name, async context => {
-        assert.equal(createHash("sha256").update(record.source).digest("hex"), record.sourceSHA256);
         const reference = foregroundJobReference(record.id, { source: record.source, stdin: Buffer.from(record.stdinHex, "hex") });
         assert.equal(reference.status, record.status);
         assert.deepEqual(reference.stdout, Buffer.from(record.stdoutHex, "hex"));

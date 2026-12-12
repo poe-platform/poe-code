@@ -1,11 +1,5 @@
 {
-  "profile": "primary-5.3",
-  "capturedAt": "2026-09-05T05:44:03.395Z",
-  "executable": "/tmp/safe-bash-gnu-5.3-adjudication.0zMRKT/bash-5.3/bash",
-  "executableSha256": "a0cfc1af0ff50f6b6e67c638979e2604f1c276c90116937fbaafcabb62ee2b40",
-  "version": "GNU bash, version 5.3.0(1)-release (aarch64-apple-darwin25.4.0)",
-  "originalTestSha256": "3463b4e6086fbbde83d8f3b29405675f4baf22b97f9fa53ee38c3fac52e76ebe",
-  "originalTestArchive": "/tmp/function-diagnostic-runtime-5.2-original-3463b4e6086fbbde83d8f3b29405675f4baf22b97f9fa53ee38c3fac52e76ebe.test.ts",
+  "reference": "GNU Bash 5.3.0",
   "records": [
     {
       "name": "nested eval declarations retain both effective line bases",
@@ -516,35 +510,5 @@
       "stdoutBase64": "",
       "stderrBase64": "c2hlbGw6IGxpbmUgODogb3JpZ2luX21pc3Npbmc6IGNvbW1hbmQgbm90IGZvdW5kCg=="
     }
-  ],
-  "nativeBindingCorrection": {
-    "reason": "Explicit child argv0 bash matches virtual bash invocation; no diagnostic output normalization.",
-    "previousRecord": {
-      "name": "stdin incremental units retain main origin and absolute declaration line",
-      "source": "printf '%s' ':\n:\norigin_fn() {\n:\norigin_missing;\n}\n:\n:\neval origin_fn' | bash",
-      "nativeSource": "printf '%s' ':\n:\norigin_fn() {\n:\norigin_missing;\n}\n:\n:\neval origin_fn' | \"$BASH\"",
-      "status": 127,
-      "stdoutBase64": "",
-      "stderrBase64": "L3RtcC9zYWZlLWJhc2gtZ251LTUuMy1hZGp1ZGljYXRpb24uMHpNUktUL2Jhc2gtNS4zL2Jhc2g6IGxpbmUgNTogb3JpZ2luX21pc3Npbmc6IGNvbW1hbmQgbm90IGZvdW5kCg=="
-    },
-    "capturedAt": "2026-09-05T05:45:24.790Z"
-  },
-  "compoundCapture": {
-    "capturedAt": "2026-09-05T06:03:36.007Z",
-    "added": 20,
-    "source": "authenticated primary 5.3; native print_cmd.c structural layout controls"
-  },
-  "caseCapture": {
-    "capturedAt": "2026-09-05T06:04:35.578Z",
-    "added": 4,
-    "source": "authenticated primary 5.3; case clauses before and inside declarations"
-  },
-  "heredocCapture": {
-    "capturedAt": "2026-09-05T06:05:20.812Z",
-    "added": 9
-  },
-  "heredocBoundaryCapture": {
-    "capturedAt": "2026-09-05T06:07:21.739Z",
-    "added": 6
-  }
+  ]
 }

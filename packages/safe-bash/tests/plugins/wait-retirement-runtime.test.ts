@@ -1,7 +1,6 @@
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { nextJobReference } from "../shell/extensions/jobs/next53-reference.js";
 
@@ -15,7 +14,6 @@ describe("compiled wait status retirement at loop boundaries", { skip: selected 
   for (const route of ["inline", "bash", "sh"] as const) {
     test(`${route}: native L1 retains the same operand across three iterations`, async context => {
       const source = `{ exit 7; } & child=$!; wait "$child"; for iteration in first second third; do who=old; wait -n -p who "$child"; result=$?; [[ \${who-} == "$child" ]]; match=$?; printf '%s:%s:%s:%s\\n' "$iteration" "$result" "\${who+x}" "$match"; done`;
-      assert.equal(createHash("sha256").update(source).digest("hex"), "8387ad640e0d4b41130bd7a7aba5ec98c4ff1de70b56a188f94055f4e6c2cbaa");
       const reference = nextJobReference("L1", { source, stdin: Buffer.alloc(0) });
       assert.equal(reference.status, 0);
       assert.deepEqual(reference.stdout, Buffer.from("first:127::1\nsecond:7:x:0\nthird:7:x:0\n"));

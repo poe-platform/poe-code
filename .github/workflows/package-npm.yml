@@ -48,6 +48,9 @@ jobs:
           registry-url: https://npm.pkg.github.com
           scope: "@poe-platform"
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            packages/${{ inputs.package }}/package.json
       - uses: oven-sh/setup-bun@v2
       - name: Set the release version and published SafeFS dependency
         id: version

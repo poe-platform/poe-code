@@ -32,7 +32,7 @@ async function inspect(output: Uint8Array, body: string[], footer?: string[]) {
     if (rtf[end] === "}" && --depth === 0) break;
   }
   assert.equal(depth, 0);
-  assert.deepEqual(await visible("{\\rtf1\\uc1{\\fonttbl{\\f0 Arial;}} " + rtf.slice(start + "{\\footer".length, end) + "}"), footer);
+  assert.deepEqual(await visible(rtf.slice(0, start) + "{" + rtf.slice(start + "{\\footer".length, end) + "}}"), footer);
   assert.equal(rtf.indexOf("{\\footer", end), -1, "one repeating footer story");
 }
 async function convert(input: Uint8Array, route: "command" | "file") {
@@ -75,7 +75,7 @@ for (const route of ["command", "file"] as const) {
     assert.deepEqual(await footerRuns(output), Array.from("FOOTER marker", character => [character, bold, 0, 22]));
   });
   it(`restores nested bold and plain footer runs without changing typography or body (${route})`, async () => {
-    const styles = '<style:style style:name="Bold" style:family="paragraph"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="Normal" style:family="text"><style:text-properties fo:font-weight="normal"/></style:style><style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>';
+    const styles = '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="11pt"/></style:default-style><style:style style:name="Bold" style:family="paragraph"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="Normal" style:family="text"><style:text-properties fo:font-weight="normal"/></style:style><style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>';
     const input = document('<style:footer><text:p text:style-name="Bold">A<text:span text:style-name="Normal">B<text:span text:style-name="Strong">C</text:span>D</text:span>E</text:p><text:p>F</text:p></style:footer>', undefined, "", styles);
     const output = await convert(input, route);
     await inspect(output, ["BODY marker"], ["ABCDE", "F"]);

@@ -176,10 +176,10 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   }
   if (!listCount) await append("}\n");
   // Color indices stay in paged storage, so the palette does not grow the JS heap.
-  const colors = new IntegerTable(storage);
+  const colors = new IntegerTable(storage), footer = document.stories?.footer;
   let colorCount = 0;
   await append("{\\colortbl;");
-  const palette = async (styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
+  const palette = async (styles: AsyncIterable<{color?: string | undefined}> | Iterable<{color?: string | undefined}>) => {
     for await (const run of styles) {
       await yieldTurn(signal);
       if (!run.color) continue;
@@ -201,6 +201,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       await palette(document.styles(snapshot, block));
     }
   }
+  if (footer) await palette(footer.filter(part => "text" in part));
   await append("}\n");
   const page = document.pageSize;
   await append(`\\sectd\\pgwsxn${Math.round(page.width * 20)}\\pghsxn${Math.round(page.height * 20)}${page.orientation === "landscape" ? "\\lndscpsxn" : ""}`);
@@ -221,7 +222,6 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     await escaped(text.endsWith("\n") ? text.slice(0, -1) : text);
     await append("\\par}\n");
   }
-  const footer = document.stories?.footer;
   if (footer?.length) {
     await append("{\\footer\\pard\\plain\\f0\\fs22 ");
     for (const part of footer) {
@@ -229,6 +229,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       if (!("text" in part)) continue;
       await append(`\\i${Number(!!part.italic)} `);
       await append(`\\b${Number(Boolean(part.bold))} `);
+      await append(`\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0} `);
       const lines = part.text.split("\n");
       for (let index = 0; index < lines.length; index++) {
         if (index) await append("\\par\n");

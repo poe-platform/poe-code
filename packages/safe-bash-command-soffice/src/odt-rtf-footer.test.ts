@@ -33,10 +33,11 @@ async function inspect(output: Uint8Array, body: string[], footer?: string[], fo
     if (rtf[end] === "}" && --depth === 0) break;
   }
   assert.equal(depth, 0);
-  assert.deepEqual(await visible("{\\rtf1\\uc1{\\fonttbl{\\f0 Arial;}} " + rtf.slice(start + "{\\footer".length, end) + "}"), footer);
+  const story = rtf.slice(0, start) + "{" + rtf.slice(start + "{\\footer".length, end) + "}}";
+  assert.deepEqual(await visible(story), footer);
   if (footerHtml !== undefined) {
     let html = "";
-    for await (const bytes of renderRtf(toByteSource("{\\rtf1\\uc1{\\fonttbl{\\f0 Arial;}}" + rtf.slice(start + "{\\footer".length, end) + "}"), {format: "html", signal: new AbortController().signal})) html += new TextDecoder().decode(bytes);
+    for await (const bytes of renderRtf(toByteSource(story), {format: "html", signal: new AbortController().signal})) html += new TextDecoder().decode(bytes);
     const posture = (source: string) => {
       const result: [string, boolean][] = [];
       const visit = (node: DefaultTreeAdapterTypes.Node, italic = false) => {

@@ -166,7 +166,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       }
     } else {
       const alignment = await document.alignment(snapshot, block);
-      await append(`{\\pard\\plain\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"} `);
+      const spacing = await document.paragraphSpacing(snapshot, block);
+      await append(`{\\pard\\plain\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`} `);
       await content(document.streamBlock(snapshot, block), document.styles(snapshot, block));
       await append("\\par}\n");
     }

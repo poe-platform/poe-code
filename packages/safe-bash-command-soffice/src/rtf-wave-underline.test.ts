@@ -94,6 +94,72 @@ for (const scoped of [false, true]) it(`renders scoped RTF waves in ${kind}, ${s
   }
 });
 
+// Recorded LibreOffice WASM 24.8.8: HH\~HH has three independent
+// waves, [149.4,185.8], [184.05,194.45], [190.7,227.1], at 24pt.
+for (const mode of modes)
+for (const kind of ["body", "header", "footer"] as const)
+for (const [content, portions] of [
+  ["HH HH", [5]],
+  ["HH{ }HH", [5]],
+  [String.raw`HH\~HH`, [2, 1, 2]],
+  [String.raw`HH{\~}HH`, [2, 1, 2]],
+  [String.raw`\~HH\~\~HH\~`, [1, 2, 1, 1, 2, 1]]
+] as const)
+it(`keeps NBSP wave portions independent in ${kind}: ${content} (${mode})`, async () => {
+  const selected = `\\f0\\fs48 Before {\\ulwave ${content}} After`;
+  const source = prefix + (kind === "body" ? `\\pard ${selected}\\par` : `{\\${kind}\\pard ${selected}\\par}\\pard Body\\par`) + "}";
+  const actual = await convert(source, mode);
+  const single = await convert(source.replaceAll("\\ulwave", "\\ul"), mode);
+  const layout = (display: typeof actual) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
+  assert.deepEqual(layout(actual), layout(single), "painting boundaries preserve glyphs, advances and nonbreaking layout");
+  const glyphs = actual.glyphs.filter(g => kind === "body" || (kind === "header" ? g.baselineY > 720 : g.baselineY < 72)).slice(7);
+  const waves = actual.paths.filter(path => path.segments[1]?.kind === "cubic");
+  assert.equal(waves.length, portions.length, "only NBSP creates painting boundaries");
+  if (portions.length === 3) {
+    for (const [index, [left, right]] of [[149.4, 185.8], [184.05, 194.45], [190.7, 227.1]].entries()) {
+      const start = waves[index]!.segments[0]!, end = waves[index]!.segments.at(-1)!;
+      assert.ok(start.kind === "move" && end.kind === "cubic");
+      assert.ok(Math.abs(start.x - left!) < 0.05 && Math.abs(end.x - right!) < 0.05, "recorded WASM portion extents");
+    }
+  }
+  let offset = 0;
+  for (const [index, length] of portions.entries()) {
+    const path = waves[index]!, start = path.segments[0]!, last = path.segments.at(-1)!;
+    assert.ok(start.kind === "move" && last.kind === "cubic");
+    const firstGlyph = glyphs[offset]!, lastGlyph = glyphs[offset + length - 1]!;
+    assert.ok(Math.abs(start.x - firstGlyph.matrix[4]) < 0.1, "each wave starts at its portion origin");
+    assert.ok(Math.abs(start.y - firstGlyph.baselineY + 2.6) < 0.001);
+    const right = lastGlyph.matrix[4] + lastGlyph.advanceWidth;
+    assert.ok(Math.abs(last.x - (start.x + Math.ceil((right - start.x - 0.001) / 5.2) * 5.2)) < 0.1, "the last half-wave may overlap the next portion");
+    assert.equal(path.strokeWidth, 0.05);
+    assert.deepEqual(path.strokeColor, firstGlyph.color);
+    for (const [curveIndex, curve] of path.segments.slice(1).entries()) {
+      assert.ok(curve.kind === "cubic");
+      assert.ok(Math.abs(curve.x1 - start.x - curveIndex * 5.2) < 0.001);
+      assert.ok(Math.abs(curve.y1 - start.y) < 0.001);
+      assert.ok(Math.abs(curve.x2 - start.x - (curveIndex * 2 + 1) * 2.6) < 0.001);
+      assert.ok(Math.abs(curve.y2 - start.y - (curveIndex % 2 ? -2.6 : 2.6)) < 0.001, "each portion restarts the upward phase");
+      assert.ok(Math.abs(curve.y - start.y) < 0.001);
+    }
+    offset += length;
+  }
+});
+
+for (const mode of modes)
+for (const kind of ["body", "header", "footer"] as const)
+it(`keeps a wavy NBSP phrase on one line in ${kind} (${mode})`, async () => {
+  const content = String.raw`\f0\fs48 {\ulwave XXXX HHH\~HHH}`;
+  const source = prefix.replace("\\paperw12240", "\\paperw6480")
+    + (kind === "body" ? content : `{\\${kind} ${content}\\par}Body`) + "}";
+  const actual = await convert(source, mode), single = await convert(source.replaceAll("\\ulwave", "\\ul"), mode);
+  const lines = new Map<number, string>();
+  for (const glyph of actual.glyphs.filter(g => g.fontSize === 24))
+    lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
+  assert.deepEqual([...lines.values()], ["XXXX", "HHH\u00a0HHH"]);
+  assert.deepEqual(actual.glyphs.map(g => [g.unicode, g.matrix.map(n => Math.round(n * 1e6) / 1e6)]),
+    single.glyphs.map(g => [g.unicode, g.matrix.map(n => Math.round(n * 1e6) / 1e6)]));
+});
+
 it("keeps one wave across a kerned word boundary", async () => {
   const source = prefix + String.raw`\pard Before {\ulwave Two A} After\par}`;
   const actual = await convert(source, "command"), single = await convert(source.replaceAll("\\ulwave", "\\ul"), "command");

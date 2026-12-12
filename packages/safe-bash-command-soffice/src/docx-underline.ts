@@ -29,3 +29,21 @@ export function* wordUnderlineRanges(text: string, measure: (text: string) => nu
   }
   if (left !== undefined) yield [left, x];
 }
+
+/** Hard blanks are separate Writer painting portions, without changing text layout. */
+export function* waveUnderlineRanges(text: string, measure: (text: string) => number): Generator<[number, number]> {
+  if (!text.includes("\u00a0")) {
+    if (text) yield [0, measure(text)];
+    return;
+  }
+  let left = 0, x = 0, previous = "", previousWidth = 0;
+  for (const character of text) {
+    const width = measure(character);
+    if (previous) x += measure(previous + character) - previousWidth - width;
+    if (character === "\u00a0" && x > left) { yield [left, x]; left = x; }
+    x += width;
+    if (character === "\u00a0") { yield [left, x]; left = x; }
+    previous = character; previousWidth = width;
+  }
+  if (x > left) yield [left, x];
+}

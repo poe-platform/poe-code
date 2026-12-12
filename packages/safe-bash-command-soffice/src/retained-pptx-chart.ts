@@ -9,7 +9,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { docxRunWidth } from "./docx-run-size.js";
 import { docxRunFont } from "./docx-run-font.js";
-import { docxFontAscent, docxFontHeight, pptxFontLineHeight } from "./docx-font-height.js";
+import { docxFontAscent, docxFontBoundingHeight, docxFontHeight, pptxFontLineHeight } from "./docx-font-height.js";
 import { SlideRecords } from "./retained-slide.js";
 
 /** Render cached DrawingML bar, line, area, scatter, pie and doughnut data without buffering a chart or workbook. */
@@ -533,8 +533,8 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   const axisTextGap = 2.5 * 72 / 25.4;
   const axisTextAscent = Math.round(docxFontAscent(fontSize, !!boldText, italic, family) * 96 / 72) * 72 / 96;
   const axisTextWidth = (value: number) => docxRunWidth(axisLabel(value), fontSize, !!boldText, italic, family);
-  const renderAxis = async ({ axis, high, step, first, logBase, intervals, crosses, crossesAt, majorTickMark }: Awaited<ReturnType<typeof mapAxis>>,
-    across: boolean, perpendicular?: Awaited<ReturnType<typeof mapAxis>>) => {
+  type ChartScale = Awaited<ReturnType<typeof mapAxis>>;
+  const axisPosition = ({ crosses, crossesAt }: ChartScale, across: boolean, perpendicular?: ChartScale) => {
     let crossing = across ? bottom : left, side = -1;
     if (perpendicular) {
       // An axis owns its crossing setting, expressed on the perpendicular scale.
@@ -542,7 +542,17 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       crossing = other.toView(Math.max(low, Math.min(high, crossesAt ?? (crosses === "min" ? low : crosses === "max" ? high : 0))));
       side = (crossesAt === undefined && crosses === "max" ? 1 : -1) * (other.toView(low) > other.toView(high) ? -1 : 1);
     }
-    const labelStride = outerLayout ? Math.max(1, Math.ceil(lineHeight / ((across ? width : height) / Math.max(1, intervals)))) : 1;
+    return { crossing, side };
+  };
+  const axisLabelBox = (value: number, position: number, crossing: number, side: number, across: boolean) => {
+    const width = axisTextWidth(value);
+    return { x: across ? position - width / 2 : crossing + (side < 0 ? -axisTextGap - width : axisTextGap),
+      y: across ? crossing + (side < 0 ? -axisTextGap - lineHeight : axisTextGap) : position - lineHeight / 2,
+      width, height: lineHeight };
+  };
+  const renderAxis = async (scale: ChartScale, across: boolean, perpendicular?: ChartScale, labelStride = 1) => {
+    const { axis, high, step, first, logBase, intervals, majorTickMark } = scale;
+    const { crossing, side } = axisPosition(scale, across, perpendicular);
     for (let tick = 0, count = Math.floor(intervals + Number.EPSILON * Math.max(1, Math.abs(intervals)) * 4); tick <= count; tick++) {
       await yieldTurn(signal);
       const increment = first + tick * step, value = Math.min(high, logBase === undefined ? increment : logBase ** increment), y = axis.toView(value);
@@ -554,18 +564,16 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
           ? `0 0 0 RG\n0.5 w\n${n(y)} ${n(start)} m ${n(y)} ${n(end)} l S\n`
           : `0 0 0 RG\n0.5 w\n${n(start)} ${n(y)} m ${n(end)} ${n(y)} l S\n`);
       }
-      if (across) {
-        await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(y)} ${n(bottom)} m ${n(y)} ${n(bottom + height)} l S\n`);
-        if (tick % labelStride === 0) await label(axisLabel(value), y, outerLayout
-          ? crossing + (side < 0 ? -axisTextGap - axisTextAscent : axisTextGap + lineHeight - axisTextAscent)
-          : crossing + fontSize * (side < 0 ? -1.3 : 0.6), fontSize, true);
-        continue;
-      }
-      await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(left)} ${n(y)} m ${n(left + width)} ${n(y)} l S\n`);
-      if (tick % labelStride === 0) await label(axisLabel(value), crossing + (outerLayout
-        ? side < 0 ? -axisTextGap - axisTextWidth(value) : axisTextGap
-        : side < 0 ? -axisLabelInset : fontSize * 0.4),
-      y + (outerLayout ? lineHeight / 2 - axisTextAscent : -fontSize * 0.3));
+      await pdf.append(across
+        ? `0.8 0.8 0.8 RG\n0.5 w\n${n(y)} ${n(bottom)} m ${n(y)} ${n(bottom + height)} l S\n`
+        : `0.8 0.8 0.8 RG\n0.5 w\n${n(left)} ${n(y)} m ${n(left + width)} ${n(y)} l S\n`);
+      if (outerLayout) {
+        if (tick % labelStride === 0) {
+          const box = axisLabelBox(value, y, crossing, side, across);
+          await label(axisLabel(value), box.x, box.y + box.height - axisTextAscent);
+        }
+      } else if (across) await label(axisLabel(value), y, crossing + fontSize * (side < 0 ? -1.3 : 0.6), fontSize, true);
+      else await label(axisLabel(value), crossing + (side < 0 ? -axisLabelInset : fontSize * 0.4), y - fontSize * 0.3);
     }
     if (scatter) await pdf.append(across
       ? `0 0 0 RG\n0.5 w\n${n(left)} ${n(crossing)} m ${n(left + width)} ${n(crossing)} l S\n`
@@ -590,27 +598,59 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   }
   let yScale = await mapAxis(valueAxis, minimum, maximum, positiveMinimum, horizontal);
   let xScale = scatter ? await mapAxis(xAxis, xMinimum, xMaximum, xPositiveMinimum, true) : undefined;
+  let xLabelStride = 1, yLabelStride = 1;
   if (outerLayout && xScale) {
-    let labelWidth = 0;
-    for (let tick = 0; tick <= Math.floor(yScale.intervals); tick++) {
-      const increment = yScale.first + tick * yScale.step;
-      labelWidth = Math.max(labelWidth, axisTextWidth(Math.min(yScale.high,
-        yScale.logBase === undefined ? increment : yScale.logBase ** increment)));
-      await yieldTurn(signal);
+    const outerLeft = left, outerBottom = bottom, outerRight = left + width, outerTop = bottom + height;
+    const collisionHeight = docxFontBoundingHeight(fontSize, !!boldText, italic, family);
+    // Reserve all labels first, then reclaim space from labels skipped by the
+    // overlap rhythm. Keep that rhythm as the plot grows, as LibreOffice does.
+    for (let pass = 0; pass < 3; pass++) {
+      let minX = left, maxX = left + width, minY = bottom, maxY = bottom + height;
+      for (const across of [false, true]) {
+        const scale = across ? xScale : yScale, perpendicular = across ? yScale : xScale;
+        const { axis, high, first, step, logBase, intervals } = scale;
+        const { crossing, side } = axisPosition(scale, across, perpendicular);
+        const count = Math.floor(intervals + Number.EPSILON * Math.max(1, Math.abs(intervals)) * 4);
+        let stride = across ? xLabelStride : yLabelStride;
+        // At most 501 ticks are admitted by mapAxis. A rhythm beyond the last
+        // tick leaves one label, so both scanning and retry work stay bounded.
+        for (;;) {
+          let previous: { position: number; extent: number } | undefined, overlap = false;
+          for (let tick = 0; tick <= count; tick += stride) {
+            await yieldTurn(signal);
+            const increment = first + tick * step, value = Math.min(high, logBase === undefined ? increment : logBase ** increment);
+            const position = axis.toView(value), extent = across ? axisTextWidth(value) : collisionHeight;
+            if (pass && previous && Math.abs(position - previous.position) < (extent + previous.extent) / 2) {
+              overlap = true; break;
+            }
+            previous = { position, extent };
+          }
+          if (!overlap) break;
+          stride++;
+        }
+        if (across) xLabelStride = stride; else yLabelStride = stride;
+        for (let tick = 0; tick <= count; tick += stride) {
+          const increment = first + tick * step, value = Math.min(high, logBase === undefined ? increment : logBase ** increment);
+          const box = axisLabelBox(value, axis.toView(value), crossing, side, across);
+          minX = Math.min(minX, box.x); maxX = Math.max(maxX, box.x + box.width);
+          minY = Math.min(minY, box.y); maxY = Math.max(maxY, box.y + box.height);
+          await yieldTurn(signal);
+        }
+      }
+      const leftInset = left - minX, rightInset = maxX - left - width;
+      const bottomInset = bottom - minY, topInset = maxY - bottom - height;
+      left = outerLeft + leftInset; bottom = outerBottom + bottomInset;
+      width = outerRight - left - rightInset; height = outerTop - bottom - topInset;
+      if (width <= 0 || height <= 0) throw new Error("Invalid PPTX chart layout");
+      yScale = await mapAxis(valueAxis, minimum, maximum, positiveMinimum, horizontal);
+      xScale = await mapAxis(xAxis, xMinimum, xMaximum, xPositiveMinimum, true);
     }
-    const leftInset = Math.max(labelWidth + axisTextGap, axisTextWidth(xScale.low) / 2);
-    const rightInset = axisTextWidth(xScale.high) / 2;
-    left += leftInset; width -= leftInset + rightInset;
-    bottom += lineHeight + axisTextGap; height -= lineHeight * 1.5 + axisTextGap;
-    if (width <= 0 || height <= 0) throw new Error("Invalid PPTX chart layout");
-    yScale = await mapAxis(valueAxis, minimum, maximum, positiveMinimum, horizontal);
-    xScale = await mapAxis(xAxis, xMinimum, xMaximum, xPositiveMinimum, true);
   }
   // Crossing axes can place adjacent labels beyond the frame's old margins.
   // Keep the plot geometry and data clip unchanged while exposing those labels.
   if (scatter) await pdf.append("Q\nq\n");
-  await renderAxis(yScale, horizontal, xScale);
-  if (xScale) await renderAxis(xScale, true, yScale);
+  await renderAxis(yScale, horizontal, xScale, yLabelStride);
+  if (xScale) await renderAxis(xScale, true, yScale, xLabelStride);
   if (scatter) await pdf.append(`Q\nq\n${n(frame.x)} ${n(frame.y)} ${n(frame.width)} ${n(frame.height)} re W n\n`);
   const { axis, low, high } = yScale, xMap = xScale?.axis;
   const gap = Number(await property(data, "gapWidth") ?? 150);

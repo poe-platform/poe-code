@@ -29,6 +29,11 @@ function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolve
 export function docxFontHeight(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica"): number {
   return size * metrics(bold, italic, family).height;
 }
+/** Full font bounds used to keep neighboring chart labels from touching. */
+export function docxFontBoundingHeight(size: number, bold: boolean, italic: boolean, family: DocxFontFamily): number {
+  const {font} = metrics(bold, italic, family);
+  return size * (font.bbox.maxY - font.bbox.minY) / font.unitsPerEm;
+}
 /** DrawingML text boxes use device-rounded ascent/descent without external
  * leading. LibreOffice's Carlito has the typo metrics in hhea; our bundled
  * Google face keeps those same metrics in OS/2 instead. */

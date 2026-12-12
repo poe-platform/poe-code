@@ -73,7 +73,19 @@ for (const extension of ["odt", "odp"]) it(`retains ${extension} PDF headings an
   const glyphs = (document: PdfDocument) => document.getPage(0).evaluateDisplayList().glyphs.map(({unicode, fontName, fontSize, color, bbox}) => ({
     unicode, fontName, fontSize, color, bbox: bbox.map(value => Math.round(value * 1_000_000) / 1_000_000)
   }));
-  assert.deepEqual(glyphs(actual), glyphs(wanted));
+  // Retained Writer uses font-derived table row heights; the legacy renderer
+  // still uses a fixed cell grid. Compare typography and check row geometry directly.
+  assert.deepEqual(glyphs(actual).map(({bbox: _bbox, ...glyph}) => glyph), glyphs(wanted).map(({bbox: _bbox, ...glyph}) => glyph));
+  const text = display.glyphs.map(glyph => glyph.unicode).join("");
+  const at = (label: string) => display.glyphs[text.indexOf(label)]!;
+  assert.equal(at("Name").baselineY, at("Value").baselineY);
+  assert.equal(at("A").baselineY, at("12").baselineY);
+  assert.equal(at("A").baselineY, at("Extra").baselineY);
+  assert.ok(at("Body").baselineY > at("Name").baselineY);
+  assert.ok(at("Name").baselineY > at("A").baselineY);
+  assert.ok(at("A").baselineY > at("End").baselineY);
+  assert.ok(at("Name").matrix[4] < at("Value").matrix[4]);
+  assert.ok(at("12").matrix[4] < at("Extra").matrix[4]);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), [`input.${extension}`, "input.pdf"].sort());
 });
 
@@ -93,7 +105,7 @@ const value=Reflect.get(target,key,target);return typeof value==="function"?valu
   const actual = PdfDocument.load(await readFuseFile(fs, "/input.pdf")), wanted = PdfDocument.load(files.get("/input.pdf")!);
   assert.equal(actual.pageCount, wanted.pageCount); assert.equal(actual.cos.version, wanted.cos.version);
   assert.deepEqual(actual.getMetadata(), {...wanted.getMetadata(), title: undefined});
-  const contentText = (document: PdfDocument) => {
+  const contentText = (document: PdfDocument, first = 0, end = document.pageCount) => {
     const fragments: string[] = [];
     const inspect = (nodes: readonly PdfContentNode[]) => {
       for (const node of nodes) {
@@ -102,10 +114,21 @@ const value=Reflect.get(target,key,target);return typeof value==="function"?valu
           if (command.kind === "show-text" && command.token.kind === "string") fragments.push(new TextDecoder().decode(command.token.bytes));
       }
     };
-    for (let page = 0; page < document.pageCount; page++) inspect(document.getPage(page).getContentAst());
+    for (let page = first; page < end; page++) inspect(document.getPage(page).getContentAst());
     return fragments.join("");
   };
-  assert.equal(contentText(actual), contentText(wanted));
+  if (filter === "pdf") assert.equal(contentText(actual), contentText(wanted));
+  else {
+    // Select pages from the retained layout, whose row heights differ from the
+    // legacy renderer, and verify filtering does not reflow the selected rows.
+    const full = await runSofficeFileCli(["--convert-to", "pdf", "/input.odt"], {
+      filesystem, stdout: {async write() {}}, stderr: {async write() {}}
+    });
+    assert.equal(full.exitCode, 0);
+    const unfiltered = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+    assert.equal(actual.pageCount, 2);
+    assert.equal(contentText(actual), contentText(unfiltered, 1, 3));
+  }
   assert.ok(largest > 0 && largest <= 16384);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odt", "input.pdf"]);
 });

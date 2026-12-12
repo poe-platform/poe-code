@@ -1,6 +1,6 @@
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { Volume } from "memfs";
 import { parseWav } from "@poe-code/mp4-ast";
@@ -40,10 +40,9 @@ for (const channels of [1, 2, 3]) for (const outputChannels of [undefined, 1, 2,
     if (channels === 3 && outputChannels === undefined) {
       const data = output.indexOf("data") + 8;
       assert.equal(output.readUInt32LE(data - 4), 1024);
-      const native = spawnSync("ffmpeg", ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "3",
-        "-i", "pipe:0", "-c:a", "adpcm_ima_wav", "-f", "wav", "pipe:1"], { input });
-      assert.equal(native.status, 0, native.stderr.toString());
-      assert.deepEqual(output.subarray(data), native.stdout.subarray(native.stdout.indexOf("data") + 8));
+      // Recorded with FFmpeg n9.0.2-39-g7adfbe40dc-20261031.
+      assert.equal(createHash("sha256").update(output.subarray(data)).digest("hex"),
+        "d59ea11d2ac6e9efe44820b709a8466d43695387eefda0ec798e5d799a5abadc");
     }
   });
 }

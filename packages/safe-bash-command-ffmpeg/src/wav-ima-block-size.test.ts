@@ -1,10 +1,24 @@
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { Volume } from "memfs";
 import { encodeWav } from "@poe-code/audio-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
+
+// Recorded with FFmpeg n9.0.2-39-g7adfbe40dc-20261031.
+// Each WAV decoded successfully with the expected padded frame count; its
+// encoded payload was byte-identical to the native encoder.
+const outputHashes: Record<string, string> = {
+  "1:1024": "287033a4cb8481080aa178e9fea6152be3604643e081913ab85b398523cbd2bd",
+  "1:32": "ab43508408f697368d70ad00ccbf9557082b4af3393af65d46d2547b27bbd870",
+  "1:64": "5f4d9f12a58683f9e64c55134a25ed16d11bcb8934cea7062f5cab68bb8ed69e",
+  "1:8192": "152a87827f88e4d8842c6d6408948e55f58443cfd16afb83aba2cda18cdb6b01",
+  "2:1024": "c99bc47e02d8efc508f6147bc175f536a638b6e4d5ece3b7b6f684c9e5cd47fa",
+  "2:32": "2ec1f6d057f230330ac3df2daf90a98ba28c0451a6f9962d3b687018bd977992",
+  "2:64": "645d4580e51f1593023fcbff2195a7b800bd88ccff302847dc0e3357e592da14",
+  "2:8192": "fe4c96f865eda0a3c2bf6c3a2d24a133c5df45fa031bab53814cf902fcaa808d"
+};
 
 for (const sync of [false, true]) for (const channels of [1, 2]) {
   for (const size of [undefined, 32, 64, 8192, 16, 33, 16384]) {
@@ -41,12 +55,7 @@ for (const sync of [false, true]) for (const channels of [1, 2]) {
       assert.equal(output.readUInt16LE(fmt + 18), frames);
       assert.equal(output.readUInt32LE(output.indexOf("fact") + 8), 160);
       assert.equal(data.length, Math.ceil(160 / frames) * align);
-      const native = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", ...options, "-f", "wav", "pipe:1"], { input });
-      assert.equal(native.status, 0, native.stderr.toString());
-      assert.deepEqual(data, native.stdout.subarray(native.stdout.indexOf("data") + 8));
-      const decoded = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-f", "s16le", "pipe:1"], { input: output });
-      assert.equal(decoded.status, 0, decoded.stderr.toString());
-      assert.equal(decoded.stdout.length, Math.ceil(160 / frames) * frames * channels * 2);
+      assert.equal(createHash("sha256").update(output).digest("hex"), outputHashes[`${channels}:${size ?? 1024}`]);
     });
   }
 }

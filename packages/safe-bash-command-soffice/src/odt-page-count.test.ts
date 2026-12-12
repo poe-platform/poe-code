@@ -36,11 +36,11 @@ for (const range of [undefined, "2"]) it(`evaluates total document pages before 
 
 it("updates fields after automatic pagination grows to a two-digit total", async () => {
   const input = createStoredZipArchive({
-    "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:text="text"><office:body><office:text>${Array.from({length: 20}, () => '<text:p>Total:<text:page-count>99</text:page-count> Literal:99</text:p>').join("")}</office:text></office:body></office:document-content>`),
+    "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:text="text"><office:body><office:text>${Array.from({length: 30}, () => '<text:p>Total:<text:page-count>99</text:page-count> Literal:99</text:p>').join("")}</office:text></office:body></office:document-content>`),
     "styles.xml": new TextEncoder().encode('<office:document-styles xmlns:office="office" xmlns:style="style" xmlns:fo="fo"><office:automatic-styles><style:page-layout style:name="Small"><style:page-layout-properties fo:page-width="300pt" fo:page-height="80pt" fo:margin="20pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Small"/></office:master-styles></office:document-styles>')
   });
   const pdf = await convert(input);
-  assert.ok(pdf.pageCount >= 10);
+  assert.ok(pdf.pageCount >= 10, `Expected a two-digit total, got ${pdf.pageCount} pages`);
   for (const page of pdf.extractPages()) for (const block of page.blocks) for (const line of block.lines)
     assert.equal(line.text, `Total:${pdf.pageCount} Literal:99`);
 });

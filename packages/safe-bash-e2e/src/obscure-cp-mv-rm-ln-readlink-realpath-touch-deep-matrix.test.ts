@@ -119,7 +119,7 @@ describe("obscure cp, mv, rm, ln, readlink, realpath, touch, mkdir, rmdir, and l
     const rVerbose = await h.exec("rm -v vdir/sub.txt && rm -dv vdir");
     assert.equal(rVerbose.exitCode, 0);
     assert.ok(rVerbose.stdout.includes("removed 'vdir/sub.txt'"));
-    assert.ok(rVerbose.stdout.includes("removed 'vdir'"));
+    assert.ok(rVerbose.stdout.includes("removed directory 'vdir'"));
   });
 
   test("4. cp detects self-copy, copying directory into itself, and copying onto symlink to source unless --remove-destination is used", async () => {

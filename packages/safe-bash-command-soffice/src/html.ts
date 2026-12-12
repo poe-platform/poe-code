@@ -8,6 +8,7 @@ import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { htmlPngImage } from "./html-image.js";
+import { htmlColors } from "./html-colors.js";
 import { parse as parseCss, ident } from "css-tree";
 import type { RetainedImage } from "./retained-blocks.js";
 import type { DocxMathBox } from "./docx-math.js";
@@ -115,9 +116,15 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
     }
     if (values.length !== 1) return;
     if (property === "color") {
-      if (value?.type !== "Hash" || ![3, 6].includes(value.value.length) ||
-        !Array.from(value.value).every(char => "0123456789abcdefABCDEF".includes(char))) return;
-      result.color = value.value.length === 3 ? Array.from(value.value, char => char + char).join("") : value.value;
+      if (value?.type === "Identifier") {
+        const color = htmlColors.get(ident.decode(value.name).toLowerCase());
+        if (color === undefined) return;
+        result.color = color;
+      } else {
+        if (value?.type !== "Hash" || ![3, 6].includes(value.value.length) ||
+          !Array.from(value.value).every(char => "0123456789abcdefABCDEF".includes(char))) return;
+        result.color = value.value.length === 3 ? Array.from(value.value, char => char + char).join("") : value.value;
+      }
     } else if (property === "font-weight" || property === "font-style") {
       if (value?.type !== "Identifier") return;
       const name = ident.decode(value.name).toLowerCase();

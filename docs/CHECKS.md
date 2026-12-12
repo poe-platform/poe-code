@@ -2,7 +2,7 @@
 
 Use `npm test` for the root and every declared workspace unit task, including
 required builds and npm lifecycle hooks. Use `npm run build` for the complete
-workspace and root build. Use `npm run lint` for ESLint, typechecking, and workflows.
+workspace and root build. Use `npm run lint` for source linting, typechecking, and workflows.
 
 Native arithmetic oracle cases that require Bash 4.4 report explicit skips on
 older host Bash versions. Their paired product arithmetic checks always run.
@@ -28,7 +28,7 @@ npm run lint:eslint -- --no-cache
 ```
 
 `TURBO_FORCE=true` also forces fresh maintained workspace builds and unit checks.
-ESLint's diagnostic cache only stores clean ordinary results; authenticated input
+The lint diagnostic cache only stores clean ordinary results; authenticated input
 reads and boundary receipts run every time. Processor and type-aware checks run
 fresh. Root TypeScript noEmit checks retain incremental state in `.turbo/types`.
 
@@ -44,17 +44,19 @@ Affected selection includes changed workspace owners and their declared
 transitive consumers. Root or unowned changes select all workspaces. Dirty and
 untracked nonignored files count as changes. Root tests remain included.
 
-To evaluate the native TypeScript lint route:
+Source linting uses Oxlint by default for supported ordinary module TypeScript
+and JavaScript rules. Select either engine explicitly with:
 
 ```sh
 npm run lint:eslint -- --engine=oxlint --no-cache
+npm run lint:eslint -- --engine=eslint --no-cache
 ```
 
-This opt-in backend runs supported ordinary module TypeScript rules on snapshots
-of authenticated bytes. Unsupported rules, TypeScript scripts needing strict
-module octal checks, JavaScript, processors, and type-aware checks retain ESLint.
+The native backend runs on snapshots of authenticated bytes. Unsupported rules,
+TypeScript scripts needing strict module octal checks, processors, and type-aware
+checks retain ESLint.
 Positive native findings are confirmed by ESLint for matching diagnostics;
-uncertain native execution falls back to ESLint. The default engine remains
-ESLint while broader rule equivalence is evaluated. Oxlint's development runtime
+uncertain native execution falls back to ESLint. Explicit `--engine=eslint` uses
+ESLint for all sources without invoking Oxlint. Oxlint's development runtime
 requirement is Node 20.19 or Node 22.12 and newer; unavailable native execution
 falls back to ESLint and does not change the product runtime requirement.

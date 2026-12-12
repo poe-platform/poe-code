@@ -33,6 +33,9 @@ describe("root lint", () => {
 
   it("preserves supported output, cache, and engine options", () => {
     expect(parseLintArguments([])).toEqual({ format: "stylish", maxWarnings: -1 });
+    for (const args of [["--engine=eslint"], ["--engine", "eslint"]]) {
+      expect(parseLintArguments(args)).toEqual({ format: "stylish", maxWarnings: -1, engine: "eslint" });
+    }
     expect(parseLintArguments(["-f", "json", "--max-warnings", "0", "--no-cache", "--engine", "oxlint"]))
       .toEqual({ format: "json", maxWarnings: 0, cache: false, engine: "oxlint" });
     for (const args of [["--fix"], ["src"], ["--format", "custom"], ["--max-warnings", "-2"], ["--engine", "unknown"]]) expect(() => parseLintArguments(args)).toThrow();

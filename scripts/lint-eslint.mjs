@@ -16,14 +16,14 @@ export function parseLintArguments(argv) {
   for (let index = 0; index < args.length - 1; index++) {
     if (args[index] === '--max-warnings' && args[index + 1] === '-1') args.splice(index, 2, '--max-warnings=-1');
   }
-  const { values } = parseArgs({ args, strict: true, allowPositionals: false, options: { format: { type: 'string', short: 'f', default: 'stylish' }, 'max-warnings': { type: 'string', default: '-1' }, 'no-cache': { type: 'boolean', default: false }, engine: { type: 'string', default: 'eslint' } } });
+  const { values } = parseArgs({ args, strict: true, allowPositionals: false, options: { format: { type: 'string', short: 'f', default: 'stylish' }, 'max-warnings': { type: 'string', default: '-1' }, 'no-cache': { type: 'boolean', default: false }, engine: { type: 'string' } } });
   assert.ok(values.format === 'stylish' || values.format === 'json', 'only built-in stylish/json formatters are supported');
-  assert.ok(['eslint', 'oxlint'].includes(values.engine), 'unsupported lint engine');
+  assert.ok(values.engine === undefined || ['eslint', 'oxlint'].includes(values.engine), 'unsupported lint engine');
   const maximum = values['max-warnings'];
   assert.ok(maximum === '-1' || (maximum.length > 0 && [...maximum].every(character => '0123456789'.includes(character))), 'invalid max-warnings');
   const maxWarnings = Number(maximum);
   assert.ok(Number.isSafeInteger(maxWarnings), 'invalid max-warnings');
-  return Object.freeze({ format: values.format, maxWarnings, ...(values['no-cache'] ? { cache: false } : {}), ...(values.engine !== 'eslint' ? { engine: values.engine } : {}) });
+  return Object.freeze({ format: values.format, maxWarnings, ...(values['no-cache'] ? { cache: false } : {}), ...(values.engine !== undefined ? { engine: values.engine } : {}) });
 }
 
 export async function lintRoot({ root, config, fileSystem = fs, maxWarnings = -1, diagnosticsCache, nativeBackend, independentPackages = [] }) {

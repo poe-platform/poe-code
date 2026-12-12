@@ -280,7 +280,10 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       kind = !exit && headings.has(tag) ? "heading" : "paragraph";
       if (tag === "ul" || tag === "ol") {
         if (exit) lists.pop();
-        else lists.push({ next: tag === "ol" ? 1 : undefined });
+        else {
+          const start = Number.parseInt("attrs" in node ? node.attrs.find(attr => attr.name === "start")?.value ?? "1" : "1", 10);
+          lists.push({ next: tag === "ol" ? Number.isFinite(start) ? start : 1 : undefined });
+        }
       } else if (tag === "li") {
         const list = lists.at(-1);
         marker = exit || !list ? "" : list.next === undefined ? "• " : `${list.next++}. `;

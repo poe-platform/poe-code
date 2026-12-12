@@ -17,7 +17,7 @@ import { docxFontDescent, docxFontHeight, docxParagraphAscent, docxScript } from
 import { docxTabLeader, nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 import { PdfError } from "@poe-code/pdf-ast";
 
-export interface DocxStoryStyle { escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
+export interface DocxStoryStyle { position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export interface DocxStoryLine<Image> {
   height: number;
@@ -293,7 +293,7 @@ export class DocxStoryLines<Image = never> {
   }
   add(text: string, style: DocxStoryStyle = {}): void {
     let previousStyle = this.style;
-    if (this.style.escapementSize !== style.escapementSize || this.style.sourceFontFamily !== style.sourceFontFamily || this.style.spaceExpansion !== style.spaceExpansion || this.style.autoKerning !== style.autoKerning || this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
+    if (this.style.position !== style.position || this.style.escapementSize !== style.escapementSize || this.style.sourceFontFamily !== style.sourceFontFamily || this.style.spaceExpansion !== style.spaceExpansion || this.style.autoKerning !== style.autoKerning || this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
       this.flushText(); this.textX = this.width; this.style = style;
     }
     const size = style.size ?? 11;
@@ -419,7 +419,7 @@ export class DocxStoryLines<Image = never> {
     this.endLine(undefined, true);
   }
   private flushText(): void {
-    if (this.line) this.runs.push({...(this.style.escapementSize === undefined ? {} : {escapementSize: this.style.escapementSize}), ...(this.style.autoKerning === undefined ? {} : {autoKerning: this.style.autoKerning}), ...(this.style.baselineRise === undefined ? {} : {baselineRise: this.style.baselineRise}), text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: this.style.underline ?? false, strike: this.style.strike ?? false, color: this.style.color, highlight: this.style.highlight, fontFamily: this.style.fontFamily, ...(this.style.sourceFontFamily === undefined ? {} : {sourceFontFamily: this.style.sourceFontFamily})});
+    if (this.line) this.runs.push({...(this.style.position === undefined ? {} : {position: this.style.position}), ...(this.style.escapementSize === undefined ? {} : {escapementSize: this.style.escapementSize}), ...(this.style.autoKerning === undefined ? {} : {autoKerning: this.style.autoKerning}), ...(this.style.baselineRise === undefined ? {} : {baselineRise: this.style.baselineRise}), text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: this.style.underline ?? false, strike: this.style.strike ?? false, color: this.style.color, highlight: this.style.highlight, fontFamily: this.style.fontFamily, ...(this.style.sourceFontFamily === undefined ? {} : {sourceFontFamily: this.style.sourceFontFamily})});
     this.line = "";
   }
   addField(text: string, style: DocxStoryStyle): void {

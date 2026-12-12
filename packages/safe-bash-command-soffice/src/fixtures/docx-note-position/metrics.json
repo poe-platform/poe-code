@@ -1,0 +1,362 @@
+[
+  {
+    "name": "position-context-next-footnote-arial-12--6",
+    "kind": "footnote",
+    "size": 12.0,
+    "font": "LiberationSans",
+    "rise": -3.45,
+    "noteY": 687.65,
+    "nextY": 717.45,
+    "advance": 11.324
+  },
+  {
+    "name": "position-context-next-footnote-arial-12-0",
+    "kind": "footnote",
+    "size": 12.0,
+    "font": "LiberationSans",
+    "rise": 0.0,
+    "noteY": 691.6,
+    "nextY": 717.45,
+    "advance": 11.316
+  },
+  {
+    "name": "position-context-next-footnote-arial-12-6",
+    "kind": "footnote",
+    "size": 12.0,
+    "font": "LiberationSans",
+    "rise": 3.45,
+    "noteY": 691.1,
+    "nextY": 717.45,
+    "advance": 11.324
+  },
+  {
+    "name": "position-context-next-footnote-arial-24--6",
+    "kind": "footnote",
+    "size": 24.0,
+    "font": "LiberationSans",
+    "rise": -3.55,
+    "noteY": 682.95,
+    "nextY": 717.45,
+    "advance": 19.324
+  },
+  {
+    "name": "position-context-next-footnote-arial-24-0",
+    "kind": "footnote",
+    "size": 24.0,
+    "font": "LiberationSans",
+    "rise": 0.0,
+    "noteY": 687.05,
+    "nextY": 717.45,
+    "advance": 19.324
+  },
+  {
+    "name": "position-context-next-footnote-arial-24-6",
+    "kind": "footnote",
+    "size": 24.0,
+    "font": "LiberationSans",
+    "rise": 3.55,
+    "noteY": 686.5,
+    "nextY": 717.45,
+    "advance": 19.324
+  },
+  {
+    "name": "position-context-next-footnote-times-12--6",
+    "kind": "footnote",
+    "size": 12.0,
+    "font": "LiberationSerif",
+    "rise": -3.45,
+    "noteY": 687.6,
+    "nextY": 717.45,
+    "advance": 11.974
+  },
+  {
+    "name": "position-context-next-footnote-times-12-0",
+    "kind": "footnote",
+    "size": 12.0,
+    "font": "LiberationSerif",
+    "rise": 0.0,
+    "noteY": 691.55,
+    "nextY": 717.45,
+    "advance": 11.974
+  },
+  {
+    "name": "position-context-next-footnote-times-12-6",
+    "kind": "footnote",
+    "size": 12.0,
+    "font": "LiberationSerif",
+    "rise": 3.45,
+    "noteY": 691.05,
+    "nextY": 717.45,
+    "advance": 11.974
+  },
+  {
+    "name": "position-context-next-footnote-times-24--6",
+    "kind": "footnote",
+    "size": 24.0,
+    "font": "LiberationSerif",
+    "rise": -3.55,
+    "noteY": 682.8,
+    "nextY": 717.45,
+    "advance": 20.674
+  },
+  {
+    "name": "position-context-next-footnote-times-24-0",
+    "kind": "footnote",
+    "size": 24.0,
+    "font": "LiberationSerif",
+    "rise": 0.0,
+    "noteY": 686.9,
+    "nextY": 717.45,
+    "advance": 20.674
+  },
+  {
+    "name": "position-context-next-footnote-times-24-6",
+    "kind": "footnote",
+    "size": 24.0,
+    "font": "LiberationSerif",
+    "rise": 3.55,
+    "noteY": 686.35,
+    "nextY": 717.45,
+    "advance": 20.674
+  },
+  {
+    "name": "position-context-next-footnote-mono-12--6",
+    "kind": "footnote",
+    "size": 12.0,
+    "font": "LiberationMono",
+    "rise": -3.4,
+    "noteY": 686.5,
+    "nextY": 717.45,
+    "advance": 10.524
+  },
+  {
+    "name": "position-context-next-footnote-mono-12-0",
+    "kind": "footnote",
+    "size": 12.0,
+    "font": "LiberationMono",
+    "rise": 0.0,
+    "noteY": 690.4,
+    "nextY": 717.45,
+    "advance": 10.524
+  },
+  {
+    "name": "position-context-next-footnote-mono-12-6",
+    "kind": "footnote",
+    "size": 12.0,
+    "font": "LiberationMono",
+    "rise": 3.4,
+    "noteY": 690.05,
+    "nextY": 717.45,
+    "advance": 10.524
+  },
+  {
+    "name": "position-context-next-footnote-mono-24--6",
+    "kind": "footnote",
+    "size": 24.0,
+    "font": "LiberationMono",
+    "rise": -3.5,
+    "noteY": 680.9,
+    "nextY": 717.45,
+    "advance": 17.724
+  },
+  {
+    "name": "position-context-next-footnote-mono-24-0",
+    "kind": "footnote",
+    "size": 24.0,
+    "font": "LiberationMono",
+    "rise": 0.0,
+    "noteY": 684.95,
+    "nextY": 717.45,
+    "advance": 17.724
+  },
+  {
+    "name": "position-context-next-footnote-mono-24-6",
+    "kind": "footnote",
+    "size": 24.0,
+    "font": "LiberationMono",
+    "rise": 3.5,
+    "noteY": 684.4,
+    "nextY": 717.45,
+    "advance": 17.724
+  },
+  {
+    "name": "position-context-next-endnote-arial-12--6",
+    "kind": "endnote",
+    "size": 12.0,
+    "font": "LiberationSans",
+    "rise": -3.45,
+    "noteY": 136.7,
+    "nextY": 166.5,
+    "advance": 11.324
+  },
+  {
+    "name": "position-context-next-endnote-arial-12-0",
+    "kind": "endnote",
+    "size": 12.0,
+    "font": "LiberationSans",
+    "rise": 0.0,
+    "noteY": 136.7,
+    "nextY": 162.55,
+    "advance": 11.316
+  },
+  {
+    "name": "position-context-next-endnote-arial-12-6",
+    "kind": "endnote",
+    "size": 12.0,
+    "font": "LiberationSans",
+    "rise": 3.45,
+    "noteY": 140.15,
+    "nextY": 166.5,
+    "advance": 11.324
+  },
+  {
+    "name": "position-context-next-endnote-arial-24--6",
+    "kind": "endnote",
+    "size": 24.0,
+    "font": "LiberationSans",
+    "rise": -3.55,
+    "noteY": 148.0,
+    "nextY": 182.5,
+    "advance": 19.324
+  },
+  {
+    "name": "position-context-next-endnote-arial-24-0",
+    "kind": "endnote",
+    "size": 24.0,
+    "font": "LiberationSans",
+    "rise": 0.0,
+    "noteY": 148.0,
+    "nextY": 178.4,
+    "advance": 19.324
+  },
+  {
+    "name": "position-context-next-endnote-arial-24-6",
+    "kind": "endnote",
+    "size": 24.0,
+    "font": "LiberationSans",
+    "rise": 3.55,
+    "noteY": 151.55,
+    "nextY": 182.5,
+    "advance": 19.324
+  },
+  {
+    "name": "position-context-next-endnote-times-12--6",
+    "kind": "endnote",
+    "size": 12.0,
+    "font": "LiberationSerif",
+    "rise": -3.45,
+    "noteY": 136.7,
+    "nextY": 166.55,
+    "advance": 11.974
+  },
+  {
+    "name": "position-context-next-endnote-times-12-0",
+    "kind": "endnote",
+    "size": 12.0,
+    "font": "LiberationSerif",
+    "rise": 0.0,
+    "noteY": 136.7,
+    "nextY": 162.6,
+    "advance": 11.974
+  },
+  {
+    "name": "position-context-next-endnote-times-12-6",
+    "kind": "endnote",
+    "size": 12.0,
+    "font": "LiberationSerif",
+    "rise": 3.45,
+    "noteY": 140.1,
+    "nextY": 166.5,
+    "advance": 11.974
+  },
+  {
+    "name": "position-context-next-endnote-times-24--6",
+    "kind": "endnote",
+    "size": 24.0,
+    "font": "LiberationSerif",
+    "rise": -3.55,
+    "noteY": 147.85,
+    "nextY": 182.5,
+    "advance": 20.674
+  },
+  {
+    "name": "position-context-next-endnote-times-24-0",
+    "kind": "endnote",
+    "size": 24.0,
+    "font": "LiberationSerif",
+    "rise": 0.0,
+    "noteY": 147.85,
+    "nextY": 178.4,
+    "advance": 20.674
+  },
+  {
+    "name": "position-context-next-endnote-times-24-6",
+    "kind": "endnote",
+    "size": 24.0,
+    "font": "LiberationSerif",
+    "rise": 3.55,
+    "noteY": 151.4,
+    "nextY": 182.5,
+    "advance": 20.674
+  },
+  {
+    "name": "position-context-next-endnote-mono-12--6",
+    "kind": "endnote",
+    "size": 12.0,
+    "font": "LiberationMono",
+    "rise": -3.4,
+    "noteY": 136.7,
+    "nextY": 167.65,
+    "advance": 10.524
+  },
+  {
+    "name": "position-context-next-endnote-mono-12-0",
+    "kind": "endnote",
+    "size": 12.0,
+    "font": "LiberationMono",
+    "rise": 0.0,
+    "noteY": 136.7,
+    "nextY": 163.75,
+    "advance": 10.524
+  },
+  {
+    "name": "position-context-next-endnote-mono-12-6",
+    "kind": "endnote",
+    "size": 12.0,
+    "font": "LiberationMono",
+    "rise": 3.4,
+    "noteY": 138.85,
+    "nextY": 166.25,
+    "advance": 10.524
+  },
+  {
+    "name": "position-context-next-endnote-mono-24--6",
+    "kind": "endnote",
+    "size": 24.0,
+    "font": "LiberationMono",
+    "rise": -3.5,
+    "noteY": 145.45,
+    "nextY": 182.0,
+    "advance": 17.724
+  },
+  {
+    "name": "position-context-next-endnote-mono-24-0",
+    "kind": "endnote",
+    "size": 24.0,
+    "font": "LiberationMono",
+    "rise": 0.0,
+    "noteY": 145.45,
+    "nextY": 177.95,
+    "advance": 17.724
+  },
+  {
+    "name": "position-context-next-endnote-mono-24-6",
+    "kind": "endnote",
+    "size": 24.0,
+    "font": "LiberationMono",
+    "rise": 3.5,
+    "noteY": 148.95,
+    "nextY": 182.0,
+    "advance": 17.724
+  }
+]

@@ -351,7 +351,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
             const inherited = styleFonts(paragraph, run);
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
-            const script = inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily)} : {};
+            const directPosition = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "position");
+            const position = directPosition ? docxRunPosition(attribute(directPosition, "val") ?? "") : undefined;
+            const script = position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily)} : {};
             const underline = inherited.underline;
             const highlight = inherited.highlight;
             for (const node of run.children) {

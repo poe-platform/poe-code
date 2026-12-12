@@ -2990,6 +2990,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -3003,6 +3008,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -3016,6 +3026,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -3029,6 +3044,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -4051,7 +4071,17 @@
     "flags": "--show-npages",
     "status": 3,
     "stdout": "Mgo=",
-    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 3,
+      "stdout": "Mgo=",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "Mgo=",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -4059,7 +4089,17 @@
     "flags": "--check",
     "status": 3,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 3,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -4067,7 +4107,17 @@
     "flags": "--show-xref",
     "status": 3,
     "stdout": "MS8wOiBjb21wcmVzc2VkOyBzdHJlYW0gPSAxMCwgaW5kZXggPSAwCjIvMDogY29tcHJlc3NlZDsgc3RyZWFtID0gMTAsIGluZGV4ID0gMQozLzA6IGNvbXByZXNzZWQ7IHN0cmVhbSA9IDEwLCBpbmRleCA9IDIKNC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjUvMDogY29tcHJlc3NlZDsgc3RyZWFtID0gMTAsIGluZGV4ID0gMwo2LzA6IGNvbXByZXNzZWQ7IHN0cmVhbSA9IDEwLCBpbmRleCA9IDQKNy8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDE0Ngo4LzA6IGNvbXByZXNzZWQ7IHN0cmVhbSA9IDEwLCBpbmRleCA9IDUKOS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIyNQoxMC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDM0MwoxMS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDcxOQo5OS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDI1Nwo=",
-    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 3,
+      "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IHR5cGUgPSBkaWN0CjIvMDogdW5jb21wcmVzc2VkOyB0eXBlID0gZGljdAozLzA6IHVuY29tcHJlc3NlZDsgdHlwZSA9IGRpY3QKNC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjUvMDogdW5jb21wcmVzc2VkOyB0eXBlID0gZGljdAo2LzA6IHVuY29tcHJlc3NlZDsgdHlwZSA9IGRpY3QKNy8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDE0Ngo4LzA6IHVuY29tcHJlc3NlZDsgdHlwZSA9IGRpY3QKOS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIyNQoxMC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDM0MwoxMS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDcxOQo=",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IHR5cGUgPSBkaWN0CjIvMDogdW5jb21wcmVzc2VkOyB0eXBlID0gZGljdAozLzA6IHVuY29tcHJlc3NlZDsgdHlwZSA9IGRpY3QKNC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjUvMDogdW5jb21wcmVzc2VkOyB0eXBlID0gZGljdAo2LzA6IHVuY29tcHJlc3NlZDsgdHlwZSA9IGRpY3QKNy8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDE0Ngo4LzA6IHVuY29tcHJlc3NlZDsgdHlwZSA9IGRpY3QKOS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIyNQoxMC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDM0MwoxMS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDcxOQo=",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -4080,6 +4130,11 @@
       "status": 3,
       "stdout": "PDwgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL0luZm8gMyAwIFIgL0xlbmd0aCA1NCAvUm9vdCAxIDAgUiAvU2l6ZSAxMiAvVHlwZSAvWFJlZiAvVyBbIDEgNCAyIF0gPj4K",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "PDwgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL0luZm8gMyAwIFIgL0xlbmd0aCA1NCAvUm9vdCAxIDAgUiAvU2l6ZSAxMiAvVHlwZSAvWFJlZiAvVyBbIDEgNCAyIF0gPj4K",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -4088,7 +4143,17 @@
     "flags": "--json --json-key=pages",
     "status": 3,
     "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogWwogICAgICAgICI0IDAgUiIKICAgICAgXSwKICAgICAgImltYWdlcyI6IFtdLAogICAgICAibGFiZWwiOiBudWxsLAogICAgICAib2JqZWN0IjogIjUgMCBSIiwKICAgICAgIm91dGxpbmVzIjogW10sCiAgICAgICJwYWdlcG9zZnJvbTEiOiAxCiAgICB9LAogICAgewogICAgICAiY29udGVudHMiOiBbCiAgICAgICAgIjcgMCBSIgogICAgICBdLAogICAgICAiaW1hZ2VzIjogW10sCiAgICAgICJsYWJlbCI6IG51bGwsCiAgICAgICJvYmplY3QiOiAiOCAwIFIiLAogICAgICAib3V0bGluZXMiOiBbXSwKICAgICAgInBhZ2Vwb3Nmcm9tMSI6IDIKICAgIH0KICBdCn0K",
-    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 3,
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogWwogICAgICAgICI0IDAgUiIKICAgICAgXSwKICAgICAgImltYWdlcyI6IFtdLAogICAgICAibGFiZWwiOiBudWxsLAogICAgICAib2JqZWN0IjogIjUgMCBSIiwKICAgICAgIm91dGxpbmVzIjogW10sCiAgICAgICJwYWdlcG9zZnJvbTEiOiAxCiAgICB9LAogICAgewogICAgICAiY29udGVudHMiOiBbCiAgICAgICAgIjcgMCBSIgogICAgICBdLAogICAgICAiaW1hZ2VzIjogW10sCiAgICAgICJsYWJlbCI6IG51bGwsCiAgICAgICJvYmplY3QiOiAiOCAwIFIiLAogICAgICAib3V0bGluZXMiOiBbXSwKICAgICAgInBhZ2Vwb3Nmcm9tMSI6IDIKICAgIH0KICBdCn0K",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogWwogICAgICAgICI0IDAgUiIKICAgICAgXSwKICAgICAgImltYWdlcyI6IFtdLAogICAgICAibGFiZWwiOiBudWxsLAogICAgICAib2JqZWN0IjogIjUgMCBSIiwKICAgICAgIm91dGxpbmVzIjogW10sCiAgICAgICJwYWdlcG9zZnJvbTEiOiAxCiAgICB9LAogICAgewogICAgICAiY29udGVudHMiOiBbCiAgICAgICAgIjcgMCBSIgogICAgICBdLAogICAgICAiaW1hZ2VzIjogW10sCiAgICAgICJsYWJlbCI6IG51bGwsCiAgICAgICJvYmplY3QiOiAiOCAwIFIiLAogICAgICAib3V0bGluZXMiOiBbXSwKICAgICAgInBhZ2Vwb3Nmcm9tMSI6IDIKICAgIH0KICBdCn0K",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -4097,7 +4162,17 @@
     "outputPages": 2,
     "status": 3,
     "stdout": "",
-    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
+    "buffered": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -4105,7 +4180,17 @@
     "flags": "--show-npages --warning-exit-0",
     "status": 0,
     "stdout": "Mgo=",
-    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 0,
+      "stdout": "Mgo=",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 0,
+      "stdout": "Mgo=",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -4113,7 +4198,17 @@
     "flags": "--check --warning-exit-0",
     "status": 0,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 0,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 0,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -4121,7 +4216,17 @@
     "flags": "--show-xref --warning-exit-0",
     "status": 0,
     "stdout": "MS8wOiBjb21wcmVzc2VkOyBzdHJlYW0gPSAxMCwgaW5kZXggPSAwCjIvMDogY29tcHJlc3NlZDsgc3RyZWFtID0gMTAsIGluZGV4ID0gMQozLzA6IGNvbXByZXNzZWQ7IHN0cmVhbSA9IDEwLCBpbmRleCA9IDIKNC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjUvMDogY29tcHJlc3NlZDsgc3RyZWFtID0gMTAsIGluZGV4ID0gMwo2LzA6IGNvbXByZXNzZWQ7IHN0cmVhbSA9IDEwLCBpbmRleCA9IDQKNy8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDE0Ngo4LzA6IGNvbXByZXNzZWQ7IHN0cmVhbSA9IDEwLCBpbmRleCA9IDUKOS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIyNQoxMC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDM0MwoxMS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDcxOQo5OS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDI1Nwo=",
-    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 0,
+      "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IHR5cGUgPSBkaWN0CjIvMDogdW5jb21wcmVzc2VkOyB0eXBlID0gZGljdAozLzA6IHVuY29tcHJlc3NlZDsgdHlwZSA9IGRpY3QKNC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjUvMDogdW5jb21wcmVzc2VkOyB0eXBlID0gZGljdAo2LzA6IHVuY29tcHJlc3NlZDsgdHlwZSA9IGRpY3QKNy8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDE0Ngo4LzA6IHVuY29tcHJlc3NlZDsgdHlwZSA9IGRpY3QKOS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIyNQoxMC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDM0MwoxMS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDcxOQo=",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 0,
+      "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IHR5cGUgPSBkaWN0CjIvMDogdW5jb21wcmVzc2VkOyB0eXBlID0gZGljdAozLzA6IHVuY29tcHJlc3NlZDsgdHlwZSA9IGRpY3QKNC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIwCjUvMDogdW5jb21wcmVzc2VkOyB0eXBlID0gZGljdAo2LzA6IHVuY29tcHJlc3NlZDsgdHlwZSA9IGRpY3QKNy8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDE0Ngo4LzA6IHVuY29tcHJlc3NlZDsgdHlwZSA9IGRpY3QKOS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDIyNQoxMC8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDM0MwoxMS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDcxOQo=",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -4131,6 +4236,11 @@
     "stdout": "PDwgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL0luZm8gMyAwIFIgL0xlbmd0aCA1NCAvUm9vdCAxIDAgUiAvU2l6ZSAxMiAvVHlwZSAvWFJlZiAvVyBbIDEgNCAyIF0gPj4K",
     "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (trailer, offset 301): recovered trailer has no /Root entry\nqpdf: operation succeeded with warnings\n",
     "buffered": {
+      "status": 0,
+      "stdout": "PDwgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL0luZm8gMyAwIFIgL0xlbmd0aCA1NCAvUm9vdCAxIDAgUiAvU2l6ZSAxMiAvVHlwZSAvWFJlZiAvVyBbIDEgNCAyIF0gPj4K",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
       "status": 0,
       "stdout": "PDwgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL0luZm8gMyAwIFIgL0xlbmd0aCA1NCAvUm9vdCAxIDAgUiAvU2l6ZSAxMiAvVHlwZSAvWFJlZiAvVyBbIDEgNCAyIF0gPj4K",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
@@ -4147,6 +4257,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -4160,6 +4275,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -4173,6 +4293,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find page tree\n"
     }
   },
   {
@@ -4186,6 +4311,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find page tree\n"
     }
   },
   {

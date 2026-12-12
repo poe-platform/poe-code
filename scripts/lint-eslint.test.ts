@@ -38,6 +38,8 @@ describe("root lint", () => {
     }
     expect(parseLintArguments(["-f", "json", "--max-warnings", "0", "--no-cache", "--engine", "oxlint"]))
       .toEqual({ format: "json", maxWarnings: 0, cache: false, engine: "oxlint" });
-    for (const args of [["--fix"], ["src"], ["--format", "custom"], ["--max-warnings", "-2"], ["--engine", "unknown"]]) expect(() => parseLintArguments(args)).toThrow();
+    expect(parseLintArguments(["packages/safe-bash/src", "packages/safe-bash/scripts", "--no-cache"]))
+      .toEqual({ format: "stylish", maxWarnings: -1, cache: false, directories: ["packages/safe-bash/src", "packages/safe-bash/scripts"] });
+    for (const args of [["--fix"], ["../src"], ["/src"], ["src/../out"], ["src//nested"], ["--format", "custom"], ["--max-warnings", "-2"], ["--engine", "unknown"]]) expect(() => parseLintArguments(args)).toThrow();
   });
 });

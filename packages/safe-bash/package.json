@@ -4521,7 +4521,7 @@
     "test:python:integration": "npm --prefix tests/integration/pyodide-runtime run test:public",
     "test:csvpy-runtime": "node --import tsx --conditions=poe-code-source --test tests/integration/csvpy-runtime/*.test.mjs",
     "test:workerd": "node --test scripts/workerd.test.mjs",
-    "lint": "eslint src scripts",
+    "lint": "node ../../scripts/lint-eslint.mjs packages/safe-bash/src packages/safe-bash/scripts",
     "test:commands": "vitest run --config vitest.commands.config.ts",
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts",
     "test:release": "node scripts/test.mjs --test-file=tests/commands/pipelines.test.ts --test-file=tests/commands/plugin-ownership.test.ts --test-file=tests/commands/filesystem-fuse.test.ts --test-file=tests/contracts/runtime-identity.test.ts"

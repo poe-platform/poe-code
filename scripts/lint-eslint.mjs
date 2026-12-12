@@ -11,22 +11,30 @@ import { createLintSelection } from './lint-selection.mjs';
 const require = createRequire(import.meta.url);
 const eslintPackage = require.resolve('eslint/package.json');
 
+function selectDirectories(directories) {
+  for (const directory of directories) {
+    assert.ok(typeof directory === 'string' && directory.split('/').every(part => part && part !== '.' && part !== '..')
+      && !directory.includes('\\'), 'Lint directories must be literal paths relative to the repository: ' + directory);
+  }
+  return [...new Set(directories)].filter(directory => !directories.some(parent => directory.startsWith(parent + '/')));
+}
+
 export function parseLintArguments(argv) {
   const args = [...argv];
   for (let index = 0; index < args.length - 1; index++) {
     if (args[index] === '--max-warnings' && args[index + 1] === '-1') args.splice(index, 2, '--max-warnings=-1');
   }
-  const { values } = parseArgs({ args, strict: true, allowPositionals: false, options: { format: { type: 'string', short: 'f', default: 'stylish' }, 'max-warnings': { type: 'string', default: '-1' }, 'no-cache': { type: 'boolean', default: false }, engine: { type: 'string' } } });
+  const { values, positionals } = parseArgs({ args, strict: true, allowPositionals: true, options: { format: { type: 'string', short: 'f', default: 'stylish' }, 'max-warnings': { type: 'string', default: '-1' }, 'no-cache': { type: 'boolean', default: false }, engine: { type: 'string' } } });
   assert.ok(values.format === 'stylish' || values.format === 'json', 'only built-in stylish/json formatters are supported');
   assert.ok(values.engine === undefined || ['eslint', 'oxlint'].includes(values.engine), 'unsupported lint engine');
   const maximum = values['max-warnings'];
   assert.ok(maximum === '-1' || (maximum.length > 0 && [...maximum].every(character => '0123456789'.includes(character))), 'invalid max-warnings');
   const maxWarnings = Number(maximum);
   assert.ok(Number.isSafeInteger(maxWarnings), 'invalid max-warnings');
-  return Object.freeze({ format: values.format, maxWarnings, ...(values['no-cache'] ? { cache: false } : {}), ...(values.engine !== undefined ? { engine: values.engine } : {}) });
+  return Object.freeze({ format: values.format, maxWarnings, ...(values['no-cache'] ? { cache: false } : {}), ...(values.engine !== undefined ? { engine: values.engine } : {}), ...(positionals.length ? { directories: selectDirectories(positionals) } : {}) });
 }
 
-export async function lintRoot({ root, config, fileSystem = fs, maxWarnings = -1, diagnosticsCache, nativeBackend, independentPackages = [] }) {
+export async function lintRoot({ root, config, fileSystem = fs, maxWarnings = -1, diagnosticsCache, nativeBackend, independentPackages = [], directories = [] }) {
   const selection = createLintSelection(root, config);
   const results = [];
   const nativeSubjects = [];
@@ -44,7 +52,7 @@ export async function lintRoot({ root, config, fileSystem = fs, maxWarnings = -1
       const absolute = root + '/' + child;
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
-        if (independentPackages.includes(child) || selection.directoryIgnored(absolute)) scope.ignoredDirectories++;
+        if ((!directories.length && independentPackages.includes(child)) || selection.directoryIgnored(absolute)) scope.ignoredDirectories++;
         else await visit(child);
         continue;
       }
@@ -76,7 +84,23 @@ export async function lintRoot({ root, config, fileSystem = fs, maxWarnings = -1
   }
   try {
     assert.ok(Number.isSafeInteger(maxWarnings) && maxWarnings >= -1, 'invalid max-warnings');
-    await visit('');
+    const selected = selectDirectories(directories);
+    if (!selected.length) await visit('');
+    for (const directory of selected) {
+      let ancestor = '', ignored = false;
+      for (const part of directory.split('/')) {
+        ancestor = ancestor ? ancestor + '/' + part : part;
+        activePath = ancestor;
+        const stat = fileSystem.lstatSync(root + '/' + ancestor);
+        assert.ok(stat.isDirectory() && !stat.isSymbolicLink(), 'Lint scope must be a directory without symlink ancestors: ' + directory);
+        if (selection.directoryIgnored(root + '/' + ancestor)) {
+          scope.ignoredDirectories++;
+          ignored = true;
+          break;
+        }
+      }
+      if (!ignored) await visit(directory);
+    }
     if (nativeSubjects.length) {
       const started = performance.now();
       const linted = await nativeBackend.lint(nativeSubjects);
@@ -123,7 +147,7 @@ export async function main({ argv = process.argv.slice(2), root = fileURLToPath(
       const initializationStarted = performance.now();
       const module = await (loadConfig ? loadConfig() : import(pathToFileURL(root + '/eslint.config.js').href));
       const workspaces = JSON.parse(packageBytes.toString('utf8')).workspaces;
-      const independentPackages = Array.isArray(workspaces) && fileSystem.existsSync(root + '/packages')
+      const independentPackages = !options.directories && Array.isArray(workspaces) && fileSystem.existsSync(root + '/packages')
         ? fileSystem.readdirSync(root + '/packages', { withFileTypes: true }).filter(entry => entry.isDirectory())
           .map(entry => 'packages/' + entry.name).filter(directory => !workspaces.some(pattern => matchesGlob(directory, pattern)))
         : [];
@@ -157,7 +181,7 @@ export async function main({ argv = process.argv.slice(2), root = fileURLToPath(
           });
         }
       }
-      const result = await lintRoot({ root, fileSystem, config: module.default, maxWarnings: options.maxWarnings, diagnosticsCache, nativeBackend, independentPackages });
+      const result = await lintRoot({ root, fileSystem, config: module.default, maxWarnings: options.maxWarnings, diagnosticsCache, nativeBackend, independentPackages, directories: options.directories });
       result.timings.initializationMs = initializationMs;
       await printLintResult(result, options, stdout, stderr);
       return result.exitCode;

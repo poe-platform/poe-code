@@ -52,6 +52,17 @@ npm run lint:eslint -- --engine=oxlint --no-cache
 npm run lint:eslint -- --engine=eslint --no-cache
 ```
 
+Safe Bash uses this same runner for exactly its `src` and `scripts` directories:
+
+```sh
+npm --prefix packages/safe-bash run lint -- --no-cache
+```
+
+Positional directories are literal repository-relative paths. Selecting them avoids
+repository-wide traversal and includes independently checked packages, while
+retaining the root rule configuration and ignore boundaries. Typechecking remains
+a separate required build/compiler check; native lint does not replace it.
+
 The native backend runs on snapshots of authenticated bytes. Unsupported rules,
 TypeScript scripts needing strict module octal checks, processors, and type-aware
 checks retain ESLint.

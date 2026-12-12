@@ -32,6 +32,9 @@ on:
       - scripts/fixtures/safe-packages-*
       - scripts/strip-wasm-debug.mjs
       - scripts/verify-npm-receipt.mjs
+      - scripts/lint-*.mjs
+      - scripts/native-lint-backend.mjs
+      - scripts/check-cache.mjs
   pull_request:
     paths:
       - packages/safe-fs/**
@@ -62,6 +65,9 @@ on:
       - scripts/fixtures/safe-packages-*
       - scripts/strip-wasm-debug.mjs
       - scripts/verify-npm-receipt.mjs
+      - scripts/lint-*.mjs
+      - scripts/native-lint-backend.mjs
+      - scripts/check-cache.mjs
   workflow_dispatch:
     inputs:
       package:

@@ -8,7 +8,7 @@ import { createNativeLintBackend } from "./native-lint-backend.mjs";
 import { createLintSelection } from "./lint-selection.mjs";
 import config from "../eslint.config.js";
 
-it("matches real ESLint warnings, errors, ignored bindings and warning limits with real Oxlint", async () => {
+it("matches scoped ESLint warnings, style rules, errors and clean controls with real Oxlint", async () => {
   const checkout = path.resolve(import.meta.dirname, "..");
   const binary = path.join(path.dirname(createRequire(import.meta.url).resolve("oxlint/package.json")), "bin/oxlint");
   const execute = (args, options = {}) => spawnSync(process.execPath, [binary, ...args], {
@@ -20,26 +20,35 @@ it("matches real ESLint warnings, errors, ignored bindings and warning limits wi
     [checkout + "/packages/safe-bash/src/warning.ts"]: "const unused = 1; export {};",
     [checkout + "/packages/safe-bash/src/mixed.ts"]: "const unused = 1; debugger; export {};",
     [checkout + "/packages/safe-bash/src/ignored.ts"]: "const ignoredValue = 1; export function identity(_argument: string) {}",
-    [checkout + "/packages/safe-bash/src/error.ts"]: "debugger; export {};"
+    [checkout + "/packages/safe-bash/src/error.ts"]: "debugger; export {};",
+    [checkout + "/packages/safe-bash/src/style.ts"]: "export function value() { let result = 1; return result; }",
+    [checkout + "/packages/safe-bash/src/style-clean.ts"]: "export function value() { const result = 1; return result; }",
+    [checkout + "/packages/safe-bash/scripts/error.mjs"]: "export const value = missing;",
+    [checkout + "/packages/safe-bash/scripts/clean.mjs"]: "export const value = 1;"
   };
   const eslint = createLintSelection(checkout, config).eslint;
   const confirm = vi.fn(async subject => (await eslint.lintText(subject.bytes.toString(), { filePath: subject.filename }))[0]);
   const invoke = vi.fn(async (args, options) => {
     const result = execute(args, options);
     expect([0, 1]).toContain(result.status);
-    expect(JSON.parse(result.stdout).number_of_files).toBe(4);
+    expect(JSON.parse(result.stdout).number_of_files).toBe(Object.keys(files).length);
     return result;
   });
   const nativeBackend = createNativeLintBackend({ root: checkout, catalogue: JSON.parse(catalogue.stdout), invoke, confirm });
-  const fileSystem = createFsFromVolume(Volume.fromJSON(files));
-  const expected = await lintRoot({ root: checkout, config, fileSystem, maxWarnings: 0 });
-  const actual = await lintRoot({ root: checkout, config, fileSystem, nativeBackend, maxWarnings: 0 });
-  expect(actual).toMatchObject({ complete: true, errorCount: 2, warningCount: 2, exitCode: 1, tooManyWarnings: true });
+  const fileSystem = createFsFromVolume(Volume.fromJSON({ ...files,
+    [checkout + "/packages/safe-bash/tests/excluded.ts"]: "debugger;",
+    [checkout + "/packages/safe-bash/src/node_modules/excluded.js"]: "debugger;"
+  }));
+  const directories = ["packages/safe-bash/src", "packages/safe-bash/scripts"];
+  const expected = await lintRoot({ root: checkout, config, fileSystem, directories, maxWarnings: 0 });
+  const actual = await lintRoot({ root: checkout, config, fileSystem, directories, nativeBackend, maxWarnings: 0 });
+  expect(actual).toMatchObject({ complete: true, errorCount: 4, warningCount: 2, exitCode: 1, tooManyWarnings: true });
+  expect(actual.results.map(result => result.filePath).sort()).toEqual(Object.keys(files).sort());
   expect(actual.results.map(result => result.messages)).toEqual(expected.results.map(result => result.messages));
   expect(invoke).toHaveBeenCalledOnce();
-  expect(confirm).toHaveBeenCalledTimes(3);
+  expect(confirm).toHaveBeenCalledTimes(5);
   const warningFile = checkout + "/packages/safe-bash/src/warning.ts";
-  const warningsOnly = await lintRoot({ root: checkout, config,
+  const warningsOnly = await lintRoot({ root: checkout, config, directories: ["packages/safe-bash/src"],
     fileSystem: createFsFromVolume(Volume.fromJSON({ [warningFile]: files[warningFile] })),
     nativeBackend: createNativeLintBackend({ root: checkout, catalogue: JSON.parse(catalogue.stdout),
       invoke: async (args, options) => execute(args, options), confirm }), maxWarnings: 0 });

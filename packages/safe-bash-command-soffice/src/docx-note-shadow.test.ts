@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { PdfDocument, type PdfPlacedGlyph, type PdfEvaluatedPath } from "@poe-code/pdf-ast";
+import { CosByteLexer, parseContentOperators, PdfDocument, type PdfPlacedGlyph, type PdfEvaluatedPath } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -22,7 +22,13 @@ async function convert(input: Uint8Array, route: Route) {
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
     assert.deepEqual(files.get("/input.docx"), original);
-    return PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
+    const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
+    for (const page of pdf.getPages()) {
+      const bytes = page.getRawContentStream(), lexer = new CosByteLexer(bytes), operators: string[] = [];
+      for (let token = lexer.nextToken(); token; token = lexer.nextToken()) if (token.kind === "keyword") operators.push(token.value);
+      assert.deepEqual(operators, [...parseContentOperators(bytes)].map(command => command.operator), "valid operator boundaries");
+    }
+    return pdf;
   } finally { await fs.destroy(); }
 }
 function geometry(glyph: PdfPlacedGlyph) {

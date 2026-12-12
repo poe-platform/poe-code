@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
+import { CosByteLexer, parseContentOperators, PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -20,7 +20,13 @@ async function convert(input: Uint8Array, route: Route) {
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
     assert.deepEqual(files.get("/input.docx"), original);
-    return PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
+    const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
+    for (const page of pdf.getPages()) {
+      const bytes = page.getRawContentStream(), lexer = new CosByteLexer(bytes), operators: string[] = [];
+      for (let token = lexer.nextToken(); token; token = lexer.nextToken()) if (token.kind === "keyword") operators.push(token.value);
+      assert.deepEqual(operators, [...parseContentOperators(bytes)].map(command => command.operator), "valid operator boundaries");
+    }
+    return pdf;
   } finally { await fs.destroy(); }
 }
 
@@ -42,6 +48,7 @@ for (const variant of ["plain", "direct", "off", "inherited", "reset", "small"])
       assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
     }
     for (const [index, path] of display.paths.entries()) {
+      assert.ok(display.operations!.findIndex(op => op.value === path) < display.operations!.findIndex(op => op.value === target[index]), "shadow paints before foreground");
       assert.deepEqual(Object.values(path.fillColor!).map(v => Math.round(v * 255)), [192,192,192]);
       const foreground = target[index]!.outline!;
       const offset = variant === "small" ? 0.5 : 1.1;

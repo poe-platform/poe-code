@@ -133,6 +133,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             signal.throwIfAborted();
             await pdf.append(serializeContentAst([shadow]));
           }
+          await pdf.append("\n");
         }
         const color = style.color ?? "000000";
         const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
@@ -1886,6 +1887,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 signal.throwIfAborted();
                 await pdf.append(serializeContentAst([shadow]));
               }
+              await pdf.append("\n");
             }
             await pdf.append(`q\n${run.emboss && rgb === "0 0 0" ? "1 1 1" : rgb} rg\nBT\n`);
             if (run.emboss) {

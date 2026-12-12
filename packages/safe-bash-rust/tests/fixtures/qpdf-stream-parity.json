@@ -66,7 +66,7 @@
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -153,7 +153,7 @@
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -240,7 +240,7 @@
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -390,7 +390,7 @@
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -517,12 +517,12 @@
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
         },
         "--pages . 1 -- out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -586,12 +586,12 @@
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
         },
         "--pages . 1 -- out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -708,12 +708,12 @@
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
         },
         "--pages . 1 -- out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
@@ -853,7 +853,7 @@
         "--stream-data=uncompress out.pdf": {
           "status": 3,
           "stdout": "",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
         },
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,

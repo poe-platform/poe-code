@@ -442,7 +442,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const active = next && next.start <= position ? next : undefined;
                 const count = Math.min(bytes.length - offset, (active ? active.start + active.length : next?.start ?? Infinity) - position);
                 for (const character of decoder.decode(bytes.subarray(offset, offset + count), {stream: true}))
-                  length += docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily);
+                  length += docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily, false, active?.characterSpacing);
                 offset += count; position += count;
               }
               await yieldTurn(signal);
@@ -589,7 +589,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             return factor ? (cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6) - Number(await cellLines!.widths.get(BigInt(line))) / 1_000_000) * factor : 0;
           };
-          let runX = await lineOffset(), runY = 0, textPaint = "0 0 0";
+          let runX = await lineOffset(), runY = 0, textPaint = "0 0 0", previousSpacing = 0;
           const comments = exportNotes ? table.comments?.(row, cell)[Symbol.asyncIterator]() : undefined;
           let comment = await comments?.next();
           const emitComments = async (offset: number, size: number) => {
@@ -599,17 +599,31 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               comment = await comments!.next();
             }
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike = false, underlineColor?: string) => {
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike = false, underlineColor?: string, characterSpacing = 0) => {
             let chunk = "";
             const flush = async () => {
               if (!chunk) return;
               if (highlighted) {
-                const width = docxRunWidth(chunk, size, bold, italic, family);
+                const width = docxRunWidth(chunk, size, bold, italic, family, false, characterSpacing);
                 const {ascent, descent} = docxHighlightMetrics(size, bold, italic, family);
                 await pdf.append(`ET\nq\n${matrix} cm\n${typeof highlighted === "string" ? [0, 2, 4].map(i => parseInt(highlighted.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${runX} ${runY - descent} ${width} ${ascent + descent} re f\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }
               const startX = runX;
-              runX += await pdf.text(chunk, bold, size, italic, family);
+              if (characterSpacing) {
+                for (const character of chunk) {
+                  const tracking = docxCharacterSpacing(characterSpacing, size);
+                  if (tracking < 0 && previousSpacing === characterSpacing) {
+                    await pdf.append(`[${formatPdfNumber(-tracking / size * 1000)}] TJ\n`);
+                    runX += tracking;
+                  }
+                  runX += await pdf.text(character, bold, size, italic, family);
+                  if (tracking > 0) {
+                    await pdf.append(`[${formatPdfNumber(-tracking / size * 1000)}] TJ\n`);
+                    runX += tracking;
+                  }
+                  previousSpacing = characterSpacing;
+                }
+              } else { runX += await pdf.text(chunk, bold, size, italic, family); previousSpacing = 0; }
               if (underline === 1) {
                 const {offset, width} = docxSingleUnderline(size, bold, italic, family);
                 const linePaint = underlineColor ? [0, 2, 4].map(i => parseInt(underlineColor.slice(i, i + 2), 16) / 255).join(" ") : textPaint;
@@ -626,7 +640,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await flush();
                 const nextBaseline = Number(await cellLines!.baselines.get(BigInt(line + 1))) / 1000;
                 nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
-                runX = await lineOffset(); runY += baseline - nextBaseline;
+                runX = await lineOffset(); runY += baseline - nextBaseline; previousSpacing = 0;
                 await pdf.append(`${matrix} Tm\n${runX} ${runY} Td\n`);
                 baseline = nextBaseline;
               }
@@ -680,7 +694,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await pdf.append(`${active?.baselineRise ?? 0} Ts\n`);
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike === true, active?.underlineColor);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike === true, active?.underlineColor, active?.characterSpacing);
               offset += length; position += length;
             }
           }

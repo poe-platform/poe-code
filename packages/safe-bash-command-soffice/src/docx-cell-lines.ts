@@ -13,6 +13,8 @@ export class DocxCellLines {
   private breakEnd = 0;
   private breakWidth = 0;
   private beforeBreak = 0;
+  private previousTracking = 0;
+  private wordTracking = 0;
   private size = 0;
   private wordSize = 0;
   private beforeBreakSize = 0;
@@ -41,7 +43,10 @@ export class DocxCellLines {
     this.height += advance - (this.height ? 0 : leadingAdjustment);
     return {start, end, width, top, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
-  *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number) {
+  *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0) {
+    const leadingTracking = tracking < 0 && tracking === this.previousTracking ? tracking : 0;
+    advance += Math.max(0, tracking) + leadingTracking;
+    this.previousTracking = tracking;
     const offset = this.spacing && imageHeight === undefined && position !== undefined ? docxPosition(position, size, bold, italic, family) : undefined;
     const ascent = imageHeight ?? offset?.ascent ?? (this.spacing ? docxParagraphAscent(size, bold, italic, family) : size);
     const descent = offset?.descent ?? (imageHeight === undefined && this.spacing ? Math.round(docxFontHeight(size, bold, italic, family) * 20) / 20 - ascent : 0);
@@ -52,9 +57,11 @@ export class DocxCellLines {
       yield this.finish();
       this.position += length;
       this.start = this.end = this.breakEnd = this.position;
+      this.previousTracking = this.wordTracking = 0;
       this.width = this.inkWidth = this.size = this.wordSize = this.descent = this.wordDescent = 0;
       return;
     }
+    if (this.position === this.breakEnd) this.wordTracking = leadingTracking;
     const space = character === ' ' || character === '\t';
     if (space) {
       if (this.end === this.position) {this.breakStart = this.position; this.beforeBreak = this.inkWidth; this.beforeBreakSize = this.size; this.beforeBreakDescent = this.descent; this.wordSize = this.wordDescent = 0;}
@@ -68,13 +75,18 @@ export class DocxCellLines {
         yield this.line(this.start, this.breakStart, this.beforeBreak, this.beforeBreakSize, this.beforeBreakDescent);
         this.start = this.breakEnd;
         this.width -= this.breakWidth;
+        // A word moved from the previous line loses its leading contraction.
+        if (this.position === this.breakEnd) advance -= leadingTracking;
+        else this.width -= this.wordTracking;
         this.size = this.wordSize; this.descent = this.wordDescent;
       } else {
         yield this.finish();
         this.size = this.wordSize = this.descent = this.wordDescent = 0;
         this.start = this.position;
         this.width = 0;
+        advance -= leadingTracking;
       }
+      this.wordTracking = 0;
       this.breakStart = this.start;
     }
     this.position += length;

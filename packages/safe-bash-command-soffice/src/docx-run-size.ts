@@ -36,12 +36,13 @@ export function docxCharacterSpacing(twips: number | undefined, size: number): n
 }
 
 /** Match the PDF writer's selected standard/Unicode font selection and advances. */
-export function docxRunWidth(character: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, autoKerning = false): number {
+export function docxRunWidth(character: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, autoKerning = false, characterSpacing = 0): number {
   if (!character) return 0;
-  if (autoKerning) {
+  if (autoKerning || characterSpacing) {
     let width = 0, previous = "";
     for (const char of character) {
-      width += docxRunWidth(char, size, bold, italic, family) + runKerning(previous, char, bold, italic, family) * size;
+      width += docxRunWidth(char, size, bold, italic, family) + docxCharacterSpacing(characterSpacing, size)
+        + (autoKerning ? runKerning(previous, char, bold, italic, family) * size : 0);
       previous = char;
     }
     return width;

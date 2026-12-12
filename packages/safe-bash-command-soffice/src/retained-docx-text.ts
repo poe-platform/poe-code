@@ -480,7 +480,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
         }
         const reference = resolveNotes.has(name);
-        const characterSpacing = !table && !reference && !math && !image ? Number(await runProperties?.spacing.get(BigInt(run.name.start)) ?? 2147483648n) - 2147483648 : 0;
+        const characterSpacing = !reference && !math && !image ? Number(await runProperties?.spacing.get(BigInt(run.name.start)) ?? 2147483648n) - 2147483648 : 0;
         if (characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);

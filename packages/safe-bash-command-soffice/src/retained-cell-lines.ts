@@ -3,7 +3,7 @@ import {yieldTurn} from "safe-bash-contracts/yield";
 import type {RetainedTextBlocks} from "./retained-blocks.js";
 import {docxMathSize} from "./docx-math.js";
 import {docxFontAscent, docxFontDescent, docxFontHeight, docxParagraphAscent} from "./docx-font-height.js";
-import {docxRunWidth} from "./docx-run-size.js";
+import {docxRunWidth, docxCharacterSpacing} from "./docx-run-size.js";
 
 /** Byte positions of line starts, kept in caller storage even for large cells. */
 export async function retainCellLines(storage: PagedStorage, text: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>> | undefined, width: number, signal: AbortSignal, mode: boolean | "writer" = false) {
@@ -12,7 +12,7 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
   const starts = new IntegerTable(storage), baselines = new IntegerTable(storage), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
   const iterator = styles?.[Symbol.asyncIterator]();
   let style = await iterator?.next(), position = 0, count = 0, used = 0, wordStart = 0, wordWidth = 0, space = true;
-  let inkWidth = 0, beforeWordWidth = 0;
+  let inkWidth = 0, beforeWordWidth = 0, previousSpacing = 0, wordTracking = 0;
   let size = 0, wordSize = 0, beforeWordSize = 0, baseline = 0, previousSize = 0;
   let descent = 0, wordDescent = 0, beforeWordDescent = 0, previousDescent = 0;
   // Impress measures on a 600dpi device, then retains hundredths of a millimetre.
@@ -39,7 +39,7 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         await finishLine(size, descent);
         await starts.set(BigInt(count++), BigInt(position + bytes));
         size = wordSize = descent = wordDescent = 0;
-        used = inkWidth = 0; wordWidth = 0; space = true;
+        used = inkWidth = 0; wordWidth = 0; space = true; previousSpacing = 0;
       } else {
         const blank = character === " " || character === "\t";
         if (!blank && space) { wordStart = position; wordWidth = 0; beforeWordWidth = inkWidth; beforeWordSize = size; beforeWordDescent = descent; wordSize = wordDescent = 0; }
@@ -49,7 +49,11 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         // Keep Writer's rounded total height: separately rounding descent adds
         // a twip per line at some sizes. Mixed runs still maximize both bounds.
         const below = writer ? Math.round(docxFontHeight(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) * 20) / 20 - ascent : impress ? deviceMetric(docxFontDescent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : 0;
-        const advance = math ? math.width * docxMathSize : docxRunWidth(character, active?.size ?? runSize, !!active?.bold, !!active?.italic, active?.fontFamily);
+        const tracking = active?.characterSpacing ?? 0;
+        const leadingTracking = tracking < 0 && tracking === previousSpacing ? docxCharacterSpacing(tracking, active?.size ?? runSize) : 0;
+        if (!blank && space) wordTracking = leadingTracking;
+        let advance = math ? math.width * docxMathSize : docxRunWidth(character, active?.size ?? runSize, !!active?.bold, !!active?.italic, active?.fontFamily, false, Math.max(0, tracking)) + leadingTracking;
+        previousSpacing = tracking;
         if (math && advance > width) throw new Error("Unsupported DOCX equation: wider than the table cell");
         if (!blank && used && used + advance > width) {
           const moveWord = wordWidth > 0 && wordWidth + advance <= width && used > wordWidth;
@@ -57,7 +61,10 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
           await starts.set(BigInt(count++), BigInt(moveWord ? wordStart : position));
           size = moveWord ? wordSize : 0;
           descent = moveWord ? wordDescent : 0;
+          if (moveWord) wordWidth -= wordTracking;
+          else advance -= leadingTracking;
           used = inkWidth = moveWord ? wordWidth : 0;
+          wordTracking = 0;
           if (!moveWord) { wordStart = position; wordWidth = 0; wordSize = wordDescent = 0; }
         }
         size = Math.max(size, ascent);

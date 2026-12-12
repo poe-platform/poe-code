@@ -7,7 +7,7 @@ import type { DocxIndent } from "./docx-indent.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 
-export type OdtListElement = OfficeElement & {list?: {label: string; indent: DocxIndent; tabStops: DocxTabStop[]; unlabeledBulletLevel?: number; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {format: "decimal" | "upperRoman"; id: number; level: number; start: number; prefix: string; suffix: string; separator: string; font?: string; size?: number}}};
+export type OdtListElement = OfficeElement & {list?: {label: string; indent: DocxIndent; tabStops: DocxTabStop[]; unlabeledBulletLevel?: number; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {format: "decimal" | "upperRoman" | "lowerLetter"; id: number; level: number; start: number; prefix: string; suffix: string; separator: string; font?: string; size?: number}}};
 
 /** Named rules stay in caller storage; only the active, bounded list ancestry is live. */
 export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
@@ -55,7 +55,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
       }
       const name = await key(content, element, "style-name") ?? inherited;
       const span = name ? await named.get(name) : undefined;
-      let rule: {format: "decimal" | "upperRoman"; start: number; prefix: string; suffix: string; bullet?: string; font?: string; size?: number; indent: DocxIndent; separator: string; tabStop: number} | undefined;
+      let rule: {format: "decimal" | "upperRoman" | "lowerLetter"; start: number; prefix: string; suffix: string; bullet?: string; font?: string; size?: number; indent: DocxIndent; separator: string; tabStop: number} | undefined;
       if (span) {
         const owner = span.position >= offset ? content : styles!;
         const start = span.position - (owner === content ? offset : 0);
@@ -63,8 +63,8 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
           if (number(await value(owner, level, "level"), 1) !== depth + 1) continue;
           const bullet = await owner.name(level.name) === "list-level-style-bullet";
           const format = await value(owner, level, "num-format");
-          if (!bullet && format !== "1" && format !== "I") continue;
-          rule = {format: format === "I" ? "upperRoman" : "decimal", start: number(await value(owner, level, "start-value"), 1), prefix: await value(owner, level, "num-prefix") ?? "", suffix: await value(owner, level, "num-suffix") ?? "", indent: {left: 18 * (depth + 1), firstLine: -18}, separator: "\t", tabStop: 18 * (depth + 1)};
+          if (!bullet && format !== "1" && format !== "I" && format !== "a") continue;
+          rule = {format: format === "I" ? "upperRoman" : format === "a" ? "lowerLetter" : "decimal", start: number(await value(owner, level, "start-value"), 1), prefix: await value(owner, level, "num-prefix") ?? "", suffix: await value(owner, level, "num-suffix") ?? "", indent: {left: 18 * (depth + 1), firstLine: -18}, separator: "\t", tabStop: 18 * (depth + 1)};
           if (bullet) rule.bullet = await value(owner, level, "bullet-char") ?? "";
           else {
             const resolved = await fonts(level, "text", undefined, owner);

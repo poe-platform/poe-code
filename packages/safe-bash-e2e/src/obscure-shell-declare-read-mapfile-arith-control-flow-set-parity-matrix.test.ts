@@ -137,12 +137,22 @@ describe("obscure shell declare -F, read -n/-N, readonly builtins/arithmetic/loo
     });
   });
 
-  it("14. exit with non-numeric argument or too many arguments emits diagnostic and continues execution", async () => {
+  // Numeric exit follows Bash 5.2.15's fatal-error contract; Bash 5.3.0 differs.
+  it("14a. exit with a non-numeric argument emits a diagnostic and terminates with status 2", async () => {
     await withE2EHarness(async (h) => {
-      const r = await h.exec("exit not_a_num; echo after_bad:$?; exit 1 2; echo after_many:$?");
-      assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "after_bad:2\nafter_many:1\n");
-      assert.equal(r.stderr, "exit: not_a_num: numeric argument required\nexit: too many arguments\n");
+      const r = await h.exec("exit not_a_num; echo after_bad:$?");
+      assert.equal(r.exitCode, 2);
+      assert.equal(r.stdout, "");
+      assert.equal(r.stderr, "exit: not_a_num: numeric argument required\n");
+    });
+  });
+
+  it("14b. exit with too many arguments emits a diagnostic and terminates with status 1", async () => {
+    await withE2EHarness(async (h) => {
+      const r = await h.exec("exit 1 2; echo after_many:$?");
+      assert.equal(r.exitCode, 1);
+      assert.equal(r.stdout, "");
+      assert.equal(r.stderr, "exit: too many arguments\n");
     });
   });
 

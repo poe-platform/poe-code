@@ -153,6 +153,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const title = await text.pageOutline?.(snapshot, block);
       if (title) await pdf.outline(1, title, height);
     }
+    const ellipse = await text.ellipse?.(snapshot, block);
+    if (ellipse) {
+      if (!measuring) {
+        const {x, y, width: w, height: h, fill} = ellipse;
+        const rgb = [16, 8, 0].map(shift => (fill >> shift & 255) / 255).join(" ");
+        // Four cubic arcs on a unit circle, scaled to the authored slide bounds.
+        const k = 4 * (Math.sqrt(2) - 1) / 3;
+        await pdf.append(`q\n${rgb} rg\n${w / 2} 0 0 ${h / 2} ${x + w / 2} ${height - y - h / 2} cm\n1 0 m\n1 ${k} ${k} 1 0 1 c\n${-k} 1 -1 ${k} -1 0 c\n-1 ${-k} ${-k} -1 0 -1 c\n${k} -1 1 ${-k} 1 0 c\nh f\nQ\n`);
+      }
+      continue;
+    }
     const spacing = await text.paragraphSpacing?.(snapshot, block);
     const bottomBorder = await text.bottomBorder?.(snapshot, block);
     const image = await text.image?.(snapshot, block);

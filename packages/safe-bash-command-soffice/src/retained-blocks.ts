@@ -38,6 +38,7 @@ export interface RetainedTextBlocks {
   direction?(snapshot: RetainedTextSnapshot, index: number): Promise<"ltr" | "rtl">;
   pageBreak?(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | "column" | undefined>;
   styles?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<{ start: number; length: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; preserveSpace?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; sourceFontFamily?: string | undefined; strike?: boolean | "double"; fontStrike?: boolean | undefined; underline?: number | undefined; underlineOffset?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | string | undefined; size?: number | undefined; baselineRise?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: {position: number; size: number} | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; pageFieldFormat?: string | undefined; pageFieldSource?: number | undefined; math?: DocxMathBox | undefined }>;
+  ellipse?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedEllipse | undefined>;
   image?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedImage | undefined>;
   table?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedTable | undefined>;
   outline?(snapshot: RetainedTextSnapshot, index: number): Promise<{level: number; title: AsyncIterable<Uint8Array>} | undefined>;
@@ -81,4 +82,12 @@ export interface RetainedImage {
   readonly size: number;
   readonly width: number;
   readonly height: number;
+}
+
+export interface RetainedEllipse {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly fill: number;
 }

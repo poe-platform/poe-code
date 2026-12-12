@@ -1,3 +1,4 @@
+import type { RetainedEllipse } from "./retained-blocks.js";
 import { docxPageNumberFormats, docxMarginNames, type DocxPageSize } from "./docx-page-size.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import {docxMathSize} from "./docx-math.js";
@@ -308,6 +309,18 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | "column" | undefined> {
     const kind = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4));
     return kind === 4n ? "always" : kind === 5n ? "before" : kind === 6n ? "column" : undefined;
+  }
+  async addEllipse(ellipse: RetainedEllipse): Promise<void> {
+    const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
+    for (const [index, value] of [ellipse.x, ellipse.y, ellipse.width, ellipse.height, ellipse.fill].entries()) view.setFloat64(index * 8, value);
+    await this.record(7, await this.storage.append(bytes), 0, 0);
+  }
+  async ellipse(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedEllipse | undefined> {
+    const block = (snapshot.firstBlock + index) * 4;
+    if (await this.blocks.get(BigInt(block)) !== 7n) return undefined;
+    const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), 40);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, 40);
+    return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), fill: view.getFloat64(32)};
   }
   async addImage(span: SofficeSnapshot, width: number, height: number, rotation: number, flipHorizontal = false, flipVertical = false, crop?: RetainedImage["crop"], pagePosition?: RetainedImage["pagePosition"], cellTextOffset?: number, margins?: RetainedImage["margins"], continues = false, alt?: SofficeSnapshot): Promise<void> {
     const pointer = this.storage.allocate(144), bytes = new Uint8Array(144), view = new DataView(bytes.buffer);

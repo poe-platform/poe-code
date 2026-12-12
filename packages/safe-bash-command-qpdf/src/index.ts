@@ -9,6 +9,7 @@ import { linearizationAssignments } from "./linearization-assignments.js";
 import { checkLinearization } from "./linearization-check.js";
 import { linearizationReport } from "./linearization-report.js";
 import { encryptionReport } from "./encryption-report.js";
+import { qpdfDocumentError } from "./document-validation.js";
 import { qpdfJsonField } from "./json-acroform.js";
 import { qpdfJsonOutlines } from "./json-outlines.js";
 import { qpdfJsonPage } from "./json-pages.js";
@@ -1310,18 +1311,8 @@ function* executeQpdfCli(
     }
   }
 
-  const catalog = baseDoc.cos.resolveDict(baseDoc.cos.rootRef);
-  if (!catalog || (baseDoc.cos.revisions.length > 0 && dictGet(baseDoc.cos.revisions[0]!.trailer, "Root")?.kind !== "ref")) {
-    return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: unable to find /Root dictionary\n` };
-  }
-
-  if (!baseDoc.cos.resolveDict(dictGet(catalog, "Pages"))) {
-    return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile ?? "empty"}: unable to find page tree\n` };
-  }
-
-  if (baseDoc.cos.revisions.length === 0 && baseDoc.getPageCount() === 0) {
-    return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: unable to find any pages while recovering damaged file\n` };
-  }
+  const documentError = qpdfDocumentError(baseDoc);
+  if (documentError) return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile ?? "empty"}: ${documentError}\n` };
 
   if (updateFromJsonFiles.length > 0) {
     for (const jsonPath of updateFromJsonFiles) {
@@ -1877,11 +1868,13 @@ function* executeQpdfCli(
       }
       const srcPw = spec.password ?? password;
       let srcDoc: PdfDocument;
-      try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, srcPw !== undefined ? { password: srcPw } : {})); }
+      try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { recovery: "repair", xrefMode: "qpdf", ...(srcPw !== undefined ? { password: srcPw } : {}) })); }
       catch (error) {
         if (!(error instanceof PdfPasswordError)) throw error;
         return { exitCode: 2, stdout: "", stderr: `qpdf: ${spec.file === "." ? inputFile : spec.file}: invalid password\n` };
       }
+      const documentError = qpdfDocumentError(srcDoc);
+      if (documentError) return { exitCode: 2, stdout: "", stderr: `qpdf: ${spec.file === "." ? inputFile : spec.file}: ${documentError}\n` };
       const pageNumbers = parseQpdfPageRange(spec.range, srcDoc.getPageCount(), spec.file === "." ? inputFile : spec.file);
       loadedSpecs.push({ doc: srcDoc, indices: pageNumbers.map((p) => p - 1), primary: spec.file === "." || spec.file === inputFile });
     }

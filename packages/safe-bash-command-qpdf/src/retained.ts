@@ -2,6 +2,7 @@ import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-out
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
 import { encryptionReport } from "./encryption-report.js";
+import { QpdfInvalidDocument, retainedQpdfDocumentError } from "./document-validation.js";
 import { applyJsonInput } from "./json-input.js";
 import { createQpdfJson, type QpdfJsonOptions } from "./json.js";
 import { parseQpdfPageLabels } from "./page-labels.js";
@@ -187,15 +188,8 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       if (!(error instanceof PdfError) || error.code === "E_LIMIT" || (error.code === "E_CAPABILITY" && error.message !== "Invalid PDF password")) throw error;
       return await diagnostic(`qpdf: ${inputName}: ${error instanceof PdfPasswordError ? "invalid password" : error.message}\n`);
     }
-    const root = await document.lookup(document.crossReference.rootRef);
-    if (root?.value.kind !== "dict" || (document.crossReference.revisionCount > 0 && dictGet(document.crossReference.trailer, "Root")?.kind !== "ref")) return await diagnostic(`qpdf: ${inputName}: unable to find /Root dictionary\n`);
-    const pages = await document.lookup(dictGet(root.value, "Pages"));
-    if (pages?.value.kind !== "dict" || pages.stream) return await diagnostic(`qpdf: ${inputName ?? "empty"}: unable to find page tree\n`);
-    if (document.crossReference.revisionCount === 0) {
-      let foundPage = false;
-      for await (const page of document.pages()) { void page; foundPage = true; break; }
-      if (!foundPage) return await diagnostic(`qpdf: ${inputName}: unable to find any pages while recovering damaged file\n`);
-    }
+    const documentError = await retainedQpdfDocumentError(document);
+    if (documentError) return await diagnostic(`qpdf: ${inputName ?? "empty"}: ${documentError}\n`);
     if (options.updateFromJsonFiles.length) {
       jsonDocument = await QpdfJsonDocument.fromDocument(document, source, storage, { signal });
       for (const path of options.updateFromJsonFiles) {
@@ -570,7 +564,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       throw new PdfError(error.code, `Unsupported PDF filter: ${error.message.slice("Unsupported streaming PDF filter: ".length)}`);
     }
     if (error instanceof PdfMissingAttachment) return await diagnostic(`qpdf: attachment ${error.key} not found\n`);
-    if (error instanceof PdfDuplicateAttachment) return await diagnostic(`qpdf: duplicate attachment key ${error.key}\n`); if (error instanceof QpdfMissingInput || error instanceof QpdfMissingAttachment || error instanceof QpdfPasswordError) return await diagnostic(error.message); throw error; }
+    if (error instanceof PdfDuplicateAttachment) return await diagnostic(`qpdf: duplicate attachment key ${error.key}\n`); if (error instanceof QpdfMissingInput || error instanceof QpdfMissingAttachment || error instanceof QpdfPasswordError || error instanceof QpdfInvalidDocument) return await diagnostic(error.message); throw error; }
   finally {
     const results = await Promise.allSettled([jsonDocument?.close(), jsonOutput?.close(), splitOutputs?.close(), editedGraph?.close(), document?.close(), unrepairedDocument?.close(), repairedPages?.close(), selectionGraph?.close(), ...[...new Set([...inputs.values(), ...rebuilt, source, output])].map(input => input?.close())]);
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);

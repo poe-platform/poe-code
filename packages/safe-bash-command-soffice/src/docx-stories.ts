@@ -262,7 +262,7 @@ export class DocxStoryLines<Image = never> {
       }
       const expansion = char === " " ? style.spaceExpansion ?? 0 : 0;
       const width = expansion + docxRunWidth(char, size, !!style.bold, !!style.italic, style.fontFamily);
-      let kern = continuesRunKerning(previousStyle, style) ? runKerning(this.previousCharacter, char, !!style.bold, !!style.italic, style.fontFamily) * size : 0;
+      const kern = continuesRunKerning(previousStyle, style) ? runKerning(this.previousCharacter, char, !!style.bold, !!style.italic, style.fontFamily) * size : 0;
       if (this.width + width + kern > this.maximum - this.right && (this.line || this.runs.length || this.width > this.left)) {
         if (char === " ") {
           // A blank cannot displace a fitted word. Consume the boundary blank run,
@@ -285,18 +285,10 @@ export class DocxStoryLines<Image = never> {
           this.textX = this.width;
           continue;
         }
-        const space = this.line.lastIndexOf(" ");
-        if (space > 0) {
-          const tail = this.line.slice(space + 1);
-          this.line = this.line.slice(0, space);
-          this.width = this.textX + docxRunWidth(this.line, size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning);
-          this.endLine(undefined, true); this.line = tail;
-          // Keep the wrap separator for decoration without changing text alignment or justification.
-          const last = this.lines.at(-1)!.runs.at(-1);
-          if (last && "text" in last) last.breakSpace = docxRunWidth(" ", size, !!style.bold, !!style.italic, style.fontFamily);
-          this.width += docxRunWidth(tail, size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning);
-        } else this.endLine(undefined, true);
-        kern = style.autoKerning ? runKerning(this.line.slice(-1), char, !!style.bold, !!style.italic, style.fontFamily) * size : 0;
+        this.wrapWord();
+        this.add(char, style);
+        previousStyle = style;
+        continue;
       }
       previousStyle = style;
       this.previousCharacter = expansion ? "" : char;
@@ -310,6 +302,38 @@ export class DocxStoryLines<Image = never> {
         this.flushText(); this.textX = this.width;
       } else { this.line += char; this.width += width + kern; }
     }
+  }
+  private wrapWord(): void {
+    const pending = !!this.line, style = this.style;
+    this.flushText();
+    // Search only the current line. A style change must not hide the word's
+    // preceding separator; tabs and inline images still bound the search.
+    let nextX = this.width;
+    for (let index = this.runs.length - 1; index >= 0; index--) {
+      const run = this.runs[index]!;
+      if (!("text" in run) || run.tabWidth !== undefined) break;
+      const size = run.size ?? 11;
+      const measure = (text: string) => docxRunWidth(text, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning);
+      if (nextX - run.x - measure(run.text) > 0.001) break;
+      nextX = run.x;
+      const space = run.text.lastIndexOf(" ");
+      if (space < 0 || space === 0 && index === 0) continue;
+      const tail = this.runs.splice(index + 1), text = run.text.slice(space + 1);
+      if (text) {
+        tail.unshift({...run, text});
+        run.text = run.text.slice(0, space);
+        run.breakSpace = measure(" ");
+      }
+      this.width = run.x + measure(run.text);
+      this.lineHeight = this.runs.reduce((height, part) => Math.max(height,
+        "text" in part ? part.size === undefined ? 15 : docxFontHeight(part.size, part.bold, part.italic, part.fontFamily) : Math.max(15, part.height + 4)), 0);
+      this.endLine(undefined, true);
+      // Replay just the displaced word with its original styles. The normal
+      // character loop also bounds words wider than an otherwise empty line.
+      for (const part of tail) if ("text" in part) this.add(part.text, pending && part === tail.at(-1) ? style : part);
+      return;
+    }
+    this.endLine(undefined, true);
   }
   private flushText(): void {
     if (this.line) this.runs.push({...(this.style.autoKerning === undefined ? {} : {autoKerning: this.style.autoKerning}), ...(this.style.baselineRise === undefined ? {} : {baselineRise: this.style.baselineRise}), text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: this.style.underline ?? false, strike: this.style.strike ?? false, color: this.style.color, highlight: this.style.highlight, fontFamily: this.style.fontFamily});
